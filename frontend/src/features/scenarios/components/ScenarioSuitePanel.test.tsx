@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -157,6 +157,19 @@ describe('ScenarioSuitePanel', () => {
     fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
     expect(screen.getByText('Coupon Race')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+  })
+
+  it('retires a Run shortcut press that finds no active workflow, so it cannot run one opened later', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    act(() => {
+      useUIStore.setState({ activeScenarioSuiteId: null })
+      useUIStore.getState().triggerRunActiveScenarioSuite()
+    })
+
+    const { runActiveScenarioSuiteTrigger, handledRunActiveScenarioSuiteTrigger } = useUIStore.getState()
+    expect(handledRunActiveScenarioSuiteTrigger).toBe(runActiveScenarioSuiteTrigger)
   })
 
   it('Escape backs out of the delete confirmation without deleting', async () => {

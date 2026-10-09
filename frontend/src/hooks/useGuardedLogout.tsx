@@ -41,8 +41,8 @@ export function useGuardedLogout() {
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
           <AlertDialogDescription>
             {unsavedCount === 1
-              ? '1 open endpoint has unsaved changes. Logging out will discard it.'
-              : `${unsavedCount} open endpoints have unsaved changes. Logging out will discard them.`}
+              ? '1 open tab (endpoint or workflow) has unsaved changes. Logging out will discard it.'
+              : `${unsavedCount} open tabs (endpoints or workflows) have unsaved changes. Logging out will discard them.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

@@ -8,6 +8,7 @@ import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockProjects, mockScenarioSuites, mockExamples } from '@/test/handlers'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { defaultForm } from '@/lib/stepDraft'
 import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { TabBar } from './TabBar'
 
@@ -526,6 +527,34 @@ describe('TabBar', () => {
 
     await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
     expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
+  it('marks a Workflow tab with unsaved edits with the dot and asks before closing it', async () => {
+    const user = userEvent.setup()
+    useUIStore.getState().seedScenarioDraft(suite.id, defaultForm(suite))
+    useUIStore.setState({
+      openTabs: [scenarioTab(suite.id)],
+      activeTabId: suite.id,
+      saveStatus: { [suite.id]: 'unsaved' },
+    })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText(/This workflow has unsaved changes/)).toBeInTheDocument()
+    // There is no Save here: the draft lives in the editor, so the choices are go back or discard.
+    expect(screen.queryByRole('button', { name: /save and close/i })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Discard changes' }))
+    expect(useUIStore.getState().openTabs).toHaveLength(0)
+    // Discard really discards: the kept draft and the unsaved flag go too.
+    expect(useUIStore.getState().scenarioDrafts[suite.id]).toBeUndefined()
+    expect(useUIStore.getState().saveStatus[suite.id]).toBeUndefined()
   })
 
   it('finds a Workflow tab in the overflow menu by suite name', async () => {

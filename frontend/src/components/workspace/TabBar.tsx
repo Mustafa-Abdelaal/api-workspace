@@ -37,6 +37,7 @@ import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { EndpointExample } from '@/types/example'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
+import { hasUnsavedEdits } from '@/hooks/useUnsavedTabCloseGuard'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
@@ -332,6 +333,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
     >
       <Zap size={11} className="shrink-0 text-muted-foreground" />
       <span className={cn('max-w-32 truncate', !suite && 'italic')}>{label}</span>
+      <UnsavedDot tabId={tab.id} />
       <button
         className={cn(
           'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
@@ -711,6 +713,7 @@ export function TabBar() {
   const activeTabId = useUIStore((s) => s.activeTabId)
   const closeTab = useUIStore((s) => s.closeTab)
   const clearDraft = useUIStore((s) => s.clearDraft)
+  const discardScenarioDraft = useUIStore((s) => s.discardScenarioDraft)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const saveStatusByTab = useUIStore((s) => s.saveStatus)
@@ -728,7 +731,7 @@ export function TabBar() {
   // closeTab() directly in a loop with no guard at all (2026-08-30 harden pass).
   const [pendingCloseBatch, setPendingCloseBatch] = useState<WorkspaceTab[] | null>(null)
   const pendingBatchUnsavedCount = pendingCloseBatch
-    ? pendingCloseBatch.filter((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved').length
+    ? pendingCloseBatch.filter((t) => hasUnsavedEdits(t, saveStatusByTab)).length
     : 0
 
   const updateFades = useCallback(() => {
@@ -772,7 +775,7 @@ export function TabBar() {
   const isOverflowing = showLeftFade || showRightFade
 
   const closeBatch = (targets: WorkspaceTab[]) => {
-    const hasUnsaved = targets.some((t) => t.type === 'endpoint' && saveStatusByTab[t.id] === 'unsaved')
+    const hasUnsaved = targets.some((t) => hasUnsavedEdits(t, saveStatusByTab))
     if (hasUnsaved) {
       setPendingCloseBatch(targets)
       return
@@ -851,7 +854,10 @@ export function TabBar() {
         onDiscardAndClose={() => {
           if (!pendingCloseBatch) return
           for (const tab of pendingCloseBatch) {
-            if (tab.type === 'endpoint' && saveStatusByTab[tab.id] === 'unsaved') clearDraft(tab.id)
+            if (hasUnsavedEdits(tab, saveStatusByTab)) {
+              if (tab.type === 'endpoint') clearDraft(tab.id)
+              else discardScenarioDraft(tab.id)
+            }
             closeTab(tab.id)
           }
           setPendingCloseBatch(null)

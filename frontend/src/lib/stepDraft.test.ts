@@ -10,6 +10,8 @@ import {
   bodyTextToRows,
   defaultForm,
   extractRowsToRules,
+  hasUnsavedSuiteChanges,
+  buildSuitePayload,
   extractRulesToRows,
   extractSuggestions,
   insertExtractRuleRow,
@@ -626,5 +628,82 @@ describe('applyScenarioSuiteTemplate', () => {
   it('starts every template step in Form', () => {
     const form = applyScenarioSuiteTemplate(defaultForm(), 'login-setup-race')
     expect(form.steps.every((s) => s.bodyMode === 'form' && s.assertionsMode === 'form')).toBe(true)
+  })
+})
+
+
+describe('hasUnsavedSuiteChanges', () => {
+  const saved: ScenarioSuite = {
+    id: 's1',
+    project_id: 'p1',
+    created_by: 'u1',
+    name: 'Login race',
+    description: null,
+    thread_count: 3,
+    delay_ms: 0,
+    created_at: '',
+    updated_at: '',
+    steps: [
+      {
+        id: 'st1',
+        scenario_suite_id: 's1',
+        endpoint_id: null,
+        label: 'Login',
+        method: 'POST',
+        url: 'https://api.example.com/login',
+        path_params: null,
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: { username: 'a', password: 'b' },
+        assertions: null,
+        extract: null,
+        thread_count: null,
+        delay_ms: null,
+        blocking: true,
+        auth_type: null,
+        auth_config: null,
+        sort_order: 0,
+      },
+    ],
+  } as unknown as ScenarioSuite
+
+  it('is false for an untouched workflow, even though every row id is freshly random', () => {
+    expect(hasUnsavedSuiteChanges(defaultForm(saved), saved)).toBe(false)
+  })
+
+  it('is true once a real field changes, and false again when it is changed back', () => {
+    const form = defaultForm(saved)
+    expect(hasUnsavedSuiteChanges({ ...form, name: 'Renamed' }, saved)).toBe(true)
+    expect(hasUnsavedSuiteChanges({ ...form, name: 'Login race' }, saved)).toBe(false)
+  })
+
+  it('ignores the order of keys inside a body or headers (MySQL json columns reorder them)', () => {
+    const reordered: ScenarioSuite = {
+      ...saved,
+      steps: [
+        {
+          ...saved.steps[0],
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: { password: 'b', username: 'a' },
+        },
+      ],
+    }
+    expect(hasUnsavedSuiteChanges(defaultForm(reordered), saved)).toBe(false)
+  })
+
+  it('treats a step body that is not valid JSON as unsaved changes', () => {
+    const form = defaultForm(saved)
+    form.steps[0] = { ...form.steps[0], bodyText: '{ not json' }
+    expect(hasUnsavedSuiteChanges(form, saved)).toBe(true)
+  })
+
+  it('treats a new workflow as unsaved once it has any content, and as clean while empty', () => {
+    expect(hasUnsavedSuiteChanges(defaultForm(undefined), undefined)).toBe(false)
+    expect(hasUnsavedSuiteChanges({ ...defaultForm(undefined), name: 'New' }, undefined)).toBe(true)
+  })
+
+  it('buildSuitePayload explains an invalid body instead of producing a payload', () => {
+    const form = defaultForm(saved)
+    form.steps[0] = { ...form.steps[0], bodyText: '{ not json' }
+    expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1') })
   })
 })

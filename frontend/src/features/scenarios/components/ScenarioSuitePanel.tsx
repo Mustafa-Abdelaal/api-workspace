@@ -55,7 +55,12 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   useEffect(() => {
     if (runActiveScenarioSuiteTrigger === 0) return
     const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
-    if (!suite) return
+    if (!suite) {
+      // Nothing to run: retire this press, or it would stay pending and auto-run the next
+      // workflow the user happens to open.
+      useUIStore.getState().markRunActiveScenarioSuiteTriggerHandled(runActiveScenarioSuiteTrigger)
+      return
+    }
     openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
     setScenarioTabViewMode(suite.id, 'run')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches

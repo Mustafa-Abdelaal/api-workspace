@@ -9,6 +9,7 @@ import type {
   FieldAssertion,
   PerThreadAssertion,
   ScenarioStepBody,
+  ScenarioStepPayload,
   ScenarioSuite,
   StatusDistributionRule,
   StepAssertionConfig,
@@ -570,4 +571,84 @@ export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | und
   if (step.url !== expectedUrl) diverged.push('URL')
   if (step.authType !== endpoint.auth_type) diverged.push('auth')
   return diverged
+}
+
+
+export interface SuitePayload {
+  name: string
+  description: string | null
+  thread_count: number
+  delay_ms: number
+  steps: ScenarioStepPayload[]
+}
+
+/** The request body a save sends for `form`, or the reason it can't be built yet (a step body
+ * or assertions that aren't valid JSON). The one place that turns the editor's draft into the
+ * saved shape: Save uses it, and so does the unsaved-changes check (comparing the draft's
+ * payload with the saved workflow's, so row ids and view state never count as edits). */
+export function buildSuitePayload(form: FormState): { payload: SuitePayload } | { error: string } {
+  const steps: ScenarioStepPayload[] = []
+  for (const [index, step] of form.steps.entries()) {
+    const headers = headerRowsToRecord(step.headers)
+    const body = parseJsonField(step.bodyText, 'Body')
+    if (body === undefined) {
+      return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.` }
+    }
+    const assertions = parseAssertionsField(step.assertionsText)
+    if (assertions === undefined) {
+      return {
+        error: `Step ${index + 1} ("${step.label || 'untitled'}"): assertions must be valid JSON matching the perThread/batch shape.`,
+      }
+    }
+    steps.push({
+      endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
+      label: step.label.trim(),
+      method: step.method,
+      url: step.url.trim(),
+      path_params: pickPathParams(step.url, step.pathParams),
+      headers,
+      body,
+      assertions,
+      extract: extractRowsToRules(step.extract),
+      thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
+      delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
+      blocking: step.blocking,
+      auth_type: step.authType,
+      auth_config:
+        step.authType === 'none' || step.authType === 'inherit'
+          ? null
+          : { ...step.authConfig, type: step.authType as AuthConfig['type'] },
+      sort_order: index,
+    })
+  }
+  return {
+    payload: {
+      name: form.name.trim(),
+      description: form.description.trim() || null,
+      thread_count: Number(form.thread_count) || 1,
+      delay_ms: Number(form.delay_ms) || 0,
+      steps,
+    },
+  }
+}
+
+/** JSON with object keys sorted at every level (array order kept). The saved workflow comes
+ * back from MySQL `json` columns with its object keys reordered, so a plain stringify would
+ * call a clean save "changed". */
+function stableStringify(value: unknown): string {
+  return JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : v,
+  )
+}
+
+/** True when `form` differs from what is saved (`suite`, or an empty new workflow when
+ * undefined). A draft that cannot even be built (invalid JSON in a step) counts as changed. */
+export function hasUnsavedSuiteChanges(form: FormState, suite: ScenarioSuite | undefined): boolean {
+  const draft = buildSuitePayload(form)
+  if ('error' in draft) return true
+  const saved = buildSuitePayload(defaultForm(suite))
+  if ('error' in saved) return true
+  return stableStringify(draft.payload) !== stableStringify(saved.payload)
 }

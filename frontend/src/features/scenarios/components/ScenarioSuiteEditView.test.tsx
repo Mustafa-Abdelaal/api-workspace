@@ -82,6 +82,33 @@ describe('ScenarioSuiteEditView — create mode', () => {
     expect(screen.getByText(/no steps yet/i)).toBeInTheDocument()
   })
 
+  it('reports the draft to the tab as unsaved only once something real was typed', async () => {
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Registration Flood' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: '' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+  })
+
+  it('marks the tab saved after a successful create, before the view is replaced', async () => {
+    const onSaved = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
+    )
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Registration Flood' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved')
+  })
+
   it('submitting creates a suite without steps and calls onSaved', async () => {
     const onSaved = vi.fn()
     renderWithProviders(
@@ -1518,6 +1545,19 @@ describe('ScenarioSuiteEditView — edit mode', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
+  })
+
+  it('an untouched saved workflow is not unsaved, an edited one is, and editing it back is not', async () => {
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: mockScenarioSuites[0].name } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
   })
 
   it('renders "Edit Workflow" heading and pre-fills form, including existing steps', () => {

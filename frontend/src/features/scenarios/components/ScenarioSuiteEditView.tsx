@@ -48,7 +48,6 @@ import {
   type FormState,
   type StepFieldTouched,
   type DryRunResult,
-  parseAssertionsField,
   extractRowsToRules,
   parseJsonField,
   recordToHeaderRows,
@@ -59,9 +58,11 @@ import {
   defaultForm,
   applyScenarioSuiteTemplate,
   reorderSteps,
+  buildSuitePayload,
+  hasUnsavedSuiteChanges,
 } from '@/lib/stepDraft'
 import type { Endpoint } from '@/types/endpoint'
-import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
+import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioSuiteEditViewProps {
   tabId: string
@@ -216,6 +217,14 @@ export function ScenarioSuiteEditView({
   }
 
   const form = draft?.form
+
+  // Feeds the tab's unsaved dot, the close prompt and the reload warning, like an endpoint
+  // tab. Compared on the payload a save would send, so only real edits count.
+  const setSaveStatus = useUIStore((s) => s.setSaveStatus)
+  const hasUnsavedChanges = useMemo(() => (form ? hasUnsavedSuiteChanges(form, suite) : null), [form, suite])
+  useEffect(() => {
+    if (hasUnsavedChanges !== null) setSaveStatus(tabId, hasUnsavedChanges ? 'unsaved' : 'saved')
+  }, [tabId, hasUnsavedChanges, setSaveStatus])
   const dryRunResults = draft?.dryRunResults ?? {}
   const fieldTouched = draft?.fieldTouched ?? {}
   const collapsedKeys = draft?.collapsedKeys ?? []
@@ -447,59 +456,22 @@ export function ScenarioSuiteEditView({
     const trimmedName = form.name.trim()
     if (!trimmedName) return
 
-    const steps: ScenarioStepPayload[] = []
-    for (const [index, step] of form.steps.entries()) {
-      const headers = headerRowsToRecord(step.headers)
-      const body = parseJsonField(step.bodyText, 'Body')
-      if (body === undefined) {
-        setStepParseError(`Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.`)
-        return
-      }
-      const assertions = parseAssertionsField(step.assertionsText)
-      if (assertions === undefined) {
-        setStepParseError(
-          `Step ${index + 1} ("${step.label || 'untitled'}"): assertions must be valid JSON matching the perThread/batch shape.`,
-        )
-        return
-      }
-      const extract = extractRowsToRules(step.extract)
-      steps.push({
-        endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
-        label: step.label.trim(),
-        method: step.method,
-        url: step.url.trim(),
-        path_params: pickPathParams(step.url, step.pathParams),
-        headers,
-        body,
-        assertions,
-        extract,
-        thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
-        delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
-        blocking: step.blocking,
-        auth_type: step.authType,
-        auth_config:
-          step.authType === 'none' || step.authType === 'inherit'
-            ? null
-            : { ...step.authConfig, type: step.authType as AuthConfig['type'] },
-        sort_order: index,
-      })
+    const built = buildSuitePayload(form)
+    if ('error' in built) {
+      setStepParseError(built.error)
+      return
     }
+    const { payload } = built
 
-    const payload = {
-      name: trimmedName,
-      description: form.description.trim() || null,
-      thread_count: Number(form.thread_count) || 1,
-      delay_ms: Number(form.delay_ms) || 0,
-      steps,
+    const handleSaveSuccess = (saved: ScenarioSuite) => {
+      // This view unmounts right after (Run view / new tab), so it can't clear the dot itself.
+      setSaveStatus(tabId, 'saved')
+      onSaved(saved)
     }
-
     if (isEditMode && suite) {
-      updateSuite.mutate(
-        { id: suite.id, payload },
-        { onSuccess: (updated) => onSaved(updated) },
-      )
+      updateSuite.mutate({ id: suite.id, payload }, { onSuccess: handleSaveSuccess })
     } else {
-      createSuite.mutate(payload, { onSuccess: (created) => onSaved(created) })
+      createSuite.mutate(payload, { onSuccess: handleSaveSuccess })
     }
   }
 
