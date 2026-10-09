@@ -159,6 +159,27 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
   })
 
+  it('Escape backs out of the delete confirmation without deleting', async () => {
+    let deleteCallCount = 0
+    server.use(
+      http.delete(`${API}/scenario-suites/:id`, () => {
+        deleteCallCount++
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
+    // Focus lands on the safe choice, so Escape reaches the confirmation from the keyboard.
+    expect(screen.getByRole('button', { name: /^cancel$/i })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' })
+
+    expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Coupon Race')).toBeInTheDocument()
+    expect(deleteCallCount).toBe(0)
+  })
+
   it('confirming delete fires the mutation and removes the suite from the list', async () => {
     let deleteCallCount = 0
     server.use(

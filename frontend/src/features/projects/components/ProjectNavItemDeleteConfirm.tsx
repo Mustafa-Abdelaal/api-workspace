@@ -15,6 +15,13 @@ export function ProjectNavItemDeleteConfirm({
 }: ProjectNavItemDeleteConfirmProps) {
   return (
     <div
+      // Escape backs out, like the dialogs elsewhere; focus starts on the safe button.
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isPending) {
+          e.stopPropagation()
+          onCancel()
+        }
+      }}
       className={cn(
         'h-7 px-2 flex items-center gap-1.5 rounded-sm text-xs',
         // Light gets the shared destructive tint (error banners, ScenarioSuiteDeleteConfirm); the red-950 tint and
@@ -31,7 +38,7 @@ export function ProjectNavItemDeleteConfirm({
         disabled={isPending}
         aria-label="Confirm delete"
       >
-        {isPending ? '…' : 'Yes'}
+        {isPending ? '…' : 'Delete'}
       </button>
       <button
         className="shrink-0 text-muted-foreground hover:text-foreground"
@@ -42,7 +49,7 @@ export function ProjectNavItemDeleteConfirm({
         // choice so a keyboard user isn't left on <body>.
         autoFocus
       >
-        No
+        Cancel
       </button>
     </div>
   )

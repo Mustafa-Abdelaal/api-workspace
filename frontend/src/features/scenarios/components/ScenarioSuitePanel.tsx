@@ -332,7 +332,15 @@ function ScenarioSuiteDeleteConfirm({
   onCancel,
 }: ScenarioSuiteDeleteConfirmProps) {
   return (
-    <div className="px-2 py-1 flex items-center gap-2 text-xs rounded-sm bg-destructive/10">
+    <div
+      className="px-2 py-1 flex items-center gap-2 text-xs rounded-sm bg-destructive/10"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && !isPending) {
+          e.stopPropagation()
+          onCancel()
+        }
+      }}
+    >
       <span className="flex-1 text-muted-foreground truncate">
         Delete <span className="text-foreground font-mono">{suiteName}</span>?
       </span>
@@ -351,6 +359,8 @@ function ScenarioSuiteDeleteConfirm({
         className="h-6 px-2 text-[10px]"
         onClick={onCancel}
         disabled={isPending}
+        // The confirmation replaces the row's trash button; focus the safe choice so Escape works.
+        autoFocus
       >
         Cancel
       </Button>

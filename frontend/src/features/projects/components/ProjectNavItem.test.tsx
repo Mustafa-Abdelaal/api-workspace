@@ -302,6 +302,20 @@ describe('ProjectNavItem', () => {
     expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
   })
 
+  it('Escape cancels the delete confirmation, and the buttons say Delete and Cancel', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
+
+    expect(screen.getByRole('button', { name: 'Confirm delete' })).toHaveTextContent('Delete')
+    expect(screen.getByRole('button', { name: 'Cancel delete' })).toHaveTextContent('Cancel')
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
+    expect(screen.getByText(mockProject.name)).toBeInTheDocument()
+  })
+
   it('keeps keyboard focus on the row through the delete confirmation and its cancellation', async () => {
     // Regression (Phase 7 A2): the confirmation replaces the row, so the Delete button that
     // opened it unmounted and focus fell to <body> — both on opening and on cancelling.
