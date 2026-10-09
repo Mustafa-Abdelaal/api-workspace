@@ -4,7 +4,6 @@ import { AuthLayout } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
@@ -186,12 +185,14 @@ export function LoginPage() {
               <Label htmlFor="token_value" className="text-xs font-medium text-muted-foreground">
                 Access Token
               </Label>
-              <Textarea
+              <Input
                 id="token_value"
                 placeholder="Paste your access token here…"
                 value={tokenValue}
                 onChange={(e) => setTokenValue(e.target.value)}
-                className="font-mono text-xs resize-none h-24"
+                autoComplete="off"
+                spellCheck={false}
+                className="font-mono text-xs"
                 disabled={tokenPending}
                 aria-describedby="token_value_help"
                 autoFocus

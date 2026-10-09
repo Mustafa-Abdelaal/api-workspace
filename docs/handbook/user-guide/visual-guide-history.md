@@ -170,7 +170,7 @@ member" rule from §2 applies here too, so use it thoughtfully on a shared proje
 The **History** tab described above only exists for a saved Endpoint — it needs an Endpoint ID to
 scope the server-side record to. A request sent from a blank **Scratchpad** tab (no saved Endpoint
 behind it — opened with **Or send a quick request** on the workspace's empty screens, or via
-**Import from cURL** → **Run Only** when no endpoint tab is active) has nothing to attach a server
+**Import from cURL** → **Run Only**, which always runs in the Scratchpad and leaves your open endpoint tab alone) has nothing to attach a server
 record to, so it's written instead to a small journal kept entirely in your own browser's local
 storage — never synced to the server, never visible to teammates, and gone if you clear your
 browser's site data.

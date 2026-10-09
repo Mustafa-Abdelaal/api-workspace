@@ -99,8 +99,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const parseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
-  const activeTabId = useUIStore((s) => s.activeTabId)
-  const openTabs = useUIStore((s) => s.openTabs)
   const openTab = useUIStore((s) => s.openTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
@@ -116,7 +114,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const { data: projects } = useProjectList()
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
 
-  const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
@@ -168,17 +165,13 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       body: parsed.body,
     }
 
-    // If active tab is not an endpoint (or Example) request tab, open scratchpad and populate it
-    const activeTabType = activeTabId != null ? openTabs.find((t) => t.id === activeTabId)?.type : undefined
-    const isEndpointTab = activeTabType === 'endpoint' || activeTabType === 'example'
-    if (!isEndpointTab) openScratchpad()
-
-    const tabId = isEndpointTab ? activeTabId! : 'scratchpad'
+    // Run Only is a throwaway send, so it always goes through the Scratchpad: running it in
+    // the open endpoint tab would overwrite that tab's URL, body and unsaved edits.
+    openScratchpad()
+    const tabId = 'scratchpad'
 
     // Populate the panel (URL/method/headers/body + form rows) to match what's
-    // actually about to run — previously this only happened for the scratchpad
-    // branch, so running against an existing endpoint tab dispatched the parsed
-    // cURL but silently left that tab's panel showing its old, unrelated request.
+    // actually about to run.
     const draftHeaders: RequestHeader[] = Object.entries(parsed.headers).map(
       ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
     )
@@ -193,7 +186,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
     // parses the JSON body into rows when bodyMode is 'form').
     loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
     setIsRunning(true)
-    if (isEndpointTab && activeTabId) setLoading(activeTabId)
     setLastExecutedRequest(tabId, request)
 
     try {

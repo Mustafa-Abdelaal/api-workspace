@@ -203,7 +203,7 @@ pasted cURL command, instead of a whole collection:
 
 ![The "Import from cURL" dialog with a pasted curl command and two buttons, "Run Only" and "Create Endpoint"](images/endpoints-and-contract/29-curl-import.png)
 
-**Run Only** sends it once without saving anything; **Create Endpoint** saves it as a permanent
+**Run Only** sends it once without saving anything, in the Scratchpad, so the endpoint tab you have open and its unsaved edits are left alone; **Create Endpoint** saves it as a permanent
 endpoint the same way the New Endpoint form would.
 
 ---

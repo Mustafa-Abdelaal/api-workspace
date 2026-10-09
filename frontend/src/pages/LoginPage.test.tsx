@@ -224,6 +224,14 @@ describe('LoginPage', () => {
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
 
+  it('signs in when Enter is pressed in the token field', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), `${mockToken}{Enter}`)
+    await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
+  })
+
   it('stores the token and user in authStore after token login', async () => {
     const user = userEvent.setup()
     renderLoginPage()

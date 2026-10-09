@@ -50,22 +50,6 @@ Either way, correct the Overview help text.
 
 ---
 
-## ⚑ Replace browser-reserved shortcuts on the web build (UX-global-browser-reserved-shortcuts)
-
-**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-global-browser-reserved-shortcuts--advertised-shortcuts-the-browser-keeps-for-itself))
-
-**Problem:** The Keyboard Shortcuts dialog lists Close tab `Ctrl+W`, Toggle theme `Ctrl+Shift+T` and New project `Ctrl+Shift+N`. Chromium and Firefox never deliver these chords to a web page, so in the web build they close the browser tab, reopen a closed tab or open an incognito window (`WorkspacePage.tsx:627-640` claims `preventDefault` blocks the browser close; it doesn't). They work in the Electron app.
-
-**Options:**
-- **A (recommended):** keep the chords for Electron, add web-safe alternates (e.g. `Alt+W`, `Alt+Shift+T`, `Alt+Shift+N`), and have `ShortcutsDialog` show the binding for the platform it runs on; group the dialog's 18 rows while there.
-- **B:** keep the bindings, mark the three rows "Desktop app only" on the web build.
-
-**Size:** M.
-
-**Decision needed:** A or B, and which alternate chords if A.
-
----
-
 ## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
 
 **Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))
@@ -90,7 +74,6 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 |---|---|---|---|---|---|
 | UX-settings-base-url-copy | P2 | S | Beginner | Overview help and handbook `endpoints.md:43` describe a URL-bar prefix that doesn't exist; rewrite after the ⚑ Base URL decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-settings-base-url-copy--overview-help-text-describes-a-url-bar-prefix-that-doesnt-exist) |
 | UX-workflow-shortcut-pending-trigger | P2 | M | Power | Ctrl/Cmd+Shift+R with no active workflow stays pending and auto-runs the next workflow you open | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-workflow-shortcut-pending-trigger--an-unhandled-ctrlcmdshiftr-fires-a-workflow-later-unasked) |
-| UX-curl-run-only-replaces-tab | P2 | S | Both | Import cURL → Run Only rewrites the open endpoint tab (and its unsaved edits) instead of a scratch request; A: always Scratchpad (recommended), B: "Run in this tab" + confirm when dirty | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-curl-run-only-replaces-tab--run-only-overwrites-the-open-endpoint-tab-without-a-word) |
 | UX-tabs-unsaved-vs-4xx-dot | P2 | S | Both | Unsaved (amber) and 4xx (yellow) tab dots look the same; needs a shape-vs-style choice | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-tabs-unsaved-vs-4xx-dot--unsaved-and-4xx-tab-dots-are-the-same-colour) |
 | UX-accent-tint-contrast | P2 | S | Both | `bg-primary/10 text-primary` (active view tab) is 4.35:1 in Wanderer; needs a DESIGN.md recipe change | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-accent-tint-contrast--accent-text-on-the-accent-tint-is-4351-in-wanderer) |
 | UX-sidebar-delete-confirm-escape | P3 | M | Power | Inline project/workflow delete confirms ignore Escape and say Yes/No; move to the shared AlertDialog | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-sidebar-delete-confirm-escape--inline-delete-confirmations-ignore-escape-and-say-yesno) |
@@ -106,6 +89,4 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-step-concurrency-hidden | P2 | M | QA, Beginner | A step's thread count is invisible while collapsed and the override is behind a 10px link | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-tab-roles-on-toggles | P2 | M | Both | 33 `role="tab"` toggles with no tab keyboard pattern; use `aria-pressed` groups or a shared tab primitive | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-drift-detail-two-clicks | P3 | S | Beginner | "Drift detected: N fields" is text; make it a button that opens the Validation tab (renaming the tab waits on the ⚑ vocabulary decision) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-toast-success-contrast | P3 | S | Both | sonner success toast is 4.26:1 in Wanderer; override the library colour via `toastOptions.classNames` | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
 | UX-a11y-weak-input-focus | P3 | S | Both | About 26 inputs replace the focus ring with a border colour change; restore the shared ring (check both themes) | [2026-10-07](audits/2026-10-07-ux-audit/README.md#open-findings) |
-| UX-login-token-enter | P3 | S | Power | Enter in the Login Token field adds a newline instead of signing in; make it a one-line input | [2026-10-08](audits/2026-10-08-ux-audit-run2/README.md#ux-login-token-enter--enter-in-the-token-field-adds-a-newline-instead-of-signing-in) |

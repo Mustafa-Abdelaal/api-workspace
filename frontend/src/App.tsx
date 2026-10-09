@@ -52,7 +52,13 @@ export default function App() {
           dropped, since passive effects fire in tree order and AppRoutes' subtree used
           to come first. `position: fixed` means this reorder doesn't move where it
           renders on screen. */}
-      <Toaster position="bottom-right" theme={theme} richColors />
+      <Toaster
+        position="bottom-right"
+        theme={theme}
+        richColors
+        // sonner's light success green is 4.26:1 on its own background; darken the text (light theme only).
+        className="data-[sonner-theme=light]:[--success-text:hsl(140,100%,20%)]!"
+      />
       <AppRoutes />
     </BrowserRouter>
   )

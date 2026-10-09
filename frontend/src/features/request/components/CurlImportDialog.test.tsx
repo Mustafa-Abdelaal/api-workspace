@@ -145,11 +145,9 @@ describe('CurlImportDialog', () => {
     })
   })
 
-  // Previously "Run Only" against an already-open endpoint tab dispatched the parsed
-  // cURL but never touched that tab's requestDrafts/formRows — the request panel kept
-  // showing the endpoint's old, unrelated URL/body even though a different request had
-  // just actually been sent.
-  it('updates the active endpoint tab\'s draft and form rows on Run Only, not just the scratchpad path', async () => {
+  // Run Only used to rewrite the open endpoint tab (URL, body, unsaved edits) with the pasted
+  // request. It is a throwaway send now: it goes to the Scratchpad and leaves the tab alone.
+  it('runs in the Scratchpad and leaves the open endpoint tab and its unsaved edits untouched', async () => {
     server.use(
       http.post('https://api.example.com/users', () => HttpResponse.json({ ok: true })),
     )
@@ -170,12 +168,12 @@ describe('CurlImportDialog', () => {
     await user.click(screen.getByRole('button', { name: /run only/i }))
 
     await waitFor(() => {
-      const draft = useUIStore.getState().requestDrafts['ep-1']
-      expect(draft.url).toBe('https://api.example.com/users')
-      expect(draft.body).toBe('{"name":"Alice"}')
-      const rows = useUIStore.getState().formRows['ep-1']
-      expect(rows).toEqual([expect.objectContaining({ key: 'name', value: 'Alice', enabled: true })])
+      expect(useUIStore.getState().requestDrafts['scratchpad'].url).toBe('https://api.example.com/users')
+      expect(useUIStore.getState().activeTabId).toBe('scratchpad')
     })
+    const endpointDraft = useUIStore.getState().requestDrafts['ep-1']
+    expect(endpointDraft.url).toBe('/old-unrelated-path')
+    expect(endpointDraft.method).toBe('GET')
   })
 
   // Regression test for the openTab -> loadExampleIntoDraft ordering race: unlike the
