@@ -198,7 +198,7 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 
 - Each project has a `base_url` field (nullable string, stored on the backend).
 - The **resolved base URL** for a given request is: active environment variable `baseUrl` ?? `project.base_url` ?? `''`. The same variable resolver priority chain applies.
-- The URL bar displays the resolved base URL as a non-editable muted prefix left of the path input. If the path already begins with `http://` or `https://`, no prefix is applied.
+- The URL bar shows the resolved base URL on the **Base URL chip** left of the path input: its host, scheme and trailing slash dropped and path kept (`formatBaseUrlHost`), "No base URL" when empty, and a value with an unresolved `{{variable}}` as written — never a fake host. The chip's click opens a popover with the full value, Copy, Edit and the per-tab on/off control. If the path already begins with `http://` or `https://`, no base URL is applied and the chip is hidden (unless it's switched off).
 - On request send, the actual URL is `resolvedBaseUrl + path` (no prefix if path is absolute).
 - The resolved base URL prefix is re-computed whenever the active environment changes or variables change — it is a derived value, not stored in the draft.
 

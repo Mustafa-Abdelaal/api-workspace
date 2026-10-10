@@ -1013,6 +1013,7 @@ describe('RequestPanel', () => {
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(await screen.findByRole('button', { name: 'Turn off for this request' }))
     await user.clear(screen.getByRole('textbox', { name: 'Request URL' }))
     await user.type(screen.getByRole('textbox', { name: 'Request URL' }), 'https://other-host.example.com/users')
 
@@ -1032,6 +1033,7 @@ describe('RequestPanel', () => {
     expect(screen.queryByRole('tab', { name: 'Auth off' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(await screen.findByRole('button', { name: 'Turn off for this request' }))
 
     expect(screen.getByRole('tab', { name: 'Auth off' })).toBeInTheDocument()
     await user.click(screen.getByRole('tab', { name: 'Auth off' }))

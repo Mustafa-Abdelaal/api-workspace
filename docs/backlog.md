@@ -33,23 +33,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## ⚑ Show the host a request will hit (UX-endpoint-base-url-hidden)
-
-**Found:** 2026-10-05 by `/ux-audit` ([report](audits/2026-10-05-ux-audit/findings.md#ux-endpoint-base-url-hidden--the-host-a-request-will-hit-is-never-visible-at-send))
-
-**Problem:** The Base URL chip in the URL bar always reads "Base URL" and shows the resolved host only on hover or focus (a deliberate choice recorded in `URLBar.tsx:23-31`); its primary click turns the base URL off for that request. Staging and Production look identical in the environment picker (same green dot). Nothing on screen says which server Send will hit. Project Settings → Overview also tells users the base URL is "Displayed as a muted prefix in the URL bar", which isn't true.
-
-**Options:**
-- **A (recommended):** render the resolved host inside the chip (muted, truncated with `title`), move the on/off toggle into the chip's existing popover, and mark production-like environments in the picker.
-- **B:** keep the label-only chip; show the host in the environment trigger instead (`Staging · api.staging…`).
-Either way, correct the Overview help text.
-
-**Size:** M (URLBar chip, TopBar trigger, tests; reverses a recorded design decision).
-
-**Decision needed:** A or B — whether the destination host is always visible in the request composer.
-
----
-
 ## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
 
 **Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))
@@ -72,6 +55,5 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-settings-base-url-copy | P2 | S | Beginner | Overview help and handbook `endpoints.md:43` describe a URL-bar prefix that doesn't exist; rewrite after the ⚑ Base URL decision | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-settings-base-url-copy--overview-help-text-describes-a-url-bar-prefix-that-doesnt-exist) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
 | UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |

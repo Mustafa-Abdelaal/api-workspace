@@ -32,9 +32,19 @@ import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { ApiError } from '@/lib/api'
+import { isProductionLikeEnvironment } from '@/lib/environmentName'
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
+
+/** Visible text tag beside a production-like environment's name (see `isProductionLikeEnvironment`). */
+function ProductionTag() {
+  return (
+    <span className="shrink-0 rounded-sm border border-red-700/40 px-1 text-[10px] font-semibold leading-3.5 tracking-wide text-red-700 dark:border-red-400/40 dark:text-red-400">
+      PROD
+    </span>
+  )
+}
 
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
@@ -189,6 +199,10 @@ export function TopBar() {
     activeEnvironmentId != null
       ? (environments.find((e) => e.id === activeEnvironmentId)?.name ?? 'No Environment')
       : 'No Environment'
+  // Production-like names (prod / production / live) get a destructive dot plus a visible
+  // "PROD" tag — never colour alone (A11Y-07) — in the trigger and the list, so Staging and
+  // Production no longer look identical at Send (2026-10-05 UX audit).
+  const activeEnvIsProduction = activeEnvironmentId != null && isProductionLikeEnvironment(activeEnvName)
 
   function handleEnvChange(value: string | null) {
     if (value === NEW_ENV_VALUE) {
@@ -241,18 +255,25 @@ export function TopBar() {
           onValueChange={handleEnvChange}
           onOpenChange={(open) => { if (open && selectedProjectId) void refetchEnvironments() }}
         >
-          <SelectTrigger className="h-6 px-2 text-xs font-mono w-40 gap-1.5 border-border" aria-label="Active environment">
+          <SelectTrigger className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40')} aria-label="Active environment">
             <span className={cn(
               'w-1.5 h-1.5 rounded-full shrink-0 flex-none',
-              activeEnvironmentId ? 'bg-green-400' : 'bg-muted-foreground/40',
+              activeEnvIsProduction ? 'bg-destructive' : activeEnvironmentId ? 'bg-green-400' : 'bg-muted-foreground/40',
             )} />
             <span className="truncate flex-1 text-left">{activeEnvName}</span>
+            {activeEnvIsProduction && <ProductionTag />}
           </SelectTrigger>
           <SelectContent>
             <SelectItem value={NO_ENV_VALUE} className="text-xs font-mono">No Environment</SelectItem>
             {environments.map((env) => (
               <SelectItem key={env.id} value={env.id} className="text-xs font-mono">
-                {env.name}
+                {isProductionLikeEnvironment(env.name) ? (
+                  <>
+                    <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-destructive self-center" />
+                    {env.name}{' '}
+                    <ProductionTag />
+                  </>
+                ) : env.name}
               </SelectItem>
             ))}
             {selectedProjectId && (

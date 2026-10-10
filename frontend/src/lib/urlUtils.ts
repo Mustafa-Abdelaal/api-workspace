@@ -102,3 +102,20 @@ export function appendQueryParams(url: string, params: Record<string, string>): 
   const qs = entries.map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
   return url + separator + qs
 }
+
+/**
+ * What the URL bar's Base URL chip shows for a resolved base URL: the scheme and any
+ * trailing slash dropped, the host and path kept (`https://api.example.com/v1/` →
+ * `api.example.com/v1`). A value that still holds an unresolved `{{variable}}` is
+ * returned as written (trimmed), never shaped into something that looks like a host.
+ */
+export function formatBaseUrlHost(baseUrl: string): string {
+  const trimmed = baseUrl.trim()
+  if (hasUnresolvedVariable(trimmed)) return trimmed
+  return trimmed.replace(/^[a-z][a-z\d+.-]*:\/\//i, '').replace(/\/+$/, '')
+}
+
+/** True when `value` still contains a `{{variable}}` token after interpolation. */
+export function hasUnresolvedVariable(value: string): boolean {
+  return /\{\{[^}]*}}/.test(value)
+}

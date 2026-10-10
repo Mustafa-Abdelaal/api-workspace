@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   appendQueryParams,
   combineBaseAndPath,
+  formatBaseUrlHost,
+  hasUnresolvedVariable,
   getBasePathname,
   getParamsBasePath,
   isPrivateHost,
@@ -150,5 +152,29 @@ describe('isPrivateHost', () => {
 
   it('returns false for an unresolvable URL (e.g. unresolved {{baseUrl}})', () => {
     expect(isPrivateHost('{{baseUrl}}/items')).toBe(false)
+  })
+})
+
+describe('formatBaseUrlHost', () => {
+  it.each([
+    ['https://api.staging.example.com', 'api.staging.example.com'],
+    ['https://api.example.com/', 'api.example.com'],
+    ['http://localhost:8010/api/', 'localhost:8010/api'],
+    ['https://rx-dev.isupply.tech/isupply-development/api', 'rx-dev.isupply.tech/isupply-development/api'],
+    ['  https://api.example.com  ', 'api.example.com'],
+  ])('shows %s as %s', (input, expected) => {
+    expect(formatBaseUrlHost(input)).toBe(expected)
+  })
+
+  it('returns a value with an unresolved {{variable}} as written', () => {
+    expect(formatBaseUrlHost('{{base_url}}')).toBe('{{base_url}}')
+    expect(formatBaseUrlHost('https://{{host}}/api/')).toBe('https://{{host}}/api/')
+  })
+})
+
+describe('hasUnresolvedVariable', () => {
+  it('detects a {{variable}} token', () => {
+    expect(hasUnresolvedVariable('{{base_url}}/api')).toBe(true)
+    expect(hasUnresolvedVariable('https://api.example.com')).toBe(false)
   })
 })

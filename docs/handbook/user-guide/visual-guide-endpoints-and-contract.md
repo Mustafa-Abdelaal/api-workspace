@@ -193,7 +193,7 @@ even with an unresolved variable. The two together are why a Project Base URL li
 
 ### One line on Base URL
 
-A project's **Base URL** is what fills in the muted prefix you see in every endpoint's URL bar —
+A project's **Base URL** is the host you see on the Base URL chip at the start of every endpoint's URL bar —
 covered fully in its own upcoming guide. For now: an imported collection's detected base URL becomes
 the new project's Base URL automatically; when none is detected (as here), you set one yourself in
 Project Settings, which is exactly what §5 below does before sending a real request.
@@ -217,7 +217,7 @@ any other field:
 
 ![The Base URL field in Project Settings, with helper text explaining variable interpolation](images/endpoints-and-contract/14-base-url-field.png)
 
-With a real Base URL set, a fresh endpoint's URL bar shows it resolved as a muted prefix, and **Send**
+With a real Base URL set, a fresh endpoint's URL bar shows its host on the Base URL chip, and **Send**
 returns a genuine response — here, a small locally-hosted JSON file standing in for a real API, so the
 contract screenshots below are built from an actual HTTP round-trip, not a mock:
 

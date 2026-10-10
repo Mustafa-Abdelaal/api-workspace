@@ -65,14 +65,14 @@ same way every other field in the app does:
 
 ![The Overview tab filled in: Name "Fleet Telemetry API", a description about ingesting GPS/telemetry pings, and Base URL "https://api.fleet-telemetry.example.com"](images/project-management/06-overview-filled.png)
 
-Click **Save**, and the project's Base URL is now live — every request tab in this project shows it as
-a **Base URL** chip in the URL bar:
+Click **Save**, and the project's Base URL is now live — every request tab in this project shows its
+host on the **Base URL** chip at the start of the URL bar:
 
-![Close-up of a request tab's URL bar: a "Base URL" chip (pressed/on state) to the left of the path input reading "/auth/login"](images/project-management/07-urlbar-baseurl-on.png)
+![Close-up of a request tab's URL bar: the Base URL chip reading "api.fleet-telemetry.example.com" to the left of the path input reading "/auth/login"](images/project-management/07-urlbar-baseurl-on.png)
 
-Hovering the chip shows the resolved value and where it comes from:
+Clicking the chip shows the full value and where it comes from:
 
-![The Base URL chip's hover popover: the resolved URL "https://api.fleet-telemetry.example.com" with a copy button, the text "From this project's Base URL field," and a "Click to edit in Project Settings" link](images/project-management/08-baseurl-chip-tooltip.png)
+![The Base URL chip's popover: the resolved URL "https://api.fleet-telemetry.example.com" with a copy button, the text "From this project's Base URL field," an "Edit in Project Settings" link, and a "Turn off for this request" button](images/project-management/08-baseurl-chip-tooltip.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -87,10 +87,10 @@ variable name at Project and Environment scope for exactly this reason — see [
 
 ### Turning Base URL off for one request
 
-Click the chip itself (not the hover popover) to toggle it **off** for that one request tab. The
+Click the chip, then **Turn off for this request**, to switch it **off** for that one request tab. The
 request URL is then sent exactly as typed, with no host prefix — and no auth is injected either:
 
-![The same URL bar with the Base URL chip now in its "off" state, plus a hover popover reading "Off for this request — the URL above is sent exactly as typed, and no auth is sent either"](images/project-management/09-baseurl-off.png)
+![The same URL bar with the Base URL chip now in its struck-through "off" state, plus its popover reading "Off for this request — the URL is sent exactly as typed, and no auth is sent either" above a "Turn base URL back on" button](images/project-management/09-baseurl-off.png)
 
 This is a per-tab toggle, not a project setting — reopening the endpoint (or opening it in a fresh tab)
 starts with the Base URL back on.

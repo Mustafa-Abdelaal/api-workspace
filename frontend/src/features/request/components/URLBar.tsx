@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect, useCallback } from 'react'
+import { useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Check, Copy, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
 import {
@@ -7,9 +7,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
-import { getBasePathname, stripBaseOverlap, combineBaseAndPath } from '@/lib/urlUtils'
+import { getBasePathname, stripBaseOverlap, combineBaseAndPath, formatBaseUrlHost, hasUnresolvedVariable } from '@/lib/urlUtils'
 import { isMacPlatform } from '@/lib/platform'
 import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
@@ -22,13 +23,14 @@ import type { BaseUrlSource } from '@/lib/interpolation'
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 //
-// Fixed-width — shows the literal label "Base URL" (or "No base URL set"), never the
-// resolved value, the same convention this same bar already uses for a `{{variable}}`
-// chip: the name is always visible, the real value only on hover. The value is
-// identical across every endpoint in a project, so spending variable (and often large)
-// bar width rendering it inline is low value; the chip's own click toggles it on/off for
-// this one request — editing the actual value is a secondary action inside the hover
-// popover, next to Copy, not the chip's primary click target.
+// Shows the host the request will hit — the resolved base URL without its scheme
+// (`api.staging.example.com/v1`), muted and truncated, full value in `title` and the
+// accessible name — so the destination is on screen at Send, and switching Staging →
+// Production visibly changes it (2026-10-05 UX audit, UX-endpoint-base-url-hidden; this
+// reverses the earlier label-only "Base URL" chip). An empty value reads "No base URL"
+// and a value with an unresolved `{{variable}}` is shown as written, never as a fake
+// host. The chip's click opens a popover with the full value, Copy, Edit, and the
+// explicit per-request on/off control — the chip's click no longer toggles silently.
 
 interface BaseUrlChipProps {
   resolvedBaseUrl: string
@@ -40,16 +42,16 @@ interface BaseUrlChipProps {
   onOpenVariable?: () => void
   /** True when this tab's Base URL toggle is off — the request URL is sent exactly as
    * typed and no auth is injected (see `AuthPanel`'s banner). Renders a distinct "off"
-   * state; clicking the chip again turns it back on. */
+   * state; the popover's toggle turns it back on. */
   disabled?: boolean
-  /** Flips `disabled` for this tab — the chip's own click target. */
+  /** Flips `disabled` for this tab — the popover's "Turn off / Turn back on" control. */
   onToggle?: () => void
 }
 
 const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
   project: {
     tooltip: "From this project's Base URL field.",
-    cta: 'Click to edit in Project Settings',
+    cta: 'Edit in Project Settings',
   },
   session: {
     tooltip: "Set by a session override on the `baseUrl` variable — overriding the project's Base URL field. Cleared on reload.",
@@ -57,54 +59,41 @@ const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
   },
   global: {
     tooltip: "Set by a global `baseUrl` variable — overriding the project's Base URL field.",
-    cta: 'Click to edit in the Variables panel',
+    cta: 'Edit in the Variables panel',
   },
   none: {
     tooltip: 'No base URL is set for this project or environment — the request below has no resolvable host.',
-    cta: 'Click to set a Base URL in Project Settings',
+    cta: 'Set a Base URL in Project Settings',
   },
 }
 
 function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, onOpenVariable, disabled = false, onToggle }: BaseUrlChipProps) {
-  const chipRef = useRef<HTMLButtonElement>(null)
-  const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [rect, setRect] = useState<DOMRect | null>(null)
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const show = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-    if (chipRef.current) setRect(chipRef.current.getBoundingClientRect())
-    setOpen(true)
-  }, [])
-
-  const scheduleHide = useCallback(() => {
-    hideTimerRef.current = setTimeout(() => setOpen(false), 150)
-  }, [])
-
-  const cancelHide = useCallback(() => {
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
-  }, [])
-
-  useEffect(() => () => { if (hideTimerRef.current) clearTimeout(hideTimerRef.current) }, [])
+  useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current) }, [])
 
   function handleCopy() {
     void navigator.clipboard.writeText(resolvedBaseUrl)
     setCopied(true)
-    setTimeout(() => setCopied(false), 1200)
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
+    copiedTimerRef.current = setTimeout(() => setCopied(false), 1200)
   }
 
   // Driven by the actual value, not the source prop alone — a caller that only passes
   // `resolvedBaseUrl` (source left at its default) must still render a real chip, not
   // fall into the warning state just because `baseUrlSource` wasn't wired up.
-  const isUnset = !resolvedBaseUrl
+  const isUnset = !resolvedBaseUrl.trim()
+  const isUnresolved = !isUnset && hasUnresolvedVariable(resolvedBaseUrl)
+  const host = isUnset ? '' : formatBaseUrlHost(resolvedBaseUrl)
   const effectiveSource: BaseUrlSource = isUnset ? 'none' : baseUrlSource === 'none' ? 'project' : baseUrlSource
   const copy = SOURCE_COPY[effectiveSource]
-  // Where the Edit action (in the hover popover, not the chip's own click) routes to —
-  // Project Settings for the 'project'/'none' cases, the Variables panel for a Global
-  // variable win, except a session override, which has no dedicated settings screen
-  // (it's ephemeral and edited only via a `{{var}}` chip's own inline hover input).
-  // There is no 'environment'/'project-variable' case — see `BaseUrlSource`.
+  // Where the Edit action routes to — Project Settings for the 'project'/'none' cases,
+  // the Variables panel for a Global variable win, except a session override, which has
+  // no dedicated settings screen (it's ephemeral and edited only via a `{{var}}` chip's
+  // own inline hover input). There is no 'environment'/'project-variable' case — see
+  // `BaseUrlSource`.
   const handleEdit =
     effectiveSource === 'global'
       ? onOpenVariable
@@ -112,102 +101,104 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
         ? undefined
         : onOpenSettings
 
-  const tooltip =
-    open && rect
-      ? createPortal(
-          <div
-            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 220, maxWidth: 360 }}
-            className="z-50 bg-popover border border-border rounded-md shadow-lg p-2 flex flex-col gap-1.5"
-            onMouseEnter={cancelHide}
-            onMouseLeave={scheduleHide}
-          >
-            {!isUnset && (
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-muted-foreground font-mono break-all flex-1">
-                  {resolvedBaseUrl}
-                </span>
-                <button
-                  type="button"
-                  className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"
-                  onClick={handleCopy}
-                  aria-label="Copy base URL"
-                  title="Copy base URL"
-                >
-                  {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
-                </button>
-              </div>
-            )}
-            {disabled && (
-              <span className="text-[10px] text-muted-foreground">
-                Off for this request — the URL above is sent exactly as typed, and no auth
-                is sent either. Click the chip to turn it back on.
-              </span>
-            )}
-            <span className={cn('text-[10px]', isUnset ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
-              {copy.tooltip}
-            </span>
-            {/* Session overrides have no dedicated settings screen to route an Edit
-                action to (they're ephemeral, edited only via a `{{baseUrl}}` chip's own
-                inline hover input wherever it's typed) — say so instead of silently
-                showing no action at all, the way every other source gets one. */}
-            {effectiveSource === 'session' && (
-              <span className="text-[10px] text-muted-foreground">
-                Edit it via the <code className="font-mono">{'{{baseUrl}}'}</code> chip wherever you set the override.
-              </span>
-            )}
-            {handleEdit && (
-              <button
-                type="button"
-                className="self-start flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
-                onClick={handleEdit}
-                aria-label="Edit Base URL"
-              >
-                <Pencil size={10} />
-                {copy.cta}
-              </button>
-            )}
-          </div>,
-          document.body,
-        )
-      : null
+  const warn = !disabled && (isUnset || isUnresolved)
+  const label = isUnset ? 'No base URL' : host
+  const accessibleName = disabled
+    ? `Base URL off${isUnset ? '' : `: ${host}`} — not used for this request`
+    : isUnset
+      ? 'No base URL set'
+      : `Base URL: ${resolvedBaseUrl}`
 
   return (
-    <>
-      <button
-        type="button"
-        ref={chipRef}
-        onClick={onToggle}
-        onMouseEnter={show}
-        onMouseLeave={scheduleHide}
-        // Keyboard/screen-reader focus opens the same popover a mouse hover does — without
-        // this, the resolved value, Copy, and Edit are only reachable with a mouse.
-        onFocus={show}
-        onBlur={scheduleHide}
-        aria-pressed={!disabled}
-        aria-label={disabled ? 'Base URL off — click to turn back on' : isUnset ? 'No base URL set — click to turn off' : `Base URL: ${resolvedBaseUrl} — click to turn off`}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        aria-label={accessibleName}
         title={disabled ? 'Base URL is off for this request' : isUnset ? 'No base URL set' : resolvedBaseUrl}
         className={cn(
-          // Fixed-width, content stays constant ("Base URL" / "No base URL set") — the
-          // resolved value never renders inline, only in the hover popover above, so this
-          // chip's width doesn't grow with (or repeat) the same value on every endpoint.
-          'shrink-0 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors',
+          'shrink-0 min-w-0 max-w-60 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
           disabled
-            ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground/70 line-through hover:text-foreground'
-            : isUnset
+            ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground/70 hover:text-foreground'
+            : warn
               ? 'border-amber-600/40 bg-amber-600/10 text-amber-700 hover:bg-amber-600/20 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-400 dark:hover:bg-amber-400/20'
               : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/60',
         )}
       >
-        {disabled ? <Link2Off size={11} /> : isUnset ? <AlertTriangle size={11} /> : <Link2 size={11} />}
-        {/* "No base URL set" only applies to the warning styling above — once toggled off,
-            the "off" story (dashed/struck) takes over regardless of isUnset, so the two
-            states never contradict each other on the same label. */}
-        <span className="whitespace-nowrap">{!disabled && isUnset ? 'No base URL set' : 'Base URL'}</span>
-      </button>
-      {tooltip}
-    </>
+        {disabled
+          ? <Link2Off size={11} className="shrink-0" aria-hidden="true" />
+          : warn
+            ? <AlertTriangle size={11} className="shrink-0" aria-hidden="true" />
+            : <Link2 size={11} className="shrink-0" aria-hidden="true" />}
+        <span className={cn('truncate', disabled && 'line-through')}>{label}</span>
+      </PopoverTrigger>
+      <PopoverContent className="w-80 p-2" align="start">
+        <div className="flex flex-col gap-1.5 text-[11px]">
+          {!isUnset && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] text-foreground font-mono break-all flex-1">
+                {resolvedBaseUrl}
+              </span>
+              <button
+                type="button"
+                className="shrink-0 w-6 h-6 flex items-center justify-center rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={handleCopy}
+                aria-label="Copy base URL"
+                title="Copy base URL"
+              >
+                {copied ? <Check size={11} className="text-emerald-500" /> : <Copy size={11} />}
+              </button>
+            </div>
+          )}
+          {isUnresolved && !disabled && (
+            <span className="text-amber-700 dark:text-amber-400">
+              Has a variable with no value — Send stops until it has one.
+            </span>
+          )}
+          <span className={cn(isUnset && !disabled ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+            {copy.tooltip}
+          </span>
+          {/* Session overrides have no dedicated settings screen to route an Edit
+              action to (they're ephemeral, edited only via a `{{baseUrl}}` chip's own
+              inline hover input wherever it's typed) — say so instead of silently
+              showing no action at all, the way every other source gets one. */}
+          {effectiveSource === 'session' && (
+            <span className="text-muted-foreground">
+              Edit it via the <code className="font-mono">{'{{baseUrl}}'}</code> chip wherever you set the override.
+            </span>
+          )}
+          {handleEdit && (
+            <button
+              type="button"
+              className="self-start flex items-center gap-1 h-6 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => { setOpen(false); handleEdit() }}
+              aria-label="Edit Base URL"
+            >
+              <Pencil size={10} aria-hidden="true" />
+              {copy.cta}
+            </button>
+          )}
+          {onToggle && (
+            <div className="flex flex-col gap-1 border-t border-border pt-1.5">
+              <span className="text-muted-foreground">
+                {disabled
+                  ? 'Off for this request — the URL is sent exactly as typed, and no auth is sent either.'
+                  : 'Turning it off sends the URL exactly as typed, with no auth, for this request only.'}
+              </span>
+              <button
+                type="button"
+                className="self-start inline-flex items-center gap-1 h-6 px-2 rounded-md border border-border text-foreground hover:bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                onClick={onToggle}
+              >
+                {disabled ? <Link2 size={11} aria-hidden="true" /> : <Link2Off size={11} aria-hidden="true" />}
+                {disabled ? 'Turn base URL back on' : 'Turn off for this request'}
+              </button>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
+
 
 // ── URLBar ────────────────────────────────────────────────────────────────────
 

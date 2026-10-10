@@ -311,6 +311,41 @@ describe('TopBar', () => {
     expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
   })
 
+  it('tags a production-like environment "PROD" in the trigger, but not a staging one', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging'), makeEnv('env-2', 'Production')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    const { unmount } = renderTopBar()
+    const combobox = screen.getByRole('combobox', { name: 'Active environment' })
+    await waitFor(() => expect(combobox).toHaveTextContent('Staging'))
+    expect(combobox).not.toHaveTextContent('PROD')
+    unmount()
+
+    useUIStore.setState({ activeEnvironmentId: 'env-2' })
+    renderTopBar()
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveTextContent('ProductionPROD'),
+    )
+  })
+
+  it('tags production-like environments "PROD" in the list, and leaves look-alike names untagged', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'product-catalog'), makeEnv('env-2', 'EU Live')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    expect(await screen.findByRole('option', { name: 'EU Live PROD' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'product-catalog' })).toBeInTheDocument()
+  })
+
   it('refetches the environment list each time the selector is opened, picking up out-of-band changes', async () => {
     const user = userEvent.setup()
     let callCount = 0

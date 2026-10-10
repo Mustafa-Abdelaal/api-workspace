@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, act, waitFor } from '@testing-library/react'
+import { screen, act, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -173,27 +173,38 @@ describe('URLBar', () => {
     expect(screen.getByText('{id}')).toHaveClass('text-red-700')
   })
 
-  // ── Base URL chip (fixed-width — the resolved value never renders inline,
-  // only in the hover popover; same convention as this bar's {{variable}} chips) ──
+  // ── Base URL chip — shows the host the request will hit (2026-10-05 UX audit,
+  // UX-endpoint-base-url-hidden); its click opens a popover, never toggles silently ──
 
-  it('renders a fixed "Base URL" label regardless of the resolved value', () => {
+  it('renders the resolved host inside the chip, scheme dropped and path kept', () => {
     seedDraft('/v1/dashboard')
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
     )
-    const chip = screen.getByRole('button', { name: /^Base URL:/ })
-    expect(chip).toHaveTextContent('Base URL')
-    // The resolved value is never rendered inline in the chip itself.
-    expect(chip).not.toHaveTextContent('rx-dev.isupply.tech')
+    const chip = screen.getByRole('button', { name: 'Base URL: https://rx-dev.isupply.tech/isupply-development/api/' })
+    expect(chip).toHaveTextContent('rx-dev.isupply.tech/isupply-development/api')
+    expect(chip).not.toHaveTextContent('https://')
+    expect(chip).toHaveAttribute('title', 'https://rx-dev.isupply.tech/isupply-development/api/')
   })
 
-  it('keeps the same fixed label for a genuinely long resolved value', () => {
-    seedDraft('/dashboard')
-    const longBaseUrl = 'https://api.taskflow.dev/v1/internal/services/gateway/routing'
-    renderWithProviders(
-      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl={longBaseUrl} />,
+  it('changes the visible host when the resolved base URL changes (e.g. Staging → Production)', () => {
+    seedDraft('/v1/dashboard')
+    const { rerender } = renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://api.staging.example.com" />,
     )
-    expect(screen.getByRole('button', { name: /^Base URL:/ })).toHaveTextContent('Base URL')
+    expect(screen.getByRole('button', { name: /^Base URL:/ })).toHaveTextContent('api.staging.example.com')
+    rerender(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://api.example.com" />)
+    expect(screen.getByRole('button', { name: /^Base URL:/ })).toHaveTextContent(/^api\.example\.com$/)
+  })
+
+  it('shows a base URL with an unresolved variable as written, in the warning style, not as a fake host', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="{{base_url}}/api" />,
+    )
+    const chip = screen.getByRole('button', { name: 'Base URL: {{base_url}}/api' })
+    expect(chip).toHaveTextContent('{{base_url}}/api')
+    expect(chip).toHaveClass('text-amber-700')
   })
 
   it('does not render the base URL chip when the path is already absolute (http/https)', () => {
@@ -204,28 +215,31 @@ describe('URLBar', () => {
     expect(screen.queryByRole('button', { name: /Base URL/ })).not.toBeInTheDocument()
   })
 
-  it('reveals the full base URL in a tooltip on hover', async () => {
+  it('opens a popover with the full base URL when the chip is clicked', async () => {
     const user = userEvent.setup()
     seedDraft('/v1/dashboard')
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
     )
-    await user.hover(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     expect(await screen.findByText('https://rx-dev.isupply.tech/isupply-development/api/')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Copy base URL' })).toBeInTheDocument()
   })
 
-  it('also reveals the tooltip on keyboard focus, not just mouse hover (the popover must be keyboard-reachable)', async () => {
+  it('opens the popover from the keyboard too (Enter on the focused chip)', async () => {
+    const user = userEvent.setup()
     seedDraft('/v1/dashboard')
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/" />,
     )
     screen.getByRole('button', { name: /^Base URL:/ }).focus()
+    await user.keyboard('{Enter}')
     expect(await screen.findByText('https://rx-dev.isupply.tech/isupply-development/api/')).toBeInTheDocument()
   })
 
-  // ── Base URL toggle — the chip's own click, no separate control ─────────────
+  // ── Base URL toggle — an explicit control in the chip's popover ──────────────
 
-  it('calls onToggleBaseUrl when the chip is clicked', async () => {
+  it("does not toggle the base URL from the chip's own click", async () => {
     const user = userEvent.setup()
     const onToggleBaseUrl = vi.fn()
     seedDraft('/v1/dashboard')
@@ -239,10 +253,28 @@ describe('URLBar', () => {
       />,
     )
     await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+    expect(onToggleBaseUrl).not.toHaveBeenCalled()
+  })
+
+  it('calls onToggleBaseUrl from the popover\'s "Turn off for this request" control', async () => {
+    const user = userEvent.setup()
+    const onToggleBaseUrl = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar
+        tabId={TAB_ID}
+        onSend={vi.fn()}
+        isLoading={false}
+        resolvedBaseUrl="https://rx-dev.isupply.tech/api/"
+        onToggleBaseUrl={onToggleBaseUrl}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(await screen.findByRole('button', { name: 'Turn off for this request' }))
     expect(onToggleBaseUrl).toHaveBeenCalledOnce()
   })
 
-  it('shows a struck-through "off" state, and clicking it again is the only way back on', async () => {
+  it('shows a struck-through "off" state, turned back on from the popover', async () => {
     const user = userEvent.setup()
     const onToggleBaseUrl = vi.fn()
     seedDraft('/v1/dashboard')
@@ -256,10 +288,12 @@ describe('URLBar', () => {
         onToggleBaseUrl={onToggleBaseUrl}
       />,
     )
-    const chip = screen.getByRole('button', { name: 'Base URL off — click to turn back on' })
-    expect(chip).toHaveClass('line-through')
+    const chip = screen.getByRole('button', { name: 'Base URL off: rx-dev.isupply.tech/api — not used for this request' })
+    expect(within(chip).getByText('rx-dev.isupply.tech/api')).toHaveClass('line-through')
 
     await user.click(chip)
+    expect(onToggleBaseUrl).not.toHaveBeenCalled()
+    await user.click(await screen.findByRole('button', { name: 'Turn base URL back on' }))
     expect(onToggleBaseUrl).toHaveBeenCalledOnce()
   })
 
@@ -274,7 +308,7 @@ describe('URLBar', () => {
         baseUrlDisabled
       />,
     )
-    expect(screen.getByRole('button', { name: 'Base URL off — click to turn back on' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Base URL off/ })).toBeInTheDocument()
   })
 
   it('suppresses the resolved-URL preview while the Base URL toggle is off', async () => {
@@ -293,7 +327,7 @@ describe('URLBar', () => {
     expect(screen.queryByText(/^→ /)).not.toBeInTheDocument()
   })
 
-  it('explains the off state and its auth effect in the tooltip', async () => {
+  it('explains the off state and its auth effect in the popover', async () => {
     const user = userEvent.setup()
     seedDraft('/v1/dashboard')
     renderWithProviders(
@@ -303,16 +337,16 @@ describe('URLBar', () => {
         isLoading={false}
         resolvedBaseUrl="https://rx-dev.isupply.tech/api/"
         baseUrlDisabled
+        onToggleBaseUrl={vi.fn()}
       />,
     )
-    await user.hover(screen.getByRole('button', { name: 'Base URL off — click to turn back on' }))
+    await user.click(screen.getByRole('button', { name: /^Base URL off/ }))
     expect(await screen.findByText(/no auth is sent either/)).toBeInTheDocument()
   })
 
-  // ── Edit action (hover popover, next to Copy) — a separate control from the
-  // chip's own click, which always toggles ──────────────────────────────────
+  // ── Edit action (popover, next to Copy) — a separate control from the toggle ──
 
-  it('calls onOpenBaseUrlSettings from the Edit action, without toggling the chip', async () => {
+  it('calls onOpenBaseUrlSettings from the Edit action, without toggling the base URL', async () => {
     const user = userEvent.setup()
     const onOpenBaseUrlSettings = vi.fn()
     const onToggleBaseUrl = vi.fn()
@@ -327,7 +361,7 @@ describe('URLBar', () => {
         onToggleBaseUrl={onToggleBaseUrl}
       />,
     )
-    await user.hover(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     await user.click(await screen.findByRole('button', { name: 'Edit Base URL' }))
     expect(onOpenBaseUrlSettings).toHaveBeenCalledOnce()
     expect(onToggleBaseUrl).not.toHaveBeenCalled()
@@ -340,8 +374,9 @@ describe('URLBar', () => {
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
     )
-    const chip = screen.getByRole('button', { name: 'No base URL set — click to turn off' })
-    expect(chip).toHaveTextContent('No base URL set')
+    const chip = screen.getByRole('button', { name: 'No base URL set' })
+    expect(chip).toHaveTextContent('No base URL')
+    expect(chip).toHaveClass('text-amber-700')
   })
 
   it('still does not render a chip at all when the path is absolute, even with no base URL', () => {
@@ -367,7 +402,7 @@ describe('URLBar', () => {
         baseUrlSource="global"
       />,
     )
-    await user.hover(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     expect(await screen.findByText(/overriding the project's Base URL field/)).toBeInTheDocument()
   })
 
@@ -392,7 +427,7 @@ describe('URLBar', () => {
         onOpenBaseUrlVariable={onOpenBaseUrlVariable}
       />,
     )
-    await user.hover(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     expect(await screen.findByText(/global `baseUrl` variable/)).toBeInTheDocument()
     await user.click(await screen.findByRole('button', { name: 'Edit Base URL' }))
     expect(onOpenBaseUrlVariable).toHaveBeenCalledOnce()
@@ -410,7 +445,7 @@ describe('URLBar', () => {
         baseUrlSource="session"
       />,
     )
-    await user.hover(screen.getByRole('button', { name: /^Base URL:/ }))
+    await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     expect(await screen.findByText(/session override/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit Base URL' })).not.toBeInTheDocument()
     // No Edit button, but the tooltip still says where it actually is edited — never
