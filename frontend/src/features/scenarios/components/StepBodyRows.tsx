@@ -1,10 +1,13 @@
-import { X, Plus } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ChevronRight, X, Plus } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formRowKind, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
 
@@ -32,71 +35,157 @@ interface StepBodyRowsProps {
  * authoring surface for the step body (Raw/JSON stays available as the
  * explicit secondary mode, see docs/rules/postman-ui.md "Form-First Input
  * Principle"). Mirrors `StepHeaderRows`'s local-state pattern plus an
- * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape.
+ * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape —
+ * an Object or List row opens under its arrow into indented rows of its own.
  */
 export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: StepBodyRowsProps) {
-  function updateRow(id: string, patch: Partial<StepBodyRowDraft>) {
-    onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
+  // Which Object and List rows are open; a top-level one starts open, a deeper one closed,
+  // matching the request's Form body (`FormBodyEditor`).
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
+  const hasNestedRows = rows.some(isNestedFormRow)
+
+  function isOpen(rowId: string, depth: number) {
+    return openOverrides[rowId] ?? depth === 0
   }
 
-  function removeRow(id: string) {
-    onChange(rows.filter((row) => row.id !== id))
+  function setOpen(rowId: string, open: boolean) {
+    setOpenOverrides((current) => ({ ...current, [rowId]: open }))
+  }
+
+  // `ancestors` are the ids from the top-level row down to the row's parent; a top-level
+  // row has none. A nested edit rewrites its top-level row's value and fields together.
+  function editChildren(ancestors: string[], edit: (children: StepBodyRowDraft[]) => StepBodyRowDraft[]) {
+    const [topId, ...path] = ancestors
+    onChange(rows.map((row) => (row.id === topId ? editFormRowChildren(row, path, edit) : row)))
+  }
+
+  function updateRow(ancestors: string[], id: string, patch: Partial<StepBodyRowDraft>) {
+    const apply = (list: StepBodyRowDraft[]) => list.map((row) => (row.id === id ? { ...row, ...patch } : row))
+    if (ancestors.length === 0) onChange(apply(rows))
+    else editChildren(ancestors, apply)
+  }
+
+  function retypeRow(ancestors: string[], row: StepBodyRowDraft, kind: FormRowKind) {
+    const { value, literal, children } = retypeFormRow(row, kind)
+    updateRow(ancestors, row.id, { value, literal, children })
+    if (kind === 'object' || kind === 'list') setOpen(row.id, true)
+  }
+
+  function removeRow(ancestors: string[], id: string) {
+    const drop = (list: StepBodyRowDraft[]) => list.filter((row) => row.id !== id)
+    if (ancestors.length === 0) onChange(drop(rows))
+    else editChildren(ancestors, drop)
   }
 
   function addRow() {
     onChange([...rows, { id: crypto.randomUUID(), key: '', value: '', enabled: true }])
   }
 
-  return (
-    <div className="flex flex-col gap-1">
-      {rows.map((row) => (
-        <div key={row.id} className={`flex items-center gap-1 ${!row.enabled ? 'opacity-50' : ''}`}>
+  function addChild(ancestors: string[], row: StepBodyRowDraft) {
+    editChildren([...ancestors, row.id], (children) => [...children, newFormRowChild()])
+    setOpen(row.id, true)
+  }
+
+  function renderIndent(depth: number) {
+    return Array.from({ length: depth }, (_, i) => (
+      <span key={i} aria-hidden="true" className="ml-1.5 w-1 shrink-0 self-stretch border-l border-border" />
+    ))
+  }
+
+  /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
+   * is set for a List item, which is named by its place instead of a key. */
+  function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number): ReactNode {
+    const kind = formRowKind(row)
+    const nested = kind === 'object' || kind === 'list'
+    const open = nested && isOpen(row.id, depth)
+    const name = itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed'
+    // Where two editors share a dialog (an Example's request and response bodies), nested
+    // controls are named with the editor's label too.
+    const scopedName = label && depth > 0 ? `${label} ${name}` : name
+    const children = nested ? formRowChildren(row) : []
+    const childDimmed = dimmed || !row.enabled
+    return (
+      <Fragment key={row.id}>
+        <div className={cn('flex items-center gap-1', childDimmed && 'opacity-50')}>
           <Checkbox
             checked={row.enabled}
-            onCheckedChange={(checked) => updateRow(row.id, { enabled: checked === true })}
-            aria-label={`Enable row ${row.key || 'unnamed'}`}
+            onCheckedChange={(checked) => updateRow(ancestors, row.id, { enabled: checked === true })}
+            aria-label={`Enable row ${scopedName}`}
           />
-          <div className="flex-1 min-w-0">
-            <VariableInput
-              value={row.key}
-              onChange={(key) => updateRow(row.id, { key })}
-              suggestions={suggestions}
-              placeholder="key"
-              aria-label={label ? `${label}: row key` : 'Body row key'}
-              className="h-6 text-[11px]"
-              chips
-            />
+          {/* With nested rows the key column also holds the indent and the arrow, so it gets more room */}
+          <div className={cn('min-w-0 flex items-center gap-1 self-stretch', hasNestedRows ? 'flex-[1.4]' : 'flex-1')}>
+            {renderIndent(depth)}
+            {nested ? (
+              <button
+                type="button"
+                onClick={() => setOpen(row.id, !open)}
+                className="h-6 w-6 shrink-0 self-center flex items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
+                aria-expanded={open}
+                aria-label={`${open ? 'Collapse' : 'Expand'} ${label ? `${label} ${name}` : name}`}
+              >
+                <ChevronRight size={11} className={cn('transition-transform', open && 'rotate-90')} />
+              </button>
+            ) : (
+              (depth > 0 || hasNestedRows) && <span aria-hidden="true" className="w-6 shrink-0" />
+            )}
+            {itemIndex !== undefined ? (
+              <span className="h-6 flex-1 min-w-0 self-center flex items-center overflow-hidden whitespace-nowrap rounded border border-dashed border-border px-1.5 font-mono text-[11px] text-muted-foreground">
+                {name}
+              </span>
+            ) : (
+              <div className="flex-1 min-w-0 self-center">
+                <VariableInput
+                  value={row.key}
+                  onChange={(key) => updateRow(ancestors, row.id, { key })}
+                  suggestions={suggestions}
+                  placeholder="key"
+                  aria-label={label ? `${label}: row key` : 'Body row key'}
+                  className="h-6 text-[11px]"
+                  chips
+                />
+              </div>
+            )}
           </div>
           <div className="flex-1 min-w-0">
-            <VariableInput
-              value={row.value}
-              onChange={(value) => updateRow(row.id, { value })}
-              suggestions={suggestions}
-              placeholder="value"
-              aria-label={label ? `${label}: row value` : 'Body row value'}
-              className="h-6 text-[11px]"
-              chips
-            />
+            {nested ? (
+              // A mouse shortcut for the arrow, which is the one keyboard stop for opening the row.
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={() => setOpen(row.id, !open)}
+                className="h-6 w-full min-w-0 flex items-center rounded border border-border px-2 text-[11px] text-muted-foreground hover:text-foreground transition-colors"
+                aria-expanded={open}
+              >
+                <span className="truncate">{nestedFormRowSummary(kind, children.length)}</span>
+              </button>
+            ) : (
+              <VariableInput
+                value={row.value}
+                onChange={(value) => updateRow(ancestors, row.id, { value })}
+                suggestions={suggestions}
+                placeholder="value"
+                aria-label={label ? `${label}: row value` : 'Body row value'}
+                className="h-6 text-[11px]"
+                chips
+              />
+            )}
           </div>
           <Select
-            value={formRowKind(row)}
-            onValueChange={(kind) => {
-              const { value, literal } = retypeFormRow(row, kind as FormRowKind)
-              updateRow(row.id, { value, literal })
-            }}
+            value={kind}
+            onValueChange={(next) => retypeRow(ancestors, row, next as FormRowKind)}
             disabled={disabled}
           >
             <SelectTrigger
               size="sm"
               className="h-6 w-[88px] shrink-0 px-1.5 text-[10px]"
-              aria-label={`Sent as for ${row.key || 'unnamed'}`}
+              aria-label={`Sent as for ${scopedName}`}
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(KIND_LABELS) as FormRowKind[]).map((kind) => (
-                <SelectItem key={kind} value={kind} className="text-xs">
-                  {KIND_LABELS[kind]}
+              {(Object.keys(KIND_LABELS) as FormRowKind[]).map((option) => (
+                <SelectItem key={option} value={option} className="text-xs">
+                  {KIND_LABELS[option]}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -106,14 +195,46 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
             variant="ghost"
             size="sm"
             className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => removeRow(row.id)}
-            aria-label={label ? `Remove ${label} row` : 'Remove body row'}
+            onClick={() => removeRow(ancestors, row.id)}
+            aria-label={depth > 0 ? `Remove ${scopedName}` : label ? `Remove ${label} row` : 'Remove body row'}
             disabled={disabled}
           >
             <X size={11} />
           </Button>
         </div>
-      ))}
+
+        {open && (
+          <>
+            {children.map((child, i) =>
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined),
+            )}
+            <div className={cn('flex items-center gap-1 self-stretch', childDimmed && 'opacity-50')}>
+              {/* Lines up with the Checkbox column (h-4 w-4) */}
+              <span aria-hidden="true" className="w-4 shrink-0" />
+              {renderIndent(depth + 1)}
+              <span aria-hidden="true" className="w-6 shrink-0" />
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-6 px-1.5 text-[10px] text-muted-foreground flex items-center gap-1"
+                onClick={() => addChild(ancestors, row)}
+                disabled={disabled}
+                aria-label={`${kind === 'list' ? 'Add item to' : 'Add field to'} ${label ? `${label} ${name}` : name}`}
+              >
+                <Plus size={10} />
+                {kind === 'list' ? 'Add item' : 'Add field'}
+              </Button>
+            </div>
+          </>
+        )}
+      </Fragment>
+    )
+  }
+
+  return (
+    <div className="flex flex-col gap-1">
+      {rows.map((row) => renderRow(row, [], 0, false))}
       <Button
         type="button"
         variant="ghost"

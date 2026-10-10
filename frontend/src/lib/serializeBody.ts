@@ -91,6 +91,13 @@ export function editFormRowChildren(
   return withFormRowChildren(row, children.map((child) => (child.id === id ? editFormRowChildren(child, rest, edit) : child)))
 }
 
+/** "Object · 3 fields" or "List · 1 item" — what an Object or List row shows in place of its JSON. */
+export function nestedFormRowSummary(kind: FormRowKind, count: number): string {
+  return kind === 'list'
+    ? `List · ${count} ${count === 1 ? 'item' : 'items'}`
+    : `Object · ${count} ${count === 1 ? 'field' : 'fields'}`
+}
+
 /** A new, empty Text field or item to add to an Object or List row. */
 export function newFormRowChild(): FormBodyRow {
   return { id: crypto.randomUUID(), key: '', value: '', enabled: true }

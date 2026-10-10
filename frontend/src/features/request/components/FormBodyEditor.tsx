@@ -7,7 +7,7 @@ import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
@@ -22,13 +22,6 @@ const KIND_LABELS: Record<FormRowKind, string> = {
   null: 'Empty (null)',
   list: 'List',
   object: 'Object',
-}
-
-/** "Object · 3 fields" or "List · 1 item" — what an Object or List row shows in place of its JSON. */
-function nestedSummary(kind: FormRowKind, count: number): string {
-  return kind === 'list'
-    ? `List · ${count} ${count === 1 ? 'item' : 'items'}`
-    : `Object · ${count} ${count === 1 ? 'field' : 'fields'}`
 }
 
 interface FormBodyEditorProps {
@@ -195,7 +188,7 @@ export function FormBodyEditor({
               className="h-7 min-w-0 flex items-center rounded border border-border px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
               aria-expanded={open}
             >
-              <span className="truncate">{nestedSummary(kind, children.length)}</span>
+              <span className="truncate">{nestedFormRowSummary(kind, children.length)}</span>
             </button>
           ) : (
             <VariableInput

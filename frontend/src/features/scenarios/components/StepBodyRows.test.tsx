@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -97,5 +98,60 @@ describe('StepBodyRows', () => {
     renderWithProviders(<StepBodyRows rows={rows} onChange={onChange} suggestions={[]} />)
     await user.click(screen.getAllByLabelText('Remove body row')[0])
     expect(onChange).toHaveBeenCalledWith([expect.objectContaining({ key: 'amount' })])
+  })
+
+  // ── Object and List rows ───────────────────────────────────────────────────
+
+  /** Holds the rows like a real parent does, reporting each change. */
+  function StatefulRows({ initial, onRows }: { initial: StepBodyRowDraft[]; onRows: (rows: StepBodyRowDraft[]) => void }) {
+    const [rows, setRows] = useState(initial)
+    return <StepBodyRows rows={rows} onChange={(next) => { setRows(next); onRows(next) }} suggestions={[]} />
+  }
+
+  const NESTED: StepBodyRowDraft[] = [
+    { id: '1', key: 'address', value: '{"city":"Cairo"}', enabled: true, literal: true },
+    { id: '2', key: 'items', value: '[{"sku":"A","qty":2}]', enabled: true, literal: true },
+  ]
+
+  it('shows an Object or List as indented rows under an open arrow instead of JSON', () => {
+    renderWithProviders(<StatefulRows initial={NESTED} onRows={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Object · 1 field' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('{"city":"Cairo"}')).not.toBeInTheDocument()
+    expect(screen.getByText('item 0')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand item 0' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('writes a nested edit back into the value its top-level row sends', async () => {
+    const user = userEvent.setup()
+    const onRows = vi.fn()
+    renderWithProviders(<StatefulRows initial={NESTED} onRows={onRows} />)
+    await user.click(screen.getByRole('button', { name: 'Expand item 0' }))
+    const qty = screen.getByDisplayValue('2')
+    await user.clear(qty)
+    await user.type(qty, '5')
+    const items = onRows.mock.lastCall?.[0][1] as StepBodyRowDraft
+    expect(JSON.parse(items.value)).toEqual([{ sku: 'A', qty: 5 }])
+  })
+
+  it('adds an item to a List and removes a nested field', async () => {
+    const user = userEvent.setup()
+    const onRows = vi.fn()
+    renderWithProviders(<StatefulRows initial={NESTED} onRows={onRows} />)
+    await user.click(screen.getByRole('button', { name: 'Add item to items' }))
+    expect(screen.getByRole('button', { name: 'List · 2 items' })).toBeInTheDocument()
+    expect(JSON.parse((onRows.mock.lastCall?.[0][1] as StepBodyRowDraft).value)).toEqual([{ sku: 'A', qty: 2 }, ''])
+    await user.click(screen.getByRole('button', { name: 'Remove city' }))
+    expect(JSON.parse((onRows.mock.lastCall?.[0][0] as StepBodyRowDraft).value)).toEqual({})
+  })
+
+  it('names nested controls with the editor label and disables nested editing with the editor', () => {
+    renderWithProviders(<StepBodyRows rows={NESTED} onChange={vi.fn()} suggestions={[]} label="Request Body" disabled />)
+    expect(screen.getByRole('button', { name: 'Collapse Request Body address' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Add item to Request Body items' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove Request Body city' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Sent as for Request Body city' })).toBeDisabled()
+    // A top-level row keeps the names it had before rows could nest.
+    expect(screen.getByRole('checkbox', { name: 'Enable row address' })).toBeInTheDocument()
   })
 })
