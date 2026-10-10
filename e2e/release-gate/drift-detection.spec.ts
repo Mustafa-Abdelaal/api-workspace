@@ -11,6 +11,8 @@
  * endpoint, then execute a request against httpbin.org. The response from httpbin
  * does NOT match the schema, so the drift detector fires. For the "no drift"
  * case we define a schema that matches httpbin's actual response shape.
+ * httpbin's body is not wrapped in `data`, so each link sets `response_wrapped: false`
+ * (since ADR 030 an endpoint expects its Resource under `data` by default).
  */
 
 import { test, expect } from './fixtures/test';
@@ -38,7 +40,7 @@ test('missing required field triggers a drift warning', async ({
     required: true,
     nullable: false,
   });
-  await linkResourceToEndpoint(user.token, endpoint.id, resource.id);
+  await linkResourceToEndpoint(user.token, endpoint.id, resource.id, { wrapped: false });
 
   await expandProject(page, project.name);
   await openEndpoint(page, endpoint.method, endpoint.path);
@@ -82,7 +84,7 @@ test('type mismatch triggers a drift warning', async ({
     required: true,
     nullable: false,
   });
-  await linkResourceToEndpoint(user.token, ep.id, resource.id);
+  await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
   await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
@@ -124,7 +126,7 @@ test('enum breach triggers a drift warning', async ({
     nullable: false,
     enumValues: ['allowed_value_1', 'allowed_value_2'],
   });
-  await linkResourceToEndpoint(user.token, ep.id, resource.id);
+  await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
   await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
@@ -168,7 +170,7 @@ test('valid payload matching schema shows no drift warnings', async ({
     required: false, // optional — if present it must be a string (which it is)
     nullable: false,
   });
-  await linkResourceToEndpoint(user.token, ep.id, resource.id);
+  await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
   await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });

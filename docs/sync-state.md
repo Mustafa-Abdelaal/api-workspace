@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3435302f0bbf8f6bc506f0750a7e73c156925241
+last_synced_commit: 161bcb04cc5348d1aa43a31d338259644b829592
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -57,3 +57,7 @@ last_synced_commit: 3435302f0bbf8f6bc506f0750a7e73c156925241
 <!-- 2026-10-04 (Phase 8 F14): advanced ba368ca..3435302 — every commit in the range (7bd291b, 251a968, 2457630, a3f0758,
      9f4f9d2, 66c23d1, 4c422dd, b972f07, e6dd35f, 6b93ef1, 2a951ab, 0dcd5d8, aa8351e, 3435302) carries its own Docs: line.
      The F14 commit after 3435302 carries the final Source Sync README/handbook pass. -->
+<!-- 2026-10-11 (Phase 8 E1): advanced 3435302..161bcb0 — all 71 commits in the range carry their own Docs: line
+     (checked with `git log --format='%h %s%n%b' 3435302..HEAD | grep -E '^[0-9a-f]{7} |^Docs:'`; c797fbe's is
+     "none — version bump only"). The E1 changelog commit adds the v1.2.1 and v1.3.0 changelog pages;
+     the version bump follows in its own commit. -->

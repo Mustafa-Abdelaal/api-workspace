@@ -320,8 +320,13 @@ export async function linkResourceToEndpoint(
   token: string,
   endpointId: string,
   resourceId: string,
+  opts: { wrapped?: boolean } = {},
 ): Promise<void> {
-  await req<unknown>('PUT', `/endpoints/${endpointId}`, { resource_id: resourceId }, token);
+  // `wrapped` is the endpoint's response_wrapped (ADR 030): true (the API default) checks the
+  // Resource under a top-level `data` key, false checks it against the whole body.
+  const body: Record<string, unknown> = { resource_id: resourceId };
+  if (opts.wrapped !== undefined) body.response_wrapped = opts.wrapped;
+  await req<unknown>('PUT', `/endpoints/${endpointId}`, body, token);
 }
 
 // ── Members ───────────────────────────────────────────────────────────────────
