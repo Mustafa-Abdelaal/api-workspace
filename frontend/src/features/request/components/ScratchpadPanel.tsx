@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, defaultRequestSubTab } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { BODY_METHODS } from '@/lib/constants'
@@ -36,7 +36,15 @@ export function ScratchpadPanel() {
 
   const { execute, cancel, isLoading } = useExecuteRequest(TAB_ID, {})
 
-  const [subTab, setSubTab] = useState<SubTab>('headers')
+  // Same rule as an endpoint tab: opens on Body for a method with one, Params otherwise
+  // (initDraft records it), then keeps the user's pick for the session.
+  const storedSubTab = useUIStore((s) => s.activeSubTab[TAB_ID])
+  const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
+  const subTab: SubTab =
+    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body'
+      ? storedSubTab
+      : defaultRequestSubTab(draftMethod ?? 'GET') === 'body' ? 'body' : 'params'
+  const setSubTab = (t: SubTab) => setActiveSubTab(TAB_ID, t)
   const [draftParamCount, setDraftParamCount] = useState(0)
 
   const containerRef = useRef<HTMLDivElement>(null)
@@ -101,6 +109,8 @@ export function ScratchpadPanel() {
   if (draftMethod === undefined) return null
 
   const showBody = BODY_METHODS.has(draftMethod)
+  // Same fallback as an endpoint tab: Body stays the stored pick, Params shows while the method has no body.
+  const shownSubTab: SubTab = subTab === 'body' && !showBody ? 'params' : subTab
 
   return (
     <div ref={containerRef} className="flex flex-col h-full">
@@ -148,10 +158,10 @@ export function ScratchpadPanel() {
             <button
               key={t}
               role="tab"
-              aria-selected={subTab === t}
+              aria-selected={shownSubTab === t}
               disabled={t === 'body' && !showBody}
               className={`px-2.5 h-6 rounded text-xs font-medium transition-colors capitalize disabled:opacity-40 disabled:cursor-default ${
-                subTab === t
+                shownSubTab === t
                   ? 'bg-muted text-foreground'
                   : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50'
               }`}
@@ -170,13 +180,13 @@ export function ScratchpadPanel() {
         </div>
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {subTab === 'params' && (
+        {shownSubTab === 'params' && (
           <ParamsEditor endpoint={null} projectId="" tabId={TAB_ID} onCountChange={setDraftParamCount} />
         )}
-        {subTab === 'headers' && (
+        {shownSubTab === 'headers' && (
           <HeadersEditor tabId={TAB_ID} projectDefaultHeaders={[]} authType="none" authConfig={null} />
         )}
-        {subTab === 'body' && showBody && (
+        {shownSubTab === 'body' && (
           <BodyEditor tabId={TAB_ID} method={draftMethod} endpointId="" endpointName="Scratchpad" projectId="" />
         )}
       </div>

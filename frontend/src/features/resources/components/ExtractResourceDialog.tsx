@@ -271,7 +271,7 @@ export function ExtractResourceDialog({
   // Points this branch at an already-existing project Resource (e.g. the same
   // UnitResource nested 3× under large_unit/avg_unit/small_unit) instead of forcing
   // either a brand-new extraction or an opaque plain field — the field-level
-  // `resource_id` reference this writes is exactly what "Extract as Resource" and
+  // `resource_id` reference this writes is exactly what "Save as its own Resource" and
   // manual field editing already use, so no new data model was needed here.
   function handleLinkExisting(path: PathKey, resourceId: string) {
     const resource = resources.find((r) => r.id === resourceId)
@@ -289,7 +289,7 @@ export function ExtractResourceDialog({
     })
   }
 
-  // "Extract as Resource →" writes immediately — there's no staged/deferred commit for
+  // "Save as its own Resource →" writes immediately — there's no staged/deferred commit for
   // nested branches. This is the recourse: delete the resource it created and reopen
   // the branch for a fresh decision. Fails with a clear toast (via useDeleteResource's
   // onError) if a since-extracted parent branch already references it.
@@ -506,7 +506,7 @@ export function ExtractResourceDialog({
                           }
                           onClick={() => handleExtractBranch(childPath, branch.key, branch.kind, branch.node)}
                         >
-                          Extract as Resource →
+                          Save as its own Resource →
                         </Button>
                         {resources.length > 0 && (
                           <Select onValueChange={(v) => { if (typeof v === 'string') handleLinkExisting(childPath, v) }}>
@@ -583,7 +583,7 @@ export function ExtractResourceDialog({
         maximizable
       >
         <DialogHeader>
-          <DialogTitle className="text-sm">Extract Response Resource</DialogTitle>
+          <DialogTitle className="text-sm">Save Response as Resource</DialogTitle>
         </DialogHeader>
 
         <div className="flex flex-col gap-4 py-1">

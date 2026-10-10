@@ -14,6 +14,7 @@ import type { BodyMode } from './ResponseBodyView'
 import { contractFieldMaxDepth } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { parseJsonContainer } from '@/lib/readableJson'
 
 type ViewTab = 'body' | 'headers' | 'validation'
 
@@ -109,6 +110,10 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   }
 
   const response = tabExecution?.response ?? null
+  // Expand/Collapse all only mean something for an object or array tree — not for an
+  // HTML/text body (2026-10-05 UX audit UX-response-extract-nonjson).
+  const responseBody = response?.body
+  const bodyHasJsonTree = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
   const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
 
   if (errorMessage) {
@@ -146,6 +151,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const contentType =
     Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? null
   const hasResource = !!resourceId
+  const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
 
   return (
     <div className="flex flex-col gap-2 p-2">
@@ -172,7 +178,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         <span className="font-mono text-muted-foreground" aria-label="Response size">
           {formatBodySize(response.body)}
         </span>
-        {viewTab === 'body' && bodyMode === 'pretty' && (
+        {showTreeControls && (
           <>
             <button
               className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
@@ -195,7 +201,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         <button
           className={cn(
             'w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
-            !(viewTab === 'body' && bodyMode === 'pretty') && 'ml-auto',
+            !showTreeControls && 'ml-auto',
           )}
           onClick={() => handleCopy(response.body)}
           aria-label="Copy response body"

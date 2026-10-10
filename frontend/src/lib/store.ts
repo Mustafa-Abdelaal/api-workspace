@@ -6,6 +6,7 @@ import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
 import type { FormState, DryRunResult, StepFieldTouched, ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import { parseFormBody } from '@/lib/parseCurl'
+import { BODY_METHODS } from '@/lib/constants'
 import { defaultBodyMode, formRowText, serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { useExecutionStore } from '@/stores/executionStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
@@ -739,7 +740,8 @@ interface RequestState {
 
   // ── Request panel sub-tab (Params/Headers/Body/Auth/Extractions) ───────────
 
-  /** Per-tab active RequestPanel sub-tab. Lets the metadata strip's Auth chip jump straight to the Auth tab. */
+  /** Per-tab active RequestPanel sub-tab. Lets the metadata strip's Auth chip jump straight to the Auth tab.
+   *  `initDraft` fills it on a tab's first open from `defaultRequestSubTab`. */
   activeSubTab: Record<string, RequestSubTab>
   setActiveSubTab: (tabId: string, subTab: RequestSubTab) => void
 
@@ -774,6 +776,12 @@ interface RequestState {
 }
 
 export type RequestSubTab = 'params' | 'headers' | 'body' | 'auth' | 'scripts'
+
+/** The sub-tab a request tab opens on (2026-10-05 UX audit UX-request-default-subtab):
+ *  Body for a method that carries one, Params otherwise — as Postman and Insomnia do. */
+export function defaultRequestSubTab(method: HttpMethod): RequestSubTab {
+  return BODY_METHODS.has(method) ? 'body' : 'params'
+}
 
 export type SaveStatus = 'saved' | 'saving' | 'unsaved'
 
@@ -1182,9 +1190,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   initDraft: (tabId, defaults) => {
     const state = get()
-    const patch = buildDraftSeedPatch(tabId, defaults, state, { force: false })
+    const patch: DraftSeedPatch & Partial<Pick<RequestState, 'activeSubTab'>> =
+      buildDraftSeedPatch(tabId, defaults, state, { force: false })
     if (defaults.updatedAt && !state.draftSeedVersion[tabId]) {
       patch.draftSeedVersion = { ...state.draftSeedVersion, [tabId]: defaults.updatedAt }
+    }
+    // A tab's first open picks its request sub-tab from the method it opens with; after
+    // that the user's own pick (or this default) stays, even if the method changes.
+    if (!state.activeSubTab[tabId]) {
+      const method = state.requestDrafts[tabId]?.method ?? defaults.method
+      patch.activeSubTab = { ...state.activeSubTab, [tabId]: defaultRequestSubTab(method) }
     }
     if (Object.keys(patch).length > 0) set(patch)
   },

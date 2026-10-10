@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -327,12 +327,61 @@ describe('RequestPanel', () => {
     expect(screen.getByRole('tab', { name: 'Body' })).toBeInTheDocument()
   })
 
-  it('shows the Headers tab as selected by default', async () => {
+  // ── Opening sub-tab (2026-10-05 UX audit UX-request-default-subtab) ──────
+
+  it('opens a GET endpoint on the Params tab', async () => {
     renderWithProviders(<RequestPanel tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
+    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'false')
+  })
+
+  it('opens a POST endpoint on the Body tab', async () => {
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+    expect(useUIStore.getState().activeSubTab[ep2.id]).toBe('body')
+  })
+
+  it('keeps the picked sub-tab when the tab is reopened in the same session', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('tab', { name: 'Headers' }))
+    unmount()
+
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
     expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('does not move off the current sub-tab when the method changes', async () => {
+    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
+
+    act(() => useUIStore.getState().setDraftMethod(ep1.id, 'POST'))
+
+    expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
+    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('shows Params while a GET disables Body, and returns to Body on switching back to POST', async () => {
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+
+    act(() => useUIStore.getState().setDraftMethod(ep2.id, 'GET'))
+    expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('button', { name: /add parameter/i })).toBeInTheDocument()
+
+    act(() => useUIStore.getState().setDraftMethod(ep2.id, 'POST'))
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('disables the Body tab for GET endpoints (method has no body)', async () => {
@@ -1131,15 +1180,16 @@ describe('RequestPanel', () => {
     })
   })
 
-  // ── Extract as Resource emphasis (2026-08-21 UX audit, Signature Experience #1) ────
+  // ── Save as Resource (2026-08-21 UX audit, Signature Experience #1; 2026-10-05 UX
+  //    audit UX-response-duplicate-extract-cta + UX-response-extract-nonjson) ────────
 
-  describe('Extract as Resource emphasis', () => {
-    function seedSuccessResponse(endpointId: string) {
+  describe('Save as Resource', () => {
+    function seedSuccessResponse(endpointId: string, body = '{"id":1}', headers: Record<string, string> = {}) {
       useExecutionStore.setState({
         tabs: {
           [endpointId]: {
             status: 'success',
-            response: { status: 200, statusText: 'OK', headers: {}, body: '{"id":1}', durationMs: 5 },
+            response: { status: 200, statusText: 'OK', headers, body, durationMs: 5 },
             error: null,
             lastExecutedRequest: null,
           },
@@ -1147,13 +1197,36 @@ describe('RequestPanel', () => {
       })
     }
 
-    it('renders the button with emphasis when the endpoint has no linked resource', async () => {
+    it('offers it once — in the banner — while the banner is showing', async () => {
       renderWithProviders(<RequestPanel tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
-      const button = await screen.findByRole('button', { name: 'Extract as resource' })
-      expect(button.className).toContain('text-primary')
+      await screen.findByText(/save this response shape as your contract/i)
+      expect(screen.getAllByRole('button', { name: 'Save as Resource' })).toHaveLength(1)
+    })
+
+    it('moves to the response header, with emphasis, once the banner is dismissed', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      await user.click(await screen.findByRole('button', { name: /dismiss contract nudge/i }))
+
+      const buttons = screen.getAllByRole('button', { name: 'Save as Resource' })
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0].className).toContain('text-primary')
+    })
+
+    it('is not offered for a 2xx response that is not JSON', async () => {
+      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id, '<!doctype html><html><body>Hi</body></html>', { 'content-type': 'text/html' })
+
+      await screen.findByText(/HTML response/)
+      expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
     })
 
     it('does not emphasize the button once the endpoint already has a linked resource', async () => {
@@ -1166,8 +1239,9 @@ describe('RequestPanel', () => {
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
-      const button = await screen.findByRole('button', { name: 'Extract as resource' })
+      const button = await screen.findByRole('button', { name: 'Save as Resource' })
       expect(button.className).not.toContain('text-primary')
+      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
     })
   })
 

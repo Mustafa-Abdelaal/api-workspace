@@ -1,6 +1,6 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, defaultRequestSubTab } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
@@ -42,6 +42,7 @@ import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { parseJsonContainer } from '@/lib/readableJson'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -104,7 +105,8 @@ export function RequestPanel({
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
-  const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? 'headers')
+  // initDraft records the opening default; this fallback only covers the render before it.
+  const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? defaultRequestSubTab(s.requestDrafts[tab.id]?.method ?? 'GET'))
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
@@ -169,6 +171,12 @@ export function RequestPanel({
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tab.id]?.lastExecutedRequest ?? null)
+  // "Save as Resource" needs a shape to save — an HTML/text 2xx gets neither CTA
+  // (2026-10-05 UX audit UX-response-extract-nonjson).
+  const responseBody = responseResult?.body
+  const responseHasJsonShape = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
+  const canSaveAsResource =
+    !!responseResult && responseResult.status >= 200 && responseResult.status < 300 && responseHasJsonShape
 
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
@@ -405,7 +413,11 @@ export function RequestPanel({
   if (draftMethod === undefined) return null
 
   const activeMethod = draftMethod
+  const showContractNudge = canSaveAsResource && !endpoint.resource_id && !contractNudgeDismissed
   const showBody = BODY_METHODS.has(activeMethod)
+  // The stored pick survives a method change; only what's shown falls back to Params while
+  // the method can't carry a body, so a POST→GET→POST round trip lands back on Body.
+  const shownSubTab = subTab === 'body' && !showBody ? 'params' : subTab
 
   return (
     <div ref={containerRef} className="flex flex-col h-full">
@@ -505,10 +517,10 @@ export function RequestPanel({
         >
           <button
             role="tab"
-            aria-selected={subTab === 'params'}
+            aria-selected={shownSubTab === 'params'}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
-              subTab === 'params'
+              shownSubTab === 'params'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
@@ -523,10 +535,10 @@ export function RequestPanel({
           </button>
           <button
             role="tab"
-            aria-selected={subTab === 'headers'}
+            aria-selected={shownSubTab === 'headers'}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-              subTab === 'headers'
+              shownSubTab === 'headers'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
@@ -536,12 +548,12 @@ export function RequestPanel({
           </button>
           <button
             role="tab"
-            aria-selected={subTab === 'body'}
+            aria-selected={shownSubTab === 'body'}
             disabled={!showBody}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors',
               'disabled:opacity-40 disabled:cursor-default',
-              subTab === 'body'
+              shownSubTab === 'body'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
@@ -551,10 +563,10 @@ export function RequestPanel({
           </button>
           <button
             role="tab"
-            aria-selected={subTab === 'auth'}
+            aria-selected={shownSubTab === 'auth'}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
-              subTab === 'auth'
+              shownSubTab === 'auth'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
@@ -568,10 +580,10 @@ export function RequestPanel({
           </button>
           <button
             role="tab"
-            aria-selected={subTab === 'scripts'}
+            aria-selected={shownSubTab === 'scripts'}
             className={cn(
               'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-              subTab === 'scripts'
+              shownSubTab === 'scripts'
                 ? 'bg-muted text-foreground'
                 : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
             )}
@@ -582,11 +594,11 @@ export function RequestPanel({
         </div>}
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {!curlEditMode && subTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && subTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
-        {!curlEditMode && subTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && subTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
-        {!curlEditMode && subTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
+        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
+        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
+        {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
+        {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}
@@ -623,7 +635,9 @@ export function RequestPanel({
             )}
             {responseResult && responseResult.status > 0 && (
               <>
-                {responseResult.status >= 200 && responseResult.status < 300 && (
+                {/* Hidden while the banner below offers the same action, so one action never
+                    shows as two buttons (2026-10-05 UX audit UX-response-duplicate-extract-cta). */}
+                {canSaveAsResource && !showContractNudge && (
                   <button
                     className={cn(
                       'h-7 px-2 text-xs rounded-sm transition-colors inline-flex items-center gap-1.5',
@@ -636,10 +650,9 @@ export function RequestPanel({
                         : 'font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:bg-primary/15',
                     )}
                     onClick={() => setExtractOpen(true)}
-                    aria-label="Extract as resource"
                   >
                     <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                    Extract as Resource
+                    Save as Resource
                   </button>
                 )}
                 <button
@@ -653,8 +666,7 @@ export function RequestPanel({
             )}
           </div>
         </div>
-        {responseResult && responseResult.status >= 200 && responseResult.status < 300 &&
-          !endpoint.resource_id && !contractNudgeDismissed && (
+        {showContractNudge && (
           <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 bg-muted/20 shrink-0">
             <span className="text-xs text-muted-foreground flex-1">
               Save this response shape as your contract?

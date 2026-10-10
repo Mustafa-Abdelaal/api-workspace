@@ -233,13 +233,14 @@ type, required/nullable, a default, an example, allowed enum values, a descripti
 
 ### Extracting a Resource from a real response
 
-Instead of typing a shape by hand, click **Extract as Resource** on a real response. The dialog shows
+Instead of typing a shape by hand, click **Save as Resource** on a real JSON response (in the "Save this
+response shape as your contract?" banner, or in the response header once that banner is dismissed). The dialog shows
 every top-level field pre-selected, and — critically — lets you decide what happens to each *nested*
 object or array individually:
 
-![The Extract Response Resource dialog: root fields id/status/total all checked, a "customer" nested object with "Extract as Resource →" and "Leave opaque" choices, and "tags" listed under "Included as plain fields"](images/endpoints-and-contract/16-extract-resource-dialog.png)
+![The Save Response as Resource dialog: root fields id/status/total all checked, a "customer" nested object with "Save as its own Resource →" and "Leave opaque" choices, and "tags" listed under "Included as plain fields"](images/endpoints-and-contract/16-extract-resource-dialog.png)
 
-Click **Extract as Resource →** on `customer` to pull it out as its own linked Resource (name it, e.g.,
+Click **Save as its own Resource →** on `customer` to pull it out as its own linked Resource (name it, e.g.,
 "Customer") instead of leaving it as an untyped blob. This is undoable right there in the dialog:
 
 ![The same dialog after extracting customer: it now shows "→ Customer" with an Undo link, and the bottom preview line reads "Will create "Get Order" — 5 fields: id, status, total, customer, tags"](images/endpoints-and-contract/17-extract-resource-nested-extracted.png)

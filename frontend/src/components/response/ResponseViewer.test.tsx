@@ -192,6 +192,17 @@ describe('ResponseViewer', () => {
     expect(screen.queryByLabelText('Expand all')).not.toBeInTheDocument()
   })
 
+  // Nothing to expand in an HTML/text body (2026-10-05 UX audit UX-response-extract-nonjson).
+  it('hides Expand all / Collapse all for a body that is not JSON', () => {
+    seedResponse(ok({ headers: { 'content-type': 'text/html' }, body: '<h1>Hi</h1>' }))
+    render()
+
+    expect(screen.getByText('HTML response · text/html')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Expand all')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Collapse all')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Copy response body')).toBeInTheDocument()
+  })
+
   it('expands every nested node when Expand all is clicked', async () => {
     const user = userEvent.setup()
     // depth-2 nesting so the innermost key is not auto-expanded by default (useState(depth < 2))

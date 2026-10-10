@@ -73,7 +73,7 @@ describe('ExtractResourceDialog', () => {
 
   it('renders the dialog with title', () => {
     renderDialog()
-    expect(screen.getByText('Extract Response Resource')).toBeInTheDocument()
+    expect(screen.getByText('Save Response as Resource')).toBeInTheDocument()
   })
 
   it('pre-fills resource name from endpoint name', () => {
@@ -292,7 +292,7 @@ describe('ExtractResourceDialog', () => {
     seedResponse(NESTED_RESPONSE_BODY)
     renderDialog()
 
-    const buttons = screen.getAllByRole('button', { name: /extract as resource/i })
+    const buttons = screen.getAllByRole('button', { name: /save as its own resource/i })
     expect(buttons).toHaveLength(3) // user, role (nested under user), permissions
     expect(buttons[0]).toBeDisabled() // user — blocked by its own nested 'role' branch
     expect(buttons[1]).not.toBeDisabled() // role — no nested branches of its own
@@ -303,10 +303,10 @@ describe('ExtractResourceDialog', () => {
     seedResponse(NESTED_RESPONSE_BODY)
     renderDialog()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[1])
     await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
-    const buttons = screen.getAllByRole('button', { name: /extract as resource/i })
+    const buttons = screen.getAllByRole('button', { name: /save as its own resource/i })
     expect(buttons).toHaveLength(2) // role no longer shows an Extract button once resolved
     expect(buttons[0]).not.toBeDisabled() // user — now unblocked
   })
@@ -322,7 +322,7 @@ describe('ExtractResourceDialog', () => {
     seedResponse(NESTED_RESPONSE_BODY)
     renderDialog()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1]) // role
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[1]) // role
     await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /^undo$/i }))
@@ -346,7 +346,7 @@ describe('ExtractResourceDialog', () => {
     seedResponse(NESTED_RESPONSE_BODY)
     renderDialog()
 
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1]) // role
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[1]) // role
     await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /^undo$/i }))
@@ -404,7 +404,7 @@ describe('ExtractResourceDialog', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /undo/i }))
     expect(screen.queryByText('kept as plain field')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /extract as resource/i })).toHaveLength(3)
+    expect(screen.getAllByRole('button', { name: /save as its own resource/i })).toHaveLength(3)
   })
 
   it('offers a "Use existing…" picker per branch, listing the project\'s own resources', async () => {
@@ -435,16 +435,16 @@ describe('ExtractResourceDialog', () => {
     await user.click(await screen.findByRole('option', { name: mockResources[0].name }))
 
     expect(screen.getByText(`= ${mockResources[0].name}`)).toBeInTheDocument()
-    // No new resource was created for the linked branch — Extract as Resource/Leave
+    // No new resource was created for the linked branch — Save as its own Resource/Leave
     // opaque are gone there, replaced by the linked state. The other two branches
     // ('user' and its nested 'role') are still unresolved.
-    expect(screen.queryAllByRole('button', { name: /extract as resource/i })).toHaveLength(2)
+    expect(screen.queryAllByRole('button', { name: /save as its own resource/i })).toHaveLength(2)
 
     // Resolve the remaining branches bottom-up: 'role' (nested inside 'user', index 1 —
     // 'user' itself at index 0 isn't extractable yet) then 'user'.
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[1])
     await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /extract as resource/i }))
+    fireEvent.click(screen.getByRole('button', { name: /save as its own resource/i }))
     await waitFor(() => expect(screen.getByText('→ User')).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { name: /^create resource$/i }))
@@ -501,11 +501,11 @@ describe('ExtractResourceDialog', () => {
     renderDialog({ onClose })
 
     // Bottom-up: extract 'role' first (it has no nested branches of its own)
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[1])
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[1])
     await waitFor(() => expect(screen.getByText('→ Role')).toBeInTheDocument())
 
     // 'user' is now unblocked — extract it
-    fireEvent.click(screen.getAllByRole('button', { name: /extract as resource/i })[0])
+    fireEvent.click(screen.getAllByRole('button', { name: /save as its own resource/i })[0])
     await waitFor(() => expect(screen.getByText('→ User')).toBeInTheDocument())
 
     // Leave 'permissions' opaque

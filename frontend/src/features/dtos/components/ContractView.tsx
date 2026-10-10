@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { FileCode2, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
@@ -17,6 +17,7 @@ import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useEndpointFieldComparison } from '@/hooks/useEndpointFieldComparison'
 import { isUnderData } from '@/lib/responseContract'
+import { parseJsonContainer } from '@/lib/readableJson'
 import type { Endpoint } from '@/types/endpoint'
 
 interface ContractViewProps {
@@ -40,7 +41,11 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
 
   const body = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
-  const hasSuccessResponse = !!response && response.status >= 200 && response.status < 300
+  // Only a 2xx JSON object/array has a shape to save — same gate as the Run view's
+  // "Save as Resource" (2026-10-05 UX audit UX-response-extract-nonjson).
+  const responseBody = response?.body
+  const responseHasJsonShape = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
+  const hasSuccessResponse = !!response && response.status >= 200 && response.status < 300 && responseHasJsonShape
   const hasBody = !!body.trim()
 
   const [generateOpen, setGenerateOpen] = useState(false)
@@ -108,13 +113,13 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
                   disabled={!hasSuccessResponse}
                 >
                   <Layers size={12} />
-                  Extract from last response
+                  Save last response as Resource
                 </Button>
               </div>
             )}
             {canEdit && !hasBody && !hasSuccessResponse && (
               <p className="text-[11px] text-muted-foreground">
-                Add a request body or run the request once in the Run tab to unlock either action.
+                Add a request body, or get a 2xx JSON response in the Run tab, to unlock either action.
               </p>
             )}
           </div>

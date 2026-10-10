@@ -45,7 +45,7 @@ describe('ContractView', () => {
       ).toBeInTheDocument(),
     )
     expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /extract from last response/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeInTheDocument()
   })
 
   it('disables both guided actions when there is no body draft and no successful response', async () => {
@@ -54,7 +54,7 @@ describe('ContractView', () => {
       expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument(),
     )
     expect(screen.getByRole('button', { name: /generate from body/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /extract from last response/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeDisabled()
   })
 
   it('enables "Generate from body" once the tab has a request body draft', async () => {
@@ -67,7 +67,7 @@ describe('ContractView', () => {
     )
   })
 
-  it('enables "Extract from last response" once a successful response exists', async () => {
+  it('enables "Save last response as Resource" once a successful JSON response exists', async () => {
     useExecutionStore.setState({
       tabs: {
         [TAB_ID]: {
@@ -80,13 +80,29 @@ describe('ContractView', () => {
     })
     renderContractView()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /extract from last response/i })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeEnabled(),
     )
   })
 
-  // A GET has no body, so its one runnable action — Extract — must be the primary button, not a
+  // An HTML/text 2xx has no shape to save (2026-10-05 UX audit UX-response-extract-nonjson).
+  it('keeps "Save last response as Resource" disabled for a 2xx response that is not JSON', async () => {
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: {
+          status: 'success',
+          response: { status: 200, statusText: 'OK', headers: { 'content-type': 'text/html' }, body: '<html></html>', durationMs: 10 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderContractView()
+    expect(await screen.findByRole('button', { name: /save last response as resource/i })).toBeDisabled()
+  })
+
+  // A GET has no body, so its one runnable action — Save as Resource — must be the primary button, not a
   // permanently disabled primary "Generate from body".
-  it('makes "Extract from last response" the primary action when there is no body but a 2xx response', async () => {
+  it('makes "Save last response as Resource" the primary action when there is no body but a 2xx response', async () => {
     useExecutionStore.setState({
       tabs: {
         [TAB_ID]: {
@@ -98,7 +114,7 @@ describe('ContractView', () => {
       },
     })
     renderContractView()
-    const extract = await screen.findByRole('button', { name: /extract from last response/i })
+    const extract = await screen.findByRole('button', { name: /save last response as resource/i })
     expect(extract).toHaveClass('bg-primary')
     expect(screen.getByRole('button', { name: /generate from body/i })).not.toHaveClass('bg-primary')
   })
@@ -127,7 +143,7 @@ describe('ContractView', () => {
     expect(screen.getByText(/the shape your api returns/i)).toHaveClass('sr-only')
   })
 
-  it('hides Generate from body / Extract from last response in the guided empty state when canEdit is false', async () => {
+  it('hides Generate from body / Save last response as Resource in the guided empty state when canEdit is false', async () => {
     renderContractView(bareEndpoint, false)
     // The guided state still teaches a read-only member, minus the "generate the contract" call
     // to action they can't take (2026-10-05 UX audit UX-readonly-contract-ctas).
@@ -136,7 +152,7 @@ describe('ContractView', () => {
     )
     expect(screen.queryByText(/generate the contract instead of typing it by hand/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /extract from last response/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /save last response as resource/i })).not.toBeInTheDocument()
   })
 
   // ── Restricted-role banner (Phase 5.12 Track 3) ────────────────────────────
