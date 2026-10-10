@@ -32,12 +32,13 @@ export function formRowText(row: FormBodyRow): string {
 }
 
 /** Changes a row's type, keeping its text when it already fits the new type and
- * falling back to a neutral value (`0`, `true`, `[]`, `{}`) when it doesn't. */
+ * falling back to a neutral value (`0`, `true`, `[]`, `{}`) when it doesn't. Fields being
+ * edited in place are dropped, so an Object or List row reads them again from its value. */
 export function retypeFormRow(row: FormBodyRow, kind: FormRowKind): FormBodyRow {
-  if (kind === 'text') return { ...row, literal: false }
+  if (kind === 'text') return { ...row, literal: false, children: undefined }
   const text = row.value.trim()
   // A `{{variable}}` stays text: it is resolved on Send, and Text is what it is sent as.
-  if (text.includes('{{')) return { ...row, literal: false }
+  if (text.includes('{{')) return { ...row, literal: false, children: undefined }
   const parsed = parseLiteral(text)
   let value: string
   switch (kind) {
@@ -47,7 +48,52 @@ export function retypeFormRow(row: FormBodyRow, kind: FormRowKind): FormBodyRow 
     case 'list': value = Array.isArray(parsed) ? text : '[]'; break
     case 'object': value = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? text : '{}'; break
   }
-  return { ...row, value, literal: true }
+  return { ...row, value, literal: true, children: undefined }
+}
+
+/** Whether a row is an Object or List — a row whose fields or items open under it. */
+export function isNestedFormRow(row: FormBodyRow): boolean {
+  const kind = formRowKind(row)
+  return kind === 'object' || kind === 'list'
+}
+
+/** The fields of an Object row or the items of a List row, as rows. Rows read from the value
+ * get ids built from their place (`<row id>/<index>`), so they stay the same on every render
+ * until the first edit stores them. List items have no key. */
+export function formRowChildren(row: FormBodyRow): FormBodyRow[] {
+  if (row.children) return row.children
+  const parsed = parseLiteral(row.value)
+  const entries: [string, unknown][] = Array.isArray(parsed)
+    ? parsed.map((item) => ['', item])
+    : Object.entries(parsed as Record<string, unknown>)
+  return entries.map(([key, value], i) => ({ ...jsonValueToFormRow(key, value), id: `${row.id}/${i}` }))
+}
+
+/** An Object or List row holding `children`, its value rewritten as the JSON they send:
+ * like the top-level rows, a disabled field or item and a field without a key are left out. */
+function withFormRowChildren(row: FormBodyRow, children: FormBodyRow[]): FormBodyRow {
+  const sent = formRowKind(row) === 'list'
+    ? children.filter((child) => child.enabled).map(formRowValue)
+    : formRowsToObject(children)
+  return { ...row, children, value: JSON.stringify(sent) }
+}
+
+/** Edits the fields or items of the Object or List row found by following `path` (child ids)
+ * down from `row`, rewriting the value of every row on the way back up. */
+export function editFormRowChildren(
+  row: FormBodyRow,
+  path: string[],
+  edit: (children: FormBodyRow[]) => FormBodyRow[],
+): FormBodyRow {
+  const children = formRowChildren(row)
+  if (path.length === 0) return withFormRowChildren(row, edit(children))
+  const [id, ...rest] = path
+  return withFormRowChildren(row, children.map((child) => (child.id === id ? editFormRowChildren(child, rest, edit) : child)))
+}
+
+/** A new, empty Text field or item to add to an Object or List row. */
+export function newFormRowChild(): FormBodyRow {
+  return { id: crypto.randomUUID(), key: '', value: '', enabled: true }
 }
 
 /** One value of a JSON object body as a Form row: text stays text, every other type
@@ -75,8 +121,8 @@ export function parseJsonBodyToFormRows(body: string): FormBodyRow[] | null {
 
 /** Whether JSON text survives being read into rows and written back with the same values.
  * Rows are built from a parsed object, so a number with 16 or more digits (past what a
- * JavaScript number holds exactly), an empty key and a whole-number key (reordered ahead of
- * the others) would come back different. Expects text that parses as a JSON object. */
+ * JavaScript number holds exactly), an empty key at any depth and a top-level whole-number key
+ * (reordered ahead of the others) would come back different. Expects text that parses as a JSON object. */
 function survivesRows(body: string): boolean {
   let inString = false
   let token = ''
@@ -103,7 +149,15 @@ function survivesRows(body: string): boolean {
   }
   if (flush()) return false
   const parsed = JSON.parse(body) as Record<string, unknown>
-  return !Object.keys(parsed).some((key) => key === '' || /^\d+$/.test(key))
+  return !Object.keys(parsed).some((key) => /^\d+$/.test(key)) && !hasEmptyKey(parsed)
+}
+
+/** Whether an empty key appears at any depth — a row without a key is never sent, so a field
+ * named `""` (top-level or inside an Object edited in place) would be dropped. */
+function hasEmptyKey(value: unknown): boolean {
+  if (Array.isArray(value)) return value.some(hasEmptyKey)
+  if (value === null || typeof value !== 'object') return false
+  return Object.entries(value).some(([key, child]) => key === '' || hasEmptyKey(child))
 }
 
 /** The body mode a body opens in: Form, unless its rows can't hold it exactly (text, a list
@@ -137,11 +191,14 @@ export function openingBody(stored: EndpointBodyMode | null | undefined, body: s
  * strings, typed rows as their number, true/false, null, list or object. */
 export function formRowsToObject(rows: FormBodyRow[]): Record<string, unknown> {
   const enabled = rows.filter((r) => r.enabled && r.key.trim())
-  return Object.fromEntries(enabled.map((r) => {
-    const typed = r.literal ? parseLiteral(r.value) : undefined
-    // Text is the Text type's job: a quoted string in a typed row is sent as written.
-    return [r.key, typed === undefined || typeof typed === 'string' ? r.value : typed]
-  }))
+  return Object.fromEntries(enabled.map((r) => [r.key, formRowValue(r)]))
+}
+
+/** The value a row sends: its text, or for a typed row its number, true/false, null, list or object. */
+function formRowValue(row: FormBodyRow): unknown {
+  const typed = row.literal ? parseLiteral(row.value) : undefined
+  // Text is the Text type's job: a quoted string in a typed row is sent as written.
+  return typed === undefined || typeof typed === 'string' ? row.value : typed
 }
 
 /** Serializes enabled, keyed Form-mode rows into a JSON object string — the same

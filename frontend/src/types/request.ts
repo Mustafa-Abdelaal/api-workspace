@@ -45,6 +45,10 @@ export interface FormBodyRow {
   /** Form rows only: `value` is a typed value (number, true/false, null, list or
    * object) written as text, and is sent as that type instead of as a string. */
   literal?: boolean
+  /** Form rows only: the fields (Object) or items (List) of a typed row while they are
+   * edited in place. `value` stays the JSON they send and is rewritten on every edit;
+   * without `children` they are read from `value` (`formRowChildren`). */
+  children?: FormBodyRow[]
 }
 
 // ── Response Result ───────────────────────────────────────────────────────────

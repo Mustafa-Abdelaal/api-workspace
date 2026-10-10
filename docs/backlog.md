@@ -40,4 +40,4 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.37 MB entry chunk; lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |
-| UX-form-nested-values | P3 | M | Both | A List or Object Form row (an imported nested field) is edited by typing its value as text in one box; needs a small nested editor or add/remove-item rows | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |
+| UX-form-nested-values | P3 | S | Both | Narrowed: the endpoint request's Form body edits a List or Object in place (indented rows under an arrow, design option A, 2026-10-10). Workflow step and Example body rows (`StepBodyRows`) still edit one as JSON text in one box | [2026-10-06](audits/2026-10-06-ux-audit/README.md#new-open-findings) |

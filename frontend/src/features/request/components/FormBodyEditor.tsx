@@ -1,12 +1,13 @@
-import { useState } from 'react'
-import { Plus, X, FileCode2 } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import type { ReactNode } from 'react'
+import { ChevronRight, Plus, X, FileCode2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formRowKind, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
@@ -21,6 +22,13 @@ const KIND_LABELS: Record<FormRowKind, string> = {
   null: 'Empty (null)',
   list: 'List',
   object: 'Object',
+}
+
+/** "Object · 3 fields" or "List · 1 item" — what an Object or List row shows in place of its JSON. */
+function nestedSummary(kind: FormRowKind, count: number): string {
+  return kind === 'list'
+    ? `List · ${count} ${count === 1 ? 'item' : 'items'}`
+    : `Object · ${count} ${count === 1 ? 'field' : 'fields'}`
 }
 
 interface FormBodyEditorProps {
@@ -54,6 +62,19 @@ export function FormBodyEditor({
   const filledRows = rows.filter((r) => r.enabled && r.key.trim() !== '')
   const showSaveButton = filledRows.length > 0 && !hasDTO && !!endpointId && !!projectId
 
+  // Which Object and List rows are open; a top-level one starts open, like the first
+  // level of the response tree, and a deeper one starts closed.
+  const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
+  const hasNestedRows = rows.some(isNestedFormRow)
+
+  function isOpen(rowId: string, depth: number) {
+    return openOverrides[rowId] ?? depth === 0
+  }
+
+  function setOpen(rowId: string, open: boolean) {
+    setOpenOverrides((current) => ({ ...current, [rowId]: open }))
+  }
+
   // Persistence happens only via RequestPanel's manual Save action; the
   // unsaved-changes dot is derived from a draft-vs-saved diff (see
   // `lib/endpointDraftDiff.ts`), so row edits no longer need to flag it themselves.
@@ -61,17 +82,195 @@ export function FormBodyEditor({
     addFormRow(tabId)
   }
 
-  function handleUpdateFormRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
-    updateFormRow(tabId, rowId, patch)
+  // `ancestors` are the ids from the top-level row down to the row's parent; a top-level
+  // row has none. A nested edit rewrites its top-level row's value and fields together.
+  function editChildren(ancestors: string[], edit: (children: FormBodyRow[]) => FormBodyRow[]) {
+    const [topId, ...path] = ancestors
+    const top = rows.find((r) => r.id === topId)
+    if (!top) return
+    const { value, children } = editFormRowChildren(top, path, edit)
+    updateFormRow(tabId, topId, { value, children })
   }
 
-  function handleRetypeRow(row: FormBodyRow, kind: FormRowKind) {
-    const { value, literal } = retypeFormRow(row, kind)
-    updateFormRow(tabId, row.id, { value, literal })
+  function handleUpdateFormRow(ancestors: string[], rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
+    if (ancestors.length === 0) updateFormRow(tabId, rowId, patch)
+    else editChildren(ancestors, (children) => children.map((c) => (c.id === rowId ? { ...c, ...patch } : c)))
   }
 
-  function handleRemoveFormRow(rowId: string) {
-    removeFormRow(tabId, rowId)
+  function handleRetypeRow(ancestors: string[], row: FormBodyRow, kind: FormRowKind) {
+    const { value, literal, children } = retypeFormRow(row, kind)
+    handleUpdateFormRow(ancestors, row.id, { value, literal, children })
+    if (kind === 'object' || kind === 'list') setOpen(row.id, true)
+  }
+
+  function handleRemoveFormRow(ancestors: string[], rowId: string) {
+    if (ancestors.length === 0) removeFormRow(tabId, rowId)
+    else editChildren(ancestors, (children) => children.filter((c) => c.id !== rowId))
+  }
+
+  function handleAddChild(ancestors: string[], row: FormBodyRow) {
+    editChildren([...ancestors, row.id], (children) => [...children, newFormRowChild()])
+    setOpen(row.id, true)
+  }
+
+  function renderIndent(depth: number) {
+    return Array.from({ length: depth }, (_, i) => (
+      <span key={i} aria-hidden="true" className="ml-2 w-3 shrink-0 self-stretch border-l border-border" />
+    ))
+  }
+
+  /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
+   * is set for a List item, which is named by its place instead of a key. */
+  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number): ReactNode {
+    const meta = depth === 0 ? fieldByName.get(row.key) : undefined
+    const kind = formRowKind(row)
+    const nested = kind === 'object' || kind === 'list'
+    const open = nested && isOpen(row.id, depth)
+    const name = itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed'
+    const children = nested ? formRowChildren(row) : []
+    const childDimmed = dimmed || !row.enabled
+    return (
+      <Fragment key={row.id}>
+        <div
+          className={cn(
+            'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
+            (dimmed || !row.enabled) && 'opacity-50',
+          )}
+        >
+          {/* Enabled toggle */}
+          <input
+            type="checkbox"
+            checked={row.enabled}
+            onChange={(e) => handleUpdateFormRow(ancestors, row.id, { enabled: e.target.checked })}
+            className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
+            aria-label={`Enable row ${name}`}
+          />
+
+          {/* Key — with an open/close arrow on an Object or List */}
+          <div className="flex items-center gap-1 min-w-0 self-stretch">
+            {renderIndent(depth)}
+            {nested ? (
+              <button
+                type="button"
+                onClick={() => setOpen(row.id, !open)}
+                className="h-6 w-6 shrink-0 self-center flex items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
+                aria-expanded={open}
+                aria-label={`${open ? 'Collapse' : 'Expand'} ${name}`}
+              >
+                <ChevronRight size={12} className={cn('transition-transform', open && 'rotate-90')} />
+              </button>
+            ) : (
+              (depth > 0 || hasNestedRows) && <span aria-hidden="true" className="w-6 shrink-0" />
+            )}
+            {itemIndex !== undefined ? (
+              <span className="h-7 flex-1 min-w-0 self-center flex items-center rounded border border-dashed border-border px-2 font-mono text-xs text-muted-foreground">
+                {name}
+              </span>
+            ) : (
+              <VariableInput
+                value={row.key}
+                onChange={(value) => handleUpdateFormRow(ancestors, row.id, { key: value })}
+                suggestions={variableSuggestions}
+                placeholder="key"
+                className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
+                aria-label="Row key"
+                chips
+              />
+            )}
+            {meta && (
+              <span className="hidden @min-[520px]:inline self-center text-[11px] font-mono shrink-0 text-muted-foreground">
+                {meta.type}
+              </span>
+            )}
+            {meta && <FieldFlags required={meta.required} nullable={false} side="request" className="shrink-0 self-center" />}
+          </div>
+
+          {/* Value — an Object or List shows how many fields or items it has instead of its JSON */}
+          {nested ? (
+            // A mouse shortcut for the arrow, which is the one keyboard stop for opening the row.
+            <button
+              type="button"
+              tabIndex={-1}
+              onClick={() => setOpen(row.id, !open)}
+              className="h-7 min-w-0 flex items-center rounded border border-border px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              aria-expanded={open}
+            >
+              <span className="truncate">{nestedSummary(kind, children.length)}</span>
+            </button>
+          ) : (
+            <VariableInput
+              value={row.value}
+              onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
+              suggestions={variableSuggestions}
+              placeholder="value"
+              className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label="Row value"
+              chips
+            />
+          )}
+
+          {/* Sent as — Text sends the value as a string; the other types send it as that type */}
+          <Select
+            value={kind}
+            onValueChange={(next) => handleRetypeRow(ancestors, row, next as FormRowKind)}
+          >
+            <SelectTrigger
+              size="sm"
+              className="h-7 w-[104px] text-xs"
+              aria-label={`Sent as for ${name}`}
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(KIND_LABELS) as FormRowKind[]).map((option) => (
+                <SelectItem key={option} value={option} className="text-xs">
+                  {KIND_LABELS[option]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          {/* Delete */}
+          <button
+            type="button"
+            onClick={() => handleRemoveFormRow(ancestors, row.id)}
+            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
+            aria-label={`Remove row ${name}`}
+          >
+            <X size={12} />
+          </button>
+        </div>
+
+        {open && (
+          <>
+            {children.map((child, i) =>
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined),
+            )}
+            <div
+              className={cn(
+                'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
+                childDimmed && 'opacity-50',
+              )}
+            >
+              <span />
+              <div className="flex items-center gap-1 min-w-0 self-stretch">
+                {renderIndent(depth + 1)}
+                <span aria-hidden="true" className="w-6 shrink-0" />
+                <button
+                  type="button"
+                  onClick={() => handleAddChild(ancestors, row)}
+                  className="flex items-center gap-1 h-6 px-2 self-center text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+                  aria-label={`${kind === 'list' ? 'Add item to' : 'Add field to'} ${name}`}
+                >
+                  <Plus size={11} />
+                  {kind === 'list' ? 'Add item' : 'Add field'}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </Fragment>
+    )
   }
 
   return (
@@ -86,88 +285,7 @@ export function FormBodyEditor({
       </div>
 
       {/* Rows */}
-      {rows.map((row) => {
-        const meta = fieldByName.get(row.key)
-        return (
-          <div
-            key={row.id}
-            className={cn(
-              'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
-              !row.enabled && 'opacity-50',
-            )}
-          >
-            {/* Enabled toggle */}
-            <input
-              type="checkbox"
-              checked={row.enabled}
-              onChange={(e) => handleUpdateFormRow(row.id, { enabled: e.target.checked })}
-              className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
-              aria-label={`Enable row ${row.key || 'unnamed'}`}
-            />
-
-            {/* Key */}
-            <div className="flex items-center gap-1 min-w-0">
-              <VariableInput
-                value={row.key}
-                onChange={(value) => handleUpdateFormRow(row.id, { key: value })}
-                suggestions={variableSuggestions}
-                placeholder="key"
-                className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Row key"
-                chips
-              />
-              {meta && (
-                <span className="hidden @min-[520px]:inline text-[11px] font-mono shrink-0 text-muted-foreground">
-                  {meta.type}
-                </span>
-              )}
-              {meta && <FieldFlags required={meta.required} nullable={false} side="request" className="shrink-0" />}
-            </div>
-
-            {/* Value */}
-            <VariableInput
-              value={row.value}
-              onChange={(value) => handleUpdateFormRow(row.id, { value })}
-              suggestions={variableSuggestions}
-              placeholder="value"
-              className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="Row value"
-              chips
-            />
-
-            {/* Sent as — Text sends the value as a string; the other types send it as that type */}
-            <Select
-              value={formRowKind(row)}
-              onValueChange={(kind) => handleRetypeRow(row, kind as FormRowKind)}
-            >
-              <SelectTrigger
-                size="sm"
-                className="h-7 w-[104px] text-xs"
-                aria-label={`Sent as for ${row.key || 'unnamed'}`}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(KIND_LABELS) as FormRowKind[]).map((kind) => (
-                  <SelectItem key={kind} value={kind} className="text-xs">
-                    {KIND_LABELS[kind]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-
-            {/* Delete */}
-            <button
-              type="button"
-              onClick={() => handleRemoveFormRow(row.id)}
-              className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
-              aria-label={`Remove row ${row.key || 'unnamed'}`}
-            >
-              <X size={12} />
-            </button>
-          </div>
-        )
-      })}
+      {rows.map((row) => renderRow(row, [], 0, false))}
 
       {/* Footer actions */}
       <div className="flex items-center gap-2 px-2 py-2">

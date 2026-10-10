@@ -239,6 +239,91 @@ describe('FormBodyEditor', () => {
 
   // ── Variable autocomplete ──────────────────────────────────────────────────
 
+  // ── Object and List rows ───────────────────────────────────────────────────
+
+  function seedNestedRows() {
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID]: [
+          { id: 'row-1', key: 'address', value: '{"city":"Cairo","zip":"11511"}', enabled: true, literal: true },
+          { id: 'row-2', key: 'items', value: '[{"sku":"A","qty":2}]', enabled: true, literal: true },
+        ],
+      },
+    })
+  }
+
+  it('shows an Object or List as its fields or items under it instead of a JSON box', () => {
+    seedNestedRows()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    // address is open; item 0 (also two fields) is a level deeper, so it starts closed.
+    expect(screen.getAllByRole('button', { name: 'Object · 2 fields' }).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false'])
+    expect(screen.getByRole('button', { name: 'List · 1 item' })).toBeInTheDocument()
+    expect(screen.getByDisplayValue('city')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('{"city":"Cairo","zip":"11511"}')).not.toBeInTheDocument()
+    // A List item is named by its place.
+    expect(screen.getByText('item 0')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand item 0' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByDisplayValue('sku')).not.toBeInTheDocument()
+  })
+
+  it('collapses and expands an Object with its arrow', async () => {
+    const user = userEvent.setup()
+    seedNestedRows()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('button', { name: 'Collapse address' }))
+    expect(screen.queryByDisplayValue('Cairo')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Expand address' }))
+    expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
+  })
+
+  it('writes an edit to a nested field back into the value its row sends', async () => {
+    const user = userEvent.setup()
+    seedNestedRows()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('button', { name: 'Expand item 0' }))
+    const qty = screen.getByDisplayValue('2')
+    await user.clear(qty)
+    await user.type(qty, '5')
+    const items = useUIStore.getState().formRows[TAB_ID][1]
+    expect(JSON.parse(items.value)).toEqual([{ sku: 'A', qty: 5 }])
+    expect(screen.getByDisplayValue('5')).toBeInTheDocument()
+  })
+
+  it('adds a field to an Object and sends it once it has a key', async () => {
+    const user = userEvent.setup()
+    seedNestedRows()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('button', { name: 'Add field to address' }))
+    expect(screen.getByRole('button', { name: 'Object · 3 fields' })).toBeInTheDocument()
+    const keys = screen.getAllByRole('textbox', { name: 'Row key' })
+    await user.type(keys[3], 'country')
+    const address = useUIStore.getState().formRows[TAB_ID][0]
+    expect(JSON.parse(address.value)).toEqual({ city: 'Cairo', zip: '11511', country: '' })
+  })
+
+  it('removes and disables nested fields without losing the rest of the value', async () => {
+    const user = userEvent.setup()
+    seedNestedRows()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('checkbox', { name: 'Enable row zip' }))
+    expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual({ city: 'Cairo' })
+    await user.click(screen.getByRole('button', { name: 'Remove row city' }))
+    expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual({})
+    expect(screen.getByRole('button', { name: 'Object · 1 field' })).toBeInTheDocument()
+  })
+
+  it('opens a row changed to Object, ready for its first field', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-1', key: 'meta', value: 'x', enabled: true }] } })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    await user.click(screen.getByRole('combobox', { name: 'Sent as for meta' }))
+    await user.click(await screen.findByRole('option', { name: 'Object' }))
+    expect(screen.getByRole('button', { name: 'Object · 0 fields' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: 'Add field to meta' }))
+    expect(screen.getByRole('button', { name: 'Object · 1 field' })).toBeInTheDocument()
+  })
+
   it('opens the variable autocomplete dropdown when typing {{ into a row value', async () => {
     const user = userEvent.setup()
     seedRows()

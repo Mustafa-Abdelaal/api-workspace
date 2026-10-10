@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import {
   defaultBodyMode,
+  editFormRowChildren,
+  formRowChildren,
   formRowKind,
   formRowText,
+  newFormRowChild,
   openingBody,
   openingBodyMode,
   parseJsonBodyToFormRows,
@@ -90,6 +93,51 @@ describe('typed Form rows', () => {
   })
 })
 
+describe('Object and List rows edited in place', () => {
+  const order = row({ id: 'order', key: 'order', value: '{"address":{"city":"Cairo","zip":"11511"},"items":[{"sku":"A","qty":2}]}', literal: true })
+
+  it('reads the fields of an Object and the items of a List as rows named by their place', () => {
+    const fields = formRowChildren(order)
+    expect(fields.map((f) => [f.id, f.key, formRowKind(f)])).toEqual([['order/0', 'address', 'object'], ['order/1', 'items', 'list']])
+    const items = formRowChildren(fields[1])
+    expect(items.map((i) => [i.id, i.key, formRowKind(i)])).toEqual([['order/1/0', '', 'object']])
+  })
+
+  it('rewrites the value of every row on the way up when a nested field changes', () => {
+    const edited = editFormRowChildren(order, ['order/1', 'order/1/0'], (fields) =>
+      fields.map((f) => (f.key === 'qty' ? { ...f, value: '5' } : f)))
+    expect(JSON.parse(edited.value)).toEqual({ address: { city: 'Cairo', zip: '11511' }, items: [{ sku: 'A', qty: 5 }] })
+    expect(JSON.parse(serializeFormRowsToJson([edited]))).toEqual({ order: JSON.parse(edited.value) })
+    // The edited rows keep their ids, so a second edit finds the same rows.
+    expect(formRowChildren(edited).map((f) => f.id)).toEqual(['order/0', 'order/1'])
+  })
+
+  it('leaves out a disabled field or item and a field without a key, but keeps them as rows', () => {
+    const list = row({ id: 'tags', key: 'tags', value: '["a","b"]', literal: true })
+    const withoutB = editFormRowChildren(list, [], (items) => items.map((i) => (i.value === 'b' ? { ...i, enabled: false } : i)))
+    expect(withoutB.value).toBe('["a"]')
+    expect(formRowChildren(withoutB)).toHaveLength(2)
+    const added = editFormRowChildren(order, [], (fields) => [...fields, newFormRowChild()])
+    expect(Object.keys(JSON.parse(added.value))).toEqual(['address', 'items'])
+    expect(formRowChildren(added)).toHaveLength(3)
+  })
+
+  it('keeps a half-typed number in a nested field as typed, sent as text until it is a number', () => {
+    const address = row({ id: 'a', key: 'address', value: '{"zip":1}', literal: true })
+    const typing = editFormRowChildren(address, [], (fields) => fields.map((f) => ({ ...f, value: '1.' })))
+    expect(JSON.parse(typing.value)).toEqual({ zip: '1.' })
+    const typed = editFormRowChildren(typing, [], (fields) => fields.map((f) => ({ ...f, value: '1.5' })))
+    expect(JSON.parse(typed.value)).toEqual({ zip: 1.5 })
+  })
+
+  it('drops the fields being edited when a row changes type, so they are read again from its value', () => {
+    const edited = editFormRowChildren(order, [], (fields) => fields.slice(0, 1))
+    expect(edited.children).toHaveLength(1)
+    const retyped = retypeFormRow(edited, 'list')
+    expect(retyped).toMatchObject({ value: '[]', children: undefined })
+  })
+})
+
 describe('defaultBodyMode', () => {
   it('opens a JSON object, and no body at all, in Form', () => {
     expect(defaultBodyMode('{"a":1,"b":{"c":[1]}}')).toBe('form')
@@ -101,6 +149,13 @@ describe('defaultBodyMode', () => {
     expect(defaultBodyMode('[1,2]')).toBe('raw')
     expect(defaultBodyMode('<a/>')).toBe('raw')
     expect(defaultBodyMode('{"id": {{id}}}')).toBe('raw')
+  })
+
+  it('opens a body with an empty key at any depth in Raw, since a row without a key is not sent', () => {
+    expect(defaultBodyMode('{"":"x","a":"1"}')).toBe('raw')
+    expect(defaultBodyMode('{"meta":{"":"x","a":"1"}}')).toBe('raw')
+    expect(defaultBodyMode('{"items":[{"":"x"}]}')).toBe('raw')
+    expect(defaultBodyMode('{"meta":{"a":"1"},"items":[{"b":2}]}')).toBe('form')
   })
 
   it('opens an empty object in Raw, since no rows send no body at all', () => {
