@@ -42,7 +42,9 @@ scripts/verify.sh            # lint, types and tests for everything you changed
 
 - New migration → also `docker compose exec app php artisan migrate` (the dev DB is separate from the test DB — CLAUDE.md §9).
 - Iterate until green. A failure in code you did not touch: confirm it is pre-existing, then leave it and report it — don't fix unrelated code inside this slice. To confirm: `git stash push -u`, run the **exact failing command** (e.g. `docker compose exec -T app php artisan test --filter=X`, `cd frontend && npx vitest run <file>`) — never `verify.sh`, which would see an empty change set and report nothing — then `git stash pop`. If the working tree holds changes you didn't make this session, don't stash at all; report the failure as *pre-existing (unverified)* with the failing output.
-- The Stop hook and pre-commit hook run the same script; passing it here means they won't block you.
+- The Stop hook and pre-commit hook run the same script; passing it here means they won't block you. A green run on the tree you then commit is reused by pre-commit (new files included; not if you edit anything during the run or leave edits unstaged), and a Stop hook that finds a run in progress waits for it — so run it **once** per finished state, not again "to be sure".
+- **One test run at a time — the host is shared** (the user runs other projects' Docker stacks alongside). Never start `verify.sh`, `vitest` or `php artisan test` while another is running (yours in the background, a reviewer's, a commit's), and don't let a subagent run suites. `verify.sh` sizes vitest workers from the host's free memory and idle cores and runs them `nice`d, so a busy machine means a slower run and is far less likely to starve or crash. A run longer than the 10-minute Bash cap goes in the background (`run_in_background`), then wait for its notification — don't start another check meanwhile.
+- Page tests timing out at 15s while the host is busy is contention, not your change: re-run the failing file alone before suspecting the code, and never raise a timeout to get green.
 
 ## 5. Live UI check (any user-visible change)
 
@@ -54,6 +56,8 @@ Tests prove behavior; they don't prove it looks and feels right, which is what t
 4. For a new or redesigned surface, run the `impeccable` skill's critique on it and fix what it flags that is in scope.
 
 Keep screenshots in the scratchpad. A visual-guide image this change made stale is logged, not retaken (§7).
+
+When the walk is done, close the Playwright browser and stop what you started for it (the `npm run dev` background task; `docker compose stop` if the containers were down when you began) before the next `verify.sh` or commit, so test workers aren't competing with them.
 
 ## 6. Independent review
 

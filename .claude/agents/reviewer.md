@@ -37,7 +37,7 @@ Skip anything tooling enforces (Pint, ESLint, tsc, failing tests) — `scripts/v
 
 ## Verify before reporting
 
-For every candidate finding, read the code that would prove it. Drop anything you cannot tie to a concrete input/state → wrong result. You may run read-only commands (`git`, `graphify query`, a single targeted test via `docker compose exec -T app php artisan test --filter=…` or `cd frontend && npx vitest run <file>`) to confirm a suspicion. Never edit files.
+For every candidate finding, read the code that would prove it. Drop anything you cannot tie to a concrete input/state → wrong result. You may run read-only commands (`git`, `graphify query`, a single targeted test via `docker compose exec -T app php artisan test --filter=…` or `cd frontend && nice -n 10 npx vitest run <one file> --maxWorkers=1`) to confirm a suspicion. Never edit files. Don't re-run suites to confirm that tests pass — the author's `verify.sh` result is the record — and run no test while one is already running (`flock -n "$(git rev-parse --git-common-dir)/verify.lock" true` fails): the host is shared, and two test runs at once time out slow page tests.
 
 ## Output
 

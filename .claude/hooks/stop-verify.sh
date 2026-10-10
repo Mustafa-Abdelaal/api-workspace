@@ -2,12 +2,15 @@
 # Stop hook: the agent cannot end a turn with failing checks on the code it changed.
 #
 # - Runs scripts/verify.sh --changed --fix (Pint auto-format, then lint/types/tests on what changed).
-# - Caches a fingerprint of the working tree after every pass, so an unchanged tree is never re-checked.
+# - verify.sh records the working tree's fingerprint after a pass (only if the tree didn't change during
+#   the run), so an unchanged tree is never re-checked — by this hook or by pre-commit.
 # - Blocks at most once per failing tree state: if the agent stops again without changing any code
 #   (it chose to report the failure/escalate rather than fix), the stop is allowed and the user is
 #   warned. Hard cap of 5 consecutive blocks (reset on every pass) to rule out loops.
-# - Time budget: verify.sh is killed after 540s (under the hook's 600s timeout) and that counts as a
-#   failure, so a slow run blocks once instead of silently timing out on every stop.
+# - Time budget: 540s in all (under the hook's 600s timeout). A verify.sh run already in progress is
+#   waited for inside it, not joined by a second one, and its pass on the same tree counts; verify.sh
+#   gets what's left and a timeout counts as a failure, so a slow run blocks once instead of silently
+#   timing out on every stop. With under 2 minutes left (or the lock never freed) it skips instead.
 # - batch-run exemption: a fresh .git/claude-verify/batch-worker-<session_id> marker skips this session's
 #   check while its background worker owns the tree (see the block below and the batch-run skill).
 
@@ -56,17 +59,37 @@ if [ "$COUNT" -ge 5 ]; then
   exit 0
 fi
 
-OUTPUT="$(timeout 540 scripts/verify.sh --changed --fix --quiet 2>&1)"
+# A run already in progress (the agent's own, or a commit's) is waited for, not joined by a second
+# one: two test runs at once overload the host and time out its slow page tests. If that run passed
+# on this exact tree its pass is reused; otherwise this hook runs with whatever budget is left.
+BUDGET=540
+LOCK="$(git rev-parse --git-common-dir)/verify.lock"
+if ! flock -n "$LOCK" true 2>/dev/null; then
+  WAIT_START=$SECONDS
+  if ! flock -w 480 "$LOCK" true 2>/dev/null; then
+    jq -n '{systemMessage: "verify skipped: another verification run held the lock for 8 minutes (another worktree or a --full run). Pre-commit still checks every commit; run scripts/verify.sh when it has finished."}'
+    exit 0
+  fi
+  BUDGET=$(( 540 - (SECONDS - WAIT_START) ))
+  [ -f "$PASS_FILE" ] && [ "$(cat "$PASS_FILE")" = "$(fingerprint)" ] && exit 0
+  # Too little time left for a run that can finish: don't start one just to time out.
+  if [ "$BUDGET" -lt 120 ]; then
+    jq -n '{systemMessage: "verify skipped: another verification run took most of this check'"'"'s time budget. Pre-commit still checks every commit; run scripts/verify.sh now that it has finished."}'
+    exit 0
+  fi
+fi
+
+OUTPUT="$(timeout "$BUDGET" scripts/verify.sh --changed --fix --quiet 2>&1)"
 STATUS=$?
 if [ $STATUS -eq 124 ]; then
   OUTPUT="$OUTPUT
-verify: TIMED OUT after 540s (a frontend config or src/test/ change runs the full ~5 min vitest suite).
+verify: TIMED OUT after ${BUDGET}s (a frontend config or src/test/ change runs the full vitest suite, and a busy host runs fewer test workers).
 Run it directly instead — Bash tool with timeout 600000: scripts/verify.sh --changed — a green run is recorded, so the next stop passes immediately."
 fi
 FP="$(fingerprint)"   # --fix may have reformatted files
 
 if [ $STATUS -eq 0 ]; then
-  echo "$FP" > "$PASS_FILE"
+  # verify.sh recorded the pass itself, and only if the tree didn't change during the run.
   rm -f "$FAIL_FILE" "$COUNT_FILE"
   exit 0
 fi

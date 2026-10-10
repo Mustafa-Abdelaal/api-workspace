@@ -13,6 +13,10 @@
 #   --plan     print which suites the file set selects, run nothing
 #   --fingerprint  print the working-tree fingerprint the Stop hook caches passes under, run nothing
 #
+# Host-friendly: frontend checks run under `nice`, and vitest's worker count is sized from the host's
+# free memory and idle cores (see test_workers), so a run shares a busy machine instead of starving
+# it. VERIFY_TEST_WORKERS=<n> overrides the count.
+#
 # Exit 0 = all applicable checks passed. Exit 1 = at least one failed (details on stdout).
 # Checks that don't apply to the file set are skipped, never silently passed.
 
@@ -44,14 +48,27 @@ mkdir -p "$LOG_DIR"
 # Shared with .claude/hooks/stop-verify.sh: a green --changed run here counts as a Stop-hook pass.
 STATE_DIR="$(git rev-parse --git-dir)/claude-verify"
 
+# The working tree's content, independent of the index: HEAD plus every changed or untracked path
+# with its mode and content hash (or "deleted"). Staging a new file therefore doesn't change it, so a
+# commit of exactly the checked tree can reuse the pass.
 fingerprint() {
   {
-    git diff HEAD --binary 2>/dev/null
-    git ls-files --others --exclude-standard -z 2>/dev/null | xargs -0 -r sha1sum 2>/dev/null
     git rev-parse HEAD 2>/dev/null
+    { git diff HEAD --name-only --no-renames -z 2>/dev/null; git ls-files --others --exclude-standard -z 2>/dev/null; } \
+      | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do
+        if [ -e "$f" ] || [ -L "$f" ]; then
+          printf '%s %s %s\n' "$f" "$(stat -c %a -- "$f")" "$(git hash-object --no-filters -- "$f")"
+        else
+          printf '%s deleted\n' "$f"
+        fi
+      done
   } | sha1sum | cut -d' ' -f1
 }
 if [ $FINGERPRINT = 1 ]; then fingerprint; exit 0; fi
+# The tree this run checks, taken before the file set below is computed. A pass is recorded only if
+# the tree is still this at the end, so nothing added or edited while the run waits for the lock or
+# runs (in the background) is ever recorded as checked.
+FP_START="$(fingerprint)"
 
 # ---------------------------------------------------------------- file set
 # ALL_FILES (incl. deletions) decides which suites run — deleting a still-imported file must
@@ -102,10 +119,22 @@ if ! flock -w 300 9; then
   echo "verify.sh: another verification run has held $LOCK for 5 minutes — wait for it to finish, then retry."
   exit 1
 fi
+# Read before any check runs, so the load is the host's and not this run's own (see test_workers).
+LOAD_AT_START="$(awk '{print int($1 + 0.5)}' /proc/loadavg 2>/dev/null || echo 0)"
+
+# A commit of exactly the tree the last green --changed run checked doesn't run it all again: no
+# unstaged edits (the index is the working tree), no untracked source a staged file could import
+# (a --changed run included it, a commit would not), and the same fingerprint as that pass.
+if [ "$MODE" = staged ] && git diff --quiet 2>/dev/null \
+  && [ -z "$(git ls-files --others --exclude-standard -- frontend backend e2e)" ] \
+  && [ -f "$STATE_DIR/last-pass" ] && [ "$(cat "$STATE_DIR/last-pass")" = "$(fingerprint)" ]; then
+  echo "verify: PASSED — the staged files are the tree the last green --changed run checked (not re-run)"
+  exit 0
+fi
 
 if [ $RUN_BACKEND$RUN_FRONTEND$RUN_E2E = 000 ]; then
   [ $QUIET = 1 ] || echo "verify: no backend/frontend/e2e source changes — nothing to check."
-  if [ "$MODE" = changed ]; then mkdir -p "$STATE_DIR" && fingerprint > "$STATE_DIR/last-pass"; fi
+  if [ "$MODE" = changed ]; then mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"; fi
   exit 0
 fi
 
@@ -130,6 +159,32 @@ run_check() {
   fi
 }
 
+# Vitest workers for this host right now. Memory is the hard cap: a worker peaks near 560 MB (jsdom
+# page tests) and the main process near 250 MB (measured 2026-10-10), and 1.5 GB stays free for
+# whatever else the machine runs. Busy cores lower it to 2 (the run is `nice`d, so other work keeps
+# the CPU, and fewer workers each get more of what's left, which keeps slow page tests inside their
+# 15s timeout); idle cores raise it to cores - 1. Only a memory shortage drops it to 1.
+# Sets WORKERS and TEST_WORKERS_NOTE (call it directly, not in $(…), or they're lost).
+test_workers() {
+  if [ -n "${VERIFY_TEST_WORKERS:-}" ]; then
+    WORKERS="$VERIFY_TEST_WORKERS"
+    TEST_WORKERS_NOTE="VERIFY_TEST_WORKERS"
+    return
+  fi
+  local cores load avail_mb by_cpu by_mem workers
+  cores="$(nproc 2>/dev/null || echo 2)"
+  load="$LOAD_AT_START"
+  avail_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096)"
+  by_cpu=$(( cores - 1 - load ))
+  [ "$by_cpu" -lt 2 ] && by_cpu=2
+  by_mem=$(( (avail_mb - 1536 - 300) / 600 ))
+  workers=$(( by_cpu < by_mem ? by_cpu : by_mem ))
+  [ "$workers" -gt $(( cores - 1 )) ] && workers=$(( cores - 1 ))
+  [ "$workers" -lt 1 ] && workers=1
+  WORKERS="$workers"
+  TEST_WORKERS_NOTE="load $load on $cores cores, ${avail_mb} MB free"
+}
+
 container_up() {
   docker compose ps --status running --services 2>/dev/null | grep -qx app
 }
@@ -149,7 +204,11 @@ if [ $RUN_BACKEND = 1 ]; then
       mapfile -t PINT_TARGETS < <(printf '%s\n' "$PHP_FILES" | grep . | strip_backend_prefix)
     fi
     if [ $FIX = 1 ] && { [ "$MODE" = full ] || [ ${#PINT_TARGETS[@]} -gt 0 ]; }; then
+      # Pint's own reformatting is part of the checked tree; any other change since the start is not,
+      # so FP_START moves only if nothing else changed before Pint ran.
+      FP_BEFORE_PINT="$(fingerprint)"
       docker compose exec -T app ./vendor/bin/pint "${PINT_TARGETS[@]}" >/dev/null 2>&1 || true
+      [ "$FP_BEFORE_PINT" = "$FP_START" ] && FP_START="$(fingerprint)"
     fi
     if [ "$MODE" = full ] || [ ${#PINT_TARGETS[@]} -gt 0 ]; then
       run_check "pint" docker compose exec -T app ./vendor/bin/pint --test "${PINT_TARGETS[@]}"
@@ -172,17 +231,28 @@ if [ $RUN_FRONTEND = 1 ]; then
   else
     mapfile -t FE_TARGETS < <(printf '%s\n' "$FE_SRC" | grep . | strip_frontend_prefix)
     if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
-      run_check "eslint" bash -c 'cd frontend && npx eslint .'
+      run_check "eslint" nice -n 10 bash -c 'cd frontend && npx eslint .'
     else
-      run_check "eslint" bash -c 'cd frontend && npx eslint --no-warn-ignored "$@"' _ "${FE_TARGETS[@]}"
+      run_check "eslint" nice -n 10 bash -c 'cd frontend && npx eslint --no-warn-ignored "$@"' _ "${FE_TARGETS[@]}"
     fi
     # tsc -b, never bare tsc: frontend/tsconfig.json is a composite root and bare tsc checks nothing.
-    run_check "tsc (frontend)" bash -c 'cd frontend && npx tsc -b'
+    run_check "tsc (frontend)" nice -n 10 bash -c 'cd frontend && npx tsc -b'
+    # Free memory is read now, after eslint and tsc have exited; the load was read at start.
+    test_workers
+    [ $QUIET = 1 ] || echo "verify: vitest workers: $WORKERS ($TEST_WORKERS_NOTE)"
+    # If memory still runs out, the test workers are the first thing killed: choom for the kernel's
+    # OOM killer, and a systemd scope of their own so systemd-oomd (which kills whole cgroups) picks
+    # that scope rather than the session that started the run.
+    LOW_PRIORITY=(nice -n 10)
+    command -v choom >/dev/null 2>&1 && LOW_PRIORITY=(choom -n 500 -- "${LOW_PRIORITY[@]}")
+    if command -v systemd-run >/dev/null 2>&1 && timeout 5 systemd-run --user --scope --quiet true >/dev/null 2>&1; then
+      LOW_PRIORITY=(systemd-run --user --scope --quiet -- "${LOW_PRIORITY[@]}")
+    fi
     if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
-      run_check "vitest" bash -c 'cd frontend && npx vitest run'
+      run_check "vitest" "${LOW_PRIORITY[@]}" bash -c 'cd frontend && npx vitest run --maxWorkers="$1"' _ "$WORKERS"
     else
       # Runs every test whose import graph reaches a changed file (changed test files included).
-      run_check "vitest (related)" bash -c 'cd frontend && npx vitest related --run --passWithNoTests "$@"' _ "${FE_TARGETS[@]}"
+      run_check "vitest (related)" "${LOW_PRIORITY[@]}" bash -c 'w="$1"; shift; cd frontend && npx vitest related --run --passWithNoTests --maxWorkers="$w" "$@"' _ "$WORKERS" "${FE_TARGETS[@]}"
     fi
   fi
 fi
@@ -204,5 +274,11 @@ if [ ${#FAILED[@]} -gt 0 ]; then
   exit 1
 fi
 echo "verify: PASSED — ${PASSED[*]}"
-if [ "$MODE" = changed ]; then mkdir -p "$STATE_DIR" && fingerprint > "$STATE_DIR/last-pass"; fi
+if [ "$MODE" = changed ]; then
+  if [ "$(fingerprint)" = "$FP_START" ]; then
+    mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"
+  else
+    echo "verify: the tree changed during this run — the pass is not recorded; run it again on the final tree."
+  fi
+fi
 exit 0

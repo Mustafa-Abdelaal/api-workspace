@@ -449,7 +449,8 @@ scripts/verify.sh --full     # everything: Pint, Larastan, PHPUnit, ESLint, tsc 
 ```
 
 - Backend checks need the containers up (`docker compose up -d`); Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
-- `npm install` at the repo root enables the hooks (`git config core.hooksPath .githooks`). `pre-commit` runs `verify.sh --staged`; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
+- Frontend checks run `nice`d, and vitest's worker count follows the host: up to cores − 1 when it's idle, fewer when cores are busy, and capped by free memory (about 600 MB per worker, 1.5 GB kept free), so a run shares a machine that's also running other projects. `VERIFY_TEST_WORKERS=<n>` sets the count yourself. Only one run happens at a time; another waits for it.
+- `npm install` at the repo root enables the hooks (`git config core.hooksPath .githooks`). `pre-commit` runs `verify.sh --staged` — or reuses the last green `verify.sh` (`--changed`) run when the staged files are exactly the tree it checked (nothing unstaged, no untracked files under `frontend/`, `backend/` or `e2e/`, nothing edited since), and says so; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
 - AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the Stop-hook verification and the guard that blocks hook bypasses and destructive commands.
 
 ---
