@@ -17,12 +17,12 @@ reference (what's stored, the 50-entry cap, the redaction rule, role behavior), 
 
 Open a saved Endpoint's **Run** view and send a request — nothing extra to click, just **Send**:
 
-![The Run view for the "List Vehicles" GET endpoint, request headers visible (masked Authorization, Content-Type, Accept, X-Fleet-Client), no response yet](images/history/01-run-view-before-send.png)
+![The Run view for the "List Vehicles" GET endpoint, freshly opened on its Params tab, with the Base URL chip reading api.fleet-telemetry.example.com and no response yet](images/history/01-run-view-before-send.png)
 
 The response comes back and renders as usual. Behind the scenes, Postboy has already written a
 history entry for this exact request/response pair — there's no separate "record" step:
 
-![The same Run view after sending, showing a 200 OK JSON response with status/db/timestamp fields, plus a "Save this response shape as your contract?" nudge](images/history/02-response-after-send.png)
+![The same Run view after turning the Base URL chip off and sending to http://localhost:8010/api/health, showing a 200 OK JSON response with status/db/timestamp fields, plus a "Save this response shape as your contract?" nudge](images/history/02-response-after-send.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -45,7 +45,7 @@ never a moment with more than 50 rows for a given endpoint.
 Click the **History** tab (next to Run / Contract / Examples) to see every request sent against
 this endpoint, newest first — including a request that never got a response, shown as **ERR**:
 
-![The History tab for List Vehicles listing two requests: a 200 OK to http://localhost:8010/api/health, and an ERR row for a connection that was refused, each with method, status, URL, duration, and timestamp](images/history/03-history-list-two-entries.png)
+![The History tab for List Vehicles listing two requests: a 200 OK to http://localhost:8010/api/health, and an ERR row for the earlier send to api.fleet-telemetry.example.com, whose host could not be resolved, each with method, status, URL, duration, and timestamp](images/history/03-history-list-two-entries.png)
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -80,10 +80,10 @@ into the endpoint's Run view, ready to inspect, tweak, or send again. It's resto
 
 Here, the URL bar had been edited back to plain `/health` before clicking **Load into Run**. Loading the
 entry restores `/health?region=eu-west` — the endpoint's own path with the recorded query — with the
-**Base URL** chip still on, and the project's default headers stay inherited rows rather than being
-copied in as headers of your own:
+**Base URL** chip still on and the recorded `region` row back on the **Params** tab. The project's
+default headers stay inherited rows rather than being copied in as headers of your own.
 
-![Close-up of the Run view's request panel after "Load into Run": the URL bar reads /health?region=eu-west with the Base URL chip on, and the Headers tab lists Content-Type, Accept and X-Fleet-Client as inherited "project" rows](images/history/08-load-into-run-result.png)
+![Close-up of the Run view's request panel after "Load into Run": the URL bar reads /health?region=eu-west with the Base URL chip on (reading localhost:8010/api), and the Params tab lists the restored region = eu-west row](images/history/08-load-into-run-result.png)
 
 This switches you back to the **Run** tab automatically. Nothing is sent yet — Load into Run only
 populates the draft; you still click **Send** to actually resend it.

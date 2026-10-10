@@ -17,7 +17,7 @@ written reference (every field, every edge case, exactly what's enforced where),
 
 From the sidebar, click **+ New project** next to the **Projects** heading:
 
-![The workspace sidebar: a Projects section with a + New project button, above the existing Northwind Logistics API project's collapsed endpoint tree](images/project-management/01-workspace-sidebar.png)
+![The workspace sidebar: a Projects section with a + New project button, above the existing Northwind Logistics API project, selected and expanded to show its folders and endpoints](images/project-management/01-workspace-sidebar.png)
 
 An inline **"Project name…"** input opens right in the sidebar — no dialog:
 
@@ -205,7 +205,7 @@ database's default case-insensitive collation, not a special normalization step)
 
 Fresh, with no one else added, the **Members** tab shows just the Owner:
 
-![The Members tab showing only Mostafa Ahmed as Owner, with an empty "Invite member" search box below](images/project-management/18-members-owner-only.png)
+![The Members tab: a short note on what each role (Owner, Backend, Frontend, QA) can do, then only Lina Okafor as Owner, with an empty "Invite member" search box below](images/project-management/18-members-owner-only.png)
 
 Type a name into the invite box — existing accounts show up as a live search result (here, an
 already-registered QA teammate):
@@ -223,7 +223,7 @@ Pick Priya from the results, set her role to **QA**, and click **Add**:
 
 She now appears in the Members list, colored by role:
 
-![The Members list showing Owner Mostafa Ahmed (yellow) and QA member Priya Nair (green)](images/project-management/21-members-added.png)
+![The Members list showing Owner Lina Okafor (yellow) and QA member Priya Nair (green)](images/project-management/21-members-added.png)
 
 Change her role at any time from the same row's dropdown — here, switching her from QA to Backend:
 

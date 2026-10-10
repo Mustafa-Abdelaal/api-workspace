@@ -61,7 +61,7 @@ Design of record: `docs/source-sync.md` (the wire contract) with `docs/decisions
 
 ### Track E — Release
 
-- [ ] **E1 — Release.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time. Progress: the stale screenshots were recaptured on 2026-10-05 in "Recapture the stale visual-guide screenshots (E1)" (`docs/stale-screenshots.md` is empty).
+- [ ] **E1 — Release.** Stale screenshots recaptured (`docs/stale-screenshots.md` empty), full suites and the release gate green in both browsers, changelog written, version bumped and tagged. Bumping the version, tagging and pushing are on CLAUDE.md §1a item 6, so each happens only on the user's go-ahead at that time. Progress: the stale screenshots were recaptured on 2026-10-05 in "Recapture the stale visual-guide screenshots (E1)", and the list that built up after that was recaptured on 2026-10-10 (`docs/stale-screenshots.md` is empty).
 
 ---
 

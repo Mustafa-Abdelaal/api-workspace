@@ -203,7 +203,7 @@ Project Settings, which is exactly what §5 below does before sending a real req
 **Import cURL**, in the same import menu (or `Cmd/Ctrl+Shift+U`), imports one request at a time from a
 pasted cURL command, instead of a whole collection:
 
-![The "Import from cURL" dialog with a pasted curl command and two buttons, "Run Only" and "Create Endpoint"](images/endpoints-and-contract/29-curl-import.png)
+![The "Import from cURL" dialog with a pasted curl command, a preview of the parsed request with its body under a Body label in the Readable view (Readable | JSON toggle), and two buttons, "Run Only" and "Create Endpoint"](images/endpoints-and-contract/29-curl-import.png)
 
 **Run Only** sends it once without saving anything, in the Scratchpad, so the endpoint tab you have open and its unsaved edits are left alone; **Create Endpoint** saves it as a permanent
 endpoint the same way the New Endpoint form would.
@@ -215,13 +215,13 @@ endpoint the same way the New Endpoint form would.
 Open **Project Settings → Overview** to set the Base URL. It accepts `{{variable}}` segments same as
 any other field:
 
-![The Base URL field in Project Settings, with helper text explaining variable interpolation](images/endpoints-and-contract/14-base-url-field.png)
+![The Base URL field in Project Settings, with helper text saying the value is shown as the host on the URL bar's Base URL chip and can mix static text with {{variable}} segments](images/endpoints-and-contract/14-base-url-field.png)
 
 With a real Base URL set, a fresh endpoint's URL bar shows its host on the Base URL chip, and **Send**
 returns a genuine response — here, a small locally-hosted JSON file standing in for a real API, so the
 contract screenshots below are built from an actual HTTP round-trip, not a mock:
 
-![The Response panel after a real 200 OK, showing a nested JSON body with a top-level object, a nested "customer" object, and a "tags" array](images/endpoints-and-contract/15-real-nested-response.png)
+![The Response panel after a real 200 OK, showing the top of a nested JSON body in the Pretty view: id, status and total, then a nested "customer" object with its id, name and email](images/endpoints-and-contract/15-real-nested-response.png)
 
 ---
 
@@ -266,7 +266,7 @@ requirement, since a parent Resource can only reference a child Resource that al
 Open the **Validation** tab on a response to see a full field-by-field checklist against the linked
 Resource — including nested fields like `customer.name`, checked recursively:
 
-![The Validation tab: a green "No contract violations" banner and an "Expected fields" checklist listing id, status, total, customer, customer.id, customer.name, customer.email, and tags, all marked Present](images/endpoints-and-contract/19-validation-tab-matches.png)
+![The Validation tab: a green "No contract violations" banner and an "Expected fields" checklist starting with id, status, total, customer, customer.id and customer.name, all marked Present](images/endpoints-and-contract/19-validation-tab-matches.png)
 
 Back on the Contract tab, the linked Resource's own field list renders inline, and any field linked to
 another Resource (like `customer` → Customer) expands in place to show that Resource's own shape:
@@ -283,7 +283,7 @@ re-send. Drift is caught immediately, both in the summary bar and the Validation
 
 ![The endpoint's summary bar now reading "Drift detected: 1 field" next to a warning icon](images/endpoints-and-contract/23-drift-detected-banner.png)
 
-![The Validation tab's checklist now showing trackingNumber with an "X" icon and a red "Missing" status, while every other field still reads Present](images/endpoints-and-contract/24-validation-drift-checklist.png)
+![The Validation tab now opening with a "1 Drift violation" box listing trackingNumber as "Missing Required", above the Expected fields checklist where every other field still reads Present](images/endpoints-and-contract/24-validation-drift-checklist.png)
 
 <details>
 <summary>⚙ Technical note</summary>
