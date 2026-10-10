@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -119,7 +119,7 @@ describe('TabBar', () => {
     const exampleTabEl = screen.getByRole('tab', { name: new RegExp(example.name) })
     expect(exampleTabEl).toHaveAttribute('aria-selected', 'true')
     expect(exampleTabEl).toHaveAttribute('title', `Example of ${ep1.name || ep1.path}`)
-    expect(within(exampleTabEl).queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument()
+    expect(within(exampleTabEl).queryByText('(unsaved changes)')).not.toBeInTheDocument()
     expect(within(exampleTabEl).getByRole('button', { name: `Close ${example.name}` })).toBeInTheDocument()
   })
 
@@ -161,25 +161,63 @@ describe('TabBar', () => {
 
   it('shows no unsaved dot on a tab with no pending edits', () => {
     renderTabBarWithCache([tab(ep1)], ep1.id)
-    expect(screen.queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument()
+    expect(screen.queryByText('(unsaved changes)')).not.toBeInTheDocument()
   })
 
   it('shows an unsaved dot on a tab with pending edits, including a background (non-active) one', () => {
     useUIStore.setState({ saveStatus: { [ep2.id]: 'unsaved' } })
     renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
-    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText('(unsaved changes)')).toBeInTheDocument()
+  })
+
+  it('shows the unsaved dot in the close slot of a background tab, apart from the last-response dot, and names the state', () => {
+    // ep1 is active and clean; ep2 is a dirty background tab — background tabs hide their
+    // close button (opacity-0) unless hovered, so only the unsaved state can keep it visible.
+    useUIStore.setState({ saveStatus: { [ep2.id]: 'unsaved' } })
+    useExecutionStore.setState({
+      tabs: {
+        [ep2.id]: {
+          status: 'success',
+          response: { status: 404, statusText: 'Not Found', headers: {}, body: '', durationMs: 10 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+
+    const dirtyTab = screen.getByRole('tab', { name: /\(unsaved changes\)/ })
+    expect(dirtyTab).toHaveAttribute('aria-selected', 'false')
+    const dirtyClose = within(dirtyTab).getByRole('button', { name: 'Close /users' })
+    // The dot replaces the × inside the close button (shown again on hover/keyboard focus)
+    // and keeps the slot visible on a background tab…
+    expect(dirtyClose.querySelector('[data-slot="unsaved-dot"]')).not.toBeNull()
+    expect(dirtyClose).toHaveClass('opacity-100')
+    expect(dirtyClose).not.toHaveClass('opacity-0')
+    // …while the last-response dot stays its own element outside the close slot.
+    const statusDot = within(dirtyTab).getByLabelText('Last response status 404')
+    expect(dirtyClose).not.toContainElement(statusDot)
+
+    // A clean background tab keeps its close button hidden until hover/focus, with no dot.
+    act(() => useUIStore.setState({ activeTabId: ep2.id, saveStatus: {} }))
+    const cleanBackgroundTab = screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'false' && t.textContent?.includes('/users'))
+    expect(cleanBackgroundTab).toBeDefined()
+    const cleanClose = within(cleanBackgroundTab as HTMLElement).getByRole('button', { name: 'Close /users' })
+    expect(cleanClose).toHaveClass('opacity-0')
+    expect(cleanClose).not.toHaveClass('opacity-100')
+    expect(cleanClose.querySelector('[data-slot="unsaved-dot"]')).toBeNull()
   })
 
   it('removes the unsaved dot once the tab reports saved', async () => {
     useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
     renderTabBarWithCache([tab(ep1)], ep1.id)
-    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText('(unsaved changes)')).toBeInTheDocument()
 
     useUIStore.setState({ saveStatus: { [ep1.id]: 'saved' } })
-    await waitFor(() => expect(screen.queryByLabelText('Tab has unsaved changes')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('(unsaved changes)')).not.toBeInTheDocument())
   })
 
-  it('shows what changed in a hover/focus tooltip on the unsaved dot', async () => {
+  it('shows what changed in a hover/focus tooltip on the close slot of an unsaved tab', async () => {
     useUIStore.setState({
       saveStatus: { [ep1.id]: 'unsaved' },
       draftChanges: {
@@ -188,8 +226,7 @@ describe('TabBar', () => {
     })
     renderTabBarWithCache([tab(ep1)], ep1.id)
 
-    const dot = screen.getByLabelText('Tab has unsaved changes')
-    fireEvent.focus(dot)
+    fireEvent.focus(screen.getByRole('button', { name: 'Close /users' }))
 
     const heading = await screen.findByText('Changes to save:')
     expect(heading).toBeInTheDocument()
@@ -246,10 +283,11 @@ describe('TabBar', () => {
     useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
 
     await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
-    await screen.findByText('Unsaved changes')
+    expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
-    await waitFor(() => expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument())
+    // Scoped to the dialog: focus returns to the close button, whose tooltip also says "Unsaved changes".
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(useUIStore.getState().openTabs).toHaveLength(2)
   })
 
@@ -541,7 +579,7 @@ describe('TabBar', () => {
     rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
     rendered.rerender(<TabBar />)
 
-    expect(screen.getByLabelText('Tab has unsaved changes')).toBeInTheDocument()
+    expect(screen.getByText('(unsaved changes)')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
     expect(useUIStore.getState().openTabs).toHaveLength(1)

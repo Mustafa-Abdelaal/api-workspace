@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
@@ -65,44 +65,92 @@ const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
 // tab strip's own visibility-of-system-status signal (the standard "dirty tab" dot
 // convention every IDE/editor uses), independent of the in-panel SaveStatusIndicator
 // (only mounted for the *active* tab) and of StatusDot below (last-response status,
-// an orthogonal concern). aria-label is distinct from SaveStatusIndicator's "Unsaved
-// changes" so both can be in the DOM at once (this tab's dot + its own active panel)
-// without an ambiguous accessible-name collision.
+// an orthogonal concern).
 //
-// The hover tooltip surfaces exactly what a Save would submit (`draftChanges`, from
-// the same diff engine that drives `isUnsaved` — see `lib/endpointDraftDiff.ts`) so a
-// user isn't stuck guessing whether an edit was significant before deciding to Save
-// or discard it.
-function UnsavedDot({ tabId }: { tabId: string }) {
-  const isUnsaved = useUIStore((s) => s.saveStatus[tabId] === 'unsaved')
+// The dirty dot lives in the close button's slot (VS Code / Postman convention,
+// 2026-10-05 UX audit UX-tabs-unsaved-vs-4xx-dot): a filled dot replaces the × until
+// the tab is hovered or keyboard-focused, so "unsaved" never sits next to the
+// execution dot as a second same-size dot told apart by hue alone (A11Y-07). The
+// state also has a text alternative in the tab's accessible name ("(unsaved
+// changes)"), and the close button stays a real button — clicking it still goes
+// through the unsaved-close confirmation.
+//
+// Hovering or focusing the close button surfaces exactly what a Save would submit
+// (`draftChanges`, from the same diff engine that drives `isUnsaved` — see
+// `lib/endpointDraftDiff.ts`) so a user isn't stuck guessing whether an edit was
+// significant before deciding to Save or discard it.
+interface TabCloseButtonProps {
+  tabId: string
+  label: string
+  onClose: (id: string) => void
+  className: string
+  /** Endpoint and Workflow tabs track unsaved edits; other tab types never show the dot. */
+  tracksUnsaved?: boolean
+}
+
+function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = false }: TabCloseButtonProps) {
+  const isUnsaved = useUIStore((s) => tracksUnsaved && s.saveStatus[tabId] === 'unsaved')
   const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
-  if (!isUnsaved) return null
+
+  // One button element in both states (the tooltip is only disabled while saved), so a
+  // tab turning dirty never swaps the element out from under a click in progress.
   return (
-    <Tooltip>
-      <TooltipTrigger
-        className="w-1.5 h-1.5 rounded-full bg-amber-700 dark:bg-amber-400 shrink-0 border-0 p-0 cursor-default"
-        aria-label="Tab has unsaved changes"
-      />
-      <TooltipContent side="bottom" align="start" className="max-w-sm">
-        {changes.length === 0 ? (
-          <p>Unsaved changes</p>
-        ) : (
-          <div className="flex flex-col gap-1">
-            <p className="font-medium text-foreground">Changes to save:</p>
-            <ul className="flex flex-col gap-0.5">
-              {changes.map((c) => (
-                <li key={c.field} className="text-muted-foreground">
-                  <span className="text-foreground font-medium">{c.label}:</span>{' '}
-                  <span className="line-through opacity-70">{c.before}</span> → {c.after}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </TooltipContent>
-    </Tooltip>
+    <>
+      {isUnsaved && <span className="sr-only">(unsaved changes)</span>}
+      <Tooltip disabled={!isUnsaved}>
+        <TooltipTrigger
+          className={cn(className, isUnsaved && 'opacity-100')}
+          onClick={(e: MouseEvent) => {
+            e.stopPropagation()
+            onClose(tabId)
+          }}
+          aria-label={`Close ${label}`}
+        >
+          {isUnsaved ? (
+            <>
+              <span
+                aria-hidden="true"
+                data-slot="unsaved-dot"
+                className="w-2 h-2 rounded-full bg-amber-700 dark:bg-amber-400 group-hover:hidden group-focus-visible:hidden group-has-focus-visible:hidden"
+              />
+              <X
+                size={10}
+                aria-hidden="true"
+                className="hidden group-hover:block group-focus-visible:block group-has-focus-visible:block"
+              />
+            </>
+          ) : (
+            <X size={10} />
+          )}
+        </TooltipTrigger>
+        <TooltipContent side="bottom" align="start" className="max-w-sm">
+          {changes.length === 0 ? (
+            <p>Unsaved changes</p>
+          ) : (
+            <div className="flex flex-col gap-1">
+              <p className="font-medium text-foreground">Changes to save:</p>
+              <ul className="flex flex-col gap-0.5">
+                {changes.map((c) => (
+                  <li key={c.field} className="text-muted-foreground">
+                    <span className="text-foreground font-medium">{c.label}:</span>{' '}
+                    <span className="line-through opacity-70">{c.before}</span> → {c.after}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </>
   )
 }
+
+const TAB_CLOSE_BUTTON_CLASS = cn(
+  'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
+  'text-muted-foreground hover:text-foreground hover:bg-muted',
+  'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+  'outline-none focus-visible:ring-2 focus-visible:ring-ring',
+)
 
 function StatusDot({ tabId }: { tabId: string }) {
   const exec = useExecutionStore((s) => s.tabs[tabId])
@@ -172,28 +220,17 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           ) : (
             <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
           )}
-          <UnsavedDot tabId={tab.id} />
           <StatusDot tabId={tab.id} />
         </>
       ) : (
         <span className="text-muted-foreground italic">Loading…</span>
       )}
-      <button
-        className={cn(
-          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          isActive && 'opacity-100',
-        )}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose(tab.id)
-        }}
-        aria-label={`Close ${endpoint?.name ?? endpoint?.path ?? 'tab'}`}
-      >
-        <X size={10} />
-      </button>
+      <TabCloseButton
+        tabId={tab.id}
+        label={endpoint?.name ?? endpoint?.path ?? 'tab'}
+        onClose={onClose}
+        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
+      />
     </div>
   )
 }
@@ -247,22 +284,12 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       ) : (
         <span className="text-muted-foreground italic">Loading…</span>
       )}
-      <button
-        className={cn(
-          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          isActive && 'opacity-100',
-        )}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose(tab.id)
-        }}
-        aria-label={`Close ${example?.name ?? 'example tab'}`}
-      >
-        <X size={10} />
-      </button>
+      <TabCloseButton
+        tabId={tab.id}
+        label={example?.name ?? 'example tab'}
+        onClose={onClose}
+        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+      />
     </div>
   )
 }
@@ -286,22 +313,12 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
     >
       <Settings size={11} className="shrink-0 text-muted-foreground" />
       <span className="max-w-32 truncate">{tab.label ?? 'Project Settings'}</span>
-      <button
-        className={cn(
-          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          isActive && 'opacity-100',
-        )}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose(tab.id)
-        }}
-        aria-label={`Close ${tab.label ?? 'Project Settings'}`}
-      >
-        <X size={10} />
-      </button>
+      <TabCloseButton
+        tabId={tab.id}
+        label={tab.label ?? 'Project Settings'}
+        onClose={onClose}
+        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+      />
     </div>
   )
 }
@@ -333,23 +350,12 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
     >
       <Zap size={11} className="shrink-0 text-muted-foreground" />
       <span className={cn('max-w-32 truncate', !suite && 'italic')}>{label}</span>
-      <UnsavedDot tabId={tab.id} />
-      <button
-        className={cn(
-          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          isActive && 'opacity-100',
-        )}
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose(tab.id)
-        }}
-        aria-label={`Close ${label}`}
-      >
-        <X size={10} />
-      </button>
+      <TabCloseButton
+        tabId={tab.id}
+        label={label}
+        onClose={onClose}
+        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
+      />
     </div>
   )
 }
@@ -373,19 +379,12 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
     >
       <Terminal size={11} className="shrink-0 text-muted-foreground" />
       <span className="italic max-w-32 truncate">Scratchpad</span>
-      <button
-        className={cn(
-          'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
-          'text-muted-foreground hover:text-foreground hover:bg-muted',
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-          'outline-none focus-visible:ring-2 focus-visible:ring-ring',
-          isActive && 'opacity-100',
-        )}
-        onClick={(e) => { e.stopPropagation(); onClose(tab.id) }}
-        aria-label="Close Scratchpad"
-      >
-        <X size={10} />
-      </button>
+      <TabCloseButton
+        tabId={tab.id}
+        label={'Scratchpad'}
+        onClose={onClose}
+        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+      />
     </div>
   )
 }
@@ -502,7 +501,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
       aria-selected={isActive}
       tabIndex={0}
       className={cn(
-        'flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer',
+        'group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer',
         'hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring',
         isActive && 'bg-accent/50',
       )}
@@ -512,21 +511,17 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
       <span className="flex items-center gap-2 min-w-0">
         {icon}
         <span className="truncate max-w-48">{label}</span>
-        {tab.type === 'endpoint' && <UnsavedDot tabId={tab.id} />}
         {projectName && tab.type === 'endpoint' && (
           <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
         )}
       </span>
-      <button
+      <TabCloseButton
+        tabId={tab.id}
+        label={label}
+        onClose={onClose}
         className="shrink-0 rounded-sm w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
-        onClick={(e) => {
-          e.stopPropagation()
-          onClose(tab.id)
-        }}
-        aria-label={`Close ${label}`}
-      >
-        <X size={10} />
-      </button>
+        tracksUnsaved={tab.type === 'endpoint' || tab.type === 'scenario'}
+      />
     </div>
   )
 }

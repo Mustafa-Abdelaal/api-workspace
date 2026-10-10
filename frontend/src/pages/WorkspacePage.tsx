@@ -983,7 +983,7 @@ export function WorkspacePage() {
                       {activeTab && <SaveStatusIndicator tabId={activeTab.id} />}
                       {activeTabSaveStatus === 'unsaved' && (
                         <button
-                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:bg-primary/15 transition-colors shrink-0"
+                          className="h-6 px-2 rounded text-[11px] font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 transition-colors shrink-0"
                           onClick={() => saveActiveEndpointDraft()}
                           title="Save changes (Ctrl+S)"
                         >
