@@ -381,6 +381,25 @@ describe('ResponseViewer', () => {
     ).not.toBeInTheDocument()
   })
 
+  // ── A body that isn't JSON can't be checked (it must not claim a match) ─────
+
+  it('marks a 200 text/html response as not checked, not as matching, in the tab label and the Validation tab', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ headers: { 'Content-Type': 'text/html; charset=UTF-8' }, body: '<!doctype html><p>Hi</p>' }))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("Not checked against the contract — the response isn't JSON (text/html)")).toBeInTheDocument(),
+    )
+    expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: /^Validation/ }))
+
+    expect(screen.getByText("Not checked against the contract — the response isn't JSON (text/html).")).toBeInTheDocument()
+    expect(
+      screen.queryByText('No contract violations — response matches the linked resource schema.'),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows a "Contract not evaluated" note in the Request Failed state when a resource is linked (P1-4 follow-up)', async () => {
     // useExecuteRequest.ts routes a dispatch-level failure (status:0) to setError, never
     // setSuccess — response stays null and the component takes its early-return path.

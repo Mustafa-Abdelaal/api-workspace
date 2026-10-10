@@ -202,7 +202,7 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
   const resourceId = endpoint.resource_id
   const tabExecutionStatus = useExecutionStore((s) => s.tabs[tabId]?.status)
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
-  const { violations, requestFailed, contractUnavailable } = useDriftValidation(tabId, endpoint)
+  const { violations, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const requestValidationTab = useUIStore((s) => s.requestValidationTab)
 
   if (!resourceId) return null
@@ -228,6 +228,11 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldOff size={12} />
           <span>Contract not loaded — response not checked</span>
+        </div>
+      ) : notJsonReason ? (
+        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ShieldOff size={12} />
+          <span>Not checked against the contract — {notJsonReason}</span>
         </div>
       ) : violations.length === 0 ? (
         <div className="flex items-center gap-1.5 text-xs text-green-700 dark:text-green-400">

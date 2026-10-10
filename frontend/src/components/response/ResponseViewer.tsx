@@ -67,7 +67,7 @@ function formatBodySize(body: string): string {
 export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
   const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
-  const { violations, checklist, requestFailed, contractUnavailable } = useDriftValidation(tabId, endpoint)
+  const { violations, checklist, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const { environmentId } = useGoverningEnvironment(projectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
   // no extra request. Only the root resource's fields are matched (see JsonTreeNode's
@@ -256,6 +256,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
                 <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not evaluated — request failed" />
               ) : contractUnavailable ? (
                 <ShieldOff size={11} className="text-muted-foreground" aria-label="Contract not loaded — response not checked" />
+              ) : notJsonReason ? (
+                <ShieldOff size={11} className="text-muted-foreground" aria-label={`Not checked against the contract — ${notJsonReason}`} />
               ) : violations.length > 0 ? (
                 <span className="px-1 rounded text-[10px] bg-yellow-500/20 text-yellow-800 dark:text-yellow-400" aria-label={`${violations.length} drift violations`}>
                   {violations.length}
@@ -319,6 +321,11 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
               <ShieldOff size={14} />
               <span>Contract not loaded — the response was not checked against it.</span>
+            </div>
+          ) : notJsonReason ? (
+            <div className="flex items-center gap-2 px-2 py-1 text-xs text-muted-foreground">
+              <ShieldOff size={14} />
+              <span>Not checked against the contract — {notJsonReason}.</span>
             </div>
           ) : violations.length > 0 ? (
             <DriftReport violations={violations} />

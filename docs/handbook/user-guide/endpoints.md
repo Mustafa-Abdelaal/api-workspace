@@ -114,6 +114,7 @@ Once you've defined a contract, Postboy checks your *actual* responses against i
 | **Drift detected** (yellow) | Something doesn't match, with a field-by-field checklist of what's off (missing, wrong type, unexpectedly null, an enum value you didn't declare). The line itself is a button: click it to open the response panel's Validation tab with that checklist. |
 | **Not yet evaluated** (gray) | Linked, but you haven't sent a request yet. |
 | **Request failed** | A distinct state for a network error or non-2xx status — so a login error or a 500 never gets mistaken for your contract being wrong. |
+| **Not checked** (gray) | The response came back but its body isn't JSON (an HTML page, plain text, an empty body), so it can't be compared with a JSON contract. The line says why, e.g. "Not checked against the contract — the response isn't JSON (text/html)". It never counts as a match or as drift. |
 
 ---
 

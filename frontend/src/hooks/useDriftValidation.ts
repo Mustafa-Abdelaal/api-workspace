@@ -17,9 +17,28 @@ interface DriftValidationResult {
    * (still loading, or one of its field requests failed) — it was not evaluated, so consumers must
    * not show it as matching (ADR 030 §4: the contract now waits on more than one request). */
   contractUnavailable: boolean
+  /** Set when a successful response's body isn't JSON (HTML, text, an empty body, malformed
+   * JSON): it can't be checked against a JSON contract, so consumers must show it as not checked
+   * — neither matching nor drifted. The text says why, e.g. "the response isn't JSON (text/html)". */
+  notJsonReason: string | null
 }
 
-const EMPTY_RESULT: DriftValidationResult = { violations: [], checklist: [], requestFailed: false, contractUnavailable: false }
+const EMPTY_RESULT: DriftValidationResult = {
+  violations: [],
+  checklist: [],
+  requestFailed: false,
+  contractUnavailable: false,
+  notJsonReason: null,
+}
+
+function describeNotJson(body: string, headers: Record<string, string>): string {
+  if (!body.trim()) return 'the response body is empty'
+  const contentType = Object.entries(headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1]
+  const mediaType = contentType?.split(';')[0].trim().toLowerCase() ?? ''
+  if (!mediaType) return "the response isn't JSON"
+  if (mediaType.includes('json')) return `the body isn't valid JSON (${mediaType})`
+  return `the response isn't JSON (${mediaType})`
+}
 
 /** Validates the tab's last response against the endpoint's response contract: its linked Resource
  * (under `data`, as a list, with a paginator's `links` and `meta`, and the endpoint's extra fields,
@@ -57,14 +76,13 @@ export function useDriftValidation(
     try {
       parsed = JSON.parse(response.body)
     } catch {
-      return EMPTY_RESULT
+      return { ...EMPTY_RESULT, notJsonReason: describeNotJson(response.body, response.headers) }
     }
 
     return {
+      ...EMPTY_RESULT,
       violations: validateDrift(rootFields, parsed, fieldsByResourceId),
       checklist: buildFieldChecklist(rootFields, parsed, fieldsByResourceId),
-      requestFailed: false,
-      contractUnavailable: false,
     }
   }, [resourceId, tabExecutionStatus, response, rootFields, fieldsByResourceId])
 }

@@ -60,7 +60,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false, notJsonReason: null }))
   })
 
   it('returns empty violations and checklist when resourceId is null', async () => {
@@ -68,7 +68,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, null), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false, notJsonReason: null })
   })
 
   it('returns empty violations and checklist when resourceId is undefined', async () => {
@@ -76,7 +76,7 @@ describe('useDriftValidation', () => {
     const { result } = renderHook(() => useDriftValidation(TAB_ID, undefined), {
       wrapper: makeWrapper(),
     })
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false, notJsonReason: null })
   })
 
   // ── Clean pass ───────────────────────────────────────────────────────────────
@@ -123,7 +123,7 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false, notJsonReason: null }))
   })
 
   it('reports requestFailed for a network-error response (status 0)', async () => {
@@ -133,7 +133,7 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false, notJsonReason: null }))
   })
 
   it('reports requestFailed when the tab execution errored before any response was produced', async () => {
@@ -145,7 +145,7 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false }))
+    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: true, contractUnavailable: false, notJsonReason: null }))
   })
 
   it('does not report requestFailed for an errored tab execution when no resourceId is provided', () => {
@@ -155,7 +155,7 @@ describe('useDriftValidation', () => {
       wrapper: makeWrapper(),
     })
 
-    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false })
+    expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false, notJsonReason: null })
   })
 
   it('does not set requestFailed for a genuine 2xx shape mismatch', async () => {
@@ -219,14 +219,53 @@ describe('useDriftValidation', () => {
 
   // ── Non-JSON body ─────────────────────────────────────────────────────────────
 
-  it('returns empty violations and checklist when the response body is not valid JSON', async () => {
+  // A body that can't be parsed was never checked, so it must not read as a clean match (the
+  // all-empty result every consumer renders as "matches contract").
+
+  it('reports notJsonReason, not a clean result, when a JSON-typed response body is not valid JSON', async () => {
     useExecutionStore.getState().setSuccess(TAB_ID, response('not json'))
 
     const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
       wrapper: makeWrapper(),
     })
 
-    await waitFor(() => expect(result.current).toEqual({ violations: [], checklist: [], requestFailed: false, contractUnavailable: false }))
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        violations: [],
+        checklist: [],
+        requestFailed: false,
+        contractUnavailable: false,
+        notJsonReason: "the body isn't valid JSON (application/json)",
+      }),
+    )
+  })
+
+  it('reports notJsonReason naming the media type for a 200 text/html response', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, {
+      ...response('<!doctype html><p>Hello</p>'),
+      headers: { 'Content-Type': 'text/html; charset=UTF-8' },
+    })
+
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
+      wrapper: makeWrapper(),
+    })
+
+    await waitFor(() => expect(result.current.notJsonReason).toBe("the response isn't JSON (text/html)"))
+    expect(result.current.violations).toEqual([])
+    expect(result.current.checklist).toEqual([])
+  })
+
+  it('reports notJsonReason for an empty body and for a response with no Content-Type', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, { ...response(''), status: 204 })
+    const { result } = renderHook(() => useDriftValidation(TAB_ID, endpointFor(RESOURCE_ID)), {
+      wrapper: makeWrapper(),
+    })
+    await waitFor(() => expect(result.current.notJsonReason).toBe('the response body is empty'))
+
+    act(() => {
+      useExecutionStore.getState().setSuccess(TAB_ID, { ...response('plain words'), headers: {} })
+    })
+    await waitFor(() => expect(result.current.notJsonReason).toBe("the response isn't JSON"))
   })
 
   // ── Reactivity ────────────────────────────────────────────────────────────────

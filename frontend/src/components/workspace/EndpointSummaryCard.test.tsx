@@ -103,6 +103,26 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     )
   })
 
+  // ── Post-response: a body that isn't JSON ─────────────────────────────────
+
+  it('shows a neutral "not checked" notice, not "Response matches contract", for a 200 text/html response', async () => {
+    renderCard(epWithResource)
+    useExecutionStore.getState().setSuccess(TAB_ID, {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'text/html; charset=UTF-8' },
+      body: '<!doctype html><title>Welcome</title>',
+      durationMs: 30,
+    })
+    await waitFor(() =>
+      expect(
+        screen.getByText("Not checked against the contract — the response isn't JSON (text/html)"),
+      ).toBeInTheDocument(),
+    )
+    expect(screen.queryByText('Response matches contract')).not.toBeInTheDocument()
+    expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
+  })
+
   // ── Post-response: drift ───────────────────────────────────────────────────
 
   it('shows "Drift detected: N fields" when required fields are missing from the response body', async () => {

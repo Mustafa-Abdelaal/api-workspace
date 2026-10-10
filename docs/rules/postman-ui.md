@@ -62,6 +62,7 @@ Small status text on light uses `-700` with a `dark:-400` pair (review rule A11Y
 - Valid (0 drift violations) → green (`text-green-700 dark:text-green-400`)
 - Drift violations present → yellow (`text-yellow-700 dark:text-yellow-400`)
 - Resource linked but not yet run ("Not yet validated") → muted (`text-muted-foreground`)
+- Response not evaluated (request failed, contract not loaded, or a body that isn't JSON — "Not checked against the contract — …") → muted with `ShieldOff`; never green
 - No resource linked → no health line at all (deliberately invisible; the Response Resource column already says "None linked")
 
 ### Authentication
@@ -106,7 +107,7 @@ Small status text on light uses `-700` with a `dark:-400` pair (review rule A11Y
 
 The metadata strip in the **Run** view only (not Contract/Examples/History). In Run it is always visible — never hidden or collapsed, only visually quieted.
 
-- Three columns: **Request Schema** (DTO name · N fields, or "None defined") │ **Response Resource** (name, `↳` parent chain, N fields, or "None linked") │ **Authentication** (type label or None / Public; an `inherit` endpoint shows the project default it resolves to as "<Type> · inherited" / "None · inherited", or a bare "Inherited" while the project loads); then a contract-health line (not yet validated / valid / drift / request failed — icons and colors above), omitted when no resource is linked.
+- Three columns: **Request Schema** (DTO name · N fields, or "None defined") │ **Response Resource** (name, `↳` parent chain, N fields, or "None linked") │ **Authentication** (type label or None / Public; an `inherit` endpoint shows the project default it resolves to as "<Type> · inherited" / "None · inherited", or a bare "Inherited" while the project loads); then a contract-health line (not yet validated / valid / drift / request failed / contract not loaded / not checked because the body isn't JSON — icons and colors above), omitted when no resource is linked.
 - Surface: `bg-muted/10`, `border-b border-border/60`, `px-3 py-1.5`.
 - Visual styling: `DESIGN.md` Components → Metadata strips. Data wiring: `docs/rules/frontend.md` EndpointSummaryCard Rules.
 
