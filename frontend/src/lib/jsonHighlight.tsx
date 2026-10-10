@@ -21,7 +21,7 @@ export function renderHighlightedJson(source: string): ReactNode[] {
     const className = isKey
       ? 'text-foreground'
       : token.startsWith('"')
-        ? 'text-green-700 dark:text-green-400'
+        ? 'text-green-800 dark:text-green-400'
         : token === 'true' || token === 'false'
           ? 'text-yellow-700 dark:text-yellow-400'
           : token === 'null'

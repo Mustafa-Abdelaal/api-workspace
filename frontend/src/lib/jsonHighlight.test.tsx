@@ -10,7 +10,7 @@ describe('renderHighlightedJson', () => {
   it('colors keys, strings, numbers, booleans, and null distinctly', () => {
     const container = renderTokens('{"name":"Alice","age":30,"active":true,"nickname":null}')
     expect(container.querySelector('.text-foreground')).toHaveTextContent('"name":')
-    expect(container.querySelector('.text-green-700')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('.text-green-800')).toHaveTextContent('"Alice"')
     expect(container.querySelector('.text-blue-700')).toHaveTextContent('30')
     expect(container.querySelector('.text-yellow-700')).toHaveTextContent('true')
     expect(container.querySelector('.text-muted-foreground')).toHaveTextContent('null')
@@ -24,7 +24,7 @@ describe('renderHighlightedJson', () => {
   it('renders malformed JSON fragments as plain text without throwing', () => {
     expect(() => renderTokens('{name: "Alice", }')).not.toThrow()
     const container = renderTokens('{name: "Alice", }')
-    expect(container.querySelector('.text-green-700')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('.text-green-800')).toHaveTextContent('"Alice"')
   })
 
   it('returns an empty render for an empty string', () => {

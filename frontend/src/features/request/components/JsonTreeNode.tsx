@@ -87,7 +87,7 @@ function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: 
   }
   if (typeof value === 'string') {
     return (
-      <span title="text" className="text-green-700 dark:text-green-400 font-mono text-xs">
+      <span title="text" className="text-green-800 dark:text-green-400 font-mono text-xs">
         {value === '' ? <span className="italic text-muted-foreground">(empty)</span> : renderHighlighted(value, filterQuery)}
       </span>
     )

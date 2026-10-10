@@ -18,7 +18,7 @@ describe('JsonBodyEditor', () => {
     const { container } = render(
       <JsonBodyEditor value='{"name":"Alice"}' onChange={vi.fn()} isInvalid={false} />,
     )
-    expect(container.querySelector('pre .text-green-700')).toHaveTextContent('"Alice"')
+    expect(container.querySelector('pre .text-green-800')).toHaveTextContent('"Alice"')
     expect(container.querySelector('pre .text-foreground')).toHaveTextContent('"name":')
   })
 
