@@ -3,11 +3,14 @@
 namespace App\Http\Requests;
 
 use App\Enums\ResponseShape;
+use App\Http\Requests\Concerns\PreservesJsonObjects;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
 class StoreEndpointExampleRequest extends FormRequest
 {
+    use PreservesJsonObjects;
+
     public function authorize(): bool
     {
         return true;
@@ -40,5 +43,10 @@ class StoreEndpointExampleRequest extends FormRequest
             'contract_snapshot.response.extra.*.type' => ['required_with:contract_snapshot.response.extra', 'string'],
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
+    }
+
+    protected function jsonObjectFields(): array
+    {
+        return ['request_body', 'response_body'];
     }
 }

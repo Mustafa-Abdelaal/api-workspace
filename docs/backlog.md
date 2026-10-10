@@ -33,22 +33,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## ⚑ A saved `{}` Example or Workflow step body comes back as `[]` (UX-saved-empty-object-becomes-list)
-
-**Found:** 2026-10-08 by `/ux-audit` ([report](audits/2026-10-08-ux-audit-run2/README.md#ux-saved-empty-object-becomes-list--a-saved--example-or-step-body-comes-back-as---))
-
-**Problem:** `EndpointExample.request_body` / `response_body` and `ScenarioStep.body` use Laravel's `array` cast. PHP decodes a JSON `{}` to `[]`, so a saved `{}` comes back as `[]` and a Workflow run then sends `[]`. The frontend keeps `{}` intact until it is saved (`314056f`).
-
-**Options:**
-- **A (recommended):** keep JSON objects as objects in those three columns (a cast that decodes without `JSON_OBJECT_AS_ARRAY`, or store the body text as sent). The Resource output for this one case changes from `[]` to `{}`, a type change on a public field (Rule 10).
-- **B:** leave it; `{}` bodies are rare.
-
-**Size:** L (backend cast + public Resource output).
-
-**Decision needed:** A or B.
-
----
-
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.

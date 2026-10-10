@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\JsonPreservingObjects;
 use Database\Factories\EndpointExampleFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,8 +35,9 @@ class EndpointExample extends BaseULIDModel
         return [
             'request_headers' => 'array',
             'request_query_params' => 'array',
-            'request_body' => 'array',
-            'response_body' => 'array',
+            // Not `array`: that cast turns a saved `{}` (or `{"a":{}}`) into `[]`.
+            'request_body' => JsonPreservingObjects::class,
+            'response_body' => JsonPreservingObjects::class,
             'contract_snapshot' => 'array',
         ];
     }

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Casts\JsonPreservingObjects;
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use Database\Factories\ScenarioStepFactory;
@@ -36,7 +37,8 @@ class ScenarioStep extends BaseULIDModel
         'method' => HttpMethod::class,
         'headers' => 'array',
         'path_params' => 'array',
-        'body' => 'array',
+        // Not `array`: that cast turns a saved `{}` (or `{"a":{}}`) into `[]`.
+        'body' => JsonPreservingObjects::class,
         'assertions' => 'array',
         'extract' => 'array',
         'sort_order' => 'integer',

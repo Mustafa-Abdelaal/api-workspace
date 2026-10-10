@@ -3,11 +3,13 @@
 namespace App\Http\Requests;
 
 use App\Http\Requests\Concerns\HasScenarioStepRules;
+use App\Http\Requests\Concerns\PreservesJsonObjects;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateScenarioSuiteRequest extends FormRequest
 {
     use HasScenarioStepRules;
+    use PreservesJsonObjects;
 
     public function authorize(): bool
     {
@@ -23,5 +25,10 @@ class UpdateScenarioSuiteRequest extends FormRequest
             'delay_ms' => ['sometimes', 'integer', 'min:0'],
             ...static::scenarioStepRules(),
         ];
+    }
+
+    protected function jsonObjectFields(): array
+    {
+        return ['steps.*.body'];
     }
 }

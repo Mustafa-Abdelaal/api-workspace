@@ -160,6 +160,52 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonPath('data.steps.0.body', [['sku' => 'A1'], ['sku' => 'B2']]);
     }
 
+    public function test_step_bodies_keep_empty_and_nested_json_objects_as_objects(): void
+    {
+        // UX-saved-empty-object-becomes-list: PHP decodes `{}` to `[]`, so a saved `{}` step body
+        // came back as `[]` and the Workflow run then sent `[]`. Objects stay objects; lists stay lists.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $step = fn (string $label, mixed $body): array => ['label' => $label, 'method' => 'POST', 'url' => 'https://api.example.com/x', 'body' => $body];
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Empty Bodies',
+            'steps' => [
+                $step('Empty object', new \stdClass),
+                $step('Nested', ['ids' => [], 'meta' => new \stdClass]),
+                $step('Empty list', []),
+            ],
+        ]);
+
+        $response->assertStatus(201);
+        $expected = ['{}', '{"ids":[],"meta":{}}', '[]'];
+        $this->assertStepBodies($response->getContent(), $expected);
+
+        $suiteId = $response->json('data.id');
+        $this->assertStepBodies($this->actingAs($user)->getJson("/api/scenario-suites/{$suiteId}")->assertOk()->getContent(), $expected);
+
+        $updated = $this->actingAs($user)->putJson("/api/scenario-suites/{$suiteId}", [
+            'steps' => [$step('Replaced', ['data' => new \stdClass])],
+        ]);
+        $updated->assertOk();
+        $this->assertStepBodies($updated->getContent(), ['{"data":{}}']);
+
+        $copy = $this->actingAs($user)->postJson("/api/scenario-suites/{$suiteId}/duplicate");
+        $copy->assertStatus(201);
+        $this->assertStepBodies($copy->getContent(), ['{"data":{}}']);
+    }
+
+    /**
+     * Compare step bodies in the raw JSON, since `$response->json()` decodes `{}` to `[]` again.
+     *
+     * @param  list<string>  $expected
+     */
+    private function assertStepBodies(string|false $content, array $expected): void
+    {
+        $steps = json_decode((string) $content)->data->steps;
+        $this->assertSame($expected, array_map(fn (object $step): string => (string) json_encode($step->body), $steps));
+    }
+
     public function test_store_applies_default_thread_count_and_delay(): void
     {
         $user = User::factory()->create();

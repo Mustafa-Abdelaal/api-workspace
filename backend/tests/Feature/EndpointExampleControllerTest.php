@@ -509,6 +509,78 @@ class EndpointExampleControllerTest extends TestCase
         $this->assertDatabaseHas('endpoint_examples', ['id' => $example->id, 'response_status_code' => 422]);
     }
 
+    public function test_store_keeps_empty_and_nested_json_objects_as_objects(): void
+    {
+        // UX-saved-empty-object-becomes-list: PHP decodes `{}` to `[]`, so a saved `{}` body
+        // used to come back as `[]`. Objects stay objects; lists stay lists.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Empty Bodies',
+            'request_body' => new \stdClass,
+            'response_body' => ['meta' => new \stdClass, 'tags' => [], 'items' => [new \stdClass]],
+        ]);
+
+        $response->assertStatus(201);
+        $this->assertBodies($response->getContent(), '{}', '{"meta":{},"tags":[],"items":[{}]}');
+
+        $id = $response->json('data.id');
+        $this->assertBodies($this->actingAs($user)->getJson("/api/examples/{$id}")->assertOk()->getContent(), '{}', '{"meta":{},"tags":[],"items":[{}]}');
+        $this->assertSame('{}', EndpointExample::query()->findOrFail($id)->getRawOriginal('request_body'));
+    }
+
+    public function test_update_keeps_empty_object_and_empty_list_bodies_apart(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->putJson("/api/examples/{$example->id}", [
+            'request_body' => [],
+            'response_body' => ['data' => new \stdClass],
+        ]);
+
+        $response->assertOk();
+        $this->assertBodies($response->getContent(), '[]', '{"data":{}}');
+        $this->assertBodies($this->actingAs($user)->getJson("/api/examples/{$example->id}")->getContent(), '[]', '{"data":{}}');
+    }
+
+    public function test_update_writes_an_object_body_over_a_stored_empty_list(): void
+    {
+        // A row saved before the fix holds `[]` where the user meant `{}`. Re-saving `{}` must
+        // count as a change, or the UPDATE leaves the column out and a reload shows `[]` again.
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create([
+            'endpoint_id' => $endpoint->id,
+            'request_body' => [],
+            'response_body' => ['meta' => []],
+        ]);
+
+        $this->actingAs($user)->putJson("/api/examples/{$example->id}", [
+            'request_body' => new \stdClass,
+            'response_body' => ['meta' => new \stdClass],
+        ])->assertOk();
+
+        $this->assertBodies($this->actingAs($user)->getJson("/api/examples/{$example->id}")->getContent(), '{}', '{"meta":{}}');
+        $fresh = $example->fresh();
+        $this->assertNotNull($fresh);
+        $this->assertSame('{}', $fresh->getRawOriginal('request_body'));
+        $this->assertSame('{"meta": {}}', $fresh->getRawOriginal('response_body'));
+    }
+
+    /** Compare the bodies in the raw JSON, since `$response->json()` decodes `{}` to `[]` again. */
+    private function assertBodies(string|false $content, string $requestBody, string $responseBody): void
+    {
+        $data = json_decode((string) $content)->data;
+        $this->assertSame($requestBody, json_encode($data->request_body));
+        $this->assertSame($responseBody, json_encode($data->response_body));
+    }
+
     public function test_update_patches_contract_snapshot(): void
     {
         $user = User::factory()->create();

@@ -183,6 +183,8 @@ Findings new this run, ordered P2 to P3. Rows carried over from earlier runs kee
 | **Size** | L (backend model cast plus public Resource output) |
 | **Fix-now?** | No. It is a backend and API contract change (Rule 10). |
 
+**Resolved 2026-10-10 (Option A, approved by the user 2026-10-09).** The three columns now use the `JsonPreservingObjects` cast (objects decode to objects, and a change between `{}` and `[]` counts as a change), and the Example and Workflow Form Requests restore the object shape from the raw request body, so `{}` and nested `{}` stay objects and `[]` stays a list. Rows saved before the fix still hold `[]` where `{}` was meant, and no migration can tell those apart from a real empty list; re-saving that Example or Workflow with `{}` repairs it.
+
 ### UX-step-dry-run-json-preview — A step's Send result shows the response as a line of JSON
 
 | Field | Content |
