@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import { AmbientTexture } from '@/components/AmbientTexture'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { renderHighlightedJson } from '@/lib/jsonHighlight'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
@@ -142,8 +141,9 @@ export function ResponseBodyView({
               No matches for &ldquo;{query}&rdquo;.
             </div>
           ) : (
-            <div className="relative isolate bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
-              <AmbientTexture />
+            <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
+              {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
+                  reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
               <JsonTreeNode
                 value={parsed.value}
                 expandToken={expandToken}
