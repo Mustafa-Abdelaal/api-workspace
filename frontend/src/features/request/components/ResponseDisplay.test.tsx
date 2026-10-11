@@ -222,16 +222,17 @@ describe('ResponseDisplay — dual-mode viewer', () => {
     // The nested "user" object starts expanded (depth 1 < 2)
     expect(screen.getByText('Bob')).toBeInTheDocument()
 
-    // Collapse the "user" subtree — find the collapse button for the nested node
-    const collapseButtons = screen.getAllByRole('button', { name: 'Collapse' })
-    // The second collapse button is the "user" object node (first is the root)
-    await user.click(collapseButtons[1])
+    // Each toggle names its own node (the root is "response") and reports its state.
+    expect(screen.getByRole('button', { name: 'Collapse response' })).toHaveAttribute('aria-expanded', 'true')
+    await user.click(screen.getByRole('button', { name: 'Collapse user' }))
 
     expect(screen.queryByText('Bob')).not.toBeInTheDocument()
     expect(screen.getByText('2 keys')).toBeInTheDocument()
 
     // Expand again
-    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    const expandUser = screen.getByRole('button', { name: 'Expand user' })
+    expect(expandUser).toHaveAttribute('aria-expanded', 'false')
+    await user.click(expandUser)
     expect(screen.getByText('Bob')).toBeInTheDocument()
   })
 })

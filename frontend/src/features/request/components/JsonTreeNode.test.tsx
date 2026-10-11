@@ -100,12 +100,35 @@ describe('JsonTreeNode', () => {
     expect(screen.queryByText('a:')).not.toBeInTheDocument()
 
     // Manually re-expand the root via its own toggle — no new expandToken involved
-    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await user.click(screen.getByRole('button', { name: 'Expand response' }))
     expect(screen.getByText('a:')).toBeInTheDocument()
 
     // Re-rendering with the same (unchanged) token/target must not stomp the manual toggle
     rerender(<JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={false} />)
     expect(screen.getByText('a:')).toBeInTheDocument()
+  })
+
+  it('names each disclosure button after its own node and reports its state', () => {
+    renderWithProviders(
+      <JsonTreeNode value={{ data: { items: [{ id: 1 }, { id: 2 }] } }} expandToken={0} expandTarget={true} />,
+    )
+    expect(screen.getByRole('button', { name: 'Collapse response' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Collapse data' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Collapse data.items' })).toBeInTheDocument()
+    // Two list items share the display label "item-N" but never a path.
+    expect(screen.getByRole('button', { name: 'Collapse data.items[0]' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse data.items[1]' })).toBeInTheDocument()
+  })
+
+  it('keeps the leaf actions at the standard 24px hit target', () => {
+    renderWithProviders(
+      <JsonTreeNode value={{ id: 42 }} expandToken={0} expandTarget={true} />,
+    )
+    for (const name of ['Copy value', 'Copy JSON path', 'Use as variable']) {
+      const button = screen.getByRole('button', { name })
+      expect(button).toHaveClass('w-6', 'h-6')
+      expect(button).not.toHaveClass('w-4')
+    }
   })
 
   // ── Per-node copy actions (2026-08-20 UX audit P1-6) ────────────────────────

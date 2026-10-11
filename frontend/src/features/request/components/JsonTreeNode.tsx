@@ -162,7 +162,7 @@ export function JsonTreeNode({
       return null
     }
     return (
-      <div className={cn('group flex items-baseline gap-1', depthClass(depth))}>
+      <div className={cn('group flex items-center gap-1', depthClass(depth))}>
         {keyName !== undefined && (
           <span className="text-foreground font-mono text-xs shrink-0">
             {renderHighlighted(keyName, trimmedFilter)}:
@@ -171,20 +171,19 @@ export function JsonTreeNode({
         <LeafValue value={value} filterQuery={trimmedFilter} />
         {path && (
           <>
-            <CopyValueButton value={value === null ? 'null' : String(value)} label="value" className="w-4 h-4" />
-            <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />
+            <CopyValueButton value={value === null ? 'null' : String(value)} label="value" />
+            <CopyValueButton value={path} label="JSON path" />
             <UseAsVariableButton
               value={value === null ? 'null' : String(value)}
               suggestedKey={suggestedVariableKey(path)}
               projectId={projectId}
               environmentId={environmentId}
-              className="w-4 h-4"
             />
             {resourceId && onNavigateToContractField && keyName !== undefined &&
               depth <= contractMaxDepth && resourceFieldNames?.has(keyName) && (
               <button
                 type="button"
-                className="shrink-0 w-4 h-4 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                className="shrink-0 w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
                 onClick={() => onNavigateToContractField(resourceId, keyName)}
                 aria-label="View in contract"
                 title={`View "${keyName}" in the Contract tab`}
@@ -229,7 +228,8 @@ export function JsonTreeNode({
       <div className="group flex items-center gap-1">
         <button
           onClick={() => setExpanded((e) => !e)}
-          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+          aria-expanded={isExpanded}
+          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}`}
           disabled={!!trimmedFilter}
           className={cn(
             'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
@@ -242,7 +242,7 @@ export function JsonTreeNode({
           <span className="text-foreground font-mono text-xs">{renderHighlighted(keyName, trimmedFilter)}:</span>
         )}
         {!isExpanded && <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />}
-        {path && <CopyValueButton value={path} label="JSON path" className="w-4 h-4" />}
+        {path && <CopyValueButton value={path} label="JSON path" />}
       </div>
 
       {isExpanded && (
