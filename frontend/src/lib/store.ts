@@ -24,6 +24,8 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
   authConfig?: AuthConfig | null
   body?: string
   bodyMode?: 'form' | 'raw' | 'urlencoded'
+  /** The endpoint's saved extraction rules (ADR 034), as tab rows. */
+  chainRules?: ChainRule[]
   /** The endpoint's `updated_at` at the moment these defaults were read — lets
    *  `syncDraftFromServer` tell a genuine server-side change apart from an
    *  unrelated refetch of the same data. Unused by `initDraft` beyond recording it. */
@@ -33,7 +35,7 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
 type DraftSeedState = Pick<
   RequestState,
   'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'draftSeedVersion'
->
+> & Pick<ChainRuleState, 'chainRules'>
 type DraftSeedPatch = Partial<DraftSeedState>
 
 /**
@@ -54,7 +56,7 @@ function buildDraftSeedPatch(
   state: DraftSeedState,
   { force }: { force: boolean },
 ): DraftSeedPatch {
-  const { requestDrafts, queryParamDrafts, pathParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows } = state
+  const { requestDrafts, queryParamDrafts, pathParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows, chainRules } = state
   const patch: DraftSeedPatch = {}
 
   if (force || !requestDrafts[tabId]) {
@@ -99,6 +101,9 @@ function buildDraftSeedPatch(
     } else if (force && defaults.bodyMode === 'urlencoded') {
       patch.urlencodedRows = { ...urlencodedRows, [tabId]: [] }
     }
+  }
+  if ((force || !chainRules[tabId]) && defaults.chainRules) {
+    patch.chainRules = { ...chainRules, [tabId]: defaults.chainRules }
   }
   return patch
 }

@@ -43,6 +43,7 @@ import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
+import { chainRulesFromEndpoint } from '@/lib/chainRules'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -101,6 +102,7 @@ export function RequestPanel({
   const bodyModeDraft = useUIStore((s) => s.bodyModes[tab.id])
   const formRowsDraft = useUIStore((s) => s.formRows[tab.id])
   const urlencodedRowsDraft = useUIStore((s) => s.urlencodedRows[tab.id])
+  const chainRulesDraft = useUIStore((s) => s.chainRules[tab.id])
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
@@ -150,10 +152,11 @@ export function RequestPanel({
         bodyMode: bodyModeDraft,
         formRows: formRowsDraft,
         urlencodedRows: urlencodedRowsDraft,
+        chainRules: chainRulesDraft,
       }),
       savedFormStateFromEndpoint(endpoint, bodyModeDraft),
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft])
 
   // Send uses the auth the Auth tab shows, unsaved edits included — like the URL, params
   // and headers. The draft's config may carry a stale `type` after a type switch;
@@ -323,6 +326,7 @@ export function RequestPanel({
       authConfig: endpoint.auth_config,
       body: endpoint.body ?? '',
       bodyMode: openingBodyMode(endpoint.body_mode, endpoint.body) ?? undefined,
+      chainRules: chainRulesFromEndpoint(endpoint.chain_rules),
     }
     if (isExampleTab) {
       // Waits for the example itself, and syncs against the example's version (not the

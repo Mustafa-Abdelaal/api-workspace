@@ -37,6 +37,8 @@ class EndpointResource extends JsonResource
             'path_params' => $this->path_params,
             'body' => $this->body,
             'body_mode' => $this->body_mode,
+            // ADR 034: saved post-request extraction rules, null when none were ever saved.
+            'chain_rules' => $this->chain_rules,
             // ADR 028 §6: set on rows an OpenAPI import created, null on hand-made ones.
             'source' => $endpoint->source_key === null ? null : [
                 'key' => $endpoint->source_key,

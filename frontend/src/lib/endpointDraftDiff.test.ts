@@ -182,4 +182,28 @@ describe('endpointDraftDiff', () => {
     expect(() => diffEndpointFormState(current, saved)).not.toThrow()
     expect(diffEndpointFormState(current, saved)).toEqual([])
   })
+
+  // ADR 034: extraction rules are saved with the endpoint, so they count as unsaved changes.
+  it('shows no diff for rules seeded from the endpoint', () => {
+    const endpoint = makeEndpoint({ chain_rules: [{ json_path: '$.data.token', variable_key: 'token', scope: 'env' }] })
+    const current = buildCurrentFormState(endpoint, {
+      chainRules: [{ id: 'r1', jsonPath: '$.data.token', variableKey: 'token', scope: 'env' }],
+    })
+
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint))).toEqual([])
+  })
+
+  it('reports an added rule as an Extractions change and ignores an incomplete one', () => {
+    const endpoint = makeEndpoint({ chain_rules: null })
+    const current = buildCurrentFormState(endpoint, {
+      chainRules: [
+        { id: 'r1', jsonPath: '$.data.token', variableKey: 'token', scope: 'env' },
+        { id: 'r2', jsonPath: '', variableKey: '', scope: 'env' },
+      ],
+    })
+
+    expect(current.chainRules).toEqual([{ json_path: '$.data.token', variable_key: 'token', scope: 'env' }])
+    const [change] = diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint))
+    expect(change).toMatchObject({ field: 'chainRules', label: 'Extractions', before: '(none)', after: '$.data.token → token (env)' })
+  })
 })

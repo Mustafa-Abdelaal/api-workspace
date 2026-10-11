@@ -11,6 +11,8 @@ import type {
 } from '@/types/endpoint'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { FormBodyRow, RequestDraft } from '@/types/request'
+import type { ChainRule, EndpointChainRule } from '@/types/chain'
+import { chainRulesToPayload } from '@/lib/chainRules'
 
 /**
  * The full set of endpoint-owned fields a manual Save persists in one shot — the
@@ -27,6 +29,7 @@ export interface EndpointFormState {
   authConfig: AuthConfig | null
   body: string
   bodyMode: EndpointBodyMode
+  chainRules: EndpointChainRule[]
 }
 
 export interface EndpointDraftPieces {
@@ -37,6 +40,7 @@ export interface EndpointDraftPieces {
   bodyMode?: EndpointBodyMode
   formRows?: FormBodyRow[]
   urlencodedRows?: FormBodyRow[]
+  chainRules?: ChainRule[]
 }
 
 // `none`/`inherit` never carry a config. Otherwise routes through the same
@@ -62,7 +66,7 @@ function normalizeAuthConfig(authType: EndpointAuthType, config: AuthConfig | nu
  * possibly-stale persisted body string) once a draft has been seeded.
  */
 export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftPieces): EndpointFormState {
-  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows } = pieces
+  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules } = pieces
 
   const authType = authDraft?.authType ?? endpoint.auth_type
   const authConfig = normalizeAuthConfig(authType, authDraft?.config ?? endpoint.auth_config)
@@ -86,6 +90,7 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
     authConfig,
     body,
     bodyMode: effectiveMode,
+    chainRules: chainRules ? chainRulesToPayload(chainRules) : (endpoint.chain_rules ?? []),
   }
 }
 
@@ -108,6 +113,7 @@ export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?:
     authConfig,
     body: opened ? openingBody(endpoint.body_mode, endpoint.body) : endpoint.body ?? '',
     bodyMode: (opened ? openingBodyMode(endpoint.body_mode, endpoint.body) : endpoint.body_mode) ?? 'form',
+    chainRules: endpoint.chain_rules ?? [],
   }
 }
 
@@ -159,6 +165,11 @@ function describeAuth(type: EndpointAuthType, config: AuthConfig | null): string
         ? ` (${config.token_url})`
         : ''
   return `${AUTH_LABELS[type]}${detail}`
+}
+
+function describeChainRules(rules: EndpointChainRule[]): string {
+  if (rules.length === 0) return '(none)'
+  return rules.map((r) => `${r.json_path} → ${r.variable_key} (${r.scope})`).join(', ')
 }
 
 function describeBody(body: string, mode: EndpointBodyMode): string {
@@ -218,6 +229,14 @@ export function diffEndpointFormState(current: EndpointFormState, saved: Endpoin
       label: 'Body',
       before: describeBody(saved.body, saved.bodyMode),
       after: describeBody(current.body, current.bodyMode),
+    })
+  }
+  if (JSON.stringify(current.chainRules) !== JSON.stringify(saved.chainRules)) {
+    changes.push({
+      field: 'chainRules',
+      label: 'Extractions',
+      before: describeChainRules(saved.chainRules),
+      after: describeChainRules(current.chainRules),
     })
   }
 

@@ -1,3 +1,4 @@
+import type { EndpointChainRule } from '@/types/chain'
 import type { AuthConfig } from '@/lib/authInjector'
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -52,6 +53,9 @@ export interface Endpoint {
   path_params: Record<string, string> | null
   body: string | null
   body_mode: EndpointBodyMode | null
+  /** ADR 034: saved post-request extraction rules; `null` when none were ever saved.
+   *  Optional only so fixtures predating the column still type-check. */
+  chain_rules?: EndpointChainRule[] | null
   /** `null` on endpoints no import touched. */
   source: EndpointSource | null
   created_at: string
@@ -95,4 +99,5 @@ export interface UpdateEndpointPayload {
   path_params?: Record<string, string> | null
   body?: string | null
   body_mode?: EndpointBodyMode | null
+  chain_rules?: EndpointChainRule[]
 }
