@@ -7,13 +7,15 @@ import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
 const EMPTY_ROWS: FormBodyRow[] = []
+
+const MAX_INDENT_LEVELS = 4
 
 const KIND_LABELS: Record<FormRowKind, string> = {
   text: 'Text',
@@ -106,27 +108,30 @@ export function FormBodyEditor({
     setOpen(row.id, true)
   }
 
+  // The rails stop growing at a fixed depth so the key input keeps its room however deep a
+  // body goes; every control is named by its path, so depth is not carried by the rails alone.
   function renderIndent(depth: number) {
-    return Array.from({ length: depth }, (_, i) => (
-      <span key={i} aria-hidden="true" className="ml-2 w-3 shrink-0 self-stretch border-l border-border" />
+    return Array.from({ length: Math.min(depth, MAX_INDENT_LEVELS) }, (_, i) => (
+      <span key={i} aria-hidden="true" className="ml-1 w-2 shrink-0 self-stretch border-l border-border" />
     ))
   }
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
-   * is set for a List item, which is named by its place instead of a key. */
-  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number): ReactNode {
+   * is set for a List item, which is named by its place instead of a key; `parentPath` is the
+   * names of the rows above it ("address"), so a nested control reads "address › street". */
+  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
     const meta = depth === 0 ? fieldByName.get(row.key) : undefined
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
-    const name = itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed'
+    const name = formRowPath(parentPath, itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed')
     const children = nested ? formRowChildren(row) : []
     const childDimmed = dimmed || !row.enabled
     return (
       <Fragment key={row.id}>
         <div
           className={cn(
-            'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
+            'grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
             (dimmed || !row.enabled) && 'opacity-50',
           )}
         >
@@ -157,7 +162,7 @@ export function FormBodyEditor({
             )}
             {itemIndex !== undefined ? (
               <span className="h-7 flex-1 min-w-0 self-center flex items-center rounded border border-dashed border-border px-2 font-mono text-xs text-muted-foreground">
-                {name}
+                <span className="truncate" title={name}>item {itemIndex}</span>
               </span>
             ) : (
               <VariableInput
@@ -166,7 +171,7 @@ export function FormBodyEditor({
                 suggestions={variableSuggestions}
                 placeholder="key"
                 className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Row key"
+                aria-label={depth === 0 ? 'Row key' : `Row key in ${parentPath}`}
                 chips
               />
             )}
@@ -197,7 +202,7 @@ export function FormBodyEditor({
               suggestions={variableSuggestions}
               placeholder="value"
               className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="Row value"
+              aria-label={depth === 0 ? 'Row value' : `Row value of ${name}`}
               chips
             />
           )}
@@ -237,11 +242,11 @@ export function FormBodyEditor({
         {open && (
           <>
             {children.map((child, i) =>
-              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined),
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name),
             )}
             <div
               className={cn(
-                'grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
+                'grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
                 childDimmed && 'opacity-50',
               )}
             >
@@ -269,7 +274,7 @@ export function FormBodyEditor({
   return (
     <div className="@container flex flex-col gap-0">
       {/* Column headers */}
-      <div className="grid grid-cols-[20px_minmax(140px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
+      <div className="grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
         <span />
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Value</span>

@@ -187,6 +187,21 @@ describe('URLBar', () => {
     expect(chip).toHaveAttribute('title', 'https://rx-dev.isupply.tech/isupply-development/api/')
   })
 
+  it('lets the chip shrink and truncate its host so the URL field keeps its room', () => {
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://a-very-long-host-name.staging.example.com/api/v1/" />,
+    )
+    // jsdom has no layout, so assert the classes that carry the behavior: the chip yields space
+    // (never shrink-0) with its host truncated, and the URL field's wrapper holds a floor.
+    const chip = screen.getByRole('button', { name: /^Base URL:/ })
+    expect(chip).toHaveClass('shrink', 'min-w-12')
+    expect(chip).not.toHaveClass('shrink-0')
+    expect(chip.querySelector('span.truncate')).toHaveTextContent('a-very-long-host-name.staging.example.com/api/v1')
+    expect(chip).toHaveAttribute('title', 'https://a-very-long-host-name.staging.example.com/api/v1/')
+    expect(screen.getByRole('textbox', { name: 'Request URL' }).closest('div.flex-1')).toHaveClass('min-w-20')
+  })
+
   it('changes the visible host when the resolved base URL changes (e.g. Staging → Production)', () => {
     seedDraft('/v1/dashboard')
     const { rerender } = renderWithProviders(

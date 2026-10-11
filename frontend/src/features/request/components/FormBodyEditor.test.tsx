@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -263,7 +263,7 @@ describe('FormBodyEditor', () => {
     expect(screen.queryByDisplayValue('{"city":"Cairo","zip":"11511"}')).not.toBeInTheDocument()
     // A List item is named by its place.
     expect(screen.getByText('item 0')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Expand item 0' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Expand items › item 0' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByDisplayValue('sku')).not.toBeInTheDocument()
   })
 
@@ -281,7 +281,7 @@ describe('FormBodyEditor', () => {
     const user = userEvent.setup()
     seedNestedRows()
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
-    await user.click(screen.getByRole('button', { name: 'Expand item 0' }))
+    await user.click(screen.getByRole('button', { name: 'Expand items › item 0' }))
     const qty = screen.getByDisplayValue('2')
     await user.clear(qty)
     await user.type(qty, '5')
@@ -296,8 +296,9 @@ describe('FormBodyEditor', () => {
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     await user.click(screen.getByRole('button', { name: 'Add field to address' }))
     expect(screen.getByRole('button', { name: 'Object · 3 fields' })).toBeInTheDocument()
-    const keys = screen.getAllByRole('textbox', { name: 'Row key' })
-    await user.type(keys[3], 'country')
+    const keys = screen.getAllByRole('textbox', { name: 'Row key in address' })
+    expect(keys).toHaveLength(3)
+    await user.type(keys[2], 'country')
     const address = useUIStore.getState().formRows[TAB_ID][0]
     expect(JSON.parse(address.value)).toEqual({ city: 'Cairo', zip: '11511', country: '' })
   })
@@ -306,11 +307,45 @@ describe('FormBodyEditor', () => {
     const user = userEvent.setup()
     seedNestedRows()
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
-    await user.click(screen.getByRole('checkbox', { name: 'Enable row zip' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Enable row address › zip' }))
     expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual({ city: 'Cairo' })
-    await user.click(screen.getByRole('button', { name: 'Remove row city' }))
+    await user.click(screen.getByRole('button', { name: 'Remove row address › city' }))
     expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual({})
     expect(screen.getByRole('button', { name: 'Object · 1 field' })).toBeInTheDocument()
+  })
+
+  it('names a nested row\'s controls by their path so address › street is not a top-level street', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID]: [
+          { id: 'row-1', key: 'street', value: 'Main', enabled: true },
+          { id: 'row-2', key: 'address', value: '{"street":"Side"}', enabled: true, literal: true },
+        ],
+      },
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    expect(screen.getByRole('textbox', { name: 'Row value' })).toHaveValue('Main')
+    expect(screen.getByRole('textbox', { name: 'Row value of address › street' })).toHaveValue('Side')
+    expect(screen.getByRole('textbox', { name: 'Row key in address' })).toHaveValue('street')
+    expect(screen.getByRole('combobox', { name: 'Sent as for address › street' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove row address › street' }))
+    expect(screen.queryByRole('textbox', { name: 'Row value of address › street' })).not.toBeInTheDocument()
+  })
+
+  it('stops growing the indent rails past four levels so the key input keeps its room', () => {
+    const deep = (level: number): string => (level === 0 ? '1' : `{"k${level}":${deep(level - 1)}}`)
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-1', key: 'a', value: deep(7), enabled: true, literal: true }] } })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
+    // Open every level, then count the rails on the deepest row.
+    for (let i = 0; i < 8; i++) {
+      screen.queryAllByRole('button', { name: /^Expand / }).forEach((b) => fireEvent.click(b))
+    }
+    const keys = screen.getAllByRole('textbox', { name: /^Row key in / })
+    const deepest = keys[keys.length - 1]
+    expect(deepest).toHaveAccessibleName(/a › k7 › k6 › k5 › k4 › k3 › k2$/)
+    const rails = deepest.closest('div.flex')?.querySelectorAll('span[aria-hidden="true"].border-l')
+    expect(rails?.length).toBe(4)
   })
 
   it('opens a row changed to Object, ready for its first field', async () => {

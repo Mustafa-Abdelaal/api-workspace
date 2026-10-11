@@ -115,7 +115,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
         aria-label={accessibleName}
         title={disabled ? 'Base URL is off for this request' : isUnset ? 'No base URL set' : resolvedBaseUrl}
         className={cn(
-          'shrink-0 min-w-0 max-w-60 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          'shrink min-w-12 max-w-60 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
           disabled
             ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground/70 hover:text-foreground'
             : warn
@@ -324,7 +324,9 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           onToggle={onToggleBaseUrl}
         />
       )}
-      <div className="relative flex-1 min-w-0">
+      {/* The URL field keeps a floor; when the row is tight the Base URL chip gives way first and
+          truncates its host (the full value stays in the chip's title and popover). */}
+      <div className="relative flex-1 min-w-20">
         <VariableInput
           ref={varInputRef}
           value={url}
