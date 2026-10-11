@@ -378,6 +378,24 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getByText(/status eq 201 — got 409/)).toBeInTheDocument()
   })
 
+  it('quotes the failing result, not the passing one, when the newest run passes', async () => {
+    const stepRun = (pass: boolean, label: string) => ({
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 200, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass, label }]], batch: [] },
+    })
+    const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', passed: false, steps: [stepRun(false, 'status eq 200 — got 409')] })
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [stepRun(true, 'status eq 200 — got 200')] })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByText(/flaky assertion/i)).toBeInTheDocument())
+    expect(screen.getByText(/status eq 200 — got 409/)).toBeInTheDocument()
+    expect(screen.queryByText(/got 200/)).not.toBeInTheDocument()
+  })
+
   it('disables the third checkbox once two runs are already selected', async () => {
     const runs = [
       makeRun({ id: 'run-1' }),
