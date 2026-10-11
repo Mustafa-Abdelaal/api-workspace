@@ -50,6 +50,7 @@ import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { isEditableTarget } from '@/lib/isEditableTarget'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -698,8 +699,10 @@ export function WorkspacePage() {
         return
       }
 
-      // Ctrl+Shift+V — toggle Variables panel
+      // Ctrl+Shift+V — toggle Variables panel. In a text field it is the browser's "paste as
+      // plain text", so it is left alone there (the braces icon opens the panel from a field).
       if (e.shiftKey && e.key === 'V') {
+        if (isEditableTarget(e.target)) return
         e.preventDefault()
         toggleGlobalVariablesPanel()
         return

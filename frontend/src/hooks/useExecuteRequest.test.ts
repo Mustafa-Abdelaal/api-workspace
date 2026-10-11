@@ -744,6 +744,63 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].error).toContain('{{env}}')
   })
 
+  it('blocks send with an actionable message when the URL is only a path and no Base URL is set', async () => {
+    let dispatched = false
+    server.use(
+      http.get(/.*\/health$/, () => {
+        dispatched = true
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/health' })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID, { projectBaseUrl: '' }))
+    await act(async () => { await result.current.execute() })
+
+    expect(dispatched).toBe(false)
+    expect(result.current.status).toBe('error')
+    const message = useExecutionStore.getState().tabs[TAB_ID].error
+    expect(message).toContain('no host')
+    expect(message).toContain('/health')
+    expect(message).toContain('Set a Base URL in Project Settings')
+  })
+
+  it('still sends a typed full URL when no Base URL is set', async () => {
+    let called = false
+    server.use(
+      http.get('https://api.example.com/health', () => {
+        called = true
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: 'https://api.example.com/health' })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID, { projectBaseUrl: '' }))
+    await act(async () => { await result.current.execute() })
+
+    expect(called).toBe(true)
+    expect(result.current.status).toBe('success')
+  })
+
+  it('still sends a path once a Base URL is set', async () => {
+    let called = false
+    server.use(
+      http.get('https://api.example.com/health', () => {
+        called = true
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: '/health' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: 'https://api.example.com' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(called).toBe(true)
+    expect(result.current.status).toBe('success')
+  })
+
   it('blocks send instead of firing when the URL contains a bare {pathParam} (single-brace) token', async () => {
     let dispatched = false
     server.use(

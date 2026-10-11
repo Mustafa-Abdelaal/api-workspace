@@ -950,6 +950,34 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
   })
 
+  it('Ctrl+Shift+V toggles the Variables panel outside a text field', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().globalVariablesPanelOpen
+
+    fireEvent.keyDown(document, { key: 'V', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(!before)
+  })
+
+  it('Ctrl+Shift+V inside a text field is left to the browser to paste, not a panel toggle', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().globalVariablesPanelOpen
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+
+    try {
+      const event = new KeyboardEvent('keydown', { key: 'V', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+      field.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(useUIStore.getState().globalVariablesPanelOpen).toBe(before)
+    } finally {
+      field.remove()
+    }
+  })
+
   it('Ctrl+Shift+K bumps the command palette trigger, not the plain sidebar-search one', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

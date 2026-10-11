@@ -3,6 +3,7 @@ import {
   parseUrlTokens,
   extractUrlTokens,
   describeUnresolvedUrl,
+  describeMissingHost,
   extractPathParamKeys,
   applyPathParams,
   pickPathParams,
@@ -148,5 +149,26 @@ describe('pickPathParams', () => {
 
   it('returns null when the url has no path params', () => {
     expect(pickPathParams('/items', { cart: '42' })).toBeNull()
+  })
+})
+
+describe('describeMissingHost', () => {
+  it('explains a URL that is only a path, naming the path and the Base URL fix', () => {
+    const message = describeMissingHost('/health?verbose=1')
+    expect(message).toContain('no host')
+    expect(message).toContain('(/health)')
+    expect(message).toContain('Set a Base URL in Project Settings')
+    expect(message).toContain('type a full URL')
+  })
+
+  it.each([
+    ['a full URL', 'https://api.example.com/health'],
+    ['a scheme-less host', 'api.example.com/health'],
+    ['a host with a port', 'localhost:8000/health'],
+    ['a protocol-relative URL', '//api.example.com/health'],
+    ['a leading variable', '{{baseUrl}}/health'],
+    ['an empty URL', ''],
+  ])('returns null for %s', (_label, url) => {
+    expect(describeMissingHost(url)).toBeNull()
   })
 })

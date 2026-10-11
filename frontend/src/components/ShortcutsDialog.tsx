@@ -20,7 +20,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Command palette',        mac: '⌘⇧K',  win: 'Ctrl+Shift+K' },
   { action: 'Focus URL bar',          mac: '⌘L',   win: 'Ctrl+L' },
   { action: 'Toggle theme',           mac: '⌥⇧D',  win: 'Alt+Shift+D' },
-  { action: 'Toggle Variables panel', mac: '⌘⇧V',  win: 'Ctrl+Shift+V' },
+  { action: 'Toggle Variables panel (not in a text field)', mac: '⌘⇧V',  win: 'Ctrl+Shift+V' },
   { action: 'Import from cURL',       mac: '⌘⇧U',  win: 'Ctrl+Shift+U' },
   { action: 'Copy as cURL',           mac: '⌘⇧C',  win: 'Ctrl+Shift+C' },
   { action: 'Edit as cURL',           mac: '⌘E',   win: 'Ctrl+E' },

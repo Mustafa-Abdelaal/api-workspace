@@ -223,7 +223,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
               {flatItems.length === 0 && (
                 <div className="px-3 py-2 text-xs text-muted-foreground max-w-[280px]">
                   {suggestions.length === 0
-                    ? 'No variables defined yet. Add one in the Variables panel (Ctrl+Shift+V).'
+                    ? 'No variables defined yet. Add one in the Variables panel (braces icon in the top bar).'
                     : `No variables match "${query}".`}
                 </div>
               )}

@@ -1,7 +1,7 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { apiFetch, ApiError } from '@/lib/api'
 import { isPrivateHost } from '@/lib/urlUtils'
-import { describeUnresolvedUrl } from '@/lib/urlTokens'
+import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 
 export interface DispatchResult {
   request: ExecutionRequest
@@ -102,6 +102,14 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
   return 'Could not connect — the server may be unreachable, or blocking cross-origin requests (CORS), a browser-only restriction Postboy\'s desktop app doesn\'t hit. Check the server\'s CORS config, or switch to the desktop app'
 }
 
+/** What `fetch()` rejects with when it cannot say why: Chromium, Safari and Firefox each word it
+ * their own way (the same opaque failure — see `describeConnectionFailure`). */
+const OPAQUE_FETCH_FAILURES = [
+  'Failed to fetch',
+  'Load failed',
+  'NetworkError when attempting to fetch resource.',
+]
+
 /** How long one request may take before it is given up on. Generous on purpose: race and
  * lock-contention runs are slow by nature, but a request that never answers must not leave
  * Send disabled until the tab is reloaded. */
@@ -167,6 +175,17 @@ function createAbortGuard(external?: AbortSignal): AbortGuard {
  * /proxy/dispatch) to escape browser CORS.
  */
 export async function dispatch(request: ExecutionRequest, options: DispatchOptions = {}): Promise<DispatchResult> {
+  // A URL that is still only a path has no host to send to (the request arrives here already
+  // built, so a Base URL, if any, is already combined). Left alone, the path's first segment is
+  // read as a host and the proxy answers "Could not resolve host: health" — so nothing is sent.
+  const missingHost = describeMissingHost(request.url)
+  if (missingHost) {
+    return {
+      request,
+      response: { status: 0, statusText: missingHost, headers: {}, body: '', durationMs: 0 },
+    }
+  }
+
   // Message-enrichment below (describeUnresolvedUrl) matches literal `{{var}}`/`{token}`
   // syntax — normalizing would percent-encode those braces away before the check ever
   // runs, so the original string is threaded through separately just for that lookup.
@@ -212,7 +231,7 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   } catch (err) {
     const durationMs = Math.round(performance.now() - start)
     const message = err instanceof Error ? err.message : 'Network Error'
-    const isCorsLikely = message === 'Failed to fetch' || message === 'Load failed'
+    const isCorsLikely = OPAQUE_FETCH_FAILURES.includes(message)
 
     return {
       request,

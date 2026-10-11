@@ -159,6 +159,56 @@ describe('dispatch — electron (direct fetch)', () => {
     }
   })
 
+  it("treats Firefox's NetworkError message as a connection failure, not a raw browser string", async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('NetworkError when attempting to fetch resource.'))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).not.toContain('NetworkError')
+      expect(result.response.statusText).toMatch(/Could not connect/)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('leaves an unrecognised TypeError message as-is', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Request cannot be constructed from a URL that includes credentials'))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+      expect(result.response.statusText).toBe('Request cannot be constructed from a URL that includes credentials')
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('sends nothing and names the missing host when the URL is only a path', async () => {
+    const original = globalThis.fetch
+    const fetchSpy = vi.fn().mockRejectedValue(new Error('Failed to fetch'))
+    globalThis.fetch = fetchSpy
+    let proxyCalled = false
+    server.use(
+      http.post(`${PROXY_API}/proxy/dispatch`, () => {
+        proxyCalled = true
+        return HttpResponse.json({ status: 0, statusText: 'Could not resolve host: health', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+
+    try {
+      const result = await dispatch({ method: 'GET', url: '/health', headers: {}, body: null })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toContain('only a path (/health)')
+      expect(result.response.statusText).not.toContain('CORS')
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(proxyCalled).toBe(false)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
   // ── Path-aware error messages (P0-3) ────────────────────────────────────────
 
   it('names the unresolved {{var}} token instead of guessing CORS when the URL still has one', async () => {
