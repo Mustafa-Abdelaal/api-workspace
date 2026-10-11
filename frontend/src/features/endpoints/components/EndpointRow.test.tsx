@@ -66,6 +66,20 @@ describe('EndpointRow', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  it('puts method, path and name in a named row\'s tooltip, so the path is reachable', () => {
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, name: 'List users' }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('List users')).toHaveAttribute('title', 'GET /users — List users')
+  })
+
   it('marks an endpoint removed from its source in the Open control\'s name, and only that one', () => {
     const { unmount } = renderWithProviders(
       <EndpointRow

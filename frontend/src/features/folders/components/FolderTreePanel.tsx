@@ -274,7 +274,10 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         break
       case 'ArrowUp':
         e.preventDefault()
-        items[idx - 1]?.focus()
+        // From the first row, go back up to the filter box when it is open (mirrors the
+        // command palette's ArrowUp on its first result).
+        if (idx === 0 && searchInputRef.current) searchInputRef.current.focus()
+        else items[idx - 1]?.focus()
         break
       case 'Home':
         e.preventDefault()
@@ -370,6 +373,19 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   function closeSearch() {
     setShowSearch(false)
     setFilterQuery('')
+  }
+
+  // Keyboard path from the filter input into its results (filter -> open is the power-user
+  // loop). DOM order is tree order, and a filter force-expands every matching folder, so the
+  // first `treeitem` is the first visible row. Endpoint items carry no `aria-expanded`
+  // (folders do), which is how "first match" skips folder headers.
+  function focusFirstResult() {
+    treeRef.current?.querySelector<HTMLElement>('[role="treeitem"]')?.focus()
+  }
+
+  function openFirstResult() {
+    if (!isFiltering) return
+    treeRef.current?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-expanded])')?.click()
   }
 
   function toggleSearch() {
@@ -669,6 +685,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               onChange={(e) => setFilterQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') { e.preventDefault(); closeSearch() }
+                if (e.key === 'ArrowDown') { e.preventDefault(); focusFirstResult() }
+                if (e.key === 'Enter') { e.preventDefault(); openFirstResult() }
               }}
               aria-label="Filter endpoints"
             />
@@ -732,6 +750,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                         onEndpointDeleted={handleEndpointDeleted}
                         onAddEndpoint={handleAddEndpoint}
                         forceExpand={isFiltering}
+                        filterQuery={isFiltering ? filterQuery : undefined}
                         activeTreeitemId={activeTreeitemId}
                         onFocusTreeitem={handleFocusTreeitem}
                       />
@@ -768,6 +787,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                     onEdit={handleEditEndpoint}
                     onDeleted={handleEndpointDeleted}
                     treeLevel={1}
+                    filterQuery={isFiltering ? filterQuery : undefined}
                     activeTreeitemId={activeTreeitemId}
                     onFocusTreeitem={handleFocusTreeitem}
                   />
