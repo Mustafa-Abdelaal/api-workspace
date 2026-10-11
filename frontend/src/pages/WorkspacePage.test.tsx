@@ -713,6 +713,24 @@ describe('WorkspacePage — Run view header', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
+  it('offers no Save to a member who cannot edit the project: the status reads view only', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })) }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+
+    expect(await screen.findByText(/View only — changes aren.t saved/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
   it('shows a Save button once there are unsaved changes, and persists on click', async () => {
     // A real backend's list endpoint reflects a PATCH immediately — the async
     // invalidate-then-refetch useUpdateEndpoint fires alongside its synchronous

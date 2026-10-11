@@ -249,7 +249,7 @@ Each row shows:
 | **Examples** | How many saved examples exist, and — if any — how many are **stale** (their captured contract snapshot no longer matches the endpoint's current DTO/Resource fields, response shape or additional response fields, the same staleness check the Examples tab already flags one endpoint at a time). |
 | **Last Modified** | The most recent update timestamp across the endpoint itself, its linked Request DTO/Response Resource, their fields and the endpoint's additional response fields — a quick "what changed recently" signal. This is not a full change history (it doesn't show *what* changed, just *when* something last did). A small blue dot next to the timestamp means it's newer than the last time *you* opened this project's Contract Health tab — remembered per project, per user. A project you're opening for the first time never shows any dots, since there's nothing to compare against yet. |
 
-Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order).
+Click any row to open that endpoint. Click a column header to sort by it (click again to reverse the order). The Endpoint column always keeps room for its method and name; when the window is narrow (for example with the Variables panel open) the other columns shorten with an ellipsis — hover one to see the full text — and the table scrolls sideways once it can't fit.
 
 This view does **not** show live drift status (the green/yellow/gray indicator you see after actually sending a request) — that's only ever computed against a real response and isn't saved anywhere, so there's nothing to show for an endpoint you haven't sent yet. Use the endpoint's own **Validation** tab for that.
 

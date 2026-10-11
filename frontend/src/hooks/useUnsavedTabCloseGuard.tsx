@@ -12,6 +12,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { canEditProject } from '@/lib/permissions'
 import { useUIStore } from '@/lib/store'
 import type { SaveStatus, WorkspaceTab } from '@/lib/store'
 
@@ -42,6 +44,9 @@ export function useUnsavedTabCloseGuard() {
   const pendingCloseEndpoint = pendingClose?.type === 'endpoint'
     ? pendingCloseEndpoints?.find((e) => e.id === pendingClose.endpointId)
     : undefined
+  // A member who can't edit the project is never offered a save that can only 403.
+  const { data: projects } = useProjectList()
+  const canEditPendingClose = canEditProject(projects?.find((p) => p.id === pendingClose?.projectId))
   const { save: savePendingClose, isSaving: isSavingPendingClose } = useSaveEndpointDraft(
     pendingClose?.id ?? '',
     pendingClose?.projectId ?? '',
@@ -65,7 +70,9 @@ export function useUnsavedTabCloseGuard() {
           <AlertDialogDescription>
             {pendingClose?.type === 'scenario'
               ? 'This workflow has unsaved changes. Cancel to go back and save it, or discard the changes and close.'
-              : `\u201c${pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}\u201d has unsaved changes. Save them before closing, or discard them?`}
+              : canEditPendingClose
+                ? `\u201c${pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}\u201d has unsaved changes. Save them before closing, or discard them?`
+                : `\u201c${pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}\u201d has changes that can\u2019t be saved (view only). Cancel to keep editing, or discard them and close.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -84,7 +91,7 @@ export function useUnsavedTabCloseGuard() {
           >
             Discard changes
           </Button>
-          {pendingClose?.type !== 'scenario' && (
+          {pendingClose?.type !== 'scenario' && canEditPendingClose && (
           <AlertDialogAction
             disabled={isSavingPendingClose}
             onClick={() => {

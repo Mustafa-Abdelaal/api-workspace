@@ -182,6 +182,24 @@ describe('ContractHealthTab', () => {
     expect(screen.getAllByText('/users').length).toBeGreaterThan(0)
   })
 
+  // ── Narrow width (UX-settings-contract-health-collapse) ──────────────────────
+
+  it('keeps a floor for the Endpoint column and titles the truncating fixed columns', async () => {
+    renderTab()
+    await waitFor(() => expect(screen.getAllByText('/users').length).toBeGreaterThan(0))
+
+    // Header and rows share one grid whose first track can't shrink below 12rem.
+    const header = screen.getByRole('button', { name: /^Endpoint/ }).parentElement
+    expect(header?.className).toContain('grid-cols-[minmax(12rem,1fr)')
+    const row = screen.getAllByRole('button', { name: /^Open / })[0]
+    expect(row.className).toContain('grid-cols-[minmax(12rem,1fr)')
+
+    // Every truncating cell carries its full text as a title (UI-07).
+    const modified = new Date(mockEndpoints[0].updated_at).toLocaleString()
+    expect(screen.getAllByText(modified)[0].parentElement).toHaveAttribute('title', modified)
+    expect(screen.getByRole('button', { name: /Response Resource/ })).toHaveAttribute('title', 'Response Resource')
+  })
+
   // ── Sorting (boundary interaction) ──────────────────────────────────────────
 
   it('toggles sort direction on the Endpoint column header when clicked twice', async () => {

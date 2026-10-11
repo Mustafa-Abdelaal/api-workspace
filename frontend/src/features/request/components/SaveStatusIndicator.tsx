@@ -5,6 +5,9 @@ import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
 interface SaveStatusIndicatorProps {
   tabId: string
+  /** "May edit this project" (ADR 025). A member who can't edit is never offered a save that
+   * can only 403: the unsaved state reads as view-only instead (UX-readonly-save-offered). */
+  canEdit: boolean
 }
 
 const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
@@ -13,7 +16,7 @@ const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
  *  dirty-dot (method/path) and explicit Save button (Auth) that previously
  *  disagreed about whether a tab's work was saved (2026-08-20 UX audit P2-2).
  *  Renders nothing until the first edit reports a status. */
-export function SaveStatusIndicator({ tabId }: SaveStatusIndicatorProps) {
+export function SaveStatusIndicator({ tabId, canEdit }: SaveStatusIndicatorProps) {
   const status = useUIStore((s) => s.saveStatus[tabId])
   const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
 
@@ -27,6 +30,14 @@ export function SaveStatusIndicator({ tabId }: SaveStatusIndicatorProps) {
       >
         <Loader2 size={10} className="animate-spin" />
         Saving…
+      </span>
+    )
+  }
+
+  if (status === 'unsaved' && !canEdit) {
+    return (
+      <span className="flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
+        View only — changes aren&apos;t saved
       </span>
     )
   }

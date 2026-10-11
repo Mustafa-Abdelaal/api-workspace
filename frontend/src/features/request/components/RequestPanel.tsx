@@ -46,6 +46,8 @@ import { parseJsonContainer } from '@/lib/readableJson'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
+  /** "May edit this project" (ADR 025): without it Ctrl/Cmd+S saves nothing (the server would refuse). */
+  canEdit: boolean
   resolvedBaseUrl?: string
   /** Resolved base URL value for the URL bar chip to *display* — see WorkspacePage.tsx. */
   displayBaseUrl?: string
@@ -68,6 +70,7 @@ const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
 
 export function RequestPanel({
   tab,
+  canEdit,
   resolvedBaseUrl = '',
   displayBaseUrl = '',
   displayBaseUrlSource = 'none',
@@ -379,12 +382,12 @@ export function RequestPanel({
         // Always prevent the browser's own Save Page dialog in this workspace, even
         // when there's nothing pending — matches the affordance the Save button gives.
         e.preventDefault()
-        if (saveStatus === 'unsaved') saveEndpointDraft()
+        if (saveStatus === 'unsaved' && canEdit) saveEndpointDraft()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, canEdit])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -456,7 +459,7 @@ export function RequestPanel({
 
         {/* ── Pre-flight refusal banner (2026-08-20 UX audit §19-4) ───────── */}
         {!curlEditMode && sendBlocked && unresolvedVariables.length > 0 && (
-          <div className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2 mx-3 mb-2">
+          <div role="alert" className="flex items-start gap-2 rounded-sm border border-destructive/40 bg-destructive/10 px-3 py-2 mx-3 mb-2">
             <AlertTriangle size={14} className="mt-0.5 shrink-0 text-red-700 dark:text-red-400" />
             <p className="text-xs text-red-700 dark:text-red-400">
               Send blocked — {unresolvedVariables.length} unresolved variable

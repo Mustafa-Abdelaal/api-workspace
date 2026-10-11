@@ -47,34 +47,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## ⚑ Send results aren't announced to screen readers (UX-a11y-send-result-not-announced)
-
-**Found:** 2026-10-11 by `/ux-audit` ([finding](audits/2026-10-11-ux-audit/findings.md#ux-a11y-send-result-not-announced--a-send-result-is-never-announced-to-screen-readers--))
-
-**Problem:** the response status line, the error panel and the "Run blocked" banner have no live region, so status, failure, cancel and block are silent (WCAG 4.1.3). Workflows already announce through an sr-only live region (`ScenarioRunView.tsx:82`).
-
-**Options:** **A (recommended)** copy that live region into `ResponseViewer` and give the blocked banner `role="alert"`. **B** announce only failures.
-
-**Size:** S.
-
-**Decision needed:** none beyond promotion. It is P1, so it is flagged; the next `/ux-audit fix` can ship A.
-
----
-
-## ⚑ Contract Health table collapses beside the Variables panel (UX-settings-contract-health-collapse)
-
-**Found:** 2026-10-11 by `/ux-audit` ([finding](audits/2026-10-11-ux-audit/findings.md#ux-settings-contract-health-collapse--contract-health-table-hides-the-endpoint-column-when-the-variables-panel-is-open--))
-
-**Problem:** four fixed-width columns (576px) leave the flex Endpoint column about 30px wide with the Variables panel open. The method prints over the next column and the endpoint's name disappears.
-
-**Options:** **A (recommended)** a grid with a `minmax(12rem,1fr)` floor for Endpoint and truncating fixed columns (titles on truncation, UI-07). **B** hide Examples and Last Modified below a container width.
-
-**Size:** S.
-
-**Decision needed:** none beyond promotion. It is P1, so it is flagged; the next `/ux-audit fix` can ship A.
-
----
-
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
@@ -83,7 +55,6 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 |---|---|---|---|---|---|
 | UX-workflow-run-intent-hidden | P2 | M | QA, Beginner | A Workflow's Run view shows neither its description nor the rules it checks; a multi-thread step with no Batch rule passes silently | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-workflow-run-intent-hidden--a-workflows-run-view-doesnt-say-what-the-run-proves) |
 | UX-workflow-flaky-label-latest | P2 | S | QA | The flaky banner quotes the newest run ("Expected status to be 200 — got 200"), not the failure | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-workflow-flaky-label-latest--the-flaky-assertion-banner-quotes-the-latest-run-which-may-be-a-pass) |
-| UX-readonly-save-offered | P2 | S | Both (read-only) | A member without edit rights sees "Unsaved · Save" (and Ctrl+S) that can only 403 | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-readonly-save-offered--a-read-only-member-is-offered-save-that-can-only-fail) |
 | UX-send-no-base-url-error | P2 | S | Beginner | Sending a bare path with no Base URL fails as "Could not resolve host: health" | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-send-no-base-url-error--sending-a-path-with-no-base-url-fails-as-could-not-resolve-host) |
 | UX-network-error-firefox-raw | P2 | S | Both (Firefox) | Firefox shows the raw "NetworkError when attempting to fetch resource."; only Chromium/Safari messages get the friendly hint | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-network-error-firefox-raw--firefox-shows-the-raw-networkerror-when-attempting-to-fetch-resource) |
 | UX-shortcut-ctrl-shift-v-paste | P2 | S | Power | Ctrl/Cmd+Shift+V inside a text field toggles the Variables panel instead of pasting as plain text | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-shortcut-ctrl-shift-v-paste--ctrlcmdshiftv-in-a-text-field-toggles-the-variables-panel-instead-of-pasting) |
