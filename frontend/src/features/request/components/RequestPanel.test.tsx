@@ -958,6 +958,75 @@ describe('RequestPanel', () => {
     )
   })
 
+  it('sends with the Auth tab’s unsaved auth, not the saved one', async () => {
+    const user = userEvent.setup()
+    let authorization: string | null = 'not sent'
+    server.use(
+      http.get('https://example.com/auth-check', ({ request }) => {
+        authorization = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: {
+        [ep2.id]: { method: 'GET', url: 'https://example.com/auth-check', headers: [], body: '' },
+      },
+    })
+
+    renderWithProviders(<RequestPanel tab={tab(ep2)} />) // saved auth_type: 'none'
+    await waitForEndpointLoaded()
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Request sections' })).getByRole('tab', { name: 'Auth' }))
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    await user.type(screen.getByRole('textbox', { name: 'Bearer token' }), 'draft-token')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(authorization).toBe('Bearer draft-token'))
+    expect(useUIStore.getState().saveStatus[ep2.id]).not.toBe('saved')
+
+    // The Headers tab previews the same auth header Send used.
+    await user.click(within(screen.getByRole('tablist', { name: 'Request sections' })).getByRole('tab', { name: 'Headers' }))
+    expect(screen.getByLabelText('Auth-derived header')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Show authorization value' }))
+    expect(screen.getByText('Bearer draft-token')).toBeInTheDocument()
+  })
+
+  it('masks a sent API key in a saved Example even after the Auth tab is changed', async () => {
+    const user = userEvent.setup()
+    const apiKeyEndpoint = { ...ep2, auth_type: 'api_key' as const, auth_config: { type: 'api_key' as const, keyHeader: 'X-Key', keyVariable: 'apiKey' } }
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [mockEndpoints[0], apiKeyEndpoint, ...mockEndpoints.slice(2)] })),
+      http.get('https://example.com/auth-check', () => HttpResponse.json({ ok: true })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], id: '01NEWEXAMPLE0000000000000B' } }, { status: 201 })
+      }),
+    )
+    setMockGlobalVariables([{ key: 'apiKey', value: 'real-key' }])
+    useUIStore.setState({
+      requestDrafts: {
+        [ep2.id]: { method: 'GET', url: 'https://example.com/auth-check', headers: [], body: '' },
+      },
+    })
+
+    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toHaveLength(1))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(screen.getByLabelText('Response status code')).toHaveTextContent('200'))
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Request sections' })).getByRole('tab', { name: 'Auth' }))
+    await user.click(screen.getByRole('button', { name: 'No Auth' }))
+    await user.click(screen.getByRole('button', { name: 'Save as example' }))
+    await user.type(screen.getByLabelText('Example name'), 'Keyed')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    expect(capturedBody).toMatchObject({ request_headers: { 'X-Key': '[redacted]' } })
+    expect(JSON.stringify(capturedBody)).not.toContain('real-key')
+  })
+
   // ── Base URL prop wiring (WorkspacePage passes `resolvedBaseUrl` raw and
   // `displayBaseUrl`/`displayBaseUrlSource` separately, already-resolved, for the URL
   // bar chip — see WorkspacePage.tsx). Passing the already-resolved value into

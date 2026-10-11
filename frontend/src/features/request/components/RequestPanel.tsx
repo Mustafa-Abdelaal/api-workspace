@@ -155,9 +155,15 @@ export function RequestPanel({
     )
   }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft])
 
+  // Send uses the auth the Auth tab shows, unsaved edits included — like the URL, params
+  // and headers. The draft's config may carry a stale `type` after a type switch;
+  // resolveEffectiveAuthConfig takes the type from `authType`.
+  const sendAuthType = authDraft?.authType ?? endpoint?.auth_type
+  const sendAuthConfig = authDraft?.config ?? endpoint?.auth_config
+
   const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
-    authType: endpoint?.auth_type,
-    authConfig: endpoint?.auth_config,
+    authType: sendAuthType,
+    authConfig: sendAuthConfig,
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     endpointName: endpoint?.name,
@@ -595,7 +601,7 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={endpoint.auth_type} authConfig={endpoint.auth_config} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
         {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}

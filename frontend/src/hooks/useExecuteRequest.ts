@@ -371,7 +371,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     setLoading(tabId)
 
-    setLastExecutedRequest(tabId, request)
+    setLastExecutedRequest(tabId, request, credentialKeys)
     let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
@@ -385,7 +385,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          setLastExecutedRequest(tabId, request)
+          setLastExecutedRequest(tabId, request, credentialKeys)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -395,7 +395,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          setLastExecutedRequest(tabId, request)
+          setLastExecutedRequest(tabId, request, credentialKeys)
           result = await dispatch(request, { signal: controller.signal })
         }
       }

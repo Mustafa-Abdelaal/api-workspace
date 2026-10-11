@@ -37,6 +37,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
   const [name, setName] = useState('')
   const nameInputRef = useRef<HTMLInputElement>(null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
+  const sentCredentialKeys = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedCredentialKeys ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { mutate: createExample, isPending } = useCreateExample(endpointId)
 
@@ -47,10 +48,11 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
 
     // Use the actual executed request snapshot (resolved variables, injected auth), with
     // credentials masked — an Example is shared with the whole project.
+    // A sent request is masked with the keys its Send used, which may differ from the
+    // current Auth tab (switched after sending, unsaved).
     const executedRequest = prefill?.request ?? lastExecutedRequest
-    const sourceRequest = executedRequest
-      ? redactSharedRequest(executedRequest, credentialKeys ?? { headers: [], query: [] })
-      : null
+    const maskKeys = (!prefill?.request && sentCredentialKeys) || credentialKeys || { headers: [], query: [] }
+    const sourceRequest = executedRequest ? redactSharedRequest(executedRequest, maskKeys) : null
 
     const requestHeaders: Record<string, string> = {}
     if (sourceRequest?.headers) {

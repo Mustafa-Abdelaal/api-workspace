@@ -6,6 +6,14 @@ interface TabExecution {
   response: ExecutionResponse | null
   error: string | null
   lastExecutedRequest: ExecutionRequest | null
+  /** The credential names masked when `lastExecutedRequest` was sent — Save as Example masks
+   * that request with these, not with whatever the Auth tab says by the time it's saved. */
+  lastExecutedCredentialKeys?: CredentialKeys | null
+}
+
+export interface CredentialKeys {
+  headers: string[]
+  query: string[]
 }
 
 interface ExecutionState {
@@ -13,7 +21,7 @@ interface ExecutionState {
   setLoading: (tabId: string) => void
   setSuccess: (tabId: string, response: ExecutionResponse) => void
   setError: (tabId: string, error: string) => void
-  setLastExecutedRequest: (tabId: string, request: ExecutionRequest) => void
+  setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys) => void
   clearTab: (tabId: string) => void
 }
 
@@ -24,7 +32,13 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
     set((s) => ({
       tabs: {
         ...s.tabs,
-        [tabId]: { status: 'loading', response: null, error: null, lastExecutedRequest: s.tabs[tabId]?.lastExecutedRequest ?? null },
+        [tabId]: {
+          status: 'loading',
+          response: null,
+          error: null,
+          lastExecutedRequest: s.tabs[tabId]?.lastExecutedRequest ?? null,
+          lastExecutedCredentialKeys: s.tabs[tabId]?.lastExecutedCredentialKeys ?? null,
+        },
       },
     })),
 
@@ -38,9 +52,9 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'error', response: null, error } },
     })),
 
-  setLastExecutedRequest: (tabId, request) =>
+  setLastExecutedRequest: (tabId, request, credentialKeys) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], lastExecutedRequest: request } },
+      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], lastExecutedRequest: request, lastExecutedCredentialKeys: credentialKeys ?? null } },
     })),
 
   clearTab: (tabId) =>

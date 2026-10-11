@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 161bcb04cc5348d1aa43a31d338259644b829592
+last_synced_commit: 7c238170388fc73751aea455fd2194949aba4dd5
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -61,3 +61,5 @@ last_synced_commit: 161bcb04cc5348d1aa43a31d338259644b829592
      (checked with `git log --format='%h %s%n%b' 3435302..HEAD | grep -E '^[0-9a-f]{7} |^Docs:'`; c797fbe's is
      "none — version bump only"). The E1 changelog commit adds the v1.2.1 and v1.3.0 changelog pages;
      the version bump follows in its own commit. -->
+<!-- 2026-10-11 (Phase 8 E1): advanced 161bcb0..7c23817 — 32b7295 (changelogs) and 7c23817 (version bump) carry their own
+     Docs: lines. The unsaved-auth Send fix after 7c23817 carries its own changelog/user-guide edits. -->
