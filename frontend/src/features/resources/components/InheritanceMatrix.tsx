@@ -4,11 +4,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import type { Resource } from '@/types/resource'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
+import { FieldColumnHeaders, FieldName } from '@/features/fields/components/FieldColumns'
 import {
   FIELD_ACTIONS_CELL,
   FIELD_DETAILS_CELL,
-  FIELD_DETAILS_HEADER,
   FIELD_ROW_GRID,
+  useFieldColumnStyle,
 } from '@/features/fields/components/fieldFormUtils'
 
 interface InheritanceMatrixProps {
@@ -24,6 +25,7 @@ interface InheritanceMatrixProps {
 export function InheritanceMatrix({ resource, allResources, ownFieldNames }: InheritanceMatrixProps) {
   const parentResource = allResources.find((r) => r.id === resource.parent_id)
   const { data: inheritedFields, isLoading } = useFieldListForResource(resource.parent_id)
+  const columnStyle = useFieldColumnStyle('response')
 
   // No parent — nothing to show
   if (!resource.parent_id) return null
@@ -49,14 +51,8 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
       )}
 
       {!isLoading && inheritedFields && inheritedFields.length > 0 && (
-        <div role="table" aria-label={`Fields inherited from ${parentResource?.name ?? 'the parent resource'}`} className="@container flex flex-col gap-px">
-          <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
-            <span role="columnheader">Field</span>
-            <span role="columnheader">Type</span>
-            <span role="columnheader"><span className="sr-only">Presence</span></span>
-            <span role="columnheader" className={FIELD_DETAILS_HEADER}>Default</span>
-            <span role="columnheader" />
-          </div>
+        <div role="table" aria-label={`Fields inherited from ${parentResource?.name ?? 'the parent resource'}`} className="@container flex flex-col gap-px" data-field-columns="response" style={columnStyle}>
+          <FieldColumnHeaders side="response" detailsLabel="Default" />
           {inheritedFields.map((field) => {
             const isShadowed = ownFieldNames?.has(field.name) ?? false
             return (
@@ -66,8 +62,8 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                 className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 text-xs')}
                 data-testid={`inherited-field-${field.id}`}
               >
-                <span role="cell" className="font-mono flex items-center gap-1 min-w-0 text-foreground">
-                  <span className="truncate" title={field.name}>{field.name}</span>
+                <span role="cell" data-field-col="name" className="font-mono flex items-center gap-1 min-w-0 text-foreground">
+                  <FieldName name={field.name} />
                   {isShadowed && (
                     <span
                       className="text-amber-700 dark:text-amber-400 shrink-0"
@@ -78,7 +74,7 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                     </span>
                   )}
                 </span>
-                <span role="cell" className="font-mono text-muted-foreground truncate">{field.type}</span>
+                <span role="cell" data-field-col="type" className="font-mono text-muted-foreground truncate">{field.type}</span>
                 <span role="cell" className="min-w-0">
                   <FieldFlags required={field.required} nullable={field.nullable} side="response" />
                 </span>

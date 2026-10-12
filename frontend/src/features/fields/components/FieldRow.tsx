@@ -38,6 +38,7 @@ import {
 } from './fieldFormUtils'
 import { FieldEnvironmentNoteChips } from './FieldEnvironmentNotes'
 import { FieldFlags, type FieldSide } from './FieldFlags'
+import { FieldName } from './FieldColumns'
 
 // ── Existing field row (view + edit) ─────────────────────────────────────────
 
@@ -116,12 +117,13 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
       >
         <span
           role="cell"
+          data-field-col="name"
           className={cn(
             'font-mono flex items-center gap-1 min-w-0',
             environmentNote?.greyed ? 'text-muted-foreground' : 'text-foreground',
           )}
         >
-          <span className="truncate" title={field.name}>{field.name}</span>
+          <FieldName name={field.name} />
           {isShadowing && (
             <span
               className="text-amber-700 dark:text-amber-400 shrink-0"
@@ -132,7 +134,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
             </span>
           )}
         </span>
-        <span role="cell" className="font-mono text-muted-foreground truncate" title={field.type}>
+        <span role="cell" data-field-col="type" className="font-mono text-muted-foreground truncate" title={field.type}>
           {field.type}
         </span>
         <span role="cell" className="min-w-0">

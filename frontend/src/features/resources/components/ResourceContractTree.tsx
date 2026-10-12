@@ -9,12 +9,13 @@ import type { Field } from '@/types/field'
 import { AlsoOnEnvironments } from '@/features/fields/components/FieldEnvironmentNotes'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { FieldDetails } from '@/features/fields/components/FieldRow'
+import { FieldColumnHeaders, FieldName } from '@/features/fields/components/FieldColumns'
 import {
   FIELD_ACTIONS_CELL,
   FIELD_DETAILS_CELL,
-  FIELD_DETAILS_HEADER,
   FIELD_ROW_GRID,
   stackedDetailsIndent,
+  useFieldColumnStyle,
 } from '@/features/fields/components/fieldFormUtils'
 import { compareFields, type FieldComparison, type FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 
@@ -119,7 +120,7 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote 
       {/* `group/row` scopes the hover/focus reveal to this row only — a plain `group` on a wrapper
           that also held the nested level revealed every descendant's pencil at once. */}
       <div role="row" className={cn(FIELD_ROW_GRID, 'group/row min-h-7 px-2 rounded-md text-xs hover:bg-muted/40 focus-within:bg-muted/40')}>
-        <span role="cell" className={cn('flex items-center self-stretch min-w-0 font-mono', greyed ? 'text-muted-foreground' : 'text-foreground')}>
+        <span role="cell" data-field-col="name" className={cn('flex items-center self-stretch min-w-0 font-mono', greyed ? 'text-muted-foreground' : 'text-foreground')}>
           <NameIndent depth={depth} />
           {nestedResource ? (
             <button
@@ -127,21 +128,21 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote 
               onClick={() => setExpanded((e) => !e)}
               aria-expanded={expanded}
               aria-label={`${field.name}: toggle ${nestedResource.name} shape`}
-              className="flex items-center min-w-0 h-6 pr-1 rounded-sm"
+              className="flex items-center min-w-0 min-h-6 pr-1 rounded-sm text-left"
             >
               <span className="w-4 shrink-0 flex items-center justify-center text-muted-foreground">
                 {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
               </span>
-              <span className="truncate" title={field.name}>{field.name}</span>
+              <FieldName name={field.name} />
             </button>
           ) : (
             <>
               <span className="w-4 shrink-0" aria-hidden="true" />
-              <span className="truncate" title={field.name}>{field.name}</span>
+              <FieldName name={field.name} />
             </>
           )}
         </span>
-        <span role="cell" className="min-w-0 font-mono">
+        <span role="cell" data-field-col="type" className="min-w-0 font-mono">
           {nestedResource ? (
             <span
               className={cn('flex items-center gap-1 min-w-0', greyed ? 'text-muted-foreground' : 'text-foreground')}
@@ -193,27 +194,15 @@ export interface ResponseEnvelope {
   isPaginated: boolean
 }
 
-function TableHeader() {
-  return (
-    <div role="row" className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}>
-      <span role="columnheader">Field</span>
-      <span role="columnheader">Type</span>
-      <span role="columnheader"><span className="sr-only">Presence</span></span>
-      <span role="columnheader" className={FIELD_DETAILS_HEADER}>Details</span>
-      <span role="columnheader"><span className="sr-only">Actions</span></span>
-    </div>
-  )
-}
-
 /** A root key the envelope adds — `links`/`meta` on a paginator — that isn't part of the Resource. */
 function EnvelopeKeyRow({ name, details }: { name: string; details: string }) {
   return (
     <div role="row" className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 rounded-md text-xs')}>
-      <span role="cell" className="flex items-center min-w-0 font-mono text-foreground">
+      <span role="cell" data-field-col="name" className="flex items-center min-w-0 font-mono text-foreground">
         <span className="w-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">{name}</span>
+        <FieldName name={name} />
       </span>
-      <span role="cell" className="font-mono text-muted-foreground">object</span>
+      <span role="cell" data-field-col="type" className="font-mono text-muted-foreground">object</span>
       <span role="cell" />
       <span role="cell" className={cn(FIELD_DETAILS_CELL, stackedDetailsIndent(1), 'py-1 text-muted-foreground')}>{details}</span>
       <span role="cell" className={FIELD_ACTIONS_CELL} />
@@ -259,7 +248,7 @@ function EnvelopeDataRow({ resource, isList, children }: { resource: Resource; i
   return (
     <>
       <div role="row" className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 rounded-md text-xs hover:bg-muted/40 focus-within:bg-muted/40')}>
-        <span role="cell" className="flex items-center self-stretch min-w-0 font-mono text-foreground">
+        <span role="cell" data-field-col="name" className="flex items-center self-stretch min-w-0 font-mono text-foreground">
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
@@ -273,7 +262,7 @@ function EnvelopeDataRow({ resource, isList, children }: { resource: Resource; i
             <span className="truncate">data</span>
           </button>
         </span>
-        <span role="cell" className="flex items-center gap-1 min-w-0 font-mono text-foreground" title={label}>
+        <span role="cell" data-field-col="type" className="flex items-center gap-1 min-w-0 font-mono text-foreground" title={label}>
           <Box size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="truncate">{label}</span>
         </span>
@@ -299,6 +288,7 @@ interface ResourceContractTreeProps {
 }
 
 export function ResourceContractTree({ resourceId, allResources, environments, envelope }: ResourceContractTreeProps) {
+  const columnStyle = useFieldColumnStyle('response')
   const resource = allResources.find((r) => r.id === resourceId)
   if (!resource) return null
 
@@ -314,8 +304,14 @@ export function ResourceContractTree({ resourceId, allResources, environments, e
   }
 
   return (
-    <div role="table" aria-label={`${resource.name} contract`} className="@container flex flex-col gap-px">
-      <TableHeader />
+    <div
+      role="table"
+      aria-label={`${resource.name} contract`}
+      className="@container flex flex-col gap-px"
+      data-field-columns="response"
+      style={columnStyle}
+    >
+      <FieldColumnHeaders side="response" />
       {envelope?.underData ? (
         <>
           <EnvelopeDataRow resource={resource} isList={envelope.isList}>

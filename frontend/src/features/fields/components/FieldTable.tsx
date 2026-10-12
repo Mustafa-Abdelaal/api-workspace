@@ -7,10 +7,10 @@ import { FieldRow } from './FieldRow'
 import { NewFieldRow } from './NewFieldRow'
 import { AlsoOnEnvironments } from './FieldEnvironmentNotes'
 import { compareFields, type FieldComparison } from '@/lib/sourceFieldDiff'
-import { FIELD_DETAILS_HEADER, FIELD_ROW_GRID, defaultForm, type FieldForm } from './fieldFormUtils'
+import { FieldColumnHeaders } from './FieldColumns'
+import { defaultForm, useFieldColumnStyle, type FieldForm } from './fieldFormUtils'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import type { FieldSide } from './FieldFlags'
-import { cn } from '@/lib/utils'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
 
 interface PendingRow {
@@ -105,6 +105,7 @@ export function FieldTable({
     setPendingRows((rows) => rows.filter((r) => r.id !== id))
   }
 
+  const columnStyle = useFieldColumnStyle(side)
   const comparison = useMemo(() => compareFields(fields ?? [], environments ?? null), [fields, environments])
 
   const validPendingCount = pendingRows.filter((r) => r.form.name.trim()).length
@@ -146,7 +147,7 @@ export function FieldTable({
   }
 
   return (
-    <div className="@container flex flex-col gap-0.5">
+    <div className="@container flex flex-col gap-0.5" data-field-columns={side} style={columnStyle}>
       {/* Loading */}
       {isLoading && (
         <div className="flex flex-col gap-1 px-2 py-1">
@@ -164,16 +165,7 @@ export function FieldTable({
       {/* Field rows */}
       {!isLoading && hasFields && (
         <div role="table" aria-label={label} className="flex flex-col gap-px">
-          <div
-            role="row"
-            className={cn(FIELD_ROW_GRID, 'h-6 px-2 text-[11px] font-medium text-muted-foreground border-b border-border/50 mb-0.5')}
-          >
-            <span role="columnheader">Field</span>
-            <span role="columnheader">Type</span>
-            <span role="columnheader"><span className="sr-only">Presence</span></span>
-            <span role="columnheader" className={FIELD_DETAILS_HEADER}>Details</span>
-            <span role="columnheader"><span className="sr-only">Actions</span></span>
-          </div>
+          <FieldColumnHeaders side={side} />
           {fields!.map((field) => (
             <FieldRow
               key={field.id}

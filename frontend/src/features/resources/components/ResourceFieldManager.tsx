@@ -153,7 +153,7 @@ export function ResourceFieldManager({
   return (
     <>
     <Dialog open={open} onOpenChange={handleDialogOpenChange}>
-      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto" resizable maximizable>
+      <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto [--field-header-bg:var(--popover)]" resizable maximizable>
         <DialogHeader>
           <DialogTitle className="text-sm font-medium font-mono">
             {resource.name}

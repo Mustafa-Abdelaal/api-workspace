@@ -2,7 +2,8 @@ import { SlidersHorizontal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { FieldEnvironmentNoteChips } from '@/features/fields/components/FieldEnvironmentNotes'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
-import { FIELD_DETAILS_CELL, FIELD_ROW_GRID } from '@/features/fields/components/fieldFormUtils'
+import { FieldName } from '@/features/fields/components/FieldColumns'
+import { FIELD_DETAILS_CELL, FIELD_ROW_GRID, useFieldColumnStyle } from '@/features/fields/components/fieldFormUtils'
 import type { QueryParamComparison } from '@/lib/sourceFieldDiff'
 import type { TaggedEnvironment } from '@/lib/sourcePresence'
 
@@ -15,10 +16,12 @@ interface QueryParamEnvironmentsProps {
  *  the Params tab, which has no required flag, so this is the only place the difference shows.
  *  Renders nothing when every environment has the same parameters. */
 export function QueryParamEnvironments({ params, reference }: QueryParamEnvironmentsProps) {
+  // Follows the request body table's column widths, so its keys line up with the body fields above.
+  const columnStyle = useFieldColumnStyle('request')
   if (!params.some((p) => p.note)) return null
 
   return (
-    <div className="@container flex flex-col gap-1.5">
+    <div className="@container flex flex-col gap-1.5" data-field-columns="request" style={columnStyle}>
       <div className="flex flex-col gap-0.5">
         <span className="text-xs font-medium text-foreground flex items-center gap-1.5">
           <SlidersHorizontal size={12} className="text-muted-foreground" aria-hidden="true" />
@@ -34,10 +37,10 @@ export function QueryParamEnvironments({ params, reference }: QueryParamEnvironm
           // Parameters every environment agrees on stay muted: the eye lands on the differences.
           <li key={param.key} className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 text-xs')}>
             <span
-              className={cn('font-mono truncate', param.note && !param.note.greyed ? 'text-foreground' : 'text-muted-foreground')}
-              title={param.key}
+              data-field-col="name"
+              className={cn('flex min-w-0 font-mono', param.note && !param.note.greyed ? 'text-foreground' : 'text-muted-foreground')}
             >
-              {param.key}
+              <FieldName name={param.key} />
             </span>
             <span className="min-w-0 col-start-3">
               <FieldFlags required={param.required} nullable={false} side="request" />

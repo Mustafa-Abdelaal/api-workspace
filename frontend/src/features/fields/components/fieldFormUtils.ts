@@ -1,4 +1,5 @@
-import type { KeyboardEvent } from 'react'
+import type { CSSProperties, KeyboardEvent } from 'react'
+import { useUIStore, type FieldColumn, type FieldColumnSide } from '@/lib/store'
 import type { Field, FieldType } from '@/types/field'
 
 // ── Field row grid ────────────────────────────────────────────────────────────
@@ -9,9 +10,37 @@ import type { Field, FieldType } from '@/types/field'
  *
  *  Below 48rem of table width (the table's own `@container`, not the window) the details cell drops
  *  under its row (`FIELD_DETAILS_CELL`) and the actions cell stays beside the name, so descriptions,
- *  examples and allowed values stay readable instead of collapsing to a sliver. */
+ *  examples and allowed values stay readable instead of collapsing to a sliver.
+ *
+ *  The Field and Type columns take a user-set width from `--field-name-col` / `--field-type-col`
+ *  (`useFieldColumnStyle`, set on the table root) and fall back to the default track. */
 export const FIELD_ROW_GRID =
-  'grid grid-cols-[minmax(6rem,14rem)_minmax(5rem,10rem)_8.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_minmax(4.5rem,7rem)_8.5rem_3.5rem]'
+  'grid grid-cols-[var(--field-name-col,minmax(6rem,14rem))_var(--field-type-col,minmax(5rem,10rem))_8.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_minmax(4.5rem,7rem)_8.5rem_3.5rem]'
+
+/** Bounds of a user-set column width, in px, plus a cap as a share of the table's own width
+ *  (`cqw`) so a width saved in a wide window never squeezes the details column to nothing in a
+ *  narrower one. */
+export const FIELD_COLUMN_BOUNDS: Record<FieldColumn, { min: number; max: number; maxCqw: number }> = {
+  name: { min: 96, max: 640, maxCqw: 40 },
+  type: { min: 64, max: 320, maxCqw: 18 },
+}
+
+export const FIELD_COLUMN_VARIABLE: Record<FieldColumn, string> = { name: '--field-name-col', type: '--field-type-col' }
+
+/** The grid track for a user-set column width. */
+export function fieldColumnTrack(column: FieldColumn, px: number): string {
+  return `min(${px}px, ${FIELD_COLUMN_BOUNDS[column].maxCqw}cqw)`
+}
+
+/** The CSS variables that size a field table's Field and Type columns on one side. Every table on
+ *  that side reads the same widths, so resizing one keeps the others in line. */
+export function useFieldColumnStyle(side: FieldColumnSide): CSSProperties {
+  const widths = useUIStore((s) => s.fieldColumnWidths[side])
+  return {
+    ...(widths.name !== undefined && { [FIELD_COLUMN_VARIABLE.name]: fieldColumnTrack('name', widths.name) }),
+    ...(widths.type !== undefined && { [FIELD_COLUMN_VARIABLE.type]: fieldColumnTrack('type', widths.type) }),
+  } as CSSProperties
+}
 
 /** Details cell of a field row: beside the presence tags when there is room, on its own line under
  *  the row when there isn't. Empty details take no line. */

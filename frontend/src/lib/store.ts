@@ -122,6 +122,21 @@ const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256'
 // view with no visible affordance that it existed (found live during an /impeccable polish pass).
 const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '400')
 
+export type FieldColumnSide = 'request' | 'response'
+export type FieldColumn = 'name' | 'type'
+export type FieldColumnWidths = Record<FieldColumnSide, Partial<Record<FieldColumn, number>>>
+
+const FIELD_COLUMN_WIDTHS_KEY = 'postboy:field-column-widths'
+
+function _readFieldColumnWidths(): FieldColumnWidths {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(FIELD_COLUMN_WIDTHS_KEY) ?? '{}') as Partial<FieldColumnWidths>
+    return { request: parsed.request ?? {}, response: parsed.response ?? {} }
+  } catch {
+    return { request: {}, response: {} }
+  }
+}
+
 // ── Active environment (runs at module load, before first render) ─────────────
 
 const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
@@ -414,6 +429,13 @@ interface UIState {
   /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`. */
   requestResponseSplit: number
   setRequestResponseSplit: (px: number) => void
+
+  /** Contract field tables' Field/Type column widths in px, one set per side (request body vs
+   *  response) so the response's extra-keys table and Resource tree stay aligned. A missing width is
+   *  the grid's default. Persisted to localStorage key `postboy:field-column-widths`. */
+  fieldColumnWidths: FieldColumnWidths
+  /** `null` resets that column to the grid's default. */
+  setFieldColumnWidth: (side: FieldColumnSide, column: FieldColumn, px: number | null) => void
 
   /** Bumped each time Ctrl+K is pressed — FolderTreePanel watches this to show + focus the search input. */
   sidebarSearchTrigger: number
@@ -933,6 +955,17 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     localStorage.setItem('postboy:request-response-split', String(px))
     set({ requestResponseSplit: px })
   },
+
+  fieldColumnWidths: _readFieldColumnWidths(),
+  setFieldColumnWidth: (side, column, px) =>
+    set((s) => {
+      const sideWidths = { ...s.fieldColumnWidths[side] }
+      if (px === null) delete sideWidths[column]
+      else sideWidths[column] = px
+      const fieldColumnWidths = { ...s.fieldColumnWidths, [side]: sideWidths }
+      localStorage.setItem(FIELD_COLUMN_WIDTHS_KEY, JSON.stringify(fieldColumnWidths))
+      return { fieldColumnWidths }
+    }),
 
   sidebarSearchTrigger: 0,
   triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
@@ -1967,6 +2000,7 @@ export function resetUIStore() {
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('postboy:request-response-split')
+  localStorage.removeItem(FIELD_COLUMN_WIDTHS_KEY)
   localStorage.removeItem(_keys.tabs)
   localStorage.removeItem(_keys.activeTab)
   localStorage.removeItem(GLOBAL_VARS_KEY)
@@ -2023,6 +2057,7 @@ export function resetUIStore() {
     variablesPanelWidth: 340,
     sidebarWidth: 256,
     requestResponseSplit: 400,
+    fieldColumnWidths: { request: {}, response: {} },
     recentEndpoints: [],
     favoriteEndpoints: [],
     recentSearchQueries: [],
