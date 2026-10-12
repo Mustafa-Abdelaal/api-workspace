@@ -98,7 +98,7 @@ Accept: application/json
 | Field | Required | Meaning |
 |---|---|---|
 | `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
-| `override` | no (default `true`) | Reset every endpoint the document has to it — name, description, folder, auth, body, headers, path and query params, request DTO and response Resource fields — discarding edits made in Postboy, whether or not its contract changed (ADR 033). `false` keeps them and rewrites only changed contract parts (ADR 028 §3). The manual OpenAPI file import takes it too. |
+| `override` | no (default `true`) | Reset every endpoint the document has to it — name, description, folder, auth, body, headers, path and query params, request DTO and response Resource fields — discarding edits made in Postboy, whether or not its contract changed (ADR 033). Saved extraction rules are never reset (ADR 034). `false` keeps them and rewrites only changed contract parts (ADR 028 §3). The manual OpenAPI file import takes it too. |
 | `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. The manual OpenAPI file import still rejects it. |
 | `source` | no | Metadata stored as the integration's last push (`last_source`) and with the environment's contract, and shown on the Integrations tab. Every key is optional. `app_url` is shown only. It doesn't seed a base URL (ADR 031 §5). |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
@@ -312,7 +312,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 |---|---|---|
 | **Contract (source-owned)** | method, path, path-param **keys**, query-param **key set** (sync-added keys only), the owned RequestDTO and its fields, the response Resource and generated/component Resources and their fields | Overwritten on every sync. **Read-only in the UI** on synced endpoints/resources, marked "Managed by `<key>` sync", so edits are never silently lost. |
 | **Soft (source-seeded)** | endpoint `name`, `description`; folder placement, folder `name` and parent | The sync updates the value **only if it still equals what the sync last wrote**. Once a person changes it, the sync leaves it alone for good. |
-| **User-owned** | auth, headers, body and body values, path-param values, query-param values/enabled flags and user-added rows, examples, request history, Workflows/scenario steps, variables, manual endpoints and manual folders/resources | Never written by the sync, apart from the one-time seeding on create noted in §5.4. |
+| **User-owned** | auth, headers, body and body values, path-param values, query-param values/enabled flags and user-added rows, extraction rules (ADR 034; an override never resets them either), examples, request history, Workflows/scenario steps, variables, manual endpoints and manual folders/resources | Never written by the sync, apart from the one-time seeding on create noted in §5.4. |
 
 ### 6.2 How "a person changed it" is detected
 

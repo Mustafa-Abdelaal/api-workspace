@@ -79,6 +79,11 @@ class EndpointChainRulesTest extends TestCase
         $this->actingAs($user)
             ->putJson("/api/endpoints/{$endpoint->id}", ['chain_rules' => [['json_path' => '$.token', 'scope' => 'env']]])
             ->assertStatus(422)->assertJsonValidationErrors(['chain_rules.0.variable_key']);
+        // An object keyed by name is not a list; the client maps the saved rules as an array.
+        $this->actingAs($user)
+            ->putJson("/api/endpoints/{$endpoint->id}", ['chain_rules' => ['a' => ['json_path' => '$.token', 'variable_key' => 'token', 'scope' => 'env']]])
+            ->assertStatus(422)->assertJsonValidationErrors(['chain_rules']);
+        $this->assertNull($endpoint->fresh()->chain_rules);
     }
 
     public function test_update_returns_404_for_another_users_endpoint(): void
