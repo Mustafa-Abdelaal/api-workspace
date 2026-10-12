@@ -4,7 +4,7 @@
 # arrives as the frontend-dist artifact built earlier in this run (frontend/dist is
 # gitignored, so `git checkout --force` on the server never touches it).
 #
-# Needs the api-workspace-deploy variable group (linked on the stage):
+# Needs the api-workspace-deploy variable group (linked at the pipeline level):
 #   SSH_SERVICE_CONNECTION   name of the SSH service connection to the server
 #   APP_DIRECTORY            absolute path of the git clone on the server
 #   PHP_FPM_SERVICE          systemd unit reloaded after deploy (e.g. php8.2-fpm)

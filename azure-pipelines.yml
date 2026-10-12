@@ -53,15 +53,25 @@ parameters:
     default: true
 
 variables:
+  # Linked at the pipeline level, not on DeployProduction: the deploy step's sshEndpoint
+  # is $(SSH_SERVICE_CONNECTION), and Azure resolves service connections when it
+  # compiles the run, from pipeline-level variables only (a stage-linked group left it
+  # unresolved and every run, PRs included, was rejected). Same as the old deploy pipeline.
+  - group: api-workspace-deploy
   # Built from docker/php/Dockerfile — the same image local dev runs in.
-  PHP_IMAGE: 'api-workspace-ci-php:latest'
-  isMain: $[eq(variables['Build.SourceBranch'], 'refs/heads/main')]
-  isPR:   $[eq(variables['Build.Reason'], 'PullRequest')]
-  isManual: $[eq(variables['Build.Reason'], 'Manual')]
+  - name: PHP_IMAGE
+    value: 'api-workspace-ci-php:latest'
+  - name: isMain
+    value: $[eq(variables['Build.SourceBranch'], 'refs/heads/main')]
+  - name: isPR
+    value: $[eq(variables['Build.Reason'], 'PullRequest')]
+  - name: isManual
+    value: $[eq(variables['Build.Reason'], 'Manual')]
   # Test every PR, every push to main and every manual run — a manual run on any branch
   # is CI only, since deploy stays main-only (unless runTests is switched off for a
   # deploy-only run).
-  isTestable: $[and(eq('${{ parameters.runTests }}', 'true'), or(eq(variables.isPR, 'true'), eq(variables.isMain, 'true'), eq(variables.isManual, 'true')))]
+  - name: isTestable
+    value: $[and(eq('${{ parameters.runTests }}', 'true'), or(eq(variables.isPR, 'true'), eq(variables.isMain, 'true'), eq(variables.isManual, 'true')))]
 
 stages:
   - template: cicd/azure/pipeline-templates/validation.yml
@@ -127,8 +137,6 @@ stages:
         eq(variables['isPR'], 'false'),
         eq(variables['isMain'], 'true')
       )
-    variables:
-      - group: api-workspace-deploy
     jobs:
       - job: Deploy
         displayName: 'git checkout + composer deploy + ship frontend assets'
