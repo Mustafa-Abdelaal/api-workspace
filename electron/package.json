@@ -67,7 +67,9 @@
     },
     "deb": {
       "packageName": "postboy",
-      "synopsis": "Contract-first API workspace"
+      "synopsis": "Contract-first API workspace",
+      "afterInstall": "linux/after-install.sh",
+      "afterRemove": "linux/after-remove.sh"
     },
     "nsis": {
       "oneClick": false,
