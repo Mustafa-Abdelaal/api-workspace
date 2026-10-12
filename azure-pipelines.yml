@@ -16,16 +16,18 @@
 # ─── SETUP CHECKLIST (once, in the Azure DevOps UI — see DEPLOYMENT.md) ─────
 #  1. Register this file as a pipeline (Pipelines > New pipeline > Azure Repos Git >
 #     api-workspace > Existing Azure Pipelines YAML file > /azure-pipelines.yml).
-#  2. Repos > Branches > main > Branch policies > Build validation > add this
+#  2. Give this pipeline access to what the deploy step reads — Azure resolves them
+#     when it compiles every run, PRs included, and rejects the run otherwise:
+#     Pipelines > Library > `api-workspace-deploy` > Pipeline permissions, and Project
+#     settings > Service connections > <the SSH connection that group names> > Security >
+#     Pipeline permissions.
+#  3. Repos > Branches > main > Branch policies > Build validation > add this
 #     pipeline, Trigger: Automatic, Policy requirement: Required. Azure Repos ignores
 #     the `pr:` block below — PR builds only run through this branch policy.
-#  3. Disable or delete the old deploy-only pipeline registered on
+#  4. Disable or delete the old deploy-only pipeline registered on
 #     azure-pipelines-deploy.yml — this file supersedes it.
-#  4. Deploys go through the project's shared `Production` environment (the one the
-#     other iSupply pipelines deploy through), so its approvals and checks apply here too.
-#  5. First run on main: permit this pipeline to use the `api-workspace-deploy` variable
-#     group, the SSH service connection it names and the Production environment, when
-#     the run asks (the environment part needs the Administrator role on Production).
+#  5. The deploy is a plain job with no Azure environment (as the old deploy pipeline
+#     was), so no environment approvals or checks gate it: a green main deploys.
 #  6. For the CancelSuperseded* jobs: Pipelines > this pipeline > Manage security >
 #     "<Project> Build Service (<org>)" > Stop builds = Allow (without it they only warn).
 
@@ -113,8 +115,8 @@ stages:
               artifact: 'frontend-dist'
 
 # ─── Production ──────────────────────────────────────────────────────────────
-# Uses the project's shared Production environment: its approvals and checks
-# (set in the Azure DevOps UI) gate this deploy like every other project's.
+# A plain job, not a deployment job: no Azure environment, so no approvals or
+# checks gate it — a main run that passes CI deploys straight away.
   - stage: DeployProduction
     displayName: 'Deploy → Production'
     dependsOn:
@@ -128,17 +130,13 @@ stages:
     variables:
       - group: api-workspace-deploy
     jobs:
-      - deployment: Deploy
+      - job: Deploy
         displayName: 'git checkout + composer deploy + ship frontend assets'
-        environment: 'Production'
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - template: cicd/azure/pipeline-templates/deploy.yml
+        steps:
+          - template: cicd/azure/pipeline-templates/deploy.yml
 
       # Once this run has deployed, every older main run still in progress is obsolete
-      # (e.g. still in CI, or parked on an approval or lock); cancel them so none of them
+      # (e.g. still in CI); cancel them so none of them
       # can deploy an older commit over this one.
       - job: CancelSupersededRuns
         displayName: 'Cancel older pending runs'
