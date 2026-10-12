@@ -1,6 +1,6 @@
 # ADR 034 — Extraction Rules Are Saved With the Endpoint
 
-**Status:** Proposed — awaiting the user's confirmation in the pull request review.
+**Status:** Accepted (confirmed by the user in the pull request review, 2026-10-12).
 **Date:** 2026-10-11
 **Phase:** 8
 
