@@ -1,0 +1,104 @@
+# File: pipeline-templates/test.yml
+# Backend (PHPUnit on MySQL) and frontend (Vitest) suites, in parallel with each
+# other and with Validation. Both publish JUnit results to the run's Tests tab.
+stages:
+  - stage: Tests
+    displayName: 'Tests (PHPUnit · Vitest)'
+    dependsOn: []
+    condition: and(eq(variables.isTestable, 'true'), not(canceled()))
+    jobs:
+      - job: BackendTests
+        displayName: 'Backend tests (PHPUnit)'
+        steps:
+          - template: php-setup.yml
+
+          # .env.testing.example already targets DB_HOST=mysql / api_workspace_test / root:secret.
+          - script: |
+              set -e
+              cp backend/.env.testing.example backend/.env.testing
+              docker run --rm \
+                -v $(Build.SourcesDirectory)/backend:/var/www/html \
+                -w /var/www/html \
+                $(PHP_IMAGE) \
+                php artisan key:generate --env=testing --force
+            displayName: 'Prepare backend/.env.testing'
+
+          - script: docker network create -d bridge ci-test-network
+            displayName: 'Create Docker test network'
+
+          # Ephemeral CI-only container, same image and credentials as docker-compose.yml — not a secret.
+          # The health check pings over TCP: the image's temporary init server has networking off,
+          # so the container only reports healthy once the real server is listening.
+          - script: |
+              docker run -d \
+                --net=ci-test-network \
+                --name=mysql \
+                --env="MYSQL_DATABASE=api_workspace_test" \
+                --env="MYSQL_ROOT_PASSWORD=secret" \
+                --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -psecret" \
+                --health-interval=5s \
+                --health-timeout=2s \
+                --health-retries=20 \
+                mysql:8.4
+            displayName: 'Start MySQL 8.4 container'
+
+          - script: |
+              for attempt in $(seq 1 30); do
+                status="$(docker inspect --format '{{.State.Health.Status}}' mysql)"
+                if [ "$status" = healthy ]; then
+                  echo "MySQL container is healthy."
+                  exit 0
+                fi
+                echo "Waiting for MySQL to be healthy ($attempt/30, status: $status)..."
+                sleep 5
+              done
+              echo "##vso[task.logissue type=error]MySQL did not become healthy in time."
+              docker logs mysql | tail -n 40
+              exit 1
+            displayName: 'Wait for MySQL to be healthy'
+
+          # PHP_INI_SCAN_DIR lifts memory_limit for every PHP process artisan starts (the
+          # phpunit child included); the leading ':' keeps the image's own conf.d scanned.
+          - script: |
+              set -e
+              mkdir -p backend/.junit backend/.ci-php
+              printf 'memory_limit=-1\n' > backend/.ci-php/memory.ini
+              docker run --rm \
+                --net=ci-test-network \
+                -e PHP_INI_SCAN_DIR=:/var/www/html/.ci-php \
+                -v $(Build.SourcesDirectory)/backend:/var/www/html \
+                -w /var/www/html \
+                $(PHP_IMAGE) \
+                php artisan test --log-junit .junit/TEST-phpunit-junit.xml
+            displayName: 'Run PHPUnit tests'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish PHPUnit results'
+            condition: always()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'TEST-phpunit-*.xml'
+              searchFolder: '$(Build.SourcesDirectory)/backend/.junit'
+              testRunTitle: 'PHPUnit'
+              failTaskOnFailedTests: true
+
+      - job: FrontendTests
+        displayName: 'Frontend tests (Vitest)'
+        steps:
+          - template: node-setup.yml
+            parameters:
+              workingDirectory: frontend
+
+          - script: npx vitest run --reporter=default --reporter=junit --outputFile.junit=.junit/TEST-vitest-junit.xml
+            workingDirectory: frontend
+            displayName: 'Run Vitest'
+
+          - task: PublishTestResults@2
+            displayName: 'Publish Vitest results'
+            condition: always()
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'TEST-vitest-*.xml'
+              searchFolder: '$(Build.SourcesDirectory)/frontend/.junit'
+              testRunTitle: 'Vitest'
+              failTaskOnFailedTests: true

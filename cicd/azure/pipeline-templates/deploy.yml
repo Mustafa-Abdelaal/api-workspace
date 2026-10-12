@@ -1,0 +1,64 @@
+# File: pipeline-templates/deploy.yml
+# Production deploy over SSH to the bare-metal server (PHP-FPM + nginx, no Docker).
+# The server holds one git clone with backend/ and frontend/ side by side; the SPA
+# arrives as the frontend-dist artifact built earlier in this run (frontend/dist is
+# gitignored, so `git checkout --force` on the server never touches it).
+#
+# Needs the api-workspace-deploy variable group (linked at the pipeline level):
+#   SSH_SERVICE_CONNECTION   name of the SSH service connection to the server
+#   APP_DIRECTORY            absolute path of the git clone on the server
+#   PHP_FPM_SERVICE          systemd unit reloaded after deploy (e.g. php8.2-fpm)
+# Full walkthrough: DEPLOYMENT.md.
+steps:
+  - download: current
+    artifact: 'frontend-dist'
+    displayName: 'Download frontend-dist artifact'
+
+  - task: SSH@0
+    displayName: 'Update repo + backend deploy (composer deploy)'
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      runOptions: 'inline'
+      # failOnStdErr is false because git writes progress to stderr even on success
+      failOnStdErr: false
+      inline: |
+        set -e
+        cd "$(APP_DIRECTORY)"
+        git fetch origin
+        git checkout --force $(Build.SourceVersion)
+        cd backend
+        composer deploy
+        sudo systemctl reload $(PHP_FPM_SERVICE)
+
+  - task: SSH@0
+    displayName: 'Prepare frontend/dist-incoming staging dir'
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      runOptions: 'inline'
+      failOnStdErr: false
+      inline: |
+        mkdir -p "$(APP_DIRECTORY)/frontend/dist-incoming"
+
+  - task: CopyFilesOverSSH@0
+    displayName: 'Upload frontend assets to staging'
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      sourceFolder: '$(Pipeline.Workspace)/frontend-dist'
+      contents: '**'
+      targetFolder: '$(APP_DIRECTORY)/frontend/dist-incoming'
+      cleanTargetFolder: true
+      failOnEmptySource: true
+
+  - task: SSH@0
+    displayName: 'Publish frontend assets (atomic swap)'
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      runOptions: 'inline'
+      failOnStdErr: false
+      inline: |
+        set -e
+        cd "$(APP_DIRECTORY)/frontend"
+        rm -rf dist-old
+        if [ -d dist ]; then mv dist dist-old; fi
+        mv dist-incoming dist
+        rm -rf dist-old

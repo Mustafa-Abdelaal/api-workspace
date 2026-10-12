@@ -1,0 +1,31 @@
+# File: pipeline-templates/cancel-superseded.yml
+# Cancels every older run of this pipeline that is still in progress (or queued) on the
+# same source branch as the current run — for a PR run that is its own refs/pull/<n>/merge.
+#
+# Requires "Stop builds" = Allow for "<Project> Build Service (<org>)" on this pipeline;
+# without it the step only logs a warning (continueOnError).
+steps:
+  - checkout: none
+  - bash: |
+      set -euo pipefail
+      api="$(System.CollectionUri)$(System.TeamProject)/_apis/build/builds"
+      auth="Authorization: Bearer $SYSTEM_ACCESSTOKEN"
+      ids=$(curl -sf -H "$auth" \
+        "$api?definitions=$(System.DefinitionId)&branchName=$(Build.SourceBranch)&statusFilter=inProgress,notStarted&api-version=7.1" \
+        | jq -r --argjson current $(Build.BuildId) '.value[] | select(.id < $current) | .id')
+      for id in $ids; do
+        echo "Cancelling superseded run $id"
+        body=$(mktemp)
+        code=$(curl -s -o "$body" -w '%{http_code}' -X PATCH -H "$auth" -H "Content-Type: application/json" \
+          -d '{"status":"cancelling"}' "$api/$id?api-version=7.1")
+        echo "PATCH build $id -> HTTP $code"
+        if [ "$code" -ge 300 ]; then
+          cat "$body"; echo
+          echo "##vso[task.logissue type=warning]Could not cancel superseded run $id (HTTP $code)"
+        fi
+        rm -f "$body"
+      done
+    displayName: 'Cancel older in-progress runs of this branch'
+    continueOnError: true
+    env:
+      SYSTEM_ACCESSTOKEN: $(System.AccessToken)

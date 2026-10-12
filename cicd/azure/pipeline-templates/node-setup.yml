@@ -1,0 +1,23 @@
+# File: pipeline-templates/node-setup.yml
+# Node 22 and `npm ci` for one package directory, with the npm package store cached
+# on that directory's package-lock.json.
+parameters:
+  - name: workingDirectory
+    type: string
+
+steps:
+  - task: NodeTool@0
+    displayName: 'Use Node.js 22.x'
+    inputs:
+      versionSpec: '22.x'
+
+  - task: Cache@2
+    displayName: 'Cache npm package store (${{ parameters.workingDirectory }})'
+    inputs:
+      key: 'npm | "$(Agent.OS)" | ${{ parameters.workingDirectory }}/package-lock.json'
+      restoreKeys: npm | "$(Agent.OS)"
+      path: $(Pipeline.Workspace)/.npm
+
+  - script: npm ci --no-audit --no-fund --cache $(Pipeline.Workspace)/.npm
+    workingDirectory: ${{ parameters.workingDirectory }}
+    displayName: 'Install npm dependencies (${{ parameters.workingDirectory }})'
