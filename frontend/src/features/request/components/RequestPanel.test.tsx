@@ -684,6 +684,50 @@ describe('RequestPanel', () => {
     expect(patchedBody!.method).toBe('POST')
   })
 
+  // ADR 034 / PR 16096 review: saved extraction rules seed the tab, an edit to them is unsaved,
+  // and Save sends them only when they changed.
+  it('seeds saved extraction rules without an unsaved dot, and saves them only when they change', async () => {
+    const bodies: Record<string, unknown>[] = []
+    // The order MySQL's JSON column hands the keys back in.
+    const asStored = (rules: { json_path: string; variable_key: string; scope: 'env' | 'project' | 'global' }[]) =>
+      rules.map(({ json_path, variable_key, scope }) => ({ scope, json_path, variable_key }))
+    let currentEndpoint = { ...ep1, chain_rules: asStored([{ json_path: '$.data.token', variable_key: 'token', scope: 'env' }]) }
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        bodies.push(body)
+        const { chain_rules: rules, ...rest } = body as { chain_rules?: Parameters<typeof asStored>[0] }
+        currentEndpoint = { ...currentEndpoint, ...rest, ...(rules ? { chain_rules: asStored(rules) } : {}) }
+        return HttpResponse.json({ data: currentEndpoint })
+      }),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await waitFor(() => expect(useUIStore.getState().chainRules[ep1.id]).toMatchObject([{ jsonPath: '$.data.token', variableKey: 'token', scope: 'env' }]))
+    expect(useUIStore.getState().saveStatus[ep1.id]).not.toBe('unsaved')
+
+    act(() => useUIStore.getState().addChainRuleFromTemplate(ep1.id, { jsonPath: '$.data.user.id', variableKey: 'user_id', scope: 'global' }))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    expect(bodies[0].chain_rules).toEqual([
+      { json_path: '$.data.token', variable_key: 'token', scope: 'env' },
+      { json_path: '$.data.user.id', variable_key: 'user_id', scope: 'global' },
+    ])
+
+    // An edit to anything else leaves the rules out of the request.
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(bodies).toHaveLength(2))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    expect(bodies[1]).not.toHaveProperty('chain_rules')
+  })
+
   it('Ctrl+S saves nothing for a member who cannot edit the project (UX-readonly-save-offered)', async () => {
     let patched = false
     server.use(

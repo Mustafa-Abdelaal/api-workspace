@@ -5,6 +5,7 @@ import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutat
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
 import { buildCurrentFormState } from '@/lib/endpointDraftDiff'
+import { normalizeChainRules } from '@/lib/chainRules'
 import type { Endpoint } from '@/types/endpoint'
 
 /** `toastApiError` deliberately stays silent on a 422 — every other caller shows
@@ -64,7 +65,11 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
           auth_config: formState.authConfig,
           body: formState.body || null,
           body_mode: formState.bodyMode,
-          chain_rules: formState.chainRules,
+          // ADR 034: only when this tab changed them, so an untouched endpoint keeps `null` and a
+          // save of other fields can't overwrite rules another member saved meanwhile.
+          ...(JSON.stringify(formState.chainRules) !== JSON.stringify(normalizeChainRules(endpoint.chain_rules))
+            ? { chain_rules: formState.chainRules }
+            : {}),
         },
       },
       {

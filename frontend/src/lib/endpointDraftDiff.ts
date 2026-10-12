@@ -12,7 +12,7 @@ import type {
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { FormBodyRow, RequestDraft } from '@/types/request'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
-import { chainRulesToPayload } from '@/lib/chainRules'
+import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
 
 /**
  * The full set of endpoint-owned fields a manual Save persists in one shot — the
@@ -90,7 +90,7 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
     authConfig,
     body,
     bodyMode: effectiveMode,
-    chainRules: chainRules ? chainRulesToPayload(chainRules) : (endpoint.chain_rules ?? []),
+    chainRules: chainRules ? chainRulesToPayload(chainRules) : normalizeChainRules(endpoint.chain_rules),
   }
 }
 
@@ -113,7 +113,7 @@ export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?:
     authConfig,
     body: opened ? openingBody(endpoint.body_mode, endpoint.body) : endpoint.body ?? '',
     bodyMode: (opened ? openingBodyMode(endpoint.body_mode, endpoint.body) : endpoint.body_mode) ?? 'form',
-    chainRules: endpoint.chain_rules ?? [],
+    chainRules: normalizeChainRules(endpoint.chain_rules),
   }
 }
 

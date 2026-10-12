@@ -193,6 +193,17 @@ describe('endpointDraftDiff', () => {
     expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint))).toEqual([])
   })
 
+  // PR 16096 review: MySQL's JSON column returns keys as scope, json_path, variable_key.
+  it('shows no diff for saved rules whose keys come back in another order', () => {
+    const endpoint = makeEndpoint({ chain_rules: [{ scope: 'env', json_path: '$.data.token', variable_key: 'token' }] })
+
+    expect(diffEndpointFormState(buildCurrentFormState(endpoint, {}), savedFormStateFromEndpoint(endpoint))).toEqual([])
+    const seeded = buildCurrentFormState(endpoint, {
+      chainRules: [{ id: 'r1', jsonPath: '$.data.token', variableKey: 'token', scope: 'env' }],
+    })
+    expect(diffEndpointFormState(seeded, savedFormStateFromEndpoint(endpoint))).toEqual([])
+  })
+
   it('reports an added rule as an Extractions change and ignores an incomplete one', () => {
     const endpoint = makeEndpoint({ chain_rules: null })
     const current = buildCurrentFormState(endpoint, {
