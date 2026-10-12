@@ -165,9 +165,12 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
               shapeDifferences={environments?.shapeDifferences}
             >
               <ResourceContractTree
+                // A different Resource starts with a fresh filter and expansion.
+                key={linkedResource.id}
                 resourceId={linkedResource.id}
                 allResources={resources}
                 environments={environments?.resource}
+                controls
                 envelope={{
                   underData: isUnderData(endpoint),
                   isList: endpoint.response_shape !== 'single',

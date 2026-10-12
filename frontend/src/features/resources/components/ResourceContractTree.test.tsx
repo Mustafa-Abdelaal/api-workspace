@@ -266,3 +266,97 @@ describe('ResourceContractTree', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 })
+
+describe('ResourceContractTree — filter and Expand all', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+  })
+
+  /** jsdom has no CSS: assert the hooks the stylesheet acts on, not computed visibility. */
+  const rowOf = (name: string) => screen.getByText(name).closest('[role="row"]')!
+
+  it('shows no controls unless asked for — the Resource manager draws the tree without them', async () => {
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+    await screen.findByText('token')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
+  })
+
+  it('Expand all opens every nested shape and Collapse all closes them again', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} controls />)
+
+    await user.click(await screen.findByRole('button', { name: 'Expand all' }))
+    await waitFor(() => expect(screen.getByText('email')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /toggle userresource shape/i })).toHaveAttribute('aria-expanded', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }))
+    expect(screen.queryByText('email')).not.toBeInTheDocument()
+  })
+
+  it('filters inside collapsed nested shapes, keeps the rows that lead to a match, and Escape clears', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} controls />)
+
+    const box = await screen.findByRole('textbox', { name: 'Filter LoginResource fields' })
+    await user.type(box, 'EMA')
+
+    // The nested shape opened on its own so the match inside it could be found.
+    await waitFor(() => expect(rowOf('email')).toHaveAttribute('data-match'))
+    expect(rowOf('token')).toHaveClass('hidden')
+    // `user` doesn't match but leads to one: it hides only when nothing under it matches.
+    expect(rowOf('user')).not.toHaveAttribute('data-match')
+    expect(rowOf('user')).not.toHaveClass('hidden')
+    expect(rowOf('user').className).toContain(':has([data-match])')
+    expect(screen.getByText(/No LoginResource field matches “EMA”/)).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(box).toHaveValue('')
+    // Back to the user's own expansion: the shape the filter opened closes again.
+    expect(screen.queryByText('email')).not.toBeInTheDocument()
+    expect(rowOf('token')).not.toHaveClass('hidden')
+  })
+
+  it('looks inside a shape the user closed, and keeps every shape open while filtering', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} controls />)
+
+    const toggle = await screen.findByRole('button', { name: /toggle userresource shape/i })
+    await user.click(toggle)
+    await waitFor(() => expect(screen.getByText('email')).toBeInTheDocument())
+    await user.click(toggle)
+    expect(screen.queryByText('email')).not.toBeInTheDocument()
+
+    await user.type(screen.getByRole('textbox', { name: 'Filter LoginResource fields' }), 'ema')
+    await waitFor(() => expect(rowOf('email')).toHaveAttribute('data-match'))
+    expect(toggle).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Clear filter' }))
+    expect(screen.getByRole('textbox', { name: 'Filter LoginResource fields' })).toHaveValue('')
+    expect(toggle).toBeEnabled()
+    // The user's own choice (closed) comes back.
+    expect(screen.queryByText('email')).not.toBeInTheDocument()
+  })
+
+  it('offers the filter on a flat Resource from 10 fields up', async () => {
+    const flat = { ...userResource, id: '01JRTEST000000RSRC00FLAT01', name: 'FlatResource' }
+    const flatFields = (n: number) =>
+      Array.from({ length: n }, (_, i) => field({ fieldable_id: flat.id, name: `field_${i}`, type: 'string' }))
+
+    mockNestedFieldEndpoints({ [flat.id]: flatFields(9) })
+    const { unmount } = renderWithProviders(<ResourceContractTree resourceId={flat.id} allResources={[flat]} controls />)
+    await screen.findByText('field_8')
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
+    unmount()
+
+    const flatTen = { ...flat, id: '01JRTEST000000RSRC00FLAT10' }
+    mockNestedFieldEndpoints({ [flatTen.id]: flatFields(10).map((f) => ({ ...f, fieldable_id: flatTen.id })) })
+    renderWithProviders(<ResourceContractTree resourceId={flatTen.id} allResources={[flatTen]} controls />)
+    expect(await screen.findByRole('textbox', { name: 'Filter FlatResource fields' })).toBeInTheDocument()
+    // Nothing nests here, so there is nothing to expand.
+    expect(screen.queryByRole('button', { name: /expand all/i })).not.toBeInTheDocument()
+  })
+})
