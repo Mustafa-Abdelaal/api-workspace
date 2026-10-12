@@ -21,7 +21,7 @@
 #     the `pr:` block below — PR builds only run through this branch policy.
 #  3. Disable or delete the old deploy-only pipeline registered on
 #     azure-pipelines-deploy.yml — this file supersedes it.
-#  4. Pipelines > Environments > New environment > `api-workspace-production` (None) >
+#  4. Pipelines > Environments > New environment > `Postboy-Production` (None) >
 #     Approvals and checks: add an Exclusive Lock, and approvers if wanted.
 #  5. First run on main: permit this pipeline to use the `api-workspace-deploy` variable
 #     group, the SSH service connection it names and the environment, when the run asks.
@@ -112,7 +112,7 @@ stages:
               artifact: 'frontend-dist'
 
 # ─── Production ──────────────────────────────────────────────────────────────
-# Approvals, if wanted, live on the api-workspace-production Environment in the
+# Approvals, if wanted, live on the Postboy-Production Environment in the
 # Azure DevOps UI — approvers change without a code change.
   - stage: DeployProduction
     displayName: 'Deploy → Production'
@@ -129,7 +129,7 @@ stages:
     jobs:
       - deployment: Deploy
         displayName: 'git checkout + composer deploy + ship frontend assets'
-        environment: 'api-workspace-production'
+        environment: 'Postboy-Production'
         strategy:
           runOnce:
             deploy:

@@ -16,7 +16,7 @@ Every push to `main` runs the same checks, then, only if they all pass:
 1. **BuildFrontend** (Azure-hosted agent) — `npm ci && npm run build` in
    `frontend/`, publishes `frontend/dist` as a pipeline artifact. npm never
    runs on the server.
-2. **DeployProduction** (Azure-hosted agent, `api-workspace-production`
+2. **DeployProduction** (Azure-hosted agent, `Postboy-Production`
    environment, over SSH to your server):
    - `git fetch origin && git checkout --force <commit>` in the server's repo
      clone (updates `backend/` and everything else tracked by git)
@@ -222,14 +222,14 @@ If an older deploy-only pipeline is still registered on
 disable or delete it.
 
 Create the deploy environment before the first run: **Pipelines** →
-**Environments** → **New environment** → name `api-workspace-production`,
+**Environments** → **New environment** → name `Postboy-Production`,
 resource **None** → **Create**, then **⋮** → **Approvals and checks** → add
 an **Exclusive Lock** (one production deploy at a time) and, if wanted,
 **Approvals** (who must approve each production deploy).
 
 The first run on `main` stops at **DeployProduction** until you permit the
 pipeline to use the `api-workspace-deploy` variable group, the SSH service
-connection it names and the `api-workspace-production` environment (the run
+connection it names and the `Postboy-Production` environment (the run
 page shows a **Permit** button).
 
 Two jobs cancel runs that a newer one has made obsolete: on a PR, a new push
