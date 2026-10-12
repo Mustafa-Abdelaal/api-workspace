@@ -148,6 +148,33 @@ jobs:
           secureFile: 'developerID_application.p12'
         displayName: 'Download Developer ID Application certificate'
 
+      # Diagnostic: prints what is inside the .p12 so a notarization failure ("not signed
+      # with a valid Developer ID certificate") can be diagnosed from the log alone, without
+      # access to a Mac. Imports into a throwaway keychain; never prints the password.
+      - script: |
+          set -u
+          KC="$AGENT_TEMPDIRECTORY/diag.keychain-db"
+          security create-keychain -p diag "$KC"
+          security unlock-keychain -p diag "$KC"
+          security import "$CSC_LINK" -k "$KC" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign || { echo "IMPORT FAILED: wrong CSC_KEY_PASSWORD or corrupt .p12"; exit 1; }
+          echo "=== Signing identities in the .p12 (incl. invalid/expired ones) ==="
+          security find-identity -p codesigning "$KC"
+          echo "=== Valid identities only ==="
+          security find-identity -v -p codesigning "$KC"
+          echo "=== Every certificate in the .p12 (subject / issuer) ==="
+          security find-certificate -a -p "$KC" > "$AGENT_TEMPDIRECTORY/diag-all.pem"
+          /usr/bin/openssl crl2pkcs7 -nocrl -certfile "$AGENT_TEMPDIRECTORY/diag-all.pem" | /usr/bin/openssl pkcs7 -print_certs -noout
+          echo "=== Expected: an identity named 'Developer ID Application: <Name> (<TEAMID>)' ==="
+          echo "APPLE_TEAM_ID configured: ${APPLE_TEAM_ID:+yes (value hidden)}"
+          security delete-keychain "$KC"
+        workingDirectory: electron
+        env:
+          CSC_LINK: $(developerCert.secureFilePath)
+          CSC_KEY_PASSWORD: $(CSC_KEY_PASSWORD)
+          APPLE_TEAM_ID: $(APPLE_TEAM_ID)
+        continueOnError: true
+        displayName: 'Diagnose signing certificate (temporary)'
+
       - script: npm run dist:mac
         workingDirectory: electron
         env:
