@@ -32,7 +32,7 @@ With `override: true`, every endpoint the document has and the project already h
 | folder | Moved back into the document's folder wherever it was moved. It goes last among its siblings there. Its place is kept while it stays in that folder. |
 | reachable Resources | Fields rewritten. Name reset (with the same short/full-name rule as on create). Description and parent cleared. |
 
-**Not touched:** examples, request history, hand-made endpoints and Resources, endpoints marked removed that the document doesn't have, and variables and the Base URL. ADR 032's seeding still never overwrites. Values people set per environment aren't part of an endpoint, so resetting them would destroy secrets and hosts rather than undo edits. An endpoint a person deleted comes back, as before (`added`).
+**Not touched:** examples, request history, saved extraction rules (ADR 034), hand-made endpoints and Resources, endpoints marked removed that the document doesn't have, and variables and the Base URL. ADR 032's seeding still never overwrites. Values people set per environment aren't part of an endpoint, so resetting them would destroy secrets and hosts rather than undo edits. An endpoint a person deleted comes back, as before (`added`).
 
 ### 3. Reply and status
 

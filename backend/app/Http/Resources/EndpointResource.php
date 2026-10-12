@@ -15,6 +15,8 @@ class EndpointResource extends JsonResource
         $endpoint = $this->resource;
         /** @var ResponseShape $shape the model's enum cast */
         $shape = $endpoint->getAttribute('response_shape');
+        /** @var list<array{json_path: string, variable_key: string, scope: string}>|null $chainRules the model's array cast */
+        $chainRules = $endpoint->getAttribute('chain_rules');
 
         return [
             'id' => $this->id,
@@ -37,6 +39,13 @@ class EndpointResource extends JsonResource
             'path_params' => $this->path_params,
             'body' => $this->body,
             'body_mode' => $this->body_mode,
+            // ADR 034: saved post-request extraction rules, null when none were ever saved.
+            // MySQL's JSON type re-sorts object keys, so each rule is rebuilt in contract order.
+            'chain_rules' => $chainRules === null ? null : array_map(fn (array $rule): array => [
+                'json_path' => $rule['json_path'],
+                'variable_key' => $rule['variable_key'],
+                'scope' => $rule['scope'],
+            ], $chainRules),
             // ADR 028 §6: set on rows an OpenAPI import created, null on hand-made ones.
             'source' => $endpoint->source_key === null ? null : [
                 'key' => $endpoint->source_key,

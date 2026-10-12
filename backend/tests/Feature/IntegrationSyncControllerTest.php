@@ -438,6 +438,28 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
     }
 
+    public function test_a_push_never_touches_an_endpoints_saved_extraction_rules(): void
+    {
+        // ADR 034: extractions exist only in Postboy, so no push resets them, with or without override.
+        // assertEquals: a raw model read has MySQL's JSON key order; the API restores contract order.
+        $rules = [['json_path' => '$.status', 'variable_key' => 'health', 'scope' => 'env']];
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->endpoint('GET /api/health')->update(['chain_rules' => $rules]);
+
+        $this->push(['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'applied');
+        $this->assertEquals($rules, $this->endpoint('GET /api/health')->chain_rules, 'override (the default) keeps them');
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertEquals($rules, $this->endpoint('GET /api/health')->chain_rules, 'override off keeps them');
+
+        // Removed from the document and back again: the same row, rules intact.
+        $paths = $this->paths();
+        unset($paths['/api/health']);
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200)->assertJsonPath('data.summary.removed', 1);
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
+        $this->assertEquals($rules, $this->endpoint('GET /api/health')->chain_rules);
+    }
+
     public function test_hand_made_rows_are_left_alone(): void
     {
         $manual = Endpoint::factory()->create(['project_id' => $this->project->id, 'method' => 'GET', 'path' => '/api/health', 'name' => 'Mine']);

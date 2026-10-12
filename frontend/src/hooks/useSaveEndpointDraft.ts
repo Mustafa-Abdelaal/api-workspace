@@ -5,6 +5,7 @@ import { useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutat
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
 import { buildCurrentFormState } from '@/lib/endpointDraftDiff'
+import { normalizeChainRules } from '@/lib/chainRules'
 import type { Endpoint } from '@/types/endpoint'
 
 /** `toastApiError` deliberately stays silent on a 422 — every other caller shows
@@ -22,7 +23,7 @@ function notifySaveError(error: unknown): void {
 
 /**
  * Persists every endpoint-owned field currently pending in a tab's draft — method,
- * path, query params, headers, and auth — in a single request. This is the one
+ * path, query params, headers, auth, body and extraction rules — in a single request. This is the one
  * manual save action that replaced per-editor autosave in ParamsEditor, HeadersEditor,
  * AuthPanel, and RequestPanel's own method/path effect, each of which now only marks
  * `saveStatus` unsaved on edit (2026-08-30). Used by both RequestPanel's Save button/
@@ -37,6 +38,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
   const bodyMode = useUIStore((s) => s.bodyModes[tabId])
   const formRows = useUIStore((s) => s.formRows[tabId])
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId])
+  const chainRules = useUIStore((s) => s.chainRules[tabId])
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const markDraftSeeded = useUIStore((s) => s.markDraftSeeded)
   const updateEndpoint = useUpdateEndpoint(projectId)
@@ -46,7 +48,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
     // The single source of truth for "what Save submits" — also used by the
     // unsaved-changes diff (lib/endpointDraftDiff.ts) so the two can never disagree.
     const formState = buildCurrentFormState(endpoint, {
-      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows,
+      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules,
     })
 
     setSaveStatus(tabId, 'saving')
@@ -63,6 +65,11 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
           auth_config: formState.authConfig,
           body: formState.body || null,
           body_mode: formState.bodyMode,
+          // ADR 034: only when this tab changed them, so an untouched endpoint keeps `null` and a
+          // save of other fields can't overwrite rules another member saved meanwhile.
+          ...(JSON.stringify(formState.chainRules) !== JSON.stringify(normalizeChainRules(endpoint.chain_rules))
+            ? { chain_rules: formState.chainRules }
+            : {}),
         },
       },
       {
@@ -80,7 +87,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         onError: (error) => { setSaveStatus(tabId, 'unsaved'); notifySaveError(error); onSettled?.(false) },
       },
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
 
   return { save, isSaving: updateEndpoint.isPending }
 }

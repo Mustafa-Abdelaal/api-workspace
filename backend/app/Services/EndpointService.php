@@ -114,6 +114,7 @@ class EndpointService extends BaseService
             'path_params' => $source->path_params,
             'body' => $source->body,
             'body_mode' => $source->body_mode,
+            'chain_rules' => $source->chain_rules,
             'order' => $maxOrder + 1,
         ]);
         // The keys the endpoint adds to its Resource are part of its response contract (ADR 030 §2).

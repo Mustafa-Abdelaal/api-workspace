@@ -199,6 +199,21 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame(['Health', null], [$health->fresh()->name, $health->fresh()->headers]);
     }
 
+    public function test_a_file_import_never_touches_an_endpoints_saved_extraction_rules(): void
+    {
+        // ADR 034: extractions exist only in Postboy, so an import keeps them with or without override.
+        $rules = [['json_path' => '$.status', 'variable_key' => 'health', 'scope' => 'env']];
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $health = Endpoint::where('source_key', 'GET /api/health')->firstOrFail();
+        $health->update(['chain_rules' => $rules]);
+
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'applied');
+        $this->assertEquals($rules, $health->fresh()->chain_rules, 'override (the default) keeps them');
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertEquals($rules, $health->fresh()->chain_rules, 'override off keeps them');
+    }
+
     public function test_a_file_import_updates_the_endpoints_a_push_created(): void
     {
         ProjectIntegration::factory()->create([
