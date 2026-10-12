@@ -1,97 +1,147 @@
-# CI build validation.
-# Runs on every push to main and on every PR targeting main (i.e. gates PR completion
-# via branch policy "Build validation"). Mirrors the checks a dev would run locally
-# per CLAUDE.md (scripts/verify.sh --full): frontend lint/typecheck/build/tests,
-# e2e typecheck, backend Pint + Larastan + PHPUnit via Docker.
+# CI/CD Pipeline — api-workspace
+#
+# One pipeline runs CI (validation + tests) and, on main only, deploys to
+# production once CI is green. Modelled on the WMS pipeline (wms-backend
+# azure-pipelines.yml): stage templates under cicd/azure/pipeline-templates/.
+#
+# ─── What runs when ──────────────────────────────────────────────────────────
+#   PR into main  → Validation + Tests only (deploy stages are skipped on every PR)
+#   push to main  → Validation + Tests → BuildFrontend → DeployProduction
+#   v* tags       → not this pipeline (desktop builds: azure-pipelines-release.yml)
+#
+# Validation and Tests together are the same checks as `scripts/verify.sh --full`:
+# Pint, Larastan, PHPUnit, ESLint, tsc + vite build, Vitest, e2e typecheck — plus
+# `composer audit`, as WMS runs it.
+#
+# ─── SETUP CHECKLIST (once, in the Azure DevOps UI — see DEPLOYMENT.md) ─────
+#  1. Register this file as a pipeline (Pipelines > New pipeline > Azure Repos Git >
+#     api-workspace > Existing Azure Pipelines YAML file > /azure-pipelines.yml).
+#  2. Repos > Branches > main > Branch policies > Build validation > add this
+#     pipeline, Trigger: Automatic, Policy requirement: Required. Azure Repos ignores
+#     the `pr:` block below — PR builds only run through this branch policy.
+#  3. Disable or delete the old deploy-only pipeline registered on
+#     azure-pipelines-deploy.yml — this file supersedes it.
+#  4. Pipelines > Environments > New environment > `api-workspace-production` (None) >
+#     Approvals and checks: add an Exclusive Lock, and approvers if wanted.
+#  5. First run on main: permit this pipeline to use the `api-workspace-deploy` variable
+#     group, the SSH service connection it names and the environment, when the run asks.
+#  6. For the CancelSuperseded* jobs: Pipelines > this pipeline > Manage security >
+#     "<Project> Build Service (<org>)" > Stop builds = Allow (without it they only warn).
+
 trigger:
   branches:
     include:
-      - main
+      - refs/heads/main
 
 pr:
   branches:
     include:
-      - main
+      - refs/heads/main
 
-jobs:
-  - job: Frontend
-    displayName: 'Frontend: lint, typecheck, build, unit tests'
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-      - task: NodeTool@0
-        inputs:
-          versionSpec: '20.x'
-        displayName: 'Use Node 20'
+pool:
+  vmImage: 'ubuntu-24.04'
 
-      - script: npm ci
-        workingDirectory: frontend
-        displayName: 'Install dependencies'
+name: $(Year:yy).$(Month).$(DayOfMonth).$(BuildID)-$(SourceBranchName)
 
-      - script: npm run lint
-        workingDirectory: frontend
-        displayName: 'Lint'
+parameters:
+  - name: runTests
+    displayName: 'Run validation + tests (untick to run the deploy alone)'
+    type: boolean
+    default: true
 
-      - script: npm run build
-        workingDirectory: frontend
-        displayName: 'Typecheck & build (tsc -b && vite build)'
+variables:
+  # Built from docker/php/Dockerfile — the same image local dev runs in.
+  PHP_IMAGE: 'api-workspace-ci-php:latest'
+  isMain: $[eq(variables['Build.SourceBranch'], 'refs/heads/main')]
+  isPR:   $[eq(variables['Build.Reason'], 'PullRequest')]
+  isManual: $[eq(variables['Build.Reason'], 'Manual')]
+  # Test every PR, every push to main and every manual run — a manual run on any branch
+  # is CI only, since deploy stays main-only (unless runTests is switched off for a
+  # deploy-only run).
+  isTestable: $[and(eq('${{ parameters.runTests }}', 'true'), or(eq(variables.isPR, 'true'), eq(variables.isMain, 'true'), eq(variables.isManual, 'true')))]
 
-      - script: npm run test:run
-        workingDirectory: frontend
-        displayName: 'Unit tests (vitest run)'
+stages:
+  - template: cicd/azure/pipeline-templates/validation.yml
 
-      - script: npm ci && npx tsc --noEmit -p tsconfig.json
-        displayName: 'Typecheck e2e release-gate suite'
+  - template: cicd/azure/pipeline-templates/test.yml
 
-  - job: Backend
-    displayName: 'Backend: Pint, Larastan, PHPUnit (via Docker, matches local dev)'
-    pool:
-      vmImage: ubuntu-latest
-    steps:
-      - script: |
-          cp backend/.env.example backend/.env
-          cp backend/.env.testing.example backend/.env.testing
-        displayName: 'Prepare env files (gitignored locally)'
+# ─── Cancel superseded PR runs ───────────────────────────────────────────────
+# A new push to a PR makes that PR's earlier in-progress runs obsolete. Runs at the
+# very start (no dependencies) so the old CI stops burning agents straight away.
+  - stage: CancelSupersededPrRuns
+    displayName: 'Cancel older runs of this PR'
+    dependsOn: []
+    condition: eq(variables['isPR'], 'true')
+    jobs:
+      - job: CancelSupersededRuns
+        displayName: 'Cancel older PR runs'
+        steps:
+          - template: cicd/azure/pipeline-templates/cancel-superseded.yml
 
-      - script: docker compose build app
-        displayName: 'Build app image'
+# ─── Frontend build ──────────────────────────────────────────────────────────
+# Builds the SPA once after CI passes; the deploy stage ships this artifact, so
+# npm never runs on the server. "Skipped" CI only passes when runTests is unticked.
+  - stage: BuildFrontend
+    displayName: 'Build frontend assets'
+    dependsOn:
+      - Validation
+      - Tests
+    condition: |
+      and(
+        in(dependencies.Validation.result, 'Succeeded', '${{ iif(parameters.runTests, 'Succeeded', 'Skipped') }}'),
+        in(dependencies.Tests.result, 'Succeeded', '${{ iif(parameters.runTests, 'Succeeded', 'Skipped') }}'),
+        eq(variables['isPR'], 'false'),
+        eq(variables['isMain'], 'true')
+      )
+    jobs:
+      - job: Build
+        displayName: 'npm ci + vite build'
+        steps:
+          - template: cicd/azure/pipeline-templates/node-setup.yml
+            parameters:
+              workingDirectory: frontend
 
-      - script: docker compose run --rm app composer install --no-interaction --prefer-dist
-        displayName: 'Install backend dependencies'
+          - script: npm run build
+            workingDirectory: frontend
+            displayName: 'Build production bundle (tsc -b && vite build) -> frontend/dist'
 
-      - script: docker compose up -d
-        displayName: 'Start containers (app, mysql)'
+          - task: PublishPipelineArtifact@1
+            displayName: 'Publish frontend-dist artifact'
+            inputs:
+              targetPath: 'frontend/dist'
+              artifact: 'frontend-dist'
 
-      - script: docker compose exec -T app ./vendor/bin/pint --test
-        displayName: 'Code style (Pint)'
+# ─── Production ──────────────────────────────────────────────────────────────
+# Approvals, if wanted, live on the api-workspace-production Environment in the
+# Azure DevOps UI — approvers change without a code change.
+  - stage: DeployProduction
+    displayName: 'Deploy → Production'
+    dependsOn:
+      - BuildFrontend
+    condition: |
+      and(
+        succeeded('BuildFrontend'),
+        eq(variables['isPR'], 'false'),
+        eq(variables['isMain'], 'true')
+      )
+    variables:
+      - group: api-workspace-deploy
+    jobs:
+      - deployment: Deploy
+        displayName: 'git checkout + composer deploy + ship frontend assets'
+        environment: 'api-workspace-production'
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - template: cicd/azure/pipeline-templates/deploy.yml
 
-      - script: docker compose exec -T app ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
-        displayName: 'Static analysis (Larastan level 5, baseline)'
-
-      - script: |
-          echo "Waiting for MySQL to accept connections..."
-          for i in $(seq 1 30); do
-            if docker compose exec -T mysql mysqladmin ping -uroot -psecret --silent; then
-              echo "MySQL is up."
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "MySQL did not become ready in time." >&2
-          exit 1
-        displayName: 'Wait for MySQL'
-
-      - script: |
-          docker compose exec -T mysql mysql -uroot -psecret \
-            -e "CREATE DATABASE IF NOT EXISTS api_workspace_test;"
-        displayName: 'Create test database'
-
-      - script: docker compose exec -T app php artisan key:generate --env=testing --force
-        displayName: 'Generate app key (.env.testing)'
-
-      - script: docker compose exec -T app php artisan test
-        displayName: 'Run PHPUnit test suite'
-
-      - script: docker compose down -v
-        condition: always()
-        displayName: 'Tear down containers'
+      # Once this run has deployed, every older main run still in progress is obsolete
+      # (e.g. still in CI, or parked on an approval or lock); cancel them so none of them
+      # can deploy an older commit over this one.
+      - job: CancelSupersededRuns
+        displayName: 'Cancel older pending runs'
+        dependsOn: Deploy
+        condition: succeeded()
+        steps:
+          - template: cicd/azure/pipeline-templates/cancel-superseded.yml

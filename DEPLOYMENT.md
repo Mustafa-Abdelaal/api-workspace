@@ -1,15 +1,23 @@
 # Production Deployment Setup Guide
 
 Full-stack deploy of api-workspace (Laravel backend + React SPA frontend) to a
-bare-metal Ubuntu server via Azure Pipelines. See `azure-pipelines-deploy.yml`
-for the pipeline itself.
+bare-metal Ubuntu server via Azure Pipelines. One pipeline does CI and CD:
+`azure-pipelines.yml`, with its stages in `cicd/azure/pipeline-templates/`
+(same layout as the WMS pipeline).
 
-Every push to `main` triggers this flow:
+Every pull request into `main` runs **Validation** and **Tests** only — the
+checks of `scripts/verify.sh --full` (Pint, Larastan, PHPUnit on MySQL,
+ESLint, `tsc -b` + `vite build`, Vitest, e2e typecheck) plus `composer audit`.
+Test results appear on the run's **Tests** tab. With the branch policy from
+step 8 the PR can't be completed until they pass.
+
+Every push to `main` runs the same checks, then, only if they all pass:
 
 1. **BuildFrontend** (Azure-hosted agent) — `npm ci && npm run build` in
    `frontend/`, publishes `frontend/dist` as a pipeline artifact. npm never
    runs on the server.
-2. **Deploy** (Azure-hosted agent, over SSH to your server):
+2. **DeployProduction** (Azure-hosted agent, `api-workspace-production`
+   environment, over SSH to your server):
    - `git fetch origin && git checkout --force <commit>` in the server's repo
      clone (updates `backend/` and everything else tracked by git)
    - `composer deploy` inside `backend/` — `composer install --no-dev`,
@@ -203,15 +211,48 @@ Add SSL once DNS is pointed at the server:
 sudo certbot --nginx -d your-domain.example
 ```
 
-### 7. Register the deploy pipeline
+### 7. Register the pipeline
 
-`azure-pipelines-deploy.yml` isn't auto-discovered:
+**Pipelines** → **New pipeline** → **Azure Repos Git** → your repo →
+**Existing Azure Pipelines YAML file** → select `/azure-pipelines.yml` →
+**Save** (don't run yet if the server isn't ready).
 
-**Pipelines** → **New pipeline** → your repo → **Existing Azure Pipelines
-YAML file** → select `/azure-pipelines-deploy.yml` → **Save** (don't run yet
-if the server isn't ready).
+If an older deploy-only pipeline is still registered on
+`azure-pipelines-deploy.yml` (removed — `azure-pipelines.yml` replaces it),
+disable or delete it.
 
-### 8. First deployment
+Create the deploy environment before the first run: **Pipelines** →
+**Environments** → **New environment** → name `api-workspace-production`,
+resource **None** → **Create**, then **⋮** → **Approvals and checks** → add
+an **Exclusive Lock** (one production deploy at a time) and, if wanted,
+**Approvals** (who must approve each production deploy).
+
+The first run on `main` stops at **DeployProduction** until you permit the
+pipeline to use the `api-workspace-deploy` variable group, the SSH service
+connection it names and the `api-workspace-production` environment (the run
+page shows a **Permit** button).
+
+Two jobs cancel runs that a newer one has made obsolete: on a PR, a new push
+cancels that PR's older runs; on `main`, a finished deploy cancels older
+`main` runs still pending, so none of them deploys an older commit over it.
+Both need the build service to be allowed to stop builds: the pipeline →
+**⋮** → **Manage security** → `<Project> Build Service (<org>)` → **Stop
+builds** = **Allow**. Without it they only log a warning.
+
+### 8. Require the pipeline on pull requests
+
+Azure Repos ignores the YAML `pr:` block; PR builds run only through a branch
+policy:
+
+**Repos** → **Branches** → `main` → **⋮** → **Branch policies** →
+**Build validation** → **+** → pick the pipeline from step 7 → Trigger
+**Automatic**, Policy requirement **Required**, Build expiration
+**Immediately when main is updated** → **Save**.
+
+Every PR into `main` then shows the run under its checks and can't be
+completed while it is failing.
+
+### 9. First deployment
 
 Since `frontend/dist` doesn't exist on the server yet, create an empty dir so
 the first `mv dist-incoming dist` swap has nothing stale to worry about:
@@ -220,10 +261,11 @@ the first `mv dist-incoming dist` swap has nothing stale to worry about:
 mkdir -p /var/www/api-workspace/frontend/dist
 ```
 
-Then push to `main`, or run the pipeline manually (**Pipelines** →
-`azure-pipelines-deploy` → **Run pipeline**).
+Then push to `main`, or run the pipeline manually (**Pipelines** → the
+pipeline from step 7 → **Run pipeline**; untick **Run validation + tests**
+to redeploy without re-running CI).
 
-### 9. Post-deployment verification
+### 10. Post-deployment verification
 
 ```bash
 ssh <deploy-user>@your-server

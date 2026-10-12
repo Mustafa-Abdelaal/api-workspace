@@ -1,0 +1,60 @@
+# File: pipeline-templates/php-setup.yml
+# Steps every backend job starts with: the PHP image (built from docker/php/Dockerfile,
+# cached as a tarball keyed on that Dockerfile), Composer dependencies (vendor/ cached
+# on composer.lock; the image's Composer keeps its package store in /root/.cache/composer),
+# and backend/.env with an app key. backend/ is mounted at /var/www/html, the same path
+# docker-compose.yml uses locally.
+steps:
+  - task: Cache@2
+    displayName: 'Cache PHP build image'
+    inputs:
+      key: 'docker | "$(Agent.OS)" | docker/php/Dockerfile'
+      path: $(Pipeline.Workspace)/docker-cache/php
+      cacheHitVar: DOCKER_IMAGE_CACHE_HIT
+
+  - script: docker load -i $(Pipeline.Workspace)/docker-cache/php/image.tar
+    displayName: 'Restore PHP image from cache'
+    condition: eq(variables['DOCKER_IMAGE_CACHE_HIT'], 'true')
+
+  - script: |
+      set -e
+      docker build -t $(PHP_IMAGE) docker/php
+      mkdir -p $(Pipeline.Workspace)/docker-cache/php
+      docker save $(PHP_IMAGE) -o $(Pipeline.Workspace)/docker-cache/php/image.tar
+    displayName: 'Build and cache PHP image'
+    condition: ne(variables['DOCKER_IMAGE_CACHE_HIT'], 'true')
+
+  - task: Cache@2
+    displayName: 'Cache Composer vendor/'
+    inputs:
+      key: 'composer | "$(Agent.OS)" | backend/composer.lock'
+      restoreKeys: composer | "$(Agent.OS)"
+      path: $(Build.SourcesDirectory)/backend/vendor
+      cacheHitVar: COMPOSER_VENDOR_CACHE_HIT
+
+  - task: Cache@2
+    displayName: 'Cache Composer package store'
+    inputs:
+      key: 'composer-packages | "$(Agent.OS)" | backend/composer.lock'
+      restoreKeys: composer-packages | "$(Agent.OS)"
+      path: $(Pipeline.Workspace)/.composer-cache
+
+  - script: |
+      docker run --rm \
+        -v $(Build.SourcesDirectory)/backend:/var/www/html \
+        -v $(Pipeline.Workspace)/.composer-cache:/root/.cache/composer \
+        -w /var/www/html \
+        $(PHP_IMAGE) \
+        composer install --no-interaction --prefer-dist --no-progress
+    displayName: 'Install Composer dependencies'
+    condition: ne(variables['COMPOSER_VENDOR_CACHE_HIT'], 'true')
+
+  - script: |
+      set -e
+      cp backend/.env.example backend/.env
+      docker run --rm \
+        -v $(Build.SourcesDirectory)/backend:/var/www/html \
+        -w /var/www/html \
+        $(PHP_IMAGE) \
+        php artisan key:generate --force
+    displayName: 'Prepare backend/.env (gitignored locally)'
