@@ -8,6 +8,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
+import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import {
   AlertDialog,
@@ -49,6 +50,9 @@ interface EndpointRowProps {
   treeLevel?: number
   activeTreeitemId?: string | null
   onFocusTreeitem?: (id: string) => void
+  /** The sidebar filter text while one is active. A named row the filter matched only through
+   *  its path shows that path beside the name, so the hit doesn't look unrelated to the query. */
+  filterQuery?: string
 }
 
 export function EndpointRow({
@@ -61,6 +65,7 @@ export function EndpointRow({
   treeLevel,
   activeTreeitemId,
   onFocusTreeitem,
+  filterQuery,
 }: EndpointRowProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
@@ -81,6 +86,8 @@ export function EndpointRow({
       path: endpoint.path,
     })
   }
+
+  const matchedOnlyByPath = !!endpoint.name && !!filterQuery && !fuzzyMatch(endpoint.name, filterQuery)
 
   const isRemovedFromSource = !!endpoint.source?.removed_at
   // Source Sync presence (ADR 031 §7): greyed when the governing environment has a contract that
@@ -221,7 +228,24 @@ export function EndpointRow({
         aria-label={`Open ${endpoint.method} ${endpoint.path}${openLabelNotes.length > 0 ? ` (${openLabelNotes.join('; ')})` : ''}`}
       >
         {endpoint.name ? (
-          <span className={cn('flex-1 min-w-14 truncate text-xs', presence.greyed && 'text-muted-foreground')} title={endpoint.name}>{endpoint.name}</span>
+          <>
+            {/* The path stays reachable once a row has a name: the tooltip carries method, path
+                and name (UI-07) so a truncated or path-matched row can be recognised. */}
+            <span
+              className={cn('flex-1 min-w-14 truncate text-xs', presence.greyed && 'text-muted-foreground')}
+              title={`${endpoint.method} ${endpoint.path} — ${endpoint.name}`}
+            >
+              {endpoint.name}
+            </span>
+            {matchedOnlyByPath && (
+              <span
+                className="shrink min-w-0 max-w-[50%] truncate ml-1 font-mono text-[10px] text-muted-foreground"
+                aria-hidden="true"
+              >
+                {endpoint.path}
+              </span>
+            )}
+          </>
         ) : (
           <span className="flex-1 min-w-14 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
         )}

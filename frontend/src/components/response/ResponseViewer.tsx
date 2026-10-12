@@ -116,34 +116,54 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const bodyHasJsonTree = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
   const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
 
+  // Screen-reader status (WCAG 4.1.3), the Workflow run view's pattern: one live region that
+  // stays mounted across the empty / error / result branches below, so a result landing, a
+  // failure, a cancel or a pre-flight block is announced instead of appearing silently.
+  const announcement = errorMessage
+    ? `Request failed: ${errorMessage}`
+    : response
+      ? `${response.status === 0 ? 'Error' : response.status} ${response.statusText}, ${response.durationMs} ms, ${formatBodySize(response.body)}`
+      : ''
+  const liveRegion = (
+    <span className="sr-only" aria-live="polite" aria-atomic="true">
+      {announcement}
+    </span>
+  )
+
   if (errorMessage) {
     return (
-      <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
-        <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
-        <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
-        {resourceId && requestFailed && (
-          <div className="flex items-center gap-1.5 text-muted-foreground mt-1">
-            <ShieldOff size={12} />
-            <span>Contract not evaluated</span>
-          </div>
-        )}
-      </div>
+      <>
+        {liveRegion}
+        <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+          <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
+          <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+          {resourceId && requestFailed && (
+            <div className="flex items-center gap-1.5 text-muted-foreground mt-1">
+              <ShieldOff size={12} />
+              <span>Contract not evaluated</span>
+            </div>
+          )}
+        </div>
+      </>
     )
   }
 
   if (!response) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
-        <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
-          <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
+      <>
+        {liveRegion}
+        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+          <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
+            <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-medium text-foreground">No response yet</span>
+            <span className="text-[11px] text-muted-foreground max-w-56">
+              Send this request to inspect its status, body, headers and timing here.
+            </span>
+          </div>
         </div>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs font-medium text-foreground">No response yet</span>
-          <span className="text-[11px] text-muted-foreground max-w-56">
-            Send this request to inspect its status, body, headers and timing here.
-          </span>
-        </div>
-      </div>
+      </>
     )
   }
 
@@ -154,48 +174,50 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
 
   return (
-    <div className="flex flex-col gap-2 p-2">
-      <div className="flex items-center gap-3 text-xs">
-        <span
-          className={cn(
-            // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
-            // second line would clash with the chamfer clip-path below (only cuts the
-            // element's own box, not each wrapped line) — hardening pass, 2026-09-14.
-            'font-mono font-medium whitespace-nowrap shrink-0 dark:px-2 dark:py-0.5 dark:rounded-none dark:[clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]',
-            statusColorClass(response.status),
-            statusBannerClass(response.status),
-          )}
-          aria-label="Response status code"
-        >
-          {response.status === 0 ? 'Error' : response.status} {response.statusText}
-        </span>
-        <span
-          className={cn('font-mono', latencyColorClass(response.durationMs))}
-          aria-label="Response time"
-        >
-          {response.durationMs} ms
-        </span>
-        <span className="font-mono text-muted-foreground" aria-label="Response size">
-          {formatBodySize(response.body)}
-        </span>
-        {showTreeControls && (
-          <>
-            <button
-              className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-              onClick={handleExpandAll}
-              aria-label="Expand all"
-              title="Expand all"
-            >
-              <UnfoldVertical size={13} />
-            </button>
-            <button
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-              onClick={handleCollapseAll}
-              aria-label="Collapse all"
-              title="Collapse all"
-            >
-              <FoldVertical size={13} />
-            </button>
+    <>
+      {liveRegion}
+      <div className="flex flex-col gap-2 p-2">
+        <div className="flex items-center gap-3 text-xs">
+          <span
+            className={cn(
+              // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
+              // second line would clash with the chamfer clip-path below (only cuts the
+              // element's own box, not each wrapped line) — hardening pass, 2026-09-14.
+              'font-mono font-medium whitespace-nowrap shrink-0 dark:px-2 dark:py-0.5 dark:rounded-none dark:[clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]',
+              statusColorClass(response.status),
+              statusBannerClass(response.status),
+            )}
+            aria-label="Response status code"
+          >
+            {response.status === 0 ? 'Error' : response.status} {response.statusText}
+          </span>
+          <span
+            className={cn('font-mono', latencyColorClass(response.durationMs))}
+            aria-label="Response time"
+          >
+            {response.durationMs} ms
+          </span>
+          <span className="font-mono text-muted-foreground" aria-label="Response size">
+            {formatBodySize(response.body)}
+          </span>
+          {showTreeControls && (
+            <>
+              <button
+                className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                onClick={handleExpandAll}
+                aria-label="Expand all"
+                title="Expand all"
+              >
+                <UnfoldVertical size={13} />
+              </button>
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                onClick={handleCollapseAll}
+                aria-label="Collapse all"
+                title="Collapse all"
+              >
+                <FoldVertical size={13} />
+              </button>
           </>
         )}
         <button
@@ -338,6 +360,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <ContractChecklist entries={checklist} />
         </div>
       )}
-    </div>
+      </div>
+    </>
   )
 }

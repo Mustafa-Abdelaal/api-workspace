@@ -1,0 +1,74 @@
+# File: pipeline-templates/validation.yml
+# Lint, static analysis, type checks and the dependency audit — every job runs in
+# parallel. Runs on PRs and on pushes to main, so a regression is caught before a
+# deploy is ever queued.
+stages:
+  - stage: Validation
+    displayName: 'Validation (Lint · Static Analysis · Types · Security)'
+    dependsOn: []
+    condition: and(eq(variables.isTestable, 'true'), not(canceled()))
+    jobs:
+      - job: Linting
+        displayName: 'Backend code style (Pint)'
+        steps:
+          - template: php-setup.yml
+
+          - script: |
+              docker run --rm \
+                -v $(Build.SourcesDirectory)/backend:/var/www/html \
+                -w /var/www/html \
+                $(PHP_IMAGE) \
+                ./vendor/bin/pint --test -v
+            displayName: 'Run Laravel Pint (--test)'
+
+      - job: StaticAnalysis
+        displayName: 'Backend static analysis (Larastan)'
+        steps:
+          - template: php-setup.yml
+
+          - script: |
+              docker run --rm \
+                -v $(Build.SourcesDirectory)/backend:/var/www/html \
+                -w /var/www/html \
+                $(PHP_IMAGE) \
+                ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+            displayName: 'Run Larastan (phpstan.neon + baseline)'
+
+      - job: SecurityAudit
+        displayName: 'Security audit (composer audit)'
+        steps:
+          - template: php-setup.yml
+
+          - script: |
+              docker run --rm \
+                -v $(Build.SourcesDirectory)/backend:/var/www/html \
+                -w /var/www/html \
+                $(PHP_IMAGE) \
+                composer audit --no-dev --format=summary
+            displayName: 'Check for known vulnerabilities (composer audit)'
+
+      - job: Frontend
+        displayName: 'Frontend lint, typecheck & build'
+        steps:
+          - template: node-setup.yml
+            parameters:
+              workingDirectory: frontend
+
+          - script: npx eslint .
+            workingDirectory: frontend
+            displayName: 'ESLint'
+
+          # tsc -b, never bare tsc: frontend/tsconfig.json is a composite root and bare tsc checks nothing.
+          - script: npm run build
+            workingDirectory: frontend
+            displayName: 'Typecheck & build (tsc -b && vite build)'
+
+      - job: E2ETypecheck
+        displayName: 'Release-gate e2e typecheck'
+        steps:
+          - template: node-setup.yml
+            parameters:
+              workingDirectory: '.'
+
+          - script: npx tsc --noEmit -p tsconfig.json
+            displayName: 'Typecheck e2e release-gate suite'

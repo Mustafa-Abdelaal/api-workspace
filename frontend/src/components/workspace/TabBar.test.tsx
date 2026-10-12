@@ -10,7 +10,12 @@ import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutat
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { defaultForm } from '@/lib/stepDraft'
 import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { TabBar } from './TabBar'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+
+const API = 'http://localhost:8000/api'
 
 const projectId = mockProjects[0].id
 const ep1 = mockEndpoints[0] // GET /users, auth_type: 'bearer'
@@ -237,6 +242,27 @@ describe('TabBar', () => {
     expect(listText).toContain('→')
   })
 
+  it('words the close-slot tooltip as not saved for a member who cannot edit the project', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })) }),
+      ),
+    )
+    useUIStore.setState({
+      saveStatus: { [ep1.id]: 'unsaved' },
+      draftChanges: {
+        [ep1.id]: [{ field: 'method', label: 'Method', before: 'GET', after: 'POST' }],
+      },
+    })
+    const { queryClient } = renderTabBarWithCache([tab(ep1)], ep1.id)
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+
+    fireEvent.focus(screen.getByRole('button', { name: 'Close /users' }))
+
+    expect(await screen.findByText('Changes (not saved — view only):')).toBeInTheDocument()
+    expect(screen.queryByText('Changes to save:')).not.toBeInTheDocument()
+  })
+
   // ── Unsaved-changes close confirmation (2026-08-30 auto-save removal) ──────
 
   it('closes an endpoint tab with no unsaved changes immediately, without a confirmation dialog', async () => {
@@ -301,10 +327,30 @@ describe('TabBar', () => {
 
     await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
     await screen.findByText('Unsaved changes')
-    await user.click(screen.getByRole('button', { name: 'Save and close' }))
+    // The project list (the member's edit right) loads alongside the dialog.
+    await user.click(await screen.findByRole('button', { name: 'Save and close' }))
 
     await waitFor(() => expect(useUIStore.getState().openTabs).toHaveLength(1))
     expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
+  })
+
+  it('offers no "Save and close" to a member who cannot edit the project (UX-readonly-save-offered)', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })) }),
+      ),
+    )
+    const user = userEvent.setup()
+    const { queryClient } = renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+
+    await user.click(screen.getAllByRole('button', { name: 'Close /users' })[0])
+    const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' })
+
+    expect(within(dialog).getByText(/can.t be saved \(view only\)/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Discard changes' })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: 'Save and close' })).not.toBeInTheDocument()
   })
 
   it('gives the tab a focus-visible ring (WCAG 2.4.7 — no app-defined focus style otherwise)', () => {

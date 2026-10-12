@@ -47,7 +47,7 @@ describe('RequestPanel', () => {
   // ── Loading state ──────────────────────────────────────────────────────────
 
   it('shows "Loading endpoint…" before the endpoint list arrives', () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     expect(screen.getByText('Loading endpoint…')).toBeInTheDocument()
   })
 
@@ -57,7 +57,7 @@ describe('RequestPanel', () => {
   // describe block for its tests, 2026-09-14 layout pass.)
 
   it('initializes the URL bar input with the endpoint path after data loads', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     // initDraft populates the URL bar with the endpoint path
     expect(screen.getByDisplayValue('/users')).toBeInTheDocument()
@@ -74,7 +74,7 @@ describe('RequestPanel', () => {
       projectId,
       exampleId: example.id,
     }
-    renderWithProviders(<RequestPanel tab={exampleTab} />)
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
     await waitForEndpointLoaded()
 
     const state = useUIStore.getState()
@@ -93,7 +93,7 @@ describe('RequestPanel', () => {
     const example = { ...mockExamples[0], request_method: 'POST', request_body: { email: 'a@b.com', password: 'secret' }, request_query_params: { page: '2' } }
     server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
     const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep2.id, projectId, exampleId: example.id }
-    renderWithProviders(<RequestPanel tab={exampleTab} />)
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
     await waitForEndpointLoaded()
 
     const state = useUIStore.getState()
@@ -110,7 +110,7 @@ describe('RequestPanel', () => {
     let example = { ...mockExamples[0], request_headers: { 'X-Version': 'one' }, updated_at: '2026-09-01T00:00:00Z' }
     server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
     const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
-    const { queryClient } = renderWithProviders(<RequestPanel tab={exampleTab} />)
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
     await waitForEndpointLoaded()
     expect(useUIStore.getState().requestDrafts[exampleTab.id].headers.map((h) => h.value)).toEqual(['one'])
 
@@ -143,7 +143,7 @@ describe('RequestPanel', () => {
         },
       },
     })
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: 'Save as example' }))
@@ -185,7 +185,7 @@ describe('RequestPanel', () => {
           },
         },
       })
-      const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       if (endpoint.resource_id) {
         await waitFor(() => expect(queryClient.getQueryData(fieldListForEndpointQueryKey(ep1.id))).toBeDefined())
@@ -242,7 +242,7 @@ describe('RequestPanel', () => {
         },
       },
     })
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(await screen.findByRole('button', { name: 'Get new token' }))
@@ -261,7 +261,7 @@ describe('RequestPanel', () => {
         },
       },
     })
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     expect(screen.getByRole('button', { name: 'Save as example' })).toBeInTheDocument()
@@ -271,7 +271,7 @@ describe('RequestPanel', () => {
   // ── Method selector ────────────────────────────────────────────────────────
 
   it('renders the endpoint method in the method selector after load', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getAllByText('GET').length).toBeGreaterThanOrEqual(1)
   })
@@ -279,7 +279,7 @@ describe('RequestPanel', () => {
   // ── Draft initialisation ───────────────────────────────────────────────────
 
   it('initialises the request draft with the endpoint method and path after load', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitFor(() =>
       expect(useUIStore.getState().requestDrafts[ep1.id]).toBeDefined(),
     )
@@ -301,11 +301,11 @@ describe('RequestPanel', () => {
       },
     })
 
-    const { rerender } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    const { rerender } = renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     // Remount the panel (e.g. switching tabs and back)
-    rerender(<RequestPanel tab={tab(ep1)} />)
+    rerender(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     // The pre-seeded draft must NOT have been reset
@@ -318,7 +318,7 @@ describe('RequestPanel', () => {
   // ── Sub-tab navigation ─────────────────────────────────────────────────────
 
   it('renders a tablist with Headers and Body tabs', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     const tablist = screen.getByRole('tablist', { name: 'Request sections' })
@@ -330,7 +330,7 @@ describe('RequestPanel', () => {
   // ── Opening sub-tab (2026-10-05 UX audit UX-request-default-subtab) ──────
 
   it('opens a GET endpoint on the Params tab', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
@@ -338,7 +338,7 @@ describe('RequestPanel', () => {
   })
 
   it('opens a POST endpoint on the Body tab', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
@@ -347,19 +347,19 @@ describe('RequestPanel', () => {
 
   it('keeps the picked sub-tab when the tab is reopened in the same session', async () => {
     const user = userEvent.setup()
-    const { unmount } = renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    const { unmount } = renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     await user.click(screen.getByRole('tab', { name: 'Headers' }))
     unmount()
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     expect(screen.getByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('does not move off the current sub-tab when the method changes', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Params' })).toHaveAttribute('aria-selected', 'true')
 
@@ -370,7 +370,7 @@ describe('RequestPanel', () => {
   })
 
   it('shows Params while a GET disables Body, and returns to Body on switching back to POST', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
 
@@ -385,7 +385,7 @@ describe('RequestPanel', () => {
   })
 
   it('disables the Body tab for GET endpoints (method has no body)', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
   })
@@ -398,7 +398,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
@@ -416,7 +416,7 @@ describe('RequestPanel', () => {
       bodyModes: { [ep2.id]: 'raw' },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     // Activate Body tab
@@ -435,7 +435,7 @@ describe('RequestPanel', () => {
       bodyModes: { [ep2.id]: 'raw' },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
@@ -455,7 +455,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
@@ -474,7 +474,7 @@ describe('RequestPanel', () => {
 
   it('keeps an unsaved, disabled query param row after switching away from Params and back', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('tab', { name: 'Params' }))
@@ -503,7 +503,7 @@ describe('RequestPanel', () => {
     const user = userEvent.setup()
 
     // ep1 is GET — draft initialises to GET, Body tab must start disabled
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Body' })).toBeDisabled()
 
@@ -531,7 +531,7 @@ describe('RequestPanel', () => {
 
   it('reports unsaved to the shared save-status store after changing the method', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     // saveStatus is now derived from a draft-vs-saved diff (endpointDraftDiff.ts) and
@@ -565,7 +565,7 @@ describe('RequestPanel', () => {
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [malformedEndpoint] })),
     )
 
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     const draft = useUIStore.getState().requestDrafts[ep1.id]
@@ -581,7 +581,7 @@ describe('RequestPanel', () => {
   // again, no matter how the endpoint list refetched underneath it.
 
   it('picks up an externally-updated header once the endpoint list refetches, when the tab has no unsaved edits', async () => {
-    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     // Sanity check: the tab starts with ep1's original (empty) headers.
@@ -606,7 +606,7 @@ describe('RequestPanel', () => {
 
   it('does not overwrite an unsaved edit when the endpoint changes elsewhere', async () => {
     const user = userEvent.setup()
-    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     // Make a local, unsaved edit to the URL.
@@ -636,7 +636,7 @@ describe('RequestPanel', () => {
       }),
     )
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
@@ -670,7 +670,7 @@ describe('RequestPanel', () => {
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [currentEndpoint] })),
     )
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
@@ -682,6 +682,29 @@ describe('RequestPanel', () => {
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
     expect(patchedBody).not.toBeNull()
     expect(patchedBody!.method).toBe('POST')
+  })
+
+  it('Ctrl+S saves nothing for a member who cannot edit the project (UX-readonly-save-offered)', async () => {
+    let patched = false
+    server.use(
+      http.patch(`${API}/endpoints/:id`, () => {
+        patched = true
+        return HttpResponse.json({ data: ep1 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel canEdit={false} tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+
+    await user.keyboard('{Control>}s{/Control}')
+    await new Promise((r) => setTimeout(r, 50))
+
+    expect(patched).toBe(false)
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
   })
 
   // ── Body persistence (2026-08-31) ───────────────────────────────────────────
@@ -697,7 +720,7 @@ describe('RequestPanel', () => {
     )
 
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
@@ -716,7 +739,7 @@ describe('RequestPanel', () => {
     )
 
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
@@ -742,7 +765,7 @@ describe('RequestPanel', () => {
     )
 
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     await user.click(screen.getByRole('tab', { name: 'Body' }))
     await user.click(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Raw' }))
@@ -774,7 +797,7 @@ describe('RequestPanel', () => {
     )
 
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     // Edit the URL (Headers/Params sub-tab is the default) — never visit Body.
@@ -810,7 +833,7 @@ describe('RequestPanel', () => {
     )
 
     const user = userEvent.setup()
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
@@ -839,7 +862,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     expect(screen.getByRole('tab', { name: 'Body' })).not.toBeDisabled()
 
@@ -865,7 +888,7 @@ describe('RequestPanel', () => {
     // Simulate an in-flight execution state
     useExecutionStore.setState({ tabs: { [ep1.id]: { status: 'loading', response: null, error: null, lastExecutedRequest: null } } })
 
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
 
     // Wait for the draft to be initialized by the useEffect
     await waitFor(() =>
@@ -883,7 +906,7 @@ describe('RequestPanel', () => {
   // ── Response section ───────────────────────────────────────────────────────
 
   it('shows the idle response placeholder before any request is sent', async () => {
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByText('No response yet')).toBeInTheDocument()
   })
@@ -908,7 +931,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
@@ -948,7 +971,7 @@ describe('RequestPanel', () => {
       ),
     )
 
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
@@ -973,7 +996,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    renderWithProviders(<RequestPanel tab={tab(ep2)} />) // saved auth_type: 'none'
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />) // saved auth_type: 'none'
     await waitForEndpointLoaded()
 
     await user.click(within(screen.getByRole('tablist', { name: 'Request sections' })).getByRole('tab', { name: 'Auth' }))
@@ -1010,7 +1033,7 @@ describe('RequestPanel', () => {
       },
     })
 
-    const { queryClient } = renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
     await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toHaveLength(1))
     await user.click(screen.getByRole('button', { name: 'Send request' }))
@@ -1052,6 +1075,7 @@ describe('RequestPanel', () => {
 
     const { queryClient } = renderWithProviders(
       <RequestPanel
+        canEdit
         tab={tab(ep1)}
         resolvedBaseUrl="https://{{baseUrl}}/isupply-staging/"
         displayBaseUrl="https://rx-stg.isupply.tech/isupply-staging/"
@@ -1077,7 +1101,7 @@ describe('RequestPanel', () => {
     )
 
     renderWithProviders(
-      <RequestPanel tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
+      <RequestPanel canEdit tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
     )
     await waitForEndpointLoaded()
 
@@ -1096,7 +1120,7 @@ describe('RequestPanel', () => {
   it('marks the Auth tab "off" while the Base URL toggle is off, and shows a banner in the Auth panel', async () => {
     const user = userEvent.setup()
     renderWithProviders(
-      <RequestPanel tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
+      <RequestPanel canEdit tab={tab(ep1)} resolvedBaseUrl="https://api.example.com" displayBaseUrl="https://api.example.com" />,
     )
     await waitForEndpointLoaded()
     expect(screen.queryByRole('tab', { name: 'Auth off' })).not.toBeInTheDocument()
@@ -1128,12 +1152,14 @@ describe('RequestPanel', () => {
         },
       })
 
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
       expect(await screen.findByText(/Send blocked/i)).toBeInTheDocument()
+      // role=alert so a screen reader hears the refusal (UX-a11y-send-result-not-announced)
+      expect(screen.getByRole('alert')).toHaveTextContent(/Send blocked/i)
       expect(screen.getByRole('button', { name: 'missingToken' })).toBeInTheDocument()
       expect(dispatched).toBe(false)
     })
@@ -1146,7 +1172,7 @@ describe('RequestPanel', () => {
         },
       })
 
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       await screen.findByText(/Send blocked/i)
@@ -1167,7 +1193,7 @@ describe('RequestPanel', () => {
         activeSubTab: { [ep1.id]: 'headers' },
       })
 
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       await screen.findByText(/Send blocked/i)
@@ -1189,7 +1215,7 @@ describe('RequestPanel', () => {
         },
       })
 
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
@@ -1218,7 +1244,7 @@ describe('RequestPanel', () => {
     }
 
     it('shows the dismissible nudge after a 2xx response when no resource is linked', async () => {
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
@@ -1228,7 +1254,7 @@ describe('RequestPanel', () => {
     })
 
     it('does not show the nudge before any response exists', async () => {
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
 
       expect(
@@ -1238,7 +1264,7 @@ describe('RequestPanel', () => {
 
     it('dismisses the nudge and keeps it hidden on re-render', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
@@ -1269,7 +1295,7 @@ describe('RequestPanel', () => {
     }
 
     it('offers it once — in the banner — while the banner is showing', async () => {
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
@@ -1279,7 +1305,7 @@ describe('RequestPanel', () => {
 
     it('moves to the response header, with emphasis, once the banner is dismissed', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
@@ -1291,7 +1317,7 @@ describe('RequestPanel', () => {
     })
 
     it('is not offered for a 2xx response that is not JSON', async () => {
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id, '<!doctype html><html><body>Hi</body></html>', { 'content-type': 'text/html' })
 
@@ -1306,7 +1332,7 @@ describe('RequestPanel', () => {
           HttpResponse.json({ data: [{ ...ep1, resource_id: 'res-1' }] }),
         ),
       )
-      renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
@@ -1326,7 +1352,7 @@ describe('RequestPanel', () => {
   describe('Edit as cURL', () => {
     it('seeds the editable cURL from the current draft headers and body when nothing has been sent yet', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
       await waitForEndpointLoaded()
 
       useUIStore.getState().addHeader(ep2.id)
@@ -1351,7 +1377,7 @@ describe('RequestPanel', () => {
     // edited cURL used to silently drop Basic auth entirely.
     it('carries -u user:pass through as a literal Authorization header on Apply', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<RequestPanel tab={tab(ep2)} />)
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
       await waitForEndpointLoaded()
 
       await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
@@ -1385,7 +1411,7 @@ describe('RequestPanel — Copy as cURL shortcut', () => {
   it('Ctrl+Shift+C copies the edited draft as cURL', async () => {
     const user = userEvent.setup()
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
-    renderWithProviders(<RequestPanel tab={tab(ep1)} />)
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
 
     const urlInput = screen.getByDisplayValue('/users')

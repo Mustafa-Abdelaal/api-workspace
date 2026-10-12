@@ -119,14 +119,14 @@ describe('StepBodyRows', () => {
     expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('{"city":"Cairo"}')).not.toBeInTheDocument()
     expect(screen.getByText('item 0')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Expand item 0' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: 'Expand items › item 0' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('writes a nested edit back into the value its top-level row sends', async () => {
     const user = userEvent.setup()
     const onRows = vi.fn()
     renderWithProviders(<StatefulRows initial={NESTED} onRows={onRows} />)
-    await user.click(screen.getByRole('button', { name: 'Expand item 0' }))
+    await user.click(screen.getByRole('button', { name: 'Expand items › item 0' }))
     const qty = screen.getByDisplayValue('2')
     await user.clear(qty)
     await user.type(qty, '5')
@@ -141,7 +141,7 @@ describe('StepBodyRows', () => {
     await user.click(screen.getByRole('button', { name: 'Add item to items' }))
     expect(screen.getByRole('button', { name: 'List · 2 items' })).toBeInTheDocument()
     expect(JSON.parse((onRows.mock.lastCall?.[0][1] as StepBodyRowDraft).value)).toEqual([{ sku: 'A', qty: 2 }, ''])
-    await user.click(screen.getByRole('button', { name: 'Remove city' }))
+    await user.click(screen.getByRole('button', { name: 'Remove address › city' }))
     expect(JSON.parse((onRows.mock.lastCall?.[0][0] as StepBodyRowDraft).value)).toEqual({})
   })
 
@@ -149,9 +149,20 @@ describe('StepBodyRows', () => {
     renderWithProviders(<StepBodyRows rows={NESTED} onChange={vi.fn()} suggestions={[]} label="Request Body" disabled />)
     expect(screen.getByRole('button', { name: 'Collapse Request Body address' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Add item to Request Body items' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Remove Request Body city' })).toBeDisabled()
-    expect(screen.getByRole('combobox', { name: 'Sent as for Request Body city' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Remove Request Body address › city' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Sent as for Request Body address › city' })).toBeDisabled()
     // A top-level row keeps the names it had before rows could nest.
     expect(screen.getByRole('checkbox', { name: 'Enable row address' })).toBeInTheDocument()
+  })
+
+  it('names a nested row\'s inputs by their path so address › city is not a top-level city', () => {
+    const rows: StepBodyRowDraft[] = [
+      { id: '1', key: 'city', value: 'Giza', enabled: true },
+      ...NESTED,
+    ]
+    renderWithProviders(<StepBodyRows rows={rows} onChange={vi.fn()} suggestions={[]} />)
+    expect(screen.getByRole('textbox', { name: 'Body row value' })).toHaveValue('Giza')
+    expect(screen.getByRole('textbox', { name: 'Body row value of address › city' })).toHaveValue('Cairo')
+    expect(screen.getByRole('textbox', { name: 'Body row key in address' })).toHaveValue('city')
   })
 })

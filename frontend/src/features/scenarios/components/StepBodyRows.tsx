@@ -7,9 +7,11 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { editFormRowChildren, formRowChildren, formRowKind, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
+
+const MAX_INDENT_LEVELS = 4
 
 const KIND_LABELS: Record<FormRowKind, string> = {
   text: 'Text',
@@ -86,19 +88,22 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
     setOpen(row.id, true)
   }
 
+  // The rails stop growing at a fixed depth so the key input keeps its room however deep a
+  // body goes; every control is named by its path, so depth is not carried by the rails alone.
   function renderIndent(depth: number) {
-    return Array.from({ length: depth }, (_, i) => (
+    return Array.from({ length: Math.min(depth, MAX_INDENT_LEVELS) }, (_, i) => (
       <span key={i} aria-hidden="true" className="ml-1.5 w-1 shrink-0 self-stretch border-l border-border" />
     ))
   }
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
-   * is set for a List item, which is named by its place instead of a key. */
-  function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number): ReactNode {
+   * is set for a List item, which is named by its place instead of a key; `parentPath` is the
+   * names of the rows above it ("address"), so a nested control reads "address › street". */
+  function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
-    const name = itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed'
+    const name = formRowPath(parentPath, itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed')
     // Where two editors share a dialog (an Example's request and response bodies), nested
     // controls are named with the editor's label too.
     const scopedName = label && depth > 0 ? `${label} ${name}` : name
@@ -113,7 +118,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
             aria-label={`Enable row ${scopedName}`}
           />
           {/* With nested rows the key column also holds the indent and the arrow, so it gets more room */}
-          <div className={cn('min-w-0 flex items-center gap-1 self-stretch', hasNestedRows ? 'flex-[1.4]' : 'flex-1')}>
+          <div className={cn('min-w-0 flex items-center gap-1 self-stretch', hasNestedRows ? 'flex-[1.4] min-w-40' : 'flex-1')}>
             {renderIndent(depth)}
             {nested ? (
               <button
@@ -130,7 +135,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
             )}
             {itemIndex !== undefined ? (
               <span className="h-6 flex-1 min-w-0 self-center flex items-center overflow-hidden whitespace-nowrap rounded border border-dashed border-border px-1.5 font-mono text-[11px] text-muted-foreground">
-                {name}
+                <span className="truncate" title={name}>item {itemIndex}</span>
               </span>
             ) : (
               <div className="flex-1 min-w-0 self-center">
@@ -139,7 +144,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
                   onChange={(key) => updateRow(ancestors, row.id, { key })}
                   suggestions={suggestions}
                   placeholder="key"
-                  aria-label={label ? `${label}: row key` : 'Body row key'}
+                  aria-label={`${label ? `${label}: row key` : 'Body row key'}${depth === 0 ? '' : ` in ${parentPath}`}`}
                   className="h-6 text-[11px]"
                   chips
                 />
@@ -164,7 +169,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
                 onChange={(value) => updateRow(ancestors, row.id, { value })}
                 suggestions={suggestions}
                 placeholder="value"
-                aria-label={label ? `${label}: row value` : 'Body row value'}
+                aria-label={`${label ? `${label}: row value` : 'Body row value'}${depth === 0 ? '' : ` of ${name}`}`}
                 className="h-6 text-[11px]"
                 chips
               />
@@ -206,7 +211,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
         {open && (
           <>
             {children.map((child, i) =>
-              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined),
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name),
             )}
             <div className={cn('flex items-center gap-1 self-stretch', childDimmed && 'opacity-50')}>
               {/* Lines up with the Checkbox column (h-4 w-4) */}

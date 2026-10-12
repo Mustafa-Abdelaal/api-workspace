@@ -713,6 +713,24 @@ describe('WorkspacePage — Run view header', () => {
     expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
   })
 
+  it('offers no Save to a member who cannot edit the project: the status reads view only', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })) }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+
+    expect(await screen.findByText(/View only — changes aren.t saved/)).toBeInTheDocument()
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
   it('shows a Save button once there are unsaved changes, and persists on click', async () => {
     // A real backend's list endpoint reflects a PATCH immediately — the async
     // invalidate-then-refetch useUpdateEndpoint fires alongside its synchronous
@@ -930,6 +948,34 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     fireEvent.keyDown(document, { key: 'R', ctrlKey: true, shiftKey: true })
 
     expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
+
+  it('Ctrl+Shift+V toggles the Variables panel outside a text field', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().globalVariablesPanelOpen
+
+    fireEvent.keyDown(document, { key: 'V', ctrlKey: true, shiftKey: true })
+
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(!before)
+  })
+
+  it('Ctrl+Shift+V inside a text field is left to the browser to paste, not a panel toggle', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().globalVariablesPanelOpen
+    const field = document.createElement('input')
+    document.body.appendChild(field)
+
+    try {
+      const event = new KeyboardEvent('keydown', { key: 'V', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true })
+      field.dispatchEvent(event)
+
+      expect(event.defaultPrevented).toBe(false)
+      expect(useUIStore.getState().globalVariablesPanelOpen).toBe(before)
+    } finally {
+      field.remove()
+    }
   })
 
   it('Ctrl+Shift+K bumps the command palette trigger, not the plain sidebar-search one', async () => {

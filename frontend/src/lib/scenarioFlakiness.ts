@@ -5,7 +5,8 @@ export interface FlakyAssertion {
   stepLabel: string
   kind: 'perThread' | 'batch'
   ruleIndex: number
-  /** The most recent run's label for this rule — display only. Not used for identity, since
+  /** The label of the most recent *failing* result for this rule — display only, so the banner
+   * quotes what went wrong rather than a passing "— got 200". Not used for identity, since
    * every generated label embeds the observed value (e.g. "— got 0") and therefore differs
    * run to run even when the rule's pass/fail outcome never changes. */
   label: string
@@ -72,12 +73,13 @@ export function computeFlakyAssertions(runs: ScenarioRun[]): FlakyAssertion[] {
               .filter((r): r is AssertionResult => r !== undefined)
             if (perThreadResults.length === 0) continue
             passHistory.push(perThreadResults.every((r) => r.pass))
-            label = perThreadResults[perThreadResults.length - 1].label
+            const failing = perThreadResults.filter((r) => !r.pass)
+            if (failing.length > 0) label = failing[failing.length - 1].label
           } else {
             const result = results.batch[ruleIndex]
             if (!result) continue
             passHistory.push(result.pass)
-            label = result.label
+            if (!result.pass) label = result.label
           }
         }
 

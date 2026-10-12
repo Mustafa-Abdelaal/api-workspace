@@ -98,6 +98,12 @@ export function nestedFormRowSummary(kind: FormRowKind, count: number): string {
     : `Object · ${count} ${count === 1 ? 'field' : 'fields'}`
 }
 
+/** Where a nested row sits, as one name — "address › street" — so a control can be named by
+ * its place in the body and not only by its own key. A top-level row's path is its name. */
+export function formRowPath(parentPath: string, name: string): string {
+  return parentPath ? `${parentPath} › ${name}` : name
+}
+
 /** A new, empty Text field or item to add to an Object or List row. */
 export function newFormRowChild(): FormBodyRow {
   return { id: crypto.randomUUID(), key: '', value: '', enabled: true }

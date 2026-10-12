@@ -51,6 +51,34 @@ describe('ResponseViewer', () => {
     expect(screen.getByText('No response yet')).toBeInTheDocument()
   })
 
+  // ── Screen-reader announcements (WCAG 4.1.3) ──────────────────────────────
+
+  it('announces the status, time and size of a landed response in a polite live region', () => {
+    seedResponse(ok({ status: 404, statusText: 'Not Found', durationMs: 91, body: '{"a":1}' }))
+    render()
+    const live = screen.getByText('404 Not Found, 91 ms, 7 B')
+    expect(live).toHaveAttribute('aria-live', 'polite')
+    expect(live).toHaveClass('sr-only')
+  })
+
+  it('announces a failed or cancelled request', () => {
+    useExecutionStore.getState().setError(TAB_ID, 'Request cancelled')
+    render()
+    const live = screen.getByText('Request failed: Request cancelled', { selector: '[aria-live]' })
+    expect(live).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('keeps the same live region mounted when the result replaces the empty state', () => {
+    render()
+    const before = document.querySelector('[aria-live="polite"]')
+    expect(before).toHaveTextContent('')
+    act(() => {
+      seedResponse(ok())
+    })
+    expect(document.querySelector('[aria-live="polite"]')).toBe(before)
+    expect(before).toHaveTextContent('200 OK, 120 ms, 17 B')
+  })
+
   // ── Status display ─────────────────────────────────────────────────────────
 
   it('renders the status code and text', () => {

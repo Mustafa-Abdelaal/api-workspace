@@ -200,7 +200,7 @@ function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
 
   return (
     <div className="flex flex-col gap-1 rounded-sm bg-amber-500/10 ring-1 ring-amber-500/30 py-1.5">
-      <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400 uppercase tracking-wide">
+      <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
         <AlertTriangle size={11} />
         Flaky assertion{flaky.length === 1 ? '' : 's'} — inconsistent across recent runs
       </span>

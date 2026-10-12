@@ -149,6 +149,35 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.steps[0].threads[0].status).toBe('success')
   })
 
+  it("fails a path-only step with the missing-host message, and sends nothing, when the project has no base URL", async () => {
+    let proxyCalled = false
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', base_url: '' }] }),
+      ),
+      http.post(`${API}/proxy/dispatch`, () => {
+        proxyCalled = true
+        return HttpResponse.json({ status: 0, statusText: 'Could not resolve host: health', headers: {}, body: '', durationMs: 1 })
+      }),
+    )
+    const pathOnlySuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], url: '/health' }],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(pathOnlySuite))
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    const thread = result.current.run?.steps[0].threads[0]
+    expect(thread?.status).toBe('error')
+    expect(thread?.statusText).toContain('only a path (/health)')
+    expect(proxyCalled).toBe(false)
+  })
+
   it("merges the project's default headers into every step's request, without overriding an explicit step header of the same key", async () => {
     let stepOneHeaders: Headers | null = null
     let stepTwoHeaders: Headers | null = null

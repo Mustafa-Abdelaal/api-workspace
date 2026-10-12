@@ -72,6 +72,9 @@ interface FolderRowProps {
   onEndpointDeleted: (id: string) => void
   onAddEndpoint: (folderId: string) => void
   forceExpand?: boolean
+  /** The sidebar filter text, passed on to each `EndpointRow` so a row that matched only on its
+   *  path can show it. Undefined when no filter is active. */
+  filterQuery?: string
   /** Roving-tabindex state for the `role="tree"` this row belongs to (see
    *  `FolderTreePanel`'s tree-semantics implementation notes) — the row's own
    *  `role="treeitem"` toggle button is the tree's only tab stop when its id matches;
@@ -98,6 +101,7 @@ export function FolderRow({
   onEndpointDeleted,
   onAddEndpoint,
   forceExpand,
+  filterQuery,
   activeTreeitemId,
   onFocusTreeitem,
 }: FolderRowProps) {
@@ -489,6 +493,7 @@ export function FolderRow({
               onEndpointDeleted={onEndpointDeleted}
               onAddEndpoint={onAddEndpoint}
               forceExpand={forceExpand}
+              filterQuery={filterQuery}
               activeTreeitemId={activeTreeitemId}
               onFocusTreeitem={onFocusTreeitem}
             />
@@ -525,6 +530,7 @@ export function FolderRow({
                 onEdit={onEditEndpoint}
                 onDeleted={onEndpointDeleted}
                 treeLevel={depth + 2}
+                filterQuery={filterQuery}
                 activeTreeitemId={activeTreeitemId}
                 onFocusTreeitem={onFocusTreeitem}
               />

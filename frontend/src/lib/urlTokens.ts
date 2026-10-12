@@ -72,6 +72,20 @@ export function describeUnresolvedUrl(url: string): string | null {
   return null
 }
 
+/**
+ * Returns an explanation when a URL is only a path (`/health`) — no scheme and no host — so
+ * it can never be sent: the request has no Base URL applied to it (none set for the project or
+ * environment, or the chip is off) and nothing in the URL names a server. Without this the
+ * path is read as a host and the failure surfaces as "Could not resolve host: health".
+ * `null` for anything else (a full URL, `host:port/path`, a leftover `{{var}}`).
+ */
+export function describeMissingHost(url: string): string | null {
+  const trimmed = url.trim()
+  if (!/^\/(?!\/)/.test(trimmed)) return null
+  const path = trimmed.split(/[?#]/)[0]
+  return `This request has no host: the URL is only a path (${path}) and no Base URL is applied (none set, or the Base URL chip is off). Set a Base URL in Project Settings, or type a full URL.`
+}
+
 // Postman-style `:name` path params — a whole path segment starting with `:`
 // (`/cart/:cart/items`). Only the path portion is scanned (never the query string or
 // fragment), and the lookbehind requires a preceding `/`, so a port (`host:8080`) or a

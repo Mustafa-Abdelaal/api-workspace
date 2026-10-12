@@ -71,7 +71,7 @@ describe('computeFlakyAssertions', () => {
       ruleIndex: 0,
       passHistory: [true, false],
     })
-    // Display label comes from the most recent (chronologically last) run's own result.
+    // Display label comes from the most recent failing result.
     expect(flaky[0].label).toBe('Expected status to be 201 — got 409')
   })
 
@@ -145,6 +145,26 @@ describe('computeFlakyAssertions', () => {
     expect(flaky[0].kind).toBe('batch')
   })
 
+  it('quotes the most recent failing result even when the newest run passes', () => {
+    const step = (pass: boolean, label: string, batchLabel: string) => ({
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 200, durationMs: 10, responseBody: null, firedAtMs: 0 }],
+      assertionResults: { perThread: [[{ pass, label }]], batch: [{ pass, label: batchLabel }] },
+    })
+    const runs = [
+      makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [step(false, 'Expected status to be 200 — got 500', 'Expected 1 response — got 0')] }),
+      makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [step(false, 'Expected status to be 200 — got 409', 'Expected 1 response — got 2')] }),
+      makeRun({ id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z', steps: [step(true, 'Expected status to be 200 — got 200', 'Expected 1 response — got 1')] }),
+    ]
+
+    const flaky = computeFlakyAssertions(runs)
+    expect(flaky).toHaveLength(2)
+    expect(flaky.find((f) => f.kind === 'perThread')?.label).toBe('Expected status to be 200 — got 409')
+    expect(flaky.find((f) => f.kind === 'batch')?.label).toBe('Expected 1 response — got 2')
+  })
+
   it('ignores a rule that only appears in one of the runs (suite edited between runs)', () => {
     const runA = makeRun({
       id: 'run-1',
@@ -181,11 +201,11 @@ describe('computeFlakyAssertions', () => {
       label: 'Redeem Coupon',
       blocking: true,
       threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
-      assertionResults: { perThread: [[{ pass: true, label: 'newest-label' }]], batch: [] },
+      assertionResults: { perThread: [[{ pass: true, label: 'passing-label' }]], batch: [] },
     }
     const failingStep = {
       ...passingStep,
-      assertionResults: { perThread: [[{ pass: false, label: 'oldest-label' }]], batch: [] },
+      assertionResults: { perThread: [[{ pass: false, label: 'failing-label' }]], batch: [] },
     }
     const older = makeRun({ id: 'run-old', created_at: '2026-08-04T10:00:00.000000Z', steps: [failingStep] })
     const newer = makeRun({ id: 'run-new', created_at: '2026-08-05T10:00:00.000000Z', steps: [passingStep] })
@@ -193,6 +213,7 @@ describe('computeFlakyAssertions', () => {
     // Pass them in reverse-chronological order, matching the API's typical listing order.
     const flaky = computeFlakyAssertions([newer, older])
     expect(flaky[0].passHistory).toEqual([false, true])
-    expect(flaky[0].label).toBe('newest-label')
+    // The newest run passes, so the label comes from the (older) failing run.
+    expect(flaky[0].label).toBe('failing-label')
   })
 })

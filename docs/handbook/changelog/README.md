@@ -14,7 +14,8 @@ skip those if you just want the plain-language rundown.
 
 | Version | Date | Theme |
 |:--|:--|:--|
-| [v1.3.0](v1.3.0.md) | 2026-10-11 | Form First — *latest* |
+| [v1.3.1](v1.3.1.md) | 2026-10-12 | Desktop App Starts on Ubuntu 24.04 — *latest* |
+| [v1.3.0](v1.3.0.md) | 2026-10-11 | Form First |
 | [v1.2.1](v1.2.1.md) | 2026-10-05 | OAuth2, Postman Export & Source Sync |
 | [v1.2.0](v1.2.0.md) | 2026-09-26 | Edit Rights for Everyone Who Needs Them |
 | [v1.1.16](v1.1.16.md) | 2026-09-13 | Verified Projects |
@@ -37,7 +38,7 @@ skip those if you just want the plain-language rundown.
 | [v1.1.0](v1.1.0.md) | 2026-08-20 | Pre-release checkpoint (predates v1.0.0) |
 
 Start at the bottom with [v1.0.0](v1.0.0.md) to read the product's history in order, or jump straight
-to [the latest release](v1.3.0.md).
+to [the latest release](v1.3.1.md).
 
 For what the app can do *today*, see the [main handbook](../README.md) instead — these pages are a
 historical record of how it got there, not a living reference.

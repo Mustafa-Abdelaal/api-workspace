@@ -11,7 +11,7 @@ import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
-import { describeUnresolvedUrl } from '@/lib/urlTokens'
+import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -363,7 +363,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // an undefined `{{baseUrl}}`-referencing project setting) reaches `request.url` without
     // ever entering `unresolvedKeys` above — this is the one case that check doesn't cover
     // (2026-08-17 audit §2.5, findings 1-2).
-    const unresolvedMessage = describeUnresolvedUrl(request.url)
+    // The same pre-flight stops a URL that is still only a path (no Base URL applied, no host
+    // typed): it would otherwise fail as "Could not resolve host: <first path segment>".
+    const unresolvedMessage = describeUnresolvedUrl(request.url) ?? describeMissingHost(request.url)
     if (unresolvedMessage) {
       setError(tabId, unresolvedMessage)
       return

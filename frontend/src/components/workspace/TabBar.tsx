@@ -6,6 +6,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { canEditProject } from '@/lib/permissions'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
@@ -91,6 +92,12 @@ interface TabCloseButtonProps {
 function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = false }: TabCloseButtonProps) {
   const isUnsaved = useUIStore((s) => tracksUnsaved && s.saveStatus[tabId] === 'unsaved')
   const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
+  // A member who can't edit the project is never told these changes will be saved.
+  const tabProjectId = useUIStore((s) => s.openTabs.find((t) => t.id === tabId)?.projectId)
+  const { data: projects } = useProjectList()
+  const tabProject = projects?.find((p) => p.id === tabProjectId)
+  // Until the project list loads the tooltip keeps its normal wording rather than flashing view-only.
+  const canEdit = !tabProject || canEditProject(tabProject)
 
   // One button element in both states (the tooltip is only disabled while saved), so a
   // tab turning dirty never swaps the element out from under a click in progress.
@@ -125,10 +132,12 @@ function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = fals
         </TooltipTrigger>
         <TooltipContent side="bottom" align="start" className="max-w-sm">
           {changes.length === 0 ? (
-            <p>Unsaved changes</p>
+            <p>{canEdit ? 'Unsaved changes' : 'Unsaved changes (not saved — view only)'}</p>
           ) : (
             <div className="flex flex-col gap-1">
-              <p className="font-medium text-foreground">Changes to save:</p>
+              <p className="font-medium text-foreground">
+                {canEdit ? 'Changes to save:' : 'Changes (not saved — view only):'}
+              </p>
               <ul className="flex flex-col gap-0.5">
                 {changes.map((c) => (
                   <li key={c.field} className="text-muted-foreground">

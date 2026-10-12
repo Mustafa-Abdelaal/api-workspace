@@ -553,6 +553,86 @@ describe('FolderTreePanel', () => {
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
 
+  it('moves focus from the filter to the first result on ArrowDown, and from there along the tree', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-a', folder_id: null, method: 'GET', path: '/orders', name: null },
+            { ...mockEndpoints[0], id: 'ep-b', folder_id: null, method: 'POST', path: '/orders/refund', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('/orders'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'orders')
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('treeitem', { name: /open get \/orders$/i })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('treeitem', { name: /open post \/orders\/refund/i })).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('treeitem', { name: /open get \/orders$/i })).toHaveFocus()
+    // ArrowUp on the first result returns to the filter box.
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toHaveFocus()
+  })
+
+  it('opens the first matching endpoint on Enter in the filter, skipping folder headers', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-in-folder', folder_id: mockFolders[0].id, path: '/users', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().activeTabId).toBe('ep-in-folder')
+  })
+
+  it('does nothing on Enter while the filter is empty', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.click(screen.getByRole('textbox', { name: /filter endpoints/i }))
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().activeTabId).toBeNull()
+  })
+
+  it('shows the path beside a named endpoint only when the filter matched through its path', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-a', folder_id: null, path: '/orders/{id}', name: 'Fetch one' },
+            { ...mockEndpoints[0], id: 'ep-b', folder_id: null, path: '/health', name: 'Order status' },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Fetch one'))
+    expect(screen.queryByText('/orders/{id}')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'orders')
+    expect(screen.getByText('/orders/{id}')).toBeInTheDocument()
+    // Matched by its name, so no path hint.
+    expect(screen.queryByText('/health')).not.toBeInTheDocument()
+  })
+
   // ── Cache reactivity ──────────────────────────────────────────────────────
 
   it('reacts to query cache updates — new folder appears without remount', async () => {

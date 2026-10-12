@@ -15,6 +15,12 @@ interface ContractHealthTabProps {
 
 type SortKey = 'endpoint' | 'dto' | 'resource' | 'examples' | 'modified'
 
+// One grid template for the header and every row, so the columns line up. Endpoint keeps a
+// 12rem floor and takes the rest; the four fixed columns truncate (with a title) instead of
+// squeezing it, and the table scrolls sideways below TABLE_MIN_WIDTH (e.g. beside the Variables panel).
+const ROW_GRID = 'grid grid-cols-[minmax(12rem,1fr)_8rem_13rem_7rem_8rem] items-center gap-2 px-2'
+const TABLE_MIN_WIDTH = 'min-w-[51rem]'
+
 function exampleStatus(row: ContractHealthRow) {
   if (row.staleExampleCount > 0) {
     return {
@@ -46,12 +52,14 @@ function SortHeader({
     <button
       type="button"
       onClick={onClick}
-      className={cn('flex items-center gap-1 hover:text-foreground transition-colors', className)}
+      className={cn('flex items-center gap-1 min-w-0 hover:text-foreground transition-colors', className)}
+      title={label}
     >
-      {label}
+      <span className="truncate">{label}</span>
       <ArrowUpDown
         size={9}
         className={cn(
+          'shrink-0',
           active ? 'text-foreground' : 'text-muted-foreground/50',
           active && dir === 'desc' && 'rotate-180',
         )}
@@ -155,117 +163,123 @@ export function ContractHealthTab({ project }: ContractHealthTabProps) {
         match the current contract. Click a row to open that endpoint.
       </p>
 
-      {/* Column header */}
-      <div className="flex items-center gap-2 px-2 py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50">
-        <SortHeader
-          label="Endpoint"
-          active={sort.key === 'endpoint'}
-          dir={sort.dir}
-          onClick={() => toggleSort('endpoint')}
-          className="flex-1 min-w-0"
-        />
-        <SortHeader
-          label="Request Schema"
-          active={sort.key === 'dto'}
-          dir={sort.dir}
-          onClick={() => toggleSort('dto')}
-          className="w-32 shrink-0"
-        />
-        <SortHeader
-          label="Response Resource"
-          active={sort.key === 'resource'}
-          dir={sort.dir}
-          onClick={() => toggleSort('resource')}
-          className="w-52 shrink-0"
-        />
-        <SortHeader
-          label="Examples"
-          active={sort.key === 'examples'}
-          dir={sort.dir}
-          onClick={() => toggleSort('examples')}
-          className="w-28 shrink-0"
-        />
-        <SortHeader
-          label="Last Modified"
-          active={sort.key === 'modified'}
-          dir={sort.dir}
-          onClick={() => toggleSort('modified')}
-          className="w-32 shrink-0"
-        />
-      </div>
+      <div className="overflow-x-auto">
+        <div className={cn('flex flex-col gap-0.5', TABLE_MIN_WIDTH)}>
+          {/* Column header */}
+          <div className={cn(ROW_GRID, 'py-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide border-b border-border/50')}>
+            <SortHeader
+              label="Endpoint"
+              active={sort.key === 'endpoint'}
+              dir={sort.dir}
+              onClick={() => toggleSort('endpoint')}
+              className="min-w-0"
+            />
+            <SortHeader
+              label="Request Schema"
+              active={sort.key === 'dto'}
+              dir={sort.dir}
+              onClick={() => toggleSort('dto')}
+            />
+            <SortHeader
+              label="Response Resource"
+              active={sort.key === 'resource'}
+              dir={sort.dir}
+              onClick={() => toggleSort('resource')}
+            />
+            <SortHeader
+              label="Examples"
+              active={sort.key === 'examples'}
+              dir={sort.dir}
+              onClick={() => toggleSort('examples')}
+            />
+            <SortHeader
+              label="Last Modified"
+              active={sort.key === 'modified'}
+              dir={sort.dir}
+              onClick={() => toggleSort('modified')}
+            />
+          </div>
 
-      {sorted.map((row) => {
-        const status = exampleStatus(row)
-        return (
-          <button
-            key={row.endpointId}
-            type="button"
-            className="flex items-center gap-2 px-2 h-8 rounded border border-transparent hover:border-border hover:bg-muted/30 transition-colors text-left"
-            onClick={() => handleOpen(row)}
-            // The response shape is otherwise only in the cell's hover title, so it rides in the row's name.
-            aria-label={`Open ${row.name ?? row.path}${row.resourceLinked ? ` — returns ${row.resourceName}, ${row.responseShape}` : ''}`}
-          >
-            <span className="flex-1 min-w-0 flex items-center gap-2">
-              <span className={cn('shrink-0 font-mono text-[10px] font-medium', methodColorClass(row.method))}>
-                {row.method}
-              </span>
-              <span className="truncate text-xs text-foreground font-mono" title={row.path}>
-                {row.name ?? row.path}
-              </span>
-            </span>
-
-            <span className="w-32 shrink-0 flex items-center gap-1 text-xs">
-              {row.dtoLinked ? (
-                <>
-                  <FileCode2 size={11} className="shrink-0 text-muted-foreground" />
-                  <span className="text-foreground">
-                    {row.dtoFieldCount} field{row.dtoFieldCount === 1 ? '' : 's'}
+          {sorted.map((row) => {
+            const status = exampleStatus(row)
+            return (
+              <button
+                key={row.endpointId}
+                type="button"
+                className={cn(ROW_GRID, 'h-8 rounded border border-transparent hover:border-border hover:bg-muted/30 transition-colors text-left')}
+                onClick={() => handleOpen(row)}
+                // The response shape is otherwise only in the cell's hover title, so it rides in the row's name.
+                aria-label={`Open ${row.name ?? row.path}${row.resourceLinked ? ` — returns ${row.resourceName}, ${row.responseShape}` : ''}`}
+              >
+                <span className="min-w-0 flex items-center gap-2">
+                  <span className={cn('shrink-0 font-mono text-[10px] font-medium', methodColorClass(row.method))}>
+                    {row.method}
                   </span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">None</span>
-              )}
-            </span>
-
-            <span
-              className="w-52 shrink-0 flex items-center gap-1 min-w-0 text-xs"
-              title={row.resourceLinked ? [row.resourceName, row.responseShape].filter(Boolean).join(' — ') : undefined}
-            >
-              {row.resourceLinked ? (
-                <>
-                  <Layers size={11} className="shrink-0 text-muted-foreground" />
-                  <span className="truncate text-foreground">{row.resourceName}</span>
-                  {/* The counts stay visible; only the name truncates. */}
-                  <span className="shrink-0 text-muted-foreground">
-                    · {row.resourceFieldCount}
-                    {row.extraFieldCount > 0 && ` + ${row.extraFieldCount} extra`}
+                  <span className="truncate text-xs text-foreground font-mono" title={row.path}>
+                    {row.name ?? row.path}
                   </span>
-                </>
-              ) : (
-                <span className="text-muted-foreground">None linked</span>
-              )}
-            </span>
+                </span>
 
-            <span className={cn('w-28 shrink-0 flex items-center gap-1 text-xs', status.className)}>
-              <status.Icon size={11} />
-              {status.label}
-            </span>
-
-            <span className="w-32 shrink-0 flex items-center gap-1.5 text-xs text-muted-foreground">
-              {hasChangedSinceViewed(row, previousViewedAt) && (
                 <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
-                  title="Changed since you last viewed this project's Contract Health tab"
-                  aria-label="Changed since last viewed"
-                />
-              )}
-              <span className="truncate">
-                {row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : '—'}
-              </span>
-            </span>
-          </button>
-        )
-      })}
+                  className="min-w-0 flex items-center gap-1 text-xs"
+                  title={row.dtoLinked ? `${row.dtoFieldCount} field${row.dtoFieldCount === 1 ? '' : 's'}` : 'None'}
+                >
+                  {row.dtoLinked ? (
+                    <>
+                      <FileCode2 size={11} className="shrink-0 text-muted-foreground" />
+                      <span className="truncate text-foreground">
+                        {row.dtoFieldCount} field{row.dtoFieldCount === 1 ? '' : 's'}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="truncate text-muted-foreground">None</span>
+                  )}
+                </span>
+
+                <span
+                  className="min-w-0 flex items-center gap-1 text-xs"
+                  title={row.resourceLinked ? [row.resourceName, row.responseShape].filter(Boolean).join(' — ') : 'None linked'}
+                >
+                  {row.resourceLinked ? (
+                    <>
+                      <Layers size={11} className="shrink-0 text-muted-foreground" />
+                      <span className="truncate text-foreground">{row.resourceName}</span>
+                      {/* The counts stay visible; only the name truncates. */}
+                      <span className="shrink-0 text-muted-foreground">
+                        · {row.resourceFieldCount}
+                        {row.extraFieldCount > 0 && ` + ${row.extraFieldCount} extra`}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="truncate text-muted-foreground">None linked</span>
+                  )}
+                </span>
+
+                <span className={cn('min-w-0 flex items-center gap-1 text-xs', status.className)} title={status.label}>
+                  <status.Icon size={11} className="shrink-0" />
+                  <span className="truncate">{status.label}</span>
+                </span>
+
+                <span
+                  className="min-w-0 flex items-center gap-1.5 text-xs text-muted-foreground"
+                  title={row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : undefined}
+                >
+                  {hasChangedSinceViewed(row, previousViewedAt) && (
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500"
+                      title="Changed since you last viewed this project's Contract Health tab"
+                      aria-label="Changed since last viewed"
+                    />
+                  )}
+                  <span className="truncate">
+                    {row.lastModifiedAt ? new Date(row.lastModifiedAt).toLocaleString() : '—'}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
     </div>
   )
 }
