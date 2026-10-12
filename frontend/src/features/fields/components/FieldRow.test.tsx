@@ -91,6 +91,18 @@ describe('FieldRow — view mode', () => {
   })
 })
 
+describe('FieldRow — copy name', () => {
+  it('copies the field name, for readers without edit rights too', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    render(<FieldRow side="response" field={mockField} canEdit={false} onUpdate={vi.fn()} onDelete={vi.fn()} />)
+
+    expect(screen.queryByRole('button', { name: 'Edit field email' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Copy field name email' }))
+    expect(writeText).toHaveBeenCalledWith('email')
+  })
+})
+
 describe('FieldRow — edit mode', () => {
   it('focuses the name input on open and returns focus to the Edit button on Cancel', async () => {
     const user = userEvent.setup()

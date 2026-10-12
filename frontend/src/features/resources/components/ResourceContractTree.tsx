@@ -3,6 +3,7 @@ import { useQueries } from '@tanstack/react-query'
 import { Box, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, Search, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { CopyValueButton } from '@/components/CopyValueButton'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { listFieldsForResource } from '@/features/fields/api'
@@ -197,7 +198,13 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote,
           <FieldFlags required={field.required} nullable={field.nullable} side="response" />
         </span>
         <FieldDetails field={field} environmentNote={environmentNote} className={stackedDetailsIndent(depth + 1)} />
-        <span role="cell" className={cn('flex items-center justify-end', FIELD_ACTIONS_CELL)}>
+        <span role="cell" className={cn('flex items-center justify-end gap-0.5', FIELD_ACTIONS_CELL)}>
+          <CopyValueButton
+            value={field.name}
+            label={`field name ${field.name}`}
+            iconSize={12}
+            className="rounded-md hover:bg-muted group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+          />
           {nestedResource && (
             <button
               type="button"

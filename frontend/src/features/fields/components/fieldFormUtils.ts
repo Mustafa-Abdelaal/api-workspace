@@ -15,7 +15,7 @@ import type { Field, FieldType } from '@/types/field'
  *  The Field and Type columns take a user-set width from `--field-name-col` / `--field-type-col`
  *  (`useFieldColumnStyle`, set on the table root) and fall back to the default track. */
 export const FIELD_ROW_GRID =
-  'grid grid-cols-[var(--field-name-col,minmax(6rem,14rem))_var(--field-type-col,minmax(5rem,10rem))_8.5rem_minmax(0,1fr)_3.5rem] items-center gap-x-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_minmax(4.5rem,7rem)_8.5rem_3.5rem]'
+  'grid grid-cols-[var(--field-name-col,minmax(6rem,14rem))_var(--field-type-col,minmax(5rem,10rem))_8.5rem_minmax(0,1fr)_5rem] items-center gap-x-2 @max-[48rem]:grid-cols-[minmax(0,1fr)_minmax(4.5rem,7rem)_8.5rem_5rem]'
 
 /** Bounds of a user-set column width, in px, plus a cap as a share of the table's own width
  *  (`cqw`) so a width saved in a wide window never squeezes the details column to nothing in a

@@ -1,5 +1,6 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockResources, mockResourceFields } from '@/test/handlers'
@@ -47,6 +48,16 @@ describe('InheritanceMatrix', () => {
         expect(screen.getByTestId(`inherited-field-${f.id}`)).toBeInTheDocument()
       })
     })
+  })
+
+  it('copies an inherited field name from its row', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderWithProviders(<InheritanceMatrix resource={mockResources[1]} allResources={mockResources} />)
+    const name = mockResourceFields.find((f) => f.fieldable_id === mockResources[0].id)!.name
+
+    await user.click(await screen.findByRole('button', { name: `Copy field name ${name}` }))
+    expect(writeText).toHaveBeenCalledWith(name)
   })
 
   it('shows empty message when parent has no fields', async () => {

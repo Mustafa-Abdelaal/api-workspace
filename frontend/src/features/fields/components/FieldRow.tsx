@@ -3,6 +3,7 @@ import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { Trash2, Layers, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { CopyValueButton } from '@/components/CopyValueButton'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -142,33 +143,37 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         </span>
         <FieldDetails field={field} environmentNote={environmentNote} />
         <span role="cell" className={cn('flex items-center justify-end gap-0.5', FIELD_ACTIONS_CELL)}>
-          {canEdit && (
-            <span className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
-              <Button
-                ref={editButtonRef}
-                variant="ghost"
-                size="sm"
-                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
-                onClick={() => setIsEditing(true)}
-                disabled={isPending}
-                aria-label={`Edit field ${field.name}`}
-                title="Edit field"
-              >
-                <Pencil size={12} />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
-                onClick={() => setShowDeleteDialog(true)}
-                disabled={isPending}
-                aria-label={`Delete field ${field.name}`}
-                title="Delete field"
-              >
-                <Trash2 size={12} />
-              </Button>
-            </span>
-          )}
+          <span className="flex items-center gap-0.5 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100">
+            {/* Copy is for every reader — the key is what a frontend or mobile developer types next. */}
+            <CopyValueButton value={field.name} label={`field name ${field.name}`} iconSize={12} className="opacity-100 rounded-md hover:bg-muted" />
+            {canEdit && (
+              <>
+                <Button
+                  ref={editButtonRef}
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                  onClick={() => setIsEditing(true)}
+                  disabled={isPending}
+                  aria-label={`Edit field ${field.name}`}
+                  title="Edit field"
+                >
+                  <Pencil size={12} />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive"
+                  onClick={() => setShowDeleteDialog(true)}
+                  disabled={isPending}
+                  aria-label={`Delete field ${field.name}`}
+                  title="Delete field"
+                >
+                  <Trash2 size={12} />
+                </Button>
+              </>
+            )}
+          </span>
         </span>
       </div>
 

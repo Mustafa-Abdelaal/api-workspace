@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -90,7 +90,7 @@ describe('ResourceContractTree', () => {
       expected.forEach((f) => expect(screen.getByText(f.name)).toBeInTheDocument())
     })
     // Plain fields (no resource_id) still render a bare type badge, not a link.
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /: toggle / })).not.toBeInTheDocument()
   })
 
   // ── Nested resource link rendering ────────────────────────────────────────────
@@ -263,7 +263,28 @@ describe('ResourceContractTree', () => {
 
     await waitFor(() => expect(screen.getByText('self')).toBeInTheDocument())
     expect(screen.getByText('object')).toBeInTheDocument()
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /: toggle / })).not.toBeInTheDocument()
+  })
+})
+
+describe('ResourceContractTree — copy name', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+  })
+
+  it('copies a field name from its row, nested rows included', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Copy field name token' }))
+    expect(writeText).toHaveBeenLastCalledWith('token')
+
+    await user.click(screen.getByRole('button', { name: /toggle userresource shape/i }))
+    await user.click(await screen.findByRole('button', { name: 'Copy field name email' }))
+    expect(writeText).toHaveBeenLastCalledWith('email')
   })
 })
 

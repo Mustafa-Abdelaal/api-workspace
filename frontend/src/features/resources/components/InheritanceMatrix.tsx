@@ -1,6 +1,7 @@
 import { Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
+import { CopyValueButton } from '@/components/CopyValueButton'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import type { Resource } from '@/types/resource'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
@@ -59,7 +60,7 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
               <div
                 key={field.id}
                 role="row"
-                className={cn(FIELD_ROW_GRID, 'min-h-7 px-2 text-xs')}
+                className={cn(FIELD_ROW_GRID, 'group/row min-h-7 px-2 text-xs')}
                 data-testid={`inherited-field-${field.id}`}
               >
                 <span role="cell" data-field-col="name" className="font-mono flex items-center gap-1 min-w-0 text-foreground">
@@ -82,7 +83,14 @@ export function InheritanceMatrix({ resource, allResources, ownFieldNames }: Inh
                   {field.default_value && <span className="hidden font-sans @max-[48rem]:inline">default </span>}
                   {field.default_value}
                 </span>
-                <span role="cell" className={FIELD_ACTIONS_CELL} />
+                <span role="cell" className={cn('flex items-center justify-end', FIELD_ACTIONS_CELL)}>
+                  <CopyValueButton
+                    value={field.name}
+                    label={`field name ${field.name}`}
+                    iconSize={12}
+                    className="rounded-md hover:bg-muted group-hover/row:opacity-100 group-focus-within/row:opacity-100"
+                  />
+                </span>
               </div>
             )
           })}
