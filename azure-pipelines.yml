@@ -21,10 +21,11 @@
 #     the `pr:` block below — PR builds only run through this branch policy.
 #  3. Disable or delete the old deploy-only pipeline registered on
 #     azure-pipelines-deploy.yml — this file supersedes it.
-#  4. Pipelines > Environments > New environment > `Postboy-Production` (None) >
-#     Approvals and checks: add an Exclusive Lock, and approvers if wanted.
+#  4. Deploys go through the project's shared `Production` environment (the one the
+#     other iSupply pipelines deploy through), so its approvals and checks apply here too.
 #  5. First run on main: permit this pipeline to use the `api-workspace-deploy` variable
-#     group, the SSH service connection it names and the environment, when the run asks.
+#     group, the SSH service connection it names and the Production environment, when
+#     the run asks (the environment part needs the Administrator role on Production).
 #  6. For the CancelSuperseded* jobs: Pipelines > this pipeline > Manage security >
 #     "<Project> Build Service (<org>)" > Stop builds = Allow (without it they only warn).
 
@@ -112,8 +113,8 @@ stages:
               artifact: 'frontend-dist'
 
 # ─── Production ──────────────────────────────────────────────────────────────
-# Approvals, if wanted, live on the Postboy-Production Environment in the
-# Azure DevOps UI — approvers change without a code change.
+# Uses the project's shared Production environment: its approvals and checks
+# (set in the Azure DevOps UI) gate this deploy like every other project's.
   - stage: DeployProduction
     displayName: 'Deploy → Production'
     dependsOn:
@@ -129,7 +130,7 @@ stages:
     jobs:
       - deployment: Deploy
         displayName: 'git checkout + composer deploy + ship frontend assets'
-        environment: 'Postboy-Production'
+        environment: 'Production'
         strategy:
           runOnce:
             deploy:

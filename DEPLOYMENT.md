@@ -16,8 +16,8 @@ Every push to `main` runs the same checks, then, only if they all pass:
 1. **BuildFrontend** (Azure-hosted agent) — `npm ci && npm run build` in
    `frontend/`, publishes `frontend/dist` as a pipeline artifact. npm never
    runs on the server.
-2. **DeployProduction** (Azure-hosted agent, `Postboy-Production`
-   environment, over SSH to your server):
+2. **DeployProduction** (Azure-hosted agent, the project's shared
+   `Production` environment, over SSH to your server):
    - `git fetch origin && git checkout --force <commit>` in the server's repo
      clone (updates `backend/` and everything else tracked by git)
    - `composer deploy` inside `backend/` — `composer install --no-dev`,
@@ -221,16 +221,23 @@ If an older deploy-only pipeline is still registered on
 `azure-pipelines-deploy.yml` (removed — `azure-pipelines.yml` replaces it),
 disable or delete it.
 
-Create the deploy environment before the first run: **Pipelines** →
-**Environments** → **New environment** → name `Postboy-Production`,
-resource **None** → **Create**, then **⋮** → **Approvals and checks** → add
-an **Exclusive Lock** (one production deploy at a time) and, if wanted,
-**Approvals** (who must approve each production deploy).
+The deploy goes through the project's existing, shared `Production`
+environment (**Pipelines** → **Environments** → `Production`) — the same one
+the other iSupply pipelines deploy through — so there is no environment to
+create. Its **Approvals and checks** apply to this deploy too: if `Production`
+requires approvers, every Postboy production deploy waits for one of them.
+An Exclusive Lock there lets only one run of *this* pipeline deploy at a time
+(the lock is per pipeline, so it doesn't serialize Postboy against other
+projects); with its default `runLatest` behavior, older waiting runs are
+canceled.
 
 The first run on `main` stops at **DeployProduction** until you permit the
 pipeline to use the `api-workspace-deploy` variable group, the SSH service
-connection it names and the `Postboy-Production` environment (the run
-page shows a **Permit** button).
+connection it names and the `Production` environment (the run page shows a
+**Permit** button). To skip that pause, add the pipeline up front:
+`Production` → **⋮** → **Security** → **Pipeline permissions** → **+**.
+Both need the **Administrator** role on `Production`; without it, ask whoever
+administers that environment.
 
 Two jobs cancel runs that a newer one has made obsolete: on a PR, a new push
 cancels that PR's older runs; on `main`, a finished deploy cancels older
