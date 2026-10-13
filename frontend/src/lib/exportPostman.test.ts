@@ -30,6 +30,9 @@ vi.mock('@/features/variables/api', () => ({
   createEnvironmentVariable: vi.fn(),
   createProjectVariable: vi.fn(),
   listProjectVariables: vi.fn(),
+  listEnvironments: vi.fn(),
+  listEnvironmentVariables: vi.fn(),
+  listGlobalVariables: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
@@ -37,7 +40,13 @@ import { createFolder } from '@/features/folders/api'
 import { createEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
 import { createExample } from '@/features/examples/api'
-import { createProjectVariable } from '@/features/variables/api'
+import {
+  createProjectVariable,
+  listEnvironments,
+  listEnvironmentVariables,
+  listGlobalVariables,
+  listProjectVariables,
+} from '@/features/variables/api'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -420,6 +429,13 @@ describe('round trip through the Postman importer', () => {
     vi.mocked(createDTO).mockResolvedValue({ id: 'dto' } as Awaited<ReturnType<typeof createDTO>>)
     vi.mocked(createExample).mockResolvedValue(example('x'))
     vi.mocked(createProjectVariable).mockResolvedValue(variable('x', null))
+    vi.mocked(listProjectVariables).mockResolvedValue([])
+    // A new project starts with its seeded environments, which take the requests' {{placeholders}}.
+    vi.mocked(listEnvironments).mockResolvedValue([
+      { id: 'env-dev', project_id: 'new-project', name: 'development', is_active: false, created_at: '', updated_at: '' },
+    ])
+    vi.mocked(listEnvironmentVariables).mockResolvedValue([])
+    vi.mocked(listGlobalVariables).mockResolvedValue([])
   })
 
   async function roundTrip(options = { includeVariableValues: true }) {

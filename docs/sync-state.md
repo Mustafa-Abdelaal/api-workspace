@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3ab6293b4ee46d5412153f6ecf0a142b3a8cdbb1
+last_synced_commit: e4319456e1421e530f212adb5176e193e758df73
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).
@@ -65,3 +65,8 @@ last_synced_commit: 3ab6293b4ee46d5412153f6ecf0a142b3a8cdbb1
      Docs: lines. The unsaved-auth Send fix after 7c23817 carries its own changelog/user-guide edits. -->
 <!-- 2026-10-11 (Phase 8 closeout): advanced 7c23817..3ab6293 — 3ab6293 (unsaved-auth Send fix) carries its own Docs: line
      (v1.3.0 changelog, endpoints user guide). The closeout commit after it is docs/phase-8.md only. -->
+<!-- 2026-10-13 (J1): advanced 3ab6293..e431945 — every non-merge commit in the range carries its own Docs: line
+     (55dde35 and 8971237 are merges whose changes come in with their branch commits; 0543664 is a CI/deploy-only
+     squash that updates DEPLOYMENT.md itself, outside the Feature Guide and handbook). The J1 slice after
+     e431945 (Postman import adds undeclared {{placeholders}} as empty environment variables) carries its own README,
+     endpoints user-guide and ADR 032 amendment edits. -->

@@ -6,6 +6,7 @@ import {
   executeImport,
   allEndpointIds,
   filterImportPlan,
+  planPlaceholderNames,
 } from './importPostman'
 
 // ── API mocks ─────────────────────────────────────────────────────────────────
@@ -40,6 +41,9 @@ vi.mock('@/features/variables/api', () => ({
   createEnvironmentVariable: vi.fn(),
   createProjectVariable: vi.fn(),
   listProjectVariables: vi.fn(),
+  listEnvironments: vi.fn(),
+  listEnvironmentVariables: vi.fn(),
+  listGlobalVariables: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
@@ -54,6 +58,9 @@ import {
   createEnvironmentVariable,
   createProjectVariable,
   listProjectVariables,
+  listEnvironments,
+  listEnvironmentVariables,
+  listGlobalVariables,
 } from '@/features/variables/api'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -1497,6 +1504,10 @@ describe('executeImport', () => {
       id: 'pv-1', project_id: PROJ_ID, key: 'base', value: 'y',
       created_at: '', updated_at: '',
     })
+    vi.mocked(listProjectVariables).mockResolvedValue([])
+    vi.mocked(listEnvironments).mockResolvedValue([])
+    vi.mocked(listEnvironmentVariables).mockResolvedValue([])
+    vi.mocked(listGlobalVariables).mockResolvedValue([])
   })
 
   it('calls createProject with destination name for new mode', async () => {
@@ -2130,5 +2141,278 @@ describe('executeImport', () => {
     vi.mocked(createProject).mockRejectedValue(new Error('Network error'))
     const plan = buildImportPlan(makeCollection(), null)
     await expect(executeImport(plan, { mode: 'new', name: 'Test' }, () => {})).rejects.toThrow('Network error')
+  })
+})
+
+// ── Placeholder variables ─────────────────────────────────────────────────────
+
+describe('planPlaceholderNames', () => {
+  it('finds every {{name}} an endpoint carries: path, query, header and path-param values, body and auth', () => {
+    const plan = buildImportPlan(makeCollection({
+      item: [
+        {
+          name: 'Everything',
+          request: {
+            method: 'POST',
+            url: {
+              raw: '/{{tenant}}/orders/:id?page={{page}}',
+              query: [{ key: 'page', value: '{{page}}' }, { key: '{{queryKey}}', value: 'x', disabled: true }],
+              variable: [{ key: 'id', value: '{{orderId}}' }],
+            },
+            header: [{ key: 'X-Trace', value: '{{ traceId }}' }, { key: '{{headerKey}}', value: 'v', disabled: true }],
+            body: { mode: 'raw', raw: '{"note":"{{note}}"}' },
+            auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+          },
+        },
+        {
+          name: 'Form',
+          request: {
+            method: 'POST',
+            url: { raw: '/form' },
+            body: { mode: 'urlencoded', urlencoded: [{ key: 'code', value: '{{code}}' }] },
+            auth: { type: 'basic', basic: [{ key: 'username', value: '{{user}}' }, { key: 'password', value: '{{pass}}' }] },
+          },
+        },
+        {
+          name: 'OAuth',
+          request: {
+            method: 'GET',
+            url: { raw: '/me' },
+            auth: { type: 'oauth2', oauth2: [
+              { key: 'grant_type', value: 'client_credentials' },
+              { key: 'accessTokenUrl', value: '{{authHost}}/token' },
+              { key: 'clientId', value: '{{clientId}}' },
+            ] },
+          },
+        },
+      ],
+    }), null)
+
+    expect(planPlaceholderNames(plan, false)).toEqual([
+      'tenant', 'note', 'page', 'traceId', 'orderId', 'token', 'code', 'user', 'pass', 'authHost', 'clientId',
+    ])
+  })
+
+  it("adds a new project's Base URL and Default Auth, which only a new project gets", () => {
+    const plan = buildImportPlan(makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://{{host}}/api' }],
+      auth: { type: 'apikey', apikey: [{ key: 'value', value: '{{apiKey}}' }, { key: 'key', value: 'X-Key' }] },
+      item: [],
+    }), null)
+
+    expect(planPlaceholderNames(plan, true)).toEqual(['host', 'apiKey'])
+    expect(planPlaceholderNames(plan, false)).toEqual([])
+  })
+
+  it('leaves out baseUrl, blank and over-long names, and counts names differing only in case once', () => {
+    const long = 'a'.repeat(256)
+    const plan = buildImportPlan(makeCollection({
+      item: [{
+        name: 'E',
+        request: { method: 'GET', url: { raw: `/{{baseUrl}}/{{ }}/{{${long}}}/{{Token}}/{{token}}/{{Token}}` } },
+      }],
+    }), null)
+
+    expect(planPlaceholderNames(plan, false)).toEqual(['Token'])
+  })
+})
+
+describe('executeImport — placeholder variables', () => {
+  const collection = makeCollection({
+    variable: [{ key: 'region', value: 'eu' }],
+    item: [{
+      name: 'Get Order',
+      request: {
+        method: 'GET',
+        url: { raw: '/{{region}}/{{tenant}}/orders?status={{status}}', query: [{ key: 'status', value: '{{status}}' }] },
+        header: [{ key: 'Authorization', value: 'Bearer {{token}}' }, { key: 'X-Locale', value: '{{locale}}' }],
+        body: { mode: 'raw', raw: '{"user":"{{userId}}"}' },
+      },
+    }],
+  })
+  const PROJECT = 'existing-proj'
+
+  function environment(id: string, name: string) {
+    return { id, project_id: PROJECT, name, is_active: false, created_at: '', updated_at: '' }
+  }
+  function envVariable(environmentId: string, key: string, value: string | null = 'set') {
+    return { id: `ev-${environmentId}-${key}`, environment_id: environmentId, key, value, created_at: '', updated_at: '' }
+  }
+  function projectVariable(key: string, value: string | null = 'set') {
+    return { id: `pv-${key}`, project_id: PROJECT, key, value, created_at: '', updated_at: '' }
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(createEndpoint).mockResolvedValue({
+      id: EP_ID, project_id: PROJECT, folder_id: null, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
+      order: 0, method: 'GET', path: '/x', name: 'Get Order', description: null,
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(createDTO).mockResolvedValue({
+      id: DTO_ID, endpoint_id: EP_ID, description: null, used_by_count: 1, used_by: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(createEnvironment).mockResolvedValue(environment(ENV_ID, 'Postman'))
+    // What the collection variable just created looks like once the step reads the project back.
+    vi.mocked(listProjectVariables).mockResolvedValue([projectVariable('region', 'eu')])
+    vi.mocked(listEnvironments).mockResolvedValue([environment('env-dev', 'development'), environment('env-prod', 'production')])
+    vi.mocked(listEnvironmentVariables).mockResolvedValue([])
+    vi.mocked(listGlobalVariables).mockResolvedValue([])
+  })
+
+  function seeded() {
+    return vi.mocked(createEnvironmentVariable).mock.calls.map(([envId, payload]) => [envId, payload.key, payload.value])
+  }
+
+  it('adds each undeclared {{name}} to the environments with no value, and counts it', async () => {
+    const steps: Array<[string, number, number]> = []
+    const result = await executeImport(
+      buildImportPlan(collection, null),
+      { mode: 'existing', projectId: PROJECT },
+      (label, done, total) => steps.push([label, done, total]),
+    )
+
+    // One create per name — the server copies a new key into every sibling environment.
+    expect(seeded()).toEqual([
+      ['env-dev', 'tenant', null],
+      ['env-dev', 'userId', null],
+      ['env-dev', 'status', null],
+      ['env-dev', 'token', null],
+      ['env-dev', 'locale', null],
+    ])
+    // Only the collection variable becomes a project variable; `region` is skipped because of it.
+    expect(vi.mocked(createProjectVariable).mock.calls).toEqual([[PROJECT, { key: 'region', value: 'eu' }]])
+    expect(result.placeholderVariableCount).toBe(5)
+    expect(result.placeholderVariableTarget).toBe('environments')
+    expect(result.variableCount).toBe(1)
+    const last = steps[steps.length - 1]
+    expect(last[0]).toBe("Added 5 empty variables for the requests' {{placeholders}}")
+    expect(last[1]).toBe(last[2])
+  })
+
+  it('leaves out names a project variable (any case), every environment or a Global variable already has', async () => {
+    vi.mocked(listProjectVariables).mockResolvedValue([projectVariable('region', 'eu'), projectVariable('Tenant', '')])
+    vi.mocked(listEnvironmentVariables).mockImplementation(async (envId) => [
+      envVariable(envId, 'status', null),
+      ...(envId === 'env-prod' ? [envVariable(envId, 'Locale')] : []),
+    ])
+    vi.mocked(listGlobalVariables).mockResolvedValue([
+      { id: 'g-token', key: 'token', value: 'mine', created_at: '', updated_at: '' },
+    ])
+
+    const result = await executeImport(buildImportPlan(collection, null), { mode: 'existing', projectId: PROJECT }, () => {})
+
+    expect(listEnvironmentVariables).toHaveBeenCalledTimes(2)
+    // `locale` is missing only from development, so it goes there in production's spelling.
+    expect(seeded()).toEqual([
+      ['env-dev', 'userId', null],
+      ['env-dev', 'Locale', null],
+    ])
+    expect(result.placeholderVariableCount).toBe(2)
+    expect(updateEndpoint).not.toHaveBeenCalled()
+  })
+
+  it('leaves out names the imported environment file defines', async () => {
+    vi.mocked(listProjectVariables).mockResolvedValue([])
+    vi.mocked(listEnvironments).mockResolvedValue([environment(ENV_ID, 'Postman')])
+    vi.mocked(listEnvironmentVariables).mockResolvedValue([envVariable(ENV_ID, 'tenant', 'acme'), envVariable(ENV_ID, 'token', 'secret')])
+    const plan = buildImportPlan(makeCollection({ item: collection.item }), makeEnvFile('Postman', [
+      { key: 'tenant', value: 'acme' },
+      { key: 'token', value: 'secret' },
+    ]))
+
+    const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+    expect(seeded().filter(([, , value]) => value === null)).toEqual([
+      [ENV_ID, 'region', null],
+      [ENV_ID, 'userId', null],
+      [ENV_ID, 'status', null],
+      [ENV_ID, 'locale', null],
+    ])
+    expect(result.placeholderVariableCount).toBe(4)
+  })
+
+  it('falls back to empty project variables when the project has no environment', async () => {
+    vi.mocked(listEnvironments).mockResolvedValue([])
+
+    const result = await executeImport(buildImportPlan(collection, null), { mode: 'existing', projectId: PROJECT }, () => {})
+
+    expect(createEnvironmentVariable).not.toHaveBeenCalled()
+    expect(vi.mocked(createProjectVariable).mock.calls.map(([, payload]) => [payload.key, payload.value])).toEqual([
+      ['region', 'eu'],
+      ['tenant', null],
+      ['userId', null],
+      ['status', null],
+      ['token', null],
+      ['locale', null],
+    ])
+    expect(result.placeholderVariableCount).toBe(5)
+    expect(result.placeholderVariableTarget).toBe('project')
+  })
+
+  it('skips a name the server refuses and still finishes the import', async () => {
+    vi.mocked(createEnvironmentVariable).mockImplementation(async (envId, payload) => {
+      if (payload.key === 'status') throw new Error('The key has already been taken.')
+      return envVariable(envId, payload.key, null)
+    })
+    const steps: Array<[string, number, number]> = []
+
+    const result = await executeImport(
+      buildImportPlan(collection, null),
+      { mode: 'existing', projectId: PROJECT },
+      (label, done, total) => steps.push([label, done, total]),
+    )
+
+    expect(seeded().map(([, key]) => key)).toEqual(['tenant', 'userId', 'status', 'token', 'locale'])
+    expect(result.placeholderVariableCount).toBe(4)
+    expect(result.placeholderFailedNames).toEqual(['status'])
+    expect(result.placeholderUncheckedNames).toEqual([])
+    expect(result.endpointCount).toBe(1)
+    const last = steps[steps.length - 1]
+    expect(last[0]).toBe("Added 4 empty variables for the requests' {{placeholders}} — 1 couldn't be added")
+    expect(last[1]).toBe(last[2])
+  })
+
+  it('skips the step, without failing the import, when the project cannot be read back', async () => {
+    vi.mocked(listGlobalVariables).mockRejectedValue(new Error('Network error'))
+    const steps: string[] = []
+
+    const result = await executeImport(buildImportPlan(collection, null), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+    expect(createEnvironmentVariable).not.toHaveBeenCalled()
+    expect(result.placeholderVariableCount).toBe(0)
+    expect(result.placeholderVariableTarget).toBeNull()
+    // Unchecked, so every name is listed to check — including `region`, which the collection variable covers.
+    expect(result.placeholderUncheckedNames).toEqual(['region', 'tenant', 'userId', 'status', 'token', 'locale'])
+    expect(result.placeholderFailedNames).toEqual([])
+    expect(steps[steps.length - 1]).toBe("Couldn't check which {{placeholder}} variables already exist — none were added")
+  })
+
+  it('creates nothing on a re-import once every environment has every name', async () => {
+    vi.mocked(listEnvironmentVariables).mockImplementation(async (envId) =>
+      ['tenant', 'status', 'token', 'locale', 'userId'].map((key) => envVariable(envId, key, null)),
+    )
+    const steps: string[] = []
+    const result = await executeImport(
+      buildImportPlan(collection, null),
+      { mode: 'existing', projectId: PROJECT },
+      (label) => steps.push(label),
+    )
+
+    expect(createEnvironmentVariable).not.toHaveBeenCalled()
+    expect(result.placeholderVariableCount).toBe(0)
+    expect(steps[steps.length - 1]).toBe('Every {{placeholder}} the requests use already has a variable')
+  })
+
+  it('reads nothing back when the requests use no {{placeholder}}', async () => {
+    const plan = buildImportPlan(makeCollection({
+      item: [{ name: 'Plain', request: { method: 'GET', url: { raw: '/health' } } }],
+    }), null)
+
+    await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+    expect(listGlobalVariables).not.toHaveBeenCalled()
+    expect(createEnvironmentVariable).not.toHaveBeenCalled()
+    expect(createProjectVariable).not.toHaveBeenCalled()
   })
 })

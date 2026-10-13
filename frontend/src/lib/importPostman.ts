@@ -9,8 +9,12 @@ import { createExample } from '@/features/examples/api'
 import {
   createEnvironment,
   createEnvironmentVariable,
+  listEnvironments,
+  listEnvironmentVariables,
+  listGlobalVariables,
 } from '@/features/variables/api'
 import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
+import { parseVariableChips } from '@/features/request/components/variableChipParsing'
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -241,6 +245,19 @@ export interface ImportResult {
   /** Endpoints left out because the existing project already has one with the same name
    *  in the same folder path — always 0 unless `skipDuplicateEndpoints` was set. */
   skippedEndpointCount: number
+  /** `{{name}}` placeholders the imported requests use that no variable declared yet, each
+   *  added with no value to every environment (see `planPlaceholderNames`). */
+  placeholderVariableCount: number
+  /** Where those went: `'environments'`, or `'project'` for a project with no environment
+   *  (project variables, which the Variables panel doesn't list). `null` when none were added. */
+  placeholderVariableTarget: 'environments' | 'project' | null
+  /** Placeholders that couldn't be declared because the server refused the key (e.g. one its
+   *  collation treats as equal to another, `cafe`/`café`). The rest of the import has already
+   *  been written, so this step never fails it. */
+  placeholderFailedNames: string[]
+  /** Every placeholder name, when the project's existing variables couldn't be read back — the
+   *  import can't tell which of them already exist, so it declares none. Empty otherwise. */
+  placeholderUncheckedNames: string[]
 }
 
 export type ImportProgressCallback = (label: string, done: number, total: number) => void
@@ -1017,6 +1034,111 @@ export function planCounts(plan: ImportPlan) {
   }
 }
 
+// ── Placeholder variables ─────────────────────────────────────────────────────
+
+/** The variable `key` column's length — a longer name can't be stored. */
+const MAX_VARIABLE_KEY_LENGTH = 255
+
+/** An urlencoded body is stored percent-encoded (`code=%7B%7Bcode%7D%7D`), but its rows open
+ *  decoded, so its `{{name}}`s are read from the decoded text. */
+function decodeUrlencodedBody(body: string): string {
+  try {
+    return decodeURIComponent(body)
+  } catch {
+    return body
+  }
+}
+
+/**
+ * Every `{{name}}` the import writes into the project, in order of first appearance: each
+ * endpoint's path, query-param, header and path-param values, body and auth fields, plus a
+ * new project's Base URL and Default Auth. Parsed with the same `{{…}}` rule the request
+ * editor highlights (`parseVariableChips`). Header and query-param *keys* are left out — they
+ * are sent as written, never interpolated. Examples are left out too: they record what was
+ * sent, they're never sent themselves. `baseUrl` is reserved for the Base URL, a blank name
+ * isn't a variable, and a name past the key column's length can't be stored. Names differing
+ * only in case count once (the first spelling wins), since variable keys are unique
+ * case-insensitively on the server.
+ */
+export function planPlaceholderNames(plan: ImportPlan, newProject: boolean): string[] {
+  const texts: string[] = []
+  const addAuth = (config: AuthConfig | null | undefined) => {
+    for (const value of Object.values(config ?? {})) {
+      if (typeof value === 'string') texts.push(value)
+    }
+  }
+  if (newProject) {
+    texts.push(plan.baseUrl ?? '')
+    addAuth(plan.collectionAuth?.authConfig)
+  }
+  for (const ep of plan.endpoints) {
+    texts.push(ep.path, ep.bodyMode === 'urlencoded' ? decodeUrlencodedBody(ep.body ?? '') : (ep.body ?? ''))
+    for (const row of ep.queryParams ?? []) texts.push(row.value)
+    for (const row of ep.headers ?? []) texts.push(row.value)
+    texts.push(...Object.values(ep.pathParams ?? {}))
+    addAuth(ep.authConfig)
+  }
+
+  const names = new Map<string, string>()
+  for (const text of texts) {
+    for (const part of parseVariableChips(text)) {
+      if (part.type !== 'var') continue
+      const name = part.key
+      if (!name || isReservedBaseUrlKey(name) || name.length > MAX_VARIABLE_KEY_LENGTH) continue
+      if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name)
+    }
+  }
+  return [...names.values()]
+}
+
+interface VariableSeedTarget {
+  /** Where a missing name is created: the first environment lacking it (the server copies a
+   *  key added to one environment into every sibling that lacks it, values left empty), or
+   *  `null` for a project with no environment, where it becomes a project variable instead. */
+  environmentId: string | null
+  /** The spelling to create it in — an existing environment's, when one has it in another
+   *  casing, so the key set stays identical across environments. */
+  key: string
+}
+
+/**
+ * Where each name should be declared, following the Source Sync rule (ADR 032) so both
+ * importers fill the Variables panel's Project tab the same way — every key there lives in
+ * each environment. A name is skipped when every environment already has it, when the project
+ * has it as a project variable (an empty environment value would shadow it — Environment
+ * outranks Project in the resolver), or when it is one of the importing user's own Global
+ * variables (an empty value in any shared scope would outrank and blank it out). Project and
+ * environment keys compare case-insensitively, like the server's unique keys; a Global only
+ * by its exact name, the way `{{…}}` resolves.
+ */
+async function placeholderSeedTargets(projectId: string, names: string[]): Promise<VariableSeedTarget[]> {
+  const [projectVariables, environments, globalVariables] = await Promise.all([
+    listProjectVariables(projectId),
+    listEnvironments(projectId),
+    listGlobalVariables(),
+  ])
+  const environmentVariables = await Promise.all(environments.map((env) => listEnvironmentVariables(env.id)))
+  const projectKeys = new Set(projectVariables.map((v) => v.key.trim().toLowerCase()))
+  const globalKeys = new Set(globalVariables.map((v) => v.key.trim()))
+  /** lower-cased key → its spelling, per environment, in `environments` order. */
+  const environmentKeys = environmentVariables.map((rows) => new Map(rows.map((v) => [v.key.trim().toLowerCase(), v.key.trim()])))
+
+  const targets: VariableSeedTarget[] = []
+  for (const name of names) {
+    const lower = name.toLowerCase()
+    if (projectKeys.has(lower) || globalKeys.has(name)) continue
+    if (environments.length === 0) {
+      targets.push({ environmentId: null, key: name })
+      continue
+    }
+    const lacking = environments.findIndex((_, i) => !environmentKeys[i].has(lower))
+    if (lacking === -1) continue
+    const spelling = environmentKeys.find((keys) => keys.has(lower))?.get(lower) ?? name
+    targets.push({ environmentId: environments[lacking].id, key: spelling })
+  }
+  return targets
+}
+
 // ── Import orchestration ──────────────────────────────────────────────────────
 
 export interface ImportOptions {
@@ -1135,6 +1257,10 @@ export async function executeImport(
     variableCount: 0,
     firstEndpointId: null,
     skippedEndpointCount: duplicates?.skippedEndpointCount ?? 0,
+    placeholderVariableCount: 0,
+    placeholderVariableTarget: null,
+    placeholderFailedNames: [],
+    placeholderUncheckedNames: [],
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
@@ -1144,6 +1270,7 @@ export async function executeImport(
   const totalExamples = plan.endpoints.reduce((n, e) => n + e.examples.length, 0)
   const hasEnv = plan.environmentName != null && plan.environmentVariables.length > 0
   const hasCollVars = plan.collectionVariables.length > 0
+  const placeholderNames = planPlaceholderNames(plan, destination.mode === 'new')
 
   let done = 0
   const total =
@@ -1155,7 +1282,8 @@ export async function executeImport(
     endpointsWithResource.length +
     totalExamples +
     (hasCollVars ? 1 : 0) +
-    (hasEnv ? 1 : 0)
+    (hasEnv ? 1 : 0) +
+    (placeholderNames.length > 0 ? 1 : 0)
 
   function step(label: string) {
     done++
@@ -1307,6 +1435,45 @@ export async function executeImport(
       result.variableCount++
     }
     step(`Created environment "${plan.environmentName}"`)
+  }
+
+  // ── Step 6: Undeclared {{placeholders}} → empty variables in every environment ──
+  // Runs last, so the collection and environment variables just created count as declared.
+  // Best effort: everything above is already written, so a failure here (the read-back, or a
+  // key the server refuses) skips the names it affects instead of failing the whole import —
+  // a retry into a new project would duplicate everything.
+  if (placeholderNames.length > 0) {
+    let targets: VariableSeedTarget[] | null = null
+    try {
+      targets = await placeholderSeedTargets(projectId, placeholderNames)
+    } catch {
+      result.placeholderUncheckedNames = placeholderNames
+    }
+    for (const target of targets ?? []) {
+      try {
+        if (target.environmentId === null) {
+          await createProjectVariable(projectId, { key: target.key, value: null })
+        } else {
+          await createEnvironmentVariable(target.environmentId, { key: target.key, value: null })
+        }
+        result.placeholderVariableCount++
+        result.placeholderVariableTarget = target.environmentId === null ? 'project' : 'environments'
+      } catch {
+        result.placeholderFailedNames.push(target.key)
+      }
+    }
+    const added = result.placeholderVariableCount
+    const failed = result.placeholderFailedNames.length
+    const failedNote = failed > 0 ? ` — ${failed} couldn't be added` : ''
+    step(
+      result.placeholderUncheckedNames.length > 0
+        ? "Couldn't check which {{placeholder}} variables already exist — none were added"
+        : added > 0
+          ? `Added ${added} empty variable${added === 1 ? '' : 's'} for the requests' {{placeholders}}${failedNote}`
+          : failed > 0
+            ? `${failed} {{placeholder}} variable${failed === 1 ? '' : 's'} couldn't be added`
+            : 'Every {{placeholder}} the requests use already has a variable',
+    )
   }
 
   return result

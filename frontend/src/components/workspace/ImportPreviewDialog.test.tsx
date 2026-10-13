@@ -64,6 +64,10 @@ const MOCK_RESULT: ImportResult = {
   variableCount: 1,
   firstEndpointId: 'ep-imported-1',
   skippedEndpointCount: 0,
+  placeholderVariableCount: 0,
+  placeholderVariableTarget: null,
+  placeholderFailedNames: [],
+  placeholderUncheckedNames: [],
 }
 
 function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): File[] {
@@ -553,6 +557,40 @@ describe('done state', () => {
     await waitFor(() => {
       expect(screen.queryByText('Import complete')).not.toBeInTheDocument()
     })
+  })
+
+  it('reports the empty project variables added for the requests\' {{placeholders}}', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, placeholderVariableCount: 6, placeholderVariableTarget: 'environments' })
+    await runToCompletion()
+    expect(screen.getByText('Variables to fill in')).toBeInTheDocument()
+    expect(screen.getByText('6')).toBeInTheDocument()
+    expect(screen.getByText(/fill them in on the Variables panel's Project tab/i)).toBeInTheDocument()
+  })
+
+  it('says where the empty variables went when the project has no environment', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, placeholderVariableCount: 2, placeholderVariableTarget: 'project' })
+    await runToCompletion()
+    expect(screen.getByText(/The project has no environment/i)).toBeInTheDocument()
+    expect(screen.queryByText(/added to every environment/i)).not.toBeInTheDocument()
+  })
+
+  it('names the variables that could not be added, and still completes', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, placeholderFailedNames: ['café', 'ß'] })
+    await runToCompletion()
+    expect(screen.getByText(/couldn't be added — add them on the Variables panel's Project tab: café, ß\./i)).toBeInTheDocument()
+  })
+
+  it('names the variables to check when existing ones could not be read', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, placeholderUncheckedNames: ['tenant', 'token'] })
+    await runToCompletion()
+    expect(screen.getByText(/Couldn't check which variables already exist/i)).toHaveTextContent('tenant, token.')
+    expect(screen.queryByText(/couldn't be added/i)).not.toBeInTheDocument()
+  })
+
+  it('says nothing about empty variables when none were added', async () => {
+    await runToCompletion()
+    expect(screen.queryByText('Variables to fill in')).not.toBeInTheDocument()
+    expect(screen.queryByText(/fill them in/i)).not.toBeInTheDocument()
   })
 
   it('hides the "Open first endpoint" button when the import created no endpoints', async () => {

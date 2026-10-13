@@ -33,6 +33,8 @@ import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
 import { OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { useUIStore } from '@/lib/store'
 
 type Phase = 'preview' | 'progress' | 'done' | 'error'
@@ -178,6 +180,13 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       )
 
       await queryClient.invalidateQueries({ queryKey: projectsQueryKey })
+      // The import adds variables (collection variables, environments, empty {{placeholder}} keys)
+      // that a Variables panel already open on this project would otherwise not show.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(importResult.projectId) }),
+        queryClient.invalidateQueries({ queryKey: environmentListQueryKey(importResult.projectId) }),
+        queryClient.invalidateQueries({ queryKey: ['environment-variables'] }),
+      ])
       setSelectedProject(importResult.projectId)
       setResult(importResult)
       setPhase('done')
@@ -438,6 +447,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <StatRow label="Resources created" value={result.resourceCount} />
               <StatRow label="Examples" value={result.exampleCount} />
               <StatRow label="Variables" value={result.variableCount} />
+              {result.placeholderVariableCount > 0 && (
+                <StatRow label="Variables to fill in" value={result.placeholderVariableCount} />
+              )}
               {result.skippedEndpointCount > 0 && (
                 <StatRow label="Duplicates skipped" value={result.skippedEndpointCount} />
               )}
@@ -445,6 +457,32 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             <p className="text-xs text-muted-foreground">
               The project has been selected in the sidebar.
             </p>
+            {result.placeholderVariableTarget === 'environments' && (
+              <p className="text-xs text-muted-foreground">
+                Variables the requests use but nothing defined were added to every environment
+                with no value — fill them in on the Variables panel's Project tab.
+              </p>
+            )}
+            {result.placeholderVariableTarget === 'project' && (
+              <p className="text-xs text-muted-foreground">
+                The project has no environment, so variables the requests use but nothing defined
+                were saved on the project with no value, where the Variables panel doesn't list
+                them — add an environment on its Project tab and set them there.
+              </p>
+            )}
+            {result.placeholderFailedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                These variables the requests use couldn't be added — add them on the Variables
+                panel's Project tab: {result.placeholderFailedNames.join(', ')}.
+              </p>
+            )}
+            {result.placeholderUncheckedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Couldn't check which variables already exist, so none were added for the requests'
+                placeholders — check these on the Variables panel's Project tab:{' '}
+                {result.placeholderUncheckedNames.join(', ')}.
+              </p>
+            )}
             {destinationMode === 'new' && plan?.baseUrl == null && (
               <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
