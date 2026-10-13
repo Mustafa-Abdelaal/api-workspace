@@ -46,6 +46,17 @@ function useProjectData({ failEndpoints = false, slow = false } = {}) {
     http.get(`${API}/projects/:projectId/variables`, () =>
       HttpResponse.json({ data: [{ id: 'v1', project_id: PROJECT_ID, key: 'secret', value: 's3cret', created_at: TS, updated_at: TS }] }),
     ),
+    http.get(`${API}/projects/:projectId/environments`, () =>
+      HttpResponse.json({ data: ['dev', 'prod'].map((id) => ({ id, project_id: PROJECT_ID, name: id, is_active: id === 'dev', created_at: TS, updated_at: TS })) }),
+    ),
+    http.get(`${API}/environments/:envId/variables`, ({ params }) =>
+      HttpResponse.json({
+        data: [
+          { id: `${String(params.envId)}-token`, environment_id: params.envId, key: 'token', value: `${String(params.envId)}-t0k3n`, created_at: TS, updated_at: TS },
+          { id: `${String(params.envId)}-secret`, environment_id: params.envId, key: 'Secret', value: 'env-value', created_at: TS, updated_at: TS },
+        ],
+      }),
+    ),
     http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
   )
 }
@@ -86,9 +97,11 @@ describe('ExportPostmanSection', () => {
     expect(clickedDownloads).toEqual(['Shop API.postman_collection.json'])
     const collection = await savedCollection()
     expect(collection.item.map((i) => i.name)).toEqual(['List users'])
+    // Environment variables go out by name only, once each; `Secret` is already exported as a project variable.
     expect(collection.variable).toEqual([
       { key: 'baseUrl', value: 'https://api.example.com' },
       { key: 'secret', value: '' },
+      { key: 'token', value: '' },
     ])
   })
 
@@ -101,7 +114,10 @@ describe('ExportPostmanSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
     await screen.findByRole('status')
-    expect((await savedCollection()).variable).toContainEqual({ key: 'secret', value: 's3cret' })
+    const { variable } = await savedCollection()
+    expect(variable).toContainEqual({ key: 'secret', value: 's3cret' })
+    // Environment values never leave, even with the box ticked.
+    expect(variable).toContainEqual({ key: 'token', value: '' })
   })
 
   it('shows the pending state while the project loads', async () => {

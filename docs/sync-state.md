@@ -2,7 +2,10 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: e4319456e1421e530f212adb5176e193e758df73
+last_synced_commit: 621decef06b03462fbcb21f37bc3a87cfef4a5bc
+<!-- 2026-10-13 (J1b): advanced e431945..621dece — 621dece carries its own Docs: line (README, endpoints user-guide,
+     ADR 032 amendment). The J1b slice after it (collection variables go to every environment; export writes environment
+     variable names) carries its own README, endpoints and project-management user-guide and ADR 032 edits. -->
 
 <!-- 2026-09-24: synced b909375..b82df58 — cfa257f (Scratchpad entry point, cascade-delete
      warning, DTO help), ce5ba3c (macOS signing), plus visual-guide-history §9 (stale since 9b80f62).

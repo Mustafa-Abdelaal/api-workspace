@@ -1,7 +1,7 @@
 import { listFolders } from '@/features/folders/api'
 import { listEndpoints } from '@/features/endpoints/api'
 import { listExamples } from '@/features/examples/api'
-import { listProjectVariables } from '@/features/variables/api'
+import { listEnvironmentVariables, listEnvironments, listProjectVariables } from '@/features/variables/api'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
@@ -99,25 +99,33 @@ export interface PostmanExportSource {
   /** Keyed by endpoint id; an endpoint with no entry has no examples. */
   examplesByEndpoint: Record<string, EndpointExample[]>
   variables: ProjectVariable[]
+  /** Every environment variable key in the project, each once — exported by name only. */
+  environmentVariableKeys: string[]
 }
 
 export interface PostmanExportOptions {
   /** Off by default: variables carry no secret flag, so their values stay out of the file
-   *  unless the user opts in. The project's Base URL is always written — it is project
-   *  configuration, not a variable. */
+   *  unless the user opts in. Applies to project variables only — environment variables are
+   *  always written without values (which environment's would it be?). The project's Base URL
+   *  is always written — it is project configuration, not a variable. */
   includeVariableValues: boolean
 }
 
 /** Fetches everything `buildPostmanCollection` needs for one project. */
 export async function loadPostmanExportSource(project: Project): Promise<PostmanExportSource> {
-  const [folders, endpoints, variables] = await Promise.all([
+  const [folders, endpoints, variables, environments] = await Promise.all([
     listFolders(project.id),
     listEndpoints(project.id),
     listProjectVariables(project.id),
+    listEnvironments(project.id),
   ])
-  const examples = await Promise.all(endpoints.map((e) => listExamples(e.id)))
+  const [examples, environmentVariables] = await Promise.all([
+    Promise.all(endpoints.map((e) => listExamples(e.id))),
+    Promise.all(environments.map((env) => listEnvironmentVariables(env.id))),
+  ])
   const examplesByEndpoint = Object.fromEntries(endpoints.map((e, i) => [e.id, examples[i]]))
-  return { project, folders, endpoints, examplesByEndpoint, variables }
+  const environmentVariableKeys = [...new Set(environmentVariables.flat().map((v) => v.key))]
+  return { project, folders, endpoints, examplesByEndpoint, variables, environmentVariableKeys }
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -292,7 +300,7 @@ function buildRequestItem(endpoint: Endpoint, examples: EndpointExample[], hasBa
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order
 
 export function buildPostmanCollection(source: PostmanExportSource, options: PostmanExportOptions): PostmanCollection {
-  const { project, folders, endpoints, examplesByEndpoint, variables } = source
+  const { project, folders, endpoints, examplesByEndpoint, variables, environmentVariableKeys } = source
   const baseUrl = project.base_url?.trim() ?? ''
   const hasBaseUrl = baseUrl !== ''
 
@@ -312,6 +320,19 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
     return [...childFolders, ...requests]
   }
 
+  // Environment variables are where an import puts a collection's variables (ADR 032), so
+  // their names go back out as collection variables — always empty: values differ per
+  // environment and may be secrets. A name a project variable already exports (any case)
+  // isn't repeated.
+  const projectVariables = variables.filter((v) => !isReservedBaseUrlKey(v.key))
+  const exportedKeys = new Set(projectVariables.map((v) => v.key.toLowerCase()))
+  const environmentOnlyKeys = environmentVariableKeys.filter((key) => {
+    const lower = key.toLowerCase()
+    if (isReservedBaseUrlKey(key) || exportedKeys.has(lower)) return false
+    exportedKeys.add(lower)
+    return true
+  })
+
   const projectAuth = project.default_auth_type === 'inherit' || project.default_auth_type === 'none'
     ? undefined
     : toPostmanAuth(project.default_auth_type, project.default_auth_config as AuthConfig | null)
@@ -326,9 +347,8 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
     ...(projectAuth && { auth: projectAuth }),
     variable: [
       ...(hasBaseUrl ? [{ key: 'baseUrl', value: baseUrl }] : []),
-      ...variables
-        .filter((v) => !isReservedBaseUrlKey(v.key))
-        .map((v) => ({ key: v.key, value: options.includeVariableValues ? (v.value ?? '') : '' })),
+      ...projectVariables.map((v) => ({ key: v.key, value: options.includeVariableValues ? (v.value ?? '') : '' })),
+      ...environmentOnlyKeys.map((key) => ({ key, value: '' })),
     ],
   }
 }

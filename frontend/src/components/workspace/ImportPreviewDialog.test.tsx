@@ -62,6 +62,8 @@ const MOCK_RESULT: ImportResult = {
   resourceCount: 2,
   exampleCount: 4,
   variableCount: 1,
+  collectionVariableTarget: null,
+  collectionVariableFailedNames: [],
   firstEndpointId: 'ep-imported-1',
   skippedEndpointCount: 0,
   placeholderVariableCount: 0,
@@ -585,6 +587,26 @@ describe('done state', () => {
     await runToCompletion()
     expect(screen.getByText(/Couldn't check which variables already exist/i)).toHaveTextContent('tenant, token.')
     expect(screen.queryByText(/couldn't be added/i)).not.toBeInTheDocument()
+  })
+
+  it('says the collection\'s variables went to every environment, and where to find them', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, variableCount: 3, collectionVariableTarget: 'environments' })
+    await runToCompletion()
+    expect(screen.getByText(/The collection's variables were added to every environment with their values/i))
+      .toHaveTextContent("find them on the Variables panel's Project tab.")
+  })
+
+  it('says where the collection\'s variables went when the project has no environment', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, collectionVariableTarget: 'project' })
+    await runToCompletion()
+    expect(screen.getByText(/so the collection's variables were saved on the project/i)).toBeInTheDocument()
+    expect(screen.queryByText(/added to every environment/i)).not.toBeInTheDocument()
+  })
+
+  it('names the collection variables that could not be saved everywhere, and still completes', async () => {
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, collectionVariableFailedNames: ['token', 'tenant'] })
+    await runToCompletion()
+    expect(screen.getByText(/These collection variables couldn't be saved in every environment/i)).toHaveTextContent('token, tenant.')
   })
 
   it('says nothing about empty variables when none were added', async () => {

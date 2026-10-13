@@ -44,7 +44,7 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
       <p className="text-xs text-muted-foreground">Export</p>
       <p className="text-[11px] text-muted-foreground">
         Download this project as a Postman Collection v2.1 file: folders, endpoints, examples, auth
-        and project variables. Environments are not included.
+        and variables. Environment variables go in by name only, never with their values.
       </p>
       <div className="flex items-start gap-2 pt-1">
         <Checkbox
@@ -64,8 +64,9 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
           </Label>
           <p className="text-[10px] text-muted-foreground leading-snug">
             Off: project variables are exported with empty values, so tokens and keys stay out
-            of the file. The Base URL is always included, and so is a credential typed straight
-            into an auth field (a Basic password, an OAuth 2.0 client secret).
+            of the file. Environment variables are always empty. The Base URL is always included,
+            and so is a credential typed straight into an auth field (a Basic password, an OAuth
+            2.0 client secret).
           </p>
         </div>
       </div>

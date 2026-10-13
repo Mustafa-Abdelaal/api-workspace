@@ -457,6 +457,25 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             <p className="text-xs text-muted-foreground">
               The project has been selected in the sidebar.
             </p>
+            {result.collectionVariableTarget === 'environments' && (
+              <p className="text-xs text-muted-foreground">
+                The collection's variables were added to every environment with their values —
+                find them on the Variables panel's Project tab.
+              </p>
+            )}
+            {result.collectionVariableTarget === 'project' && (
+              <p className="text-xs text-muted-foreground">
+                The project has no environment, so the collection's variables were saved on the
+                project, where the Variables panel doesn't list them — add an environment on its
+                Project tab and set them there.
+              </p>
+            )}
+            {result.collectionVariableFailedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                These collection variables couldn't be saved in every environment — check them on
+                the Variables panel's Project tab: {result.collectionVariableFailedNames.join(', ')}.
+              </p>
+            )}
             {result.placeholderVariableTarget === 'environments' && (
               <p className="text-xs text-muted-foreground">
                 Variables the requests use but nothing defined were added to every environment

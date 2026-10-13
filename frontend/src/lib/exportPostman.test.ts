@@ -33,6 +33,7 @@ vi.mock('@/features/variables/api', () => ({
   listEnvironments: vi.fn(),
   listEnvironmentVariables: vi.fn(),
   listGlobalVariables: vi.fn(),
+  updateEnvironmentVariable: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
@@ -41,6 +42,7 @@ import { createEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
 import { createExample } from '@/features/examples/api'
 import {
+  createEnvironmentVariable,
   createProjectVariable,
   listEnvironments,
   listEnvironmentVariables,
@@ -127,7 +129,7 @@ function variable(key: string, value: string | null): ProjectVariable {
 }
 
 function source(overrides: Partial<PostmanExportSource> = {}): PostmanExportSource {
-  return { project: project(), folders: [], endpoints: [], examplesByEndpoint: {}, variables: [], ...overrides }
+  return { project: project(), folders: [], endpoints: [], examplesByEndpoint: {}, variables: [], environmentVariableKeys: [], ...overrides }
 }
 
 const NO_VALUES = { includeVariableValues: false }
@@ -194,6 +196,19 @@ describe('buildPostmanCollection', () => {
       { key: 'baseUrl', value: 'https://api.example.com' },
       { key: 'tenant', value: 'acme' },
       { key: 'secret', value: 's3cret' },
+    ])
+  })
+
+  it('exports environment variable names, always empty and once each, after the project variables', () => {
+    const col = buildPostmanCollection(source({
+      variables: [variable('tenant', 'acme')],
+      environmentVariableKeys: ['token', 'Tenant', 'baseUrl', 'region', 'TOKEN'],
+    }), { includeVariableValues: true })
+    expect(col.variable).toEqual([
+      { key: 'baseUrl', value: 'https://api.example.com' },
+      { key: 'tenant', value: 'acme' },
+      { key: 'token', value: '' },
+      { key: 'region', value: '' },
     ])
   })
 
@@ -518,18 +533,32 @@ describe('round trip through the Postman importer', () => {
     })
   })
 
-  it('recreates project variables, with or without their values', async () => {
+  it('recreates the collection variables in the new project\'s environment, with or without their values', async () => {
     await roundTrip({ includeVariableValues: true })
-    expect(vi.mocked(createProjectVariable).mock.calls.map(([, payload]) => payload)).toEqual([
-      { key: 'tenant', value: 'acme' },
-      { key: 'apiKey', value: 'k-123' },
+    expect(createProjectVariable).not.toHaveBeenCalled()
+    expect(vi.mocked(createEnvironmentVariable).mock.calls.slice(0, 2)).toEqual([
+      ['env-dev', { key: 'tenant', value: 'acme' }],
+      ['env-dev', { key: 'apiKey', value: 'k-123' }],
     ])
 
-    vi.mocked(createProjectVariable).mockClear()
+    vi.mocked(createEnvironmentVariable).mockClear()
     await roundTrip({ includeVariableValues: false })
-    expect(vi.mocked(createProjectVariable).mock.calls.map(([, payload]) => payload)).toEqual([
-      { key: 'tenant', value: '' },
-      { key: 'apiKey', value: '' },
+    expect(vi.mocked(createEnvironmentVariable).mock.calls.slice(0, 2)).toEqual([
+      ['env-dev', { key: 'tenant', value: '' }],
+      ['env-dev', { key: 'apiKey', value: '' }],
+    ])
+  })
+
+  it('brings environment variable names back as variables of every environment', async () => {
+    const file = JSON.parse(JSON.stringify(buildPostmanCollection(
+      source({ variables: [variable('tenant', 'acme')], environmentVariableKeys: ['token'] }),
+      { includeVariableValues: true },
+    ))) as unknown
+    await executeImport(buildImportPlan(file, null), { mode: 'new', name: 'Shop API' }, () => {})
+    // (The placeholder step that follows reads back a stub, so only the collection's own count.)
+    expect(vi.mocked(createEnvironmentVariable).mock.calls.slice(0, 2)).toEqual([
+      ['env-dev', { key: 'tenant', value: 'acme' }],
+      ['env-dev', { key: 'token', value: '' }],
     ])
   })
 
