@@ -123,3 +123,71 @@ describe('useDeleteField', () => {
     expect(invalidated).toContainEqual([...key])
   })
 })
+
+describe('Resource usages invalidation', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  function trackInvalidations() {
+    const { wrapper, queryClient } = makeWrapper()
+    const invalidated: unknown[][] = []
+    const orig = queryClient.invalidateQueries.bind(queryClient)
+    queryClient.invalidateQueries = (opts) => {
+      invalidated.push((opts as { queryKey: unknown[] }).queryKey)
+      return orig(opts)
+    }
+    return { wrapper, invalidated }
+  }
+  const touchesUsages = (invalidated: unknown[][]) => invalidated.some((k) => k[0] === 'resource-usages')
+
+  it('refreshes the usages when a created field is typed as a Resource', async () => {
+    const { wrapper, invalidated } = trackInvalidations()
+    const { result } = renderHook(() => useCreateFieldForResource(mockResources[0].id), { wrapper })
+
+    act(() => {
+      result.current.mutate({ name: 'owner', type: 'object', resource_id: mockResources[1].id })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(touchesUsages(invalidated)).toBe(true)
+  })
+
+  it('leaves the usages alone for a plain created field', async () => {
+    const { wrapper, invalidated } = trackInvalidations()
+    const { result } = renderHook(() => useCreateFieldForResource(mockResources[0].id), { wrapper })
+
+    act(() => {
+      result.current.mutate({ name: 'email', type: 'string' })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(touchesUsages(invalidated)).toBe(false)
+  })
+
+  it('refreshes the usages when an update changes a field\'s Resource', async () => {
+    const { wrapper, invalidated } = trackInvalidations()
+    const key = fieldListForDTOQueryKey(mockDTO.id)
+    const { result } = renderHook(() => useUpdateField(key), { wrapper })
+
+    act(() => {
+      result.current.mutate({ id: mockDTOFields[0].id, payload: { resource_id: null } })
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(touchesUsages(invalidated)).toBe(true)
+  })
+
+  it('refreshes the usages when a field is deleted', async () => {
+    const { wrapper, invalidated } = trackInvalidations()
+    const key = fieldListForDTOQueryKey(mockDTO.id)
+    const { result } = renderHook(() => useDeleteField(key), { wrapper })
+
+    act(() => {
+      result.current.mutate(mockDTOFields[0].id)
+    })
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+    expect(touchesUsages(invalidated)).toBe(true)
+  })
+})

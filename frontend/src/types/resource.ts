@@ -36,7 +36,8 @@ export interface ResourceUsageChild {
 
 export interface ResourceUsageNestedField {
   field_name: string
-  parent_type: 'dto' | 'resource'
+  /** `endpoint`: a response key the endpoint returns beside its Resource (ResourceService::getUsages). */
+  parent_type: 'dto' | 'resource' | 'endpoint'
   parent_id: string
   parent_name: string
 }

@@ -244,7 +244,7 @@ function ResourceDeleteConfirm({
           ))}
           {usages.nested_in_fields.map((f, i) => (
             <span key={i} className="truncate">
-              • Field "{f.field_name}" on {f.parent_type === 'dto' ? 'DTO' : 'Resource'} "{f.parent_name}"
+              • Field "{f.field_name}" on {f.parent_type === 'dto' ? 'DTO' : f.parent_type === 'endpoint' ? 'Endpoint' : 'Resource'} "{f.parent_name}"
             </span>
           ))}
         </div>

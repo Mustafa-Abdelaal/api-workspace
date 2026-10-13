@@ -8,6 +8,7 @@ import { QueryParamEnvironments } from './QueryParamEnvironments'
 import { ContractSectionHeader } from './ContractSectionHeader'
 import { ResourceContractTree } from '@/features/resources/components/ResourceContractTree'
 import { ResourceLinker } from '@/features/resources/components/ResourceLinker'
+import { ResourceUsedBy } from '@/features/resources/components/ResourceUsedBy'
 import { ResponseShapeDifferences, ResponseShapeSection } from '@/features/resources/components/ResponseShapeSection'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -148,9 +149,10 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
                 <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} />
                 {linkedResource && resourceFields && (
                   <span className="text-xs text-muted-foreground">
-                    {resourceFields.length} {linkedResource.parent_id ? 'own ' : ''}field{resourceFields.length === 1 ? '' : 's'} · shared Resource
+                    {resourceFields.length} {linkedResource.parent_id ? 'own ' : ''}field{resourceFields.length === 1 ? '' : 's'}
                   </span>
                 )}
+                {linkedResource && <ResourceUsedBy endpoint={endpoint} resource={linkedResource} resources={resources} />}
               </>
             }
           />

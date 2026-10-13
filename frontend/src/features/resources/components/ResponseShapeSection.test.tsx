@@ -56,7 +56,7 @@ describe('ResponseShapeSection', () => {
   it('keeps a paginated response under data and says why the box is locked', () => {
     renderSection({ ...base, response_shape: 'paginated', response_wrapped: false })
 
-    const box = screen.getByRole('checkbox', { name: /wrapped in data/i })
+    const box = screen.getByRole('checkbox', { name: /response is inside a data key/i })
     expect(box).toBeChecked()
     expect(box).toHaveAttribute('aria-disabled', 'true')
     expect(box).toHaveAccessibleDescription('A paginated response always has data, links and meta.')
@@ -115,7 +115,7 @@ describe('ResponseShapeSection', () => {
     const bodies = captureUpdate()
     renderSection()
 
-    await userEvent.setup().click(screen.getByRole('checkbox', { name: /wrapped in data/i }))
+    await userEvent.setup().click(screen.getByRole('checkbox', { name: /response is inside a data key/i }))
 
     await waitFor(() => expect(bodies).toEqual([{ response_wrapped: false }]))
   })

@@ -146,7 +146,7 @@ Request DTO from the body's fields and a linked Response Resource from the examp
 "DTOs created: 1, Resources created: 1" you saw on the done screen above, already populated on the
 endpoint's Contract tab:
 
-![The Contract tab of the imported "Create User" endpoint: a Request body section (4 fields, 0 required) with fields name/email/age/isActive, and a Response section linked to the "Create User" Resource chip, with Object/List/Paginated and "Wrapped in data" controls above its fields id/name/email/age/isActive/role, each tagged optional](images/endpoints-and-contract/13-imported-dto-and-resource.png)
+![The Contract tab of the imported "Create User" endpoint: a Request body section (4 fields, 0 required) with fields name/email/age/isActive, and a Response section linked to the "Create User" Resource chip, with Object/List/Paginated and "Response is inside a data key" controls above its fields id/name/email/age/isActive/role, each tagged optional](images/endpoints-and-contract/13-imported-dto-and-resource.png)
 
 Auth Postboy *can't* represent also falls back to Inherit, but with a warning naming which requests
 need attention: Digest, OAuth 1.0, an OAuth 2.0 Password or Implicit grant, an API Key typed as

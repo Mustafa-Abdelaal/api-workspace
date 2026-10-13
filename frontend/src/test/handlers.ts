@@ -732,6 +732,14 @@ export const handlers = [
     return HttpResponse.json({ data: updated })
   }),
 
+  http.get(`${API}/resources/:id/usages`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: { children: [], endpoints: [], nested_in_fields: [] } })
+  }),
+
   http.delete(`${API}/resources/:id`, ({ params, request }) => {
     const auth = request.headers.get('Authorization')
     if (!auth?.startsWith('Bearer ')) {

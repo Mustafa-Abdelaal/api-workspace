@@ -52,7 +52,7 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
   const hasExtras = (extras?.length ?? 0) > 0
   const wrapHint = isPaginated
     ? 'A paginated response always has data, links and meta.'
-    : 'Laravel’s default. Turn off when the backend calls withoutWrapping().'
+    : 'The fields sit under a top-level data key. Laravel does this by default; untick it when the backend calls withoutWrapping().'
 
   return (
     <div className="flex flex-col gap-2">
@@ -105,7 +105,7 @@ export function ResponseShapeSection({ endpoint, resource, canEdit, environments
                 }
               }}
             >
-              Wrapped in <code className="font-mono px-1 rounded-sm bg-muted">data</code>
+              Response is inside a <code className="font-mono px-1 rounded-sm bg-muted">data</code> key
             </Label>
           </div>
         </div>

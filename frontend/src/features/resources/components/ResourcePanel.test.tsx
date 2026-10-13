@@ -102,6 +102,26 @@ describe('ResourcePanel', () => {
     expect(screen.getByRole('button', { name: /^delete$/i })).toBeDisabled()
   })
 
+  it('names an endpoint whose response key nests the resource as an Endpoint', async () => {
+    server.use(
+      http.get(`${API}/resources/:id/usages`, () =>
+        HttpResponse.json({
+          data: {
+            children: [],
+            endpoints: [],
+            nested_in_fields: [{ field_name: 'user', parent_type: 'endpoint', parent_id: 'ep-9', parent_name: 'Me' }],
+          },
+        }),
+      ),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('UserResource'))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /delete resource/i })[0])
+
+    expect(await screen.findByText(/Field "user" on Endpoint "Me"/)).toBeInTheDocument()
+  })
+
   it('leaves Delete enabled when the resource has no usages', async () => {
     server.use(
       http.get(`${API}/resources/:id/usages`, () =>
