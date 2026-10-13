@@ -225,9 +225,9 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         <>
           <MethodBadge method={endpoint.method} className="w-auto" />
           {endpoint.name ? (
-            <span className="max-w-32 truncate">{endpoint.name}</span>
+            <span className="max-w-32 truncate" title={endpoint.name}>{endpoint.name}</span>
           ) : (
-            <span className="font-mono max-w-32 truncate">{endpoint.path}</span>
+            <span className="font-mono max-w-32 truncate" title={endpoint.path}>{endpoint.path}</span>
           )}
           <StatusDot tabId={tab.id} />
         </>
@@ -287,7 +287,7 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           <BookOpen size={11} className="shrink-0 text-muted-foreground" />
           <span className="sr-only">Example: </span>
           {method && <MethodBadge method={method} className="w-auto" />}
-          <span className="max-w-32 truncate">{example.name}</span>
+          <span className="max-w-32 truncate" title={example.name}>{example.name}</span>
           <StatusDot tabId={tab.id} />
         </>
       ) : (
@@ -321,7 +321,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
     >
       <Settings size={11} className="shrink-0 text-muted-foreground" />
-      <span className="max-w-32 truncate">{tab.label ?? 'Project Settings'}</span>
+      <span className="max-w-32 truncate" title={tab.label ?? 'Project Settings'}>{tab.label ?? 'Project Settings'}</span>
       <TabCloseButton
         tabId={tab.id}
         label={tab.label ?? 'Project Settings'}
@@ -358,7 +358,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
       onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
     >
       <Zap size={11} className="shrink-0 text-muted-foreground" />
-      <span className={cn('max-w-32 truncate', !suite && 'italic')}>{label}</span>
+      <span className={cn('max-w-32 truncate', !suite && 'italic')} title={label}>{label}</span>
       <TabCloseButton
         tabId={tab.id}
         label={label}

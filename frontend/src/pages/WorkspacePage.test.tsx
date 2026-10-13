@@ -921,6 +921,18 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     await waitFor(() => expect(useUIStore.getState().openTabs.length).toBe(before - 1))
   })
 
+  it('Alt+W closes the last open tab too, like its × button', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const [only] = useUIStore.getState().openTabs
+    act(() => useUIStore.setState({ openTabs: [only], activeTabId: only.id }))
+
+    fireEvent.keyDown(document, { key: '∑', code: 'KeyW', altKey: true })
+
+    await waitFor(() => expect(useUIStore.getState().openTabs).toHaveLength(0))
+    expect(useUIStore.getState().activeTabId).toBeNull()
+  })
+
   it('AltGr characters (Ctrl+Alt) do not trigger the Alt chords', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

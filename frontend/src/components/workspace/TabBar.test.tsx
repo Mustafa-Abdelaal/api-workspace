@@ -102,6 +102,25 @@ describe('TabBar', () => {
     expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
   })
 
+  it("gives a truncated endpoint tab label its full text on hover (UI-07)", () => {
+    const named = { ...ep2, name: 'Create a user with a very long descriptive name' }
+    useUIStore.setState({ openTabs: [tab(ep1), tab(named)], activeTabId: ep1.id })
+    const rendered = renderWithProviders(<TabBar />)
+    rendered.queryClient.setQueryData(endpointListQueryKey(projectId), [ep1, named])
+    rendered.rerender(<TabBar />)
+
+    expect(screen.getByText(named.name)).toHaveAttribute('title', named.name)
+    expect(screen.getByText(ep1.path)).toHaveAttribute('title', ep1.path)
+  })
+
+  it("gives a Project Settings tab's project name its full text on hover (UI-07)", () => {
+    const settingsTab = { type: 'project' as const, id: `project-${projectId}`, endpointId: '', projectId, label: 'A project with a very long name indeed' }
+    useUIStore.setState({ openTabs: [settingsTab], activeTabId: settingsTab.id })
+    renderTabBar()
+
+    expect(screen.getByText(settingsTab.label)).toHaveAttribute('title', settingsTab.label)
+  })
+
   it('renders the correct method for each tab when multiple tabs are open', () => {
     renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
     expect(screen.getByText('GET')).toBeInTheDocument()
@@ -124,6 +143,7 @@ describe('TabBar', () => {
     const exampleTabEl = screen.getByRole('tab', { name: new RegExp(example.name) })
     expect(exampleTabEl).toHaveAttribute('aria-selected', 'true')
     expect(exampleTabEl).toHaveAttribute('title', `Example of ${ep1.name || ep1.path}`)
+    expect(within(exampleTabEl).getByText(example.name)).toHaveAttribute('title', example.name)
     expect(within(exampleTabEl).queryByText('(unsaved changes)')).not.toBeInTheDocument()
     expect(within(exampleTabEl).getByRole('button', { name: `Close ${example.name}` })).toBeInTheDocument()
   })
@@ -591,6 +611,15 @@ describe('TabBar', () => {
     expect(screen.getByRole('tab')).toHaveAttribute('aria-selected', 'true')
   })
 
+  it("gives a truncated Workflow tab name its full name on hover (UI-07)", () => {
+    useUIStore.setState({ openTabs: [scenarioTab(suite.id)], activeTabId: suite.id })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    expect(screen.getByText(suite.name)).toHaveAttribute('title', suite.name)
+  })
+
   it('renders "Untitled Workflow" (italic) for an unsaved Workflow tab with no matching suite', () => {
     useUIStore.setState({ openTabs: [scenarioTab('temp-uuid-not-yet-saved')], activeTabId: 'temp-uuid-not-yet-saved' })
     const rendered = renderTabBar()
@@ -630,7 +659,7 @@ describe('TabBar', () => {
     await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
     expect(useUIStore.getState().openTabs).toHaveLength(1)
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
-    expect(screen.getByText(/This workflow has unsaved changes/)).toBeInTheDocument()
+    expect(screen.getByText(`\u201c${suite.name}\u201d has unsaved changes. Cancel to go back and save it, or discard the changes and close.`)).toBeInTheDocument()
     // There is no Save here: the draft lives in the editor, so the choices are go back or discard.
     expect(screen.queryByRole('button', { name: /save and close/i })).not.toBeInTheDocument()
 
@@ -639,6 +668,23 @@ describe('TabBar', () => {
     // Discard really discards: the kept draft and the unsaved flag go too.
     expect(useUIStore.getState().scenarioDrafts[suite.id]).toBeUndefined()
     expect(useUIStore.getState().saveStatus[suite.id]).toBeUndefined()
+  })
+
+  it('names a brand-new unsaved Workflow "Untitled Workflow" in the discard prompt, as its tab does', async () => {
+    const user = userEvent.setup()
+    const tempId = 'temp-uuid-not-yet-saved'
+    useUIStore.getState().seedScenarioDraft(tempId, defaultForm(suite))
+    useUIStore.setState({
+      openTabs: [scenarioTab(tempId)],
+      activeTabId: tempId,
+      saveStatus: { [tempId]: 'unsaved' },
+    })
+    const rendered = renderTabBar()
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    await user.click(screen.getByRole('button', { name: 'Close Untitled Workflow' }))
+    expect(screen.getByText('\u201cUntitled Workflow\u201d has unsaved changes. Cancel to go back and save it, or discard the changes and close.')).toBeInTheDocument()
   })
 
   it('finds a Workflow tab in the overflow menu by suite name', async () => {

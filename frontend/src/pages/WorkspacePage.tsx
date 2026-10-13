@@ -660,7 +660,7 @@ export function WorkspacePage() {
     }
   }, [activeTab, isRequestTab, endpoints, activeEndpoint, activeEndpointExamples, closeTab])
 
-  // Close active tab (guard: no-op when only one tab open), toggle theme and new project use
+  // Close active tab (the last one too, same as its × button), toggle theme and new project use
   // Alt chords — the one binding for each, identical on the web and in the desktop app.
   // Browsers keep Ctrl/Cmd+W, Ctrl+Shift+T and Ctrl+Shift+N for themselves (close tab, reopen
   // tab, new incognito window) and never deliver them to a page, so no shortcut uses them.
@@ -672,7 +672,7 @@ export function WorkspacePage() {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
         if (!e.shiftKey && e.code === 'KeyW') {
           e.preventDefault()
-          if (activeTabId && openTabs.length > 1) requestClose(activeTabId)
+          if (activeTabId) requestClose(activeTabId)
         } else if (e.shiftKey && e.code === 'KeyD') {
           e.preventDefault()
           toggleTheme()

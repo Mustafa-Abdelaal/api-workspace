@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { canEditProject } from '@/lib/permissions'
 import { useUIStore } from '@/lib/store'
@@ -44,6 +45,13 @@ export function useUnsavedTabCloseGuard() {
   const pendingCloseEndpoint = pendingClose?.type === 'endpoint'
     ? pendingCloseEndpoints?.find((e) => e.id === pendingClose.endpointId)
     : undefined
+  // Named the way its tab is: a brand-new Workflow has no saved suite yet, so "Untitled Workflow".
+  const { data: pendingCloseSuites } = useScenarioSuiteList(
+    pendingClose?.type === 'scenario' ? pendingClose.projectId : '',
+  )
+  const pendingCloseSuiteName = pendingClose?.type === 'scenario'
+    ? pendingCloseSuites?.find((s) => s.id === pendingClose.id)?.name || 'Untitled Workflow'
+    : undefined
   // A member who can't edit the project is never offered a save that can only 403.
   const { data: projects } = useProjectList()
   const canEditPendingClose = canEditProject(projects?.find((p) => p.id === pendingClose?.projectId))
@@ -69,7 +77,7 @@ export function useUnsavedTabCloseGuard() {
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
           <AlertDialogDescription>
             {pendingClose?.type === 'scenario'
-              ? 'This workflow has unsaved changes. Cancel to go back and save it, or discard the changes and close.'
+              ? `\u201c${pendingCloseSuiteName}\u201d has unsaved changes. Cancel to go back and save it, or discard the changes and close.`
               : canEditPendingClose
                 ? `\u201c${pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}\u201d has unsaved changes. Save them before closing, or discard them?`
                 : `\u201c${pendingCloseEndpoint?.name || pendingCloseEndpoint?.path || 'This endpoint'}\u201d has changes that can\u2019t be saved (view only). Cancel to keep editing, or discard them and close.`}
