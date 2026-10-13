@@ -15,6 +15,7 @@ import { contractFieldMaxDepth } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
+import { copyToClipboard } from '@/lib/clipboard'
 
 type ViewTab = 'body' | 'headers' | 'validation'
 
@@ -93,8 +94,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const [expandToken, setExpandToken] = useState<number | undefined>(undefined)
   const [expandTarget, setExpandTarget] = useState(true)
 
-  function handleCopy(body: string) {
-    void navigator.clipboard.writeText(body)
+  async function handleCopy(body: string) {
+    if (!(await copyToClipboard(body))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }

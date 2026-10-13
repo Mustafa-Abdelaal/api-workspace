@@ -13,6 +13,7 @@ import { useRegenerateToken } from '@/hooks/useRegenerateToken'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { copyToClipboard } from '@/lib/clipboard'
 
 export function ProfilePage() {
   const user = useAuthStore((s) => s.user)
@@ -280,9 +281,8 @@ export function ProfilePage() {
                   variant="ghost"
                   size="sm"
                   className="h-8 w-8 p-0 shrink-0"
-                  onClick={() => {
-                    if (accessToken) {
-                      void navigator.clipboard.writeText(accessToken)
+                  onClick={async () => {
+                    if (accessToken && (await copyToClipboard(accessToken))) {
                       setCopied(true)
                       setTimeout(() => setCopied(false), 1500)
                     }

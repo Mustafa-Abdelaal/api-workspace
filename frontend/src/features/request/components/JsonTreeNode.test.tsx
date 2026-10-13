@@ -115,9 +115,17 @@ describe('JsonTreeNode', () => {
     expect(screen.getByRole('button', { name: 'Collapse response' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: 'Collapse data' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: 'Collapse data.items' })).toBeInTheDocument()
-    // Two list items share the display label "item-N" but never a path.
+    // Two list items share the display label "item N" but never a path.
     expect(screen.getByRole('button', { name: 'Collapse data.items[0]' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Collapse data.items[1]' })).toBeInTheDocument()
+  })
+
+  it('names list items and counts fields in the words the Form uses (UI-09)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<JsonTreeNode value={{ tags: ['a'], owner: { id: 1, name: 'x', role: 'y' } }} />)
+    expect(screen.getByText('item 0:')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Collapse owner' }))
+    expect(screen.getByText('3 fields')).toBeInTheDocument()
   })
 
   it('keeps the leaf actions at the standard 24px hit target', () => {
@@ -225,13 +233,19 @@ describe('JsonTreeNode', () => {
       const deep = { a: { b: { c: { needle: 'found' } } } }
       renderWithProviders(<JsonTreeNode value={deep} filterQuery="needle" />)
       // "c" is past the default auto-expand depth (2) — without forced expansion it would
-      // stay collapsed to its "1 key" summary and the match would be invisible.
+      // stay collapsed to its "1 field" summary and the match would be invisible.
       // The full-match key text is split across a <mark> and a plain ":" text node
       // (highlighting), so match on the element's real textContent rather than getByText's
       // default direct-text-child-only comparison — RTL's own recommended pattern for text
       // split across elements.
       expect(screen.getByText((_, el) => el?.textContent === 'needle:')).toBeInTheDocument()
       expect(screen.getByText('found')).toBeInTheDocument()
+    })
+
+    it('matches a list item by the label it shows', () => {
+      renderWithProviders(<JsonTreeNode value={{ tags: ['alpha', 'beta'] }} filterQuery="item 1" />)
+      expect(screen.getByText('beta')).toBeInTheDocument()
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
     })
 
     it('matches on key name, not just value', () => {

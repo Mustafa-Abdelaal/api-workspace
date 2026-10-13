@@ -44,6 +44,7 @@ import type { BaseUrlSource } from '@/lib/interpolation'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
 import { chainRulesFromEndpoint } from '@/lib/chainRules'
+import { copyToClipboard } from '@/lib/clipboard'
 
 interface RequestPanelProps {
   tab: WorkspaceTab
@@ -270,9 +271,9 @@ export function RequestPanel({
     body: null,
   }
 
-  function handleCopyCurl() {
+  async function handleCopyCurl() {
     const request = lastExecutedRequest ?? draftAsCurlRequest
-    void navigator.clipboard.writeText(buildCurl(request))
+    if (!(await copyToClipboard(buildCurl(request)))) return
     if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
     setCurlCopied(true)
     curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
@@ -280,7 +281,7 @@ export function RequestPanel({
   // handleCopyCurl is rebuilt every render; wrapping it keeps it out of the keydown effect's
   // deps (so it no longer forces a re-subscribe each render) while the shortcut still always
   // reads the latest request.
-  const onCopyCurlShortcut = useEffectEvent(() => handleCopyCurl())
+  const onCopyCurlShortcut = useEffectEvent(() => void handleCopyCurl())
 
   useEffect(() => {
     return () => { if (curlTimerRef.current) clearTimeout(curlTimerRef.current) }

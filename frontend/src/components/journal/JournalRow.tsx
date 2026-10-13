@@ -5,6 +5,7 @@ import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
 import { JsonBlock } from '@/components/ReadableJson'
 import { SaveAsExampleModal } from '@/features/request/components/SaveAsExampleModal'
+import { copyToClipboard } from '@/lib/clipboard'
 
 interface JournalRowProps {
   entry: JournalEntry
@@ -98,9 +99,9 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
                 {entry.response.body && (
                   <button
                     className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation()
-                      void navigator.clipboard.writeText(entry.response.body!)
+                      if (!(await copyToClipboard(entry.response.body!))) return
                       setCopied(true)
                       setTimeout(() => setCopied(false), 1500)
                     }}

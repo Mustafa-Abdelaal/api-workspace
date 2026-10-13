@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useDeferredValue, useMemo, useState } from 'react'
 import { X } from 'lucide-react'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { renderHighlightedJson } from '@/lib/jsonHighlight'
@@ -86,8 +86,17 @@ export function ResponseBodyView({
     setPriorBody(body)
     setForceRenderLarge(false)
   }
-  const byteSize = new TextEncoder().encode(body).length
+  // Measured and parsed once per body, not on every render: typing in the search box
+  // re-renders this view per keystroke, and a fresh parse would also hand the tree new
+  // object identities, defeating `jsonValueMatchesQuery`'s per-object cache (2026-10-11
+  // UX audit UX-perf-response-search-reparse).
+  const byteSize = useMemo(() => new TextEncoder().encode(body).length, [body])
   const isLarge = byteSize > LARGE_BODY_THRESHOLD_BYTES
+  const renderBody = !isLarge || forceRenderLarge
+  const parsed = useMemo(() => (renderBody && body ? parseJSON(body) : null), [renderBody, body])
+  // The input keeps the typed text; the tree filters on a deferred copy, so a slow filter
+  // over a big body never holds up the keystroke itself.
+  const deferredQuery = useDeferredValue(query)
 
   if (isLarge && !forceRenderLarge) {
     return (
@@ -105,15 +114,11 @@ export function ResponseBodyView({
     )
   }
 
-  const parsed = bodyMode === 'pretty' ? parseJSON(body) : null
-  const rawParsed = bodyMode === 'raw' && body ? parseJSON(body) : null
-  const trimmedQuery = query.trim().toLowerCase()
-
   return (
     <>
       {bodyMode === 'raw' || !body ? (
         <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-words">
-          {!body ? '(empty response)' : rawParsed?.ok ? renderHighlightedJson(body) : body}
+          {!body ? '(empty response)' : parsed?.ok ? renderHighlightedJson(body) : body}
         </pre>
       ) : parsed && parsed.ok ? (
         <div className="flex flex-col gap-1">
@@ -136,28 +141,18 @@ export function ResponseBodyView({
               </button>
             )}
           </div>
-          {trimmedQuery && !jsonValueMatchesQuery(parsed.value, undefined, trimmedQuery) ? (
-            <div className="py-4 text-center text-xs text-muted-foreground">
-              No matches for &ldquo;{query}&rdquo;.
-            </div>
-          ) : (
-            <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
-              {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
-                  reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
-              <JsonTreeNode
-                value={parsed.value}
-                expandToken={expandToken}
-                expandTarget={expandTarget}
-                projectId={projectId}
-                environmentId={environmentId}
-                filterQuery={trimmedQuery || undefined}
-                resourceId={resourceId}
-                resourceFieldNames={resourceFieldNames}
-                contractMaxDepth={contractMaxDepth}
-                onNavigateToContractField={onNavigateToContractField}
-              />
-            </div>
-          )}
+          <ResponseTreeResult
+            value={parsed.value}
+            query={deferredQuery}
+            expandToken={expandToken}
+            expandTarget={expandTarget}
+            projectId={projectId}
+            environmentId={environmentId}
+            resourceId={resourceId}
+            resourceFieldNames={resourceFieldNames}
+            contractMaxDepth={contractMaxDepth}
+            onNavigateToContractField={onNavigateToContractField}
+          />
         </div>
       ) : (
         <div className="flex flex-col gap-1">
@@ -170,6 +165,32 @@ export function ResponseBodyView({
     </>
   )
 }
+
+type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' | 'contentType'> & {
+  value: unknown
+  /** The deferred search text as typed; trimmed and lowercased here. */
+  query: string
+}
+
+/** Memoized so a keystroke's urgent render (which still carries the previous deferred
+ * query) skips re-rendering the tree; only the deferred render with the new query does. */
+const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, ...treeProps }: ResponseTreeResultProps) {
+  const trimmedQuery = query.trim().toLowerCase()
+  if (trimmedQuery && !jsonValueMatchesQuery(value, undefined, trimmedQuery)) {
+    return (
+      <div className="py-4 text-center text-xs text-muted-foreground">
+        No matches for &ldquo;{query}&rdquo;.
+      </div>
+    )
+  }
+  return (
+    <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
+      {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
+          reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
+      <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} {...treeProps} />
+    </div>
+  )
+})
 
 function NonJsonBodyLabel({ contentType }: { contentType: string | null | undefined }) {
   const { warning, label } = describeNonJsonBody(contentType)

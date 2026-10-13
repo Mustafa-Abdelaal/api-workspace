@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Copy, Check } from 'lucide-react'
 import { ReadableJson } from '@/components/ReadableJson'
 import { LARGE_JSON_THRESHOLD_BYTES, parseJsonContainer } from '@/lib/readableJson'
+import { copyToClipboard } from '@/lib/clipboard'
 
 interface CurlPreviewPanelProps {
   curl: string
@@ -42,8 +43,8 @@ export function CurlPreviewPanel({ curl, body, onClose }: CurlPreviewPanelProps)
     return () => { if (timerRef.current) clearTimeout(timerRef.current) }
   }, [])
 
-  function handleCopy() {
-    void navigator.clipboard.writeText(curl)
+  async function handleCopy() {
+    if (!(await copyToClipboard(curl))) return
     if (timerRef.current) clearTimeout(timerRef.current)
     setCopied(true)
     timerRef.current = setTimeout(() => setCopied(false), 1500)

@@ -35,6 +35,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import type { CreateEndpointPayload, Endpoint } from '@/types/endpoint'
+import { copyToClipboard } from '@/lib/clipboard'
 
 interface EndpointRowProps {
   endpoint: Endpoint
@@ -145,10 +146,9 @@ export function EndpointRow({
   // scoped): write-only — copies a URL that opens this exact endpoint in a fresh tab via
   // WorkspacePage's `?p=&e=` handling. Never restores a session snapshot, so there's
   // nothing here that can go stale the way a full state-restore link could.
-  function handleCopyLink() {
+  async function handleCopyLink() {
     const url = `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`
-    void navigator.clipboard.writeText(url)
-    toast.success('Link copied')
+    if (await copyToClipboard(url)) toast.success('Link copied')
   }
 
   return (

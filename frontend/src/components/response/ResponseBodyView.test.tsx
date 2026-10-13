@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -127,6 +127,23 @@ describe('ResponseBodyView', () => {
 
       expect(screen.getByText('No matches for “zzzznomatch”.')).toBeInTheDocument()
       expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
+    })
+
+    it('parses the body once, not again on every keystroke', async () => {
+      const user = userEvent.setup()
+      const parseSpy = vi.spyOn(JSON, 'parse')
+      try {
+        renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+        const parsesOfBody = () => parseSpy.mock.calls.filter(([text]) => text === BODY).length
+        expect(parsesOfBody()).toBe(1)
+
+        await user.type(screen.getByLabelText('Search response body'), 'alice')
+
+        expect(screen.queryByText('count:')).not.toBeInTheDocument()
+        expect(parsesOfBody()).toBe(1)
+      } finally {
+        parseSpy.mockRestore()
+      }
     })
 
     it('clears the query and restores the full tree', async () => {

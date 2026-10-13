@@ -24,7 +24,7 @@ export function jsonValueMatchesQuery(value: unknown, keyName: string | undefine
     if (cached !== undefined) return cached
 
     const result = Array.isArray(value)
-      ? value.some((v, i) => jsonValueMatchesQuery(v, `item-${i}`, query))
+      ? value.some((v, i) => jsonValueMatchesQuery(v, `item ${i}`, query))
       : Object.entries(value as Record<string, unknown>).some(([k, v]) => jsonValueMatchesQuery(v, k, query))
 
     if (cache) {

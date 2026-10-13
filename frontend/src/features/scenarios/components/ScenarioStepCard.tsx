@@ -149,14 +149,14 @@ export function ScenarioStepCard({
       return { ok: false as const }
     }
   }, [dryRunResponseBody])
-  // A JSON object/array response reads as "4 keys" / "3 items" (the expanded view is the
+  // A JSON object/array response reads as "4 fields" / "3 items", the Form's words (the expanded view is the
   // readable tree); anything else keeps the truncated text preview.
   const dryRunBodyLabel = (() => {
     const parsed = parsedDryRunBody?.ok ? parsedDryRunBody.value : undefined
     if (Array.isArray(parsed)) return `${parsed.length} ${parsed.length === 1 ? 'item' : 'items'}`
     if (parsed !== null && typeof parsed === 'object') {
       const n = Object.keys(parsed).length
-      return `${n} ${n === 1 ? 'key' : 'keys'}`
+      return `${n} ${n === 1 ? 'field' : 'fields'}`
     }
     return dryRun?.bodyPreview
   })()

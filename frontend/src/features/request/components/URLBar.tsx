@@ -20,6 +20,7 @@ import { PathParamChipSpan } from './pathParamChip'
 import { parseUrlTokens } from '@/lib/urlTokens'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { BaseUrlSource } from '@/lib/interpolation'
+import { copyToClipboard } from '@/lib/clipboard'
 
 // ── Base URL chip ────────────────────────────────────────────────────────────
 //
@@ -74,8 +75,8 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
 
   useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current) }, [])
 
-  function handleCopy() {
-    void navigator.clipboard.writeText(resolvedBaseUrl)
+  async function handleCopy() {
+    if (!(await copyToClipboard(resolvedBaseUrl))) return
     setCopied(true)
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
     copiedTimerRef.current = setTimeout(() => setCopied(false), 1200)

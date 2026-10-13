@@ -227,7 +227,7 @@ describe('ResponseDisplay — dual-mode viewer', () => {
     await user.click(screen.getByRole('button', { name: 'Collapse user' }))
 
     expect(screen.queryByText('Bob')).not.toBeInTheDocument()
-    expect(screen.getByText('2 keys')).toBeInTheDocument()
+    expect(screen.getByText('2 fields')).toBeInTheDocument()
 
     // Expand again
     const expandUser = screen.getByRole('button', { name: 'Expand user' })

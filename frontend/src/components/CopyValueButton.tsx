@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { copyToClipboard } from '@/lib/clipboard'
 
 interface CopyValueButtonProps {
   value: string
@@ -15,8 +16,8 @@ interface CopyValueButtonProps {
 export function CopyValueButton({ value, className, label = 'header value', iconSize = 10 }: CopyValueButtonProps) {
   const [copied, setCopied] = useState(false)
 
-  function handleCopy() {
-    void navigator.clipboard.writeText(value)
+  async function handleCopy() {
+    if (!(await copyToClipboard(value))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1200)
   }

@@ -1,7 +1,9 @@
 import { act } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { toast } from 'sonner'
 import { CopyValueButton } from './CopyValueButton'
+import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
 
 const writeTextMock = vi.fn().mockResolvedValue(undefined)
 
@@ -26,14 +28,17 @@ describe('CopyValueButton', () => {
 
   // ── Feedback state ─────────────────────────────────────────────────────────
 
-  it('swaps to a check icon after copying, then reverts after the timeout', () => {
+  it('swaps to a check icon after copying, then reverts after the timeout', async () => {
     vi.useFakeTimers()
     const { container } = render(<CopyValueButton value="x" />)
     const button = screen.getByRole('button', { name: 'Copy header value' })
 
     expect(container.querySelector('.text-emerald-500')).not.toBeInTheDocument()
 
-    fireEvent.click(button)
+    // The check waits for the browser to accept the write, a microtask after the click.
+    await act(async () => {
+      fireEvent.click(button)
+    })
     expect(container.querySelector('.text-emerald-500')).toBeInTheDocument()
 
     act(() => {
@@ -42,6 +47,20 @@ describe('CopyValueButton', () => {
     expect(container.querySelector('.text-emerald-500')).not.toBeInTheDocument()
 
     vi.useRealTimers()
+  })
+
+  it('shows no check and says so when the browser refuses the write', async () => {
+    writeTextMock.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
+    const toastError = vi.spyOn(toast, 'error')
+    const { container } = render(<CopyValueButton value="x" />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy header value' }))
+    })
+
+    expect(container.querySelector('.text-emerald-500')).not.toBeInTheDocument()
+    expect(toastError).toHaveBeenCalledWith(COPY_FAILED_MESSAGE)
+    toastError.mockRestore()
   })
 
   // ── Boundary edge case ─────────────────────────────────────────────────────

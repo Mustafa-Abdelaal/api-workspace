@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -8,6 +8,8 @@ import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockResources, mockEndpoints } from '@/test/handlers'
+import { toast } from 'sonner'
+import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
 import { ResponseViewer } from './ResponseViewer'
 import type { ExecutionResponse } from '@/types/execution'
 import type { Endpoint } from '@/types/endpoint'
@@ -265,6 +267,37 @@ describe('ResponseViewer', () => {
     expect(screen.queryByLabelText('Expand all')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Collapse all')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Copy response body')).toBeInTheDocument()
+  })
+
+  // fireEvent, not userEvent: userEvent.setup() swaps in its own clipboard stub.
+  it('shows a check once the browser accepts the copied body', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    seedResponse(ok())
+    render()
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Copy response body'))
+    })
+
+    expect(writeText).toHaveBeenCalledWith('{"hello":"world"}')
+    expect(screen.getByLabelText('Copy response body').querySelector('.lucide-check')).toBeInTheDocument()
+    writeText.mockRestore()
+  })
+
+  it('shows no check and says so when the browser refuses to copy the body', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('Denied', 'NotAllowedError'))
+    const toastError = vi.spyOn(toast, 'error')
+    seedResponse(ok())
+    render()
+
+    await act(async () => {
+      fireEvent.click(screen.getByLabelText('Copy response body'))
+    })
+
+    expect(screen.getByLabelText('Copy response body').querySelector('.lucide-check')).not.toBeInTheDocument()
+    expect(toastError).toHaveBeenCalledWith(COPY_FAILED_MESSAGE)
+    writeText.mockRestore()
+    toastError.mockRestore()
   })
 
   it('expands every nested node when Expand all is clicked', async () => {

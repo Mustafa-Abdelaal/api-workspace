@@ -11,6 +11,7 @@ import { mockUser, mockEndpoints, mockDuplicatedEndpointId } from '@/test/handle
 import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { EndpointRow } from './EndpointRow'
+import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
 
 const API = 'http://localhost:8000/api'
 const endpoint = mockEndpoints[0] // GET /users
@@ -524,9 +525,24 @@ describe('EndpointRow', () => {
       expect(clipboardSpy).toHaveBeenCalledWith(
         `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`,
       )
-      expect(toastSuccessSpy).toHaveBeenCalledWith('Link copied')
+      await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Link copied'))
       clipboardSpy.mockRestore()
       toastSuccessSpy.mockRestore()
+    })
+
+    it('does not claim the link was copied when the browser refuses the write', async () => {
+      const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('Denied', 'NotAllowedError'))
+      const toastSuccessSpy = vi.spyOn(toast, 'success')
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+
+      await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith(COPY_FAILED_MESSAGE))
+      expect(toastSuccessSpy).not.toHaveBeenCalled()
+      clipboardSpy.mockRestore()
+      toastSuccessSpy.mockRestore()
+      toastErrorSpy.mockRestore()
     })
 
     it('does not call onOpen when Copy Link is clicked', async () => {

@@ -35,7 +35,7 @@ function ReadableValue({ value }: { value: unknown }) {
         <ul className="flex flex-wrap gap-1">
           {value.map((item, i) => (
             // Index keys: a read-only snapshot with no per-item identity, never reordered
-            // in place (same approach as JsonTreeNode's `item-N` keys).
+            // in place (same approach as JsonTreeNode's `item N` keys).
             <li key={`item-${i}`} className="rounded bg-muted px-1.5 leading-5">
               <PrimitiveValue value={item} />
             </li>

@@ -31,7 +31,7 @@ interface JsonTreeNodeProps {
   /** The expanded state to force when `expandToken` changes. */
   expandTarget?: boolean
   /** This node's JSON path from the response root (e.g. `data.items[0].id`), built from real array
-   * indices — independent of `keyName`, which uses a synthetic `item-N` label for display. Empty at
+   * indices — independent of `keyName`, which uses a synthetic `item N` label for display. Empty at
    * the root, where there is nothing meaningful to copy a path to. */
   path?: string
   /** Owning project/environment, forwarded to each leaf's "Use as variable" action. `null`/`undefined`
@@ -120,7 +120,7 @@ function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[
   const count = Object.keys(value).length
   return (
     <span className="text-muted-foreground font-mono text-xs">
-      {count} {count === 1 ? 'key' : 'keys'}
+      {count} {count === 1 ? 'field' : 'fields'}
     </span>
   )
 }
@@ -198,7 +198,7 @@ export function JsonTreeNode({
   }
 
   const entries = Array.isArray(value)
-    ? (value as unknown[]).map((v, i) => ({ displayKey: `item-${i}`, path: `${path}[${i}]`, value: v }))
+    ? (value as unknown[]).map((v, i) => ({ displayKey: `item ${i}`, path: `${path}[${i}]`, value: v }))
     : Object.entries(value as Record<string, unknown>).map(([k, v]) => ({
         displayKey: k,
         path: path ? `${path}.${k}` : k,

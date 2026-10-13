@@ -28,6 +28,7 @@ import { searchUsers } from '@/features/projects/api'
 import { toastApiError } from '@/lib/toastError'
 import { ASSIGNABLE_ROLES, ROLE_AVATAR_COLORS, ROLE_COLORS, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/features/projects/constants'
 import type { Project, ProjectMember, ProjectRole } from '@/types/project'
+import { copyToClipboard } from '@/lib/clipboard'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -189,8 +190,8 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
             </button>
             <button
               className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-              onClick={() => {
-                void navigator.clipboard.writeText(member.temp_password ?? '')
+              onClick={async () => {
+                if (!(await copyToClipboard(member.temp_password ?? ''))) return
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
               }}
