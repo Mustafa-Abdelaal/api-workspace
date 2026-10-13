@@ -407,7 +407,8 @@ describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', 
     unmount()
 
     renderCard({ isCollapsed: true, step: { threadCountOverride: '50' } })
-    expect(screen.getByText('50 threads')).toHaveClass('font-semibold')
+    // The override reads in words, not only weight or a hover title (A11Y-07).
+    expect(screen.getByText('50 threads (own)')).toHaveClass('font-semibold')
   })
 
   it('reveals the inputs on click', async () => {

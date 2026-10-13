@@ -120,7 +120,8 @@ export function ScenarioStepCard({
   const overrideThreads = Number.parseInt(step.threadCountOverride, 10)
   const hasThreadOverride = Number.isFinite(overrideThreads) && overrideThreads >= 1
   const effectiveThreads = hasThreadOverride ? overrideThreads : Number.parseInt(suiteThreadCount, 10) || 1
-  const threadChip = `${effectiveThreads} thread${effectiveThreads === 1 ? '' : 's'}`
+  // "(own)" in words, not only weight: an override must read without colour/weight or a hover title (A11Y-07).
+  const threadChip = `${effectiveThreads} thread${effectiveThreads === 1 ? '' : 's'}${hasThreadOverride ? ' (own)' : ''}`
 
   const pathParamKeys = useMemo(() => extractPathParamKeys(step.url), [step.url])
 
@@ -233,7 +234,7 @@ export function ScenarioStepCard({
             )}
             <span
               className={cn('shrink-0 text-[10px]', hasThreadOverride ? 'font-semibold text-foreground' : 'text-muted-foreground')}
-              title={hasThreadOverride ? `This step overrides the workflow's ${suiteThreadCount} thread(s)` : 'Uses the workflow-wide thread count'}
+              title={hasThreadOverride ? `This step's own thread count, instead of the workflow's ${suiteThreadCount}` : 'Uses the workflow-wide thread count'}
             >
               {threadChip}
             </span>

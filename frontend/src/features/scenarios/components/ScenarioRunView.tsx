@@ -146,9 +146,9 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
         </div>
 
         {/* The full plan, not only the steps that override concurrency — listing just the
-            overrides under "8 steps" read as a truncated, stale list. A step's own override is
-            carried by weight (DESIGN.md: never a colored side-border); inherited values stay
-            muted. Replaced by the live per-step results once a run is showing. */}
+            overrides under "8 steps" read as a truncated, stale list. A step's own override says
+            "(own)" in words and is set in weight (DESIGN.md: never a colored side-border; A11Y-07:
+            never weight or a hover title alone); inherited values stay muted. Replaced by the live per-step results once a run is showing. */}
         {(!run || run.status === 'blocked') && suite.steps.length > 0 && (
           <ol className="flex flex-col max-w-2xl" aria-label="Step plan">
             {suite.steps.map((step, index) => {
@@ -169,15 +169,17 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
                     title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
                   >
                     {threads} thread{threads === 1 ? '' : 's'}
+                    {step.thread_count !== null && ' (own)'}
                   </span>
                   <span
                     className={cn(
-                      'w-14 shrink-0 text-right text-[10px] font-mono',
+                      'w-28 shrink-0 whitespace-nowrap text-right text-[10px] font-mono',
                       step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
                     )}
                     title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
                   >
-                    {delay}ms
+                    delay {delay}ms
+                    {step.delay_ms !== null && ' (own)'}
                   </span>
                 </li>
               )

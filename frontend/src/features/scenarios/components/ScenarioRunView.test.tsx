@@ -66,10 +66,11 @@ describe('ScenarioRunView', () => {
       ],
     }
     renderWithProviders(<ScenarioRunView suite={suite} />)
-    expect(screen.getByText('50 threads')).toHaveAttribute('title', "This step's own thread count")
-    expect(screen.getByText('0ms')).toHaveAttribute('title', "This step's own delay")
+    // The override reads in words, not only weight or a hover title (A11Y-07).
+    expect(screen.getByText('50 threads (own)')).toHaveAttribute('title', "This step's own thread count")
+    expect(screen.getByText('delay 0ms (own)')).toHaveAttribute('title', "This step's own delay")
     expect(screen.getByText('1 thread')).toHaveAttribute('title', 'Inherits the workflow thread count')
-    expect(screen.getByText('100ms')).toHaveAttribute('title', 'Inherits the workflow delay')
+    expect(screen.getByText('delay 100ms')).toHaveAttribute('title', 'Inherits the workflow delay')
   })
 
   it('warns before running when a variable or path param is already unresolved, and fires nothing yet', () => {
