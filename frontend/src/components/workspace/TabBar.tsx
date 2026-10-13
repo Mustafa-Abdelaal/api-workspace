@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { BookOpen, ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
@@ -73,8 +73,14 @@ const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
 // the tab is hovered or keyboard-focused, so "unsaved" never sits next to the
 // execution dot as a second same-size dot told apart by hue alone (A11Y-07). The
 // state also has a text alternative in the tab's accessible name ("(unsaved
-// changes)"), and the close button stays a real button — clicking it still goes
-// through the unsaved-close confirmation.
+// changes)", `UnsavedTabLabel`), and the close button stays a real button — clicking
+// it still goes through the unsaved-close confirmation.
+//
+// The close button is a sibling of the `role="tab"` element, not inside it (2026-10-11
+// UX audit UX-a11y-tab-close-nested, A11Y-06): a tab's children are presentational, and
+// Enter on a nested × also reached the tab's own Enter handler and activated the tab it
+// was closing. `TabShell` overlays it on the tab's right padding so it still reads as
+// part of the tab.
 //
 // Hovering or focusing the close button surfaces exactly what a Save would submit
 // (`draftChanges`, from the same diff engine that drives `isUnsaved` — see
@@ -87,6 +93,12 @@ interface TabCloseButtonProps {
   className: string
   /** Endpoint and Workflow tabs track unsaved edits; other tab types never show the dot. */
   tracksUnsaved?: boolean
+}
+
+/** The unsaved state's text alternative; render it inside the tab (or option) it names. */
+function UnsavedTabLabel({ tabId }: { tabId: string }) {
+  const isUnsaved = useUIStore((s) => s.saveStatus[tabId] === 'unsaved')
+  return isUnsaved ? <span className="sr-only">(unsaved changes)</span> : null
 }
 
 function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = false }: TabCloseButtonProps) {
@@ -102,64 +114,78 @@ function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = fals
   // One button element in both states (the tooltip is only disabled while saved), so a
   // tab turning dirty never swaps the element out from under a click in progress.
   return (
-    <>
-      {isUnsaved && <span className="sr-only">(unsaved changes)</span>}
-      <Tooltip disabled={!isUnsaved}>
-        <TooltipTrigger
-          className={cn(className, isUnsaved && 'opacity-100')}
-          onClick={(e: MouseEvent) => {
-            e.stopPropagation()
-            onClose(tabId)
-          }}
-          aria-label={`Close ${label}`}
-        >
-          {isUnsaved ? (
-            <>
-              <span
-                aria-hidden="true"
-                data-slot="unsaved-dot"
-                className="w-2 h-2 rounded-full bg-amber-700 dark:bg-amber-400 group-hover:hidden group-focus-visible:hidden group-has-focus-visible:hidden"
-              />
-              <X
-                size={10}
-                aria-hidden="true"
-                className="hidden group-hover:block group-focus-visible:block group-has-focus-visible:block"
-              />
-            </>
-          ) : (
-            <X size={10} />
-          )}
-        </TooltipTrigger>
-        <TooltipContent side="bottom" align="start" className="max-w-sm">
-          {changes.length === 0 ? (
-            <p>{canEdit ? 'Unsaved changes' : 'Unsaved changes (not saved — view only)'}</p>
-          ) : (
-            <div className="flex flex-col gap-1">
-              <p className="font-medium text-foreground">
-                {canEdit ? 'Changes to save:' : 'Changes (not saved — view only):'}
-              </p>
-              <ul className="flex flex-col gap-0.5">
-                {changes.map((c) => (
-                  <li key={c.field} className="text-muted-foreground">
-                    <span className="text-foreground font-medium">{c.label}:</span>{' '}
-                    <span className="line-through opacity-70">{c.before}</span> → {c.after}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </TooltipContent>
-      </Tooltip>
-    </>
+    <Tooltip disabled={!isUnsaved}>
+      <TooltipTrigger
+        className={cn(className, isUnsaved && 'opacity-100')}
+        onClick={(e: MouseEvent) => {
+          e.stopPropagation()
+          onClose(tabId)
+        }}
+        // Enter/Space close this tab only — never also activate the tab or option it belongs to.
+        // A modified Enter (Ctrl/Cmd+Enter = Send) still bubbles to its document-level shortcut.
+        onKeyDown={(e: KeyboardEvent) => {
+          if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation()
+        }}
+        aria-label={`Close ${label}`}
+      >
+        {isUnsaved ? (
+          <>
+            <span
+              aria-hidden="true"
+              data-slot="unsaved-dot"
+              className="w-2 h-2 rounded-full bg-amber-700 dark:bg-amber-400 group-hover:hidden group-focus-visible:hidden group-has-focus-visible:hidden"
+            />
+            <X
+              size={10}
+              aria-hidden="true"
+              className="hidden group-hover:block group-focus-visible:block group-has-focus-visible:block"
+            />
+          </>
+        ) : (
+          <X size={10} />
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" className="max-w-sm">
+        {changes.length === 0 ? (
+          <p>{canEdit ? 'Unsaved changes' : 'Unsaved changes (not saved — view only)'}</p>
+        ) : (
+          <div className="flex flex-col gap-1">
+            <p className="font-medium text-foreground">
+              {canEdit ? 'Changes to save:' : 'Changes (not saved — view only):'}
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {changes.map((c) => (
+                <li key={c.field} className="text-muted-foreground">
+                  <span className="text-foreground font-medium">{c.label}:</span>{' '}
+                  <span className="line-through opacity-70">{c.before}</span> → {c.after}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </TooltipContent>
+    </Tooltip>
   )
 }
 
+// Overlaid on the tab's `pr-12` (12px padding + this 24px button + a 12px gap), where the
+// nested button used to sit; z-20 keeps it above the active tab's z-10.
 const TAB_CLOSE_BUTTON_CLASS = cn(
-  'ml-1 shrink-0 rounded-sm w-6 h-6 flex items-center justify-center',
+  'absolute right-3 top-1 z-20 rounded-sm w-6 h-6 flex items-center justify-center',
   'text-muted-foreground hover:text-foreground hover:bg-muted',
   'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
   'outline-none focus-visible:ring-2 focus-visible:ring-ring',
 )
+
+/** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×. */
+function TabShell({ children, closeButton }: { children: ReactNode; closeButton: ReactNode }) {
+  return (
+    <div className="relative flex shrink-0 group">
+      {children}
+      {closeButton}
+    </div>
+  )
+}
 
 function StatusDot({ tabId }: { tabId: string }) {
   const exec = useExecutionStore((s) => s.tabs[tabId])
@@ -202,45 +228,51 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const endpoint = endpoints?.find((e) => e.id === tab.endpointId)
 
   return (
-    <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      className={cn(
-        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
-        'rounded-t-md text-xs select-none group transition-colors',
-        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        isActive
-          ? cn(
-              'bg-background text-foreground border border-b-2 -mb-px z-10',
-              endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
-              'border-l-border border-r-border border-t-border',
-            )
-          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
-      )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={endpoint?.name ?? endpoint?.path ?? 'tab'}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
+        />
+      }
     >
-      {endpoint ? (
-        <>
-          <MethodBadge method={endpoint.method} className="w-auto" />
-          {endpoint.name ? (
-            <span className="max-w-32 truncate" title={endpoint.name}>{endpoint.name}</span>
-          ) : (
-            <span className="font-mono max-w-32 truncate" title={endpoint.path}>{endpoint.path}</span>
-          )}
-          <StatusDot tabId={tab.id} />
-        </>
-      ) : (
-        <span className="text-muted-foreground italic">Loading…</span>
-      )}
-      <TabCloseButton
-        tabId={tab.id}
-        label={endpoint?.name ?? endpoint?.path ?? 'tab'}
-        onClose={onClose}
-        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
-      />
-    </div>
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? cn(
+                'bg-background text-foreground border border-b-2 -mb-px z-10',
+                endpoint ? METHOD_BOTTOM_BORDER[endpoint.method] : 'border-b-border',
+                'border-l-border border-r-border border-t-border',
+              )
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        {endpoint ? (
+          <>
+            <MethodBadge method={endpoint.method} className="w-auto" />
+            {endpoint.name ? (
+              <span className="max-w-32 truncate" title={endpoint.name}>{endpoint.name}</span>
+            ) : (
+              <span className="font-mono max-w-32 truncate" title={endpoint.path}>{endpoint.path}</span>
+            )}
+            <StatusDot tabId={tab.id} />
+          </>
+        ) : (
+          <span className="text-muted-foreground italic">Loading…</span>
+        )}
+        <UnsavedTabLabel tabId={tab.id} />
+      </div>
+    </TabShell>
   )
 }
 
@@ -262,73 +294,83 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const title = example && endpoint ? `Example of ${endpoint.name || endpoint.path}` : undefined
 
   return (
-    <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      title={title}
-      className={cn(
-        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
-        'rounded-t-md text-xs select-none group transition-colors',
-        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        isActive
-          ? cn(
-              'bg-background text-foreground border border-b-2 -mb-px z-10',
-              method ? METHOD_BOTTOM_BORDER[method] : 'border-b-border',
-              'border-l-border border-r-border border-t-border',
-            )
-          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
-      )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={example?.name ?? 'example tab'}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+        />
+      }
     >
-      {example ? (
-        <>
-          <BookOpen size={11} className="shrink-0 text-muted-foreground" />
-          <span className="sr-only">Example: </span>
-          {method && <MethodBadge method={method} className="w-auto" />}
-          <span className="max-w-32 truncate" title={example.name}>{example.name}</span>
-          <StatusDot tabId={tab.id} />
-        </>
-      ) : (
-        <span className="text-muted-foreground italic">Loading…</span>
-      )}
-      <TabCloseButton
-        tabId={tab.id}
-        label={example?.name ?? 'example tab'}
-        onClose={onClose}
-        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
-      />
-    </div>
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        title={title}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? cn(
+                'bg-background text-foreground border border-b-2 -mb-px z-10',
+                method ? METHOD_BOTTOM_BORDER[method] : 'border-b-border',
+                'border-l-border border-r-border border-t-border',
+              )
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        {example ? (
+          <>
+            <BookOpen size={11} className="shrink-0 text-muted-foreground" />
+            <span className="sr-only">Example: </span>
+            {method && <MethodBadge method={method} className="w-auto" />}
+            <span className="max-w-32 truncate" title={example.name}>{example.name}</span>
+            <StatusDot tabId={tab.id} />
+          </>
+        ) : (
+          <span className="text-muted-foreground italic">Loading…</span>
+        )}
+      </div>
+    </TabShell>
   )
 }
 
 function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   return (
-    <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      className={cn(
-        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
-        'rounded-t-md text-xs select-none group transition-colors',
-        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        isActive
-          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
-      )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={tab.label ?? 'Project Settings'}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+        />
+      }
     >
-      <Settings size={11} className="shrink-0 text-muted-foreground" />
-      <span className="max-w-32 truncate" title={tab.label ?? 'Project Settings'}>{tab.label ?? 'Project Settings'}</span>
-      <TabCloseButton
-        tabId={tab.id}
-        label={tab.label ?? 'Project Settings'}
-        onClose={onClose}
-        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
-      />
-    </div>
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        <Settings size={11} className="shrink-0 text-muted-foreground" />
+        <span className="max-w-32 truncate" title={tab.label ?? 'Project Settings'}>{tab.label ?? 'Project Settings'}</span>
+      </div>
+    </TabShell>
   )
 }
 
@@ -342,59 +384,70 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const label = suite?.name || 'Untitled Workflow'
 
   return (
-    <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      className={cn(
-        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
-        'rounded-t-md text-xs select-none group transition-colors',
-        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        isActive
-          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
-      )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={label}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
+        />
+      }
     >
-      <Zap size={11} className="shrink-0 text-muted-foreground" />
-      <span className={cn('max-w-32 truncate', !suite && 'italic')} title={label}>{label}</span>
-      <TabCloseButton
-        tabId={tab.id}
-        label={label}
-        onClose={onClose}
-        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')} tracksUnsaved
-      />
-    </div>
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        <Zap size={11} className="shrink-0 text-muted-foreground" />
+        <span className={cn('max-w-32 truncate', !suite && 'italic')} title={label}>{label}</span>
+        <UnsavedTabLabel tabId={tab.id} />
+      </div>
+    </TabShell>
   )
 }
 
 function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   return (
-    <div
-      role="tab"
-      aria-selected={isActive}
-      tabIndex={0}
-      className={cn(
-        'flex items-center gap-2.5 px-3 h-8 cursor-pointer shrink-0',
-        'rounded-t-md text-xs select-none group transition-colors',
-        'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
-        isActive
-          ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
-          : 'text-muted-foreground border-r border-border/70 hover:bg-muted/40 hover:text-muted-foreground',
-      )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={'Scratchpad'}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+        />
+      }
     >
-      <Terminal size={11} className="shrink-0 text-muted-foreground" />
-      <span className="italic max-w-32 truncate">Scratchpad</span>
-      <TabCloseButton
-        tabId={tab.id}
-        label={'Scratchpad'}
-        onClose={onClose}
-        className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
-      />
-    </div>
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? 'bg-background text-foreground border border-b-0 border-border -mb-px z-10'
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        <Terminal size={11} className="shrink-0 text-muted-foreground" />
+        <span className="italic max-w-32 truncate">Scratchpad</span>
+      </div>
+    </TabShell>
   )
 }
 
@@ -439,7 +492,7 @@ function TabItem({
 
   return (
     <ContextMenu>
-      {/* `contents` keeps this wrapper out of the flex layout — the tab div underneath
+      {/* `contents` keeps this wrapper out of the flex layout — `TabShell` underneath
           stays the direct flex-item so its own shrink-0 (and horizontal scroll) is unaffected. */}
       <ContextMenuTrigger className="contents">{content}</ContextMenuTrigger>
       <ContextMenuContent>
@@ -523,6 +576,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
         {projectName && tab.type === 'endpoint' && (
           <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
         )}
+        {(tab.type === 'endpoint' || tab.type === 'scenario') && <UnsavedTabLabel tabId={tab.id} />}
       </span>
       <TabCloseButton
         tabId={tab.id}

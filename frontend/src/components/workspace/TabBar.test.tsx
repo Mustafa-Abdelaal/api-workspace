@@ -145,7 +145,7 @@ describe('TabBar', () => {
     expect(exampleTabEl).toHaveAttribute('title', `Example of ${ep1.name || ep1.path}`)
     expect(within(exampleTabEl).getByText(example.name)).toHaveAttribute('title', example.name)
     expect(within(exampleTabEl).queryByText('(unsaved changes)')).not.toBeInTheDocument()
-    expect(within(exampleTabEl).getByRole('button', { name: `Close ${example.name}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Close ${example.name}` })).toBeInTheDocument()
   })
 
   it('activates a tab when clicked', async () => {
@@ -169,6 +169,46 @@ describe('TabBar', () => {
     await user.click(closeButtons[0])
     expect(useUIStore.getState().openTabs).toHaveLength(1)
     expect(useUIStore.getState().openTabs[0].id).toBe(ep2.id)
+  })
+
+  it('keeps the close button out of the role="tab" element, beside it, so the tab names only itself (A11Y-06)', () => {
+    renderTabBarWithCache([tab(ep1)], ep1.id)
+    const tabEl = screen.getByRole('tab')
+    const close = screen.getByRole('button', { name: 'Close /users' })
+    expect(tabEl).not.toContainElement(close)
+    expect(tabEl.parentElement).toContainElement(close)
+    expect(tabEl).not.toHaveAccessibleName(/Close/)
+  })
+
+  it('closes only that tab when Enter is pressed on its close button, without activating it first', async () => {
+    // Regression (UX-a11y-tab-close-nested): Enter on a nested × also reached the tab's own
+    // Enter handler, activating the tab being closed — so the closed tab's neighbour, not the
+    // tab the user was on, ended up active.
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), tab(ep2), scratchpad], ep1.id)
+    screen.getByRole('button', { name: 'Close Scratchpad' }).focus()
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([ep1.id, ep2.id])
+    expect(useUIStore.getState().activeTabId).toBe(ep1.id)
+  })
+
+  it('lets Ctrl/Cmd+Enter on a close button reach document-level shortcuts (Send)', async () => {
+    const user = userEvent.setup()
+    const seen: string[] = []
+    const listener = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') seen.push(e.ctrlKey ? 'ctrl' : 'meta')
+    }
+    document.addEventListener('keydown', listener)
+    try {
+      renderTabBarWithCache([tab(ep1)], ep1.id)
+      screen.getByRole('button', { name: 'Close /users' }).focus()
+      await user.keyboard('{Control>}{Enter}{/Control}')
+      await user.keyboard('{Meta>}{Enter}{/Meta}')
+      expect(seen).toEqual(['ctrl', 'meta'])
+    } finally {
+      document.removeEventListener('keydown', listener)
+    }
   })
 
   it('gives the tab close button a 24×24 hit area even though its icon stays 10px (WCAG 2.2 target size)', () => {
@@ -213,7 +253,7 @@ describe('TabBar', () => {
 
     const dirtyTab = screen.getByRole('tab', { name: /\(unsaved changes\)/ })
     expect(dirtyTab).toHaveAttribute('aria-selected', 'false')
-    const dirtyClose = within(dirtyTab).getByRole('button', { name: 'Close /users' })
+    const dirtyClose = within(dirtyTab.parentElement as HTMLElement).getByRole('button', { name: 'Close /users' })
     // The dot replaces the × inside the close button (shown again on hover/keyboard focus)
     // and keeps the slot visible on a background tab…
     expect(dirtyClose.querySelector('[data-slot="unsaved-dot"]')).not.toBeNull()
@@ -227,7 +267,7 @@ describe('TabBar', () => {
     act(() => useUIStore.setState({ activeTabId: ep2.id, saveStatus: {} }))
     const cleanBackgroundTab = screen.getAllByRole('tab').find((t) => t.getAttribute('aria-selected') === 'false' && t.textContent?.includes('/users'))
     expect(cleanBackgroundTab).toBeDefined()
-    const cleanClose = within(cleanBackgroundTab as HTMLElement).getByRole('button', { name: 'Close /users' })
+    const cleanClose = within(cleanBackgroundTab?.parentElement as HTMLElement).getByRole('button', { name: 'Close /users' })
     expect(cleanClose).toHaveClass('opacity-0')
     expect(cleanClose).not.toHaveClass('opacity-100')
     expect(cleanClose.querySelector('[data-slot="unsaved-dot"]')).toBeNull()
