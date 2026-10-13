@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
 import { useMemo, useState } from 'react'
-import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, UnfoldVertical } from 'lucide-react'
+import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -115,11 +115,15 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const responseBody = response?.body
   const bodyHasJsonTree = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
   const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
+  // The user stopped the last Send: the tab shows what it showed before it, under a neutral note.
+  const stopped = tabExecution?.stopped === true
 
   // Screen-reader status (WCAG 4.1.3), the Workflow run view's pattern: one live region that
   // stays mounted across the empty / error / result branches below, so a result landing, a
   // failure, a cancel or a pre-flight block is announced instead of appearing silently.
-  const announcement = errorMessage
+  const announcement = stopped
+    ? 'Request stopped'
+    : errorMessage
     ? `Request failed: ${errorMessage}`
     : response
       ? `${response.status === 0 ? 'Error' : response.status} ${response.statusText}, ${response.durationMs} ms, ${formatBodySize(response.body)}`
@@ -130,11 +134,19 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     </span>
   )
 
+  const stoppedNote = (what: string) => (
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <Square size={10} className="fill-current" aria-hidden="true" />
+      <span>Request stopped — showing the last {what}</span>
+    </div>
+  )
+
   if (errorMessage) {
     return (
       <>
         {liveRegion}
         <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+          {stopped && stoppedNote('result')}
           <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
           <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
           {resourceId && requestFailed && (
@@ -157,9 +169,11 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
           </div>
           <div className="flex flex-col gap-0.5">
-            <span className="text-xs font-medium text-foreground">No response yet</span>
+            <span className="text-xs font-medium text-foreground">{stopped ? 'Request stopped' : 'No response yet'}</span>
             <span className="text-[11px] text-muted-foreground max-w-56">
-              Send this request to inspect its status, body, headers and timing here.
+              {stopped
+                ? 'No response came back. Send it again to inspect its status, body, headers and timing here.'
+                : 'Send this request to inspect its status, body, headers and timing here.'}
             </span>
           </div>
         </div>
@@ -177,6 +191,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     <>
       {liveRegion}
       <div className="flex flex-col gap-2 p-2">
+        {stopped && stoppedNote('response')}
         <div className="flex items-center gap-3 text-xs">
           <span
             className={cn(

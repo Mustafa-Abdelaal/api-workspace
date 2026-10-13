@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { ExecutionStatus, ExecutionResponse, ExecutionRequest } from '@/types/execution'
 
-interface TabExecution {
+export interface TabExecution {
   status: ExecutionStatus
   response: ExecutionResponse | null
   error: string | null
@@ -9,6 +9,9 @@ interface TabExecution {
   /** The credential names masked when `lastExecutedRequest` was sent — Save as Example masks
    * that request with these, not with whatever the Auth tab says by the time it's saved. */
   lastExecutedCredentialKeys?: CredentialKeys | null
+  /** The user stopped the last Send: the tab shows what it showed before that Send, with a
+   * neutral "stopped" notice instead of a failure. Cleared by the next Send. */
+  stopped?: boolean
 }
 
 export interface CredentialKeys {
@@ -21,6 +24,8 @@ interface ExecutionState {
   setLoading: (tabId: string) => void
   setSuccess: (tabId: string, response: ExecutionResponse) => void
   setError: (tabId: string, error: string) => void
+  /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
+  setStopped: (tabId: string, previous: TabExecution | undefined) => void
   setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys) => void
   clearTab: (tabId: string) => void
 }
@@ -44,12 +49,27 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
 
   setSuccess: (tabId, response) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null } },
+      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false } },
     })),
 
   setError: (tabId, error) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'error', response: null, error } },
+      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'error', response: null, error, stopped: false } },
+    })),
+
+  setStopped: (tabId, previous) =>
+    set((s) => ({
+      tabs: {
+        ...s.tabs,
+        [tabId]: {
+          status: previous?.status ?? 'idle',
+          response: previous?.response ?? null,
+          error: previous?.error ?? null,
+          lastExecutedRequest: previous?.lastExecutedRequest ?? null,
+          lastExecutedCredentialKeys: previous?.lastExecutedCredentialKeys ?? null,
+          stopped: true,
+        },
+      },
     })),
 
   setLastExecutedRequest: (tabId, request, credentialKeys) =>

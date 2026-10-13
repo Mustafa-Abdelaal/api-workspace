@@ -1,8 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { isMacPlatform } from '@/lib/platform'
 import { SendButton } from './SendButton'
+
+vi.mock('@/lib/platform', () => ({ isMacPlatform: vi.fn(() => false) }))
 
 describe('SendButton', () => {
   // ── Label ─────────────────────────────────────────────────────────────────
@@ -15,6 +18,25 @@ describe('SendButton', () => {
   it('shows "Sending…" label while loading', () => {
     renderWithProviders(<SendButton onSend={vi.fn()} isLoading={true} />)
     expect(screen.getByRole('button', { name: 'Sending request' })).toHaveTextContent('Sending…')
+  })
+
+  // ── Shortcut hint ───────────────────────────────────────────────────────────
+
+  describe('shortcut hint', () => {
+    afterEach(() => {
+      vi.mocked(isMacPlatform).mockReturnValue(false)
+    })
+
+    it('names Ctrl+Enter off a Mac', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} />)
+      expect(screen.getByRole('button', { name: 'Send request' })).toHaveAttribute('title', 'Send (Ctrl+↵)')
+    })
+
+    it('names ⌘Enter on a Mac', () => {
+      vi.mocked(isMacPlatform).mockReturnValue(true)
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} />)
+      expect(screen.getByRole('button', { name: 'Send request' })).toHaveAttribute('title', 'Send (⌘↵)')
+    })
   })
 
   // ── Disabled state ────────────────────────────────────────────────────────

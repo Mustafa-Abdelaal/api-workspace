@@ -61,11 +61,47 @@ describe('ResponseViewer', () => {
     expect(live).toHaveClass('sr-only')
   })
 
-  it('announces a failed or cancelled request', () => {
-    useExecutionStore.getState().setError(TAB_ID, 'Request cancelled')
+  it('announces a failed request', () => {
+    useExecutionStore.getState().setError(TAB_ID, 'Network down')
     render()
-    const live = screen.getByText('Request failed: Request cancelled', { selector: '[aria-live]' })
+    const live = screen.getByText('Request failed: Network down', { selector: '[aria-live]' })
     expect(live).toHaveAttribute('aria-live', 'polite')
+  })
+
+  // ── Stopped by the user ───────────────────────────────────────────────────
+
+  it('a stopped Send keeps the last response under a neutral note, not a failure', () => {
+    seedResponse(ok())
+    const previous = useExecutionStore.getState().tabs[TAB_ID]
+    useExecutionStore.getState().setLoading(TAB_ID)
+    useExecutionStore.getState().setStopped(TAB_ID, previous)
+    render()
+
+    expect(screen.getByText('Request stopped — showing the last response')).toBeInTheDocument()
+    expect(screen.getByLabelText('Response status code')).toHaveTextContent('200 OK')
+    expect(screen.queryByText('Request Failed')).not.toBeInTheDocument()
+    expect(screen.getByText('Request stopped', { selector: '[aria-live]' })).toBeInTheDocument()
+  })
+
+  it('a stopped Send after a failure keeps that failure under the stopped note', () => {
+    useExecutionStore.getState().setError(TAB_ID, 'Network down')
+    const previous = useExecutionStore.getState().tabs[TAB_ID]
+    useExecutionStore.getState().setLoading(TAB_ID)
+    useExecutionStore.getState().setStopped(TAB_ID, previous)
+    render()
+
+    expect(screen.getByText('Request stopped — showing the last result')).toBeInTheDocument()
+    expect(screen.getByText('Network down')).toBeInTheDocument()
+  })
+
+  it('a stopped first Send shows a neutral stopped state instead of a failure', () => {
+    useExecutionStore.getState().setLoading(TAB_ID)
+    useExecutionStore.getState().setStopped(TAB_ID, undefined)
+    render()
+
+    expect(screen.getByText('Request stopped', { selector: 'span:not([aria-live])' })).toBeInTheDocument()
+    expect(screen.queryByText('No response yet')).not.toBeInTheDocument()
+    expect(screen.queryByText('Request Failed')).not.toBeInTheDocument()
   })
 
   it('keeps the same live region mounted when the result replaces the empty state', () => {

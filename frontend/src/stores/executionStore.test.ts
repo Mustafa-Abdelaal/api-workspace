@@ -51,6 +51,35 @@ describe('executionStore', () => {
     expect(tab.error).toBe('Network failure')
   })
 
+  // ── setStopped ────────────────────────────────────────────────────────────
+
+  it('setStopped puts back the state from before the Send and marks the tab stopped', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    const previous = useExecutionStore.getState().tabs[TAB]
+    useExecutionStore.getState().setLoading(TAB)
+
+    useExecutionStore.getState().setStopped(TAB, previous)
+
+    const tab = useExecutionStore.getState().tabs[TAB]
+    expect(tab).toMatchObject({ status: 'success', response: RESPONSE, error: null, stopped: true })
+  })
+
+  it('setStopped with nothing before leaves the tab idle and stopped', () => {
+    useExecutionStore.getState().setLoading(TAB)
+    useExecutionStore.getState().setStopped(TAB, undefined)
+    expect(useExecutionStore.getState().tabs[TAB]).toMatchObject({ status: 'idle', response: null, stopped: true })
+  })
+
+  it('the next outcome clears the stopped mark', () => {
+    useExecutionStore.getState().setStopped(TAB, undefined)
+    useExecutionStore.getState().setError(TAB, 'Network failure')
+    expect(useExecutionStore.getState().tabs[TAB].stopped).toBe(false)
+
+    useExecutionStore.getState().setStopped(TAB, undefined)
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    expect(useExecutionStore.getState().tabs[TAB].stopped).toBe(false)
+  })
+
   // ── Full lifecycle ─────────────────────────────────────────────────────────
 
   it('transitions correctly through idle → loading → success', () => {

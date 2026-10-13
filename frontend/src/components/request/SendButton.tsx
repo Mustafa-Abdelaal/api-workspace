@@ -1,5 +1,6 @@
 import { Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { isMacPlatform } from '@/lib/platform'
 
 interface SendButtonProps {
   onSend: () => void
@@ -32,7 +33,7 @@ export function SendButton({ onSend, isLoading, onCancel }: SendButtonProps) {
       onClick={onSend}
       disabled={isLoading}
       aria-label={isLoading ? 'Sending request' : 'Send request'}
-      title="Send (⌘/Ctrl+Enter)"
+      title={isMacPlatform() ? 'Send (⌘↵)' : 'Send (Ctrl+↵)'}
     >
       {isLoading ? 'Sending…' : 'Send'}
     </Button>

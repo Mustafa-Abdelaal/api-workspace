@@ -130,7 +130,7 @@ describe('useExecuteRequest', () => {
     }
   })
 
-  it('stops a request in flight: shows "Request cancelled" and records nothing in the journal', async () => {
+  it('stops a request in flight: marks the tab stopped, not failed, and records nothing in the journal', async () => {
     server.use(
       http.get(TEST_URL, async () => {
         await new Promise((resolve) => setTimeout(resolve, 5_000))
@@ -145,11 +145,39 @@ describe('useExecuteRequest', () => {
 
     act(() => result.current.cancel())
 
-    await waitFor(() => expect(result.current.status).toBe('error'))
-    expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe('Request cancelled')
+    await waitFor(() => expect(useExecutionStore.getState().tabs[TAB_ID].stopped).toBe(true))
+    expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({ status: 'idle', error: null, response: null })
     expect(useJournalStore.getState().entries).toHaveLength(0)
     // Send is available again straight away.
     expect(result.current.isLoading).toBe(false)
+  })
+
+  it('stopping a Send keeps the response and executed request from the Send before it', async () => {
+    let slow = false
+    server.use(
+      http.get(TEST_URL, async () => {
+        if (slow) await new Promise((resolve) => setTimeout(resolve, 5_000))
+        return HttpResponse.json({ first: true })
+      }),
+    )
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+    const before = useExecutionStore.getState().tabs[TAB_ID]
+    expect(before.response?.status).toBe(200)
+
+    slow = true
+    act(() => { void result.current.execute() })
+    await waitFor(() => expect(result.current.isLoading).toBe(true))
+    act(() => result.current.cancel())
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs[TAB_ID].stopped).toBe(true))
+    const after = useExecutionStore.getState().tabs[TAB_ID]
+    expect(after.status).toBe('success')
+    expect(after.response).toEqual(before.response)
+    expect(after.lastExecutedRequest).toEqual(before.lastExecutedRequest)
+    expect(useJournalStore.getState().entries).toHaveLength(1)
   })
 
   it('Stop still reaches the Send in flight after the hook remounts (a tab switch)', async () => {
@@ -171,7 +199,7 @@ describe('useExecuteRequest', () => {
     act(() => second.result.current.cancel())
 
     await waitFor(() => expect(second.result.current.isLoading).toBe(false))
-    expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe('Request cancelled')
+    expect(useExecutionStore.getState().tabs[TAB_ID].stopped).toBe(true)
   })
 
   // ── Journal writes ─────────────────────────────────────────────────────────
@@ -2179,6 +2207,71 @@ describe('useExecuteRequest', () => {
       expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
     })
 
+    it('Stop during the token fetch cancels it: nothing is sent, stored or recorded', async () => {
+      let tokenAborted = false
+      let requestCount = 0
+      server.use(
+        http.post(TOKEN_URL, async ({ request }) => {
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 5_000)
+            request.signal.addEventListener('abort', () => { tokenAborted = true; clearTimeout(timer); resolve() })
+          })
+          return HttpResponse.json({ access_token: 'late' })
+        }),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ ok: true }) }),
+      )
+      mockProject()
+      seedDraft()
+
+      const { result } = await renderReady()
+      act(() => { void result.current.execute() })
+      await waitFor(() => expect(result.current.isLoading).toBe(true))
+      act(() => result.current.cancel())
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(tokenAborted).toBe(true)
+      expect(requestCount).toBe(0)
+      expect(mockVariableOverrides.find((o) => o.key === 'oauth2_access_token')).toBeUndefined()
+      expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({ status: 'idle', error: null, stopped: true })
+      expect(useJournalStore.getState().entries).toHaveLength(0)
+    })
+
+    it('Stop during the 401-retry token refetch restores the tab and records nothing', async () => {
+      let requestCount = 0
+      let historyWrites = 0
+      let tokenCalls = 0
+      server.use(
+        http.post(TOKEN_URL, async ({ request }) => {
+          tokenCalls++
+          await new Promise<void>((resolve) => {
+            const timer = setTimeout(resolve, 5_000)
+            request.signal.addEventListener('abort', () => { clearTimeout(timer); resolve() })
+          })
+          return HttpResponse.json({ access_token: 'fresh' })
+        }),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ message: 'expired' }, { status: 401 }) }),
+        http.post(`${API}/endpoints/:endpointId/history`, () => { historyWrites++; return HttpResponse.json({}, { status: 201 }) }),
+      )
+      mockProject()
+      setMockVariableOverrides('proj-1', [{ key: 'oauth2_access_token', value: 'stale' }])
+      seedDraft()
+
+      const { result } = await renderReady({ endpointId: 'ep-1' })
+      act(() => { void result.current.execute() })
+      await waitFor(() => expect(requestCount).toBe(1))
+      await waitFor(() => expect(result.current.isLoading).toBe(true))
+      await waitFor(() => expect(tokenCalls).toBe(1))
+      act(() => result.current.cancel())
+
+      await waitFor(() => expect(useExecutionStore.getState().tabs[TAB_ID]?.stopped).toBe(true))
+      expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({ status: 'idle', response: null, error: null })
+      expect(result.current.isLoading).toBe(false)
+      expect(requestCount).toBe(1)
+      expect(historyWrites).toBe(0)
+      expect(useJournalStore.getState().entries).toHaveLength(0)
+      expect(mockVariableOverrides.find((o) => o.key === 'oauth2_access_token')?.value).toBe('stale')
+    })
+
     it("sends nothing and shows the provider's error when the token fetch fails", async () => {
       let requestCount = 0
       server.use(
@@ -2352,6 +2445,35 @@ describe('useExecuteRequest', () => {
       expect(requestCount).toBe(1)
       expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(401)
       expect(result.current.getNewOAuth2Token).toBeTypeOf('function')
+    })
+
+    it('Stop during the desktop sign-in sends no token request once the window answers', async () => {
+      let tokenCalls = 0
+      let requestCount = 0
+      server.use(
+        http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'late' }) }),
+        http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ ok: true }) }),
+      )
+      let answer!: () => void
+      type SignInAnswer = Awaited<ReturnType<NonNullable<typeof window.electronAPI>['oauth2Authorize']>>
+      window.electronAPI!.oauth2Authorize = vi.fn((authUrl: string) => new Promise<SignInAnswer>((resolve) => {
+        answer = () => resolve({ state: new URL(authUrl).searchParams.get('state'), code: 'late-code', error: null, error_description: null })
+      }))
+      seedDraft()
+
+      const { result } = await renderReady()
+      act(() => { void result.current.execute() })
+      await waitFor(() => expect(window.electronAPI!.oauth2Authorize).toHaveBeenCalled())
+      act(() => result.current.cancel())
+      // On desktop closing the window is the cancel: the Send waits for the window to answer.
+      expect(result.current.isLoading).toBe(true)
+      await act(async () => { answer() })
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false))
+      expect(tokenCalls).toBe(0)
+      expect(requestCount).toBe(0)
+      expect(mockVariableOverrides.find((o) => o.key === 'oauth2_access_token')).toBeUndefined()
+      expect(useExecutionStore.getState().tabs[TAB_ID]).toMatchObject({ status: 'idle', error: null, stopped: true })
     })
 
     it('offers no Get new token for Client Credentials, which refetches on its own', async () => {

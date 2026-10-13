@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { buildVariableMap } from '@/lib/interpolation'
-import { dispatch } from '@/lib/requestDispatcher'
+import { dispatch, DISPATCH_CANCELLED_MESSAGE } from '@/lib/requestDispatcher'
 import { redactTokenExchange } from '@/lib/headerDedupe'
 import {
   beginAuthorizationCodeFlow,
@@ -11,7 +11,7 @@ import {
   oauth2TokenVariable,
   parseTokenResponse,
 } from '@/lib/oauth2'
-import { authorize, oauth2RedirectUri } from '@/lib/oauth2Authorize'
+import { authorize, canCancelAuthorization, cancelAuthorization, oauth2RedirectUri } from '@/lib/oauth2Authorize'
 import type { AuthConfig } from '@/lib/authInjector'
 import { createRequestHistoryEntry } from '@/features/history/api'
 import { requestHistoryQueryKey } from '@/features/history/queries/useRequestHistory'
@@ -45,7 +45,8 @@ interface UseOAuth2TokenOptions {
  * Client Credentials posts straight to the token URL; Authorization Code first has the
  * user sign in with the provider (§5), then redeems the code with its PKCE verifier. The
  * token request is recorded with its secrets masked in the endpoint's History, or unmasked
- * in the client-only journal when there's no endpoint.
+ * in the client-only journal when there's no endpoint. Aborting `signal` (Send's Stop) ends the
+ * fetch without a token, an error or a History entry.
  */
 export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions) {
   const [isPending, setIsPending] = useState(false)
@@ -97,11 +98,13 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
     })
   }, [endpointId, queryClient, addJournalEntry])
 
-  const fetchToken = useCallback(async (config: AuthConfig): Promise<OAuth2FetchResult> => {
+  const fetchToken = useCallback(async (config: AuthConfig, signal?: AbortSignal): Promise<OAuth2FetchResult> => {
     const fail = (message: string): OAuth2FetchResult => {
       setError(message)
       return { ok: false, error: message }
     }
+    // A stopped fetch is not a failure: no error shown, nothing recorded.
+    const stopped = (): OAuth2FetchResult => ({ ok: false, error: DISPATCH_CANCELLED_MESSAGE })
     if (!projectId) return fail('Open a project first — the token is stored in your override for it')
 
     const scopes = [
@@ -114,6 +117,13 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
 
     setIsPending(true)
     setError(null)
+    // Stop also ends a sign-in still waiting — in the browser only, where the app can cancel it
+    // (on desktop closing the sign-in window is the cancel, and nothing is sent after it).
+    let signingIn = false
+    const onAbort = () => {
+      if (signingIn && canCancelAuthorization()) cancelAuthorization()
+    }
+    signal?.addEventListener('abort', onAbort)
     try {
       let request: ExecutionRequest
       if (isAuthorizationCode(config)) {
@@ -121,7 +131,12 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
         if (!begun.ok) return fail(begun.error)
         const { state } = begun.flow
         startSignIn(state)
-        const signedIn = await authorize(begun.flow.authorizationUrl, state).finally(() => endSignIn(state))
+        signingIn = true
+        const signedIn = await authorize(begun.flow.authorizationUrl, state).finally(() => {
+          signingIn = false
+          endSignIn(state)
+        })
+        if (signal?.aborted) return stopped()
         if (!signedIn.ok) return fail(signedIn.error)
         request = begun.flow.tokenRequest(signedIn.code)
       } else {
@@ -130,7 +145,9 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
         request = built.request
       }
 
-      const result = await dispatch(request)
+      if (signal?.aborted) return stopped()
+      const result = await dispatch(request, { signal })
+      if (signal?.aborted) return stopped()
       await recordTokenRequest(request, result.response)
 
       const parsed = parseTokenResponse(result.response)
@@ -141,6 +158,7 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Token request failed')
     } finally {
+      signal?.removeEventListener('abort', onAbort)
       setIsPending(false)
     }
   }, [projectId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])

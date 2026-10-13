@@ -6,7 +6,7 @@ import { formRowsToObject } from '@/lib/serializeBody'
 import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
-import { dispatch, DISPATCH_CANCELLED_MESSAGE } from '@/lib/requestDispatcher'
+import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
@@ -154,6 +154,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setLoading = useExecutionStore((s) => s.setLoading)
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
+  const setStopped = useExecutionStore((s) => s.setStopped)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
@@ -173,7 +174,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const isLoading = tabExecution?.status === 'loading' || isFetchingOAuth2Token
   const status = tabExecution?.status ?? 'idle'
 
-  // Aborts the Send in flight (the Stop button).
+  // Aborts the Send in flight (the Stop button), including an OAuth2 token fetch it's waiting on.
   const cancel = useCallback(() => sendControllers.get(tabId)?.abort(), [tabId])
 
   // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
@@ -295,6 +296,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (isLoading) return
     const controller = new AbortController()
     sendControllers.set(tabId, controller)
+    // What the tab showed before this Send — a Stop puts it back instead of reporting a failure.
+    const previous = useExecutionStore.getState().tabs[tabId]
     let built = buildRequest()
     if (!built) return
 
@@ -312,7 +315,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         globalScope,
       ]
       if (!resolveFromScopes(oauth2TokenVariable(oauth2Config), currentScopes).trim()) {
-        const fetched = await fetchOAuth2Token(oauth2Config)
+        const fetched = await fetchOAuth2Token(oauth2Config, controller.signal)
+        if (controller.signal.aborted) {
+          setStopped(tabId, previous)
+          return
+        }
         if (!fetched.ok) {
           setError(tabId, `OAuth2 token: ${fetched.error}`)
           return
@@ -382,7 +389,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // retry also fails (or the refresh itself fails), the 401 is shown as normal —
     // exactly one retry, never a loop.
     if (result.response.status === 401 && usesOAuth2 && isClientCredentials(oauth2Config)) {
-      const fetched = await fetchOAuth2Token(oauth2Config)
+      const fetched = await fetchOAuth2Token(oauth2Config, controller.signal)
       if (fetched.ok) {
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
@@ -403,9 +410,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       }
     }
 
-    // A request the user stopped is not a result: nothing goes to History or the chain rules.
-    if (result.response.status === 0 && result.response.statusText === DISPATCH_CANCELLED_MESSAGE) {
-      setError(tabId, DISPATCH_CANCELLED_MESSAGE)
+    // A request the user stopped is not a result: nothing goes to History or the chain rules,
+    // and the tab goes back to what it showed before (also when Stop lands during a 401 retry).
+    if (controller.signal.aborted) {
+      setStopped(tabId, previous)
       return
     }
 
@@ -496,6 +504,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading,
     setSuccess,
     setError,
+    setStopped,
     setLastExecutedRequest,
     addEntry,
     createHistoryEntry,
