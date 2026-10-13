@@ -79,17 +79,19 @@ class IntegrationContractService extends BaseService
         ]);
     }
 
-    /** The project's stored contracts, most recently synced first (ADR 031 §6). The caller has checked
-     *  membership. @return Collection<int, IntegrationContract> */
+    /** The project's stored contracts, most recently synced first (ADR 031 §6). Sorted here, not in
+     *  SQL: a MySQL sort carries each row's whole `contract`, which for a large push overflows the
+     *  server's sort buffer ("Out of sort memory"); a project has only a handful of rows. The caller
+     *  has checked membership. @return Collection<int, IntegrationContract> */
     public function listForProject(Project $project): Collection
     {
-        /** @var Collection<int, IntegrationContract> */
-        return $this->getQuery()
+        /** @var Collection<int, IntegrationContract> $contracts */
+        $contracts = $this->getQuery()
             ->whereHas('integration', fn ($query) => $query->where('project_id', $project->id))
             ->with('environment')
-            ->orderByDesc('synced_at')
-            ->orderBy('id')
             ->get();
+
+        return $contracts->sortBy([['synced_at', 'desc'], ['id', 'asc']])->values();
     }
 
     /**

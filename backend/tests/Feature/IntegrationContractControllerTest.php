@@ -10,6 +10,7 @@ use App\Models\ProjectIntegration;
 use App\Models\ProjectMember;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -173,6 +174,22 @@ class IntegrationContractControllerTest extends TestCase
             ->assertJsonCount(1, 'data.contracts')
             ->assertJsonPath('data.contracts.0.environment', null)
             ->assertJsonPath('data.endpoints.0.key', self::SHOW);
+    }
+
+    /** A contract can run to megabytes (a 348-endpoint push), and a MySQL sort carries the whole row,
+     *  so a server with a small sort buffer fails the read with "Out of sort memory" (1038). */
+    public function test_reading_the_contracts_never_sorts_them_in_the_database(): void
+    {
+        $this->pushBoth();
+        DB::enableQueryLog();
+
+        $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/source-environments")->assertStatus(200);
+        $this->actingAs($this->owner)->getJson('/api/endpoints/'.$this->endpoint(self::SHOW)->id.'/source-environments')->assertStatus(200);
+
+        $reads = collect(DB::getQueryLog())->pluck('query')
+            ->filter(fn (string $sql) => str_contains($sql, 'from `integration_contracts`'));
+        $this->assertNotEmpty($reads);
+        $this->assertSame([], $reads->filter(fn (string $sql) => str_contains($sql, 'order by'))->values()->all());
     }
 
     public function test_a_project_without_contracts_returns_empty_lists(): void
