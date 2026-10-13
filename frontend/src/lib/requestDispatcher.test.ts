@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
-import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS } from './requestDispatcher'
+import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS, PROXY_UNREACHABLE_MESSAGE } from './requestDispatcher'
 
 const URL = 'https://api.example.com/dispatch-test'
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — must match src/test/handlers.ts.
@@ -335,6 +335,35 @@ describe('dispatch — browser (backend proxy)', () => {
     const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
 
     expect(result.response.status).toBe(404)
+  })
+
+  it.each([
+    ['Chromium', 'Failed to fetch'],
+    ['Safari', 'Load failed'],
+    ['Firefox', 'NetworkError when attempting to fetch resource.'],
+  ])('names the Postboy server, not a raw browser string, when %s cannot reach it', async (_browser, raw) => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError(raw))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+      expect(result.response.status).toBe(0)
+      expect(result.response.statusText).toBe(PROXY_UNREACHABLE_MESSAGE)
+    } finally {
+      globalThis.fetch = original
+    }
+  })
+
+  it('leaves an unrecognised proxy-call error message as-is', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = vi.fn().mockRejectedValue(new TypeError('Request cannot be constructed from a URL that includes credentials'))
+
+    try {
+      const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+      expect(result.response.statusText).toBe('Request cannot be constructed from a URL that includes credentials')
+    } finally {
+      globalThis.fetch = original
+    }
   })
 
   it('returns status 0 when the proxy endpoint itself rejects the request (e.g. SSRF guard)', async () => {

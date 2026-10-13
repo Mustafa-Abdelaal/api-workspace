@@ -68,8 +68,15 @@ function describeProxyFailure(err: unknown): string {
     const fieldMessages = Object.values(err.payload.errors ?? {}).flat()
     return fieldMessages.length > 0 ? fieldMessages.join(' ') : err.message
   }
-  return err instanceof Error ? err.message : 'Network Error'
+  const message = err instanceof Error ? err.message : 'Network Error'
+  // The opaque failure here is the browser failing to reach Postboy's own server (the proxy),
+  // not the target — so it is neither the target's CORS nor its host being down.
+  return OPAQUE_FETCH_FAILURES.includes(message) ? PROXY_UNREACHABLE_MESSAGE : message
 }
+
+/** Status text when the browser cannot reach Postboy's server to have it send the request. */
+export const PROXY_UNREACHABLE_MESSAGE =
+  'Could not reach the Postboy server, which sends requests to public hosts for you — check your connection and try again'
 
 /**
  * fetch() deliberately hides *why* a request failed (security), so a genuine

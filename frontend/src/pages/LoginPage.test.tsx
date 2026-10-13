@@ -286,6 +286,36 @@ describe('LoginPage', () => {
     expect(banner).toHaveClass('text-red-700', 'dark:text-destructive')
   })
 
+  it('says which token it wants when an API bearer token (id|secret) is rejected', async () => {
+    server.use(
+      http.post(`${API}/auth/login`, () =>
+        HttpResponse.json(
+          {
+            message: 'The provided token is invalid.',
+            errors: { token: ['The provided token is invalid.'] },
+          },
+          { status: 422 },
+        ),
+      ),
+    )
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.type(screen.getByLabelText('Access Token'), '01jabc|s3cretBearerValue')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(
+      await screen.findByText(
+        'That looks like an API bearer token. Paste the access token from Profile → Access Token.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('The provided token is invalid.')).not.toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('That looks like an API bearer token.')
+    const input = screen.getByLabelText('Access Token')
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+    expect(input.getAttribute('aria-describedby')?.split(' ')).toContain(alert.id)
+  })
+
   it('shows a validation error when the token textarea is empty', async () => {
     const user = userEvent.setup()
     renderLoginPage()

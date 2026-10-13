@@ -13,6 +13,9 @@ import { useAppConfig } from '@/hooks/useAppConfig'
 
 type LoginTab = 'credentials' | 'token'
 
+const BEARER_TOKEN_PASTED_MESSAGE =
+  'That looks like an API bearer token. Paste the access token from Profile → Access Token.'
+
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const login = useLogin()
@@ -60,7 +63,11 @@ export function LoginPage() {
         onError: (err) => {
           if (err instanceof ApiError && err.status === 422) {
             setTokenFieldError(
-              err.payload.errors?.token?.[0] ?? 'Invalid token. Please check and try again.',
+              // A Sanctum bearer (`id|secret`) is what an API developer reaches for first; the
+              // stored access token on Profile is plain hex, so a `|` means the wrong token.
+              trimmed.includes('|')
+                ? BEARER_TOKEN_PASTED_MESSAGE
+                : err.payload.errors?.token?.[0] ?? 'Invalid token. Please check and try again.',
             )
           }
         },
@@ -194,7 +201,8 @@ export function LoginPage() {
                 spellCheck={false}
                 className="font-mono text-xs"
                 disabled={tokenPending}
-                aria-describedby="token_value_help"
+                aria-invalid={!!tokenFieldError}
+                aria-describedby={tokenFieldError ? 'token_value_help token_value_error' : 'token_value_help'}
                 autoFocus
               />
               <p id="token_value_help" className="text-[11px] text-muted-foreground">
@@ -202,7 +210,11 @@ export function LoginPage() {
               </p>
             </div>
             {tokenFieldError && (
-              <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-destructive">
+              <div
+                id="token_value_error"
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-destructive"
+              >
                 {tokenFieldError}
               </div>
             )}
