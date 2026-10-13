@@ -589,6 +589,16 @@ interface TabState {
    *  previously collapsed the URL to bare `/workspace`, unlike endpoint tabs). */
   activeProjectSettingsSubTab: Record<string, ProjectSettingsSubTab>
   setProjectSettingsSubTab: (tabId: string, subTab: ProjectSettingsSubTab) => void
+
+  /** One-shot: the project whose Overview should focus its Base URL field on its next
+   *  render — set by the Base URL chip's "Set/Edit in Project Settings" link, cleared by
+   *  `OverviewTab` once acted on (2026-10-11 UX audit: the link used to land on Overview
+   *  with focus on the page body). */
+  pendingBaseUrlFocusProjectId: string | null
+  /** Switches the project's settings tab to Overview and asks it to focus Base URL. The
+   *  caller still opens the project tab itself. */
+  requestBaseUrlFocus: (projectId: string) => void
+  clearPendingBaseUrlFocus: () => void
 }
 
 // ── Request State ─────────────────────────────────────────────────────────────
@@ -1053,6 +1063,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setProjectSettingsSubTab: (tabId, subTab) => {
     set((s) => ({ activeProjectSettingsSubTab: { ...s.activeProjectSettingsSubTab, [tabId]: subTab } }))
   },
+
+  pendingBaseUrlFocusProjectId: null,
+  requestBaseUrlFocus: (projectId) =>
+    set((s) => ({
+      activeProjectSettingsSubTab: { ...s.activeProjectSettingsSubTab, [projectId]: 'overview' },
+      pendingBaseUrlFocusProjectId: projectId,
+    })),
+  clearPendingBaseUrlFocus: () => set({ pendingBaseUrlFocusProjectId: null }),
 
   openTab: (tab) => {
     const { openTabs, selectedProjectId } = get()
@@ -1986,6 +2004,7 @@ export function clearSessionOnLogout(): void {
     favoriteEndpoints: [],
     recentSearchQueries: [],
     contractHealthLastViewedAt: {},
+    pendingBaseUrlFocusProjectId: null,
   })
 }
 
@@ -2042,6 +2061,7 @@ export function resetUIStore() {
     activeScenarioTabViewMode: {},
     pendingScenarioSeed: {},
     activeProjectSettingsSubTab: {},
+    pendingBaseUrlFocusProjectId: null,
     dismissedContractNudges: {},
     activeSubTab: {},
     saveStatus: {},

@@ -520,7 +520,7 @@ describe('WorkspacePage — single-project auto-select', () => {
     renderWithProviders(<WorkspacePage />)
 
     await waitFor(() => expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id))
-    expect(screen.queryByText('Select a project to get started')).not.toBeInTheDocument()
+    expect(screen.queryByText('Create a project to get started')).not.toBeInTheDocument()
   })
 
   it('does not override an existing selection', async () => {
@@ -676,6 +676,22 @@ describe('WorkspacePage — Run view header', () => {
     expect(screen.getByText('List all users')).toBeInTheDocument()
   })
 
+  it('the Base URL chip\'s "Set a Base URL in Project Settings" link lands on Overview with the Base URL field focused (2026-10-11 UX audit)', async () => {
+    // The project's settings were last left on Members — the link must still land on Overview.
+    useUIStore.setState({ activeProjectSettingsSubTab: { [projectId]: 'members' } })
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    await user.click(await screen.findByRole('button', { name: 'Edit Base URL' }))
+
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Base URL' })).toHaveFocus())
+    expect(useUIStore.getState().activeTabId).toBe(projectId)
+    expect(useUIStore.getState().activeProjectSettingsSubTab[projectId]).toBe('overview')
+    expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBeNull()
+  })
+
   it('does not render description text when description is null', async () => {
     useUIStore.setState({
       openTabs: [{ type: 'endpoint' as const, id: ep2.id, endpointId: ep2.id, projectId }],
@@ -791,6 +807,14 @@ describe('WorkspacePage — zero-project empty-state CTA', () => {
   it('shows a primary "Create your first project" button in the zero-project empty state', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create your first project' })).toBeInTheDocument())
+  })
+
+  it('asks a new user to create a project and names Workflows, without DTO jargon (2026-10-11 UX audit)', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByText('Create a project to get started')).toBeInTheDocument())
+    expect(screen.queryByText(/select a project/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Workflows')).toBeInTheDocument()
+    expect(screen.queryByText(/DTO/)).not.toBeInTheDocument()
   })
 
   it('also offers "Or send a quick request" in the true zero-project empty state', async () => {

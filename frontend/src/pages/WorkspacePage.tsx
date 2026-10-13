@@ -228,13 +228,15 @@ function EmptyState({
       />
       <div className="relative text-center">
         <p className="text-sm font-medium text-foreground mb-1">Postboy</p>
-        <p className="text-xs text-muted-foreground">Select a project to get started</p>
+        <p className="text-xs text-muted-foreground">Create a project to get started</p>
       </div>
+      {/* Plain-text cards: with no project yet there is nothing for them to open. Workflows
+          is the second pillar, so it is named here rather than Examples (2026-10-11 UX audit). */}
       <div className="relative grid grid-cols-3 gap-3 max-w-lg w-full">
         <FeatureCard
           icon={<FileCode2 size={16} className="text-muted-foreground" />}
           title="Request Schemas"
-          body="Define DTOs for request payloads and validate inputs before they hit your API."
+          body="Describe each request's shape and validate inputs before they hit your API."
         />
         <FeatureCard
           icon={<ShieldCheck size={16} className="text-muted-foreground" />}
@@ -242,9 +244,9 @@ function EmptyState({
           body="Validate live responses against your resource contract automatically on every run."
         />
         <FeatureCard
-          icon={<BookOpen size={16} className="text-muted-foreground" />}
-          title="Examples"
-          body="Save and replay documented request/response pairs for every endpoint scenario."
+          icon={<Zap size={16} className="text-muted-foreground" />}
+          title="Workflows"
+          body="Chain endpoints into steps that run in order, or race one request from many threads."
         />
       </div>
       <div className="relative flex items-center gap-3">
@@ -333,6 +335,7 @@ export function WorkspacePage() {
   // "don't discard an unsaved endpoint edit" check.
   const { requestClose, dialog: unsavedTabCloseDialog } = useUnsavedTabCloseGuard()
   const openTab = useUIStore((s) => s.openTab)
+  const requestBaseUrlFocus = useUIStore((s) => s.requestBaseUrlFocus)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const favoriteEndpoints = useUIStore((s) => s.favoriteEndpoints)
@@ -581,8 +584,9 @@ export function WorkspacePage() {
 
   const handleOpenBaseUrlSettings = useCallback(() => {
     if (!activeTab) return
+    requestBaseUrlFocus(activeTab.projectId)
     openTab({ type: 'project', id: activeTab.projectId, endpointId: '', projectId: activeTab.projectId, label: activeProject?.name })
-  }, [activeTab, activeProject?.name, openTab])
+  }, [activeTab, activeProject?.name, openTab, requestBaseUrlFocus])
 
   // Base URL chip CTA when a variable is the authoritative source (P0-1) — Project
   // Settings would have zero effect on the resolved value in that state, so route to

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { ArrowRight } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
@@ -10,6 +11,7 @@ import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRe
 import { ExportPostmanSection } from '@/features/projects/components/ExportPostmanSection'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { canEditProject } from '@/lib/permissions'
+import { useUIStore } from '@/lib/store'
 import type { Project } from '@/types/project'
 
 interface OverviewTabProps {
@@ -25,6 +27,18 @@ export function OverviewTab({ project }: OverviewTabProps) {
 
   const updateProject = useUpdateProject()
   const variableSuggestions = useAllVariableSuggestions()
+  const baseUrlInputRef = useRef<HTMLInputElement>(null)
+  const pendingBaseUrlFocusProjectId = useUIStore((s) => s.pendingBaseUrlFocusProjectId)
+  const clearPendingBaseUrlFocus = useUIStore((s) => s.clearPendingBaseUrlFocus)
+
+  // The Base URL chip's "Set/Edit in Project Settings" link lands here — put the caret in
+  // the field it is about. Cleared even for a read-only viewer (no field to focus), so the
+  // request never fires later on an unrelated visit.
+  useEffect(() => {
+    if (pendingBaseUrlFocusProjectId !== project.id) return
+    baseUrlInputRef.current?.focus()
+    clearPendingBaseUrlFocus()
+  }, [pendingBaseUrlFocusProjectId, project.id, clearPendingBaseUrlFocus])
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -66,6 +80,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Base URL</p>
           <p className="text-sm font-mono text-muted-foreground">{project.base_url ?? '—'}</p>
         </div>
+        <EnvironmentsPointer />
         {canEditEndpoints && (
           <div className="pt-2 border-t border-border max-w-sm">
             <BulkRemoveEndpointString projectId={project.id} />
@@ -107,6 +122,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
       <div className="flex flex-col gap-1.5 max-w-sm">
         <Label className="text-xs text-muted-foreground">Base URL</Label>
         <VariableInput
+          ref={baseUrlInputRef}
           className="h-8 text-xs font-mono"
           placeholder="https://{{env}}.example.com"
           value={baseUrl}
@@ -130,11 +146,43 @@ export function OverviewTab({ project }: OverviewTabProps) {
         </Button>
       </div>
       <div className="pt-2 border-t border-border">
+        <EnvironmentsPointer />
+      </div>
+      <div className="pt-2 border-t border-border">
         <BulkRemoveEndpointString projectId={project.id} />
       </div>
       <div className="pt-2 border-t border-border">
         <ExportPostmanSection project={project} />
       </div>
     </div>
+  )
+}
+
+/** Project Settings has no Environments tab — environments and their variables are
+ *  managed in the Variables panel, so Overview says where and opens it on the Project
+ *  tab, the same destination as the environment picker's "New environment" (2026-10-11
+ *  UX audit). */
+function EnvironmentsPointer() {
+  const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
+  const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
+
+  function openVariablesPanel() {
+    if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+    setGlobalVariablesPanelTab('project')
+  }
+
+  return (
+    <p className="text-[11px] text-muted-foreground">
+      Environments and their variables live in the{' '}
+      <button
+        type="button"
+        onClick={openVariablesPanel}
+        className="inline-flex items-center gap-0.5 rounded-sm text-foreground underline-offset-2 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        Variables panel
+        <ArrowRight size={11} aria-hidden="true" />
+      </button>
+    </p>
   )
 }

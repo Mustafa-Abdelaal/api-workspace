@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { OverviewTab } from './OverviewTab'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { resetUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import type { Project } from '@/types/project'
@@ -59,6 +59,56 @@ describe('OverviewTab', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Base URL')).toHaveValue('https://{{env}}.example.com'))
+  })
+
+  // ── Base URL focus request (chip link) ──────────────────────────────────
+
+  it('focuses the Base URL field when the Base URL chip asked for it, then clears the request', () => {
+    useUIStore.getState().requestBaseUrlFocus(PROJECT_ID)
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    expect(screen.getByLabelText('Base URL')).toHaveFocus()
+    expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBeNull()
+    expect(useUIStore.getState().activeProjectSettingsSubTab[PROJECT_ID]).toBe('overview')
+  })
+
+  it('leaves focus alone on an ordinary visit or a request for another project', () => {
+    useUIStore.getState().requestBaseUrlFocus('01JRTEST00000000PROJECT99')
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    expect(screen.getByLabelText('Base URL')).not.toHaveFocus()
+    expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBe('01JRTEST00000000PROJECT99')
+  })
+
+  it('clears the focus request for a read-only viewer, who has no field to focus', () => {
+    useUIStore.getState().requestBaseUrlFocus(PROJECT_ID)
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa' })} />)
+
+    expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBeNull()
+  })
+
+  // ── Environments pointer ─────────────────────────────────────────────────
+
+  it('points to the Variables panel for environments and opens it on the Project tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    expect(screen.getByText(/Environments and their variables live in the/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Variables panel' }))
+
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(useUIStore.getState().globalVariablesPanelTab).toBe('project')
+  })
+
+  it('keeps an already-open Variables panel open and switches it to the Project tab', async () => {
+    useUIStore.setState({ globalVariablesPanelOpen: true, globalVariablesPanelTab: 'global' })
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa' })} />)
+
+    await user.click(screen.getByRole('button', { name: 'Variables panel' }))
+
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(useUIStore.getState().globalVariablesPanelTab).toBe('project')
   })
 
   // ── Read-only state ──────────────────────────────────────────────────────

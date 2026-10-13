@@ -6,3 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/getting-started/06-workspace-first-landing.png` | getting-started | The first-run screen reads "Create a project to get started"; the cards are Request Schemas, Drift Detection and Workflows (Examples is gone) | First-run copy (UX-workspace-first-run-copy) |
+| `images/endpoints-and-contract/01-workspace-empty.png` | endpoints-and-contract | Same first-run subtitle and Workflows card | First-run copy (UX-workspace-first-run-copy) |
+| `images/project-management/05-settings-tabs-full.png` | project-management | Overview shows a line under Save: "Environments and their variables live in the Variables panel" with a link | Environments pointer (UX-settings-no-environments-entry) |
+| `images/project-management/06-overview-filled.png` | project-management | Same Environments pointer line under Save | Environments pointer (UX-settings-no-environments-entry) |

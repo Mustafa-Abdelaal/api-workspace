@@ -22,7 +22,7 @@ The moment a project exists, three things are already true, for free:
 
 ## 2. Overview tab — name, description, Base URL
 
-The Overview tab holds the basics: **Name**, **Description**, and **Base URL**, plus two project-wide tools below them: removing a string from every endpoint, and exporting the project as a Postman collection.
+The Overview tab holds the basics: **Name**, **Description**, and **Base URL**, plus two project-wide tools below them: removing a string from every endpoint, and exporting the project as a Postman collection. There's no Environments tab: a line under the Base URL says environments and their variables live in the **Variables panel**, and clicking it opens that panel on its Project tab.
 
 ### Base URL is one value, editable from two places
 
@@ -32,7 +32,7 @@ A project has exactly one Base URL. It's edited here in Project Settings' Overvi
 
 Base URL accepts `{{variable}}` references like any other field — it's the same variable-highlighting input you'll see everywhere else in the app. A `{{baseUrl}}` placeholder inside it can still be filled by a **Global** variable or a **session override** (typed directly into the URL bar's Base URL chip, cleared on reload) — those are the only two things that can still override or template it; a different host per environment is not something a variable can express here.
 
-If you leave it empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar.
+If you leave it empty, requests are built from a bare path with no host — you'll see this reflected as an empty prefix in the URL bar. The **No base URL** chip's **Set a Base URL in Project Settings** link (and **Edit in Project Settings** once one is set) opens this tab with the cursor already in the Base URL field.
 
 > On this tab only the project **Owner** can edit Name, Description, and Base URL; everyone else sees a read-only view. Renaming a project from the sidebar is the Owner's too. Members with edit rights (Owner and Backend by default) can also change the Base URL from the Variables panel.
 

@@ -18,7 +18,7 @@ and Examples). For signing in, registering, or being invited to a project, see
 
 Right after login you land on an empty workspace — no project selected yet:
 
-![The empty workspace after login: top bar with environment selector and toolbar icons, an empty sidebar reading "No projects yet," a centered panel describing Postboy's three pillars (Request Schemas, Drift Detection, Examples), and two actions — "Create your first project" and "Or send a quick request"](images/endpoints-and-contract/01-workspace-empty.png)
+![The empty workspace after login: top bar with environment selector and toolbar icons, an empty sidebar reading "No projects yet," a centered panel reading "Create a project to get started" above three cards (Request Schemas, Drift Detection, Workflows), and two actions — "Create your first project" and "Or send a quick request"](images/endpoints-and-contract/01-workspace-empty.png)
 
 If you just want to fire off one request without setting anything up, **Or send a quick request**
 opens a blank Scratchpad tab — no project needed (see

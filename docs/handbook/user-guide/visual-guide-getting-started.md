@@ -91,7 +91,7 @@ same response.
 
 A brand-new account has no projects yet, so the workspace opens on its empty screen:
 
-![The empty workspace right after registering: "No projects yet" in the sidebar, three cards describing Request Schemas, Drift Detection and Examples, and two actions — "Create your first project" and "Or send a quick request"](images/getting-started/06-workspace-first-landing.png)
+![The empty workspace right after registering: "No projects yet" in the sidebar, "Create a project to get started", three cards describing Request Schemas, Drift Detection and Workflows, and two actions — "Create your first project" and "Or send a quick request"](images/getting-started/06-workspace-first-landing.png)
 
 Click **Create your first project** to set one up (you'll need one before you can invite anyone — see
 [§3](#3-getting-invited-to-a-project)). If you only want to fire off a single request right now, click
