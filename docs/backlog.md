@@ -4,6 +4,30 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ Waiting on You (from the 2026-10-13 overnight runs)
+
+Tick or delete each line once handled. Details live in the linked entries below.
+
+**Decisions**
+- [ ] `UX-env-prod-send-unguarded`: confirm before risky Sends/Runs on a production environment. Pick A, B or C (recommended: A). `UX-workflow-run-intent-hidden` waits on it.
+- [ ] `UX-request-response-split`: should the request pane shrink when its sub-tab is empty?
+- [ ] `UX-shortcut-search-scope`: swap Ctrl/Cmd+K and Ctrl/Cmd+Shift+K to match Postman/VS Code?
+- [ ] `UX-sidebar-project-delete-blast-radius`: should project delete show cascade counts, offer undo, or both?
+- [ ] `UX-perf-no-route-splitting`: do a measured bundle pass, or leave it?
+
+**Ready for the next batch run (no decision needed)**
+- [ ] `UX-a11y-tab-close-focus-lost` (S)
+- [ ] `UX-a11y-overflow-row-close-nested` (M)
+- [ ] `UX-sidebar-resources-unfiltered` (M)
+
+**Housekeeping**
+- [ ] Delete test data left in the dev DB:
+  - project "J1b Orders";
+  - user dana.reyes@example.com with project "Coupon Service" and Sanctum token "qa".
+- [ ] Retake the screenshots listed in `docs/stale-screenshots.md`.
+
+---
+
 ## Postman Two-Way Sync
 
 **Narrowed:** one-way export (a project downloaded as a Postman v2.1 collection) shipped in Phase 8 B1. What stays deferred is keeping a project and a Postman collection in sync both ways — re-importing onto existing endpoints instead of creating new ones, or pushing changes to Postman.
