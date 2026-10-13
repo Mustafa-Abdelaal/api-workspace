@@ -131,7 +131,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <div className="p-2 border-b border-border">
           <input
             ref={inputRef}
-            className="w-full h-8 text-sm bg-background border border-border rounded-sm px-2 outline-none focus:border-muted-foreground"
+            className="w-full h-8 text-sm bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
             placeholder="Search endpoints, resources, workflows, environments, projects…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

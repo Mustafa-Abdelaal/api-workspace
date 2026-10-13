@@ -128,11 +128,11 @@ export function EnvironmentComparisonDialog({ environments, open, onOpenChange }
                     {row.values.map((value, i) => (
                       <td key={environments[i].id} className="py-1.5 px-2 font-mono text-muted-foreground max-w-40 truncate">
                         {value === null ? (
-                          <span className="text-muted-foreground/50">—</span>
+                          <span>—</span>
                         ) : row.secretLike && !revealSecrets ? (
                           maskValue(value)
                         ) : (
-                          <span title={value}>{value || <span className="text-muted-foreground/50">(empty)</span>}</span>
+                          <span title={value}>{value || <span className="italic">(empty)</span>}</span>
                         )}
                       </td>
                     ))}

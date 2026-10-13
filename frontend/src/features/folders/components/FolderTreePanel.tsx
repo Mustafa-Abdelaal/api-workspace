@@ -679,7 +679,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           <div className="px-2 py-1 border-b border-border/40 flex items-center gap-1">
             <input
               ref={searchInputRef}
-              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 outline-none focus:border-muted-foreground"
+              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
               placeholder="Filter endpoints…"
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
@@ -762,7 +762,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               {canEdit && isCreatingRootFolder && (
                 <input
                   autoFocus
-                  className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
+                  className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
                   placeholder="Folder name…"
                   value={newFolderName}
                   onChange={(e) => setNewFolderName(e.target.value)}

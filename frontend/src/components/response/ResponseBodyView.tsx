@@ -119,7 +119,7 @@ export function ResponseBodyView({
         <div className="flex flex-col gap-1">
           <div className="flex items-center gap-1">
             <input
-              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 outline-none focus:border-muted-foreground"
+              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
               placeholder="Search response…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

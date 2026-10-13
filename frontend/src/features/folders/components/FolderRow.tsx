@@ -264,7 +264,7 @@ export function FolderRow({
     return (
       <input
         autoFocus
-        className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
+        className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
         value={editName}
         onChange={(e) => setEditName(e.target.value)}
         onKeyDown={(e) => {
@@ -506,7 +506,7 @@ export function FolderRow({
           {canEdit && isCreatingSubFolder && (
             <input
               autoFocus
-              className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm outline-none focus:border-muted-foreground"
+              className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
               placeholder="Subfolder name…"
               value={newSubFolderName}
               onChange={(e) => setNewSubFolderName(e.target.value)}

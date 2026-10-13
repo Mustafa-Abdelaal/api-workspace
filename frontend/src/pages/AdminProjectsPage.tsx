@@ -135,7 +135,7 @@ function AdminProjectsContent() {
                               'shrink-0 inline-flex items-center justify-center h-5 w-5 rounded-full border cursor-pointer transition-colors',
                               p.is_verified
                                 ? 'border-blue-400/40 text-blue-700 dark:text-blue-400 bg-blue-500/10 hover:bg-blue-500/20'
-                                : 'border-border text-muted-foreground/70 hover:text-foreground hover:bg-muted/30',
+                                : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted/30',
                             )}
                             onClick={() =>
                               setVerified.mutate({ projectId: p.id, isVerified: !p.is_verified })

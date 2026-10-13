@@ -117,7 +117,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
         className={cn(
           'shrink min-w-12 max-w-60 inline-flex items-center gap-1 px-1.5 h-9 rounded-lg text-[11px] font-mono border transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
           disabled
-            ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground/70 hover:text-foreground'
+            ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground hover:text-foreground'
             : warn
               ? 'border-amber-600/40 bg-amber-600/10 text-amber-700 hover:bg-amber-600/20 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-400 dark:hover:bg-amber-400/20'
               : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/60',
@@ -377,7 +377,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
         createPortal(
           <div
             style={{ position: 'fixed', left: previewRect.left, top: previewRect.bottom + 4, maxWidth: 640 }}
-            className="z-40 text-[10px] font-mono text-muted-foreground/80 bg-popover border border-border rounded px-2 py-1 truncate"
+            className="z-40 text-[10px] font-mono text-muted-foreground bg-popover border border-border rounded px-2 py-1 truncate"
             aria-hidden
           >
             → {combineBaseAndPath(resolvedBaseUrl, url)}

@@ -111,7 +111,7 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, f
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Escape' && query) { e.preventDefault(); setQuery('') } }}
             placeholder="Search endpoints by name or URL…"
-            className="w-full h-6 text-xs bg-background border border-border rounded-sm pl-5 pr-6 outline-none focus:border-muted-foreground"
+            className="w-full h-6 text-xs bg-background border border-border rounded-sm pl-5 pr-6 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
             aria-label="Search endpoints by name or URL"
           />
           {query && (
