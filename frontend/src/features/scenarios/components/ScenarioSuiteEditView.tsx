@@ -28,6 +28,7 @@ import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
@@ -408,6 +409,18 @@ export function ScenarioSuiteEditView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId])
 
+  // A step's Send is a real request: a write method at a production-like environment asks
+  // first, once per login session, like the endpoint Send (UX-env-prod-send-unguarded). A body
+  // that isn't valid JSON sends nothing, so it goes straight to handleDryRun's error.
+  const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(projectId)
+  function requestDryRun(step: StepDraft) {
+    if (stepRequestBody(step) === undefined) {
+      void handleDryRun(step)
+      return
+    }
+    guardProductionRun({ kind: 'send', method: step.method }, () => void handleDryRun(step))
+  }
+
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)
     const body = stepRequestBody(step)
@@ -632,7 +645,7 @@ export function ScenarioSuiteEditView({
                   onRemove={() => removeStep(step.key)}
                   onToggleMode={() => toggleStepMode(step.key)}
                   onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
-                  onDryRun={() => void handleDryRun(step)}
+                  onDryRun={() => requestDryRun(step)}
                   onTouchField={(field) => touchField(step.key, field)}
                 />
               ))}
@@ -662,6 +675,7 @@ export function ScenarioSuiteEditView({
           </Button>
         </div>
       </form>
+      {productionRunDialog}
     </div>
   )
 }

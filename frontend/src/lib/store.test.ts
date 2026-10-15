@@ -5,6 +5,7 @@ import {
   readLegacyGlobalVariables,
   clearLegacyGlobalVariables,
   clearSessionOnLogout,
+  loadUIStoreForUser,
   hasChosenNoEnvironment,
   setChosenNoEnvironment,
 } from './store'
@@ -923,6 +924,20 @@ describe('legacy global variables', () => {
     clearSessionOnLogout()
 
     expect(localStorage.getItem('postboy:global-variables')).toBeNull()
+  })
+
+  // UX-env-prod-send-unguarded — the production confirmation lasts one login session.
+  it('clearSessionOnLogout and loadUIStoreForUser both forget the production confirmation', () => {
+    expect(useUIStore.getState().productionRunConfirmed).toBe(false)
+    useUIStore.getState().confirmProductionRun()
+    expect(useUIStore.getState().productionRunConfirmed).toBe(true)
+
+    clearSessionOnLogout()
+    expect(useUIStore.getState().productionRunConfirmed).toBe(false)
+
+    useUIStore.getState().confirmProductionRun()
+    loadUIStoreForUser('user-2')
+    expect(useUIStore.getState().productionRunConfirmed).toBe(false)
   })
 })
 

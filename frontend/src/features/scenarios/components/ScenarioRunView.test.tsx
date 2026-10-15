@@ -8,6 +8,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { defaultForm } from '@/lib/stepDraft'
 import { ScenarioRunView } from './ScenarioRunView'
 
@@ -674,5 +675,135 @@ describe('ScenarioRunView', () => {
 
     expect(screen.getByText('Run blocked — the OAuth 2.0 token request failed: Token request failed (401). No requests were sent.')).toBeInTheDocument()
     expect(screen.queryByText(/Click Run to fire/)).not.toBeInTheDocument()
+  })
+
+  // ── Production environment confirmation (UX-env-prod-send-unguarded) ───────────
+
+  describe('on a production-like environment', () => {
+    const suite = mockScenarioSuites[0]
+    const stepId = suite.steps[0].id
+
+    async function renderOnProduction() {
+      server.use(
+        http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+          HttpResponse.json({ data: [{ id: 'env-prod', project_id: SUITE_PROJECT_ID, name: 'Production', is_active: true, created_at: '', updated_at: '' }] }),
+        ),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+      const rendered = renderWithProviders(<ScenarioRunView suite={suite} />)
+      await waitFor(() => expect(rendered.queryClient.getQueryData(environmentListQueryKey(SUITE_PROJECT_ID))).toBeDefined())
+      return rendered
+    }
+
+    it('asks before Run, fires nothing on Cancel, and runs on confirm — once per login session', async () => {
+      let callCount = 0
+      server.use(http.post(STEP_URL, () => { callCount++; return HttpResponse.json({ ok: true }, { status: 201 }) }))
+      await renderOnProduction()
+
+      fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+      const dialog = await screen.findByRole('dialog', { name: 'Run on a production environment?' })
+      expect(dialog).toHaveTextContent('\u201cProduction\u201d looks like production. This workflow sends every step\u2019s requests there')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(callCount).toBe(0)
+
+      fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Run on production' }))
+      await waitFor(() => expect(callCount).toBe(5))
+      await waitFor(() => expect(screen.getByRole('button', { name: /^run$/i })).toBeInTheDocument())
+
+      // Confirmed for this login session: the next Run goes straight through.
+      fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+      await waitFor(() => expect(callCount).toBe(10))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('asks before a Run started by the run shortcut', async () => {
+      let callCount = 0
+      server.use(http.post(STEP_URL, () => { callCount++; return HttpResponse.json({ ok: true }, { status: 201 }) }))
+      await renderOnProduction()
+
+      act(() => useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Run on production' }))
+      await waitFor(() => expect(callCount).toBe(5))
+    })
+
+    it('asks before re-running failed steps from History', async () => {
+      let callCount = 0
+      server.use(
+        http.post(STEP_URL, () => { callCount++; return HttpResponse.json({ ok: true }, { status: 201 }) }),
+        http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+          HttpResponse.json({
+            data: [{
+              id: 'run-1',
+              scenario_suite_id: suite.id,
+              created_by: mockUser.id,
+              passed: false,
+              started_at: '2026-08-04T10:00:00.000000Z',
+              finished_at: '2026-08-04T10:00:01.000000Z',
+              steps: [{
+                stepId,
+                label: 'Redeem Coupon',
+                blocking: true,
+                threads: [{ threadIndex: 0, status: 'success', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+                assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+              }],
+              thread_variables: {},
+              created_at: '2026-08-04T10:00:01.000000Z',
+            }],
+          }),
+        ),
+      )
+      await renderOnProduction()
+
+      await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { expanded: false }))
+      fireEvent.click(screen.getByRole('button', { name: /re-run failed step/i }))
+      const dialog = await screen.findByRole('dialog', { name: 'Run on a production environment?' })
+      expect(callCount).toBe(0)
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Run on production' }))
+      await waitFor(() => expect(callCount).toBe(5))
+    })
+
+    it("doesn't ask before a re-run that unresolved values block, since it sends nothing", async () => {
+      const blockedSuite = { ...suite, steps: [{ ...suite.steps[0], url: 'https://api.example.com/{{missingHost}}/redeem' }] }
+      server.use(
+        http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+          HttpResponse.json({ data: [{ id: 'env-prod', project_id: SUITE_PROJECT_ID, name: 'Production', is_active: true, created_at: '', updated_at: '' }] }),
+        ),
+        http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+          HttpResponse.json({
+            data: [{
+              id: 'run-1',
+              scenario_suite_id: suite.id,
+              created_by: mockUser.id,
+              passed: false,
+              started_at: '2026-08-04T10:00:00.000000Z',
+              finished_at: '2026-08-04T10:00:01.000000Z',
+              steps: [{
+                stepId,
+                label: 'Redeem Coupon',
+                blocking: true,
+                threads: [{ threadIndex: 0, status: 'success', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+                assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+              }],
+              thread_variables: {},
+              created_at: '2026-08-04T10:00:01.000000Z',
+            }],
+          }),
+        ),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+      const { queryClient } = renderWithProviders(<ScenarioRunView suite={blockedSuite} />)
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(SUITE_PROJECT_ID))).toBeDefined())
+
+      await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { expanded: false }))
+      fireEvent.click(screen.getByRole('button', { name: /re-run failed step/i }))
+
+      await waitFor(() => expect(useScenarioRunStore.getState().runs[suite.id]?.status).toBe('blocked'))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+      expect(useUIStore.getState().productionRunConfirmed).toBe(false)
+    })
   })
 })

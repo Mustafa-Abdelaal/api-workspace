@@ -13,6 +13,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
+import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -247,14 +248,19 @@ export function RequestPanel({
   // No separate "clear the banner" effect is needed — the banner's own render condition
   // already re-checks `unresolvedVariables.length > 0` on every render, so it disappears
   // the moment the variable resolves without `sendBlocked` itself needing to be reset.
+  // A write Send at a production-like environment asks first, once per login session
+  // (UX-env-prod-send-unguarded). The method is read from the store, not this render, so
+  // Send from Edit as cURL (which calls this right after replacing the draft) sees the new one.
+  const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(tab.projectId)
   const handleSend = useCallback(() => {
     if (unresolvedVariables.length > 0) {
       setSendBlocked(true)
       return
     }
     setSendBlocked(false)
-    execute()
-  }, [unresolvedVariables, execute])
+    const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
+    guardProductionRun({ kind: 'send', method }, execute)
+  }, [unresolvedVariables, execute, tab.id, guardProductionRun])
 
   // Falls back to the live draft (not an empty request) when nothing has been sent yet,
   // so Copy/Preview/Edit as cURL reflect exactly what Send would actually fire —
@@ -728,6 +734,8 @@ export function RequestPanel({
         endpointName={endpoint.name}
         projectId={tab.projectId}
       />
+
+      {productionRunDialog}
     </div>
   )
 }

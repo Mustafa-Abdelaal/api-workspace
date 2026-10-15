@@ -1758,3 +1758,40 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     expect(screen.getByText("GET sends no body, so this isn't sent — put its inputs in Query Params.")).toBeInTheDocument()
   })
 })
+
+// UX-env-prod-send-unguarded — a step's Send is a real request, so a write step at a
+// production-like environment asks first, like the endpoint Send.
+describe('ScenarioSuiteEditView — step Send on a production-like environment', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('asks before sending a POST step, sends nothing on Cancel, and sends once confirmed', async () => {
+    const suite = mockScenarioSuites[0] // one POST step to https://api.example.com/coupons/redeem
+    let dispatched = 0
+    server.use(
+      http.get(`${API}/projects/${suite.project_id}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-prod', project_id: suite.project_id, name: 'Production', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.post('https://api.example.com/coupons/redeem', () => { dispatched += 1; return HttpResponse.json({ ok: true }, { status: 201 }) }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+    const { queryClient } = renderWithProviders(
+      <ScenarioSuiteEditView tabId={suite.id} projectId={suite.project_id} suite={suite} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(suite.project_id))).toBeDefined())
+
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+    expect(dialog).toHaveTextContent('This POST request can change real data there.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(dispatched).toBe(0)
+
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Send to production' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+    await waitFor(() => expect(screen.getByText('201')).toBeInTheDocument())
+  })
+})

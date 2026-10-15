@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, screen } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { mockProjects, mockUser } from '@/test/handlers'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { resetUIStore, useUIStore } from '@/lib/store'
 import { resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
@@ -102,5 +107,43 @@ describe('ScratchpadPanel — request sub-tabs', () => {
 
     renderWithProviders(<ScratchpadPanel />)
     expect(await screen.findByRole('tab', { name: 'Headers' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
+
+// UX-env-prod-send-unguarded — the Scratchpad sends against the selected project's
+// environment, so a write Send there asks first like an endpoint tab does.
+describe('ScratchpadPanel — production environment confirmation', () => {
+  const API = 'http://localhost:8000/api'
+  const projectId = mockProjects[0].id
+
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('asks before a POST Send on Ctrl/Cmd+Enter and sends once confirmed', async () => {
+    let dispatched = 0
+    server.use(
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-prod', project_id: projectId, name: 'prod-eu', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.post('https://example.com/scratch', () => { dispatched += 1; return HttpResponse.json({ ok: true }) }),
+    )
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      activeEnvironmentId: 'env-prod',
+      requestDrafts: { scratchpad: { method: 'POST', url: 'https://example.com/scratch', headers: [], body: '' } },
+    })
+    const user = userEvent.setup()
+    const { queryClient } = renderWithProviders(<ScratchpadPanel />)
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
+
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+    expect(dispatched).toBe(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Send to production' }))
+    await waitFor(() => expect(dispatched).toBe(1))
   })
 })

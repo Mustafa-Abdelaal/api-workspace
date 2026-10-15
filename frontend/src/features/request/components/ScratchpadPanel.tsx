@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUIStore, defaultRequestSubTab } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
+import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { BODY_METHODS } from '@/lib/constants'
 import { buildCurl } from '@/lib/buildCurl'
 import { MethodSelector } from './MethodSelector'
@@ -35,6 +36,14 @@ export function ScratchpadPanel() {
   const responseResult = useExecutionStore((s) => s.tabs[TAB_ID]?.response ?? null)
 
   const { execute, cancel, isLoading } = useExecuteRequest(TAB_ID, {})
+  // Same project the request resolves against (useExecuteRequest falls back to the selected
+  // one), so a write Send at a production-like environment asks first (UX-env-prod-send-unguarded).
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(selectedProjectId)
+  const send = useCallback(() => {
+    const method = useUIStore.getState().requestDrafts[TAB_ID]?.method ?? 'GET'
+    guardProductionRun({ kind: 'send', method }, execute)
+  }, [guardProductionRun, execute])
 
   // Same rule as an endpoint tab: opens on Body for a method with one, Params otherwise
   // (initDraft records it), then keeps the user's pick for the session.
@@ -58,12 +67,12 @@ export function ScratchpadPanel() {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
-        execute()
+        send()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [execute])
+  }, [send])
 
   function handleLoadFromHistory(entry: JournalEntry) {
     loadFromHistory(TAB_ID, entry)
@@ -140,7 +149,7 @@ export function ScratchpadPanel() {
             <div className="w-px bg-border/50 self-stretch shrink-0" />
             <URLBar
               tabId={TAB_ID}
-              onSend={execute}
+              onSend={send}
               isLoading={isLoading}
               onCancel={cancel}
               inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent"
@@ -216,6 +225,7 @@ export function ScratchpadPanel() {
             log them against. */}
         <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
       </div>
+      {productionRunDialog}
     </div>
   )
 }

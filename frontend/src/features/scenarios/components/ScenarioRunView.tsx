@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -36,7 +37,7 @@ function formatUnresolvedKey(key: string): string {
 }
 
 export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps) {
-  const { execute, cancel, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
+  const { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
@@ -59,6 +60,25 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
   // shown here so a click on Run is never the first place this suite's governing environment
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
+
+  // Every Run against a production-like environment asks first, once per login session
+  // (UX-env-prod-send-unguarded) — the Run button, the Run shortcut and re-run failed steps.
+  // A run (or re-run) that unresolved values will block sends nothing, so it isn't asked about.
+  const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(suite.project_id)
+  function runAll() {
+    if (unresolvedVariables.length > 0) {
+      void execute()
+      return
+    }
+    guardProductionRun({ kind: 'run' }, () => void execute())
+  }
+  function reRunFailedSteps(stepIds: string[]) {
+    if (unresolvedForSteps(stepIds).length > 0) {
+      void executeFailedSteps(stepIds)
+      return
+    }
+    guardProductionRun({ kind: 'run' }, () => void executeFailedSteps(stepIds))
+  }
 
   // Names a Matches-schema rule's Resource in the step rule summaries; until the list loads
   // (or for a Resource since deleted) the summary says "its linked schema" instead.
@@ -89,8 +109,8 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
     markRunActiveScenarioSuiteTriggerHandled(runActiveScenarioSuiteTrigger)
     // Same guard as the disabled Run button: a suite with no steps has nothing to fire.
     if (suite.steps.length === 0) return
-    void execute()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- execute intentionally excluded: only the trigger/active-suite pair should re-fire this
+    runAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runAll intentionally excluded: only the trigger/active-suite pair should re-fire this
   }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId, suite.id])
 
   return (
@@ -158,7 +178,7 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
               <Button
                 size="sm"
                 className="h-7 px-3 text-xs"
-                onClick={() => void execute()}
+                onClick={runAll}
                 disabled={suite.steps.length === 0}
               >
                 <Play size={11} className="mr-1" />
@@ -359,9 +379,10 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
           suiteId={suite.id}
           canReRunFailedSteps={!hasExtractRules}
           isRunning={isRunning}
-          onReRunFailedSteps={(stepIds) => void executeFailedSteps(stepIds)}
+          onReRunFailedSteps={reRunFailedSteps}
         />
       </div>
+      {productionRunDialog}
     </div>
   )
 }

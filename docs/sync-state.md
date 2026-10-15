@@ -2,7 +2,10 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 19b945e89b691a18358dd8b90a7b42088b9f82e9
+last_synced_commit: 8aebc5ca15a832a2828d90bb2a23a142993b0704
+<!-- 2026-10-15 (UX-env-prod-send-unguarded): advanced 19b945e..8aebc5c — 8aebc5c (WF-04/WF-05) carries its own
+     Docs: line. The production-confirmation slice after it (write Send / every Workflow Run on a PROD-tagged
+     environment asks once per login) carries its own README, endpoints, project-management and scenario-suite edits. -->
 <!-- 2026-10-15 (WF-04/WF-05/UX-workflow-run-intent-hidden): advanced fbf01a1..19b945e — 19b945e (WF-02/WF-03) carries
      its own Docs: line. The slices after it (History compare hint; "Each thread must…"/"Whole batch must…" rule names,
      the Run view's description and per-step rule summary, the unguarded-race warning) carry their own README,

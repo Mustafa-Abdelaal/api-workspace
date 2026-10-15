@@ -545,11 +545,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
    * a `ScenarioRun`, and none is needed: a smaller run that's clearly newer in History already
    * tells the story). Restricted by the caller to suites with no `extract` rules anywhere
    * (`hasExtractRules`) — see that field's own comment for why. */
-  const executeFailedSteps = useCallback(
-    (stepIds: string[]) => {
-      const steps = suite.steps.filter((step) => stepIds.includes(step.id))
-      const unresolvedForBatch = simulateUnresolvedVariables(
-        { ...suite, steps },
+  /** The unresolved values that would block a re-run of just `stepIds` — what
+   * `executeFailedSteps` checks, exposed so a caller can tell a re-run that sends nothing
+   * from one that sends (the production confirmation skips the former). */
+  const unresolvedForSteps = useCallback(
+    (stepIds: string[]) =>
+      simulateUnresolvedVariables(
+        { ...suite, steps: suite.steps.filter((step) => stepIds.includes(step.id)) },
         sessionOverrides,
         overrideScope,
         envScope,
@@ -557,14 +559,20 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         globalScope,
         project,
         projectDefaultHeaders,
-      )
-      return runSteps(steps, unresolvedForBatch)
+      ),
+    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+  )
+
+  const executeFailedSteps = useCallback(
+    (stepIds: string[]) => {
+      const steps = suite.steps.filter((step) => stepIds.includes(step.id))
+      return runSteps(steps, unresolvedForSteps(stepIds))
     },
-    [runSteps, suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+    [runSteps, suite, unresolvedForSteps],
   )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
   const cancel = useCallback(() => runControllers.get(suite.id)?.abort(), [suite.id])
 
-  return { execute, cancel, executeFailedSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
+  return { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
 }

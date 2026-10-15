@@ -902,6 +902,11 @@ interface EnvironmentState {
   /** ID of the currently selected environment — pure UI selection state. */
   activeEnvironmentId: string | null
   setActiveEnvironment: (id: string | null) => void
+  /** True once the user has confirmed a write Send or a Workflow Run against a
+   * production-like environment (UX-env-prod-send-unguarded) — asked once per login session,
+   * so it lives only in memory and `loadUIStoreForUser`/`clearSessionOnLogout` reset it. */
+  productionRunConfirmed: boolean
+  confirmProductionRun: () => void
 }
 
 // ── Chain Rule State ──────────────────────────────────────────────────────────
@@ -1851,6 +1856,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     }
     set({ activeEnvironmentId: id })
   },
+  productionRunConfirmed: false,
+  confirmProductionRun: () => set({ productionRunConfirmed: true }),
 
   // ── Chain Rule State ──────────────────────────────────────────────────────────
   chainRules: {},
@@ -1981,6 +1988,7 @@ export function loadUIStoreForUser(userId: string): void {
     favoriteEndpoints: _readPersistedFavorites(userId),
     recentSearchQueries: _readPersistedRecentSearches(userId),
     contractHealthLastViewedAt: _readPersistedContractHealthLastViewed(userId),
+    productionRunConfirmed: false,
   })
 }
 
@@ -2005,6 +2013,7 @@ export function clearSessionOnLogout(): void {
     recentSearchQueries: [],
     contractHealthLastViewedAt: {},
     pendingBaseUrlFocusProjectId: null,
+    productionRunConfirmed: false,
   })
 }
 
@@ -2053,6 +2062,7 @@ export function resetUIStore() {
     isCreatingProject: false,
     shortcutsDialogTrigger: 0,
     activeEnvironmentId: null,
+    productionRunConfirmed: false,
     chainRules: {},
     bodyModes: {},
     formRows: {},

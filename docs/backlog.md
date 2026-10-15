@@ -6,7 +6,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ## ⚑ Waiting on You — DECIDED 2026-10-15 (ready to implement)
 
-- [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login).
+- [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login). **Shipped 2026-10-15.**
 - [x] `UX-request-response-split` → **A:** default split to 40/60 ratio.
 - [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send).
 - [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts.
@@ -84,20 +84,6 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 - **API:** `pm.variables` (per-Send overlay), `pm.environment`, `pm.collectionVariables` and `pm.globals` (writes applied after a successful run, through the chain-rule upsert path, with edit rights per ADR 025). Pre-request scripts get `pm.request` (url, headers, raw body, all still templated; injected auth isn't visible). Post-response scripts get a read-only `pm.response`. `pm.sendRequest`, `require` and the legacy globals throw a named error.
 - **Open questions it left to the user:** QuickJS or a plain worker; `pm.test` with a small Chai-style `pm.expect` subset and a Tests view, or no tests; CodeMirror 6 (lazy-loaded) or a plain textarea; Workflow steps skipping scripts (proposed) or running them.
 - **Other proposals:** nullable `mediumText` columns `endpoints.pre_request_script`/`post_response_script` (max 100,000 characters, endpoints only, untouched by Source Sync). Order around Send: pre-request script → token pre-flights → build → dispatch → History → chain rules → post-response script. Console and Tests shown in the response pane, tab-only. Masking covers auth-injected values and variables whose names contain token/secret/password/apikey/auth (values of 6+ characters). Postman item-level `prerequest`/`test` events map to the two scripts, and folder- or collection-level events are skipped with a warning.
-
----
-
-## ⚑ Production environments aren't guarded at Send or Run (UX-env-prod-send-unguarded)
-
-**Found:** 2026-10-11 by `/ux-audit` ([report](audits/2026-10-11-ux-audit/README.md#-needs-your-decision), [finding](audits/2026-10-11-ux-audit/findings.md#ux-env-prod-send-unguarded--send-and-workflow-runs-fire-at-a-prod-tagged-environment-with-no-check--))
-
-**Problem:** the PROD tag (f472565) only marks the environment picker. Ctrl/Cmd+Enter and a multi-thread Workflow run fire at a production-like environment immediately, and Ctrl/Cmd+Shift+E can switch to it silently. A mistaken race against production creates real duplicate records.
-
-**Options:** **A (recommended)** confirm before a Workflow run and before a non-GET/HEAD/OPTIONS Send when the active environment is production-like, with "Don't ask again for this tab"; reads stay one keystroke. **B** confirm the first Send of any method per session. **C** no confirmation; repeat the environment in the response line and tint the composer.
-
-**Size:** M (frontend only).
-
-**Decision needed:** A, B or C. Once chosen it is one slice; it shares the Run view with the step rule summary that shipped for `UX-workflow-run-intent-hidden`.
 
 ---
 

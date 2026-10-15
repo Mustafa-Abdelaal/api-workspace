@@ -11,8 +11,10 @@ import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, set
 import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { RequestPanel } from './RequestPanel'
 import type { WorkspaceTab } from '@/lib/store'
+import type { HttpMethod } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
@@ -1466,5 +1468,136 @@ describe('RequestPanel — Copy as cURL shortcut', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
     expect(writeText.mock.calls[0][0]).toContain('/users/42')
     writeText.mockRestore()
+  })
+})
+
+// UX-env-prod-send-unguarded (decided 2026-10-15): a write Send at a production-like
+// environment asks once per login session; reads never ask.
+describe('RequestPanel — production environment confirmation', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  function activateEnvironment(name: string) {
+    server.use(
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-x', project_id: projectId, name, is_active: false, created_at: '', updated_at: '' }] }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-x' })
+  }
+
+  async function renderWithDraft(method: 'GET' | 'HEAD' | 'OPTIONS' | 'POST' | 'DELETE', onDispatch: () => void) {
+    server.use(
+      http.all('https://example.com/orders', () => {
+        onDispatch()
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    useUIStore.setState({
+      // HEAD/OPTIONS aren't in HttpMethod; they reach a draft through Edit as cURL, which casts the same way.
+      requestDrafts: { [ep2.id]: { method: method as HttpMethod, url: 'https://example.com/orders', headers: [], body: '' } },
+    })
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
+  }
+
+  it('asks before a POST Send, sends nothing on Cancel, and sends on confirm', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('Production')
+    let dispatched = 0
+    await renderWithDraft('POST', () => { dispatched += 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+    expect(dialog).toHaveTextContent('“Production” looks like production. This POST request can change real data there.')
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(dispatched).toBe(0)
+    expect(useUIStore.getState().productionRunConfirmed).toBe(false)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(await screen.findByRole('button', { name: 'Send to production' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+    expect(useUIStore.getState().productionRunConfirmed).toBe(true)
+  })
+
+  it('asks on Ctrl/Cmd+Enter too, and only once per login session', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('EU Live')
+    let dispatched = 0
+    await renderWithDraft('DELETE', () => { dispatched += 1 })
+
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await user.click(await screen.findByRole('button', { name: 'Send to production' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    await waitFor(() => expect(dispatched).toBe(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('never asks for a GET', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('Production')
+    let dispatched = 0
+    await renderWithDraft('GET', () => { dispatched += 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('never asks for a HEAD or an OPTIONS', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('Production')
+    let dispatched = 0
+    await renderWithDraft('HEAD', () => { dispatched += 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+    // HEAD/OPTIONS only reach a draft through Edit as cURL (`-X OPTIONS`), not the method picker.
+    act(() => useUIStore.setState((st) => ({
+      requestDrafts: { ...st.requestDrafts, [ep2.id]: { ...st.requestDrafts[ep2.id], method: 'OPTIONS' as HttpMethod } },
+    })))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(dispatched).toBe(2))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('asks when Edit as cURL turns a GET into a POST and sends it', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('Production')
+    let dispatched = 0
+    await renderWithDraft('GET', () => { dispatched += 1 })
+
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Edit as cURL'))
+    const textarea = screen.getByRole('textbox', { name: 'Edit as cURL' })
+    await user.clear(textarea)
+    await user.type(textarea, "curl -X POST 'https://example.com/orders'")
+    await screen.findByText(/Valid — POST https:\/\/example\.com\/orders/)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+    expect(dialog).toHaveTextContent('This POST request can change real data there.')
+    expect(dispatched).toBe(0)
+    await user.click(within(dialog).getByRole('button', { name: 'Send to production' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+  })
+
+  it('sends a POST straight away on a pre-prod environment', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('pre-prod')
+    let dispatched = 0
+    await renderWithDraft('POST', () => { dispatched += 1 })
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(dispatched).toBe(1))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 })
