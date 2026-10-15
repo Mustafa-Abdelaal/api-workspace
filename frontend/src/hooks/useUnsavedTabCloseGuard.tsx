@@ -120,5 +120,6 @@ export function useUnsavedTabCloseGuard() {
     </AlertDialog>
   )
 
-  return { requestClose, dialog }
+  // The tab waiting on the dialog, so a caller can tell a cancelled close (back to null, tab still open) from a done one.
+  return { requestClose, dialog, pendingCloseId: pendingClose?.id ?? null }
 }

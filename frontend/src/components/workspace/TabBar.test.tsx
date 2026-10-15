@@ -193,6 +193,76 @@ describe('TabBar', () => {
     expect(useUIStore.getState().activeTabId).toBe(ep1.id)
   })
 
+  it('moves focus to the newly active tab after Enter on the active tab\'s close button', async () => {
+    // Regression (UX-a11y-tab-close-focus-lost): the focused × left with its tab, dropping focus to <body>.
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), scratchpad], 'scratchpad')
+    screen.getByRole('button', { name: 'Close Scratchpad' }).focus()
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().activeTabId).toBe(ep1.id)
+    expect(screen.getByRole('tab')).toHaveFocus()
+  })
+
+  it('moves focus to the still-active tab after Enter on a background tab\'s close button', async () => {
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), tab(ep2), scratchpad], ep2.id)
+    screen.getByRole('button', { name: 'Close Scratchpad' }).focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('tab', { selected: true })).toHaveFocus()
+    expect(useUIStore.getState().activeTabId).toBe(ep2.id)
+  })
+
+  it('moves focus to the newly active tab once the unsaved-changes dialog discards and closes', async () => {
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+    renderTabBarWithCache([scratchpad, tab(ep1)], ep1.id)
+    screen.getByRole('button', { name: 'Close /users' }).focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Discard changes' }))
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Scratchpad' })).toHaveFocus())
+  })
+
+  it('forgets a close cancelled in the unsaved-changes dialog, so a later close by another route leaves focus alone', async () => {
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    useUIStore.setState({ saveStatus: { [ep1.id]: 'unsaved' } })
+    renderTabBarWithCache([scratchpad, tab(ep1)], ep1.id)
+    screen.getByRole('button', { name: 'Close /users' }).focus()
+    await user.keyboard('{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Discard changes' })).not.toBeInTheDocument())
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual(['scratchpad', ep1.id])
+
+    const outside = document.createElement('input')
+    document.body.appendChild(outside)
+    try {
+      outside.focus()
+      // Another route (Alt+W, sidebar delete…) closes the same tab later.
+      act(() => useUIStore.getState().closeTab(ep1.id))
+      expect(outside).toHaveFocus()
+    } finally {
+      outside.remove()
+    }
+  })
+
+  it('leaves focus alone when the close did not start from a focused close button', async () => {
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), scratchpad], 'scratchpad')
+    const outside = document.createElement('input')
+    document.body.appendChild(outside)
+    try {
+      outside.focus()
+      fireEvent.click(screen.getByRole('button', { name: 'Close Scratchpad' }))
+      expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([ep1.id])
+      expect(outside).toHaveFocus()
+    } finally {
+      outside.remove()
+    }
+  })
+
   it('lets Ctrl/Cmd+Enter on a close button reach document-level shortcuts (Send)', async () => {
     const user = userEvent.setup()
     const seen: string[] = []
@@ -584,8 +654,66 @@ describe('TabBar', () => {
     await user.click(screen.getByLabelText('2 open tabs — show all'))
     const menu = await screen.findByRole('dialog')
     await user.type(within(menu).getByPlaceholderText('Filter open tabs…'), example.name)
-    expect(within(menu).getAllByRole('option')).toHaveLength(1)
+    expect(within(menu).getAllByRole('listitem')).toHaveLength(1)
     expect(within(menu).getByText(example.name)).toBeInTheDocument()
+  })
+
+  it('lists overflow rows as list items whose open and close buttons are siblings (A11Y-06)', async () => {
+    // Regression (UX-a11y-overflow-row-close-nested): each row was a role="option" with the ×
+    // nested inside it, so the option's name swallowed "Close …".
+    const user = userEvent.setup()
+    renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('2 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    expect(within(menu).queryByRole('option')).not.toBeInTheDocument()
+    const list = within(menu).getByRole('list', { name: 'Open tabs' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows).toHaveLength(2)
+    const [openButton, closeButton] = within(rows[0]).getAllByRole('button')
+    expect(openButton).not.toContainElement(closeButton)
+    expect(openButton).toHaveAttribute('aria-current', 'true')
+    expect(openButton).not.toHaveAccessibleName(/Close/)
+    expect(closeButton).toHaveAccessibleName('Close /users')
+    expect(within(rows[1]).getAllByRole('button')[0]).not.toHaveAttribute('aria-current')
+  })
+
+  it('closes a tab from its overflow row with Enter on the × and keeps focus in the menu', async () => {
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), tab(ep2), scratchpad], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('3 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    within(menu).getByRole('button', { name: 'Close Scratchpad' }).focus()
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([ep1.id, ep2.id])
+    expect(useUIStore.getState().activeTabId).toBe(ep1.id)
+    expect(within(menu).getByLabelText('Filter open tabs')).toHaveFocus()
+  })
+
+  it('moves focus to the active tab when closing from the overflow menu leaves nothing overflowing', async () => {
+    // The menu unmounts once the strip fits, so focusing its filter box would drop focus to <body>.
+    const user = userEvent.setup()
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId }
+    renderTabBarWithCache([tab(ep1), tab(ep2), scratchpad], ep1.id)
+    const tablist = screen.getByRole('tablist')
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 700 })
+    fireEvent.scroll(tablist)
+
+    await user.click(screen.getByLabelText('3 open tabs — show all'))
+    const menu = await screen.findByRole('dialog')
+    within(menu).getByRole('button', { name: 'Close Scratchpad' }).focus()
+    mockScrollGeometry(tablist, { scrollLeft: 0, clientWidth: 400, scrollWidth: 400 })
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByLabelText(/open tabs — show all/i)).not.toBeInTheDocument())
+    expect(screen.getByRole('tab', { selected: true })).toHaveFocus()
   })
 
   it('closes every other tab when "Close others" is clicked in the overflow menu', async () => {

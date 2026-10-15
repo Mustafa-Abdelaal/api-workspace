@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 8aebc5ca15a832a2828d90bb2a23a142993b0704
+last_synced_commit: 616ef36e271a3a5c893a9fc1d444710d50eb7441
+<!-- 2026-10-15 (batch 5: UX-a11y-tab-close-focus-lost, UX-a11y-overflow-row-close-nested, UX-request-response-split):
+     advanced 8aebc5c..616ef36 — 616ef36 carries its own Docs: line. The slices after it carry their own edits: the
+     endpoints user-guide line on the 40/60 split and four stale-screenshot rows; the tab-close focus and overflow-row
+     structure changes have no user-facing doc claim. -->
 <!-- 2026-10-15 (UX-env-prod-send-unguarded): advanced 19b945e..8aebc5c — 8aebc5c (WF-04/WF-05) carries its own
      Docs: line. The production-confirmation slice after it (write Send / every Workflow Run on a PROD-tagged
      environment asks once per login) carries its own README, endpoints, project-management and scenario-suite edits. -->

@@ -127,6 +127,7 @@ function TabCloseButton({ tabId, label, onClose, className, tracksUnsaved = fals
           if ((e.key === 'Enter' || e.key === ' ') && !e.ctrlKey && !e.metaKey && !e.altKey) e.stopPropagation()
         }}
         aria-label={`Close ${label}`}
+        data-tab-close=""
       >
         {isUnsaved ? (
           <>
@@ -557,35 +558,37 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
     label = endpoint.name || endpoint.path
   }
 
+  // A list item holding two sibling buttons, not a role="option" with a nested × (2026-10-13
+  // review UX-a11y-overflow-row-close-nested, A11Y-06) — the same split as the tab strip's TabShell.
   return (
-    <div
-      role="option"
-      aria-selected={isActive}
-      tabIndex={0}
+    <li
       className={cn(
-        'group flex items-center justify-between gap-2 rounded-md px-2 py-1.5 text-xs cursor-pointer',
-        'hover:bg-accent hover:text-accent-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring',
+        'group flex items-center gap-2 rounded-md pr-2 text-xs',
+        'hover:bg-accent hover:text-accent-foreground',
         isActive && 'bg-accent/50',
       )}
-      onClick={() => onActivate(tab.id)}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
     >
-      <span className="flex items-center gap-2 min-w-0">
+      <button
+        type="button"
+        aria-current={isActive ? 'true' : undefined}
+        className="flex flex-1 min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-left cursor-pointer outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        onClick={() => onActivate(tab.id)}
+      >
         {icon}
         <span className="truncate max-w-48">{label}</span>
         {projectName && tab.type === 'endpoint' && (
           <span className="text-muted-foreground truncate max-w-24">{projectName}</span>
         )}
         {(tab.type === 'endpoint' || tab.type === 'scenario') && <UnsavedTabLabel tabId={tab.id} />}
-      </span>
+      </button>
       <TabCloseButton
         tabId={tab.id}
         label={label}
         onClose={onClose}
-        className="shrink-0 rounded-sm w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted"
+        className="shrink-0 rounded-sm w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted outline-none focus-visible:ring-1 focus-visible:ring-ring"
         tracksUnsaved={tab.type === 'endpoint' || tab.type === 'scenario'}
       />
-    </div>
+    </li>
   )
 }
 
@@ -593,7 +596,8 @@ interface TabOverflowMenuProps {
   openTabs: WorkspaceTab[]
   activeTabId: string | null
   onActivate: (id: string) => void
-  onClose: (id: string) => void
+  /** `focusAfter` takes focus once the tab is gone; without one, the strip's active tab does. */
+  onClose: (id: string, focusAfter: HTMLElement | null) => void
   onCloseOthers: (keepId: string) => void
   onCloseAll: () => void
 }
@@ -696,23 +700,27 @@ function TabOverflowMenu({
           </button>
         </div>
         <div className="-mx-1 my-1 h-px bg-border" />
-        <div className="max-h-72 overflow-y-auto p-1" role="listbox" aria-label="Open tabs">
-          {filteredTabs.length === 0 && (
+        <div className="max-h-72 overflow-y-auto p-1">
+          {filteredTabs.length === 0 ? (
             <div className="px-2 py-3 text-xs text-muted-foreground text-center">No matching tabs</div>
+          ) : (
+            <ul aria-label="Open tabs">
+              {filteredTabs.map((tab) => (
+                <OverflowTabRow
+                  key={tab.id}
+                  tab={tab}
+                  isActive={tab.id === activeTabId}
+                  projectName={projectNameById.get(tab.projectId)}
+                  onActivate={(id) => {
+                    onActivate(id)
+                    setOpen(false)
+                  }}
+                  // The closed row's × takes focus with it; the filter box keeps it in the menu.
+                  onClose={(id) => onClose(id, filterInputRef.current)}
+                />
+              ))}
+            </ul>
           )}
-          {filteredTabs.map((tab) => (
-            <OverflowTabRow
-              key={tab.id}
-              tab={tab}
-              isActive={tab.id === activeTabId}
-              projectName={projectNameById.get(tab.projectId)}
-              onActivate={(id) => {
-                onActivate(id)
-                setOpen(false)
-              }}
-              onClose={onClose}
-            />
-          ))}
         </div>
       </PopoverContent>
     </Popover>
@@ -783,7 +791,39 @@ export function TabBar() {
   // Single-tab close confirmation — shared with the Alt+W shortcut via the same hook
   // (2026-08-30 harden pass), so every path that closes one tab checks `saveStatus` the
   // same way.
-  const { requestClose, dialog: singleCloseDialog } = useUnsavedTabCloseGuard()
+  const { requestClose, dialog: singleCloseDialog, pendingCloseId } = useUnsavedTabCloseGuard()
+
+  // Closing a tab from a focused × removes the focused button with it, which used to drop focus
+  // to <body> (2026-10-13 review UX-a11y-tab-close-focus-lost). Once the tab is really gone —
+  // straight away, or after the unsaved-changes dialog's Discard/Save — focus moves to
+  // `focusAfter` if it is still on the page and the strip still overflows (otherwise the overflow
+  // menu holding it is about to unmount), else to the newly active tab. A close that didn't start
+  // from a focused × (a click that doesn't focus buttons, the context menu) moves nothing, and a
+  // close cancelled in the dialog forgets the request so a later close by another route doesn't move focus.
+  const focusAfterCloseRef = useRef<{ closedId: string; focusAfter: HTMLElement | null } | null>(null)
+  const closeAndKeepFocus = (id: string, focusAfter: HTMLElement | null = null) => {
+    const fromFocusedClose = document.activeElement?.closest('[data-tab-close]') != null
+    focusAfterCloseRef.current = fromFocusedClose ? { closedId: id, focusAfter } : null
+    requestClose(id)
+  }
+  useEffect(() => {
+    const pending = focusAfterCloseRef.current
+    if (!pending || openTabs.some((t) => t.id === pending.closedId)) return
+    focusAfterCloseRef.current = null
+    const strip = scrollRef.current
+    // Measured here, not read from the fade state: updateFades runs after this effect.
+    const stillOverflows = strip !== null && strip.scrollWidth > strip.clientWidth + 1
+    const target = pending.focusAfter?.isConnected && stillOverflows
+      ? pending.focusAfter
+      : strip?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    target?.focus()
+  }, [openTabs])
+  useEffect(() => {
+    const pending = focusAfterCloseRef.current
+    if (pendingCloseId === null && pending && openTabs.some((t) => t.id === pending.closedId)) {
+      focusAfterCloseRef.current = null
+    }
+  }, [pendingCloseId, openTabs])
 
   // Batch close confirmation for "Close others"/"Close all" — these used to call
   // closeTab() directly in a loop with no guard at all (2026-08-30 harden pass).
@@ -868,7 +908,7 @@ export function TabBar() {
               tab={tab}
               isActive={activeTabId === tab.id}
               onActivate={setActiveTab}
-              onClose={requestClose}
+              onClose={closeAndKeepFocus}
               index={index}
               totalTabs={openTabs.length}
               onCloseOthers={closeOtherTabs}
@@ -898,7 +938,7 @@ export function TabBar() {
           openTabs={openTabs}
           activeTabId={activeTabId}
           onActivate={setActiveTab}
-          onClose={requestClose}
+          onClose={closeAndKeepFocus}
           onCloseOthers={closeOtherTabs}
           onCloseAll={closeAllTabs}
         />
