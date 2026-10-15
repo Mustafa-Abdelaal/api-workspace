@@ -19,6 +19,9 @@ import {
   setMockGlobalVariables,
 } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
+import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
+import type { ScenarioSuite } from '@/types/scenario'
 import { ScenarioSuiteEditView } from './ScenarioSuiteEditView'
 
 const API = 'http://localhost:8000/api'
@@ -340,7 +343,8 @@ describe('ScenarioSuiteEditView — create mode', () => {
       steps: [
         {
           label: 'Redeem',
-          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'env' }],
+          // A typed-in name is workflow-local (WF-06).
+          extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'workflow' }],
         },
       ],
     })
@@ -373,19 +377,23 @@ describe('ScenarioSuiteEditView — create mode', () => {
     expect(capturedBody).toMatchObject({ steps: [{ extract: null }] })
   })
 
-  it('submitting with a non-default scope on an extract rule includes it in the step payload', async () => {
+  it('picking an existing project variable as the extract name saves the rule to project scope', async () => {
     let capturedBody: Record<string, unknown> | null = null
     server.use(
       http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
         capturedBody = (await request.json()) as Record<string, unknown>
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], name: 'With Scoped Extract' } }, { status: 201 })
       }),
+      http.get(`${API}/projects/:projectId/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'pv-1', project_id: projectId, key: 'authToken', value: 'old', created_at: '', updated_at: '' }] }),
+      ),
     )
     const user = userEvent.setup()
     const onSaved = vi.fn()
-    renderWithProviders(
+    const { queryClient } = renderWithProviders(
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />,
     )
+    await waitFor(() => expect(queryClient.getQueryData(projectVariableQueryKey(projectId))).toHaveLength(1))
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'With Scoped Extract' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
@@ -395,9 +403,11 @@ describe('ScenarioSuiteEditView — create mode', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
-    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
-    await user.click(screen.getByRole('combobox', { name: 'Extract scope' }))
-    await user.click(await screen.findByRole('option', { name: 'project' }))
+    await user.click(screen.getByLabelText('Extract variable key'))
+    const list = await screen.findByRole('listbox', { name: 'Variables to extract into' })
+    await user.click(within(within(list).getByRole('group', { name: 'Project' })).getByRole('option', { name: /authToken/ }))
+    // The scope it now writes to is shown beside the name.
+    expect(screen.getByTitle("Also saved to the project's variable")).toHaveTextContent('project')
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
@@ -599,6 +609,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     // useUIStore is module-scoped — reset per test so one test's state doesn't leak into the next.
     resetUIStore()
+    resetScenarioRunStore()
   })
 
   it('clicking Send dry-runs just that step and shows the response inline', async () => {
@@ -870,10 +881,10 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     expect(screen.queryByText('201')).not.toBeInTheDocument()
   })
 
-  it('persists a dry run\'s extracted variable to the real store, not just the local preview (Finding 10)', async () => {
+  it('a saved env-scoped extract rule still persists its dry run value to the environment (Finding 10, legacy rules)', async () => {
     let capturedPayload: { key: string; value: string } | null = null
     server.use(
-      http.get('https://api.example.com/coupons/redeem', () =>
+      http.post('https://api.example.com/coupons/redeem', () =>
         HttpResponse.json({ data: { token: 'abc123' } }, { status: 200 }),
       ),
       http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
@@ -891,21 +902,158 @@ describe('ScenarioSuiteEditView — step dry run', () => {
       ),
     )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    const suite: ScenarioSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' }] }],
+    }
 
-    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    const { queryClient } = renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
     // Let the project-scoped environment membership check resolve before firing the dry
     // run — mirrors a real mount, which has time to settle this query before a
     // user can physically click Send.
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
-    addCustomStep('Redeem', 'https://api.example.com/coupons/redeem')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
-    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
-    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+    expect(screen.getByTitle("Also saved to the active environment's variable")).toHaveTextContent('env')
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
     await waitFor(() => expect(capturedPayload).not.toBeNull())
     expect(capturedPayload!.key).toBe('authToken')
     expect(capturedPayload!.value).toBe('abc123')
+  })
+
+  it('a typed extract name stays in the workflow: step 1\'s Send feeds step 2\'s, and no variable is written (WF-06)', async () => {
+    let capturedAuthHeader: string | null = null
+    let storeWrites = 0
+    server.use(
+      http.get('https://api.example.com/login', () => HttpResponse.json({ data: { token: 'wf-token' } }, { status: 200 })),
+      http.get('https://api.example.com/me', ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.post(`${API}/environments/:id/variables`, () => {
+        storeWrites += 1
+        return HttpResponse.json({}, { status: 201 })
+      }),
+      http.post(`${API}/projects/:projectId/variables`, () => {
+        storeWrites += 1
+        return HttpResponse.json({}, { status: 201 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Login', 'https://api.example.com/login')
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+    await waitFor(() => expect(useScenarioRunStore.getState().workflowVariables[TAB_ID]).toEqual({ authToken: 'wf-token' }))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Me' } })
+    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+      target: { value: 'https://api.example.com/me' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearer Token' })[1])
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 2/i }))
+
+    await waitFor(() => expect(capturedAuthHeader).toBe('Bearer wf-token'))
+    expect(storeWrites).toBe(0)
+    expect(useUIStore.getState().sessionOverrides).toEqual({})
+  })
+
+  it('a Send that lands after logout writes nothing it extracted (WF-06)', async () => {
+    let release!: () => void
+    server.use(
+      http.get(
+        'https://api.example.com/login',
+        () =>
+          new Promise<Response>((resolve) => {
+            release = () => resolve(HttpResponse.json({ data: { token: 'user-a-token' } }, { status: 200 }))
+          }),
+      ),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Login', 'https://api.example.com/login')
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+    await waitFor(() => expect(release).toBeDefined())
+
+    resetScenarioRunStore() // what logout does (clearSessionOnLogout)
+    release()
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
+  })
+
+  it('a Send reads no workflow value that only a later step extracts (WF-06)', async () => {
+    let capturedAuthHeader: string | null = null
+    server.use(
+      http.get('https://api.example.com/me', ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+    // As if a Run had extracted it: step 2 below extracts `orderId`, step 1 reads it.
+    useScenarioRunStore.getState().mergeWorkflowVariables(TAB_ID, { orderId: 'o-1' })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Me', 'https://api.example.com/me')
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{orderId}}' } })
+    fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Order' } })
+    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+      target: { value: 'https://api.example.com/orders' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: /add extract rule/i })[1])
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.id' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'orderId' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(capturedAuthHeader).not.toBeNull())
+    expect(capturedAuthHeader).not.toBe('Bearer o-1')
+  })
+
+  it('a stale workflow value doesn\'t beat the project variable a rule now writes to (WF-06)', async () => {
+    let capturedAuthHeader: string | null = null
+    server.use(
+      http.get('https://api.example.com/login', () => HttpResponse.json({ data: { token: 'wf-token' } }, { status: 200 })),
+      http.get('https://api.example.com/me', ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(`${API}/projects/:projectId/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'pv-1', project_id: projectId, key: 'authToken', value: 'proj-val', created_at: '', updated_at: '' }] }),
+      ),
+    )
+    const user = userEvent.setup()
+    const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    await waitFor(() => expect(queryClient.getQueryData(projectVariableQueryKey(projectId))).toHaveLength(1))
+    // A Send leaves `authToken` in the workflow's pool while the rule is still workflow-local…
+    useScenarioRunStore.getState().mergeWorkflowVariables(TAB_ID, { authToken: 'wf-token' })
+    addCustomStep('Login', 'https://api.example.com/login')
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    // …then the user points the rule at the project's own `authToken` instead.
+    await user.click(screen.getByLabelText('Extract variable key'))
+    const list = await screen.findByRole('listbox', { name: 'Variables to extract into' })
+    await user.click(within(within(list).getByRole('group', { name: 'Project' })).getByRole('option', { name: /authToken/ }))
+
+    fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Me' } })
+    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+      target: { value: 'https://api.example.com/me' },
+    })
+    fireEvent.click(screen.getAllByRole('button', { name: 'Bearer Token' })[1])
+    fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 2/i }))
+
+    await waitFor(() => expect(capturedAuthHeader).toBe('Bearer proj-val'))
   })
 
   it('injects the step auth config into the dry run request (Finding 11)', async () => {

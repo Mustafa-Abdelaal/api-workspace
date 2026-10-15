@@ -113,11 +113,11 @@ without you ever touching the token yourself.
 <details>
 <summary>⚙ Technical note</summary>
 
-Extract rules default to **Environment** scope, meaning the value also persists to your real variable
-store, not just this run's results — but that persistence isn't what makes the *next steps in this
-same run* see it. Every value a run extracts also lands immediately in that run's own
-**Shared Thread Variables** pool, available to every later step regardless of which scope you picked —
-so this chain works identically whether or not an Environment is active. See
+A typed variable name like `authToken` stays inside this Workflow: no environment, project or global
+variable is written. Picking an existing variable from the name's list instead also saves the value
+there, and shows its scope beside the name. Either way, every value a run extracts lands immediately
+in that run's own **Shared Thread Variables** pool, available to every later step — so this chain
+works identically whether or not an Environment is active. See
 ["Extracting variables"](scenario-suite.md#extracting-variables) for the full rule.
 </details>
 

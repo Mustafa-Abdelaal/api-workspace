@@ -104,9 +104,14 @@ Assertion failures never stop a run early — they're a report, not a gate — s
 
 ## Extracting variables
 
-Per step, pull a value out of a response by JSON path and save it as a named variable, scoped to an Environment, the Project, or Global (defaults to Environment). The path is dot-notation (`data.token`, `items.0.id`); a leading `$.` and bracket indices (`items[0].id`) are accepted too. This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
+Per step, pull a value out of a response by JSON path into a named variable. The path is dot-notation (`data.token`, `items.0.id`); a leading `$.` and bracket indices (`items[0].id`) are accepted too. This is what lets you chain "log in → grab the token → use it as the next step's Authorization header."
 
-The extracted value genuinely persists to your real variable store — it's not just shown in the run's results. A later Workflow run, or even an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
+The variable name is select-or-type. Clicking it lists what you can write to, grouped as **This workflow** (names other steps already extract), **Environment**, **Project** and **Global**; typing narrows the list, and `ArrowUp`/`ArrowDown` then `Enter` pick one. `Enter` without an arrow-key pick keeps exactly what you typed, even when it matches an existing variable.
+
+- **Type a new name** and the value stays inside this Workflow. Later steps can use `{{yourVariableName}}`, and their fields show it as a resolved (green) variable, but nothing outside the Workflow sees it: it never appears in the Variables panel and is never saved to any environment, the project or your global variables. Inside the Workflow it wins over a Session override, an Environment, Project or Global variable of the same name. A run starts with none of these values and builds them up step by step. Each step's **Send** in the Edit view also keeps what it extracts for the session, so sending step 1 and then step 2 hands step 1's token to step 2 (a step's Send only reads names that an earlier step still extracts into the Workflow). Logging out clears these values.
+- **Pick an existing variable** and the rule also saves the value to that variable, as every rule did before. Its scope (`env`, `project` or `global`) shows beside the name, so you can see where it writes. Rules saved before this change keep their scope and work exactly as before. Typing over a picked name makes the rule workflow-only again.
+
+A value saved to a variable genuinely persists to your real variable store: a later Workflow run, or an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
 
 The path has to land on a single value. A path that stops on an object or an array is reported as not found and nothing is saved, rather than storing a stringified object that would then be sent as if it were a real token.
 

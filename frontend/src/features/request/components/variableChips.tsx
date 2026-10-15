@@ -37,7 +37,10 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
   const hasOverride = varKey in sessionOverrides
   const overrideValue = sessionOverrides[varKey] ?? ''
   const suggestion = suggestions.find((s) => s.key === varKey)
-  const resolvedLabel = hasOverride ? overrideValue : (suggestion?.value ?? null)
+  // A name an earlier Workflow step extracts beats a session override inside that workflow
+  // (WF-06), so its chip shows the workflow's value and offers no override to type.
+  const isWorkflowValue = suggestion?.scope === 'workflow'
+  const resolvedLabel = isWorkflowValue ? suggestion.value : hasOverride ? overrideValue : (suggestion?.value ?? null)
   const isResolved = hasOverride || suggestion !== undefined
 
   const show = useCallback(() => {
@@ -69,22 +72,26 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
               {resolvedLabel !== null && resolvedLabel !== ''
                 ? `${varKey} = ${resolvedLabel}`
                 : <span className="italic">
-                    {activeEnvironmentId
-                      ? `${varKey} is not defined in the active environment`
-                      : 'No environment selected'}
+                    {isWorkflowValue
+                      ? `${varKey} is set by an earlier step of this workflow`
+                      : activeEnvironmentId
+                        ? `${varKey} is not defined in the active environment`
+                        : 'No environment selected'}
                   </span>
               }
             </div>
-            <input
-              className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-              placeholder="Session override…"
-              value={overrideValue}
-              onChange={(e) => setSessionOverride(varKey, e.target.value)}
-              onFocus={cancelHide}
-              onMouseEnter={cancelHide}
-              aria-label={`Session override for ${varKey}`}
-            />
-            {hasOverride && (
+            {!isWorkflowValue && (
+              <input
+                className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
+                placeholder="Session override…"
+                value={overrideValue}
+                onChange={(e) => setSessionOverride(varKey, e.target.value)}
+                onFocus={cancelHide}
+                onMouseEnter={cancelHide}
+                aria-label={`Session override for ${varKey}`}
+              />
+            )}
+            {!isWorkflowValue && hasOverride && (
               <button
                 className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive self-end leading-none"
                 onClick={() => clearSessionOverride(varKey)}

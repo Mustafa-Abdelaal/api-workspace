@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { VariableInput } from './VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
@@ -56,6 +57,7 @@ function renderInput(initialValue = '', onChangeSpy = vi.fn()) {
 describe('VariableInput', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    resetUIStore()
   })
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -319,6 +321,30 @@ describe('VariableInput', () => {
       await user.type(overrideInput, 'local-value')
       await user.hover(chip)
       expect(await screen.findByText('missingVar = local-value')).toBeInTheDocument()
+    })
+
+    it('shows a workflow-local variable as resolved, with its value or where it comes from, and no session override (WF-06)', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ sessionOverrides: { orderId: 'session-val' } })
+      renderWithProviders(
+        <ControlledInput
+          initialValue="{{authToken}}/{{orderId}}"
+          chips
+          suggestions={[
+            { key: 'authToken', value: '', scope: 'workflow' },
+            { key: 'orderId', value: 'o-1', scope: 'workflow' },
+          ]}
+        />,
+      )
+      const pending = screen.getByText('{{authToken}}')
+      expect(pending).toHaveClass('text-emerald-600')
+      await user.hover(pending)
+      expect(await screen.findByText('authToken is set by an earlier step of this workflow')).toBeInTheDocument()
+      expect(screen.queryByLabelText('Session override for authToken')).not.toBeInTheDocument()
+      await user.unhover(pending)
+
+      await user.hover(screen.getByText('{{orderId}}'))
+      expect(await screen.findByText('orderId = o-1')).toBeInTheDocument()
     })
 
     it('keeps the real input text hidden even when a caller className sets a text color', () => {

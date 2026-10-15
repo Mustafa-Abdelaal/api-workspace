@@ -30,10 +30,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### WF-06 Workflow-scoped variables (replace env/project/global dropdown)
-**Current:** `StepExtractRows.tsx:54-69` `EXTRACT_SCOPES=['env','project','global']` default env, persisted `useRunScenarioSuite.ts:150-152` into real stores. User: values extracted mid-workflow have no business outside it. **Fix:** remove scope dropdown; variable name becomes select-or-type: pick existing (any scope) or type new → stored workflow-local, hidden from Variables tab. Needs scope/type decision + migration of old extractions. Open: allow explicit "promote to env" escape hatch?
-**Size:** M/L (backend `VariableExtractionScope` + `HasScenarioStepRules` + services).
-
 ### VAR-01 Overrides everywhere, same component, per-env per-user; hover input = shortcut
 **Current:** resolution session→override→env→project→global (`interpolation.ts:11-24,162-174`); session overrides ephemeral (`store.ts`); persisted overrides `VariableOverride.php:9-19` (`project_id,user_id,key,value`), routes `api.ts:88-115`, UI only in Global tab (`GlobalVariablesPanel.tsx:273-351`). No per-env override; workflows have none. **Fix:** (a) one shared override-capable VariableInput used in endpoints + workflows + variables panels; (b) override key = (project, environment, user, key) — e.g. different creds per env per user; (c) hover text-input becomes shortcut creating same override record, not separate mechanism.
 **Size:** L (model + migration + UI rollout).

@@ -11,7 +11,7 @@ import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildEx
 import { evaluateBatchAssertions, evaluatePerThreadAssertions, type SchemaContract, type SchemaContractsByResourceId } from '@/lib/scenarioAssertions'
 import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
-import { mergeThreadVariables } from '@/lib/scenarioVariables'
+import { mergeThreadVariables, splitExtractedByScope } from '@/lib/scenarioVariables'
 import { resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
@@ -24,7 +24,7 @@ import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
-import { useScenarioRunStore } from '@/stores/scenarioRunStore'
+import { scenarioRunControllers, scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { Endpoint } from '@/types/endpoint'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
@@ -146,15 +146,11 @@ function missingOAuth2Tokens(
  * since it represents the freshest state for this run).
  * Once every thread in a step resolves, its `assertions` (if configured) are
  * evaluated: `perThread` rules against each thread's own response, `batch` rules
- * against the aggregate outcome — see `lib/scenarioAssertions.ts`. `extract` rules
- * also persist to the rule's real `scope` (env/project/global variable store, default
- * `env`) via the same upsert mutations `useExecuteRequest.ts` uses, in addition to the
- * ephemeral run-local pool — a run/tab closing no longer discards the extracted value.
+ * against the aggregate outcome — see `lib/scenarioAssertions.ts`. A `workflow`-scoped
+ * `extract` rule (WF-06) stays inside the Workflow; any other rule also persists to its real
+ * `scope` (env/project/global variable store; a missing scope is `env`) via the same upsert
+ * mutations `useExecuteRequest.ts` uses, in addition to the ephemeral run-local pool.
  */
-/** The controller of each suite's run in flight, kept outside the hook: the Run view unmounts on
- * Run → Edit → Run while the run (and its global store state) carries on, and the remounted Stop
- * button must still reach it. */
-const runControllers = new Map<string, AbortController>()
 
 export function useRunScenarioSuite(suite: ScenarioSuite) {
   const queryClient = useQueryClient()
@@ -179,6 +175,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const recordThreadFired = useScenarioRunStore((s) => s.recordThreadFired)
   const recordAssertionResults = useScenarioRunStore((s) => s.recordAssertionResults)
   const mergeVariables = useScenarioRunStore((s) => s.mergeThreadVariables)
+  const mergeWorkflowVariables = useScenarioRunStore((s) => s.mergeWorkflowVariables)
   const finishRun = useScenarioRunStore((s) => s.finishRun)
   const clearRun = useScenarioRunStore((s) => s.clearRun)
   const run = useScenarioRunStore((s) => s.runs[suite.id])
@@ -304,6 +301,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
         (_, i) => i,
       )
+      // A logout while this step is in flight resets the store; its extractions are then dropped.
+      const epoch = scenarioSessionEpoch()
       const stepDelayMs = step.delay_ms ?? suite.delay_ms
       if (stepIndex > 0 && stepDelayMs > 0) {
         await sleep(stepDelayMs)
@@ -364,7 +363,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         recordAssertionResults(suite.id, step.id, perThread, batch)
       }
 
-      if (step.extract) {
+      if (step.extract && epoch === scenarioSessionEpoch()) {
         const extracted = mergeThreadVariables(
           step.extract,
           threadIndexes,
@@ -372,15 +371,13 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         )
         mergeVariables(suite.id, extracted)
 
-        // Also persist each extracted variable to its real store (env/project/global),
-        // not just the run's own ephemeral display pool — mirrors the working chain-rule
-        // persistence in useExecuteRequest.ts (Finding 8: extraction previously never
-        // wrote past `scenarioRunStore`, so later runs/tabs silently read stale values).
-        for (const rule of step.extract) {
-          const key = rule.variableKey.trim()
-          const value = extracted[key]
-          if (value === undefined) continue
-          const scope = rule.scope ?? 'env'
+        // A `workflow`-scoped value stays inside this Workflow (WF-06): it's kept for the Edit
+        // view's Sends and written nowhere else. Any other rule also persists to its real store
+        // (env/project/global) — mirrors the chain-rule persistence in useExecuteRequest.ts
+        // (Finding 8: extraction previously never wrote past `scenarioRunStore`).
+        const writes = splitExtractedByScope(step.extract, extracted)
+        mergeWorkflowVariables(suite.id, writes.workflow)
+        for (const { key, value, scope } of writes.persisted) {
           if (scope === 'global') {
             upsertGlobalVariable.mutate({ key, value })
           } else if (scope === 'project') {
@@ -404,6 +401,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       recordThreadResult,
       recordAssertionResults,
       mergeVariables,
+      mergeWorkflowVariables,
       upsertGlobalVariable,
       upsertEnvVariable,
       upsertProjectVariable,
@@ -494,7 +492,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // Stop aborts the threads in flight (they come back as "Request cancelled") and the
       // steps after them never start; the run still finishes and is recorded as a failed run.
       const controller = new AbortController()
-      runControllers.set(suite.id, controller)
+      scenarioRunControllers.set(suite.id, controller)
       for (const [index, step] of steps.entries()) {
         if (controller.signal.aborted) break
         await runOneStep(step, index, startedAt, runOriginPerfMs, runOverrideScope, controller.signal)
@@ -572,7 +570,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
-  const cancel = useCallback(() => runControllers.get(suite.id)?.abort(), [suite.id])
+  const cancel = useCallback(() => scenarioRunControllers.get(suite.id)?.abort(), [suite.id])
 
   return { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
 }

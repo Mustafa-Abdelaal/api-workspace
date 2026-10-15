@@ -8,6 +8,7 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 // ── Scope metadata ────────────────────────────────────────────────────────────
 
 const SCOPE_LABELS: Record<VariableSuggestion['scope'], string> = {
+  workflow: 'This workflow',
   session: 'Session',
   override: 'Your overrides',
   env: 'Environment',
@@ -15,7 +16,7 @@ const SCOPE_LABELS: Record<VariableSuggestion['scope'], string> = {
   global: 'Global',
 }
 
-const SCOPE_ORDER: VariableSuggestion['scope'][] = ['session', 'override', 'env', 'project', 'global']
+const SCOPE_ORDER: VariableSuggestion['scope'][] = ['workflow', 'session', 'override', 'env', 'project', 'global']
 
 // ── Autocomplete helpers ──────────────────────────────────────────────────────
 

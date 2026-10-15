@@ -33,7 +33,9 @@ import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
-import { extractVariables } from '@/lib/scenarioVariables'
+import { extractVariables, splitExtractedByScope } from '@/lib/scenarioVariables'
+import { scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
+import type { ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -64,9 +66,13 @@ import {
   splitStepUrl,
   stepRequestBody,
   stepRequestUrl,
+  stepVariableSuggestions,
+  workflowVariableNames,
 } from '@/lib/stepDraft'
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
+
+const NO_WORKFLOW_VALUES: Record<string, string> = {}
 
 interface ScenarioSuiteEditViewProps {
   tabId: string
@@ -127,6 +133,9 @@ export function ScenarioSuiteEditView({
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, projectId)
   const upsertProjectVariable = useUpsertProjectVariable(projectId)
+  // Workflow-local values (WF-06) this workflow extracted this session, from a Run or a Send here.
+  const workflowValues = useScenarioRunStore((s) => s.workflowVariables[tabId]) ?? NO_WORKFLOW_VALUES
+  const mergeWorkflowVariables = useScenarioRunStore((s) => s.mergeWorkflowVariables)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
@@ -162,6 +171,33 @@ export function ScenarioSuiteEditView({
     }
     return suggestions
   }, [overrideRows, envVarRows, projectVarRows, globalVariables])
+
+  const form = draft?.form
+
+  // What an extract rule's variable name can pick (WF-06): the names this workflow already
+  // extracts, then each existing Environment/Project/Global variable under its own scope.
+  const extractTargets = useMemo<ExtractTarget[]>(() => {
+    const targets: ExtractTarget[] = workflowVariableNames(form?.steps ?? []).map((key) => ({
+      key,
+      value: workflowValues[key] ?? '',
+      scope: 'workflow',
+    }))
+    const rowsByScope: Array<[ExtractTarget['scope'], Array<{ key: string; value: string | null }>]> = [
+      ['env', envVarRows],
+      ['project', projectVarRows],
+      ['global', globalVariables],
+    ]
+    for (const [scope, rows] of rowsByScope) {
+      const seen = new Set<string>()
+      for (const v of rows) {
+        const key = v.key.trim()
+        if (!key || seen.has(key)) continue
+        seen.add(key)
+        targets.push({ key, value: v.value ?? '', scope })
+      }
+    }
+    return targets
+  }, [form?.steps, workflowValues, envVarRows, projectVarRows, globalVariables])
 
   // Base URL resolution mirrors useExecuteRequest.ts — project.base_url is interpolated
   // like any other template, so an active environment's `baseUrl` variable fills in its
@@ -219,8 +255,6 @@ export function ScenarioSuiteEditView({
   function setNoExampleHint(updater: (h: Record<string, boolean>) => Record<string, boolean>) {
     updateScenarioDraft(tabId, (d) => ({ ...d, noExampleHint: updater(d.noExampleHint) }))
   }
-
-  const form = draft?.form
 
   // Feeds the tab's unsaved dot, the close prompt and the reload warning, like an endpoint
   // tab. Compared on the payload a save would send, so only real edits count.
@@ -431,11 +465,22 @@ export function ScenarioSuiteEditView({
 
     setDryRunResults((r) => ({ ...r, [step.key]: { status: 'sending' } }))
 
-    // Same scope set useRunScenarioSuite.ts builds per-step — no Shared Thread Variables
-    // pool here, since nothing in this suite has run yet.
+    // Same scope set useRunScenarioSuite.ts builds per-step, with this workflow's own values
+    // (WF-06: what its steps last extracted, from a Send here or a Run) in place of a run's
+    // Shared Thread Variables pool — so step 1's Send feeds step 2's. Only names an *earlier*
+    // step still extracts into workflow scope count, the same rule as this step's chips and the
+    // Run's pre-flight: a stale value can't shadow a variable the rule now writes to, and a
+    // step can't read what only a later step extracts.
     const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const scopes = [overrideScope, envScope, projectScope, globalScope]
+    const pool = useScenarioRunStore.getState().workflowVariables[tabId] ?? NO_WORKFLOW_VALUES
+    const steps = form?.steps ?? []
+    const earlierSteps = steps.slice(0, Math.max(steps.findIndex((s) => s.key === step.key), 0))
+    const workflowScope: Record<string, string> = {}
+    for (const key of workflowVariableNames(earlierSteps)) {
+      if (key in pool) workflowScope[key] = pool[key]
+    }
+    const scopes = [workflowScope, overrideScope, envScope, projectScope, globalScope]
 
     const rawBody = BODY_METHODS.has(step.method) && body ? JSON.stringify(body) : null
     const explicitHeaders = Object.entries(headers).map(([key, value]) => ({ key, value }))
@@ -459,6 +504,7 @@ export function ScenarioSuiteEditView({
     })
     const { url, headers: headersOut, body: bodyOut } = request
 
+    const epoch = scenarioSessionEpoch()
     const result = await dispatch({ method: step.method, url, headers: headersOut, body: bodyOut })
 
     // Finding 10 (🔴 critical) — a dry run is a real request with a real response, so its
@@ -466,21 +512,19 @@ export function ScenarioSuiteEditView({
     // path (`useRunScenarioSuite.ts`) already calls, not just populate this view's local
     // dry-run display. Without this, a chain of dry runs can look fully green while every
     // extracted variable silently stays stale.
-    if (result.response.status !== 0) {
+    // A logout while the Send was in flight drops what it extracted (`scenarioSessionEpoch`).
+    if (result.response.status !== 0 && epoch === scenarioSessionEpoch()) {
       const rules = extractRowsToRules(step.extract)
       if (rules) {
-        const extracted = extractVariables(rules, result.response.body)
-        for (const rule of rules) {
-          const varKey = rule.variableKey.trim()
-          const value = extracted[varKey]
-          if (value === undefined) continue
-          const scope = rule.scope ?? 'env'
+        const writes = splitExtractedByScope(rules, extractVariables(rules, result.response.body))
+        mergeWorkflowVariables(tabId, writes.workflow)
+        for (const { key, value, scope } of writes.persisted) {
           if (scope === 'global') {
-            upsertGlobalVariable.mutate({ key: varKey, value })
+            upsertGlobalVariable.mutate({ key, value })
           } else if (scope === 'project') {
-            upsertProjectVariable.mutate({ key: varKey, value })
+            upsertProjectVariable.mutate({ key, value })
           } else {
-            upsertEnvVariable.mutate({ key: varKey, value })
+            upsertEnvVariable.mutate({ key, value })
           }
         }
       }
@@ -635,7 +679,8 @@ export function ScenarioSuiteEditView({
                   dryRun={dryRunResults[step.key]}
                   touched={fieldTouched[step.key]}
                   noExampleHint={!!noExampleHint[step.key]}
-                  headerSuggestions={headerSuggestions}
+                  headerSuggestions={stepVariableSuggestions(form.steps, index, workflowValues, headerSuggestions)}
+                  extractTargets={extractTargets}
                   projectDefaultHeaders={projectDefaultHeaders}
                   suiteThreadCount={form.thread_count}
                   suiteDelayMs={form.delay_ms}

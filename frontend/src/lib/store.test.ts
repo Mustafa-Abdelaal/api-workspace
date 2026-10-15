@@ -9,6 +9,7 @@ import {
   hasChosenNoEnvironment,
   setChosenNoEnvironment,
 } from './store'
+import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import type { JournalEntry } from '@/types/execution'
 import type { Field } from '@/types/field'
 import type { FavoriteEndpoint, RecentEndpoint } from './store'
@@ -924,6 +925,20 @@ describe('legacy global variables', () => {
     clearSessionOnLogout()
 
     expect(localStorage.getItem('postboy:global-variables')).toBeNull()
+  })
+
+  // WF-06 — workflow-local values hold extracted tokens: the next user on this tab must not send them.
+  it('clearSessionOnLogout and loadUIStoreForUser both forget workflow runs and workflow-local values', () => {
+    useScenarioRunStore.getState().mergeWorkflowVariables('suite-1', { authToken: 'user-a-token' })
+    useScenarioRunStore.getState().startRun('suite-1', [])
+
+    clearSessionOnLogout()
+    expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
+    expect(useScenarioRunStore.getState().runs).toEqual({})
+
+    useScenarioRunStore.getState().mergeWorkflowVariables('suite-1', { authToken: 'user-a-token' })
+    loadUIStoreForUser('user-2')
+    expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
   })
 
   // UX-env-prod-send-unguarded — the production confirmation lasts one login session.

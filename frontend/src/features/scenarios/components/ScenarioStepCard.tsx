@@ -10,6 +10,7 @@ import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
 import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
 import { StepAssertionsEditor } from '@/features/scenarios/components/StepAssertionsEditor'
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
+import type { ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
@@ -71,6 +72,8 @@ interface ScenarioStepCardProps {
   touched: StepFieldTouched | undefined
   noExampleHint: boolean
   headerSuggestions: VariableSuggestion[]
+  /** What an extract rule's variable name can pick — see `StepExtractRows`. */
+  extractTargets: ExtractTarget[]
   projectDefaultHeaders: ProjectDefaultHeader[]
   suiteThreadCount: string
   suiteDelayMs: string
@@ -100,6 +103,7 @@ export function ScenarioStepCard({
   touched,
   noExampleHint,
   headerSuggestions,
+  extractTargets,
   projectDefaultHeaders,
   suiteThreadCount,
   suiteDelayMs,
@@ -726,6 +730,7 @@ export function ScenarioStepCard({
             <StepExtractRows
               rows={step.extract}
               onChange={(extract) => onUpdate({ extract })}
+              targets={extractTargets}
               disabled={isPending}
             />
             {extractSuggestionChips.length > 0 && (

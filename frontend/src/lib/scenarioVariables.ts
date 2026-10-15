@@ -55,3 +55,30 @@ export function mergeThreadVariables(
   }
   return merged
 }
+
+/** Where one extracted value goes besides the run's own pool (WF-06). */
+export interface ExtractedVariableWrites {
+  /** `scope: 'workflow'` values — kept inside the Workflow, never written to a variable store. */
+  workflow: Record<string, string>
+  /** Every other rule's value, for the real store it names (a missing scope is `'env'`, as
+   * rules saved before WF-06 always meant). */
+  persisted: Array<{ key: string; value: string; scope: 'env' | 'project' | 'global' }>
+}
+
+/** Sorts a step's `extracted` values (from `extractVariables`/`mergeThreadVariables`) by each
+ * rule's scope. A rule whose path resolved nothing is left out of both. */
+export function splitExtractedByScope(
+  rules: VariableExtractionRule[] | null | undefined,
+  extracted: Record<string, string>,
+): ExtractedVariableWrites {
+  const writes: ExtractedVariableWrites = { workflow: {}, persisted: [] }
+  for (const rule of rules ?? []) {
+    const key = rule.variableKey.trim()
+    const value = extracted[key]
+    if (!key || value === undefined) continue
+    const scope = rule.scope ?? 'env'
+    if (scope === 'workflow') writes.workflow[key] = value
+    else writes.persisted.push({ key, value, scope })
+  }
+  return writes
+}

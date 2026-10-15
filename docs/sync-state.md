@@ -2,7 +2,10 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 4c5ddbf3f32383de485a14b0c4601cd3d699ec7b
+last_synced_commit: e92fbd01f2c39e85b0f9ed4f1b1e024ee3afa5f1
+<!-- 2026-10-16 (WF-06): advanced 4c5ddbf..e92fbd0 — e92fbd0 (Search everywhere) carries its own Docs: line. The
+     WF-06 slice after it (workflow-scoped extract variables, select-or-type name) carries its own README,
+     scenario-suite user/technical, visual-guide-workflows edits, ADR 035 and two stale-screenshot rows. -->
 <!-- 2026-10-15 (batch 7: SEARCH-01 + UX-shortcut-search-scope): advanced fc45a1f..4c5ddbf — 4c5ddbf carries its
      own Docs: line. The Search everywhere slice after it (Shift twice, one ranked list incl. variables, Send/Run/
      Switch environment commands, recents) carries its own README, endpoints and visual-guide-endpoints edits; no

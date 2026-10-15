@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractVariables, mergeThreadVariables } from './scenarioVariables'
+import { extractVariables, mergeThreadVariables, splitExtractedByScope } from './scenarioVariables'
 import type { VariableExtractionRule } from '@/types/scenario'
 
 describe('extractVariables', () => {
@@ -81,5 +81,30 @@ describe('mergeThreadVariables', () => {
 
   it('returns an empty object when there are no rules', () => {
     expect(mergeThreadVariables(undefined, [0, 1], ['{}', '{}'])).toEqual({})
+  })
+})
+
+describe('splitExtractedByScope (WF-06)', () => {
+  it('keeps workflow values apart and sends the rest to the store their rule names, a missing scope being env', () => {
+    const rules: VariableExtractionRule[] = [
+      { jsonPath: 'data.token', variableKey: 'authToken', scope: 'workflow' },
+      { jsonPath: 'data.id', variableKey: ' userId ' },
+      { jsonPath: 'data.tenant', variableKey: 'tenant', scope: 'project' },
+      { jsonPath: 'data.key', variableKey: 'apiKey', scope: 'global' },
+      { jsonPath: 'data.missing', variableKey: 'missing', scope: 'env' },
+    ]
+    const extracted = { authToken: 't', userId: 'u', tenant: 'acme', apiKey: 'k' }
+    expect(splitExtractedByScope(rules, extracted)).toEqual({
+      workflow: { authToken: 't' },
+      persisted: [
+        { key: 'userId', value: 'u', scope: 'env' },
+        { key: 'tenant', value: 'acme', scope: 'project' },
+        { key: 'apiKey', value: 'k', scope: 'global' },
+      ],
+    })
+  })
+
+  it('returns nothing to write for no rules', () => {
+    expect(splitExtractedByScope(null, { a: '1' })).toEqual({ workflow: {}, persisted: [] })
   })
 })

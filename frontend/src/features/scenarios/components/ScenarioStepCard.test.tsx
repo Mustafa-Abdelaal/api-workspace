@@ -62,6 +62,7 @@ function renderCard(overrides: {
       touched={overrides.touched}
       noExampleHint={overrides.noExampleHint ?? false}
       headerSuggestions={[]}
+      extractTargets={[]}
       projectDefaultHeaders={overrides.projectDefaultHeaders ?? []}
       suiteThreadCount="1"
       suiteDelayMs="0"
@@ -375,7 +376,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
     expect(screen.getByRole('button', { name: 'data.token' })).toBeInTheDocument()
   })
 
-  it('appends an extract rule to onUpdate when a suggestion chip is clicked', async () => {
+  it('appends a workflow-local extract rule to onUpdate when a suggestion chip is clicked', async () => {
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({
@@ -390,7 +391,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
     })
     await user.click(screen.getByRole('button', { name: 'data.token' }))
     expect(onUpdate).toHaveBeenCalledWith({
-      extract: [expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' })],
+      extract: [expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' })],
     })
   })
 })

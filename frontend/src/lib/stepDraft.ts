@@ -18,6 +18,7 @@ import type {
 } from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
 import type { FormBodyRow } from '@/types/request'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
@@ -410,7 +411,8 @@ export interface ExtractRowDraft {
 }
 
 /** `VariableExtractionRule[]` (as persisted/loaded) → row-editor drafts. Missing/undefined
- * `scope` defaults to `'env'`, matching the wire shape's own documented default. */
+ * `scope` defaults to `'env'`, matching the wire shape's own documented default — a rule saved
+ * before WF-06 keeps writing where it always did. */
 export function extractRulesToRows(rules: VariableExtractionRule[] | null | undefined): ExtractRowDraft[] {
   if (!rules) return []
   return rules.map((rule) => ({
@@ -435,15 +437,47 @@ export function extractRowsToRules(rows: ExtractRowDraft[]): VariableExtractionR
   return rules.length > 0 ? rules : null
 }
 
-/** Appends a `{ jsonPath, variableKey, scope: 'env' }` row (derived from a suggestion chip) —
- * dedupes by `jsonPath` against the existing rows. */
+/** Appends a `{ jsonPath, variableKey, scope: 'workflow' }` row (derived from a suggestion chip) —
+ * dedupes by `jsonPath` against the existing rows. A typed-in name is workflow-local (WF-06). */
 export function insertExtractRuleRow(rows: ExtractRowDraft[], path: string): ExtractRowDraft[] {
   const trimmedPath = path.trim()
   if (!trimmedPath) return rows
   if (rows.some((row) => row.jsonPath === trimmedPath)) return rows
 
   const variableKey = trimmedPath.split('.').pop() || trimmedPath
-  return [...rows, { id: crypto.randomUUID(), jsonPath: trimmedPath, variableKey, scope: 'env' }]
+  return [...rows, { id: crypto.randomUUID(), jsonPath: trimmedPath, variableKey, scope: 'workflow' }]
+}
+
+/** The names `steps` extract into workflow scope (WF-06), in step order, without repeats. */
+export function workflowVariableNames(steps: Array<{ extract: ExtractRowDraft[] }>): string[] {
+  const names = new Set<string>()
+  for (const step of steps) {
+    for (const row of step.extract) {
+      const key = row.variableKey.trim()
+      if (key && row.scope === 'workflow') names.add(key)
+    }
+  }
+  return [...names]
+}
+
+/** The `{{variable}}` suggestions step `index`'s fields offer (autocomplete and chips): the
+ * workflow-local names *earlier* steps extract — matching the Run's pre-flight, where a later
+ * step's extraction can't satisfy an earlier reference — ahead of `base`. Each carries the latest
+ * value this workflow extracted (`workflowValues`), or '' until a step has run. A same-named
+ * `base` entry is dropped: inside its workflow, a workflow-local value wins (WF-06). */
+export function stepVariableSuggestions(
+  steps: Array<{ extract: ExtractRowDraft[] }>,
+  index: number,
+  workflowValues: Record<string, string>,
+  base: VariableSuggestion[],
+): VariableSuggestion[] {
+  const names = workflowVariableNames(steps.slice(0, index))
+  if (names.length === 0) return base
+  const local = new Set(names)
+  return [
+    ...names.map((key) => ({ key, value: workflowValues[key] ?? '', scope: 'workflow' as const })),
+    ...base.filter((suggestion) => !local.has(suggestion.key)),
+  ]
 }
 
 /** Which raw-JSON fields the user has blurred at least once (Finding 3) — gates when an

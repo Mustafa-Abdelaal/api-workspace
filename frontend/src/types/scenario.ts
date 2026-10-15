@@ -50,12 +50,16 @@ export interface StepAssertionConfig {
  * (2026-08-17 audit F-O4). Array bodies are authored in Raw mode only. */
 export type ScenarioStepBody = Record<string, unknown> | unknown[]
 
-export type VariableExtractionScope = 'env' | 'project' | 'global'
+/** `'workflow'` (WF-06, the default for new rules) keeps the value inside its Workflow: later
+ * steps read it, nothing else does, and it never reaches the Variables panel. `'env'`,
+ * `'project'` and `'global'` write the value to that real variable store too — what every rule
+ * did before WF-06, and what a rule gets when its name is picked from an existing variable. */
+export type VariableExtractionScope = 'workflow' | 'env' | 'project' | 'global'
 
 export interface VariableExtractionRule {
   jsonPath: string
   variableKey: string
-  /** Where the extracted value is persisted. Missing/undefined defaults to `'env'`. */
+  /** Where the extracted value lives. Missing/undefined is `'env'` (rules saved before WF-06). */
   scope?: VariableExtractionScope
 }
 

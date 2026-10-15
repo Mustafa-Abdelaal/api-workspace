@@ -4,8 +4,8 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore, resetUIStore } from '@/lib/store'
-import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { useUIStore, resetUIStore, clearSessionOnLogout } from '@/lib/store'
+import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
@@ -1191,6 +1191,87 @@ describe('useRunScenarioSuite', () => {
     await waitFor(() => {
       expect(mockGlobalVariables.some((v) => v.key === 'couponToken' && v.value === 'global-val')).toBe(true)
     })
+  })
+
+  it('keeps a workflow-scoped extraction inside the workflow: chained to the next step, written to no variable store (WF-06)', async () => {
+    let capturedAuthHeader: string | null = null
+    let storeWrites = 0
+    const workflowScopedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [
+        { ...extractSuite.steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'workflow' }] },
+        extractSuite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'wf-val' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, ({ request }) => {
+        capturedAuthHeader = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.post(`${API}/projects/proj-1/variables`, () => {
+        storeWrites += 1
+        return HttpResponse.json({}, { status: 201 })
+      }),
+      http.post(`${API}/environments/:id/variables`, () => {
+        storeWrites += 1
+        return HttpResponse.json({}, { status: 201 })
+      }),
+    )
+    // A same-named session override loses to the workflow's own value inside the workflow.
+    useUIStore.setState({ sessionOverrides: { couponToken: 'session-val' } })
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(workflowScopedSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.unresolvedVariables).toEqual([])
+    expect(capturedAuthHeader).toBe('Bearer wf-val')
+    expect(useScenarioRunStore.getState().workflowVariables['suite-extract']).toEqual({ couponToken: 'wf-val' })
+    expect(storeWrites).toBe(0)
+    expect(mockGlobalVariables.some((v) => v.key === 'couponToken')).toBe(false)
+  })
+
+  it('a logout mid-run stops the run and drops what its in-flight step extracts (WF-06)', async () => {
+    let releaseStepOne!: () => void
+    let stepTwoCalls = 0
+    const workflowScopedSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [
+        { ...extractSuite.steps[0], extract: [{ jsonPath: 'data.token', variableKey: 'couponToken', scope: 'workflow' }] },
+        extractSuite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(
+        STEP_ONE_URL,
+        () =>
+          new Promise<Response>((resolve) => {
+            releaseStepOne = () => resolve(HttpResponse.json({ data: { token: 'user-a-token' } }, { status: 200 }))
+          }),
+      ),
+      http.get(`${STEP_TWO_URL}*`, () => {
+        stepTwoCalls += 1
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(workflowScopedSuite))
+    let running!: Promise<void>
+    act(() => {
+      running = result.current.execute()
+    })
+    await waitFor(() => expect(releaseStepOne).toBeDefined())
+
+    act(() => clearSessionOnLogout())
+    releaseStepOne()
+    await act(async () => {
+      await running
+    })
+
+    expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
+    expect(stepTwoCalls).toBe(0)
   })
 
   // ── Per-Step Concurrency Override (Finding 9) ──────────────────────────────

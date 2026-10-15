@@ -1,24 +1,33 @@
 import { X, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { ExtractVariableNameInput, type ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
 import type { ExtractRowDraft } from '@/lib/stepDraft'
 import type { VariableExtractionScope } from '@/types/scenario'
 
-const EXTRACT_SCOPES: VariableExtractionScope[] = ['env', 'project', 'global']
+/** Where a rule that isn't workflow-local also writes its value. */
+const PERSISTED_SCOPE_TITLES: Record<Exclude<VariableExtractionScope, 'workflow'>, string> = {
+  env: "Also saved to the active environment's variable",
+  project: "Also saved to the project's variable",
+  global: 'Also saved to your global variable',
+}
 
 interface StepExtractRowsProps {
   rows: ExtractRowDraft[]
   onChange: (rows: ExtractRowDraft[]) => void
+  /** Variables a rule can write to — names this workflow extracts, plus existing variables. */
+  targets: ExtractTarget[]
   disabled?: boolean
 }
 
 /**
  * Local-state row editor for a Scenario Step's Extract Variables rules — mirrors
  * `StepHeaderRows`' row UX (add/remove affordance, plain inputs) in place of the
- * raw-JSON textarea it replaces (Finding 2/6 follow-up).
+ * raw-JSON textarea it replaces (Finding 2/6 follow-up). The variable name is select-or-type
+ * (WF-06): a typed name stays inside this workflow; picking an existing variable writes to it,
+ * and that scope is shown beside the name (as it is for rules saved before WF-06).
  */
-export function StepExtractRows({ rows, onChange, disabled }: StepExtractRowsProps) {
+export function StepExtractRows({ rows, onChange, targets, disabled }: StepExtractRowsProps) {
   function updateRow(id: string, patch: Partial<ExtractRowDraft>) {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
@@ -28,7 +37,7 @@ export function StepExtractRows({ rows, onChange, disabled }: StepExtractRowsPro
   }
 
   function addRow() {
-    onChange([...rows, { id: crypto.randomUUID(), jsonPath: '', variableKey: '', scope: 'env' }])
+    onChange([...rows, { id: crypto.randomUUID(), jsonPath: '', variableKey: '', scope: 'workflow' }])
   }
 
   return (
@@ -43,30 +52,24 @@ export function StepExtractRows({ rows, onChange, disabled }: StepExtractRowsPro
             className="h-6 text-[11px] font-mono flex-1 min-w-0"
             disabled={disabled}
           />
-          <Input
+          <ExtractVariableNameInput
             value={row.variableKey}
-            onChange={(e) => updateRow(row.id, { variableKey: e.target.value })}
-            placeholder="Variable key"
+            onType={(variableKey) => updateRow(row.id, { variableKey, scope: 'workflow' })}
+            onPick={(target) => updateRow(row.id, { variableKey: target.key, scope: target.scope })}
+            targets={targets}
             aria-label="Extract variable key"
             className="h-6 text-[11px] flex-1 min-w-0"
             disabled={disabled}
           />
-          <Select
-            value={row.scope}
-            onValueChange={(v) => updateRow(row.id, { scope: v as VariableExtractionScope })}
-            disabled={disabled}
-          >
-            <SelectTrigger size="sm" className="h-6 w-20 text-[11px] shrink-0" aria-label="Extract scope">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {EXTRACT_SCOPES.map((scope) => (
-                <SelectItem key={scope} value={scope} className="text-[11px]">
-                  {scope}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          {row.scope !== 'workflow' && (
+            <span
+              className="shrink-0 rounded-sm border border-border px-1 text-[10px] leading-4 text-muted-foreground"
+              title={PERSISTED_SCOPE_TITLES[row.scope]}
+            >
+              <span className="sr-only">Also saved to </span>
+              {row.scope}
+            </span>
+          )}
           <Button
             type="button"
             variant="ghost"

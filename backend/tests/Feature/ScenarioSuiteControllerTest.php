@@ -482,6 +482,61 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonPath('data.steps.0.extract.0.scope', 'env');
     }
 
+    public function test_store_creates_suite_with_workflow_scoped_extract(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Login Flow',
+            'steps' => [
+                [
+                    'label' => 'Login',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/login',
+                    'extract' => [
+                        ['jsonPath' => 'data.token', 'variableKey' => 'authToken', 'scope' => 'workflow'],
+                        ['jsonPath' => 'data.id', 'variableKey' => 'userId', 'scope' => 'project'],
+                    ],
+                ],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.extract.0.scope', 'workflow')
+            ->assertJsonPath('data.steps.0.extract.1.scope', 'project');
+
+        $step = ScenarioStep::where('scenario_suite_id', $response->json('data.id'))->firstOrFail();
+        $this->assertEquals([
+            ['jsonPath' => 'data.token', 'variableKey' => 'authToken', 'scope' => 'workflow'],
+            ['jsonPath' => 'data.id', 'variableKey' => 'userId', 'scope' => 'project'],
+        ], $step->extract);
+    }
+
+    public function test_update_keeps_legacy_extract_scope_beside_workflow_scope(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                [
+                    'label' => 'Login',
+                    'method' => 'POST',
+                    'url' => 'https://api.example.com/login',
+                    'extract' => [
+                        ['jsonPath' => 'data.token', 'variableKey' => 'authToken', 'scope' => 'env'],
+                        ['jsonPath' => 'data.id', 'variableKey' => 'orderId', 'scope' => 'workflow'],
+                    ],
+                ],
+            ],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.steps.0.extract.0.scope', 'env')
+            ->assertJsonPath('data.steps.0.extract.1.scope', 'workflow');
+    }
+
     public function test_store_rejects_step_extract_with_invalid_scope(): void
     {
         $user = User::factory()->create();

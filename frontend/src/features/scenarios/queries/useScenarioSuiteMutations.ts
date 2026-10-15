@@ -8,6 +8,7 @@ import {
 } from '@/features/scenarios/api'
 import { toastApiError } from '@/lib/toastError'
 import type { CreateScenarioSuitePayload, ScenarioSuite, UpdateScenarioSuitePayload } from '@/types/scenario'
+import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { scenarioSuitesQueryKey } from './useScenarioSuiteList'
 
 export function useCreateScenarioSuite(projectId: string) {
@@ -44,7 +45,8 @@ export function useDeleteScenarioSuite(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => deleteScenarioSuite(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
+      useScenarioRunStore.getState().clearWorkflowVariables(id)
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
     },
   })

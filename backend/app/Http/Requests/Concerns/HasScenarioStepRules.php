@@ -37,7 +37,7 @@ trait HasScenarioStepRules
             'steps.*.extract' => ['sometimes', 'nullable', 'array'],
             'steps.*.extract.*.jsonPath' => ['required', 'string'],
             'steps.*.extract.*.variableKey' => ['required', 'string'],
-            'steps.*.extract.*.scope' => ['sometimes', 'nullable', 'string', Rule::in(['env', 'project', 'global'])],
+            'steps.*.extract.*.scope' => ['sometimes', 'nullable', 'string', Rule::in(['env', 'project', 'global', 'workflow'])],
         ];
     }
 

@@ -21,7 +21,9 @@ import {
   stepEndpointDivergence,
   stepRequestBody,
   stepRequestUrl,
+  stepVariableSuggestions,
   splitStepUrl,
+  workflowVariableNames,
   bodyTextNeedsRaw,
   emptyRequiredBodyFields,
   type BatchRuleRowDraft,
@@ -480,7 +482,8 @@ describe('extractSuggestions', () => {
 describe('insertExtractRuleRow', () => {
   it('appends a row to an empty list', () => {
     const result = insertExtractRuleRow([], 'data.token')
-    expect(result).toEqual([expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+    // A chip-made name is typed, not picked, so it stays inside the workflow (WF-06).
+    expect(result).toEqual([expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' })])
   })
 
   it('appends to an existing row list', () => {
@@ -488,7 +491,7 @@ describe('insertExtractRuleRow', () => {
     const result = insertExtractRuleRow(existing, 'data.token')
     expect(result).toEqual([
       existing[0],
-      expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'env' }),
+      expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' }),
     ])
   })
 
@@ -550,6 +553,41 @@ describe('extractRowsToRules', () => {
   it('returns null when every row is dropped', () => {
     const rows: ExtractRowDraft[] = [{ id: '1', jsonPath: '', variableKey: '', scope: 'env' }]
     expect(extractRowsToRules(rows)).toBeNull()
+  })
+})
+
+describe('workflowVariableNames / stepVariableSuggestions (WF-06)', () => {
+  const steps: Array<{ extract: ExtractRowDraft[] }> = [
+    {
+      extract: [
+        { id: '1', jsonPath: 'data.token', variableKey: ' authToken ', scope: 'workflow' },
+        { id: '2', jsonPath: 'data.user', variableKey: 'userId', scope: 'env' },
+        { id: '3', jsonPath: 'data.x', variableKey: '', scope: 'workflow' },
+      ],
+    },
+    { extract: [{ id: '4', jsonPath: 'data.id', variableKey: 'orderId', scope: 'workflow' }] },
+    { extract: [{ id: '5', jsonPath: 'data.token', variableKey: 'authToken', scope: 'workflow' }] },
+  ]
+  const base = [
+    { key: 'authToken', value: 'env-val', scope: 'env' as const },
+    { key: 'baseHost', value: 'h', scope: 'project' as const },
+  ]
+
+  it('lists the workflow-scoped names in step order, once each, skipping blank and saved-scope rules', () => {
+    expect(workflowVariableNames(steps)).toEqual(['authToken', 'orderId'])
+  })
+
+  it('offers a step only the names earlier steps extract, ahead of base, which loses same-named entries', () => {
+    expect(stepVariableSuggestions(steps, 0, {}, base)).toBe(base)
+    expect(stepVariableSuggestions(steps, 1, { authToken: 'wf-val' }, base)).toEqual([
+      { key: 'authToken', value: 'wf-val', scope: 'workflow' },
+      { key: 'baseHost', value: 'h', scope: 'project' },
+    ])
+    expect(stepVariableSuggestions(steps, 2, {}, base)).toEqual([
+      { key: 'authToken', value: '', scope: 'workflow' },
+      { key: 'orderId', value: '', scope: 'workflow' },
+      { key: 'baseHost', value: 'h', scope: 'project' },
+    ])
   })
 })
 

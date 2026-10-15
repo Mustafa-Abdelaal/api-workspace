@@ -8,7 +8,9 @@ import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvi
 export interface VariableSuggestion {
   key: string
   value: string
-  scope: 'session' | 'override' | 'env' | 'project' | 'global'
+  /** `'workflow'` is a name an earlier Workflow step extracts (WF-06) — only Workflow step
+   * fields ever offer it; this hook never returns one. */
+  scope: 'workflow' | 'session' | 'override' | 'env' | 'project' | 'global'
 }
 
 /**

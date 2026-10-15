@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
 import { ScenarioSuitePanel } from './ScenarioSuitePanel'
 
@@ -202,6 +202,8 @@ describe('ScenarioSuitePanel', () => {
       }),
     )
 
+    // WF-06 — a deleted workflow's workflow-local values go with it.
+    useScenarioRunStore.getState().mergeWorkflowVariables(mockScenarioSuites[0].id, { authToken: 't' })
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
@@ -216,6 +218,7 @@ describe('ScenarioSuitePanel', () => {
 
     await waitFor(() => expect(screen.queryByText('Coupon Race')).not.toBeInTheDocument())
     expect(deleteCallCount).toBe(1)
+    expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
   })
 
   it('shows a success toast with an Undo action that re-creates the deleted workflow (2026-08-20 UX audit P1-5 remainder)', async () => {
