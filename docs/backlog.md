@@ -4,16 +4,14 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
-## ⚑ Waiting on You (from the 2026-10-13 overnight runs)
+## ⚑ Waiting on You — DECIDED 2026-10-15 (ready to implement)
 
-Tick or delete each line once handled. Details live in the linked entries below.
-
-**Decisions**
-- [ ] `UX-env-prod-send-unguarded`: confirm before risky Sends/Runs on a production environment. Pick A, B or C (recommended: A). `UX-workflow-run-intent-hidden` waits on it.
-- [ ] `UX-request-response-split`: should the request pane shrink when its sub-tab is empty?
-- [ ] `UX-shortcut-search-scope`: swap Ctrl/Cmd+K and Ctrl/Cmd+Shift+K to match Postman/VS Code?
-- [ ] `UX-sidebar-project-delete-blast-radius`: should project delete show cascade counts, offer undo, or both?
-- [ ] `UX-perf-no-route-splitting`: do a measured bundle pass, or leave it?
+- [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login).
+- [x] `UX-request-response-split` → **A:** default split to 40/60 ratio.
+- [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send).
+- [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts.
+- [x] `UX-perf-no-route-splitting` → **DO measured bundle pass** (web is majority): vendor chunks + lazy heavy dialogs, measure before/after, keep if meaningful.
+- [x] Postman Two-Way Sync + Script Engine → **WON'T DO** (see § Won't do — conflicts with PRODUCT.md pillars).
 
 **Ready for the next batch run (no decision needed)**
 - [ ] `UX-a11y-tab-close-focus-lost` (S)
@@ -28,7 +26,65 @@ Tick or delete each line once handled. Details live in the linked entries below.
 
 ---
 
-## Postman Two-Way Sync
+## 🔥 High-priority queue (added 2026-10-15 per user — workflows / variables / envs / search)
+
+> All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
+
+### WF-01 Step body params missing / dry-run sends empty body → 422
+**Symptom:** step 1 (login) prefilled, step 2 (item search) showed no body params, manual rows still sent `{}` (network tab empty) → `422 pages.invalid_inputs`.
+**Suspects:** `ScenarioSuiteEditView.tsx:274-350` only prefills from Example else DTO — no Example/DTO = 0 rows; `stepDraft.ts:589-633` + `handleDryRun:368-384` serialize only `bodyText`, `serializeBody.ts:219-224` returns `''` on 0/disabled/blank-key rows → `rawBody=null` → empty send; `useRunScenarioSuite.ts:43-69` builds from persisted suite not Edit draft (unsaved edits send stale). Array top-level bodies also return `[]` (`stepDraft.ts:231`). **Fix:** prefill fallback + serialize `bodyRows` directly + block Send on empty-required + warn unsaved.
+**Size:** M.
+
+### WF-02 Expanding error response kicks back to Run tab
+**Symptom:** 422 `2 fields → message/errors/item 0/item 1`, clicking arrow expands then jumps to Run tab, can't inspect.
+**Suspects:** `JsonTreeNode.tsx:182-193` hover `Layers` "View in contract" → `WorkspacePage.tsx:852-859 setViewMode('contract')` (mis-click on chevron hits it); workflow Run view itself has no tab-steal (`ScenarioTabView.tsx:62-77`), likely dry-run tree in Edit card + `ScenarioStepCard.tsx:317` collapse-remount or `ResponseViewer.tsx:81-89` viewTab reset. **Fix:** stopPropagation + isolate hover action, preserve expand state, don't remount on expand.
+**Size:** S/M.
+
+### WF-03 Array items labeled `item 0 / item 1` (Postman doesn't number)
+**Current:** `JsonTreeNode.tsx:200-201` `displayKey: item ${i}`, `StepBodyRows.tsx:106`, `FormBodyEditor.tsx:127`, `jsonTreeSearch.ts:27` (vs `ReadableJson.tsx:50` 1-based `Item {i+1}`). **Fix:** direction call — Postman-style bare `[0]`/bullet rows vs current words; unify both views + search + editors to one vocabulary.
+**Size:** S.
+
+### WF-04 History checkboxes do nothing
+**Current:** `ScenarioRunHistorySection.tsx:278` no checkbox if 1 run; `:224-230` silently ignores 3rd pick; Compare + dialog only at exactly 2 (`:243,291`); checkbox inside `<label>` next to expand button (`:92-107`) so clicks expand instead. Looks dead with 0/1 selected. **Fix:** hint text ("Select 2 to compare"), disable reason, fix label nesting.
+**Size:** S.
+
+### WF-05 Assertions vs Batch status distribution indistinguishable
+**Current:** per-thread rules (`StepAssertionsEditor.tsx:77-225`) vs batch distribution (`:228-286`, `Status count eq/lte/gte`), wired via `stepDraft.ts:133-174`, evaluated `scenarioAssertions.ts` + `useRunScenarioSuite.ts:348-365`, rendered `ScenarioStepRunView.tsx:121-155`; Raw `assertionsMode` (`ScenarioStepCard.tsx:570-646`) hides batch form. **Fix:** UI redesign — rename to "Each thread must…" vs "Whole batch must…", one-line summary in Run view (pairs with `UX-workflow-run-intent-hidden`), example ("5 threads: each 200, batch exactly-one 200").
+**Size:** M (design + copy).
+
+### WF-06 Workflow-scoped variables (replace env/project/global dropdown)
+**Current:** `StepExtractRows.tsx:54-69` `EXTRACT_SCOPES=['env','project','global']` default env, persisted `useRunScenarioSuite.ts:150-152` into real stores. User: values extracted mid-workflow have no business outside it. **Fix:** remove scope dropdown; variable name becomes select-or-type: pick existing (any scope) or type new → stored workflow-local, hidden from Variables tab. Needs scope/type decision + migration of old extractions. Open: allow explicit "promote to env" escape hatch?
+**Size:** M/L (backend `VariableExtractionScope` + `HasScenarioStepRules` + services).
+
+### WF-07 Workflow auth bearer picker not chip-styled
+**Current:** `StepAuthFields.tsx:112-124` + `AuthPanel.tsx:86-96` use `VariableInput` without `chips` → plain text + `{{` autocomplete; green/red only where `chips` passed (`variableChips.tsx:108-115`, `GlobalVariablesPanel.tsx:425,560`). **Fix:** pass `chips` + same resolved/unresolved colors + hover value everywhere a variable can be typed in workflows.
+**Size:** S.
+
+### VAR-01 Overrides everywhere, same component, per-env per-user; hover input = shortcut
+**Current:** resolution session→override→env→project→global (`interpolation.ts:11-24,162-174`); session overrides ephemeral (`store.ts`); persisted overrides `VariableOverride.php:9-19` (`project_id,user_id,key,value`), routes `api.ts:88-115`, UI only in Global tab (`GlobalVariablesPanel.tsx:273-351`). No per-env override; workflows have none. **Fix:** (a) one shared override-capable VariableInput used in endpoints + workflows + variables panels; (b) override key = (project, environment, user, key) — e.g. different creds per env per user; (c) hover text-input becomes shortcut creating same override record, not separate mechanism.
+**Size:** L (model + migration + UI rollout).
+
+### ENV-01 Local envs per-user + 24h TTL + sync prunes deleted
+**Current:** envs free-form per project (seed dev+prod), `EnvironmentService.php:96` find-or-create, manual=`null` (`sourceEnvironments.ts:8`); push `PUT /integrations/{key}/sync` (`project-management.md:134-138`); no TTL, no per-user local, no prune. User: dev/stg/prod shared+synced (delete-in-git → delete-on-deploy via pipeline sync), but local testing collides across devs and stale locals linger; QC should never see local/manual. **Fix:** (a) `local` scope keyed (project,user) invisible to others/QC; (b) 24h expiry auto-purge; (c) sync with `prune:true` deletes endpoints removed from spec for dev/stg/prod.
+**Size:** L.
+
+### SEARCH-01 Search-everywhere (double-shift)
+**Current:** Ctrl+K = project filter, Ctrl+Shift+K = global overlay (`WorkspacePage.tsx:692-704`, `CommandPalette.tsx:30-200`, `GlobalSearchResults.tsx:1-60` endpoints/resources/workflows/envs/projects). User: PhpStorm double-shift → one box searching endpoints, resources, workflows, variables (+folders?) with per-type routing on Enter. **Fix:** single shortcut (double-shift or Ctrl+K rebind — pairs with `UX-shortcut-search-scope` decision), unified fuzzy rank, preview + jump-to.
+**Size:** M/L.
+
+---
+
+## Won't do (decided 2026-10-15 — conflicts with PRODUCT.md pillars)
+
+### Postman Two-Way Sync — WON'T DO
+One-way export stays. No bidirectional merge: contract source of truth is OpenAPI/Source Sync, not Postman; merge story + schema churn serve Postman-parity, not contract-first or race-detection pillars.
+
+### Full Pre-/Post-Request Script Engine — WON'T DO
+Conflicts with "No programmable assertion DSL — structured rules, never free-text" (`PRODUCT.md:54`). Chain rules + `WF-05/WF-06` cover the real need. Full detail kept in git history for reference.
+
+---
+
+## Postman Two-Way Sync (archived — see Won't do above)
 
 **Narrowed:** one-way export (a project downloaded as a Postman v2.1 collection) shipped in Phase 8 B1. What stays deferred is keeping a project and a Postman collection in sync both ways — re-importing onto existing endpoints instead of creating new ones, or pushing changes to Postman.
 
