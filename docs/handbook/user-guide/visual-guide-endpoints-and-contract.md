@@ -86,10 +86,10 @@ Matching is fuzzy — letters just need to appear in order, not consecutively. P
 <details>
 <summary>⚙ Technical note</summary>
 
-`Cmd/Ctrl+Shift+K` opens a separate, bigger **Command Palette** — a centered overlay that searches
-*every* project you're a member of (same fuzzy matching), and surfaces matching Resources, Workflows,
-Environments, and Projects too, not just Endpoints, plus a few standalone Actions (New project, Toggle
-theme, Keyboard shortcuts) that need no project selected. This automation session couldn't reliably
+Pressing `Shift` twice (or `Cmd/Ctrl+Shift+K`) opens a separate, bigger **Search everywhere** — a
+centered overlay that searches *every* project you're a member of in one ranked list: Endpoints,
+Resources, Workflows, variables, Environments and Projects, plus commands (Send request, Run workflow,
+Switch environment, New project, Toggle theme, Keyboard shortcuts). This automation session couldn't reliably
 trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 [the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
 </details>

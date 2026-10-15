@@ -1,0 +1,63 @@
+import type { KeyboardEvent } from 'react'
+import type { Environment, EnvironmentVariable, GlobalVariable } from '@/types/variable'
+import type { Project } from '@/types/project'
+
+// Shared by Search everywhere's palette (`CommandPalette.tsx`) and its ranked result list
+// (`GlobalSearchResults.tsx`) — kept out of those component files so Fast Refresh keeps working.
+
+export type GlobalSearchActionId =
+  | 'toggle-theme'
+  | 'open-shortcuts'
+  | 'new-project'
+  | 'send-request'
+  | 'run-workflow'
+  | 'switch-environment'
+
+export interface GlobalSearchAction {
+  id: GlobalSearchActionId
+  label: string
+  /** A short preview of what the command acts on (e.g. the request it would send). */
+  detail?: string
+}
+
+/** A variable match: one row of an environment (edited in the Variables panel's Project tab)
+ *  or one of the user's own Global variables (its Global tab). */
+export type VariableSearchHit =
+  | { scope: 'environment'; variable: EnvironmentVariable; environment: Environment; project: Project }
+  | { scope: 'global'; variable: GlobalVariable }
+
+/** Context-free workspace actions — reachable regardless of what's selected. The palette
+ *  adds the context-bound commands (Send request, Run workflow, Switch environment) to these
+ *  when they would do something. */
+export const BASE_ACTIONS: GlobalSearchAction[] = [
+  { id: 'new-project', label: 'New project' },
+  { id: 'toggle-theme', label: 'Toggle theme' },
+  { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
+]
+
+/** Arrow-key walk over a list of result buttons, shared by the results below and the
+ *  palette's other lists (recents, commands, environments): plain DOM focus moves between the
+ *  buttons in document order, so `Enter`/`Space` select through native button semantics. */
+export function handleResultListKeyDown(
+  e: KeyboardEvent<HTMLElement>,
+  { onExitToInput, onClose }: { onExitToInput: () => void; onClose: () => void },
+) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    onClose()
+    return
+  }
+  const target = e.target as HTMLElement
+  if (target.tagName !== 'BUTTON') return
+  const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+  const idx = buttons.indexOf(target as HTMLButtonElement)
+  if (idx === -1) return
+  if (e.key === 'ArrowDown') {
+    e.preventDefault()
+    buttons[idx + 1]?.focus()
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault()
+    if (idx === 0) onExitToInput()
+    else buttons[idx - 1]?.focus()
+  }
+}

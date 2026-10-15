@@ -1,5 +1,18 @@
-import { forwardRef, type KeyboardEvent } from 'react'
-import { Layers, Zap, Braces, FolderKanban, Keyboard, Moon, Settings, Sun } from 'lucide-react'
+import { forwardRef, type ReactNode } from 'react'
+import {
+  ArrowLeftRight,
+  Braces,
+  FolderKanban,
+  Keyboard,
+  Layers,
+  Moon,
+  Play,
+  Send,
+  Settings,
+  Sun,
+  Variable,
+  Zap,
+} from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -7,23 +20,38 @@ import { useAllProjectsEndpointList } from '@/features/endpoints/queries/useAllP
 import { useAllProjectsResourceList } from '@/features/resources/queries/useAllProjectsResourceList'
 import { useAllProjectsScenarioSuiteList } from '@/features/scenarios/queries/useAllProjectsScenarioSuiteList'
 import { useAllProjectsEnvironmentList } from '@/features/variables/queries/useAllProjectsEnvironmentList'
-import { matchesEndpointQuery } from '@/lib/endpointSearch'
-import { fuzzyMatch } from '@/lib/fuzzyMatch'
+import { useAllEnvironmentVariableLists } from '@/features/variables/queries/useAllEnvironmentVariableLists'
+import { useGlobalVariableList } from '@/features/variables/queries/usePersonalVariables'
+import { fuzzyScore } from '@/lib/fuzzyMatch'
+import {
+  BASE_ACTIONS,
+  handleResultListKeyDown,
+  type GlobalSearchAction,
+  type GlobalSearchActionId,
+  type VariableSearchHit,
+} from '@/lib/searchEverywhere'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { Environment } from '@/types/variable'
 import type { Project } from '@/types/project'
 
-export type GlobalSearchActionId = 'toggle-theme' | 'open-shortcuts' | 'new-project'
+/** The most rows one query renders — the best-ranked ones; a longer list is noise. */
+const MAX_RESULTS = 50
+
+/** Environment variables are fetched (one list per environment) only from this query length. */
+const MIN_ENVIRONMENT_VARIABLE_QUERY = 2
 
 interface GlobalSearchResultsProps {
   query: string
   theme: 'dark' | 'light'
+  /** Commands to match alongside the entities; defaults to `BASE_ACTIONS`. */
+  actions?: GlobalSearchAction[]
   onSelectEndpoint: (endpoint: Endpoint, project: Project) => void
   onSelectResource: (resource: Resource, project: Project) => void
   onSelectWorkflow: (suite: ScenarioSuite, project: Project) => void
   onSelectEnvironment: (environment: Environment, project: Project) => void
+  onSelectVariable: (hit: VariableSearchHit) => void
   onSelectProject: (project: Project) => void
   onSelectAction: (actionId: GlobalSearchActionId) => void
   /** ArrowUp while the first result is focused hands focus back to the search input above
@@ -34,45 +62,118 @@ interface GlobalSearchResultsProps {
   onClose: () => void
 }
 
-/** Context-free workspace actions — reachable regardless of what's selected, unlike
- * "New Endpoint"/"New Workflow" which need a project already open. Deliberately small:
- * still no new fuzzy-search dependency and no `Ctrl+K` reassignment, matching the
- * boundary the 2026-08-20/21 UX audit sessions drew for this opportunity. */
-const ACTIONS: { id: GlobalSearchActionId; label: string }[] = [
-  { id: 'new-project', label: 'New project' },
-  { id: 'toggle-theme', label: 'Toggle theme' },
-  { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
-]
+type SearchResult =
+  | { kind: 'endpoint'; key: string; score: number; endpoint: Endpoint; project: Project }
+  | { kind: 'resource'; key: string; score: number; resource: Resource; project: Project }
+  | { kind: 'workflow'; key: string; score: number; suite: ScenarioSuite; project: Project }
+  | { kind: 'variable'; key: string; score: number; hit: VariableSearchHit }
+  | { kind: 'environment'; key: string; score: number; environment: Environment; project: Project }
+  | { kind: 'project'; key: string; score: number; project: Project }
+  | { kind: 'action'; key: string; score: number; action: GlobalSearchAction }
 
-/** Phase 6.2 P2-5 — flat, read-only cross-project result list. Originally swapped in for
- * the normal folder/endpoint tree when a `FolderTreePanel`'s search scope was `'global'`;
- * as of the 2026-08-22 command-palette slice it's mounted inside `CommandPalette.tsx`'s
- * overlay instead (`Ctrl+Shift+K`), reachable regardless of sidebar state — this component
- * itself is unchanged, still pure/prop-driven. Fetches every one of the current user's
- * projects' endpoints (not just already-expanded sidebar panels), so a match in a collapsed
- * project still surfaces here. No drag, no edit/delete — this is a jump-to-result list, not
- * a tree node (unlike `EndpointRow`).
- *
- * 2026-08-21 UX audit — broadened from endpoints-only to also surface Resources, Workflows,
- * Environments, and context-free Actions, since `Ctrl+K` is the app's only cross-entity
- * search surface and was spending it on the narrowest slice of what a user might be
- * looking for.
- *
- * 2026-08-21 UX audit follow-up — added a Projects category (jump straight to a project's
- * Settings tab without opening it in the sidebar first) and real keyboard navigation:
- * previously a keyboard-only user could type a query here but had no way to select a
- * result without reaching for the mouse. `ArrowDown` from the search input (wired in
- * `FolderTreePanel`) focuses the first result button; from there, plain DOM focus moves
- * between buttons in document order (`handleKeyDown` below), so `Enter`/`Space` activate a
- * result via native button semantics with no extra state to keep in sync. */
+/** Breaks score ties: the order the categories were listed in before ranking was unified. */
+const KIND_ORDER: Record<SearchResult['kind'], number> = {
+  endpoint: 0,
+  resource: 1,
+  workflow: 2,
+  variable: 3,
+  environment: 4,
+  project: 5,
+  action: 6,
+}
+
+const KIND_LABEL: Record<SearchResult['kind'], string> = {
+  endpoint: 'Endpoint',
+  resource: 'Resource',
+  workflow: 'Workflow',
+  variable: 'Variable',
+  environment: 'Environment',
+  project: 'Project',
+  action: 'Command',
+}
+
+/** One palette row: icon, name, an optional preview line, and its type on the right. */
+export function SearchResultRow({
+  icon,
+  label,
+  mono = false,
+  preview,
+  context,
+  typeLabel,
+  onClick,
+}: {
+  icon: ReactNode
+  label: string
+  mono?: boolean
+  preview?: string
+  context?: string
+  typeLabel?: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+      onClick={onClick}
+    >
+      <span className="w-full flex items-center gap-1.5">
+        {icon}
+        <span className={`min-w-0 flex-1 truncate text-xs ${mono ? 'font-mono' : ''}`}>{label}</span>
+        {typeLabel && <span className="shrink-0 text-[10px] text-muted-foreground">{typeLabel}</span>}
+      </span>
+      {(preview || context) && (
+        <span className="w-full min-w-0 flex items-center gap-1.5 pl-6 text-[10px] text-muted-foreground">
+          {preview && <span className="min-w-0 truncate font-mono">{preview}</span>}
+          {context && (
+            <span className="min-w-0 truncate" title={context}>
+              {context}
+            </span>
+          )}
+        </span>
+      )}
+    </button>
+  )
+}
+
+const iconClass = 'shrink-0 text-muted-foreground'
+
+export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'dark' | 'light' }) {
+  switch (id) {
+    case 'new-project':
+      return <FolderKanban size={12} className={iconClass} />
+    case 'toggle-theme':
+      return theme === 'dark' ? <Sun size={12} className={iconClass} /> : <Moon size={12} className={iconClass} />
+    case 'open-shortcuts':
+      return <Keyboard size={12} className={iconClass} />
+    case 'send-request':
+      return <Send size={12} className={iconClass} />
+    case 'run-workflow':
+      return <Play size={12} className={iconClass} />
+    case 'switch-environment':
+      return <ArrowLeftRight size={12} className={iconClass} />
+  }
+}
+
+/** Search everywhere's result list (SEARCH-01; first shipped as Phase 6.2 P2-5's
+ * cross-project search). Searches every project the user can open — endpoints, Resources,
+ * Workflows, environment variables, environments and the projects themselves — plus their own
+ * Global variables and the palette's commands, and ranks all of them in ONE list by how well
+ * they match (`fuzzyScore`: exact, then prefix, then substring, then scattered letters), so the
+ * best hit is first whatever its type. Each row names its type and, where it costs nothing, a
+ * preview (an endpoint's path, a variable's environment). Variable values are never shown here:
+ * the Variables panel masks them by role and by key, and the palette doesn't repeat that rule.
+ * Fetches every project's lists (not just already-expanded sidebar panels), so a match in a
+ * collapsed project still surfaces. No drag, no edit/delete — a jump-to-result list. */
 export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResultsProps>(function GlobalSearchResults(
   {
     query,
     theme,
+    actions = BASE_ACTIONS,
     onSelectEndpoint,
     onSelectResource,
     onSelectWorkflow,
     onSelectEnvironment,
+    onSelectVariable,
     onSelectProject,
     onSelectAction,
     onExitToInput,
@@ -88,67 +189,73 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
   const resourceQueries = useAllProjectsResourceList(projectIds, projectsReady)
   const workflowQueries = useAllProjectsScenarioSuiteList(projectIds, projectsReady)
   const environmentQueries = useAllProjectsEnvironmentList(projectIds, projectsReady)
+  const environmentIds = environmentQueries.flatMap((q) => (q.data ?? []).map((env) => env.id))
+  // One request per environment of every project — not worth it for a single letter.
+  const searchEnvironmentVariables = query.trim().length >= MIN_ENVIRONMENT_VARIABLE_QUERY
+  const environmentVariableQueries = useAllEnvironmentVariableLists(environmentIds, projectsReady && searchEnvironmentVariables)
+  const { data: globalVariables, isLoading: globalVariablesLoading } = useGlobalVariableList()
 
   const isLoading =
     projectsLoading ||
+    globalVariablesLoading ||
     endpointQueries.some((q) => q.isLoading) ||
     resourceQueries.some((q) => q.isLoading) ||
     workflowQueries.some((q) => q.isLoading) ||
-    environmentQueries.some((q) => q.isLoading)
+    environmentQueries.some((q) => q.isLoading) ||
+    environmentVariableQueries.some((q) => q.isLoading)
 
-  const endpointResults: { endpoint: Endpoint; project: Project }[] = []
-  const resourceResults: { resource: Resource; project: Project }[] = []
-  const workflowResults: { suite: ScenarioSuite; project: Project }[] = []
-  const environmentResults: { environment: Environment; project: Project }[] = []
-
+  const results: SearchResult[] = []
+  let envIndex = 0
   ;(projects ?? []).forEach((project, i) => {
     for (const endpoint of endpointQueries[i]?.data ?? []) {
-      if (matchesEndpointQuery(endpoint, query)) endpointResults.push({ endpoint, project })
+      const nameScore = endpoint.name ? fuzzyScore(endpoint.name, query) : null
+      const pathScore = fuzzyScore(endpoint.path, query)
+      const score = Math.max(nameScore ?? -1, pathScore ?? -1)
+      if (score >= 0) results.push({ kind: 'endpoint', key: `endpoint-${endpoint.id}`, score, endpoint, project })
     }
     for (const resource of resourceQueries[i]?.data ?? []) {
-      if (fuzzyMatch(resource.name, query)) resourceResults.push({ resource, project })
+      const score = fuzzyScore(resource.name, query)
+      if (score !== null) results.push({ kind: 'resource', key: `resource-${resource.id}`, score, resource, project })
     }
     for (const suite of workflowQueries[i]?.data ?? []) {
-      if (fuzzyMatch(suite.name, query)) workflowResults.push({ suite, project })
+      const score = fuzzyScore(suite.name, query)
+      if (score !== null) results.push({ kind: 'workflow', key: `workflow-${suite.id}`, score, suite, project })
     }
     for (const environment of environmentQueries[i]?.data ?? []) {
-      if (fuzzyMatch(environment.name, query)) environmentResults.push({ environment, project })
+      const variables = searchEnvironmentVariables ? (environmentVariableQueries[envIndex]?.data ?? []) : []
+      envIndex++
+      for (const variable of variables) {
+        const score = fuzzyScore(variable.key, query)
+        if (score !== null) {
+          results.push({
+            kind: 'variable',
+            key: `variable-${variable.id}`,
+            score,
+            hit: { scope: 'environment', variable, environment, project },
+          })
+        }
+      }
+      const score = fuzzyScore(environment.name, query)
+      if (score !== null) results.push({ kind: 'environment', key: `environment-${environment.id}`, score, environment, project })
     }
+    const projectScore = fuzzyScore(project.name, query)
+    if (projectScore !== null) results.push({ kind: 'project', key: `project-${project.id}`, score: projectScore, project })
   })
-
-  const projectResults = (projects ?? []).filter((project) => fuzzyMatch(project.name, query))
-  const actionResults = ACTIONS.filter((action) => fuzzyMatch(action.label, query))
-
-  const totalResults =
-    endpointResults.length +
-    resourceResults.length +
-    workflowResults.length +
-    environmentResults.length +
-    projectResults.length +
-    actionResults.length
-
-  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.key === 'Escape') {
-      e.preventDefault()
-      onClose()
-      return
-    }
-    const target = e.target as HTMLElement
-    if (target.tagName !== 'BUTTON') return
-    const buttons = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
-    const idx = buttons.indexOf(target as HTMLButtonElement)
-    if (idx === -1) return
-    if (e.key === 'ArrowDown') {
-      e.preventDefault()
-      buttons[idx + 1]?.focus()
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault()
-      if (idx === 0) onExitToInput()
-      else buttons[idx - 1]?.focus()
-    }
+  for (const variable of globalVariables ?? []) {
+    const score = fuzzyScore(variable.key, query)
+    if (score !== null) results.push({ kind: 'variable', key: `global-variable-${variable.id}`, score, hit: { scope: 'global', variable } })
+  }
+  for (const action of actions) {
+    const score = fuzzyScore(action.label, query)
+    if (score !== null) results.push({ kind: 'action', key: `action-${action.id}`, score, action })
   }
 
-  if (isLoading) {
+  // Array.prototype.sort is stable, so equal scores keep category, then project, order.
+  const ranked = results
+    .sort((a, b) => b.score - a.score || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+    .slice(0, MAX_RESULTS)
+
+  if (isLoading && ranked.length === 0) {
     return (
       <div ref={ref} className="px-2 py-1 flex flex-col gap-1">
         <Skeleton className="h-6 w-full" />
@@ -157,7 +264,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     )
   }
 
-  if (totalResults === 0) {
+  if (ranked.length === 0) {
     return (
       <div ref={ref}>
         <p className="px-2 py-1 text-xs text-muted-foreground">No matching results in any project.</p>
@@ -165,110 +272,98 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     )
   }
 
+  function renderResult(result: SearchResult) {
+    const typeLabel = KIND_LABEL[result.kind]
+    switch (result.kind) {
+      case 'endpoint': {
+        const { endpoint, project } = result
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<MethodBadge method={endpoint.method} />}
+            label={endpoint.name ?? endpoint.path}
+            mono={!endpoint.name}
+            preview={endpoint.name ? endpoint.path : undefined}
+            context={project.name}
+            typeLabel={typeLabel}
+            onClick={() => onSelectEndpoint(endpoint, project)}
+          />
+        )
+      }
+      case 'resource':
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<Layers size={12} className={iconClass} />}
+            label={result.resource.name}
+            context={result.project.name}
+            typeLabel={typeLabel}
+            onClick={() => onSelectResource(result.resource, result.project)}
+          />
+        )
+      case 'workflow':
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<Zap size={12} className={iconClass} />}
+            label={result.suite.name}
+            context={result.project.name}
+            typeLabel={typeLabel}
+            onClick={() => onSelectWorkflow(result.suite, result.project)}
+          />
+        )
+      case 'variable': {
+        const { hit } = result
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<Variable size={12} className={iconClass} />}
+            label={hit.variable.key}
+            mono
+            context={hit.scope === 'environment' ? `${hit.environment.name} · ${hit.project.name}` : 'Global (only you)'}
+            typeLabel={typeLabel}
+            onClick={() => onSelectVariable(hit)}
+          />
+        )
+      }
+      case 'environment':
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<Braces size={12} className={iconClass} />}
+            label={result.environment.name}
+            context={result.project.name}
+            typeLabel={typeLabel}
+            onClick={() => onSelectEnvironment(result.environment, result.project)}
+          />
+        )
+      case 'project':
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<Settings size={12} className={iconClass} />}
+            label={result.project.name}
+            typeLabel={typeLabel}
+            onClick={() => onSelectProject(result.project)}
+          />
+        )
+      case 'action':
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<ActionIcon id={result.action.id} theme={theme} />}
+            label={result.action.label}
+            context={result.action.detail}
+            typeLabel={typeLabel}
+            onClick={() => onSelectAction(result.action.id)}
+          />
+        )
+    }
+  }
+
   return (
-    <div ref={ref} className="px-1 flex flex-col gap-0.5" onKeyDown={handleKeyDown}>
-      {endpointResults.map(({ endpoint, project }) => (
-        <button
-          key={`endpoint-${endpoint.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectEndpoint(endpoint, project)}
-        >
-          <span className="flex items-center gap-1.5">
-            <MethodBadge method={endpoint.method} />
-            {endpoint.name ? (
-              <span className="min-w-0 flex-1 truncate text-xs">{endpoint.name}</span>
-            ) : (
-              <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">{endpoint.path}</span>
-            )}
-          </span>
-          <span className="truncate pl-6 text-[10px] text-muted-foreground" title={project.name}>
-            {project.name}
-          </span>
-        </button>
-      ))}
-
-      {resourceResults.map(({ resource, project }) => (
-        <button
-          key={`resource-${resource.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectResource(resource, project)}
-        >
-          <span className="flex items-center gap-1.5">
-            <Layers size={12} className="shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-xs">{resource.name}</span>
-          </span>
-          <span className="truncate pl-6 text-[10px] text-muted-foreground" title={project.name}>
-            {project.name}
-          </span>
-        </button>
-      ))}
-
-      {workflowResults.map(({ suite, project }) => (
-        <button
-          key={`workflow-${suite.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectWorkflow(suite, project)}
-        >
-          <span className="flex items-center gap-1.5">
-            <Zap size={12} className="shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-xs">{suite.name}</span>
-          </span>
-          <span className="truncate pl-6 text-[10px] text-muted-foreground" title={project.name}>
-            {project.name}
-          </span>
-        </button>
-      ))}
-
-      {environmentResults.map(({ environment, project }) => (
-        <button
-          key={`environment-${environment.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectEnvironment(environment, project)}
-        >
-          <span className="flex items-center gap-1.5">
-            <Braces size={12} className="shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate text-xs">{environment.name}</span>
-          </span>
-          <span className="truncate pl-6 text-[10px] text-muted-foreground" title={project.name}>
-            {project.name}
-          </span>
-        </button>
-      ))}
-
-      {projectResults.map((project) => (
-        <button
-          key={`project-${project.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectProject(project)}
-        >
-          <Settings size={12} className="shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate text-xs">{project.name}</span>
-        </button>
-      ))}
-
-      {actionResults.map((action) => (
-        <button
-          key={`action-${action.id}`}
-          type="button"
-          className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
-          onClick={() => onSelectAction(action.id)}
-        >
-          {action.id === 'new-project' && <FolderKanban size={12} className="shrink-0 text-muted-foreground" />}
-          {action.id === 'toggle-theme' &&
-            (theme === 'dark' ? (
-              <Sun size={12} className="shrink-0 text-muted-foreground" />
-            ) : (
-              <Moon size={12} className="shrink-0 text-muted-foreground" />
-            ))}
-          {action.id === 'open-shortcuts' && <Keyboard size={12} className="shrink-0 text-muted-foreground" />}
-          <span className="min-w-0 flex-1 truncate text-xs">{action.label}</span>
-        </button>
-      ))}
+    <div ref={ref} className="px-1 flex flex-col gap-0.5" onKeyDown={(e) => handleResultListKeyDown(e, { onExitToInput, onClose })}>
+      {ranked.map(renderResult)}
     </div>
   )
 })

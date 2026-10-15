@@ -1,12 +1,23 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { History } from 'lucide-react'
+import { ArrowLeft, Braces, History } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { useUIStore } from '@/lib/store'
+import { MethodBadge } from '@/components/MethodBadge'
+import { useUIStore, type RecentEndpoint } from '@/lib/store'
 import { activateEnvironment } from '@/features/variables/api'
-import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { GlobalSearchResults, type GlobalSearchActionId } from '@/features/endpoints/components/GlobalSearchResults'
+import { environmentListQueryKey, useEnvironmentList } from '@/features/variables/queries/useEnvironments'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
+import {
+  BASE_ACTIONS,
+  handleResultListKeyDown,
+  type GlobalSearchAction,
+  type GlobalSearchActionId,
+  type VariableSearchHit,
+} from '@/lib/searchEverywhere'
+import { fuzzyScore } from '@/lib/fuzzyMatch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import { ApiError } from '@/lib/api'
@@ -19,38 +30,93 @@ interface CommandPaletteProps {
   onOpenChange: (open: boolean) => void
 }
 
-/** The workspace's cross-project, cross-entity command palette (2026-08-22 UX audit,
- * "Command palette" §21 opportunity — first slice). Promoted from `GlobalSearchResults`
- * being rendered inline inside `FolderTreePanel`'s sidebar (only reachable while the
- * sidebar is open/wide enough) to a real overlay reachable from anywhere in the
- * workspace. Reuses `GlobalSearchResults` verbatim — same entities, same dependency-free
- * fuzzy match, no new dependency added. `Ctrl+K` is unchanged (still focuses the
- * sidebar's own project-scoped tree filter in `FolderTreePanel`); `Ctrl+Shift+K` now
- * opens this palette instead of swapping the sidebar into a global-scope inline list. */
+/** How many recently opened endpoints the empty palette lists. */
+const RECENTS_SHOWN = 5
+
+const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide'
+
+/** Search everywhere: the workspace's cross-project, cross-entity search and command palette.
+ * Opened by pressing Shift twice (SEARCH-01) or `Ctrl/Cmd+Shift+K`; `Ctrl/Cmd+K` still filters the
+ * selected project's sidebar tree (`FolderTreePanel`), as decided for UX-shortcut-search-scope.
+ * One ranked list (`GlobalSearchResults`) covers endpoints, Resources, Workflows, variables,
+ * environments, projects and commands, and Enter does what fits each type. With nothing typed
+ * it lists recently opened endpoints, recent searches and the commands — among them Send
+ * request, Run workflow and Switch environment, which only appear when they'd act on
+ * something. Send and Run go through the same once-per-login production confirmation as their
+ * buttons: the palette bumps the trigger those surfaces already answer, so it never sends
+ * anything itself. */
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
+  const [mode, setMode] = useState<'search' | 'environment'>('search')
   const inputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
+  // Set when the pick moves focus somewhere on purpose (a variable's row), so closing doesn't
+  // hand focus back to whatever opened the palette.
+  const skipFocusReturnRef = useRef(false)
   const queryClient = useQueryClient()
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const openTab = useUIStore((s) => s.openTab)
+  const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
+  const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
   const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
   const triggerOpenScenarioSuite = useUIStore((s) => s.triggerOpenScenarioSuite)
+  const triggerRunActiveScenarioSuite = useUIStore((s) => s.triggerRunActiveScenarioSuite)
+  const triggerSendActiveRequest = useUIStore((s) => s.triggerSendActiveRequest)
+  const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+  const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
+  const focusGlobalVariable = useUIStore((s) => s.focusGlobalVariable)
   const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const recentSearchQueries = useUIStore((s) => s.recentSearchQueries)
   const recordRecentSearchQuery = useUIStore((s) => s.recordRecentSearchQuery)
+  const activeTab = useUIStore((s) => s.openTabs.find((t) => t.id === s.activeTabId))
+  const activeDraft = useUIStore((s) => (s.activeTabId ? s.requestDrafts[s.activeTabId] : undefined))
+
+  const { data: projects } = useProjectList()
+  const selectedProject = projects?.find((p) => p.id === selectedProjectId)
+  const { data: environments = [] } = useEnvironmentList(open ? selectedProjectId : null)
+
+  // Run workflow: the open Workflow tab, else the last Workflow opened (what Ctrl/Cmd+Shift+R runs).
+  const runSuiteId = activeTab?.type === 'scenario' ? activeTab.id : activeScenarioSuiteId
+  const runProjectId = activeTab?.type === 'scenario' ? activeTab.projectId : selectedProjectId
+  const { data: runSuites } = useScenarioSuiteList(open && runSuiteId ? (runProjectId ?? '') : '')
+  const runSuite = runSuites?.find((s) => s.id === runSuiteId)
+
+  const canSend =
+    activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'scratchpad'
+  const activeEnvironment = environments.find((e) => e.id === activeEnvironmentId)
+
+  const actions: GlobalSearchAction[] = [
+    ...(canSend
+      ? [{ id: 'send-request' as const, label: 'Send request', detail: activeDraft ? `${activeDraft.method} ${activeDraft.url}`.trim() : undefined }]
+      : []),
+    ...(runSuite && runSuite.steps.length > 0 ? [{ id: 'run-workflow' as const, label: 'Run workflow', detail: runSuite.name }] : []),
+    ...(selectedProject && environments.length > 0
+      ? [{
+          id: 'switch-environment' as const,
+          label: 'Switch environment',
+          detail: activeEnvironment ? `${activeEnvironment.name} · ${selectedProject.name}` : selectedProject.name,
+        }]
+      : []),
+    ...BASE_ACTIONS,
+  ]
+
+  function resetAndClose() {
+    onOpenChange(false)
+    setQuery('')
+    setMode('search')
+  }
 
   function close(recordQuery: boolean) {
     if (recordQuery && query.trim()) recordRecentSearchQuery(query)
-    onOpenChange(false)
-    setQuery('')
+    resetAndClose()
   }
 
   function handleEndpointSelect(endpoint: Endpoint, project: Project) {
@@ -66,6 +132,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     close(true)
   }
 
+  function handleRecentSelect(recent: RecentEndpoint) {
+    setSelectedProject(recent.projectId)
+    openTab({ type: 'endpoint', id: recent.endpointId, endpointId: recent.endpointId, projectId: recent.projectId })
+    recordRecentEndpoint(recent)
+    close(false)
+  }
+
   function handleResourceSelect(resource: Resource, project: Project) {
     setSelectedProject(project.id)
     openResourceFieldManager(resource.id)
@@ -76,6 +149,15 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     setSelectedProject(project.id)
     setActiveScenarioSuiteId(suite.id)
     triggerOpenScenarioSuite()
+    close(true)
+  }
+
+  // Variables open where they're edited: the Variables panel, on that environment (Project
+  // tab) or on the Global tab, scrolled to the row with its field focused.
+  function handleVariableSelect(hit: VariableSearchHit) {
+    if (hit.scope === 'environment') focusVariablesPanelOnKey(hit.variable.key, hit.project.id, hit.environment.id)
+    else focusGlobalVariable(hit.variable.key)
+    skipFocusReturnRef.current = true
     close(true)
   }
 
@@ -101,9 +183,23 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }
 
   function handleActionSelect(actionId: GlobalSearchActionId) {
+    if (actionId === 'switch-environment') {
+      setMode('environment')
+      setQuery('')
+      inputRef.current?.focus()
+      return
+    }
     if (actionId === 'toggle-theme') toggleTheme()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
-    else setIsCreatingProject(true)
+    else if (actionId === 'send-request') {
+      if (activeTab) triggerSendActiveRequest(activeTab.id)
+    }
+    else if (actionId === 'run-workflow') {
+      if (!runSuite) return
+      setSelectedProject(runSuite.project_id)
+      setActiveScenarioSuiteId(runSuite.id)
+      triggerRunActiveScenarioSuite()
+    } else setIsCreatingProject(true)
     close(true)
   }
 
@@ -113,26 +209,153 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     close(true)
   }
 
+  const listKeyDown = (e: KeyboardEvent<HTMLElement>) =>
+    handleResultListKeyDown(e, { onExitToInput: () => inputRef.current?.focus(), onClose: () => close(false) })
+
+  const projectNames = new Map((projects ?? []).map((p) => [p.id, p.name]))
+  const recents = recentEndpoints.filter((r) => projects === undefined || projectNames.has(r.projectId)).slice(0, RECENTS_SHOWN)
+
+  const environmentMatches = environments
+    .map((environment) => ({ environment, score: fuzzyScore(environment.name, query) }))
+    .filter((m): m is { environment: Environment; score: number } => m.score !== null)
+    .sort((a, b) => b.score - a.score)
+
+  const environmentModeList = (
+    <div className="px-1 flex flex-col gap-0.5">
+      <div className="px-1 py-1 flex items-center gap-1">
+        <button
+          type="button"
+          className="h-6 w-6 shrink-0 flex items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => {
+            setMode('search')
+            setQuery('')
+            inputRef.current?.focus()
+          }}
+          aria-label="Back to search"
+        >
+          <ArrowLeft size={12} />
+        </button>
+        <span className={SECTION_LABEL}>Switch environment · {selectedProject?.name}</span>
+      </div>
+      {environmentMatches.length === 0 && (
+        <p className="px-2 py-1 text-xs text-muted-foreground">No matching environment.</p>
+      )}
+      <div ref={resultsRef} className="flex flex-col gap-0.5" onKeyDown={listKeyDown}>
+        {selectedProject &&
+          environmentMatches.map(({ environment }) => (
+            <SearchResultRow
+              key={environment.id}
+              icon={<Braces size={12} className="shrink-0 text-muted-foreground" />}
+              label={environment.name}
+              typeLabel={environment.id === activeEnvironmentId ? 'Active' : undefined}
+              onClick={() => handleEnvironmentSelect(environment, selectedProject)}
+            />
+          ))}
+      </div>
+    </div>
+  )
+
+  const emptySearchList = (
+    <div ref={resultsRef} className="flex flex-col gap-1" onKeyDown={listKeyDown}>
+      {recents.length > 0 && (
+        <div className="px-1 py-1.5 flex flex-col gap-1">
+          <span className={SECTION_LABEL}>Recently opened</span>
+          <div className="flex flex-col gap-0.5">
+            {recents.map((recent) => (
+              <SearchResultRow
+                key={recent.endpointId}
+                icon={<MethodBadge method={recent.method} />}
+                label={recent.name}
+                preview={recent.name !== recent.path ? recent.path : undefined}
+                context={projectNames.get(recent.projectId)}
+                onClick={() => handleRecentSelect(recent)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {recentSearchQueries.length > 0 && (
+        <div className="px-1 py-1.5 flex flex-col gap-1">
+          <span className={SECTION_LABEL}>Recent searches</span>
+          <div className="flex flex-col gap-0.5">
+            {recentSearchQueries.map((q) => (
+              <button
+                key={q}
+                type="button"
+                className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
+                onClick={() => {
+                  setQuery(q)
+                  inputRef.current?.focus()
+                }}
+              >
+                <History size={12} className="shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate text-xs">{q}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="px-1 py-1.5 flex flex-col gap-1">
+        <span className={SECTION_LABEL}>Commands</span>
+        <div className="flex flex-col gap-0.5">
+          {actions.map((action) => (
+            <SearchResultRow
+              key={action.id}
+              icon={<ActionIcon id={action.id} theme={theme} />}
+              label={action.label}
+              context={action.detail}
+              onClick={() => handleActionSelect(action.id)}
+            />
+          ))}
+        </div>
+      </div>
+
+      <p className="px-2 pb-2 text-[10px] text-muted-foreground">
+        Type to search endpoints, resources, workflows, variables, environments, and projects. Press Shift twice to open
+        this from anywhere.
+      </p>
+    </div>
+  )
+
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        if (!next) setQuery('')
+        if (!next) {
+          setQuery('')
+          setMode('search')
+        }
         onOpenChange(next)
       }}
     >
       <DialogContent
         className="top-24 -translate-y-0 sm:max-w-lg gap-0 p-0"
         initialFocus={inputRef}
+        finalFocus={() => {
+          const skip = skipFocusReturnRef.current
+          skipFocusReturnRef.current = false
+          // A pick that opened another dialog (Send/Run's production confirmation, New
+          // project…) leaves focus with that dialog instead of pulling it back to the opener.
+          const otherDialogOpen = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"]')).some(
+            (el) => !el.contains(inputRef.current) && el.getAttribute('aria-label') !== 'Search everywhere',
+          )
+          return !skip && !otherDialogOpen
+        }}
         showCloseButton={false}
-        aria-label="Command palette"
+        aria-label="Search everywhere"
       >
-        <DialogTitle className="sr-only">Command palette</DialogTitle>
+        <DialogTitle className="sr-only">Search everywhere</DialogTitle>
         <div className="p-2 border-b border-border">
           <input
             ref={inputRef}
             className="w-full h-8 text-sm bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-            placeholder="Search endpoints, resources, workflows, environments, projects…"
+            placeholder={
+              mode === 'environment'
+                ? 'Switch to environment…'
+                : 'Search endpoints, resources, workflows, variables, environments, projects…'
+            }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
@@ -141,52 +364,34 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 close(false)
                 return
               }
-              if (query.trim() && e.key === 'ArrowDown') {
+              if (e.key === 'Backspace' && mode === 'environment' && !query) {
+                e.preventDefault()
+                setMode('search')
+                return
+              }
+              if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 resultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
               }
             }}
-            aria-label="Command palette search"
+            aria-label={mode === 'environment' ? 'Switch environment' : 'Search everywhere'}
           />
         </div>
 
         <div className="max-h-96 overflow-y-auto p-1">
-          {!query.trim() && recentSearchQueries.length > 0 && (
-            <div className="px-1 py-1.5 flex flex-col gap-1">
-              <span className="px-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-                Recent searches
-              </span>
-              <div className="flex flex-col gap-0.5">
-                {recentSearchQueries.map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    className="w-full min-h-7 px-1.5 py-1 flex items-center gap-1.5 rounded-sm text-left hover:bg-accent hover:text-accent-foreground"
-                    onClick={() => setQuery(q)}
-                  >
-                    <History size={12} className="shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate text-xs">{q}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {!query.trim() && recentSearchQueries.length === 0 && (
-            <p className="px-2 py-3 text-xs text-muted-foreground text-center">
-              Search endpoints, resources, workflows, environments, and projects.
-            </p>
-          )}
-
-          {query.trim() && (
+          {mode === 'environment' && environmentModeList}
+          {mode === 'search' && !query.trim() && emptySearchList}
+          {mode === 'search' && query.trim() && (
             <GlobalSearchResults
               ref={resultsRef}
               query={query}
               theme={theme}
+              actions={actions}
               onSelectEndpoint={handleEndpointSelect}
               onSelectResource={handleResourceSelect}
               onSelectWorkflow={handleWorkflowSelect}
               onSelectEnvironment={handleEnvironmentSelect}
+              onSelectVariable={handleVariableSelect}
               onSelectProject={handleProjectSelect}
               onSelectAction={handleActionSelect}
               onExitToInput={() => inputRef.current?.focus()}

@@ -50,6 +50,7 @@ import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
@@ -650,6 +651,15 @@ export function WorkspacePage() {
     setViewMode('run')
   }, [activeTab?.id])
 
+  // Search everywhere's "Send request" — only the Run view mounts the request panel that
+  // answers it, so switch there; the panel then sends the pending command once it mounts.
+  const sendActiveRequestTrigger = useUIStore((s) => s.sendActiveRequestTrigger)
+  useEffect(() => {
+    if (sendActiveRequestTrigger === 0) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external command trigger, not a render-driven derivation
+    setViewMode('run')
+  }, [sendActiveRequestTrigger])
+
   // Prune stale persisted tabs whose endpoint no longer exists — and Example tabs whose
   // example has since been deleted.
   useEffect(() => {
@@ -696,7 +706,7 @@ export function WorkspacePage() {
         return
       }
 
-      // Ctrl+Shift+K — open the cross-project/cross-entity Command Palette overlay
+      // Ctrl+Shift+K — open Search everywhere (also Shift twice, below)
       if (e.shiftKey && e.key === 'K') {
         e.preventDefault()
         triggerCommandPalette()
@@ -787,6 +797,9 @@ export function WorkspacePage() {
     setActiveEnvironment,
     activateEnvironment,
   ])
+
+  // Shift twice — Search everywhere, PhpStorm-style (SEARCH-01); ignored while typing.
+  useDoubleShift(triggerCommandPalette)
 
   // Shared between the inline sidebar and its overlay/drawer form (P0-1) — the
   // wrapper changes, this content never does.

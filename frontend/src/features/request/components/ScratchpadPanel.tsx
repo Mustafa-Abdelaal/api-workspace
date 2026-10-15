@@ -3,6 +3,7 @@ import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { BODY_METHODS } from '@/lib/constants'
 import { buildCurl } from '@/lib/buildCurl'
 import { MethodSelector } from './MethodSelector'
@@ -44,6 +45,8 @@ export function ScratchpadPanel() {
     const method = useUIStore.getState().requestDrafts[TAB_ID]?.method ?? 'GET'
     guardProductionRun({ kind: 'send', method }, execute)
   }, [guardProductionRun, execute])
+  // Search everywhere's "Send request" command — the same guarded path as the Send button.
+  useSendActiveRequestCommand(TAB_ID, send)
 
   // Same rule as an endpoint tab: opens on Body for a method with one, Params otherwise
   // (initDraft records it), then keeps the user's pick for the session.

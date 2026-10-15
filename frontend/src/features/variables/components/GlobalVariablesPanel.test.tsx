@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -915,6 +915,60 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByDisplayValue('project_id')).toBeInTheDocument())
     // Exactly one "project_id" row (the already-committed one) — no second pending row added.
     expect(screen.getAllByDisplayValue('project_id')).toHaveLength(1)
+  })
+
+  it('a Search everywhere variable result expands the environment it lives in (not the active one) and focuses its row', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'Staging')] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev2', 'tenant_slug', 'acme'), environment_id: 'env-2' }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+
+    useUIStore.getState().focusVariablesPanelOnKey('tenant_slug', 'proj-1', 'env-2')
+    renderPanel()
+
+    const nameField = await screen.findByDisplayValue('tenant_slug')
+    await waitFor(() => expect(nameField).toHaveFocus())
+    expect(screen.getByRole('button', { name: 'Collapse' })).toBeInTheDocument()
+    // Only the one already-defined row — nothing pre-filled.
+    expect(screen.getAllByRole('textbox', { name: 'Variable name' })).toHaveLength(1)
+    expect(useUIStore.getState().pendingVariableEnvironmentIdToFocus).toBeNull()
+  })
+
+  it('picking the same environment variable again focuses its row again', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [makeEnv('env-1', 'Local')] })),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'tenant_slug', 'acme')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+
+    useUIStore.getState().focusVariablesPanelOnKey('tenant_slug', 'proj-1', 'env-1')
+    renderPanel()
+    const nameField = await screen.findByDisplayValue('tenant_slug')
+    await waitFor(() => expect(nameField).toHaveFocus())
+
+    act(() => nameField.blur())
+    expect(nameField).not.toHaveFocus()
+    act(() => useUIStore.getState().focusVariablesPanelOnKey('tenant_slug', 'proj-1', 'env-1'))
+    await waitFor(() => expect(nameField).toHaveFocus())
+  })
+
+  it('a Search everywhere Global variable result opens the Global tab and focuses that row', async () => {
+    setMockGlobalVariables([{ key: 'first_var', value: 'a' }, { key: 'my_personal_token', value: 'secret' }])
+
+    useUIStore.getState().focusGlobalVariable('my_personal_token')
+    renderPanel()
+
+    expect(screen.getByRole('tab', { name: 'Global' })).toHaveAttribute('aria-selected', 'true')
+    const nameField = await screen.findByDisplayValue('my_personal_token')
+    await waitFor(() => expect(nameField).toHaveFocus())
+    expect(useUIStore.getState().pendingGlobalVariableKeyToFocus).toBeNull()
   })
 
   // Regression for Phase 5.12 Track 2: pressing Tab to move from the value field to the

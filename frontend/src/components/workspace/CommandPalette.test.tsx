@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { CommandPalette } from './CommandPalette'
 
 const API = 'http://localhost:8000/api'
@@ -37,6 +37,13 @@ function renderPalette(open = true) {
     activeScenarioSuiteId: null,
     openScenarioSuiteTrigger: 0,
     isCreatingProject: false,
+    recentEndpoints: [],
+    sendActiveRequestTrigger: 0,
+    runActiveScenarioSuiteTrigger: 0,
+    globalVariablesPanelOpen: false,
+    pendingVariableKeyToFocus: null,
+    pendingVariableEnvironmentIdToFocus: null,
+    pendingGlobalVariableKeyToFocus: null,
   })
   const onOpenChange = vi.fn()
   const rendered = renderWithProviders(<CommandPalette open={open} onOpenChange={onOpenChange} />)
@@ -51,12 +58,146 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
 
   it('renders the search input, focused, when open', async () => {
     renderPalette(true)
-    await waitFor(() => expect(screen.getByRole('textbox', { name: /command palette search/i })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /search everywhere/i })).toHaveFocus())
   })
 
-  it('shows a hint when the query is empty and there are no recent searches', () => {
+  it('shows a hint naming what it searches and the double-Shift shortcut when the query is empty', () => {
     renderPalette(true)
-    expect(screen.getByText(/search endpoints, resources, workflows, environments, and projects/i)).toBeInTheDocument()
+    expect(screen.getByText(/search endpoints, resources, workflows, variables, environments, and projects/i)).toBeInTheDocument()
+    expect(screen.getByText(/press shift twice/i)).toBeInTheDocument()
+  })
+
+  it('lists the context-free commands when the query is empty, and only those without a request, workflow or environment', () => {
+    renderPalette(true)
+    expect(screen.getByText('Commands')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /new project/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /send request/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /run workflow/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /switch environment/i })).not.toBeInTheDocument()
+  })
+
+  it('lists recently opened endpoints when the query is empty and opens one on click', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    useUIStore.setState({
+      recentEndpoints: [{ endpointId: 'ep-recent', projectId: projectB.id, method: 'GET', name: 'List widgets', path: '/widgets' }],
+    })
+    expect(await screen.findByText('Recently opened')).toBeInTheDocument()
+    const row = screen.getByRole('button', { name: /list widgets/i })
+    expect(row).toHaveTextContent('/widgets')
+    await user.click(row)
+
+    expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
+    expect(useUIStore.getState().activeTabId).toBe('ep-recent')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('offers Send request for an open request tab, previewing it, and bumps the guarded send trigger instead of sending itself', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: projectA.id }],
+      activeTabId: 'ep-1',
+      requestDrafts: { 'ep-1': { method: 'POST', url: '/orders', headers: [], body: '' } },
+    })
+    const row = await screen.findByRole('button', { name: /send request/i })
+    expect(row).toHaveTextContent('POST /orders')
+    await user.click(row)
+    expect(useUIStore.getState().sendActiveRequestTrigger).toBe(1)
+    expect(useUIStore.getState().sendActiveRequestTabId).toBe('ep-1')
+  })
+
+  it('offers Run workflow for the open Workflow tab and bumps the guarded run trigger for it', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects/${projectA.id}/scenario-suites`, () => HttpResponse.json({ data: mockScenarioSuites })))
+    const suite = mockScenarioSuites[0]
+    renderPalette(true)
+    useUIStore.setState({
+      openTabs: [{ type: 'scenario', id: suite.id, endpointId: '', projectId: projectA.id }],
+      activeTabId: suite.id,
+    })
+    const row = await screen.findByRole('button', { name: /run workflow/i })
+    expect(row).toHaveTextContent(suite.name)
+    await user.click(row)
+    expect(useUIStore.getState().activeScenarioSuiteId).toBe(suite.id)
+    expect(useUIStore.getState().selectedProjectId).toBe(projectA.id)
+    expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
+
+  it('Switch environment lists the selected project\'s environments and activates the picked one', async () => {
+    const user = userEvent.setup()
+    const production = { ...mockEnvironment, id: 'env-prod', project_id: projectB.id, name: 'Production' }
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment, production] })),
+      http.post(`${API}/environments/${production.id}/activate`, () => HttpResponse.json({ data: { ...production, is_active: true } })),
+    )
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    await user.click(await screen.findByRole('button', { name: /switch environment/i }))
+
+    const input = screen.getByRole('textbox', { name: 'Switch environment' })
+    expect(input).toHaveFocus()
+    expect(screen.getByRole('button', { name: /staging/i })).toBeInTheDocument()
+    await user.type(input, 'prod')
+    expect(screen.queryByRole('button', { name: /staging/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /production/i }))
+
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(production.id))
+  })
+
+  it('Backspace in an empty Switch environment field goes back to search', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    await user.click(await screen.findByRole('button', { name: /switch environment/i }))
+    await user.keyboard('{Backspace}')
+    expect(screen.getByRole('textbox', { name: /search everywhere/i })).toBeInTheDocument()
+  })
+
+  it('ArrowDown from the empty field focuses the first listed command', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    const input = screen.getByRole('textbox', { name: /search everywhere/i })
+    await waitFor(() => expect(input).toHaveFocus())
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: /new project/i })).toHaveFocus()
+  })
+
+  it('selects an environment variable result: opens the Variables panel on that environment with the key to focus', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.get(`${API}/environments/${mockEnvironment.id}/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'var-1', environment_id: mockEnvironment.id, key: 'tenant_slug', value: 'acme', created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
+    const { onOpenChange } = renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'tenant')
+    await user.click(await screen.findByRole('button', { name: /tenant_slug/i }))
+
+    const state = useUIStore.getState()
+    expect(state.globalVariablesPanelOpen).toBe(true)
+    expect(state.globalVariablesPanelTab).toBe('project')
+    expect(state.selectedProjectId).toBe(projectB.id)
+    expect(state.pendingVariableKeyToFocus).toBe('tenant_slug')
+    expect(state.pendingVariableEnvironmentIdToFocus).toBe(mockEnvironment.id)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('selects a Global variable result: opens the Variables panel on the Global tab with the key to focus', async () => {
+    const user = userEvent.setup()
+    setMockGlobalVariables([{ key: 'my_personal_token', value: 'secret' }])
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'personal')
+    await user.click(await screen.findByRole('button', { name: /my_personal_token/i }))
+
+    const state = useUIStore.getState()
+    expect(state.globalVariablesPanelOpen).toBe(true)
+    expect(state.globalVariablesPanelTab).toBe('global')
+    expect(state.pendingGlobalVariableKeyToFocus).toBe('my_personal_token')
   })
 
   it('shows recent searches when the query is empty and some exist', () => {
@@ -74,7 +215,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     useUIStore.setState({ recentSearchQueries: [projectB.name] })
     renderWithProviders(<CommandPalette open onOpenChange={vi.fn()} />)
     await user.click(screen.getByRole('button', { name: projectB.name }))
-    expect(screen.getByRole('textbox', { name: /command palette search/i })).toHaveValue(projectB.name)
+    expect(screen.getByRole('textbox', { name: /search everywhere/i })).toHaveValue(projectB.name)
     expect(screen.queryByText('Recent searches')).not.toBeInTheDocument()
   })
 
@@ -86,7 +227,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
       ),
     )
     const { onOpenChange } = renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'widget')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'widget')
     await user.click(await screen.findByRole('button', { name: /widgets/i }))
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
@@ -100,7 +241,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects/${projectA.id}/resources`, () => HttpResponse.json({ data: mockResources })))
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'UserResource')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'UserResource')
     await user.click(await screen.findByRole('button', { name: /UserResource/i }))
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectA.id)
@@ -111,7 +252,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects/${projectA.id}/scenario-suites`, () => HttpResponse.json({ data: mockScenarioSuites })))
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'Coupon Race')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'Coupon Race')
     await user.click(await screen.findByRole('button', { name: /Coupon Race/i }))
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectA.id)
@@ -128,7 +269,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
       ),
     )
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'Staging')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'Staging')
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
@@ -144,7 +285,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
       ),
     )
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'Staging')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'Staging')
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
 
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
@@ -162,7 +303,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
       }),
     )
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'Staging')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'Staging')
     await user.click(await screen.findByRole('button', { name: /Staging/i }))
 
     await waitFor(() => expect(activateCalled).toBe(true))
@@ -173,7 +314,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
   it('selects the "Toggle theme" action: toggles the theme and closes', async () => {
     const user = userEvent.setup()
     const { onOpenChange } = renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), 'theme')
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'theme')
     await user.click(await screen.findByRole('button', { name: /toggle theme/i }))
 
     expect(useUIStore.getState().theme).toBe('light')
@@ -183,7 +324,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
   it('selects a project result: opens its Settings tab', async () => {
     const user = userEvent.setup()
     renderPalette(true)
-    await user.type(screen.getByRole('textbox', { name: /command palette search/i }), projectB.name)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), projectB.name)
     await user.click(await screen.findByRole('button', { name: new RegExp(projectB.name, 'i') }))
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
@@ -193,7 +334,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
   it('closes without recording a query when Escape is pressed in the input', async () => {
     const user = userEvent.setup()
     const { onOpenChange } = renderPalette(true)
-    const input = screen.getByRole('textbox', { name: /command palette search/i })
+    const input = screen.getByRole('textbox', { name: /search everywhere/i })
     await user.type(input, 'widget')
     await user.type(input, '{Escape}')
 

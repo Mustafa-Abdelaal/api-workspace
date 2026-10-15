@@ -460,6 +460,20 @@ interface UIState {
   commandPaletteTrigger: number
   triggerCommandPalette: () => void
 
+  /** Bumped by Search everywhere's "Send request" command — the open request tab's panel
+   *  (`RequestPanel` or `ScratchpadPanel`) sends through the same production guard as its
+   *  Send button and Ctrl/Cmd+Enter. `WorkspacePage` switches an endpoint tab to its Run view
+   *  first, so a command picked from Contract/Examples/History is answered once the panel mounts. */
+  sendActiveRequestTrigger: number
+  /** The tab the latest command is for — only that tab's panel sends it; any other panel that
+   *  mounts while it's pending retires it unsent. */
+  sendActiveRequestTabId: string | null
+  triggerSendActiveRequest: (tabId: string) => void
+  /** The last `sendActiveRequestTrigger` value a panel acted on. Kept here, not in a component
+   *  ref, so a panel that mounts after the command (the Run view opening) still answers it once. */
+  handledSendActiveRequestTrigger: number
+  markSendActiveRequestTriggerHandled: (trigger: number) => void
+
   /** Asks the response panel of `tabId` to open its Validation tab (the drift line in the summary
    *  card is a button for it). `n` makes a repeat request distinguishable from the last one. */
   validationTabRequest: { tabId: string; n: number } | null
@@ -908,8 +922,17 @@ interface VariableState {
    * without this the panel can silently open on the wrong project's Project tab and show zero
    * environments, exactly the ambiguity P0-6 already found and fixed for the Run dialog's own
    * environment label — this closes the same gap for the Variables panel destination. */
-  focusVariablesPanelOnKey: (key: string, projectId: string) => void
+  focusVariablesPanelOnKey: (key: string, projectId: string, environmentId?: string) => void
+  /** The environment `pendingVariableKeyToFocus` lives in, when the caller knows it (a
+   *  Search everywhere variable result) — the Project tab expands that environment instead of
+   *  the governing one. Cleared with the key. */
+  pendingVariableEnvironmentIdToFocus: string | null
   clearPendingVariableKeyToFocus: () => void
+  /** One-shot: a Global variable's key picked in Search everywhere — opens the panel on the
+   *  Global tab, where `GlobalTab` scrolls to that row, focuses it and clears this. */
+  pendingGlobalVariableKeyToFocus: string | null
+  focusGlobalVariable: (key: string) => void
+  clearPendingGlobalVariableKeyToFocus: () => void
 }
 
 interface EnvironmentState {
@@ -1011,6 +1034,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   commandPaletteTrigger: 0,
   triggerCommandPalette: () => set((s) => ({ commandPaletteTrigger: s.commandPaletteTrigger + 1 })),
+
+  sendActiveRequestTrigger: 0,
+  sendActiveRequestTabId: null,
+  triggerSendActiveRequest: (tabId) =>
+    set((s) => ({ sendActiveRequestTrigger: s.sendActiveRequestTrigger + 1, sendActiveRequestTabId: tabId })),
+  handledSendActiveRequestTrigger: 0,
+  markSendActiveRequestTriggerHandled: (trigger) => set({ handledSendActiveRequestTrigger: trigger }),
 
   validationTabRequest: null,
   requestValidationTab: (tabId) =>
@@ -1861,14 +1891,24 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setGlobalVariablesPanelTab: (tab) => set({ globalVariablesPanelTab: tab }),
 
   pendingVariableKeyToFocus: null,
-  focusVariablesPanelOnKey: (key, projectId) =>
+  pendingVariableEnvironmentIdToFocus: null,
+  focusVariablesPanelOnKey: (key, projectId, environmentId) =>
     set({
       globalVariablesPanelOpen: true,
       globalVariablesPanelTab: 'project',
       pendingVariableKeyToFocus: key,
+      pendingVariableEnvironmentIdToFocus: environmentId ?? null,
       selectedProjectId: projectId,
     }),
-  clearPendingVariableKeyToFocus: () => set({ pendingVariableKeyToFocus: null }),
+  clearPendingVariableKeyToFocus: () => set({ pendingVariableKeyToFocus: null, pendingVariableEnvironmentIdToFocus: null }),
+  pendingGlobalVariableKeyToFocus: null,
+  focusGlobalVariable: (key) =>
+    set({
+      globalVariablesPanelOpen: true,
+      globalVariablesPanelTab: 'global',
+      pendingGlobalVariableKeyToFocus: key,
+    }),
+  clearPendingGlobalVariableKeyToFocus: () => set({ pendingGlobalVariableKeyToFocus: null }),
 
   // ── Environment State ───────────────────────────────────────────────────────
   activeEnvironmentId: _storedActiveEnvironmentId,
@@ -2072,9 +2112,14 @@ export function resetUIStore() {
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,
+    pendingVariableEnvironmentIdToFocus: null,
+    pendingGlobalVariableKeyToFocus: null,
     sidebarSearchTrigger: 0,
     sidebarFilterQueries: {},
     commandPaletteTrigger: 0,
+    sendActiveRequestTrigger: 0,
+    sendActiveRequestTabId: null,
+    handledSendActiveRequestTrigger: 0,
     urlBarFocusTrigger: 0,
     validationTabRequest: null,
     activeScenarioSuiteId: null,

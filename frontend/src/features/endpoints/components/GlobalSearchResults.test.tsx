@@ -6,7 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { GlobalSearchResults } from './GlobalSearchResults'
 
 const API = 'http://localhost:8000/api'
@@ -29,6 +29,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
   const onSelectEnvironment = vi.fn()
   const onSelectProject = vi.fn()
   const onSelectAction = vi.fn()
+  const onSelectVariable = vi.fn()
   const onExitToInput = vi.fn()
   const onClose = vi.fn()
   const rendered = renderWithProviders(
@@ -39,6 +40,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
       onSelectResource={onSelectResource}
       onSelectWorkflow={onSelectWorkflow}
       onSelectEnvironment={onSelectEnvironment}
+      onSelectVariable={onSelectVariable}
       onSelectProject={onSelectProject}
       onSelectAction={onSelectAction}
       onExitToInput={onExitToInput}
@@ -53,6 +55,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
     onSelectEnvironment,
     onSelectProject,
     onSelectAction,
+    onSelectVariable,
     onExitToInput,
     onClose,
     ...rendered,
@@ -148,6 +151,104 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
     )
   })
 
+  it('surfaces an environment variable labeled with its environment and project, and calls onSelectVariable with all three', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.get(`${API}/environments/${mockEnvironment.id}/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'var-1', environment_id: mockEnvironment.id, key: 'tenant_slug', value: 'acme', created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
+    const { onSelectVariable } = renderResults('tenant')
+    const row = await screen.findByRole('button', { name: /tenant_slug/i })
+    expect(row).toHaveTextContent(`Staging · ${projectB.name}`)
+    expect(row).toHaveTextContent('Variable')
+    // Values are never previewed here — the Variables panel owns masking.
+    expect(row).not.toHaveTextContent('acme')
+    await user.click(row)
+    expect(onSelectVariable).toHaveBeenCalledWith(
+      expect.objectContaining({
+        scope: 'environment',
+        variable: expect.objectContaining({ key: 'tenant_slug' }),
+        environment: expect.objectContaining({ id: mockEnvironment.id }),
+        project: expect.objectContaining({ id: projectB.id }),
+      }),
+    )
+  })
+
+  it('does not fetch or search environment variables for a one-character query', async () => {
+    let variableRequests = 0
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.get(`${API}/environments/${mockEnvironment.id}/variables`, () => {
+        variableRequests += 1
+        return HttpResponse.json({
+          data: [{ id: 'var-1', environment_id: mockEnvironment.id, key: 'g', value: 'acme', created_at: '', updated_at: '' }],
+        })
+      }),
+    )
+    renderResults('g')
+    expect(await screen.findByRole('button', { name: /Staging/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('button').some((b) => b.textContent?.includes('Variable'))).toBe(false)
+    expect(variableRequests).toBe(0)
+  })
+
+  it('never surfaces the reserved baseUrl environment variable (it is the project Base URL)', async () => {
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.get(`${API}/environments/${mockEnvironment.id}/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'var-b', environment_id: mockEnvironment.id, key: 'baseUrl', value: 'https://x', created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
+    renderResults('baseUrl')
+    expect(await screen.findByText('No matching results in any project.')).toBeInTheDocument()
+  })
+
+  it('surfaces one of your Global variables and calls onSelectVariable with scope global', async () => {
+    const user = userEvent.setup()
+    setMockGlobalVariables([{ key: 'my_personal_token', value: 'secret' }])
+    const { onSelectVariable } = renderResults('personal')
+    const row = await screen.findByRole('button', { name: /my_personal_token/i })
+    expect(row).toHaveTextContent('Global (only you)')
+    await user.click(row)
+    expect(onSelectVariable).toHaveBeenCalledWith(
+      expect.objectContaining({ scope: 'global', variable: expect.objectContaining({ key: 'my_personal_token' }) }),
+    )
+  })
+
+  it('ranks every type in one list by match quality — an exact name first, whatever its type', async () => {
+    server.use(
+      http.get(`${API}/projects/${projectA.id}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-scatter', name: 'Create order item', path: '/x' }] }),
+      ),
+      http.get(`${API}/projects/${projectA.id}/scenario-suites`, () =>
+        HttpResponse.json({ data: [{ ...mockScenarioSuites[0], id: 'suite-exact', name: 'Coi' }] }),
+      ),
+    )
+    renderResults('coi')
+    await screen.findByRole('button', { name: /Create order item/i })
+    const rows = screen.getAllByRole('button')
+    const workflowIndex = rows.findIndex((r) => r.textContent?.includes('Coi') && r.textContent.includes('Workflow'))
+    const endpointIndex = rows.findIndex((r) => r.textContent?.includes('Create order item'))
+    expect(workflowIndex).toBeGreaterThanOrEqual(0)
+    expect(workflowIndex).toBeLessThan(endpointIndex)
+  })
+
+  it('matches the commands it is given instead of the default actions', async () => {
+    const user = userEvent.setup()
+    const { onSelectAction } = renderResults('send', {
+      actions: [{ id: 'send-request', label: 'Send request', detail: 'POST /orders' }],
+    })
+    const row = await screen.findByRole('button', { name: /send request/i })
+    expect(row).toHaveTextContent('POST /orders')
+    await user.click(row)
+    expect(onSelectAction).toHaveBeenCalledWith('send-request')
+  })
+
   it('surfaces matches of different entity types at once', async () => {
     server.use(
       http.get(`${API}/projects/${projectA.id}/resources`, () => HttpResponse.json({ data: mockResources })),
@@ -180,6 +281,7 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
         onSelectResource={vi.fn()}
         onSelectWorkflow={vi.fn()}
         onSelectEnvironment={vi.fn()}
+        onSelectVariable={vi.fn()}
         onSelectProject={vi.fn()}
         onSelectAction={vi.fn()}
         onExitToInput={vi.fn()}
@@ -215,6 +317,7 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
       http.get(`${API}/projects/:projectId/resources`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/:projectId/environments`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/global-variables`, () => HttpResponse.json({ data: [] })),
     ]
   }
 

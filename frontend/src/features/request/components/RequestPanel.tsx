@@ -14,6 +14,7 @@ import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } 
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -261,6 +262,8 @@ export function RequestPanel({
     const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
     guardProductionRun({ kind: 'send', method }, execute)
   }, [unresolvedVariables, execute, tab.id, guardProductionRun])
+  // Search everywhere's "Send request" command — the same guarded path as the Send button.
+  useSendActiveRequestCommand(tab.id, handleSend)
 
   // Falls back to the live draft (not an empty request) when nothing has been sent yet,
   // so Copy/Preview/Edit as cURL reflect exactly what Send would actually fire —

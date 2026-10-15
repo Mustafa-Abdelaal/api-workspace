@@ -8,7 +8,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 - [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login). **Shipped 2026-10-15.**
 - [x] `UX-request-response-split` → **A:** default split to 40/60 ratio. **Shipped 2026-10-15.**
-- [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send).
+- [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send). **Shipped 2026-10-15.**
 - [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts. **Shipped 2026-10-15.**
 - [x] `UX-perf-no-route-splitting` → **DO measured bundle pass** (web is majority): vendor chunks + lazy heavy dialogs, measure before/after, keep if meaningful.
 - [x] Postman Two-Way Sync + Script Engine → **WON'T DO** (see § Won't do — conflicts with PRODUCT.md pillars).
@@ -42,9 +42,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Current:** envs free-form per project (seed dev+prod), `EnvironmentService.php:96` find-or-create, manual=`null` (`sourceEnvironments.ts:8`); push `PUT /integrations/{key}/sync` (`project-management.md:134-138`); no TTL, no per-user local, no prune. User: dev/stg/prod shared+synced (delete-in-git → delete-on-deploy via pipeline sync), but local testing collides across devs and stale locals linger; QC should never see local/manual. **Fix:** (a) `local` scope keyed (project,user) invisible to others/QC; (b) 24h expiry auto-purge; (c) sync with `prune:true` deletes endpoints removed from spec for dev/stg/prod.
 **Size:** L.
 
-### SEARCH-01 Search-everywhere (double-shift)
-**Current:** Ctrl+K = project filter, Ctrl+Shift+K = global overlay (`WorkspacePage.tsx:692-704`, `CommandPalette.tsx:30-200`, `GlobalSearchResults.tsx:1-60` endpoints/resources/workflows/envs/projects). User: PhpStorm double-shift → one box searching endpoints, resources, workflows, variables (+folders?) with per-type routing on Enter. **Fix:** single shortcut (double-shift or Ctrl+K rebind — pairs with `UX-shortcut-search-scope` decision), unified fuzzy rank, preview + jump-to.
-**Size:** M/L.
 
 ---
 
@@ -93,5 +90,4 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-shortcut-search-scope | P3 | M | Power | Ctrl+K filters one project, Ctrl+Shift+K searches all (inverse of Postman/VS Code); palette has no recent/env/run commands (direction call) | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-shortcut-search-scope--ctrlcmdk-filters-this-project-searching-everything-is-ctrlcmdshiftk) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.39 MB entry chunk (re-measured 2026-10-11: 1,385 kB, 383 kB gzip); lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |

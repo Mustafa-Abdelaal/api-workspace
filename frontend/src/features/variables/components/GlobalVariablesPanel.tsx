@@ -100,6 +100,16 @@ function GlobalTab() {
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
   const variableSuggestions = useAllVariableSuggestions()
   const overridable = useOverridableVariables(selectedProjectId)
+
+  // Arrived from a Search everywhere result: scroll to that row and focus it, once.
+  const listRef = useRef<HTMLDivElement>(null)
+  const pendingGlobalVariableKeyToFocus = useUIStore((s) => s.pendingGlobalVariableKeyToFocus)
+  const clearPendingGlobalVariableKeyToFocus = useUIStore((s) => s.clearPendingGlobalVariableKeyToFocus)
+  useEffect(() => {
+    if (!pendingGlobalVariableKeyToFocus || isLoading) return
+    focusVariableRow(listRef.current, pendingGlobalVariableKeyToFocus)
+    clearPendingGlobalVariableKeyToFocus()
+  }, [pendingGlobalVariableKeyToFocus, isLoading, clearPendingGlobalVariableKeyToFocus])
   const overrideTargets = useMemo(
     () => overridable.filter((v) => !overrides.some((o) => o.key === v.key)),
     [overridable, overrides],
@@ -174,13 +184,13 @@ function GlobalTab() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="p-2 flex flex-col gap-1">
+        <div ref={listRef} className="p-2 flex flex-col gap-1">
           {isLoading && <p className="text-xs text-muted-foreground px-1 py-2">Loading…</p>}
           {!isLoading && globals.length === 0 && pending.length === 0 && (
             <p className="text-xs text-muted-foreground px-1 py-2">No global variables yet. Add one below.</p>
           )}
           {globals.map((v) => (
-            <div key={v.id} className="flex items-center gap-1">
+            <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
               <Input
                 className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
                 placeholder="variable_name"
@@ -353,6 +363,17 @@ function VariableOverridesSection({
 // ── Shared pending row type ───────────────────────────────────────────────────
 
 interface PendingVar { id: string; key: string; value: string }
+
+/** Scrolls the committed row for `key` (marked `data-variable-key`) into view and focuses its
+ *  first control — the name field for an editor, the reveal button for a read-only row. */
+function focusVariableRow(container: HTMLElement | null, key: string) {
+  const row = Array.from(container?.querySelectorAll<HTMLElement>('[data-variable-key]') ?? []).find(
+    (el) => el.dataset.variableKey === key,
+  )
+  if (!row) return
+  row.scrollIntoView?.({ block: 'nearest' })
+  row.querySelector<HTMLElement>('input, button')?.focus()
+}
 
 // Heuristic for "this variable probably holds a secret" (2026-08-20 UX audit
 // P2-11) — an `auth_token` row showed in plain text with no reveal toggle at all,
@@ -601,8 +622,11 @@ function OverriddenByYouMarker({ variableKey }: { variableKey: string }) {
   )
 }
 
-function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: boolean; prefillKey?: string }) {
+/** `prefill` is one request to show a key here (a new object each time, so picking the same
+ *  variable again scrolls to it and focuses it again). */
+function EnvVariables({ envId, canEdit, prefill }: { envId: string; canEdit: boolean; prefill?: { key: string } }) {
   const [pending, setPending] = useState<PendingVar[]>([])
+  const rootRef = useRef<HTMLDivElement>(null)
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
@@ -621,13 +645,19 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
   // mirror (2026-09-12) and no longer touches environment data at all, that warm cache
   // is gone — `vars` can genuinely still be `[]` (query in flight) the first time this
   // effect fires, which raced a duplicate pending row in for an already-committed key.
+  // A key already defined here (a Search everywhere result) is scrolled to and focused instead.
   useEffect(() => {
-    if (!prefillKey || !canEdit || isLoading) return
-    if (vars.some((v) => v.key === prefillKey)) return
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot per prefillKey arrival (or once loading finishes): no cascading-render risk
+    if (!prefill || isLoading) return
+    const prefillKey = prefill.key
+    if (vars.some((v) => v.key === prefillKey)) {
+      focusVariableRow(rootRef.current, prefillKey)
+      return
+    }
+    if (!canEdit) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot per prefill request (or once loading finishes): no cascading-render risk
     setPending((p) => (p.some((r) => r.key === prefillKey) ? p : [...p, { id: crypto.randomUUID(), key: prefillKey, value: '' }]))
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefillKey arrival (or once isLoading flips false), not on every `vars`/`pending` change thereafter
-  }, [prefillKey, canEdit, isLoading])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefill request (or once isLoading flips false), not on every `vars`/`pending` change thereafter
+  }, [prefill, canEdit, isLoading])
 
   function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
   function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
@@ -655,12 +685,12 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
   if (isLoading) return <p className="text-xs text-muted-foreground px-2 py-1">Loading…</p>
 
   return (
-    <div className="flex flex-col gap-1 py-1">
+    <div ref={rootRef} className="flex flex-col gap-1 py-1">
       {vars.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
       {!canEdit && vars.map((v) => (
-        <div key={v.id} className="flex items-center gap-1">
+        <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
           <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
           {isOverridden(v.key) && <OverriddenByYouMarker variableKey={v.key} />}
@@ -668,7 +698,7 @@ function EnvVariables({ envId, canEdit, prefillKey }: { envId: string; canEdit: 
         </div>
       ))}
       {canEdit && vars.map((v) => (
-        <div key={v.id} className="flex items-center gap-1">
+        <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
           <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
             onBlur={(e) => {
               if (e.target.value === v.key) return
@@ -761,6 +791,7 @@ function ProjectTab() {
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const pendingVariableKeyToFocus = useUIStore((s) => s.pendingVariableKeyToFocus)
+  const pendingVariableEnvironmentIdToFocus = useUIStore((s) => s.pendingVariableEnvironmentIdToFocus)
   const clearPendingVariableKeyToFocus = useUIStore((s) => s.clearPendingVariableKeyToFocus)
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === selectedProjectId)
@@ -771,9 +802,11 @@ function ProjectTab() {
   // Arrived here via a clickable unresolved-variable key (Phase 6.2 impeccable critique) —
   // jump straight to the governing environment instead of leaving the user to find it.
   // Consumes (clears) the request so re-opening this tab manually doesn't re-trigger it.
+  // A Search everywhere variable result names its own environment, which wins.
   useEffect(() => {
     if (!pendingVariableKeyToFocus || environments.length === 0) return
-    const targetEnvId = activeEnvironmentId ?? environments[0].id
+    const targetEnvId =
+      environments.find((e) => e.id === pendingVariableEnvironmentIdToFocus)?.id ?? activeEnvironmentId ?? environments[0].id
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: pendingVariableKeyToFocus arrives once per navigation from the error banner, no cascading-render risk
     setExpandedEnvId(targetEnvId)
     setPrefillTarget({ envId: targetEnvId, key: pendingVariableKeyToFocus })
@@ -961,7 +994,7 @@ function ProjectTab() {
                   <EnvVariables
                     envId={env.id}
                     canEdit={canEdit}
-                    prefillKey={prefillTarget?.envId === env.id ? prefillTarget.key : undefined}
+                    prefill={prefillTarget?.envId === env.id ? prefillTarget : undefined}
                   />
                 </div>
               )}

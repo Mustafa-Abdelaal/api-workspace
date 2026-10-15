@@ -596,6 +596,24 @@ describe('WorkspacePage — Contract view mode', () => {
     )
   })
 
+  it('Search everywhere "Send request" from Contract switches back to Run, where the request panel answers it once', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, () =>
+        HttpResponse.json({ message: 'Not Found.' }, { status: 404 }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await user.click(screen.getByRole('tab', { name: 'Contract' }))
+    expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true')
+
+    act(() => useUIStore.getState().triggerSendActiveRequest(mockEndpoints[0].id))
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true'))
+    const trigger = useUIStore.getState().sendActiveRequestTrigger
+    await waitFor(() => expect(useUIStore.getState().handledSendActiveRequestTrigger).toBe(trigger))
+  })
+
   it('view mode resets to "Run" when the active endpoint tab changes', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
@@ -1022,6 +1040,19 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
 
     expect(useUIStore.getState().commandPaletteTrigger).toBe(1)
     expect(useUIStore.getState().sidebarSearchTrigger).toBe(0)
+  })
+
+  it('pressing Shift twice opens Search everywhere (SEARCH-01)', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().commandPaletteTrigger
+
+    for (let i = 0; i < 2; i++) {
+      fireEvent.keyDown(document, { key: 'Shift', shiftKey: true })
+      fireEvent.keyUp(document, { key: 'Shift' })
+    }
+
+    expect(useUIStore.getState().commandPaletteTrigger).toBe(before + 1)
   })
 })
 

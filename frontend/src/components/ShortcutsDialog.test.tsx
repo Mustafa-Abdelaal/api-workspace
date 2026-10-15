@@ -22,9 +22,11 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Search endpoints')).toBeInTheDocument()
   })
 
-  it('shows the command palette shortcut (2026-08-22 UX audit, command-palette slice)', () => {
+  it('shows both Search everywhere shortcuts: Shift twice and Ctrl/Cmd+Shift+K (SEARCH-01)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText('Command palette')).toBeInTheDocument()
+    expect(screen.getAllByText('Search everywhere')).toHaveLength(2)
+    expect(screen.getByText('Shift Shift')).toBeInTheDocument()
+    expect(screen.getByText('Ctrl+Shift+K')).toBeInTheDocument()
   })
 
   it('advertises the Save endpoint shortcut (2026-08-30 auto-save removal — Ctrl+S is real, was previously undocumented)', () => {

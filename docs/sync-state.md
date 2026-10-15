@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: fc45a1fb9ec3de409ac8c1c5218f7107ddf44d34
+last_synced_commit: 4c5ddbf3f32383de485a14b0c4601cd3d699ec7b
+<!-- 2026-10-15 (batch 7: SEARCH-01 + UX-shortcut-search-scope): advanced fc45a1f..4c5ddbf — 4c5ddbf carries its
+     own Docs: line. The Search everywhere slice after it (Shift twice, one ranked list incl. variables, Send/Run/
+     Switch environment commands, recents) carries its own README, endpoints and visual-guide-endpoints edits; no
+     screenshot shows the palette or the shortcuts dialog. -->
 <!-- 2026-10-15 (batch 6: UX-sidebar-resources-unfiltered, UX-sidebar-project-delete-blast-radius): advanced
      616ef36..fc45a1f — a50dce5 and fc45a1f carry their own Docs: lines. The slices after it carry their own README,
      endpoints and project-management edits (filter narrows Resources, collapsed above 20; project delete dialog with

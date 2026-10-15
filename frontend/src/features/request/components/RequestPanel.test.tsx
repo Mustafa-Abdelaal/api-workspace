@@ -1526,6 +1526,21 @@ describe('RequestPanel — production environment confirmation', () => {
     expect(useUIStore.getState().productionRunConfirmed).toBe(true)
   })
 
+  it('asks when Search everywhere sends the request, and sends nothing until confirmed', async () => {
+    const user = userEvent.setup()
+    activateEnvironment('Production')
+    let dispatched = 0
+    await renderWithDraft('POST', () => { dispatched += 1 })
+
+    act(() => useUIStore.getState().triggerSendActiveRequest(ep2.id))
+    const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+    expect(dispatched).toBe(0)
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(dispatched).toBe(0)
+  })
+
   it('asks on Ctrl/Cmd+Enter too, and only once per login session', async () => {
     const user = userEvent.setup()
     activateEnvironment('EU Live')
