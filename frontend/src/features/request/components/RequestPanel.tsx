@@ -1,6 +1,6 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
-import { useUIStore, defaultRequestSubTab } from '@/lib/store'
+import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
@@ -444,7 +444,7 @@ export function RequestPanel({
       {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
         className="flex flex-col overflow-y-auto shrink-0"
-        style={{ height: requestResponseSplit }}
+        style={{ height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
       >
         {/* The description + save-status/Save button that used to live in a dedicated row
             here now render in WorkspacePage's Run/Contract/Examples/History tab row instead

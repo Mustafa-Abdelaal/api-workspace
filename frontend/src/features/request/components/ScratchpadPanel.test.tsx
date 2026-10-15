@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -112,6 +112,44 @@ describe('ScratchpadPanel — request sub-tabs', () => {
 
 // UX-env-prod-send-unguarded — the Scratchpad sends against the selected project's
 // environment, so a write Send there asks first like an endpoint tab does.
+// UX-request-response-split (decided 2026-10-15): 40/60 until the user drags the divider.
+describe('ScratchpadPanel — request/response split', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+    localStorage.removeItem('postboy:request-response-split')
+  })
+
+  function requestPane() {
+    return screen.getByText('Scratchpad — not saved').parentElement!.parentElement!
+  }
+
+  it('gives the request pane 40% of the height by default', () => {
+    renderWithProviders(<ScratchpadPanel />)
+    expect(requestPane().style.height).toBe('40%')
+    expect(requestPane().style.minHeight).toBe('100px')
+  })
+
+  it('keeps a height the user dragged to', () => {
+    useUIStore.setState({ requestResponseSplit: 520 })
+    renderWithProviders(<ScratchpadPanel />)
+    expect(requestPane().style.height).toBe('520px')
+  })
+
+  it('stores the dragged height in px', () => {
+    renderWithProviders(<ScratchpadPanel />)
+    const handle = screen.getByTitle('Drag to resize')
+    // jsdom lays nothing out, so the drag clamps to the 100px minimum.
+    fireEvent.mouseDown(handle)
+    fireEvent.mouseMove(document, { clientY: 300 })
+    fireEvent.mouseUp(document)
+    expect(useUIStore.getState().requestResponseSplit).toBe(100)
+    expect(localStorage.getItem('postboy:request-response-split')).toBe('100')
+    expect(requestPane().style.height).toBe('100px')
+  })
+})
+
 describe('ScratchpadPanel — production environment confirmation', () => {
   const API = 'http://localhost:8000/api'
   const projectId = mockProjects[0].id

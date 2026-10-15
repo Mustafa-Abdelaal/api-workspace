@@ -117,10 +117,17 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '340')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
-// 400, not 300: at the old default, the Auth sub-tab's Basic Auth fields (Username + Password
-// + caption) needed 229px in a 138px scrollable area — the Password field was scrolled out of
-// view with no visible affordance that it existed (found live during an /impeccable polish pass).
-const _storedRequestResponseSplit = Number(localStorage.getItem('postboy:request-response-split') || '400')
+// No stored height → null: the request pane takes REQUEST_PANE_DEFAULT_HEIGHT of the run view
+// (40/60, user decision 2026-10-15 on UX-request-response-split) instead of the old fixed 400px,
+// which left a GET's empty Params area outweighing the response on shorter windows. A height the
+// user dragged to is stored in px and keeps winning, including one saved before this change.
+const _requestResponseSplitRaw = localStorage.getItem('postboy:request-response-split')
+const _storedRequestResponseSplit = _requestResponseSplitRaw !== null && Number.isFinite(Number(_requestResponseSplitRaw)) && Number(_requestResponseSplitRaw) > 0
+  ? Number(_requestResponseSplitRaw)
+  : null
+
+/** The request pane's share of the run view until the user drags the divider. */
+export const REQUEST_PANE_DEFAULT_HEIGHT = '40%'
 
 export type FieldColumnSide = 'request' | 'response'
 export type FieldColumn = 'name' | 'type'
@@ -426,8 +433,9 @@ interface UIState {
   sidebarWidth: number
   setSidebarWidth: (width: number) => void
 
-  /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`. */
-  requestResponseSplit: number
+  /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`;
+   *  null until the user drags the divider, meaning REQUEST_PANE_DEFAULT_HEIGHT (a 40/60 ratio). */
+  requestResponseSplit: number | null
   setRequestResponseSplit: (px: number) => void
 
   /** Contract field tables' Field/Type column widths in px, one set per side (request body vs
@@ -2086,7 +2094,7 @@ export function resetUIStore() {
     sessionOverrides: {},
     variablesPanelWidth: 340,
     sidebarWidth: 256,
-    requestResponseSplit: 400,
+    requestResponseSplit: null,
     fieldColumnWidths: { request: {}, response: {} },
     recentEndpoints: [],
     favoriteEndpoints: [],

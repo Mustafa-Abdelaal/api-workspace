@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useUIStore, defaultRequestSubTab } from '@/lib/store'
+import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
@@ -126,7 +126,7 @@ export function ScratchpadPanel() {
       {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
         className="flex flex-col overflow-y-auto shrink-0"
-        style={{ height: requestResponseSplit }}
+        style={{ height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
       >
         {/* ── Context row ─────────────────────────────────────────────────── */}
         <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
