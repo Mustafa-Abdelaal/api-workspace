@@ -17,6 +17,7 @@ function renderEditor(overrides: {
   batchRows?: BatchRuleRowDraft[]
   onChangePerThread?: (rows: PerThreadRowDraft[]) => void
   onChangeBatch?: (rows: BatchRuleRowDraft[]) => void
+  threadCount?: number
 } = {}) {
   useAuthStore.setState({ token: 'valid-token', user: mockUser })
   return renderWithProviders(
@@ -26,16 +27,42 @@ function renderEditor(overrides: {
       batchRows={overrides.batchRows ?? []}
       onChangePerThread={overrides.onChangePerThread ?? vi.fn()}
       onChangeBatch={overrides.onChangeBatch ?? vi.fn()}
+      threadCount={overrides.threadCount}
     />,
   )
 }
 
 describe('StepAssertionsEditor', () => {
-  it('renders the per-thread and batch sections with no rows by default', () => {
+  it('renders the "Each thread must…" and "Whole batch must…" sections with no rows by default', () => {
     renderEditor()
-    expect(screen.getByText('Per-thread rules')).toBeInTheDocument()
-    expect(screen.getByText('Batch — status distribution')).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Each thread must…' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Whole batch must…' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Add rule' })).toHaveLength(2)
+  })
+
+  it('shows a worked example contrasting the two kinds of rule (WF-05)', () => {
+    renderEditor()
+    expect(screen.getByText(/5 threads redeem one coupon/i)).toHaveTextContent(
+      /“Whole batch must: exactly 1 response with status 200” passes when one wins/,
+    )
+  })
+
+  it('warns that nothing limits how many threads may succeed on a multi-thread step with no Whole batch rule', () => {
+    renderEditor({ threadCount: 5 })
+    expect(screen.getByText(/nothing checks how many of the 5 threads may succeed/i)).toBeInTheDocument()
+  })
+
+  it('has no such warning for a single-thread step, or once a Whole batch rule exists', () => {
+    const { unmount } = renderEditor({ threadCount: 1 })
+    expect(screen.queryByText(/nothing checks how many/i)).not.toBeInTheDocument()
+    unmount()
+    renderEditor({ threadCount: 5, batchRows: [{ id: 'b1', status: '200', operator: 'eq', expected: '1' }] })
+    expect(screen.queryByText(/nothing checks how many/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps the warning while the only Whole batch row is incomplete, since it would not be saved', () => {
+    renderEditor({ threadCount: 5, batchRows: [{ id: 'b1', status: '', operator: 'eq', expected: '' }] })
+    expect(screen.getByText(/nothing checks how many of the 5 threads may succeed/i)).toBeInTheDocument()
   })
 
   it('adding a per-thread rule defaults to a Status code rule', async () => {

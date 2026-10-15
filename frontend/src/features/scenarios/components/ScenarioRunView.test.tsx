@@ -89,6 +89,62 @@ describe('ScenarioRunView', () => {
     expect(screen.getByText('delay 100ms')).toHaveAttribute('title', 'Inherits the workflow delay')
   })
 
+  it("shows the workflow's description under its name (UX-workflow-run-intent-hidden)", () => {
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
+    expect(screen.getByText('Tests duplicate coupon redemption')).toBeInTheDocument()
+  })
+
+  it('says what each step checks in the plan — Each thread and Whole batch rules (WF-05)', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 5,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-race',
+          assertions: {
+            perThread: [{ type: 'status' as const, operator: 'neq' as const, expected: 500 }],
+            batch: [
+              { type: 'statusDistribution' as const, rules: [{ status: 200, count: { operator: 'eq' as const, expected: 1 } }] },
+            ],
+          },
+        },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const plan = screen.getByRole('list', { name: 'Step plan' })
+    expect(within(plan).getByText('Each thread must:').parentElement).toHaveTextContent(
+      'Each thread must: status is not 500 · Whole batch must: exactly 1 response with status 200',
+    )
+    expect(screen.queryByText(/nothing checks how many/i)).not.toBeInTheDocument()
+  })
+
+  it('warns on a multi-thread step with no Whole batch rule, before and after the run, but not on a single-thread step', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-setup', label: 'Setup' },
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-race',
+          label: 'Race',
+          thread_count: 3,
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }] },
+        },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    expect(screen.getAllByText(/nothing checks how many of the 3 threads may succeed/i)).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(4))
+    expect(screen.queryByRole('list', { name: 'Step plan' })).not.toBeInTheDocument()
+    expect(screen.getAllByText(/nothing checks how many of the 3 threads may succeed/i)).toHaveLength(1)
+    expect(screen.getAllByText('Each thread must:')).toHaveLength(2)
+  })
+
   it('warns before running when a variable or path param is already unresolved, and fires nothing yet', () => {
     const suite = {
       ...mockScenarioSuites[0],

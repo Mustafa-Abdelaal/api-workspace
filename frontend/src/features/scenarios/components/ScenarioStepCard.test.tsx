@@ -270,6 +270,39 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
     await user.click(assertionsModeTab('Form'))
     expect(onUpdate).toHaveBeenCalledWith({ assertionsMode: 'form' })
   })
+
+  it('Raw mode reads the JSON back as Each thread / Whole batch rules, so the batch half is never hidden (WF-05)', () => {
+    renderCard({
+      step: {
+        assertionsMode: 'raw',
+        threadCountOverride: '5',
+        assertionsText: JSON.stringify({
+          perThread: [{ type: 'status', operator: 'eq', expected: 200 }],
+          batch: [{ type: 'statusDistribution', rules: [{ status: 200, count: { operator: 'eq', expected: 1 } }] }],
+        }),
+      },
+    })
+    expect(screen.getByText('Each thread must:').parentElement).toHaveTextContent(
+      'Each thread must: status is 200 · Whole batch must: exactly 1 response with status 200',
+    )
+    expect(screen.queryByText(/nothing checks how many/i)).not.toBeInTheDocument()
+  })
+
+  it('warns in Raw mode when a multi-thread step has no Whole batch rule', () => {
+    renderCard({
+      step: {
+        assertionsMode: 'raw',
+        threadCountOverride: '5',
+        assertionsText: JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 200 }] }),
+      },
+    })
+    expect(screen.getByText(/nothing checks how many of the 5 threads may succeed/i)).toBeInTheDocument()
+  })
+
+  it('shows no rule summary while the Raw JSON is invalid', () => {
+    renderCard({ step: { assertionsMode: 'raw', assertionsText: '{ not json' } })
+    expect(screen.queryByText('Each thread must:')).not.toBeInTheDocument()
+  })
 })
 
 describe('ScenarioStepCard — Body live validation (Finding 12, Raw mode)', () => {

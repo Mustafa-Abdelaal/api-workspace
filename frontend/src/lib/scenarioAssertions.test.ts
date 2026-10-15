@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { evaluateBatchAssertions, evaluatePerThreadAssertions } from './scenarioAssertions'
+import { evaluateBatchAssertions, evaluatePerThreadAssertions, summarizeStepRules } from './scenarioAssertions'
 import { buildResponseRoot, withBuiltinFieldLists } from './responseContract'
 import type { Field } from '@/types/field'
 import type { BatchAssertion, PerThreadAssertion } from '@/types/scenario'
@@ -321,5 +321,62 @@ describe('evaluateBatchAssertions', () => {
     const result = evaluateBatchAssertions(assertions, threads)
     expect(result[0].pass).toBe(true)
     expect(result[1].pass).toBe(false)
+  })
+})
+
+describe('summarizeStepRules (WF-05)', () => {
+  it('phrases every per-thread rule kind in the editor\'s words', () => {
+    const summary = summarizeStepRules(
+      {
+        perThread: [
+          { type: 'status', operator: 'eq', expected: 200 },
+          { type: 'status', operator: 'neq', expected: 500 },
+          { type: 'field', path: 'data.id', operator: 'exists' },
+          { type: 'field', path: 'data.state', operator: 'eq', expected: 'redeemed' },
+          { type: 'field', path: 'data.code', operator: 'neq', expected: 'X' },
+          { type: 'arrayLength', path: 'data.items', operator: 'gte', expected: 1 },
+          { type: 'schema', resourceId: 'res-1' },
+          { type: 'schema', resourceId: 'res-gone' },
+        ],
+      },
+      1,
+      (id) => (id === 'res-1' ? 'Coupon' : undefined),
+    )
+    expect(summary.eachThread).toEqual([
+      'status is 200',
+      'status is not 500',
+      'data.id exists',
+      'data.state equals "redeemed"',
+      'data.code doesn\'t equal "X"',
+      'data.items has at least 1 item',
+      'matches the Coupon schema',
+      'matches its linked schema',
+    ])
+  })
+
+  it('phrases batch rules as counts of responses by status', () => {
+    const summary = summarizeStepRules(
+      {
+        batch: [
+          {
+            type: 'statusDistribution',
+            rules: [
+              { status: 200, count: { operator: 'eq', expected: 1 } },
+              { status: 409, count: { operator: 'lte', expected: 4 } },
+            ],
+          },
+        ],
+      },
+      5,
+    )
+    expect(summary.wholeBatch).toEqual(['exactly 1 response with status 200', 'at most 4 responses with status 409'])
+    expect(summary.unguardedRace).toBe(false)
+  })
+
+  it('flags a multi-thread step with no batch rule, and never a single-thread one', () => {
+    const perThreadOnly = { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 200 }] }
+    expect(summarizeStepRules(perThreadOnly, 5).unguardedRace).toBe(true)
+    expect(summarizeStepRules(null, 5).unguardedRace).toBe(true)
+    expect(summarizeStepRules(perThreadOnly, 1).unguardedRace).toBe(false)
   })
 })

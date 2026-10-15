@@ -7,6 +7,8 @@ import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
+import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
@@ -58,6 +60,13 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
 
+  // Names a Matches-schema rule's Resource in the step rule summaries; until the list loads
+  // (or for a Resource since deleted) the summary says "its linked schema" instead.
+  const { data: resources } = useResourceList(suite.project_id)
+  const resourceNames = useMemo(() => new Map((resources ?? []).map((r) => [r.id, r.name])), [resources])
+  const resourceName = (resourceId: string) => resourceNames.get(resourceId)
+  const suiteStepsById = useMemo(() => new Map(suite.steps.map((step) => [step.id, step])), [suite.steps])
+
   // Totals across every step's *effective* concurrency — the suite-level thread count alone
   // understated a run whose racing step overrides it (e.g. "1 thread" for a 50-thread race).
   const totalRequests = suite.steps.reduce((sum, step) => sum + (step.thread_count ?? suite.thread_count), 0)
@@ -98,16 +107,22 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
                 : 'Nothing was sent: unresolved values are blocking the run'
               : ''}
       </span>
-      <div className="flex items-center gap-1.5 flex-wrap mb-4">
-        <span className="text-sm font-medium font-mono">{suite.name}</span>
-        <span
-          className={cn(
-            'text-xs font-normal',
-            governingEnvironment ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400',
-          )}
-        >
-          · Environment: {governingEnvironment ? governingEnvironment.name : 'No environment active'}
-        </span>
+      <div className="mb-4 flex flex-col gap-1">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="text-sm font-medium font-mono">{suite.name}</span>
+          <span
+            className={cn(
+              'text-xs font-normal',
+              governingEnvironment ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400',
+            )}
+          >
+            · Environment: {governingEnvironment ? governingEnvironment.name : 'No environment active'}
+          </span>
+        </div>
+        {/* UX-workflow-run-intent-hidden — what this run is meant to prove, before and after it runs. */}
+        {suite.description?.trim() && (
+          <p className="max-w-2xl text-xs text-muted-foreground whitespace-pre-line">{suite.description.trim()}</p>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -163,32 +178,40 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
               const threads = step.thread_count ?? suite.thread_count
               const delay = step.delay_ms ?? suite.delay_ms
               return (
-                <li key={step.id} className="h-6 flex items-center gap-2 min-w-0">
-                  <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
-                  <MethodBadge method={step.method} className="w-12 text-[10px]" />
-                  <span className="flex-1 min-w-0 truncate text-xs text-foreground/90" title={step.url}>
-                    {step.label}
-                  </span>
-                  <span
-                    className={cn(
-                      'shrink-0 text-[10px] font-mono',
-                      step.thread_count !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                    )}
-                    title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
-                  >
-                    {threads} thread{threads === 1 ? '' : 's'}
-                    {step.thread_count !== null && ' (own)'}
-                  </span>
-                  <span
-                    className={cn(
-                      'w-28 shrink-0 whitespace-nowrap text-right text-[10px] font-mono',
-                      step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                    )}
-                    title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
-                  >
-                    delay {delay}ms
-                    {step.delay_ms !== null && ' (own)'}
-                  </span>
+                <li key={step.id} className="flex flex-col pb-1">
+                  <div className="h-6 flex items-center gap-2 min-w-0">
+                    <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
+                    <MethodBadge method={step.method} className="w-12 text-[10px]" />
+                    <span className="flex-1 min-w-0 truncate text-xs text-foreground/90" title={step.url}>
+                      {step.label}
+                    </span>
+                    <span
+                      className={cn(
+                        'shrink-0 text-[10px] font-mono',
+                        step.thread_count !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                      )}
+                      title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
+                    >
+                      {threads} thread{threads === 1 ? '' : 's'}
+                      {step.thread_count !== null && ' (own)'}
+                    </span>
+                    <span
+                      className={cn(
+                        'w-28 shrink-0 whitespace-nowrap text-right text-[10px] font-mono',
+                        step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                      )}
+                      title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
+                    >
+                      delay {delay}ms
+                      {step.delay_ms !== null && ' (own)'}
+                    </span>
+                  </div>
+                  <StepRuleSummary
+                    assertions={step.assertions}
+                    threadCount={threads}
+                    resourceName={resourceName}
+                    className="pl-6"
+                  />
                 </li>
               )
             })}
@@ -310,9 +333,25 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
 
         {run && run.status !== 'blocked' && (
           <div className="flex flex-col gap-3">
-            {run.steps.map((step, index) => (
-              <ScenarioStepRunView key={step.stepId} step={step} index={index} />
-            ))}
+            {run.steps.map((step, index) => {
+              const suiteStep = suiteStepsById.get(step.stepId)
+              return (
+                <ScenarioStepRunView
+                  key={step.stepId}
+                  step={step}
+                  index={index}
+                  ruleSummary={
+                    suiteStep && (
+                      <StepRuleSummary
+                        assertions={suiteStep.assertions}
+                        threadCount={step.threads.length}
+                        resourceName={resourceName}
+                      />
+                    )
+                  }
+                />
+              )
+            })}
           </div>
         )}
 

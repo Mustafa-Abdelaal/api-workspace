@@ -30,14 +30,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### WF-04 History checkboxes do nothing
-**Current:** `ScenarioRunHistorySection.tsx:278` no checkbox if 1 run; `:224-230` silently ignores 3rd pick; Compare + dialog only at exactly 2 (`:243,291`); checkbox inside `<label>` next to expand button (`:92-107`) so clicks expand instead. Looks dead with 0/1 selected. **Fix:** hint text ("Select 2 to compare"), disable reason, fix label nesting.
-**Size:** S.
-
-### WF-05 Assertions vs Batch status distribution indistinguishable
-**Current:** per-thread rules (`StepAssertionsEditor.tsx:77-225`) vs batch distribution (`:228-286`, `Status count eq/lte/gte`), wired via `stepDraft.ts:133-174`, evaluated `scenarioAssertions.ts` + `useRunScenarioSuite.ts:348-365`, rendered `ScenarioStepRunView.tsx:121-155`; Raw `assertionsMode` (`ScenarioStepCard.tsx:570-646`) hides batch form. **Fix:** UI redesign — rename to "Each thread must…" vs "Whole batch must…", one-line summary in Run view (pairs with `UX-workflow-run-intent-hidden`), example ("5 threads: each 200, batch exactly-one 200").
-**Size:** M (design + copy).
-
 ### WF-06 Workflow-scoped variables (replace env/project/global dropdown)
 **Current:** `StepExtractRows.tsx:54-69` `EXTRACT_SCOPES=['env','project','global']` default env, persisted `useRunScenarioSuite.ts:150-152` into real stores. User: values extracted mid-workflow have no business outside it. **Fix:** remove scope dropdown; variable name becomes select-or-type: pick existing (any scope) or type new → stored workflow-local, hidden from Variables tab. Needs scope/type decision + migration of old extractions. Open: allow explicit "promote to env" escape hatch?
 **Size:** M/L (backend `VariableExtractionScope` + `HasScenarioStepRules` + services).
@@ -105,7 +97,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 
 **Size:** M (frontend only).
 
-**Decision needed:** A, B or C. Once chosen it is one slice; it pairs with `UX-workflow-run-intent-hidden` (same Run-view space).
+**Decision needed:** A, B or C. Once chosen it is one slice; it shares the Run view with the step rule summary that shipped for `UX-workflow-run-intent-hidden`.
 
 ---
 
@@ -115,7 +107,6 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-workflow-run-intent-hidden | P2 | M | QA, Beginner | A Workflow's Run view shows neither its description nor the rules it checks; a multi-thread step with no Batch rule passes silently | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-workflow-run-intent-hidden--a-workflows-run-view-doesnt-say-what-the-run-proves) |
 | UX-sidebar-project-delete-blast-radius | P2 | M | Both (owner) | Project delete is an inline one-liner with no cascade counts and no undo (UI-05) | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-sidebar-project-delete-blast-radius--deleting-a-project-is-a-one-line-inline-confirm-with-no-blast-radius) |
 | UX-a11y-overflow-row-close-nested | P3 | M | Both (AT) | The tab overflow menu's rows are role="option" with a nested ×; the Enter bug is fixed, the structure is not (A11Y-06) | review 2026-10-13 |
 | UX-a11y-tab-close-focus-lost | P3 | S | Both (keyboard) | After closing a tab with Enter on its ×, focus drops to `<body>` instead of moving to the newly active tab | review 2026-10-13 |

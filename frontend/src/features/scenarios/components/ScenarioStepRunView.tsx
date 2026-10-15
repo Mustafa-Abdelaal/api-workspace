@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Zap, XCircle } from 'lucide-react'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
@@ -71,9 +72,12 @@ function AssertionBadge({ results }: { results: AssertionResult[] }) {
 interface ScenarioStepRunViewProps {
   step: ScenarioStepRun
   index: number
+  /** What the step checks (`StepRuleSummary`), shown under its heading in the live Run view.
+   * Omitted for history rows: a persisted run keeps its results, not the rules it ran with. */
+  ruleSummary?: ReactNode
 }
 
-export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step, index, ruleSummary }: ScenarioStepRunViewProps) {
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
@@ -92,6 +96,7 @@ export function ScenarioStepRunView({ step, index }: ScenarioStepRunViewProps) {
           </span>
         )}
       </span>
+      {ruleSummary}
       <div className="flex flex-wrap gap-1.5">
         {step.threads.map((thread) => {
           const perThreadResults = step.assertionResults?.perThread[thread.threadIndex] ?? []

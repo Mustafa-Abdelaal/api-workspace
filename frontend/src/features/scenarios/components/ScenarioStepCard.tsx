@@ -20,6 +20,7 @@ import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { extractPathParamKeys } from '@/lib/urlTokens'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -137,10 +138,8 @@ export function ScenarioStepCard({
   // of N steps re-parses every other step's body/assertions JSON and re-scans the
   // endpoint/resource lists on every keystroke, for no reason (Phase 6.2 impeccable
   // critique — up to 8 `JSON.parse` calls per keystroke across 4 mounted cards).
-  const assertionsInvalid = useMemo(
-    () => step.assertionsText.trim() !== '' && parseAssertionsField(step.assertionsText) === undefined,
-    [step.assertionsText],
-  )
+  const parsedAssertions = useMemo(() => parseAssertionsField(step.assertionsText), [step.assertionsText])
+  const assertionsInvalid = step.assertionsText.trim() !== '' && parsedAssertions === undefined
   const bodyInvalid = useMemo(() => parseJsonField(step.bodyText, 'Body') === undefined, [step.bodyText])
   const extractSuggestionChips = useMemo(() => extractSuggestions(dryRun), [dryRun])
 
@@ -687,6 +686,7 @@ export function ScenarioStepCard({
                   onUpdate({ batchRows, assertionsText: assertionRowsToText(step.perThreadRows, batchRows) })
                 }
                 disabled={isPending}
+                threadCount={effectiveThreads}
               />
             ) : (
               <>
@@ -708,6 +708,15 @@ export function ScenarioStepCard({
                 />
                 {touched?.assertions && assertionsInvalid && (
                   <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
+                )}
+                {/* Readable view of the JSON (Rule 13), and the only place Raw mode shows the
+                    Whole-batch half at all — WF-05. */}
+                {parsedAssertions !== undefined && (
+                  <StepRuleSummary
+                    assertions={parsedAssertions}
+                    threadCount={effectiveThreads}
+                    resourceName={(resourceId) => resources?.find((r) => r.id === resourceId)?.name}
+                  />
                 )}
               </>
             )}

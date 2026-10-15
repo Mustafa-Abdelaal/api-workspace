@@ -5,6 +5,7 @@ import type {
   AssertionResult,
   BatchAssertion,
   PerThreadAssertion,
+  StepAssertionConfig,
 } from '@/types/scenario'
 
 /** What a `schema` assertion checks a body against: the fields at the root of the body and the
@@ -139,4 +140,59 @@ export function evaluateBatchAssertions(
       return { pass, label: `Expected ${wanted} with status ${rule.status} — got ${actual}` }
     })
   })
+}
+
+// ── What a step checks, in the editor's words (WF-05 / UX-workflow-run-intent-hidden) ──
+// One vocabulary for "Each thread must…" / "Whole batch must…", shared by the Run view's
+// step plan and live results and by the Raw assertions editor's readable preview, so a
+// rule reads the same wherever it is shown.
+
+/** One per-thread rule as a short clause, e.g. `status is 200`, `data.id exists`. */
+export function describePerThreadAssertion(
+  assertion: PerThreadAssertion,
+  resourceName?: (resourceId: string) => string | undefined,
+): string {
+  switch (assertion.type) {
+    case 'status':
+      return `status is ${assertion.operator === 'eq' ? '' : 'not '}${assertion.expected}`
+    case 'field':
+      if (assertion.operator === 'exists') return `${assertion.path} exists`
+      return `${assertion.path} ${assertion.operator === 'eq' ? 'equals' : "doesn't equal"} ${JSON.stringify(assertion.expected)}`
+    case 'arrayLength':
+      return `${assertion.path} has ${countWord(assertion.operator)} ${assertion.expected} item${plural(assertion.expected)}`
+    case 'schema': {
+      const name = resourceName?.(assertion.resourceId)
+      return name ? `matches the ${name} schema` : 'matches its linked schema'
+    }
+  }
+}
+
+/** Every batch rule as a short clause, e.g. `exactly 1 response with status 200`. */
+export function describeBatchAssertions(assertions: BatchAssertion[] | undefined): string[] {
+  return (assertions ?? []).flatMap((assertion) =>
+    assertion.type === 'statusDistribution'
+      ? assertion.rules.map(
+          (rule) =>
+            `${countWord(rule.count.operator)} ${rule.count.expected} response${plural(rule.count.expected)} with status ${rule.status}`,
+        )
+      : [],
+  )
+}
+
+export interface StepRuleSummary {
+  eachThread: string[]
+  wholeBatch: string[]
+  /** More than one thread and no Whole-batch rule: nothing checks how many threads may
+   * succeed, so a race that should allow one winner can pass with all of them winning. */
+  unguardedRace: boolean
+}
+
+export function summarizeStepRules(
+  assertions: StepAssertionConfig | null | undefined,
+  threadCount: number,
+  resourceName?: (resourceId: string) => string | undefined,
+): StepRuleSummary {
+  const eachThread = (assertions?.perThread ?? []).map((assertion) => describePerThreadAssertion(assertion, resourceName))
+  const wholeBatch = describeBatchAssertions(assertions?.batch)
+  return { eachThread, wholeBatch, unguardedRace: threadCount > 1 && wholeBatch.length === 0 }
 }

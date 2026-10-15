@@ -291,14 +291,16 @@ describe('ScenarioRunHistorySection', () => {
     await waitFor(() => expect(screen.getByText('0/1 steps passed')).toBeInTheDocument())
   })
 
-  it('does not show a selection checkbox when there is only one past run', async () => {
+  it('with only one past run, shows a disabled checkbox and says why Compare is unavailable', async () => {
     server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
     await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByText(/compare needs 2 runs/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /compare selected/i })).toBeDisabled()
   })
 
-  it('shows a Compare button only once exactly two runs are selected, and opens a comparison dialog', async () => {
+  it('keeps Compare visible but disabled until exactly two runs are selected, with a hint at each step, then opens a comparison dialog', async () => {
     const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:01.000000Z' })
     const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T11:00:01.000000Z' })
     server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
@@ -306,13 +308,17 @@ describe('ScenarioRunHistorySection', () => {
 
     const checkboxes = await waitFor(() => screen.getAllByRole('checkbox'))
     expect(checkboxes).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: /compare selected/i })).not.toBeInTheDocument()
+    const compareButton = screen.getByRole('button', { name: /compare selected/i })
+    expect(compareButton).toBeDisabled()
+    expect(compareButton).toHaveAccessibleDescription('Select 2 runs to compare')
 
     fireEvent.click(checkboxes[0])
-    expect(screen.queryByRole('button', { name: /compare selected/i })).not.toBeInTheDocument()
+    expect(compareButton).toBeDisabled()
+    expect(compareButton).toHaveAccessibleDescription('Select 1 more run to compare')
 
     fireEvent.click(checkboxes[1])
-    const compareButton = screen.getByRole('button', { name: /compare selected/i })
+    expect(compareButton).toBeEnabled()
+    expect(screen.getByText(/2 selected — unselect one/i)).toBeInTheDocument()
 
     fireEvent.click(compareButton)
     expect(screen.getByText('Compare runs')).toBeInTheDocument()
@@ -320,6 +326,18 @@ describe('ScenarioRunHistorySection', () => {
     // comparison-dialog column header — so assert presence via count rather than getByText.
     expect(screen.getAllByText(new Date(runA.created_at).toLocaleString())).toHaveLength(2)
     expect(screen.getAllByText(new Date(runB.created_at).toLocaleString())).toHaveLength(2)
+  })
+
+  it('does not wrap the selection checkbox in a label, so it never shares a click target with the row toggle', async () => {
+    const runs = [makeRun({ id: 'run-1' }), makeRun({ id: 'run-2' })]
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: runs })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    const checkboxes = await waitFor(() => screen.getAllByRole('checkbox'))
+    expect(checkboxes[0].closest('label')).toBeNull()
+    fireEvent.click(checkboxes[0])
+    expect(checkboxes[0]).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryAllByRole('button', { expanded: true })).toHaveLength(0)
   })
 
   it('opens the comparison dialog already maximized to fill the viewport', async () => {
@@ -412,5 +430,6 @@ describe('ScenarioRunHistorySection', () => {
     // signals disabled state via `aria-disabled` rather than the DOM `disabled` property
     // jest-dom's `toBeDisabled()` checks for.
     expect(checkboxes[2]).toHaveAttribute('aria-disabled', 'true')
+    expect(checkboxes[2].parentElement).toHaveAttribute('title', expect.stringMatching(/unselect one first/i))
   })
 })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { AlertTriangle, ChevronRight, GitCompare, History, RotateCcw } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -56,9 +56,10 @@ function isStepFailed(step: ScenarioStepRun): boolean {
 
 interface ScenarioRunHistoryRowProps {
   run: ScenarioRun
-  selectable: boolean
   selected: boolean
-  selectionDisabled: boolean
+  /** Why this row can't be picked right now, or `null` when it can — shown as the checkbox's
+   * hover title; the same reason is always on screen in the section header's compare hint. */
+  selectionDisabledReason: string | null
   onToggleSelect: () => void
   canReRunFailedSteps: boolean
   isRunning: boolean
@@ -67,9 +68,8 @@ interface ScenarioRunHistoryRowProps {
 
 function ScenarioRunHistoryRow({
   run,
-  selectable,
   selected,
-  selectionDisabled,
+  selectionDisabledReason,
   onToggleSelect,
   canReRunFailedSteps,
   isRunning,
@@ -88,17 +88,18 @@ function ScenarioRunHistoryRow({
   return (
     <div className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
       <div className="flex items-center gap-1">
-        {selectable && (
-          <label className="flex items-center justify-center h-7 w-6 shrink-0 cursor-pointer">
-            <Checkbox
-              checked={selected}
-              onCheckedChange={onToggleSelect}
-              disabled={selectionDisabled}
-              aria-label={`Select run from ${runLabel} for comparison`}
-              className="h-3.5 w-3.5"
-            />
-          </label>
-        )}
+        {/* WF-04 — a plain wrapper, not a <label>: the row's expand button sits right beside it,
+            and the checkbox's enlarged hit area is kept inside this 24px cell so a click on the
+            chevron expands and a click on the box selects. */}
+        <div className="flex items-center justify-center h-7 w-6 shrink-0" title={selectionDisabledReason ?? undefined}>
+          <Checkbox
+            checked={selected}
+            onCheckedChange={onToggleSelect}
+            disabled={selectionDisabledReason !== null}
+            aria-label={`Select run from ${runLabel} for comparison`}
+            className="h-3.5 w-3.5 after:-inset-x-[5px]"
+          />
+        </div>
         <button
           type="button"
           className="h-7 px-1.5 flex items-center gap-1.5 flex-1 text-left rounded-sm hover:bg-accent hover:text-accent-foreground"
@@ -232,6 +233,26 @@ export function ScenarioRunHistorySection({
   const runA = runs?.find((r) => r.id === selectedRunIds[0])
   const runB = runs?.find((r) => r.id === selectedRunIds[1])
   const canCompare = selectedRunIds.length === 2
+  const runCount = runs?.length ?? 0
+  const compareHintId = useId()
+  // WF-04 — the selection state is always spelled out, so a click that changes nothing
+  // else on screen (the first pick) or can't happen (a third pick) still reads as handled.
+  const compareHint =
+    runCount < 2
+      ? 'Compare needs 2 runs — run again to get a second'
+      : selectedRunIds.length === 0
+        ? 'Select 2 runs to compare'
+        : selectedRunIds.length === 1
+          ? 'Select 1 more run to compare'
+          : '2 selected — unselect one to pick a different run'
+
+  function selectionDisabledReason(runId: string): string | null {
+    if (runCount < 2) return 'Compare needs at least 2 runs'
+    if (selectedRunIds.length >= 2 && !selectedRunIds.includes(runId)) {
+      return 'Two runs are already selected — unselect one first'
+    }
+    return null
+  }
 
   return (
     <div className="flex flex-col gap-1.5 pt-2 border-t border-border/50">
@@ -240,17 +261,24 @@ export function ScenarioRunHistorySection({
           <History size={11} />
           History
         </span>
-        {canCompare && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-6 px-2 text-[10px]"
-            onClick={() => setCompareOpen(true)}
-          >
-            <GitCompare size={11} className="mr-1" />
-            Compare selected
-          </Button>
+        {runCount > 0 && (
+          <div className="flex items-center gap-2 min-w-0">
+            <span id={compareHintId} className="text-[10px] text-muted-foreground truncate" aria-live="polite">
+              {compareHint}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-[10px] shrink-0"
+              disabled={!canCompare}
+              aria-describedby={compareHintId}
+              onClick={() => setCompareOpen(true)}
+            >
+              <GitCompare size={11} className="mr-1" />
+              Compare selected
+            </Button>
+          </div>
         )}
       </div>
 
@@ -275,9 +303,8 @@ export function ScenarioRunHistorySection({
               <ScenarioRunHistoryRow
                 key={run.id}
                 run={run}
-                selectable={runs.length > 1}
                 selected={selectedRunIds.includes(run.id)}
-                selectionDisabled={!selectedRunIds.includes(run.id) && selectedRunIds.length >= 2}
+                selectionDisabledReason={selectionDisabledReason(run.id)}
                 onToggleSelect={() => toggleSelect(run.id)}
                 canReRunFailedSteps={canReRunFailedSteps}
                 isRunning={isRunning}

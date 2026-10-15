@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: fbf01a11baf703ea28efef4ccde4a87844bb369d
+last_synced_commit: 19b945e89b691a18358dd8b90a7b42088b9f82e9
+<!-- 2026-10-15 (WF-04/WF-05/UX-workflow-run-intent-hidden): advanced fbf01a1..19b945e — 19b945e (WF-02/WF-03) carries
+     its own Docs: line. The slices after it (History compare hint; "Each thread must…"/"Whole batch must…" rule names,
+     the Run view's description and per-step rule summary, the unguarded-race warning) carry their own README,
+     scenario-suite and visual-guide-workflows edits, plus five stale-screenshot rows. -->
 <!-- 2026-10-15 (WF-02/WF-03): advanced 621dece..fbf01a1 — 8fcd9e5, 2adae70, 2fa4747 and fbf01a1 each carry
      their own Docs: line. The WF-02/WF-03 slice after it (tree arrows no longer submit the Workflow form; list items
      unnumbered everywhere) carries its own README, endpoints, scenario-suite and history user-guide edits. -->
