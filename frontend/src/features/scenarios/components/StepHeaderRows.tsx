@@ -14,7 +14,15 @@ interface StepHeaderRowsProps {
   onChange: (headers: HeaderRowDraft[]) => void
   suggestions: VariableSuggestion[]
   disabled?: boolean
+  /** What the rows are: a step's headers (default) or its URL's query params — only the
+   *  names, placeholders and the add button's label differ. */
+  kind?: 'header' | 'query'
 }
+
+const ROW_COPY = {
+  header: { name: 'Header name', value: 'Header value', placeholder: 'Value', remove: 'Remove header', add: 'Add Header' },
+  query: { name: 'Query param name', value: 'Query param value', placeholder: 'Value', remove: 'Remove query param', add: 'Add Param' },
+} as const
 
 /**
  * Local-state header row editor for a Scenario Step — mirrors `HeadersEditor`'s
@@ -23,7 +31,9 @@ interface StepHeaderRowsProps {
  * scenario step's headers live in the form's own `StepDraft` state, not
  * `useUIStore.requestDrafts`.
  */
-export function StepHeaderRows({ headers, onChange, suggestions, disabled }: StepHeaderRowsProps) {
+export function StepHeaderRows({ headers, onChange, suggestions, disabled, kind = 'header' }: StepHeaderRowsProps) {
+  const copy = ROW_COPY[kind]
+
   function updateRow(id: string, patch: Partial<HeaderRowDraft>) {
     onChange(headers.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
@@ -45,8 +55,8 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
               value={row.key}
               onChange={(key) => updateRow(row.id, { key })}
               suggestions={suggestions}
-              placeholder="Header name"
-              aria-label="Header name"
+              placeholder={copy.name}
+              aria-label={copy.name}
               className="h-6 text-[11px]"
               chips
             />
@@ -56,8 +66,8 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
               value={row.value}
               onChange={(value) => updateRow(row.id, { value })}
               suggestions={suggestions}
-              placeholder="Value"
-              aria-label="Header value"
+              placeholder={copy.placeholder}
+              aria-label={copy.value}
               className="h-6 text-[11px]"
               chips
             />
@@ -68,7 +78,7 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
             size="sm"
             className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => removeRow(row.id)}
-            aria-label="Remove header"
+            aria-label={copy.remove}
             disabled={disabled}
           >
             <X size={11} />
@@ -84,7 +94,7 @@ export function StepHeaderRows({ headers, onChange, suggestions, disabled }: Ste
         disabled={disabled}
       >
         <Plus size={10} />
-        Add Header
+        {copy.add}
       </Button>
     </div>
   )

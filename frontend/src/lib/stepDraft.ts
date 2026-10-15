@@ -2,7 +2,7 @@ import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { pickPathParams } from '@/lib/urlTokens'
-import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson } from '@/lib/serializeBody'
+import { defaultBodyMode, formRowsToObject, parseJsonBodyToFormRows, serializeFormRowsToJson } from '@/lib/serializeBody'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type {
@@ -18,6 +18,7 @@ import type {
 } from '@/types/scenario'
 import type { HeaderRowDraft } from '@/features/scenarios/components/StepHeaderRows'
 import type { FormBodyRow } from '@/types/request'
+import type { Field } from '@/types/field'
 
 const PER_THREAD_ASSERTION_TYPES = new Set(['status', 'field', 'arrayLength', 'schema'])
 const COUNT_OPERATORS = new Set(['eq', 'lte', 'gte'])
@@ -270,6 +271,89 @@ export function parseJsonField(text: string, label: string): ScenarioStepBody | 
   }
 }
 
+/** The body a step sends. In Form the rows are the body (no enabled, keyed row sends none),
+ * so what the rows show is what Send, Save and the Run use, whatever the Raw text last held;
+ * in Raw it is the text, `undefined` when that isn't a JSON object or array. */
+export function stepRequestBody(
+  step: Pick<StepDraft, 'bodyMode' | 'bodyRows' | 'bodyText'>,
+): ScenarioStepBody | null | undefined {
+  if (step.bodyMode === 'form') {
+    const object = formRowsToObject(step.bodyRows)
+    return Object.keys(object).length > 0 ? object : null
+  }
+  return parseJsonField(step.bodyText, 'Body')
+}
+
+/** Whether Raw text is a body the Form rows can't hold exactly (a top-level list, `{}`, a value
+ * the rows would round): valid JSON that `defaultBodyMode` keeps in Raw. Switching such a body
+ * to Form would show no rows and send nothing, so it stays in Raw. Text that isn't valid JSON
+ * yet returns `false` — the rows keep what they last held. */
+export function bodyTextNeedsRaw(bodyText: string): boolean {
+  if (!bodyText.trim()) return false
+  try {
+    JSON.parse(bodyText)
+  } catch {
+    return false
+  }
+  return defaultBodyMode(bodyText) === 'raw'
+}
+
+/** The request DTO's required fields a step's body leaves out or empty (`null`, blank text or
+ * an empty list) — Laravel's `required` rule rejects each of these with a 422, so the step's
+ * Send waits until they're filled. Only an object body (or none) is checked; a list has no fields. */
+export function emptyRequiredBodyFields(
+  body: ScenarioStepBody | null | undefined,
+  fields: Pick<Field, 'name' | 'required'>[] | undefined,
+): string[] {
+  // Raw text that isn't JSON yet gets its own "must be valid JSON" message on Send.
+  if (!fields || body === undefined || Array.isArray(body)) return []
+  const object = body ?? {}
+  return fields
+    .filter((field) => field.required)
+    .map((field) => field.name)
+    .filter((name) => {
+      const value = object[name]
+      if (value === undefined || value === null) return true
+      if (typeof value === 'string') return value.trim() === ''
+      return Array.isArray(value) && value.length === 0
+    })
+}
+
+// ── Query params (rows under the URL, like the request builder's Params tab) ──
+
+/** A step URL's query string as rows, and the URL without it. No decoding, so a `{{variable}}`
+ * survives the round trip (same rule as `ParamsEditor`). A URL with a `#fragment` is left whole. */
+export function splitStepUrl(url: string): { url: string; queryRows: HeaderRowDraft[] } {
+  const qIdx = url.indexOf('?')
+  if (qIdx === -1 || url.includes('#')) return { url, queryRows: [] }
+  const queryRows = url
+    .slice(qIdx + 1)
+    .split('&')
+    .filter(Boolean)
+    .map((pair) => {
+      const eqIdx = pair.indexOf('=')
+      return {
+        id: crypto.randomUUID(),
+        key: eqIdx === -1 ? pair : pair.slice(0, eqIdx),
+        value: eqIdx === -1 ? '' : pair.slice(eqIdx + 1),
+      }
+    })
+  return { url: url.slice(0, qIdx), queryRows }
+}
+
+/** The URL a step sends and saves: its URL with its keyed query rows appended (no encoding,
+ * so `{{variable}}` tokens reach interpolation intact). */
+export function stepRequestUrl(step: Pick<StepDraft, 'url' | 'queryRows'>): string {
+  const url = step.url.trim()
+  const qs = step.queryRows
+    .filter((row) => row.key.trim())
+    // A bare `?flag` (no `=`) stays bare, so a saved URL round-trips unchanged.
+    .map((row) => (row.value === '' ? row.key.trim() : `${row.key.trim()}=${row.value}`))
+    .join('&')
+  if (!qs) return url
+  return `${url}${url.includes('?') ? '&' : '?'}${qs}`
+}
+
 export function statusColorClass(status: number): string {
   if (status === 0) return 'text-muted-foreground'
   if (status < 300) return 'text-green-700 dark:text-green-400'
@@ -383,6 +467,9 @@ export interface StepDraft {
   method: HttpMethod
   url: string
   headers: HeaderRowDraft[]
+  /** The URL's query params as rows (`url` holds the URL without them); joined back by
+   * `stepRequestUrl` for Send, Save and the Run. */
+  queryRows: HeaderRowDraft[]
   /** Values for the url's `:name` path params, keyed by name. Keys no longer in the url are
    * dropped on save (`pickPathParams`). */
   pathParams: Record<string, string>
@@ -445,6 +532,7 @@ export function newStepDraft(): StepDraft {
     method: 'GET',
     url: '',
     headers: [],
+    queryRows: [],
     pathParams: {},
     bodyMode: 'form',
     bodyRows: [],
@@ -474,7 +562,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       endpointId: step.endpoint_id,
       label: step.label,
       method: step.method,
-      url: step.url,
+      ...splitStepUrl(step.url),
       headers: recordToHeaderRows(step.headers),
       pathParams: pickPathParams(step.url, step.path_params) ?? {},
       // A body the Form rows can't hold (an array, a value they'd round) would be dropped or
@@ -568,7 +656,8 @@ export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | und
   const expectedUrl = /^https?:\/\//i.test(endpoint.path)
     ? endpoint.path
     : combineBaseAndPath(effectiveBase, endpoint.path)
-  if (step.url !== expectedUrl) diverged.push('URL')
+  // The query string lives in the step's Query Params rows, so only the URL before it compares.
+  if (step.url !== splitStepUrl(expectedUrl).url) diverged.push('URL')
   if (step.authType !== endpoint.auth_type) diverged.push('auth')
   return diverged
 }
@@ -590,7 +679,7 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
   const steps: ScenarioStepPayload[] = []
   for (const [index, step] of form.steps.entries()) {
     const headers = headerRowsToRecord(step.headers)
-    const body = parseJsonField(step.bodyText, 'Body')
+    const body = stepRequestBody(step)
     if (body === undefined) {
       return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.` }
     }
@@ -604,7 +693,7 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
       endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
       label: step.label.trim(),
       method: step.method,
-      url: step.url.trim(),
+      url: stepRequestUrl(step),
       path_params: pickPathParams(step.url, step.pathParams),
       headers,
       body,

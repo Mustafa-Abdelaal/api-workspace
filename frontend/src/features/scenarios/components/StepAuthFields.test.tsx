@@ -22,6 +22,34 @@ describe('StepAuthFields', () => {
     expect(screen.getByLabelText('Bearer token')).toHaveValue('{{authToken}}')
   })
 
+  it('shows a {{variable}} in the bearer token as a chip, green when it resolves and red when not (WF-07)', () => {
+    render(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{authToken}} {{missing}}' }}
+        onChange={vi.fn()}
+        suggestions={[{ key: 'authToken', value: 'abc123', scope: 'env' }]}
+        projectId="proj-1"
+      />,
+    )
+    expect(screen.getByText('{{authToken}}')).toHaveClass('text-emerald-600')
+    expect(screen.getByText('{{missing}}')).toHaveClass('text-red-700')
+  })
+
+  it('chips a {{variable}} in the basic auth and API key fields too (WF-07)', () => {
+    const { unmount } = render(
+      <StepAuthFields authType="basic" authConfig={{ type: 'basic', username: '{{user}}', password: '{{pass}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />,
+    )
+    expect(screen.getByText('{{user}}')).toBeInTheDocument()
+    expect(screen.getByText('{{pass}}')).toBeInTheDocument()
+    unmount()
+    render(
+      <StepAuthFields authType="api_key" authConfig={{ type: 'api_key', keyVariable: '{{api_key}}', keyHeader: '{{header}}' }} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />,
+    )
+    expect(screen.getByText('{{api_key}}')).toBeInTheDocument()
+    expect(screen.getByText('{{header}}')).toBeInTheDocument()
+  })
+
   it('shows basic auth username/password fields when authType is basic', () => {
     render(
       <StepAuthFields

@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, forwardRef } from 'react'
+import { useRef, useState, useCallback, useEffect, useLayoutEffect, forwardRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { VariableChipSpan } from './variableChips'
@@ -279,6 +279,22 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     const chipParts = chips ? parseVariableChips(value) : []
     const chipModeActive = chips && chipParts.some((p) => p.type === 'var')
 
+    // The overlay copies the real input's own font size and side padding, read from the
+    // rendered field, so a denser field (a Workflow step's `text-[11px]`, a `px-2` auth field)
+    // keeps its chips on top of the caret instead of drifting a pixel per character.
+    const [overlayBox, setOverlayBox] = useState<{ fontSize: string; paddingLeft: string; paddingRight: string } | null>(null)
+    useLayoutEffect(() => {
+      const input = inputRef.current
+      if (!chipModeActive || !input) return
+      const { fontSize, paddingLeft, paddingRight } = getComputedStyle(input)
+      if (!fontSize) return
+      setOverlayBox((prev) =>
+        prev && prev.fontSize === fontSize && prev.paddingLeft === paddingLeft && prev.paddingRight === paddingRight
+          ? prev
+          : { fontSize, paddingLeft, paddingRight },
+      )
+    }, [chipModeActive, className, inputRef])
+
     // ── Render ──────────────────────────────────────────────────────────────────
 
     return (
@@ -317,7 +333,8 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
         />
         {chipModeActive && (
           <div
-            className="absolute inset-0 flex items-center px-3 pointer-events-none overflow-hidden rounded-lg"
+            className={cn('absolute inset-0 flex items-center pointer-events-none overflow-hidden rounded-lg', !overlayBox && 'px-3')}
+            style={overlayBox ?? undefined}
             aria-hidden
           >
             <span
@@ -326,11 +343,11 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
             >
               {chipParts.map((part, i) =>
                 part.type === 'text' ? (
-                  <span key={i} className="font-mono text-xs text-foreground whitespace-pre">
+                  <span key={i} className={cn('font-mono text-foreground whitespace-pre', !overlayBox && 'text-xs')}>
                     {part.content}
                   </span>
                 ) : (
-                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} inheritFontSize={!!overlayBox} />
                 ),
               )}
             </span>

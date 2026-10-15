@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -10,6 +10,7 @@ import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioSte
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
+import { hasUnsavedSuiteChanges } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
@@ -37,6 +38,13 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
+  // WF-01 — Run fires the saved workflow, so edits still sitting in the Edit view would
+  // silently not be part of it. Same comparison as the tab's unsaved dot.
+  const editDraftForm = useUIStore((s) => s.scenarioDrafts[suite.id]?.form)
+  const hasUnsavedEdits = useMemo(
+    () => (editDraftForm ? hasUnsavedSuiteChanges(editDraftForm, suite) : false),
+    [editDraftForm, suite],
+  )
 
   function handleFocusVariable(key: string) {
     // The suite's *own* project, not whatever the sidebar happens to have selected right
@@ -185,6 +193,19 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
               )
             })}
           </ol>
+        )}
+
+        {hasUnsavedEdits && !isRunning && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+              <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <span>This workflow has unsaved edits. Run sends the saved version — save in Edit to run your changes.</span>
+            </p>
+            <Button variant="outline" size="xs" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
+              <Pencil />
+              Open Edit
+            </Button>
+          </div>
         )}
 
         {/* Pre-flight, before a click: the same live `unresolvedVariables` the Run button would

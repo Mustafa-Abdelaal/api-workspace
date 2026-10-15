@@ -20,6 +20,8 @@ import { getVisibleProjectDefaultHeaders } from '@/lib/headerDedupe'
 import { extractPathParamKeys } from '@/lib/urlTokens'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
+import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -31,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { HTTP_METHODS } from '@/lib/constants'
+import { BODY_METHODS, HTTP_METHODS } from '@/lib/constants'
 import {
   ASSERTIONS_ERROR_MESSAGE,
   BODY_ERROR_MESSAGE,
@@ -39,12 +41,16 @@ import {
   assertionsTextToRows,
   bodyRowsForForm,
   bodyRowsToText,
+  bodyTextNeedsRaw,
+  emptyRequiredBodyFields,
   extractSuggestions,
   insertExtractRuleRow,
   parseAssertionsField,
   parseJsonField,
   statusColorClass,
   stepEndpointDivergence,
+  stepRequestBody,
+  stepRequestUrl,
   type DryRunResult,
   type StepDraft,
   type StepFieldTouched,
@@ -197,6 +203,24 @@ export function ScenarioStepCard({
     [step, boundEndpoint, effectiveBase],
   )
 
+  const sendsBody = BODY_METHODS.has(step.method)
+  const requestUrl = stepRequestUrl(step)
+  // A body the rows can't hold (a top-level list, `{}`) stays in Raw: in Form it would show
+  // no rows and send nothing.
+  const bodyNeedsRaw = useMemo(
+    () => step.bodyMode === 'raw' && bodyTextNeedsRaw(step.bodyText),
+    [step.bodyMode, step.bodyText],
+  )
+  // WF-01 — a bound endpoint's request DTO says which body fields are required; Send waits
+  // until they're filled instead of firing a request that can only come back 422.
+  const { data: requestDTO } = useDTOQuery(boundEndpoint && sendsBody ? boundEndpoint.id : '')
+  const { data: requestDTOFields } = useFieldListForDTO(sendsBody ? requestDTO?.id : null)
+  const missingRequiredFields = useMemo(
+    () => (sendsBody ? emptyRequiredBodyFields(stepRequestBody(step), requestDTOFields) : []),
+    [sendsBody, step, requestDTOFields],
+  )
+  const missingRequiredId = `step-${step.key}-missing-required`
+
   return (
     <div
       ref={setNodeRef}
@@ -229,7 +253,7 @@ export function ScenarioStepCard({
             </span>
             {step.url && (
               <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]">
-                {step.url}
+                {requestUrl}
               </span>
             )}
             <span
@@ -299,7 +323,8 @@ export function ScenarioStepCard({
           className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0 disabled:opacity-40"
           onClick={onDryRun}
           aria-label={`Send step ${index + 1}`}
-          disabled={isPending || dryRun?.status === 'sending' || !step.url.trim()}
+          aria-describedby={missingRequiredFields.length > 0 ? missingRequiredId : undefined}
+          disabled={isPending || dryRun?.status === 'sending' || !step.url.trim() || missingRequiredFields.length > 0}
         >
           {dryRun?.status === 'sending' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
         </button>
@@ -313,6 +338,16 @@ export function ScenarioStepCard({
           <Trash2 size={12} />
         </button>
       </div>
+
+      {missingRequiredFields.length > 0 && (
+        <p id={missingRequiredId} className="flex items-start gap-1 pl-6 text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
+          <AlertTriangle size={10} className="mt-px shrink-0" aria-hidden="true" />
+          <span>
+            Send is off until the required body {missingRequiredFields.length === 1 ? 'field is' : 'fields are'} filled:{' '}
+            <span className="font-mono">{missingRequiredFields.join(', ')}</span>
+          </span>
+        </p>
+      )}
 
       {!isCollapsed && (
         <>
@@ -328,7 +363,7 @@ export function ScenarioStepCard({
             </button>
             {step.mode === 'endpoint' && step.url && (
               <span className="text-[10px] font-mono text-muted-foreground truncate">
-                {step.method} {step.url}
+                {step.method} {requestUrl}
               </span>
             )}
             {divergedFields.length > 0 && (
@@ -357,6 +392,21 @@ export function ScenarioStepCard({
               </div>
             </div>
           )}
+          {/* The URL's query string as rows — an endpoint-mode step has no URL field, so this is
+              where a GET's inputs (e.g. a search `keyword`) are filled in. */}
+          <div className="flex gap-2">
+            <span className="w-4 shrink-0" />
+            <div className="flex flex-col gap-1 flex-1 min-w-0">
+              <Label className="text-[10px] text-muted-foreground">Query Params (optional)</Label>
+              <StepHeaderRows
+                kind="query"
+                headers={step.queryRows}
+                onChange={(queryRows) => onUpdate({ queryRows })}
+                suggestions={headerSuggestions}
+                disabled={isPending}
+              />
+            </div>
+          </div>
           <div className="flex gap-2 items-center">
             <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
             <button
@@ -494,15 +544,21 @@ export function ScenarioStepCard({
                     type="button"
                     role="tab"
                     aria-selected={step.bodyMode === 'form'}
-                    onClick={() => onUpdate({
-                      bodyMode: 'form',
-                      bodyRows: bodyRowsForForm(step.bodyMode, step.bodyText, step.bodyRows),
-                    })}
+                    aria-disabled={bodyNeedsRaw || undefined}
+                    aria-describedby={bodyNeedsRaw ? `step-${step.key}-body-needs-raw` : undefined}
+                    onClick={() => {
+                      if (bodyNeedsRaw) return
+                      onUpdate({
+                        bodyMode: 'form',
+                        bodyRows: bodyRowsForForm(step.bodyMode, step.bodyText, step.bodyRows),
+                      })
+                    }}
                     className={cn(
                       'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
                       step.bodyMode === 'form'
                         ? 'bg-muted/60 text-foreground'
                         : 'bg-transparent text-muted-foreground hover:text-foreground',
+                      bodyNeedsRaw && 'opacity-50 cursor-not-allowed hover:text-muted-foreground',
                     )}
                   >
                     Form
@@ -545,7 +601,18 @@ export function ScenarioStepCard({
                   {touched?.body && bodyInvalid && (
                     <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{BODY_ERROR_MESSAGE}</p>
                   )}
+                  {bodyNeedsRaw && (
+                    <p id={`step-${step.key}-body-needs-raw`} className="text-[10px] text-muted-foreground leading-tight">
+                      Rows can't hold this body (a list, an empty object, or a value the rows would change), so it stays in Raw and is sent as written.
+                    </p>
+                  )}
                 </>
+              )}
+              {/* The trap behind WF-01: rows typed into a GET step's body were never sent. */}
+              {!sendsBody && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
+                <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
+                  {step.method} sends no body, so this isn't sent — put its inputs in Query Params.
+                </p>
               )}
             </div>
           </div>

@@ -11,6 +11,9 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 interface VariableChipSpanProps {
   varKey: string
   suggestions: VariableSuggestion[]
+  /** Takes the surrounding overlay's font size instead of `text-xs` — `VariableInput` sets
+   *  it from the real input, so the chip stays as wide as the text it covers. */
+  inheritFontSize?: boolean
 }
 
 /**
@@ -20,7 +23,7 @@ interface VariableChipSpanProps {
  * URLBar.tsx's ChipSpan so any `{{var}}`-accepting field can offer the same
  * hover-preview/override affordance, not just the URL bar.
  */
-export function VariableChipSpan({ varKey, suggestions }: VariableChipSpanProps) {
+export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false }: VariableChipSpanProps) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const setSessionOverride = useUIStore((s) => s.setSessionOverride)
   const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
@@ -108,7 +111,8 @@ export function VariableChipSpan({ varKey, suggestions }: VariableChipSpanProps)
       <span
         ref={chipRef}
         className={cn(
-          'font-mono text-xs rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
+          'font-mono rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
+          !inheritFontSize && 'text-xs',
           isResolved
             ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 decoration-emerald-500/50'
             : 'text-red-700 dark:text-red-400 bg-red-500/10 decoration-red-500/50',

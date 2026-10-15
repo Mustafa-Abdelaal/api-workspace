@@ -128,6 +128,7 @@ export function OAuth2AuthFields({
                   value={config.auth_url ?? ''}
                   onChange={(v) => onPatch({ auth_url: v || undefined })}
                   suggestions={suggestions}
+                  chips={context === 'step'}
                   aria-label="OAuth2 auth URL"
                 />
               </div>
@@ -151,6 +152,7 @@ export function OAuth2AuthFields({
               value={config.token_url ?? ''}
               onChange={(v) => onPatch({ token_url: v || undefined })}
               suggestions={suggestions}
+              chips={context === 'step'}
               aria-label="OAuth2 token URL"
             />
           </div>
@@ -162,6 +164,7 @@ export function OAuth2AuthFields({
               value={config.client_id ?? ''}
               onChange={(v) => onPatch({ client_id: v || undefined })}
               suggestions={suggestions}
+              chips={context === 'step'}
               aria-label="OAuth2 client ID"
             />
           </div>
@@ -191,6 +194,7 @@ export function OAuth2AuthFields({
                   value={secret}
                   onChange={(v) => { setSecretRevealed(true); onPatch({ client_secret: v || undefined }) }}
                   suggestions={suggestions}
+                  chips={context === 'step'}
                   aria-label="OAuth2 client secret"
                 />
                 {secretIsLiteral && (
@@ -237,6 +241,7 @@ export function OAuth2AuthFields({
               value={config.scope ?? ''}
               onChange={(v) => onPatch({ scope: v || undefined })}
               suggestions={suggestions}
+              chips={context === 'step'}
               aria-label="OAuth2 scope"
             />
           </div>

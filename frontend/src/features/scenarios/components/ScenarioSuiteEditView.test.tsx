@@ -1589,3 +1589,145 @@ describe('ScenarioSuiteEditView — edit mode', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
 })
+
+describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it("seeds a GET endpoint's own query params as Query Params rows, and Send puts them in the URL", async () => {
+    let requestedUrl = ''
+    server.use(
+      http.get(/https:\/\/api\.example\.com\/items\/search/, ({ request }) => {
+        requestedUrl = request.url
+        return HttpResponse.json({ data: [] }, { status: 200 })
+      }),
+    )
+    const endpoint = {
+      ...mockEndpoints[0],
+      path: 'https://api.example.com/items/search',
+      query_params: [
+        { key: 'keyword', value: '', enabled: true },
+        { key: 'prefix_search', value: '1', enabled: false },
+      ],
+    }
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+
+    const names = await screen.findAllByLabelText('Query param name')
+    expect(names.map((input) => (input as HTMLInputElement).value)).toEqual(['keyword'])
+    fireEvent.change(screen.getByLabelText('Query param value'), { target: { value: 'aspirin' } })
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
+    expect(new URL(requestedUrl).search).toBe('?keyword=aspirin')
+  })
+
+  it("prefills the body from the endpoint's own saved request when it has no Example, ahead of its DTO", async () => {
+    const endpoint = { ...mockEndpoints[1], body: '{"email": "ann@example.com", "name": "Ann"}', body_mode: 'raw' as const }
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+
+    await waitFor(() => {
+      const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+      const values = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      expect(Object.fromEntries(keys.map((k, i) => [k.value, values[i].value]))).toEqual({
+        email: 'ann@example.com',
+        name: 'Ann',
+      })
+    })
+    expect(screen.queryByText('No saved example to prefill from.')).not.toBeInTheDocument()
+  })
+
+  it("falls back to the endpoint's saved body when its Example was saved without a request body", async () => {
+    const endpoint = { ...mockEndpoints[0], method: 'POST' as const, body: '{"keyword": "aspirin"}', body_mode: 'raw' as const }
+    const example = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+    expect(example.request_body).toBeNull()
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+
+    await waitFor(() => expect(screen.getByLabelText('Body row key')).toHaveValue('keyword'))
+    expect(screen.getByLabelText('Body row value')).toHaveValue('aspirin')
+    // The Example's own headers still win over the endpoint's saved ones.
+    await waitFor(() => expect(screen.getByLabelText('Header name')).toHaveValue('Authorization'))
+  })
+
+  it('keeps Send off while a required DTO body field is empty, and names it', async () => {
+    let posted: unknown = null
+    server.use(
+      http.post(/\/users$/, async ({ request }) => {
+        posted = await request.json()
+        return HttpResponse.json({ id: 'u1' }, { status: 201 })
+      }),
+    )
+    const endpoint = { ...mockEndpoints[1], path: 'https://api.example.com/users' }
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [mockEndpoints[0], endpoint] })),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+
+    expect(await screen.findByText(/Send is off until the required body field is filled/)).toHaveTextContent('email')
+    const send = screen.getByRole('button', { name: /send step 1/i })
+    expect(send).toBeDisabled()
+
+    const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+    const emailIndex = keys.findIndex((k) => k.value === 'email')
+    fireEvent.change(screen.getAllByLabelText('Body row value')[emailIndex], { target: { value: 'ann@example.com' } })
+    expect(screen.queryByText(/Send is off/)).not.toBeInTheDocument()
+    expect(send).toBeEnabled()
+
+    fireEvent.click(send)
+    await waitFor(() => expect(posted).toEqual({ email: 'ann@example.com', role: 'user' }))
+  })
+
+  it('sends the Form rows on Send even when the Raw text was left invalid', async () => {
+    let posted: unknown = null
+    server.use(
+      http.post('https://api.example.com/search', async ({ request }) => {
+        posted = await request.json()
+        return HttpResponse.json({}, { status: 200 })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Search', 'https://api.example.com/search')
+    useUIStore.getState().updateScenarioDraft(TAB_ID, (d) => ({
+      ...d,
+      form: {
+        ...d.form,
+        steps: d.form.steps.map((step) => ({
+          ...step,
+          method: 'POST' as const,
+          bodyMode: 'form' as const,
+          bodyRows: [{ id: 'r1', key: 'keyword', value: 'aspirin', enabled: true }],
+          bodyText: '{ half typed',
+        })),
+      },
+    }))
+    fireEvent.click(await screen.findByRole('button', { name: /send step 1/i }))
+    await waitFor(() => expect(posted).toEqual({ keyword: 'aspirin' }))
+  })
+
+  it('keeps a list body in Raw: Form is refused and says why', () => {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Bulk', 'https://api.example.com/bulk')
+    clickBodyRawTab()
+    fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), { target: { value: '[{"id": 1}]' } })
+    const tablist = screen.getByRole('tablist', { name: 'Body input mode' })
+    const formTab = within(tablist).getByRole('tab', { name: 'Form' })
+    expect(formTab).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(formTab)
+    expect(within(tablist).getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText(/Rows can't hold this body/)).toBeInTheDocument()
+  })
+
+  it('warns that a GET step does not send the body rows typed into it', () => {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Search', 'https://api.example.com/search')
+    expect(screen.queryByText(/sends no body/)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Add Row' }))
+    fireEvent.change(screen.getByLabelText('Body row key'), { target: { value: 'keyword' } })
+    expect(screen.getByText("GET sends no body, so this isn't sent — put its inputs in Query Params.")).toBeInTheDocument()
+  })
+})

@@ -111,6 +111,23 @@ describe('OAuth2AuthFields — grants', () => {
     useAuthStore.setState({ token: mockToken, user: mockUser })
   })
 
+  it('chips a {{variable}} in a Workflow step only, leaving the request panel unchanged (WF-07)', () => {
+    const props = {
+      config: { type: 'oauth2' as const, token_url: '{{token_url}}', client_id: 'app' },
+      onPatch: vi.fn(),
+      suggestions: [],
+      projectId: PROJECT_ID,
+      endpointId: null,
+      fieldClassName: 'h-6 text-[11px]',
+    }
+    const { unmount } = renderWithProviders(<OAuth2AuthFields {...props} context="step" />)
+    expect(screen.getByText('{{token_url}}')).toBeInTheDocument()
+    unmount()
+    renderWithProviders(<OAuth2AuthFields {...props} context="request" />)
+    expect(screen.queryByText('{{token_url}}')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('OAuth2 token URL')).toHaveValue('{{token_url}}')
+  })
+
   it('switches the grant type', async () => {
     const user = userEvent.setup()
     const onPatch = renderConfig({ type: 'oauth2', token_url: TOKEN_URL })

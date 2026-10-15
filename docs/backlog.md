@@ -30,11 +30,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### WF-01 Step body params missing / dry-run sends empty body → 422
-**Symptom:** step 1 (login) prefilled, step 2 (item search) showed no body params, manual rows still sent `{}` (network tab empty) → `422 pages.invalid_inputs`.
-**Suspects:** `ScenarioSuiteEditView.tsx:274-350` only prefills from Example else DTO — no Example/DTO = 0 rows; `stepDraft.ts:589-633` + `handleDryRun:368-384` serialize only `bodyText`, `serializeBody.ts:219-224` returns `''` on 0/disabled/blank-key rows → `rawBody=null` → empty send; `useRunScenarioSuite.ts:43-69` builds from persisted suite not Edit draft (unsaved edits send stale). Array top-level bodies also return `[]` (`stepDraft.ts:231`). **Fix:** prefill fallback + serialize `bodyRows` directly + block Send on empty-required + warn unsaved.
-**Size:** M.
-
 ### WF-02 Expanding error response kicks back to Run tab
 **Symptom:** 422 `2 fields → message/errors/item 0/item 1`, clicking arrow expands then jumps to Run tab, can't inspect.
 **Suspects:** `JsonTreeNode.tsx:182-193` hover `Layers` "View in contract" → `WorkspacePage.tsx:852-859 setViewMode('contract')` (mis-click on chevron hits it); workflow Run view itself has no tab-steal (`ScenarioTabView.tsx:62-77`), likely dry-run tree in Edit card + `ScenarioStepCard.tsx:317` collapse-remount or `ResponseViewer.tsx:81-89` viewTab reset. **Fix:** stopPropagation + isolate hover action, preserve expand state, don't remount on expand.
@@ -55,10 +50,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 ### WF-06 Workflow-scoped variables (replace env/project/global dropdown)
 **Current:** `StepExtractRows.tsx:54-69` `EXTRACT_SCOPES=['env','project','global']` default env, persisted `useRunScenarioSuite.ts:150-152` into real stores. User: values extracted mid-workflow have no business outside it. **Fix:** remove scope dropdown; variable name becomes select-or-type: pick existing (any scope) or type new → stored workflow-local, hidden from Variables tab. Needs scope/type decision + migration of old extractions. Open: allow explicit "promote to env" escape hatch?
 **Size:** M/L (backend `VariableExtractionScope` + `HasScenarioStepRules` + services).
-
-### WF-07 Workflow auth bearer picker not chip-styled
-**Current:** `StepAuthFields.tsx:112-124` + `AuthPanel.tsx:86-96` use `VariableInput` without `chips` → plain text + `{{` autocomplete; green/red only where `chips` passed (`variableChips.tsx:108-115`, `GlobalVariablesPanel.tsx:425,560`). **Fix:** pass `chips` + same resolved/unresolved colors + hover value everywhere a variable can be typed in workflows.
-**Size:** S.
 
 ### VAR-01 Overrides everywhere, same component, per-env per-user; hover input = shortcut
 **Current:** resolution session→override→env→project→global (`interpolation.ts:11-24,162-174`); session overrides ephemeral (`store.ts`); persisted overrides `VariableOverride.php:9-19` (`project_id,user_id,key,value`), routes `api.ts:88-115`, UI only in Global tab (`GlobalVariablesPanel.tsx:273-351`). No per-env override; workflows have none. **Fix:** (a) one shared override-capable VariableInput used in endpoints + workflows + variables panels; (b) override key = (project, environment, user, key) — e.g. different creds per env per user; (c) hover text-input becomes shortcut creating same override record, not separate mechanism.

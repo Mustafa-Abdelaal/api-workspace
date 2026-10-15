@@ -114,11 +114,12 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Token</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              className="h-6 text-[11px]"
               placeholder="{{access_token}} or paste literal token"
               value={authConfig?.token ?? ''}
               onChange={(v) => patchConfig({ token: v || undefined })}
               suggestions={suggestions}
+              chips
               aria-label="Bearer token"
             />
           </div>
@@ -141,22 +142,24 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Username</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              className="h-6 text-[11px]"
               placeholder="{{username}} or literal value"
               value={authConfig?.username ?? ''}
               onChange={(v) => patchConfig({ username: v || undefined })}
               suggestions={suggestions}
+              chips
               aria-label="Basic auth username"
             />
           </div>
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Password</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              className="h-6 text-[11px]"
               placeholder="{{password}} or literal value"
               value={authConfig?.password ?? ''}
               onChange={(v) => patchConfig({ password: v || undefined })}
               suggestions={suggestions}
+              chips
               aria-label="Basic auth password"
             />
           </div>
@@ -168,11 +171,12 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
           <div className="flex flex-col gap-1">
             <Label className="text-[10px] text-muted-foreground">Key Variable</Label>
             <VariableInput
-              className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              className="h-6 text-[11px]"
               placeholder="api_key"
               value={authConfig?.keyVariable ?? ''}
               onChange={(v) => patchConfig({ keyVariable: v || undefined })}
               suggestions={suggestions}
+              chips
               aria-label="API key variable name"
             />
           </div>
@@ -201,11 +205,12 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
             <div className="flex flex-col gap-1">
               <Label className="text-[10px] text-muted-foreground">Header Name</Label>
               <VariableInput
-                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+                className="h-6 text-[11px]"
                 placeholder="X-API-Key"
                 value={authConfig?.keyHeader ?? ''}
                 onChange={(v) => patchConfig({ keyHeader: v || undefined })}
                 suggestions={suggestions}
+                chips
                 aria-label="API key header name"
               />
             </div>
@@ -213,11 +218,12 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
             <div className="flex flex-col gap-1">
               <Label className="text-[10px] text-muted-foreground">Query Param Name</Label>
               <VariableInput
-                className="h-6 text-[11px] font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+                className="h-6 text-[11px]"
                 placeholder="api_key"
                 value={authConfig?.keyParamName ?? ''}
                 onChange={(v) => patchConfig({ keyParamName: v || undefined })}
                 suggestions={suggestions}
+                chips
                 aria-label="API key query param name"
               />
             </div>

@@ -8,6 +8,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { defaultForm } from '@/lib/stepDraft'
 import { ScenarioRunView } from './ScenarioRunView'
 
 const API = 'http://localhost:8000/api'
@@ -19,6 +20,21 @@ describe('ScenarioRunView', () => {
     resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetScenarioRunStore()
+  })
+
+  it('warns that Run sends the saved version while the Edit view holds unsaved edits (WF-01)', () => {
+    const suite = mockScenarioSuites[0]
+    useUIStore.getState().seedScenarioDraft(suite.id, defaultForm(suite))
+    const { unmount } = renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    // A draft that matches the saved workflow is not an unsaved edit.
+    expect(screen.queryByText(/unsaved edits/)).not.toBeInTheDocument()
+    unmount()
+
+    useUIStore.getState().updateScenarioDraft(suite.id, (d) => ({ ...d, form: { ...d.form, thread_count: '9' } }))
+    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    expect(screen.getByText(/This workflow has unsaved edits\. Run sends the saved version/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Open Edit' }))
+    expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
   })
 
   it('renders the suite name and a step/request/peak-thread summary', () => {

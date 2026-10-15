@@ -19,6 +19,11 @@ import {
   parseJsonField,
   reorderSteps,
   stepEndpointDivergence,
+  stepRequestBody,
+  stepRequestUrl,
+  splitStepUrl,
+  bodyTextNeedsRaw,
+  emptyRequiredBodyFields,
   type BatchRuleRowDraft,
   type DryRunResult,
   type ExtractRowDraft,
@@ -690,9 +695,9 @@ describe('hasUnsavedSuiteChanges', () => {
     expect(hasUnsavedSuiteChanges(defaultForm(reordered), saved)).toBe(false)
   })
 
-  it('treats a step body that is not valid JSON as unsaved changes', () => {
+  it('treats a Raw step body that is not valid JSON as unsaved changes', () => {
     const form = defaultForm(saved)
-    form.steps[0] = { ...form.steps[0], bodyText: '{ not json' }
+    form.steps[0] = { ...form.steps[0], bodyMode: 'raw', bodyText: '{ not json' }
     expect(hasUnsavedSuiteChanges(form, saved)).toBe(true)
   })
 
@@ -701,9 +706,105 @@ describe('hasUnsavedSuiteChanges', () => {
     expect(hasUnsavedSuiteChanges({ ...defaultForm(undefined), name: 'New' }, undefined)).toBe(true)
   })
 
-  it('buildSuitePayload explains an invalid body instead of producing a payload', () => {
+  it('buildSuitePayload explains an invalid Raw body instead of producing a payload', () => {
     const form = defaultForm(saved)
-    form.steps[0] = { ...form.steps[0], bodyText: '{ not json' }
+    form.steps[0] = { ...form.steps[0], bodyMode: 'raw', bodyText: '{ not json' }
     expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1') })
+  })
+})
+
+describe('step body and query params (WF-01)', () => {
+  const row = (key: string, value: string, extra: Partial<StepDraft['bodyRows'][number]> = {}) => ({
+    id: key,
+    key,
+    value,
+    enabled: true,
+    ...extra,
+  })
+
+  it('sends the Form rows, not whatever the Raw text last held', () => {
+    const step = { ...newStepDraft(), bodyMode: 'form' as const, bodyRows: [row('keyword', 'aspirin')], bodyText: '' }
+    expect(stepRequestBody(step)).toEqual({ keyword: 'aspirin' })
+    expect(stepRequestBody({ ...step, bodyText: '[1, 2]' })).toEqual({ keyword: 'aspirin' })
+  })
+
+  it('sends no body from Form rows that are all disabled or unkeyed', () => {
+    const step = { ...newStepDraft(), bodyRows: [row('a', '1', { enabled: false }), row('', 'x')], bodyText: '{"a":"1"}' }
+    expect(stepRequestBody(step)).toBeNull()
+  })
+
+  it('sends the Raw text in Raw, a list included, and flags text that is not JSON', () => {
+    const step = { ...newStepDraft(), bodyMode: 'raw' as const, bodyRows: [row('a', '1')] }
+    expect(stepRequestBody({ ...step, bodyText: '[{"id": 1}]' })).toEqual([{ id: 1 }])
+    expect(stepRequestBody({ ...step, bodyText: '{ nope' })).toBeUndefined()
+    expect(stepRequestBody({ ...step, bodyText: '' })).toBeNull()
+  })
+
+  it('keeps a body the rows cannot hold in Raw: a list or {}, not an object or half-typed text', () => {
+    expect(bodyTextNeedsRaw('[1, 2]')).toBe(true)
+    expect(bodyTextNeedsRaw('{}')).toBe(true)
+    expect(bodyTextNeedsRaw('{"a": 1}')).toBe(false)
+    expect(bodyTextNeedsRaw('{ "a": ')).toBe(false)
+    expect(bodyTextNeedsRaw('')).toBe(false)
+  })
+
+  it('lists required DTO fields the body leaves out, null, blank or as an empty list', () => {
+    const fields = [
+      { name: 'email', required: true },
+      { name: 'password', required: true },
+      { name: 'tags', required: true },
+      { name: 'code', required: true },
+      { name: 'note', required: false },
+    ]
+    expect(emptyRequiredBodyFields({ email: '  ', password: null, tags: [], code: '{{code}}' }, fields)).toEqual([
+      'email',
+      'password',
+      'tags',
+    ])
+    expect(emptyRequiredBodyFields(null, fields)).toEqual(['email', 'password', 'tags', 'code'])
+    expect(emptyRequiredBodyFields({ email: 'a', password: 0, tags: [1], code: false }, fields)).toEqual([])
+    expect(emptyRequiredBodyFields([{ email: '' }], fields)).toEqual([])
+    expect(emptyRequiredBodyFields({}, undefined)).toEqual([])
+    expect(emptyRequiredBodyFields(undefined, fields)).toEqual([])
+  })
+
+  it('splits a URL query string into rows and joins it back unchanged, {{variables}} included', () => {
+    const { url, queryRows } = splitStepUrl('/{{tenant}}/items/search?keyword={{term}}&only=1&flag')
+    expect(url).toBe('/{{tenant}}/items/search')
+    expect(queryRows.map(({ key, value }) => [key, value])).toEqual([
+      ['keyword', '{{term}}'],
+      ['only', '1'],
+      ['flag', ''],
+    ])
+    expect(stepRequestUrl({ url, queryRows })).toBe('/{{tenant}}/items/search?keyword={{term}}&only=1&flag')
+    expect(stepRequestUrl({ url: ' /x ', queryRows: [{ id: '1', key: ' ', value: 'dropped' }] })).toBe('/x')
+    expect(splitStepUrl('/x?a=1#top')).toEqual({ url: '/x?a=1#top', queryRows: [] })
+  })
+
+  it('saves the query rows as part of the step URL, and reopens them as rows', () => {
+    const form = defaultForm(undefined)
+    form.name = 'Search'
+    form.steps = [{ ...newStepDraft(), url: '/items/search', queryRows: [{ id: 'q', key: 'keyword', value: 'aspirin' }] }]
+    const built = buildSuitePayload(form)
+    expect('payload' in built && built.payload.steps[0].url).toBe('/items/search?keyword=aspirin')
+
+    const reopened = defaultForm({
+      steps: [{ ...('payload' in built ? built.payload.steps[0] : {}), id: 'st1' }],
+    } as unknown as ScenarioSuite)
+    expect(reopened.steps[0].url).toBe('/items/search')
+    expect(reopened.steps[0].queryRows.map(({ key, value }) => [key, value])).toEqual([['keyword', 'aspirin']])
+  })
+
+  it('does not flag the URL as diverged when the endpoint path carries the query the rows now hold', () => {
+    const step: StepDraft = {
+      ...newStepDraft(),
+      mode: 'endpoint',
+      endpointId: 'ep-1',
+      method: 'GET',
+      url: '/users/search',
+      queryRows: [{ id: 'q', key: 'keyword', value: 'x' }],
+      authType: 'bearer',
+    }
+    expect(stepEndpointDivergence(step, endpoint({ path: '/users/search?keyword=x' }), '')).toEqual([])
   })
 })

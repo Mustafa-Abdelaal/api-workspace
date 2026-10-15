@@ -60,6 +60,9 @@ import {
   reorderSteps,
   buildSuitePayload,
   hasUnsavedSuiteChanges,
+  splitStepUrl,
+  stepRequestBody,
+  stepRequestUrl,
 } from '@/lib/stepDraft'
 import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -278,10 +281,18 @@ export function ScenarioSuiteEditView({
     const url = /^https?:\/\//i.test(endpoint.path)
       ? endpoint.path
       : combineBaseAndPath(effectiveBase, endpoint.path)
+    // The endpoint's own query params (enabled ones) become the step's Query Params rows — an
+    // endpoint-mode step has no URL field to type them into, so a GET search endpoint would
+    // otherwise send without its inputs (WF-01). An Example's own query params replace them below.
+    const endpointQueryRows = (endpoint.query_params ?? [])
+      .filter((p) => p.enabled && p.key.trim())
+      .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value ?? '' }))
+    const splitUrl = splitStepUrl(url)
     updateStep(key, {
       endpointId: endpoint.id,
       method: endpoint.method,
-      url,
+      url: splitUrl.url,
+      queryRows: [...splitUrl.queryRows, ...endpointQueryRows],
       pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
       label: form?.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
       // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
@@ -304,8 +315,14 @@ export function ScenarioSuiteEditView({
         const exampleHeaders = Object.fromEntries(
           Object.entries(defaultExample.request_headers ?? {}).filter(([, value]) => value !== REDACTED_HEADER_VALUE),
         )
+        const exampleQuery = Object.entries(defaultExample.request_query_params ?? {}).filter(
+          ([, value]) => value !== REDACTED_HEADER_VALUE,
+        )
         updateStep(key, {
           headers: recordToHeaderRows(exampleHeaders),
+          ...(exampleQuery.length > 0
+            ? { queryRows: exampleQuery.map(([k, value]) => ({ id: crypto.randomUUID(), key: k, value })) }
+            : {}),
           ...(defaultExample.request_body
             ? { bodyMode: defaultBodyMode(bodyText), bodyRows: bodyTextToRows(bodyText), bodyText }
             : {}),
@@ -315,10 +332,36 @@ export function ScenarioSuiteEditView({
       // Best-effort prefill — the picked endpoint/url/method above are already applied either way.
     }
 
-    // P0-7 — no saved Example (or one with no request body) to prefill from: fall back to
-    // the endpoint's linked Request DTO fields, mirroring BodyEditor.tsx's DTO-seed fallback
-    // (store.ts:819-827) so a DTO-backed endpoint's step never renders a permanently-empty Body form.
+    // WF-01 — no saved Example to prefill from: the endpoint's own saved request (what its Send
+    // uses — enabled headers, and a JSON body) comes next, before the Request DTO below. A
+    // urlencoded body isn't JSON, so a step (which sends JSON) can't take it.
+    let usedEndpointRequest = false
+    let usedEndpointBody = false
+    if (!defaultExample) {
+      const endpointHeaders = (endpoint.headers ?? []).filter(
+        (h) => h.enabled && h.key.trim() && h.value !== REDACTED_HEADER_VALUE,
+      )
+      if (endpointHeaders.length > 0) {
+        updateStep(key, { headers: endpointHeaders.map((h) => ({ id: crypto.randomUUID(), key: h.key, value: h.value })) })
+        usedEndpointRequest = true
+      }
+    }
+    // The body falls back separately: an Example saved without a request body still leaves the
+    // endpoint's own saved body as the next source.
     if (!defaultExample?.request_body) {
+      const savedBody = endpoint.body_mode !== 'urlencoded' && endpoint.body ? parseJsonField(endpoint.body, 'Body') : null
+      if (savedBody) {
+        const bodyText = JSON.stringify(savedBody, null, 2)
+        updateStep(key, { bodyMode: defaultBodyMode(bodyText), bodyRows: bodyTextToRows(bodyText), bodyText })
+        usedEndpointRequest = true
+        usedEndpointBody = true
+      }
+    }
+
+    // P0-7 — no saved Example or saved body (or one with no request body) to prefill from: fall
+    // back to the endpoint's linked Request DTO fields, mirroring BodyEditor.tsx's DTO-seed fallback
+    // (store.ts:819-827) so a DTO-backed endpoint's step never renders a permanently-empty Body form.
+    if (!defaultExample?.request_body && !usedEndpointBody) {
       try {
         const dto = await queryClient.fetchQuery({
           queryKey: dtoQueryKey(endpoint.id),
@@ -346,7 +389,7 @@ export function ScenarioSuiteEditView({
 
     // Finding 15 — surface *why* Headers/Body stayed empty (no saved Example to prefill
     // from) instead of silently reading as a broken prefill feature.
-    setNoExampleHint((h) => ({ ...h, [key]: !defaultExample }))
+    setNoExampleHint((h) => ({ ...h, [key]: !defaultExample && !usedEndpointRequest }))
   }
 
   // Seed this tab's draft once (idempotent — a no-op if the tab already has one from a
@@ -367,7 +410,7 @@ export function ScenarioSuiteEditView({
 
   async function handleDryRun(step: StepDraft) {
     const headers = headerRowsToRecord(step.headers)
-    const body = parseJsonField(step.bodyText, 'Body')
+    const body = stepRequestBody(step)
     if (body === undefined) {
       setDryRunResults((r) => ({ ...r, [step.key]: { status: 'error', error: 'Body must be valid JSON.' } }))
       return
@@ -389,7 +432,7 @@ export function ScenarioSuiteEditView({
     // never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
     const { request } = buildExecutionRequest({
       method: step.method,
-      url: step.url.trim(),
+      url: stepRequestUrl(step),
       pathParams: step.pathParams,
       rawBody,
       explicitHeaders,
