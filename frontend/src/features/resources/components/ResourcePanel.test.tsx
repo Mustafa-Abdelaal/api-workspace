@@ -1,12 +1,13 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockResources, mockProjects } from '@/test/handlers'
-import { ResourcePanel } from './ResourcePanel'
+import { ResourcePanel, RESOURCES_COLLAPSE_THRESHOLD } from './ResourcePanel'
+import type { Resource } from '@/types/resource'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
@@ -262,5 +263,98 @@ describe('ResourcePanel', () => {
     expect(screen.queryByRole('button', { name: /new resource/i })).not.toBeInTheDocument()
     expect(screen.queryAllByRole('button', { name: /delete resource/i })).toHaveLength(0)
     expect(screen.getByRole('button', { name: /open resource UserResource/i })).toBeInTheDocument()
+  })
+
+  // ── Sidebar filter + collapse (UX-sidebar-resources-unfiltered) ────────────
+
+  function manyResources(count: number): Resource[] {
+    return Array.from({ length: count }, (_, i) => ({
+      ...mockResources[0],
+      id: `01JRTEST000000RSRC1${String(i).padStart(6, '0')}`,
+      parent_id: null,
+      name: `Item${String(i).padStart(2, '0')}Resource`,
+    }))
+  }
+
+  it('narrows the list to resources matching the sidebar endpoint filter and shows "N of M"', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    expect(screen.getByRole('button', { name: /resources/i })).toHaveTextContent('Resources2')
+
+    act(() => useUIStore.getState().setSidebarFilterQuery(projectId, 'adm'))
+
+    expect(screen.getByText('AdminResource')).toBeInTheDocument()
+    expect(screen.queryByText('UserResource')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /resources/i })).toHaveTextContent('1 of 2')
+
+    act(() => useUIStore.getState().setSidebarFilterQuery(projectId, ''))
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+  })
+
+  it('ignores another project\'s filter', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    act(() => useUIStore.getState().setSidebarFilterQuery(mockProjects[1].id, 'adm'))
+    expect(screen.getByText('UserResource')).toBeInTheDocument()
+  })
+
+  it('says nothing matches when the filter matches no resource', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    act(() => useUIStore.getState().setSidebarFilterQuery(projectId, 'zzz'))
+    expect(screen.getByText('No resources match “zzz”.')).toBeInTheDocument()
+    expect(screen.queryByText('UserResource')).not.toBeInTheDocument()
+  })
+
+  it('starts expanded at or below the threshold, and the header collapses and re-opens it', async () => {
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    const header = screen.getByRole('button', { name: /resources/i })
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /open resource UserResource/i })).not.toBeInTheDocument()
+
+    fireEvent.click(header)
+    expect(screen.getByRole('button', { name: /open resource UserResource/i })).toBeInTheDocument()
+  })
+
+  it('keeps each project\'s collapse choice when switching projects', async () => {
+    const { rerender } = renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    await waitFor(() => screen.getByText('AdminResource'))
+    fireEvent.click(screen.getByRole('button', { name: /^resources/i }))
+    expect(screen.getByRole('button', { name: /^resources/i })).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(<ResourcePanel projectId={mockProjects[1].id} canEdit />)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /^resources/i })).toHaveAttribute('aria-expanded', 'true'),
+    )
+
+    rerender(<ResourcePanel projectId={projectId} canEdit />)
+    expect(screen.getByRole('button', { name: /^resources/i })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('starts collapsed above the threshold, showing the count, and a filter opens it to the matches', async () => {
+    const resources = manyResources(RESOURCES_COLLAPSE_THRESHOLD + 1)
+    server.use(
+      http.get(`${API}/projects/:projectId/resources`, () => HttpResponse.json({ data: resources })),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    const header = screen.getByRole('button', { name: /^resources/i })
+    await waitFor(() => expect(header).toHaveTextContent(`Resources${RESOURCES_COLLAPSE_THRESHOLD + 1}`))
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: /open resource Item00Resource/i })).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().setSidebarFilterQuery(projectId, 'item07'))
+    expect(header).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: /open resource Item07Resource/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /open resource Item08Resource/i })).not.toBeInTheDocument()
+
+    // Collapsible while filtering; clearing the filter returns to the collapsed default.
+    fireEvent.click(header)
+    expect(header).toHaveAttribute('aria-expanded', 'false')
+    act(() => useUIStore.getState().setSidebarFilterQuery(projectId, ''))
+    expect(header).toHaveAttribute('aria-expanded', 'false')
   })
 })

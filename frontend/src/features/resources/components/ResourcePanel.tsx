@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Layers, Plus, ChevronRight, Trash2 } from 'lucide-react'
+import { useId, useState } from 'react'
+import { Layers, Plus, ChevronDown, ChevronRight, Trash2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { useResourceList, useResourceUsages } from '@/features/resources/queries/useResourceList'
@@ -7,7 +7,12 @@ import { useDeleteResource } from '@/features/resources/queries/useResourceMutat
 import { ResourceFormModal } from './ResourceFormModal'
 import { ResourceFieldManager } from './ResourceFieldManager'
 import { useUIStore } from '@/lib/store'
+import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import type { Resource } from '@/types/resource'
+
+/** Above this many Resources the section starts collapsed, so an imported project's long list
+ *  doesn't push the Workflows section out of the sidebar. */
+export const RESOURCES_COLLAPSE_THRESHOLD = 20
 
 interface ResourcePanelProps {
   projectId: string
@@ -28,6 +33,35 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
     ? (resources?.find((r) => r.id === fieldManagerResourceId) ?? null)
     : null
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const listId = useId()
+
+  // The sidebar's endpoint filter (Ctrl+K) narrows this list too, by the same fuzzy name rule.
+  const filterQuery = useUIStore((s) => s.sidebarFilterQueries[projectId] ?? '')
+  const isFiltering = filterQuery.trim().length > 0
+  const visibleResources = isFiltering
+    ? (resources ?? []).filter((r) => fuzzyMatch(r.name, filterQuery))
+    : (resources ?? [])
+  const total = resources?.length ?? 0
+
+  // Open by default up to the threshold; the user's own toggle wins for that project for as long as
+  // the sidebar stays mounted (switching projects keeps each project's choice). A filter
+  // opens the section the way it opens matching folders, and can still be collapsed while it's
+  // active — tracked apart so clearing the filter restores the user's earlier choice.
+  const [expandedChoices, setExpandedChoices] = useState<Record<string, boolean>>({})
+  const [isCollapsedInSearch, setIsCollapsedInSearch] = useState(false)
+  const [prevIsFiltering, setPrevIsFiltering] = useState(isFiltering)
+  if (isFiltering !== prevIsFiltering) {
+    setPrevIsFiltering(isFiltering)
+    setIsCollapsedInSearch(false)
+  }
+  const isExpanded = isFiltering
+    ? !isCollapsedInSearch
+    : (expandedChoices[projectId] ?? total <= RESOURCES_COLLAPSE_THRESHOLD)
+
+  function toggleExpanded() {
+    if (isFiltering) setIsCollapsedInSearch((v) => !v)
+    else setExpandedChoices((choices) => ({ ...choices, [projectId]: !isExpanded }))
+  }
 
   function handleOpenCreate() {
     setIsFormOpen(true)
@@ -43,10 +77,22 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
     <div className="flex flex-col">
       {/* Section header */}
       <div className="h-7 px-2 flex items-center justify-between shrink-0 border-t border-border/50 mt-1">
-        <span className="flex items-center gap-1 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-          <Layers size={11} />
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1 rounded-sm text-xs font-medium text-muted-foreground uppercase tracking-wide hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={toggleExpanded}
+          aria-expanded={isExpanded}
+          aria-controls={listId}
+        >
+          {isExpanded ? <ChevronDown size={11} aria-hidden /> : <ChevronRight size={11} aria-hidden />}
+          <Layers size={11} aria-hidden />
           Resources
-        </span>
+          {!isLoading && !isError && total > 0 && (
+            <span className="ml-0.5 normal-case tracking-normal font-normal tabular-nums">
+              {isFiltering ? `${visibleResources.length} of ${total}` : total}
+            </span>
+          )}
+        </button>
         {canEdit && (
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
@@ -60,7 +106,7 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
       </div>
 
       {/* List */}
-      <div className="px-1 space-y-0.5">
+      <div id={listId} hidden={!isExpanded} className="px-1 space-y-0.5">
         {isLoading && (
           <>
             <Skeleton className="h-6 w-full" />
@@ -76,9 +122,14 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
           <p className="px-2 py-1 text-xs text-muted-foreground">No resources yet.</p>
         )}
 
+        {!isLoading && !isError && total > 0 && visibleResources.length === 0 && (
+          <p className="px-2 py-1 text-xs text-muted-foreground">No resources match &ldquo;{filterQuery}&rdquo;.</p>
+        )}
+
         {!isLoading &&
           !isError &&
-          resources?.map((resource) => {
+          resources &&
+          visibleResources.map((resource) => {
             if (deletingId === resource.id) {
               return (
                 <ResourceDeleteConfirm

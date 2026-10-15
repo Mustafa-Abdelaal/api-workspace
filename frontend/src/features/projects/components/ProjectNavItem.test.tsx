@@ -1,17 +1,27 @@
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockProjects } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockFolders, mockResources } from '@/test/handlers'
+import type { Environment } from '@/types/variable'
 import { ProjectNavItem } from './ProjectNavItem'
 import type { Project } from '@/types/project'
 
 const mockProject = mockProjects[0] // Alpha API — id: '01JRTEST000000PROJ0000001'
 const API = 'http://localhost:8000/api'
+
+const mockEnvironments: Environment[] = ['development', 'production'].map((name, i) => ({
+  id: `01JRTEST000000ENV00000${i}`,
+  project_id: mockProject.id,
+  name,
+  is_active: false,
+  created_at: '2026-01-01T00:00:00.000000Z',
+  updated_at: '2026-01-01T00:00:00.000000Z',
+}))
 
 function renderItem({
   project = mockProject,
@@ -273,63 +283,106 @@ describe('ProjectNavItem', () => {
     )
   })
 
-  // ── Delete — entering confirmation ────────────────────────────────────────
+  // ── Delete — confirmation dialog with cascade counts ─────────────────────
 
-  it('shows the confirmation prompt when the delete button is clicked', async () => {
-    const user = userEvent.setup()
-    renderItem()
+  async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
     await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel delete' })).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    // Delete stays disabled until the counts are in.
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
+    return dialog
+  }
+
+  it('opens a dialog naming the project and listing what is deleted with it', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${mockProject.id}/endpoints`, () => HttpResponse.json({ data: mockEndpoints })),
+      http.get(`${API}/projects/${mockProject.id}/folders`, () => HttpResponse.json({ data: mockFolders.slice(0, 1) })),
+      http.get(`${API}/projects/${mockProject.id}/resources`, () => HttpResponse.json({ data: mockResources })),
+      http.get(`${API}/projects/${mockProject.id}/scenario-suites`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/${mockProject.id}/environments`, () => HttpResponse.json({ data: mockEnvironments })),
+    )
+    renderItem({ project: { ...mockProject, member_count: 4 } })
+    const dialog = await openDeleteDialog(user)
+
+    expect(within(dialog).getByRole('heading', { name: `Delete project “${mockProject.name}”?` })).toBeInTheDocument()
+    expect(within(dialog).getByText(/can’t be undone/)).toBeInTheDocument()
+    const items = within(within(dialog).getByRole('list', { name: 'Deleted with it' })).getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual([
+      `${mockEndpoints.length} endpoints, with their examples and history`,
+      '1 folder',
+      `${mockResources.length} Resources`,
+      '2 environments and their variables',
+      '3 members lose access',
+    ])
   })
 
-  it('displays the project name in the delete confirmation text', async () => {
+  it('warns that a Source Sync connection stops accepting pushes when the project has one', async () => {
     const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${mockProject.id}/integrations`, () =>
+        HttpResponse.json({ data: [{ id: '01JRTEST000000INTG0000001', project_id: mockProject.id, key: 'pms' }] }),
+      ),
+    )
+    renderItem()
+    const dialog = await openDeleteDialog(user)
+    expect(
+      within(within(dialog).getByRole('list', { name: 'Deleted with it' })).getByText(
+        'Source Sync connection — pushes with its token stop working',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('offers no Delete button to a member who is not the owner (the server would 404)', () => {
+    renderItem({ project: { ...mockProject, my_role: 'backend', my_can_edit: true } })
+    expect(screen.queryByRole('button', { name: `Delete ${mockProject.name}` })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toBeInTheDocument()
+  })
+
+  it('keeps Delete disabled while the counts load', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects/${mockProject.id}/endpoints`, () => new Promise(() => undefined)))
     renderItem()
     await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    expect(screen.getByText(`Delete "${mockProject.name}"?`)).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeDisabled()
+    expect(within(dialog).getByText('Counting what’s in this project…')).toBeInTheDocument()
+  })
+
+  it('still allows the delete when a count fails to load, and says so', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${mockProject.id}/endpoints`, () => HttpResponse.json({ message: 'x' }, { status: 500 })),
+    )
+    renderItem()
+    const dialog = await openDeleteDialog(user)
+    expect(within(dialog).getByText('Some counts couldn’t be loaded.')).toBeInTheDocument()
   })
 
   // ── Delete — cancellation ─────────────────────────────────────────────────
 
-  it('reverts to normal display when "No" is clicked', async () => {
+  it('Cancel closes the dialog without deleting and returns focus to the row', async () => {
     const user = userEvent.setup()
-    renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    await user.click(screen.getByRole('button', { name: 'Cancel delete' }))
-
-    expect(screen.getByText(mockProject.name)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
-  })
-
-  it('Escape cancels the delete confirmation, and the buttons say Delete and Cancel', async () => {
-    const user = userEvent.setup()
-    renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-
-    expect(screen.getByRole('button', { name: 'Confirm delete' })).toHaveTextContent('Delete')
-    expect(screen.getByRole('button', { name: 'Cancel delete' })).toHaveTextContent('Cancel')
-
-    await user.keyboard('{Escape}')
-
-    expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
-    expect(screen.getByText(mockProject.name)).toBeInTheDocument()
-  })
-
-  it('keeps keyboard focus on the row through the delete confirmation and its cancellation', async () => {
-    // Regression (Phase 7 A2): the confirmation replaces the row, so the Delete button that
-    // opened it unmounted and focus fell to <body> — both on opening and on cancelling.
-    const user = userEvent.setup()
-    renderItem()
+    const { onDeleted } = renderItem()
     screen.getByRole('button', { name: `Delete ${mockProject.name}` }).focus()
     await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog')
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
 
-    expect(screen.getByRole('button', { name: 'Cancel delete' })).toHaveFocus()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(onDeleted).not.toHaveBeenCalled()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus(),
+    )
+  })
 
-    await user.keyboard('{Enter}')
-
-    expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus()
+  it('Escape closes the dialog', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    await openDeleteDialog(user)
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByText(mockProject.name)).toBeInTheDocument()
   })
 
   // ── Delete — success ─────────────────────────────────────────────────────
@@ -337,10 +390,11 @@ describe('ProjectNavItem', () => {
   it('calls onDeleted with the project id after a successful delete', async () => {
     const user = userEvent.setup()
     const { onDeleted } = renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const dialog = await openDeleteDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(mockProject.id))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('does not move focus onto a row whose project was just deleted', async () => {
@@ -348,32 +402,30 @@ describe('ProjectNavItem', () => {
     // let Enter select the deleted project.
     const user = userEvent.setup()
     const { onDeleted } = renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const dialog = await openDeleteDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(mockProject.id))
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).not.toHaveFocus()
   })
 
   // ── Delete — error recovery ───────────────────────────────────────────────
 
-  it('reverts the confirmation prompt when the delete API call fails', async () => {
+  it('keeps the dialog open with an error when the delete API call fails, so the user can retry', async () => {
     const user = userEvent.setup()
     server.use(
       http.delete(`${API}/projects/${mockProject.id}`, () =>
         HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
       ),
     )
-    renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const { onDeleted } = renderItem()
+    const dialog = await openDeleteDialog(user)
+    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
 
-    // The confirmation UI should disappear — the row reverts so the user can retry
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Confirm delete' })).not.toBeInTheDocument(),
-    )
-    expect(screen.getByText(mockProject.name)).toBeInTheDocument()
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t delete the project. Try again.')
+    expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled()
+    expect(onDeleted).not.toHaveBeenCalled()
   })
 
   // ── Accordion expand / collapse ───────────────────────────────────────────

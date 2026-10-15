@@ -1266,6 +1266,16 @@ export const handlers = [
     return HttpResponse.json({ data: { contracts: [], endpoints: [] } })
   }),
 
+  // ── Integrations (fallback — returns empty list) ──────────────────────────────
+
+  http.get(`${API}/projects/:projectId/integrations`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
+
   // ── Environments (fallback — returns empty list) ──────────────────────────────
 
   http.get(`${API}/projects/:projectId/environments`, ({ request }) => {

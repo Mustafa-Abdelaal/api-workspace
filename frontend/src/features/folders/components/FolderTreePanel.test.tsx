@@ -655,4 +655,24 @@ describe('FolderTreePanel', () => {
     expect(screen.queryByRole('button', { name: /new folder/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /new endpoint/i })).not.toBeInTheDocument()
   })
+
+  // ── Filter shared with the Resources section ───────────────────────────────
+
+  it('publishes the filter text for this project, clears it on Escape and when the panel unmounts', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+
+    await user.click(screen.getByRole('button', { name: 'Search endpoints' }))
+    await user.type(screen.getByRole('textbox', { name: 'Filter endpoints' }), 'usr')
+    expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBe('usr')
+
+    await user.keyboard('{Escape}')
+    expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBeUndefined()
+
+    await user.click(screen.getByRole('button', { name: 'Search endpoints' }))
+    await user.type(screen.getByRole('textbox', { name: 'Filter endpoints' }), 'usr')
+    unmount()
+    expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBeUndefined()
+  })
 })

@@ -18,6 +18,10 @@ The moment a project exists, three things are already true, for free:
 - **You have two starter Environments** (Development and Production, both inactive by default). So you can immediately start saving `{{variables}}` without a setup step.
 - **You have some starter default headers.** Common headers get pre-seeded so you're not starting from a totally blank slate.
 
+### Deleting a project
+
+Only the Owner can delete a project. Hover its row in the sidebar and click the trash icon. A dialog lists what is deleted with it: how many endpoints (with their examples and history), folders, Resources, Workflows (with their runs) and environments (with their variables) it has, and how many other members lose access. If the project has a Source Sync connection ([§8](#8-integrations-tab--let-your-backend-push-its-api-contract)), the dialog says so: its token stops working, so the backend's pushes will fail. The project's settings and variables go too. **Delete project** is enabled once the counts have loaded. There is no undo. If the delete fails, the dialog stays open with the error so you can try again or cancel.
+
 ---
 
 ## 2. Overview tab — name, description, Base URL

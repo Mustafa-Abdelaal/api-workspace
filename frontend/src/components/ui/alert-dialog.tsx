@@ -22,7 +22,11 @@ function AlertDialog({ open, onOpenChange, children }: {
   )
 }
 
-function AlertDialogContent({ className, children, ...props }: React.ComponentProps<'div'>) {
+function AlertDialogContent({
+  className,
+  children,
+  ...props
+}: React.ComponentProps<'div'> & Pick<React.ComponentProps<typeof DialogContent>, 'initialFocus' | 'finalFocus'>) {
   return (
     <DialogContent showCloseButton={false} className={cn('sm:max-w-sm', className)} {...props}>
       {children}

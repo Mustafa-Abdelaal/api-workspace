@@ -99,7 +99,16 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   useFocusOnClose(isCreatingRootFolder, newFolderButtonRef)
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
   const [showSearch, setShowSearch] = useState(false)
-  const [filterQuery, setFilterQuery] = useState('')
+  // In the store, not local state, so the Resources section (`ResourcePanel`) can apply the same
+  // filter. Cleared when this panel unmounts (project collapsed, sidebar drawer closed), as local
+  // state would have been, so a filter whose input is gone never keeps narrowing the Resources.
+  const filterQuery = useUIStore((s) => s.sidebarFilterQueries[projectId] ?? '')
+  const setSidebarFilterQuery = useUIStore((s) => s.setSidebarFilterQuery)
+  const setFilterQuery = useCallback(
+    (query: string) => setSidebarFilterQuery(projectId, query),
+    [projectId, setSidebarFilterQuery],
+  )
+  useEffect(() => () => setFilterQuery(''), [setFilterQuery])
   const searchInputRef = useRef<HTMLInputElement>(null)
   const searchButtonRef = useRef<HTMLButtonElement>(null)
   useFocusOnClose(showSearch, searchButtonRef)

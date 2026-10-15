@@ -9,14 +9,14 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login). **Shipped 2026-10-15.**
 - [x] `UX-request-response-split` → **A:** default split to 40/60 ratio. **Shipped 2026-10-15.**
 - [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send).
-- [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts.
+- [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts. **Shipped 2026-10-15.**
 - [x] `UX-perf-no-route-splitting` → **DO measured bundle pass** (web is majority): vendor chunks + lazy heavy dialogs, measure before/after, keep if meaningful.
 - [x] Postman Two-Way Sync + Script Engine → **WON'T DO** (see § Won't do — conflicts with PRODUCT.md pillars).
 
 **Ready for the next batch run (no decision needed)**
 - [x] `UX-a11y-tab-close-focus-lost` (S) **Shipped 2026-10-15.**
 - [x] `UX-a11y-overflow-row-close-nested` (M) **Shipped 2026-10-15.**
-- [ ] `UX-sidebar-resources-unfiltered` (M)
+- [x] `UX-sidebar-resources-unfiltered` (M) **Shipped 2026-10-15.**
 
 **Housekeeping**
 - [ ] Delete test data left in the dev DB:
@@ -93,7 +93,5 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-sidebar-project-delete-blast-radius | P2 | M | Both (owner) | Project delete is an inline one-liner with no cascade counts and no undo (UI-05) | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-sidebar-project-delete-blast-radius--deleting-a-project-is-a-one-line-inline-confirm-with-no-blast-radius) |
-| UX-sidebar-resources-unfiltered | P3 | M | Power | Resources ignore the endpoint filter and list ~40–90 items flat on imported projects | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-sidebar-resources-unfiltered--the-resources-section-ignores-the-filter-and-doesnt-scale) |
 | UX-shortcut-search-scope | P3 | M | Power | Ctrl+K filters one project, Ctrl+Shift+K searches all (inverse of Postman/VS Code); palette has no recent/env/run commands (direction call) | [2026-10-11](audits/2026-10-11-ux-audit/findings.md#ux-shortcut-search-scope--ctrlcmdk-filters-this-project-searching-everything-is-ctrlcmdshiftk) |
 | UX-perf-no-route-splitting | P3 | M | Both | One 1.39 MB entry chunk (re-measured 2026-10-11: 1,385 kB, 383 kB gzip); lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |

@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 616ef36e271a3a5c893a9fc1d444710d50eb7441
+last_synced_commit: fc45a1fb9ec3de409ac8c1c5218f7107ddf44d34
+<!-- 2026-10-15 (batch 6: UX-sidebar-resources-unfiltered, UX-sidebar-project-delete-blast-radius): advanced
+     616ef36..fc45a1f — a50dce5 and fc45a1f carry their own Docs: lines. The slices after it carry their own README,
+     endpoints and project-management edits (filter narrows Resources, collapsed above 20; project delete dialog with
+     counts) and one stale-screenshot row. -->
 <!-- 2026-10-15 (batch 5: UX-a11y-tab-close-focus-lost, UX-a11y-overflow-row-close-nested, UX-request-response-split):
      advanced 8aebc5c..616ef36 — 616ef36 carries its own Docs: line. The slices after it carry their own edits: the
      endpoints user-guide line on the 40/60 split and four stale-screenshot rows; the tab-close focus and overflow-row

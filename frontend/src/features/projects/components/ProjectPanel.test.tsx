@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -118,7 +118,9 @@ describe('ProjectPanel', () => {
 
     const deleteBtn = screen.getByRole('button', { name: `Delete ${mockProjects[0].name}` })
     await user.click(deleteBtn)
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
+    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
 
     await waitFor(() => expect(useUIStore.getState().selectedProjectId).toBeNull())
   })
@@ -142,7 +144,9 @@ describe('ProjectPanel', () => {
     await waitFor(() => screen.getByText('Alpha API'))
 
     await user.click(screen.getByRole('button', { name: `Delete ${mockProjects[0].name}` }))
-    await user.click(screen.getByRole('button', { name: 'Confirm delete' }))
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
+    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
 
     // Alpha API should be removed from the list after the cache-invalidation refetch
     await waitFor(() => expect(screen.queryByText('Alpha API')).not.toBeInTheDocument())

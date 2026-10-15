@@ -60,12 +60,11 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
   const selectButtonRef = useRef<HTMLButtonElement>(null)
-  // The rename input and the delete confirmation replace this row, so the row's own buttons
-  // unmount while they're open — send focus back to the row when they close. Not to the
-  // Delete button: it is display:none until the row has focus within, so focus() is a no-op.
-  // After a successful delete the row lingers until the list refetch drops it, so it stays
-  // "open" then — focusing it would let Enter select the deleted project.
-  useFocusOnClose(isEditing || isPendingDelete || deleteProject.isSuccess, selectButtonRef)
+  // The rename input replaces this row, so the row's own buttons unmount while it's open — send
+  // focus back to the row when it closes. The delete dialog does the same through `finalFocus`.
+  // Not to the Delete button: it is display:none until the row has focus within, so focus() is
+  // a no-op.
+  useFocusOnClose(isEditing, selectButtonRef)
   const canEdit = canEditProject(project)
   // Renaming is the owner's (the server 404s anyone else, ADR 025).
   const isOwner = project.my_role === 'owner'
@@ -88,26 +87,35 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
     )
   }
 
+  function handleDeleteOpen() {
+    deleteProject.reset()
+    setIsPendingDelete(true)
+  }
+
   function handleDeleteConfirm() {
     deleteProject.mutate(project.id, {
-      onSuccess: () => onDeleted(project.id),
-      // onSettled (not onError) — reset regardless of outcome.
-      // On success the confirmation immediately disappears while the list
-      // refetches in the background; on error the user can retry.
-      onSettled: () => setIsPendingDelete(false),
+      // The dialog closes while the list refetches in the background. On error it stays open
+      // with the error, so the user can retry or cancel.
+      onSuccess: () => {
+        setIsPendingDelete(false)
+        onDeleted(project.id)
+      },
     })
   }
 
-  if (isPendingDelete) {
-    return (
-      <ProjectNavItemDeleteConfirm
-        projectName={project.name}
-        isPending={deleteProject.isPending}
-        onConfirm={handleDeleteConfirm}
-        onCancel={() => setIsPendingDelete(false)}
-      />
-    )
-  }
+  const deleteDialog = (
+    <ProjectNavItemDeleteConfirm
+      project={project}
+      open={isPendingDelete}
+      isPending={deleteProject.isPending}
+      isError={deleteProject.isError}
+      onConfirm={handleDeleteConfirm}
+      onCancel={() => setIsPendingDelete(false)}
+      // After a successful delete the row lingers until the list refetch drops it — focusing it
+      // would let Enter select the deleted project.
+      finalFocus={deleteProject.isSuccess ? false : selectButtonRef}
+    />
+  )
 
   if (isEditing) {
     return (
@@ -182,13 +190,16 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           >
             <Settings size={11} />
           </button>
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
-            onClick={() => setIsPendingDelete(true)}
-            aria-label={`Delete ${project.name}`}
-          >
-            <Trash2 size={11} />
-          </button>
+          {/* Deleting is the owner's (the server 404s anyone else). */}
+          {isOwner && (
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+              onClick={handleDeleteOpen}
+              aria-label={`Delete ${project.name}`}
+            >
+              <Trash2 size={11} />
+            </button>
+          )}
         </span>
       </div>
 
@@ -199,6 +210,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           <FolderTreePanel projectId={project.id} canEdit={canEdit} />
         </div>
       )}
+      {deleteDialog}
     </div>
   )
 }

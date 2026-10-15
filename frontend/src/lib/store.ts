@@ -449,6 +449,12 @@ interface UIState {
   sidebarSearchTrigger: number
   triggerSidebarSearch: () => void
 
+  /** The sidebar endpoint filter's text, per project. Owned by that project's `FolderTreePanel`
+   *  (cleared when it unmounts) and also read by `ResourcePanel`, so one filter narrows both the
+   *  endpoint tree and the Resources list. */
+  sidebarFilterQueries: Record<string, string>
+  setSidebarFilterQuery: (projectId: string, query: string) => void
+
   /** Bumped each time Ctrl+Shift+K is pressed — `TopBar` watches this to open the
    *  cross-project/cross-entity Command Palette overlay (`CommandPalette.tsx`). */
   commandPaletteTrigger: number
@@ -992,6 +998,16 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   sidebarSearchTrigger: 0,
   triggerSidebarSearch: () => set((s) => ({ sidebarSearchTrigger: s.sidebarSearchTrigger + 1 })),
+
+  sidebarFilterQueries: {},
+  setSidebarFilterQuery: (projectId, query) =>
+    set((s) => {
+      if ((s.sidebarFilterQueries[projectId] ?? '') === query) return s
+      const sidebarFilterQueries = { ...s.sidebarFilterQueries }
+      if (query === '') delete sidebarFilterQueries[projectId]
+      else sidebarFilterQueries[projectId] = query
+      return { sidebarFilterQueries }
+    }),
 
   commandPaletteTrigger: 0,
   triggerCommandPalette: () => set((s) => ({ commandPaletteTrigger: s.commandPaletteTrigger + 1 })),
@@ -2057,6 +2073,7 @@ export function resetUIStore() {
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,
     sidebarSearchTrigger: 0,
+    sidebarFilterQueries: {},
     commandPaletteTrigger: 0,
     urlBarFocusTrigger: 0,
     validationTabRequest: null,

@@ -29,8 +29,8 @@ export async function deleteProject(page: Page, projectName: string): Promise<vo
   const row = page.getByRole('button', { name: `Select project ${projectName}` });
   await row.hover();
   await page.getByRole('button', { name: `Delete ${projectName}` }).click();
-  // Confirm delete in the inline confirm UI
-  await page.getByRole('button', { name: 'Confirm delete' }).click();
+  // Confirm in the dialog (enabled once it has counted what goes with the project)
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete project' }).click();
 }
 
 // ── Endpoints ─────────────────────────────────────────────────────────────────
