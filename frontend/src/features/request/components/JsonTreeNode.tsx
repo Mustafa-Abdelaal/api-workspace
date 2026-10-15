@@ -31,8 +31,9 @@ interface JsonTreeNodeProps {
   /** The expanded state to force when `expandToken` changes. */
   expandTarget?: boolean
   /** This node's JSON path from the response root (e.g. `data.items[0].id`), built from real array
-   * indices — independent of `keyName`, which uses a synthetic `item N` label for display. Empty at
-   * the root, where there is nothing meaningful to copy a path to. */
+   * indices. A list item has no `keyName` (no visible label — Postman doesn't number them), so the
+   * path is what names it, e.g. its arrow reads "Expand data.items[0]". Empty at the root, where
+   * there is nothing meaningful to copy a path to. */
   path?: string
   /** Owning project/environment, forwarded to each leaf's "Use as variable" action. `null`/`undefined`
    * disables the corresponding scope option (e.g. a scratchpad tab with no project). */
@@ -197,8 +198,9 @@ export function JsonTreeNode({
     )
   }
 
-  const entries = Array.isArray(value)
-    ? (value as unknown[]).map((v, i) => ({ displayKey: `item ${i}`, path: `${path}[${i}]`, value: v }))
+  // A list item has no display key: it shows its value alone, in order (Postman doesn't number them).
+  const entries: { displayKey?: string; path: string; value: unknown }[] = Array.isArray(value)
+    ? (value as unknown[]).map((v, i) => ({ path: `${path}[${i}]`, value: v }))
     : Object.entries(value as Record<string, unknown>).map(([k, v]) => ({
         displayKey: k,
         path: path ? `${path}.${k}` : k,
@@ -226,7 +228,10 @@ export function JsonTreeNode({
   return (
     <div className={depthClass(depth)}>
       <div className="group flex items-center gap-1">
+        {/* type="button": the tree also renders inside the Workflow Edit view's <form> (a
+            step's dry-run response) — a submit button there saved the workflow and swapped to Run (WF-02). */}
         <button
+          type="button"
           onClick={() => setExpanded((e) => !e)}
           aria-expanded={isExpanded}
           aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}`}
@@ -241,7 +246,10 @@ export function JsonTreeNode({
         {keyName !== undefined && (
           <span className="text-foreground font-mono text-xs">{renderHighlighted(keyName, trimmedFilter)}:</span>
         )}
-        {!isExpanded && <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />}
+        {/* An unlabeled list item keeps its count while open, so its row isn't a bare arrow. */}
+        {(!isExpanded || (keyName === undefined && depth > 0)) && (
+          <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />
+        )}
         {path && <CopyValueButton value={path} label="JSON path" />}
       </div>
 
@@ -249,7 +257,7 @@ export function JsonTreeNode({
         <div>
           {visibleEntries.map((entry) => (
             <JsonTreeNode
-              key={entry.displayKey}
+              key={entry.path}
               value={entry.value}
               keyName={entry.displayKey}
               depth={depth + 1}

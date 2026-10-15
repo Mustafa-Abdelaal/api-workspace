@@ -118,15 +118,16 @@ describe('StepBodyRows', () => {
     expect(screen.getByRole('button', { name: 'Object · 1 field' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('{"city":"Cairo"}')).not.toBeInTheDocument()
-    expect(screen.getByText('item 0')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Expand items › item 0' })).toHaveAttribute('aria-expanded', 'false')
+    // A List item shows no number (WF-03); only its controls are named by its place.
+    expect(screen.queryByText(/item \d/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand items › item 1' })).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('writes a nested edit back into the value its top-level row sends', async () => {
     const user = userEvent.setup()
     const onRows = vi.fn()
     renderWithProviders(<StatefulRows initial={NESTED} onRows={onRows} />)
-    await user.click(screen.getByRole('button', { name: 'Expand items › item 0' }))
+    await user.click(screen.getByRole('button', { name: 'Expand items › item 1' }))
     const qty = screen.getByDisplayValue('2')
     await user.clear(qty)
     await user.type(qty, '5')

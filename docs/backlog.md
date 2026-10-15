@@ -30,15 +30,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### WF-02 Expanding error response kicks back to Run tab
-**Symptom:** 422 `2 fields → message/errors/item 0/item 1`, clicking arrow expands then jumps to Run tab, can't inspect.
-**Suspects:** `JsonTreeNode.tsx:182-193` hover `Layers` "View in contract" → `WorkspacePage.tsx:852-859 setViewMode('contract')` (mis-click on chevron hits it); workflow Run view itself has no tab-steal (`ScenarioTabView.tsx:62-77`), likely dry-run tree in Edit card + `ScenarioStepCard.tsx:317` collapse-remount or `ResponseViewer.tsx:81-89` viewTab reset. **Fix:** stopPropagation + isolate hover action, preserve expand state, don't remount on expand.
-**Size:** S/M.
-
-### WF-03 Array items labeled `item 0 / item 1` (Postman doesn't number)
-**Current:** `JsonTreeNode.tsx:200-201` `displayKey: item ${i}`, `StepBodyRows.tsx:106`, `FormBodyEditor.tsx:127`, `jsonTreeSearch.ts:27` (vs `ReadableJson.tsx:50` 1-based `Item {i+1}`). **Fix:** direction call — Postman-style bare `[0]`/bullet rows vs current words; unify both views + search + editors to one vocabulary.
-**Size:** S.
-
 ### WF-04 History checkboxes do nothing
 **Current:** `ScenarioRunHistorySection.tsx:278` no checkbox if 1 run; `:224-230` silently ignores 3rd pick; Compare + dialog only at exactly 2 (`:243,291`); checkbox inside `<label>` next to expand button (`:92-107`) so clicks expand instead. Looks dead with 0/1 selected. **Fix:** hint text ("Select 2 to compare"), disable reason, fix label nesting.
 **Size:** S.

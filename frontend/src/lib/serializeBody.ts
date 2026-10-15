@@ -98,6 +98,12 @@ export function nestedFormRowSummary(kind: FormRowKind, count: number): string {
     : `Object · ${count} ${count === 1 ? 'field' : 'fields'}`
 }
 
+/** A List item's name for screen readers — its 1-based place ("item 1"). Items show no visible
+ * label (Postman doesn't number them either); this is only the accessible name of their controls. */
+export function formItemName(index: number): string {
+  return `item ${index + 1}`
+}
+
 /** Where a nested row sits, as one name — "address › street" — so a control can be named by
  * its place in the body and not only by its own key. A top-level row's path is its name. */
 export function formRowPath(parentPath: string, name: string): string {

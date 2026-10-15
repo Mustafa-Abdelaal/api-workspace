@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { editFormRowChildren, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
 
@@ -97,13 +97,13 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
   }
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
-   * is set for a List item, which is named by its place instead of a key; `parentPath` is the
+   * is set for a List item, which has no key and no visible label — its controls are named by its place; `parentPath` is the
    * names of the rows above it ("address"), so a nested control reads "address › street". */
   function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
-    const name = formRowPath(parentPath, itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed')
+    const name = formRowPath(parentPath, itemIndex !== undefined ? formItemName(itemIndex) : row.key || 'unnamed')
     // Where two editors share a dialog (an Example's request and response bodies), nested
     // controls are named with the editor's label too.
     const scopedName = label && depth > 0 ? `${label} ${name}` : name
@@ -134,9 +134,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
               (depth > 0 || hasNestedRows) && <span aria-hidden="true" className="w-6 shrink-0" />
             )}
             {itemIndex !== undefined ? (
-              <span className="h-6 flex-1 min-w-0 self-center flex items-center overflow-hidden whitespace-nowrap rounded border border-dashed border-border px-1.5 font-mono text-[11px] text-muted-foreground">
-                <span className="truncate" title={name}>item {itemIndex}</span>
-              </span>
+              <span aria-hidden="true" className="flex-1 min-w-0" />
             ) : (
               <div className="flex-1 min-w-0 self-center">
                 <VariableInput

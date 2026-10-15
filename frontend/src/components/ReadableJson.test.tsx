@@ -46,11 +46,13 @@ describe('ReadableJson', () => {
     expect(screen.queryByText(/"Ada"/)).not.toBeInTheDocument()
   })
 
-  it('renders nested objects as sections and lists of objects as numbered items', () => {
+  it('renders nested objects as sections and lists of objects as unnumbered items in order', () => {
     render(<ReadableJson value={{ data: { items: [{ name: 'One' }, { name: 'Two' }] }, tags: ['a', 'b'] }} />)
     expect(screen.getByText('Data')).toBeInTheDocument()
-    expect(screen.getByText('Item 1')).toBeInTheDocument()
-    expect(screen.getByText('Item 2')).toBeInTheDocument()
+    // Postman doesn't number list items (WF-03); the list itself carries each one's place.
+    expect(screen.queryByText(/item \d/i)).not.toBeInTheDocument()
+    const objectList = screen.getByText('Items').nextElementSibling?.querySelector('ol') as HTMLElement
+    expect(within(objectList).getAllByRole('listitem')).toHaveLength(2)
     expect(screen.getByText('One')).toBeInTheDocument()
     expect(screen.getByText('Two')).toBeInTheDocument()
     const tags = screen.getByText('Tags').nextElementSibling as HTMLElement

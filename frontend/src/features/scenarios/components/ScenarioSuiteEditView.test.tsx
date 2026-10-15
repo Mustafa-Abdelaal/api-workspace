@@ -617,6 +617,33 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     expect(screen.getByText('abc')).toBeInTheDocument()
   })
 
+  // WF-02 — the tree's arrows sit inside the Edit view's <form>: one that submits saves the
+  // workflow and swaps to the Run view, so a dry-run 422 could never be inspected.
+  it('opening a branch of the dry-run response tree only expands it — nothing is saved', async () => {
+    server.use(
+      http.get('https://api.example.com/users', () =>
+        HttpResponse.json({ message: 'Invalid', errors: { name: ['Name is required.', 'Name is too short.'] } }, { status: 422 }),
+      ),
+    )
+    const onSaved = vi.fn()
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />)
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Signup' } })
+    addCustomStep('Create user', 'https://api.example.com/users')
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(screen.getByText('422')).toBeInTheDocument())
+    await userEvent.click(screen.getByRole('button', { name: 'Expand response body' }))
+    // A submit fires synchronously on the click, so this check needs no wait for a save request.
+    const onSubmit = vi.fn()
+    ;(screen.getByLabelText('Workflow name').closest('form') as HTMLFormElement).addEventListener('submit', onSubmit)
+    await userEvent.click(screen.getByRole('button', { name: 'Expand errors.name' }))
+
+    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByText('Name is too short.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse errors.name' })).toHaveAttribute('aria-expanded', 'true')
+    expect(onSaved).not.toHaveBeenCalled()
+  })
+
   // P0 regression — a custom-mode step's scheme-less url must be combined with the
   // project's base URL before dispatch, the same way the single-request builder
   // (useExecuteRequest.ts) does. Without this, dry-running a step typed as a bare path

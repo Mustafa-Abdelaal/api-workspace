@@ -115,17 +115,24 @@ describe('JsonTreeNode', () => {
     expect(screen.getByRole('button', { name: 'Collapse response' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: 'Collapse data' })).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('button', { name: 'Collapse data.items' })).toBeInTheDocument()
-    // Two list items share the display label "item N" but never a path.
+    // List items have no visible label; each arrow is named by the item's path.
     expect(screen.getByRole('button', { name: 'Collapse data.items[0]' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Collapse data.items[1]' })).toBeInTheDocument()
   })
 
-  it('names list items and counts fields in the words the Form uses (UI-09)', async () => {
+  it('shows list items unnumbered and counts fields in the words the Form uses (UI-09, WF-03)', async () => {
     const user = userEvent.setup()
     renderWithProviders(<JsonTreeNode value={{ tags: ['a'], owner: { id: 1, name: 'x', role: 'y' } }} />)
-    expect(screen.getByText('item 0:')).toBeInTheDocument()
+    expect(screen.getByText('a')).toBeInTheDocument()
+    expect(screen.queryByText(/item \d/i)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Collapse owner' }))
     expect(screen.getByText('3 fields')).toBeInTheDocument()
+  })
+
+  it('keeps an open list item\'s field count beside its arrow, since it has no key to show', () => {
+    renderWithProviders(<JsonTreeNode value={{ items: [{ id: 1, sku: 'A' }] }} expandToken={0} expandTarget={true} />)
+    const itemRow = screen.getByRole('button', { name: 'Collapse items[0]' }).parentElement as HTMLElement
+    expect(itemRow).toHaveTextContent('2 fields')
   })
 
   it('keeps the leaf actions at the standard 24px hit target', () => {
@@ -242,10 +249,16 @@ describe('JsonTreeNode', () => {
       expect(screen.getByText('found')).toBeInTheDocument()
     })
 
-    it('matches a list item by the label it shows', () => {
-      renderWithProviders(<JsonTreeNode value={{ tags: ['alpha', 'beta'] }} filterQuery="item 1" />)
+    it('matches a list item by its value — items have no label to match (WF-03)', () => {
+      renderWithProviders(<JsonTreeNode value={{ tags: ['alpha', 'beta'] }} filterQuery="beta" />)
       expect(screen.getByText('beta')).toBeInTheDocument()
       expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+    })
+
+    it('does not match every list item on the word "item"', () => {
+      renderWithProviders(<JsonTreeNode value={{ tags: ['alpha', 'beta'] }} filterQuery="item" />)
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument()
+      expect(screen.queryByText('beta')).not.toBeInTheDocument()
     })
 
     it('matches on key name, not just value', () => {

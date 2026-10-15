@@ -2,7 +2,10 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 621decef06b03462fbcb21f37bc3a87cfef4a5bc
+last_synced_commit: fbf01a11baf703ea28efef4ccde4a87844bb369d
+<!-- 2026-10-15 (WF-02/WF-03): advanced 621dece..fbf01a1 — 8fcd9e5, 2adae70, 2fa4747 and fbf01a1 each carry
+     their own Docs: line. The WF-02/WF-03 slice after it (tree arrows no longer submit the Workflow form; list items
+     unnumbered everywhere) carries its own README, endpoints, scenario-suite and history user-guide edits. -->
 <!-- 2026-10-13 (J1b): advanced e431945..621dece — 621dece carries its own Docs: line (README, endpoints user-guide,
      ADR 032 amendment). The J1b slice after it (collection variables go to every environment; export writes environment
      variable names) carries its own README, endpoints and project-management user-guide and ADR 032 edits. -->

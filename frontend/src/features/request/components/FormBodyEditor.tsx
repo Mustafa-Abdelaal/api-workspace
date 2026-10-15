@@ -7,7 +7,7 @@ import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { editFormRowChildren, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
+import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
@@ -117,14 +117,14 @@ export function FormBodyEditor({
   }
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
-   * is set for a List item, which is named by its place instead of a key; `parentPath` is the
+   * is set for a List item, which has no key and no visible label — its controls are named by its place; `parentPath` is the
    * names of the rows above it ("address"), so a nested control reads "address › street". */
   function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
     const meta = depth === 0 ? fieldByName.get(row.key) : undefined
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
-    const name = formRowPath(parentPath, itemIndex !== undefined ? `item ${itemIndex}` : row.key || 'unnamed')
+    const name = formRowPath(parentPath, itemIndex !== undefined ? formItemName(itemIndex) : row.key || 'unnamed')
     const children = nested ? formRowChildren(row) : []
     const childDimmed = dimmed || !row.enabled
     return (
@@ -161,9 +161,7 @@ export function FormBodyEditor({
               (depth > 0 || hasNestedRows) && <span aria-hidden="true" className="w-6 shrink-0" />
             )}
             {itemIndex !== undefined ? (
-              <span className="h-7 flex-1 min-w-0 self-center flex items-center rounded border border-dashed border-border px-2 font-mono text-xs text-muted-foreground">
-                <span className="truncate" title={name}>item {itemIndex}</span>
-              </span>
+              <span aria-hidden="true" className="flex-1 min-w-0" />
             ) : (
               <VariableInput
                 value={row.key}

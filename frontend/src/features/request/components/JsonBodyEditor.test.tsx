@@ -95,7 +95,7 @@ describe('JsonBodyEditor', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Readable' }))
     expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
     expect(screen.getByText('Order ID')).toBeInTheDocument()
-    expect(screen.getByText('Item 1')).toBeInTheDocument()
+    expect(screen.getByText('A-1')).toBeInTheDocument()
     expect(screen.getByText('In stock')).toBeInTheDocument()
     expect(screen.getByText('Yes')).toBeInTheDocument()
 

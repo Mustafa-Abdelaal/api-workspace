@@ -272,11 +272,10 @@ describe('ExampleManager', () => {
 
     const toggle = await screen.findByRole('tablist', { name: 'Response body view' })
     expect(within(toggle).getByRole('tab', { name: 'Readable' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Item 1')).toBeInTheDocument()
     expect(screen.getByText('ID')).toHaveAttribute('title', 'id')
 
     await user.click(within(toggle).getByRole('tab', { name: 'JSON' }))
-    expect(screen.queryByText('Item 1')).not.toBeInTheDocument()
+    expect(screen.queryByText('ID')).not.toBeInTheDocument()
     expect(screen.getByText(/"id": "01J\.\.\."/)).toBeInTheDocument()
   })
 

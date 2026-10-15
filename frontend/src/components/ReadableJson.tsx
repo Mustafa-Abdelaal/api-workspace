@@ -6,7 +6,8 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 /**
  * Human-readable rendering of JSON (docs/rules/frontend.md "JSON Is Never the Only View").
  * Objects become labelled rows, nested objects indented sections, lists of plain values
- * inline chips, and lists of objects numbered items — so a user can read a saved request
+ * inline chips, and lists of objects unlabeled blocks in order (no "Item 1" — Postman doesn't
+ * number list items; the <ol> gives a screen reader each one's place) — so a user can read a saved request
  * or response without parsing braces and quotes. The exact JSON is always one toggle away.
  */
 
@@ -34,8 +35,7 @@ function ReadableValue({ value }: { value: unknown }) {
       return (
         <ul className="flex flex-wrap gap-1">
           {value.map((item, i) => (
-            // Index keys: a read-only snapshot with no per-item identity, never reordered
-            // in place (same approach as JsonTreeNode's `item N` keys).
+            // Index keys: a read-only snapshot with no per-item identity, never reordered in place.
             <li key={`item-${i}`} className="rounded bg-muted px-1.5 leading-5">
               <PrimitiveValue value={item} />
             </li>
@@ -46,11 +46,8 @@ function ReadableValue({ value }: { value: unknown }) {
     return (
       <ol className="flex flex-col gap-2">
         {value.map((item, i) => (
-          <li key={`item-${i}`} className="flex flex-col gap-1">
-            <span className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Item {i + 1}</span>
-            <div className="border-l border-border pl-3">
-              <ReadableValue value={item} />
-            </div>
+          <li key={`item-${i}`} className="border-l border-border pl-3">
+            <ReadableValue value={item} />
           </li>
         ))}
       </ol>

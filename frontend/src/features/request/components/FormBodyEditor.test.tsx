@@ -255,15 +255,15 @@ describe('FormBodyEditor', () => {
   it('shows an Object or List as its fields or items under it instead of a JSON box', () => {
     seedNestedRows()
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
-    // address is open; item 0 (also two fields) is a level deeper, so it starts closed.
+    // address is open; the list's first item (also two fields) is a level deeper, so it starts closed.
     expect(screen.getAllByRole('button', { name: 'Object · 2 fields' }).map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'false'])
     expect(screen.getByRole('button', { name: 'List · 1 item' })).toBeInTheDocument()
     expect(screen.getByDisplayValue('city')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Cairo')).toBeInTheDocument()
     expect(screen.queryByDisplayValue('{"city":"Cairo","zip":"11511"}')).not.toBeInTheDocument()
-    // A List item is named by its place.
-    expect(screen.getByText('item 0')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Expand items › item 0' })).toHaveAttribute('aria-expanded', 'false')
+    // A List item shows no number (WF-03); only its controls are named by its place.
+    expect(screen.queryByText(/item \d/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expand items › item 1' })).toHaveAttribute('aria-expanded', 'false')
     expect(screen.queryByDisplayValue('sku')).not.toBeInTheDocument()
   })
 
@@ -281,7 +281,7 @@ describe('FormBodyEditor', () => {
     const user = userEvent.setup()
     seedNestedRows()
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
-    await user.click(screen.getByRole('button', { name: 'Expand items › item 0' }))
+    await user.click(screen.getByRole('button', { name: 'Expand items › item 1' }))
     const qty = screen.getByDisplayValue('2')
     await user.clear(qty)
     await user.type(qty, '5')
