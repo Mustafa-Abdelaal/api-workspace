@@ -1,8 +1,16 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import {
+  useDeleteVariableOverride,
+  useUpsertVariableOverrideIn,
+  useVariableOverrideList,
+} from '@/features/variables/queries/usePersonalVariables'
+import { useVariableOverrideProjectId } from './variableOverrideProject'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 // Chip parsing lives in variableChipParsing.ts — react-refresh requires this
@@ -16,32 +24,36 @@ interface VariableChipSpanProps {
   inheritFontSize?: boolean
 }
 
+const fieldClass =
+  'h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring'
+
 /**
  * A single `{{varKey}}` chip: green if resolvable, red if not. Hovering shows the
- * resolved value plus a session-override input (Postman-style local override —
- * never touches the underlying variable, cleared independently). Ported from
- * URLBar.tsx's ChipSpan so any `{{var}}`-accepting field can offer the same
- * hover-preview/override affordance, not just the URL bar.
+ * resolved value plus a field for the user's own value — a shortcut that saves the same
+ * personal Variable Override the Variables panel's "Your overrides" list edits (VAR-01),
+ * for the active environment by default or for every environment. Used by every
+ * `{{var}}`-accepting field (endpoint, Workflow and Variables panel), so the override
+ * affordance is the same everywhere.
  */
 export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false }: VariableChipSpanProps) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
-  const setSessionOverride = useUIStore((s) => s.setSessionOverride)
-  const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
 
   const chipRef = useRef<HTMLSpanElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [open, setOpen] = useState(false)
 
-  const hasOverride = varKey in sessionOverrides
-  const overrideValue = sessionOverrides[varKey] ?? ''
+  const hasSessionValue = varKey in sessionOverrides
   const suggestion = suggestions.find((s) => s.key === varKey)
-  // A name an earlier Workflow step extracts beats a session override inside that workflow
+  // A name an earlier Workflow step extracts beats any override inside that workflow
   // (WF-06), so its chip shows the workflow's value and offers no override to type.
   const isWorkflowValue = suggestion?.scope === 'workflow'
-  const resolvedLabel = isWorkflowValue ? suggestion.value : hasOverride ? overrideValue : (suggestion?.value ?? null)
-  const isResolved = hasOverride || suggestion !== undefined
+  const resolvedLabel = isWorkflowValue
+    ? suggestion.value
+    : hasSessionValue ? sessionOverrides[varKey] : (suggestion?.value ?? null)
+  const isResolved = hasSessionValue || suggestion !== undefined
 
   const show = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
@@ -50,7 +62,18 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
   }, [])
 
   const scheduleHide = useCallback(() => {
-    hideTimerRef.current = setTimeout(() => setOpen(false), 150)
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+    hideTimerRef.current = setTimeout(() => {
+      // Stays open while the user is typing in it — moving the mouse away mid-edit
+      // must not throw the typed value away.
+      if (popoverRef.current?.contains(document.activeElement)) return
+      setOpen(false)
+    }, 150)
+  }, [])
+
+  const close = useCallback(() => {
+    if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
+    setOpen(false)
   }, [])
 
   const cancelHide = useCallback(() => {
@@ -63,7 +86,8 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
     open && rect
       ? createPortal(
           <div
-            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 220 }}
+            ref={popoverRef}
+            style={{ position: 'fixed', left: rect.left, top: rect.bottom + 4, minWidth: 240 }}
             className="z-50 bg-popover border border-border rounded-md shadow-lg p-2 flex flex-col gap-1.5"
             onMouseEnter={cancelHide}
             onMouseLeave={scheduleHide}
@@ -81,25 +105,7 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
               }
             </div>
             {!isWorkflowValue && (
-              <input
-                className="h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-                placeholder="Session override…"
-                value={overrideValue}
-                onChange={(e) => setSessionOverride(varKey, e.target.value)}
-                onFocus={cancelHide}
-                onMouseEnter={cancelHide}
-                aria-label={`Session override for ${varKey}`}
-              />
-            )}
-            {!isWorkflowValue && hasOverride && (
-              <button
-                className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive self-end leading-none"
-                onClick={() => clearSessionOverride(varKey)}
-                aria-label={`Clear session override for ${varKey}`}
-              >
-                <X size={8} />
-                clear
-              </button>
+              <OverrideField varKey={varKey} onFocus={cancelHide} onDone={close} onLeave={scheduleHide} />
             )}
           </div>,
           document.body,
@@ -132,6 +138,193 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
         {`{{${varKey}}}`}
       </span>
       {tooltip}
+    </>
+  )
+}
+
+interface OverrideFieldProps {
+  varKey: string
+  onFocus: () => void
+  /** Saved or cancelled from the keyboard — close the popover. */
+  onDone: () => void
+  /** Focus left the popover — let it close like a mouse-out. */
+  onLeave: () => void
+}
+
+/** The hover popover's own-value field. With a project it reads and writes the user's
+ *  persisted override; without one (a Scratchpad with no project selected) there is no
+ *  override to save, so it keeps the in-memory session value. */
+function OverrideField(props: OverrideFieldProps) {
+  const projectId = useVariableOverrideProjectId()
+  return projectId ? <PersonalOverrideField {...props} projectId={projectId} /> : <SessionValueField {...props} />
+}
+
+function PersonalOverrideField({ varKey, projectId, onFocus, onDone, onLeave }: OverrideFieldProps & { projectId: string }) {
+  const { environmentId, environment } = useGoverningEnvironment(projectId)
+  const { data: overrides = [] } = useVariableOverrideList(projectId)
+  const upsert = useUpsertVariableOverrideIn(projectId)
+  const remove = useDeleteVariableOverride(projectId)
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
+  const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
+
+  // The active environment is the default target; "All environments" is the explicit choice.
+  const [allEnvironments, setAllEnvironments] = useState(false)
+  // `null` = untouched, so the field shows whatever is saved for the chosen target.
+  const [draft, setDraft] = useState<string | null>(null)
+
+  const targetEnvironmentId = allEnvironments || !environmentId ? null : environmentId
+  const targetLabel = targetEnvironmentId ? (environment?.name ?? 'this environment') : 'all environments'
+  const saved = overrides.find((o) => o.key === varKey && (o.environment_id ?? null) === targetEnvironmentId)
+  const everywhere = overrides.find((o) => o.key === varKey && o.environment_id == null && !!o.value)
+  const savedValue = saved?.value ?? ''
+  const shown = draft ?? savedValue
+
+  // The draft being saved right now — a second commit of it (a blur racing Enter's
+  // close) would try to create the same override twice.
+  const inFlightRef = useRef<string | null>(null)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  // `mutateAsync`, not `mutate` callbacks: Enter closes the popover straight away, and a
+  // `mutate` callback never runs once its component has unmounted.
+  function commit() {
+    if (draft === null || draft === inFlightRef.current) return
+    if (draft === savedValue) { setDraft(null); return }
+    if (draft === '' && !saved) { setDraft(null); return }
+    const value = draft
+    inFlightRef.current = value
+    const request = saved && value === ''
+      ? remove.mutateAsync(saved.id).then(() => `Removed your {{${varKey}}} for ${targetLabel}`)
+      : upsert
+          .mutateAsync({ key: varKey, value, environmentId: targetEnvironmentId })
+          .then(() => `Saved your {{${varKey}}} for ${targetLabel} — only you use it`)
+    request
+      .then((message) => {
+        setDraft(null)
+        toast.success(message)
+      })
+      // Both hooks already toast their own errors; the typed value stays in the field.
+      .catch(() => {})
+      .finally(() => { inFlightRef.current = null })
+  }
+
+  function removeSaved() {
+    if (!saved) return
+    remove.mutate(saved.id, { onSuccess: () => setDraft(null) })
+  }
+
+  return (
+    <div
+      className="flex flex-col gap-1.5"
+      ref={containerRef}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+        // Checked once focus has settled: if the whole window lost focus (say, alt-tab to a
+        // password manager), don't save a half-typed or cleared secret — focus comes back here.
+        setTimeout(() => {
+          if (!document.hasFocus() || containerRef.current?.contains(document.activeElement)) return
+          commit()
+          onLeave()
+        }, 0)
+      }}
+    >
+      {environmentId && (
+        <div className="flex gap-1" role="group" aria-label={`Where your value for ${varKey} applies`}>
+          {([false, true] as const).map((all) => (
+            <button
+              key={String(all)}
+              type="button"
+              // A switched target starts from its own saved value: a draft typed for the other
+              // target (an emptied field, say) must not delete or overwrite this one on blur.
+              onClick={() => { setAllEnvironments(all); setDraft(null) }}
+              onFocus={onFocus}
+              aria-pressed={allEnvironments === all}
+              className={cn(
+                'h-6 px-2 rounded text-[10px] font-medium border transition-colors truncate max-w-[140px]',
+                allEnvironments === all
+                  ? 'bg-muted border-border text-foreground'
+                  : 'border-border/50 text-muted-foreground hover:text-foreground hover:border-border',
+              )}
+              title={all ? 'Use your value in every environment of this project' : `Use your value only while ${environment?.name ?? 'this environment'} is active`}
+            >
+              {all ? 'All environments' : (environment?.name ?? 'This environment')}
+            </button>
+          ))}
+        </div>
+      )}
+      <input
+        className={fieldClass}
+        placeholder={
+          targetEnvironmentId && everywhere ? 'Using your all-environments value' : `Your value for ${targetLabel}…`
+        }
+        value={shown}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={onFocus}
+        onMouseEnter={onFocus}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commit(); onDone() }
+          if (e.key === 'Escape') { e.preventDefault(); setDraft(null); onDone() }
+        }}
+        aria-label={`Your value for ${varKey} in ${targetLabel}`}
+      />
+      <div className="flex items-center gap-2">
+        <span className="text-[10px] text-muted-foreground leading-tight">Saved as your override · only you</span>
+        {saved && (
+          <button
+            type="button"
+            className="ml-auto flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive leading-none"
+            onClick={removeSaved}
+            onFocus={onFocus}
+            aria-label={`Remove your value for ${varKey} in ${targetLabel}`}
+          >
+            <X size={8} />
+            remove
+          </button>
+        )}
+        {varKey in sessionOverrides && (
+          <button
+            type="button"
+            className="ml-auto flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive leading-none"
+            onClick={() => clearSessionOverride(varKey)}
+            onFocus={onFocus}
+            aria-label={`Clear session override for ${varKey}`}
+          >
+            <X size={8} />
+            clear session value
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function SessionValueField({ varKey, onFocus, onLeave }: OverrideFieldProps) {
+  const sessionOverrides = useUIStore((s) => s.sessionOverrides)
+  const setSessionOverride = useUIStore((s) => s.setSessionOverride)
+  const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
+  const hasValue = varKey in sessionOverrides
+
+  return (
+    <>
+      <input
+        className={fieldClass}
+        placeholder="Session override…"
+        value={sessionOverrides[varKey] ?? ''}
+        onChange={(e) => setSessionOverride(varKey, e.target.value)}
+        onFocus={onFocus}
+        onBlur={onLeave}
+        onMouseEnter={onFocus}
+        aria-label={`Session override for ${varKey}`}
+      />
+      {hasValue && (
+        <button
+          className="flex items-center gap-0.5 text-[10px] text-muted-foreground hover:text-destructive self-end leading-none"
+          onClick={() => clearSessionOverride(varKey)}
+          aria-label={`Clear session override for ${varKey}`}
+        >
+          <X size={8} />
+          clear
+        </button>
+      )}
     </>
   )
 }

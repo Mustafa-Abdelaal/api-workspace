@@ -369,7 +369,8 @@ secret-looking value:
 
 From now on, anywhere `{{token}}` is used in this project, **you** get your own value: in every
 environment (Local, Production and Staging alike), on Send, in Workflow runs, and in Login Token
-Automation. Your teammates keep getting the shared one. Back on the **Project** tab, the shared
+Automation. The dropdown next to the override's name says where it applies — **All environments**
+here; pick one environment instead to keep a different value per environment. Your teammates keep getting the shared one. Back on the **Project** tab, the shared
 `token` row now carries a small person-with-pencil icon. That's a reminder that editing this shared
 value won't change anything for you while your override exists:
 
@@ -378,7 +379,8 @@ value won't change anything for you while your override exists:
 <details>
 <summary>⚙ Technical note</summary>
 
-Overrides are rows on your account too (`variable_overrides`, one per project, user and key).
+Overrides are rows on your account too (`variable_overrides`, one per project, user, environment and
+key — no environment means all of them; an environment's own override beats the all-environments one).
 Resolution order everywhere is **Session → Your overrides → Environment → Project → Global**. A few
 details the pictures don't show:
 
@@ -400,27 +402,28 @@ details the pictures don't show:
   every other `{{` autocomplete in the app.
 </details>
 
-### Session overrides
+### Your value from any variable chip
 
-Anywhere a `{{variable}}` is rendered as a colored chip — in the URL bar, a header value, anywhere
-`VariableInput` is used with chip highlighting — hovering it shows the resolved value and a **session
-override** input:
+Anywhere a `{{variable}}` is rendered as a colored chip — in the URL bar, a header value, a Workflow
+step, anywhere `VariableInput` is used with chip highlighting — hovering it shows the resolved value and
+a field for **your own value**. It's a shortcut for the same personal override as above: type a value
+and press **Enter** (or click away), and it's saved for the active environment, or for **All
+environments** if you click that first. Clearing the field, or **remove**, deletes it:
 
-![Hovering over a "{{timeout}}" chip in a header value field: a popover showing "timeout = 5" and an empty "Session override…" text input](images/project-management/35-session-override-hover.png)
+![Hovering over a "{{timeout}}" chip in a header value field: a popover showing "timeout = 5", Local / All environments toggle buttons, and an empty "Your value for Local…" field](images/project-management/35-session-override-hover.png)
 
-Typing a value there overrides that variable for this browser tab only, without touching the underlying
-variable at any scope — a small "clear" link appears once one is set:
+The saved value shows up in **Your overrides** with its environment, and the chip resolves to it right away:
 
-![The same popover now showing "timeout = 2" after typing an override, with a "clear" link below the input](images/project-management/36-session-override-set.png)
+![The same popover now showing "timeout = 2" after saving your value for Local, with a "remove" link below the field](images/project-management/36-session-override-set.png)
 
 <details>
 <summary>⚙ Technical note</summary>
 
-Session is the most specific of the five scope layers (Session → Your overrides → Environment → Project → Global, first
-match wins) and the only one with no dedicated settings screen — it's held in client-side, in-memory
-UI state, cleared on reload, and edited only through a chip's own hover popover wherever one happens to
-be typed. It doubles as the mechanism a Workflow run uses to pass a value from one step to the next
-mid-run.
+Before overrides could target one environment, this field set a **Session** value: in-memory, cleared on
+reload. It now writes your `variable_overrides` row. Session (still the most specific of the five layers,
+Session → Your overrides → Environment → Project → Global, first match wins) is only written when no
+project is selected at all, as in a Scratchpad with nothing selected, where there's no project to save an
+override to. A Workflow-local value (set by an earlier step) shows no field.
 </details>
 
 ---

@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore, useUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
 import { VariableInput } from './VariableInput'
+import { VariableOverrideProjectContext } from './variableOverrideProject'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 const SUGGESTIONS: VariableSuggestion[] = [
@@ -310,7 +315,7 @@ describe('VariableInput', () => {
       expect(await screen.findByText('baseUrl = https://api.example.com')).toBeInTheDocument()
     })
 
-    it('marks an unresolvable variable in red and offers a session override input', async () => {
+    it('marks an unresolvable variable in red and, with no project, offers a session override input', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ControlledInput initialValue="{{missingVar}}" chips />)
       const chip = screen.getByText('{{missingVar}}')
@@ -355,6 +360,141 @@ describe('VariableInput', () => {
         <ControlledInput initialValue="{{baseUrl}}/users" chips className="text-foreground" />,
       )
       expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveClass('text-transparent')
+    })
+  })
+
+  // ── VAR-01: the hover field saves the user's persisted override ─────────────
+  describe('personal override shortcut', () => {
+    const API = 'http://localhost:8000/api'
+
+    beforeEach(() => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({
+            data: [{ id: 'env-1', project_id: 'proj-1', name: 'Staging', is_active: true, created_at: '', updated_at: '' }],
+          }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    })
+
+    async function openOverrideField(varKey: string) {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue={`{{${varKey}}}`} chips />)
+      await user.hover(screen.getByText(`{{${varKey}}}`))
+      await screen.findByRole('button', { name: 'Staging' })
+      return user
+    }
+
+    it('saves an override for the active environment by default', async () => {
+      const user = await openOverrideField('password')
+      expect(screen.getByRole('button', { name: 'Staging' })).toHaveAttribute('aria-pressed', 'true')
+
+      await user.type(screen.getByLabelText('Your value for password in Staging'), 'staging-pass{Enter}')
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+          { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
+        ]),
+      )
+      expect(useUIStore.getState().sessionOverrides).toEqual({})
+    })
+
+    it('saves an all-environments override when the user picks All environments', async () => {
+      const user = await openOverrideField('password')
+
+      await user.click(screen.getByRole('button', { name: 'All environments' }))
+      await user.type(screen.getByLabelText('Your value for password in all environments'), 'my-pass{Enter}')
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+          { key: 'password', value: 'my-pass', environment_id: null },
+        ]),
+      )
+    })
+
+    it("saves to the surrounding surface's project, not the sidebar's selection", async () => {
+      useUIStore.setState({ selectedProjectId: 'proj-other' })
+      const user = userEvent.setup()
+      renderWithProviders(
+        <VariableOverrideProjectContext.Provider value="proj-1">
+          <ControlledInput initialValue="{{password}}" chips />
+        </VariableOverrideProjectContext.Provider>,
+      )
+      await user.hover(screen.getByText('{{password}}'))
+      await user.type(await screen.findByLabelText('Your value for password in Staging'), 'mine{Enter}')
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ project_id, environment_id }) => ({ project_id, environment_id }))).toEqual([
+          { project_id: 'proj-1', environment_id: 'env-1' },
+        ]),
+      )
+    })
+
+    it('saves when focus leaves the popover', async () => {
+      const user = await openOverrideField('password')
+      await user.type(screen.getByLabelText('Your value for password in Staging'), 'typed-then-left')
+      // Focus moves to another field (jsdom's hasFocus() is false while only <body> is focused).
+      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ value, environment_id }) => ({ value, environment_id }))).toEqual([
+          { value: 'typed-then-left', environment_id: 'env-1' },
+        ]),
+      )
+    })
+
+    it('Escape cancels without saving', async () => {
+      const user = await openOverrideField('password')
+      await user.type(screen.getByLabelText('Your value for password in Staging'), 'never-saved{Escape}')
+
+      expect(screen.queryByLabelText('Your value for password in Staging')).not.toBeInTheDocument()
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(mockVariableOverrides).toEqual([])
+    })
+
+    it('emptying the field deletes that override', async () => {
+      setMockVariableOverrides('proj-1', [{ key: 'password', value: 'staging-pass', environment_id: 'env-1' }])
+      const user = await openOverrideField('password')
+      await user.clear(await screen.findByDisplayValue('staging-pass'))
+      await user.keyboard('{Enter}')
+
+      await waitFor(() => expect(mockVariableOverrides).toEqual([]))
+    })
+
+    it('switching the target drops an unsaved edit instead of applying it to the other row', async () => {
+      setMockVariableOverrides('proj-1', [
+        { key: 'password', value: 'everywhere-pass' },
+        { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
+      ])
+      const user = await openOverrideField('password')
+      await user.clear(await screen.findByDisplayValue('staging-pass'))
+      await user.click(screen.getByRole('button', { name: 'All environments' }))
+
+      expect(screen.getByLabelText('Your value for password in all environments')).toHaveValue('everywhere-pass')
+      // Focus moves to another field (jsdom's hasFocus() is false while only <body> is focused).
+      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(mockVariableOverrides.map(({ value }) => value)).toEqual(['everywhere-pass', 'staging-pass'])
+    })
+
+    it("shows and removes the saved override for the chosen environment", async () => {
+      setMockVariableOverrides('proj-1', [
+        { key: 'password', value: 'everywhere-pass' },
+        { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
+      ])
+      const user = await openOverrideField('password')
+
+      const field = await screen.findByDisplayValue('staging-pass')
+      expect(field).toHaveAccessibleName('Your value for password in Staging')
+      await user.click(screen.getByRole('button', { name: 'Remove your value for password in Staging' }))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ value, environment_id }) => ({ value, environment_id }))).toEqual([
+          { value: 'everywhere-pass', environment_id: null },
+        ]),
+      )
     })
   })
 })

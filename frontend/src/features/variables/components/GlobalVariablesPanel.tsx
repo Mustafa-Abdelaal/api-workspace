@@ -48,6 +48,7 @@ import {
   useDeleteVariableOverride,
 } from '@/features/variables/queries/usePersonalVariables'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 type PanelTab = 'global' | 'project'
 
@@ -110,8 +111,10 @@ function GlobalTab() {
     focusVariableRow(listRef.current, pendingGlobalVariableKeyToFocus)
     clearPendingGlobalVariableKeyToFocus()
   }, [pendingGlobalVariableKeyToFocus, isLoading, clearPendingGlobalVariableKeyToFocus])
+  // The `{{` picker creates an all-environments override, so a key already overridden
+  // for every environment isn't offered again; per-environment ones still can be added.
   const overrideTargets = useMemo(
-    () => overridable.filter((v) => !overrides.some((o) => o.key === v.key)),
+    () => overridable.filter((v) => !overrides.some((o) => o.key === v.key && o.environment_id == null)),
     [overridable, overrides],
   )
 
@@ -153,7 +156,7 @@ function GlobalTab() {
         convertToOverride(row, key)
       } else {
         toast.error(
-          overrides.some((o) => o.key === key)
+          overrides.some((o) => o.key === key && o.environment_id == null)
             ? `You already override {{${key}}} — edit it below.`
             : `${project?.name ?? 'This project'} has no shared variable named "${key}". Pick one from the list, or remove the braces to add a global variable.`,
         )
@@ -282,6 +285,9 @@ function GlobalTab() {
 
 // ── Personal overrides of the selected project's shared variables ─────────────
 
+/** The scope picker's value for an all-environments override (`environment_id` null). */
+const ALL_ENVIRONMENTS = '__all__'
+
 function VariableOverridesSection({
   projectId,
   projectName,
@@ -299,12 +305,32 @@ function VariableOverridesSection({
   onFocused: () => void
 }) {
   const variableSuggestions = useAllVariableSuggestions()
+  const { data: environments = [] } = useEnvironmentList(projectId)
   const update = useUpdateVariableOverride(projectId)
   const remove = useDeleteVariableOverride(projectId)
 
   useEffect(() => {
     if (focusKey && overrides.some((o) => o.key === focusKey)) onFocused()
   }, [focusKey, overrides, onFocused])
+
+  const environmentName = (id: string | null) =>
+    id == null ? 'All environments' : (environments.find((e) => e.id === id)?.name ?? 'Deleted environment')
+  // Grouped by key, the all-environments row first, so a key's per-environment values sit together.
+  const sorted = [...overrides].sort(
+    (a, b) =>
+      a.key.localeCompare(b.key) ||
+      Number(a.environment_id != null) - Number(b.environment_id != null) ||
+      environmentName(a.environment_id).localeCompare(environmentName(b.environment_id)),
+  )
+
+  function moveTo(override: VariableOverride, environmentId: string | null) {
+    if ((override.environment_id ?? null) === environmentId) return
+    if (overrides.some((o) => o.id !== override.id && o.key === override.key && (o.environment_id ?? null) === environmentId)) {
+      toast.error(`You already have your own {{${override.key}}} for ${environmentName(environmentId)} — edit that row instead.`)
+      return
+    }
+    update.mutate({ id: override.id, payload: { environment_id: environmentId } })
+  }
 
   return (
     <section className="border-t border-border/50 p-2 flex flex-col gap-1" aria-label={`Your overrides for ${projectName}`}>
@@ -315,7 +341,7 @@ function VariableOverridesSection({
         </span>
         <span
           className="ml-auto"
-          title="Replaces a shared variable's value for you only, in every environment of this project. Checked before environment and project variables everywhere a variable is resolved. Teammates keep using the shared value. Leave an override blank to fall back to the shared value."
+          title="Replaces a shared variable's value for you only — in every environment of this project, or in just one. One environment's own override beats an all-environments one. Checked before environment and project variables everywhere a variable is resolved. Teammates keep using the shared value. Leave an override blank to fall back to the shared value."
         >
           <Info className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
         </span>
@@ -323,36 +349,60 @@ function VariableOverridesSection({
       {overrides.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1 leading-snug">
           None yet. Add a variable above and type <span className="font-mono text-foreground">{'{{'}</span> in its
-          name to swap one of this project&apos;s shared values — say, a login — for your own.
+          name to swap one of this project&apos;s shared values — say, a login — for your own. Or hover any{' '}
+          <span className="font-mono text-foreground">{'{{variable}}'}</span> in a request or Workflow and type your value there.
         </p>
       )}
-      {overrides.map((o) => {
+      {sorted.map((o) => {
         const shared = overridable.find((v) => v.key === o.key)
         return (
-          <div key={o.id} className="flex items-center gap-1">
-            <span
-              className="w-32 shrink-0 h-7 px-3 flex items-center font-mono text-[13px] font-medium text-foreground truncate"
-              title={shared ? `Overrides the shared {{${o.key}}}` : `{{${o.key}}} is not currently a shared variable in ${projectName} — this override still applies wherever {{${o.key}}} is used`}
-            >
-              {o.key}
-            </span>
-            {!shared && (
-              <span className="shrink-0 text-amber-700 dark:text-amber-400" title={`No shared variable named "${o.key}" in ${projectName} right now — it may have been renamed or removed.`}>
-                <AlertTriangle className="w-3 h-3" />
+          // Two lines: the panel is too narrow for name, scope and value side by side.
+          <div key={o.id} className="flex flex-col gap-0.5">
+            <div className="flex items-center gap-1">
+              <span
+                className="w-32 shrink-0 h-7 px-3 flex items-center font-mono text-[13px] font-medium text-foreground truncate"
+                title={shared ? `Overrides the shared {{${o.key}}}` : `{{${o.key}}} is not currently a shared variable in ${projectName} — this override still applies wherever {{${o.key}}} is used`}
+              >
+                {o.key}
               </span>
-            )}
-            <EditableVariableValue
-              initialValue={o.value ?? ''}
-              onCommit={(value) => update.mutate({ id: o.id, payload: { value: value || null } })}
-              suggestions={variableSuggestions}
-              secretLike={looksSecretLike(o.key)}
-              placeholder="blank = use shared value"
-              autoFocus={focusKey === o.key}
-            />
-            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={() => remove.mutate(o.id)} aria-label={`Remove override of ${o.key}`}>
-              <X className="w-3 h-3" />
-            </Button>
+              {!shared && (
+                <span className="shrink-0 text-amber-700 dark:text-amber-400" title={`No shared variable named "${o.key}" in ${projectName} right now — it may have been renamed or removed.`}>
+                  <AlertTriangle className="w-3 h-3" />
+                </span>
+              )}
+              <EditableVariableValue
+                initialValue={o.value ?? ''}
+                onCommit={(value) => update.mutate({ id: o.id, payload: { value: value || null } })}
+                suggestions={variableSuggestions}
+                secretLike={looksSecretLike(o.key)}
+                placeholder="blank = use shared value"
+                autoFocus={focusKey === o.key && o.environment_id == null}
+              />
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={() => remove.mutate(o.id)}
+                aria-label={o.environment_id ? `Remove override of ${o.key} in ${environmentName(o.environment_id)}` : `Remove override of ${o.key}`}>
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+            <div className="flex items-center gap-1 pl-3">
+              <span className="text-[10px] text-muted-foreground shrink-0">Applies in</span>
+              <Select
+                value={o.environment_id ?? ALL_ENVIRONMENTS}
+                onValueChange={(next) => moveTo(o, next === ALL_ENVIRONMENTS ? null : (next as string))}
+              >
+                <SelectTrigger size="sm" className="data-[size=sm]:h-6 w-auto max-w-[180px] py-0 text-[11px]" aria-label={`Where your ${o.key} applies`}>
+                  <SelectValue>
+                    <span className="truncate">{environmentName(o.environment_id ?? null)}</span>
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL_ENVIRONMENTS} className="text-xs">All environments</SelectItem>
+                  {environments.map((e) => (
+                    <SelectItem key={e.id} value={e.id} className="text-xs">{e.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         )
       })}
@@ -630,7 +680,9 @@ function EnvVariables({ envId, canEdit, prefill }: { envId: string; canEdit: boo
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
-  const isOverridden = (key: string) => overrides.some((o) => o.key === key && !!o.value)
+  // Only an override that applies in this environment (its own, or an all-environments one).
+  const isOverridden = (key: string) =>
+    overrides.some((o) => o.key === key && !!o.value && (o.environment_id == null || o.environment_id === envId))
   const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)

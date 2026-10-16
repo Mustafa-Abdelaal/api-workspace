@@ -163,7 +163,7 @@ The exporter (`src/lib/exportPostman.ts`) is the importer's counterpart and foll
 When resolving `{{varName}}` in a URL, header, or any value field, apply this priority chain (highest first):
 
 1. **Session overrides** — `useUIStore.sessionOverrides[key]` (ephemeral, cleared on reload)
-2. **Your overrides** — per-user personal Variable Overrides for the project (server state, `/api/projects/:id/variable-overrides`)
+2. **Your overrides** — per-user personal Variable Overrides for the project (server state, `/api/projects/:id/variable-overrides`). An override is for one environment (`environment_id`) or for all (`null`); the governing environment's own override beats an all-environments one, and other environments' overrides don't apply (`buildOverrideMap(rows, environmentId)`, ADR 036)
 3. **Active environment variables** — from the backend, keyed by the governing environment (`useGoverningEnvironment`)
 4. **Project variables** — from the backend, keyed by `selectedProjectId`
 5. **Global variables** — per-user server state (`/api/global-variables`, ADR 024)
@@ -182,7 +182,7 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 
 - URL bar renders `{{varName}}` tokens as yellow-tinted `<span>` chips when the field is not focused.
 - Focusing the URL bar converts all chips back to raw `{{varName}}` text for editing.
-- Hovering a chip shows a `Tooltip` containing the resolved value ("not set" when absent). The tooltip contains a small inline `<input>` pre-filled with the resolved value — editing it writes to `sessionOverrides` immediately (no submit button, instant update on `onChange`). A "× clear" link next to the input removes the session override.
+- Hovering a chip shows a `Tooltip` containing the resolved value ("not set" when absent). The tooltip contains a small inline `<input>` for the user's own value: it saves the same personal Variable Override the Variables panel lists (no separate mechanism), for the governing environment by default or for **All environments** (toggle buttons), on Enter or when focus leaves the tooltip; emptying it removes that override, and "× remove" deletes it. The chip's project is `VariableOverrideProjectContext` (endpoint tab, Workflow) or the selected project. With no project at all (a Scratchpad with nothing selected) the input writes `sessionOverrides` instead. A Workflow-local value (WF-06) shows no input.
 - Chips must not be tab-focusable; only the underlying URL text input is in the tab order.
 
 ### Session Overrides
@@ -191,6 +191,7 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 - Actions: `setSessionOverride(key, value)`, `clearSessionOverride(key)`, `clearAllSessionOverrides()`.
 - Never serialized to `localStorage`. Cleared by `resetUIStore()`.
 - The variable resolver reads `sessionOverrides` before all other scopes.
+- Only a chip with no project writes it (see Variable Chip Rendering); with a project, the chip saves a personal override instead.
 
 ---
 

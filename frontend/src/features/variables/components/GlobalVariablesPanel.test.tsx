@@ -283,6 +283,43 @@ describe('GlobalVariablesPanel', () => {
       expect(within(section).getByTitle(/No shared variable named "legacy_key"/)).toBeInTheDocument()
     })
 
+    it("labels each override with where it applies, and moves one to a single environment", async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [
+        { key: 'username', value: 'me-everywhere' },
+        { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
+      ])
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      const passwordScope = await within(section).findByRole('combobox', { name: 'Where your password applies' })
+      expect(passwordScope).toHaveTextContent('Staging')
+      const usernameScope = within(section).getByRole('combobox', { name: 'Where your username applies' })
+      expect(usernameScope).toHaveTextContent('All environments')
+
+      await user.click(usernameScope)
+      await user.click(await screen.findByRole('option', { name: 'Staging' }))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.find((o) => o.key === 'username')?.environment_id).toBe('env-1'),
+      )
+    })
+
+    it('does not mark a shared variable overridden only in another environment', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'username', value: 'prod-user', environment_id: 'env-2' }])
+      renderPanel()
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+      await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
+      expect(screen.queryByLabelText('Overridden by you')).not.toBeInTheDocument()
+    })
+
     it('marks shared variables you have overridden on the Project tab', async () => {
       const user = userEvent.setup()
       useSharedVariables()

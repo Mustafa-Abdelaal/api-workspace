@@ -30,10 +30,6 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### VAR-01 Overrides everywhere, same component, per-env per-user; hover input = shortcut
-**Current:** resolution session→override→env→project→global (`interpolation.ts:11-24,162-174`); session overrides ephemeral (`store.ts`); persisted overrides `VariableOverride.php:9-19` (`project_id,user_id,key,value`), routes `api.ts:88-115`, UI only in Global tab (`GlobalVariablesPanel.tsx:273-351`). No per-env override; workflows have none. **Fix:** (a) one shared override-capable VariableInput used in endpoints + workflows + variables panels; (b) override key = (project, environment, user, key) — e.g. different creds per env per user; (c) hover text-input becomes shortcut creating same override record, not separate mechanism.
-**Size:** L (model + migration + UI rollout).
-
 ### ENV-01 Local envs per-user + 24h TTL + sync prunes deleted
 **Current:** envs free-form per project (seed dev+prod), `EnvironmentService.php:96` find-or-create, manual=`null` (`sourceEnvironments.ts:8`); push `PUT /integrations/{key}/sync` (`project-management.md:134-138`); no TTL, no per-user local, no prune. User: dev/stg/prod shared+synced (delete-in-git → delete-on-deploy via pipeline sync), but local testing collides across devs and stale locals linger; QC should never see local/manual. **Fix:** (a) `local` scope keyed (project,user) invisible to others/QC; (b) 24h expiry auto-purge; (c) sync with `prune:true` deletes endpoints removed from spec for dev/stg/prod.
 **Size:** L.

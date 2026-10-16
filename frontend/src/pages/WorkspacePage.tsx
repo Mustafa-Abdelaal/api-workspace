@@ -52,6 +52,7 @@ import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
+import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -852,27 +853,30 @@ export function WorkspacePage() {
   const openActiveEndpointTab = () => {
     if (activeEndpoint) openTab({ type: 'endpoint', id: activeEndpoint.id, endpointId: activeEndpoint.id, projectId: activeEndpoint.project_id })
   }
+  // A `{{var}}` chip's override field saves to the tab's own project (VAR-01).
   const requestPanel = activeTab && (
-    <RequestPanel
-      tab={activeTab}
-      canEdit={canEditActiveProject}
-      resolvedBaseUrl={resolvedBaseUrl}
-      displayBaseUrl={displayBaseUrl}
-      displayBaseUrlSource={displayBaseUrlSource}
-      projectDefaultAuthType={activeProject?.default_auth_type}
-      projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
-      onNavigateToContract={activeTab.type === 'example' ? openActiveEndpointTab : () => setViewMode('contract')}
-      onNavigateToContractField={(resourceId, fieldName) => {
-        if (activeTab.type === 'example') {
-          openActiveEndpointTab()
-          return
-        }
-        setViewMode('contract')
-        openResourceFieldManager(resourceId, fieldName)
-      }}
-      onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
-      onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
-    />
+    <VariableOverrideProjectContext.Provider value={activeTab.projectId || null}>
+      <RequestPanel
+        tab={activeTab}
+        canEdit={canEditActiveProject}
+        resolvedBaseUrl={resolvedBaseUrl}
+        displayBaseUrl={displayBaseUrl}
+        displayBaseUrlSource={displayBaseUrlSource}
+        projectDefaultAuthType={activeProject?.default_auth_type}
+        projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
+        onNavigateToContract={activeTab.type === 'example' ? openActiveEndpointTab : () => setViewMode('contract')}
+        onNavigateToContractField={(resourceId, fieldName) => {
+          if (activeTab.type === 'example') {
+            openActiveEndpointTab()
+            return
+          }
+          setViewMode('contract')
+          openResourceFieldManager(resourceId, fieldName)
+        }}
+        onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
+        onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
+      />
+    </VariableOverrideProjectContext.Provider>
   )
 
   return (

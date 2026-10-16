@@ -6,6 +6,7 @@ import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSu
 import { ScenarioSuiteEditView } from '@/features/scenarios/components/ScenarioSuiteEditView'
 import { ScenarioRunView } from '@/features/scenarios/components/ScenarioRunView'
 import { useUIStore } from '@/lib/store'
+import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioTabViewProps {
@@ -144,12 +145,15 @@ export function ScenarioTabView({ tabId, projectId, canEdit }: ScenarioTabViewPr
         {effectiveMode === 'run' && suite ? (
           <ScenarioRunView suite={suite} canEdit={canEdit} />
         ) : (
-          <ScenarioSuiteEditView
-            tabId={tabId}
-            projectId={projectId}
-            suite={suite}
-            onSaved={handleSaved}
-          />
+          // A step field's `{{var}}` chip saves overrides to this Workflow's project (VAR-01).
+          <VariableOverrideProjectContext.Provider value={projectId}>
+            <ScenarioSuiteEditView
+              tabId={tabId}
+              projectId={projectId}
+              suite={suite}
+              onSaved={handleSaved}
+            />
+          </VariableOverrideProjectContext.Provider>
         )}
       </div>
     </div>
