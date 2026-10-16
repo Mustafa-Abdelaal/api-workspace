@@ -1,6 +1,6 @@
 # ADR 024 — Account-Stored Global Variables and Personal Variable Overrides
 
-**Status:** Accepted
+**Status:** Accepted — the `variable_overrides` key amended by ADR 036 (per-environment overrides)
 **Date:** 2026-09-24
 **Phase:** 6
 

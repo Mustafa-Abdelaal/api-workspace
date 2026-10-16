@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, buildVariableMap, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl, isReservedBaseUrlKey } from './interpolation'
+import { interpolate, buildVariableMap, buildOverrideMap, applicableOverrides, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl, isReservedBaseUrlKey } from './interpolation'
 import type { NamedVariableScopes } from './interpolation'
 
 // ── Core substitution ─────────────────────────────────────────────────────────
@@ -257,5 +257,54 @@ describe('unwrapVariableKey', () => {
 
   it('returns an empty string for an empty reference', () => {
     expect(unwrapVariableKey('{{}}')).toBe('{{}}')
+  })
+})
+
+// ── buildOverrideMap (VAR-01: per-environment overrides) ─────────────────────
+
+describe('buildOverrideMap', () => {
+  const rows = [
+    { key: 'user', value: 'everywhere', environment_id: null },
+    { key: 'user', value: 'staging', environment_id: 'env-stg' },
+    { key: 'pass', value: 'prod-pass', environment_id: 'env-prod' },
+    { key: 'tenant', value: 'acme', environment_id: null },
+  ]
+
+  it("lets an environment's own override beat the all-environments one", () => {
+    expect(buildOverrideMap(rows, 'env-stg')).toEqual({ user: 'staging', tenant: 'acme' })
+  })
+
+  it("drops other environments' overrides", () => {
+    expect(buildOverrideMap(rows, 'env-prod')).toEqual({ user: 'everywhere', pass: 'prod-pass', tenant: 'acme' })
+  })
+
+  it('applies only all-environments overrides when no environment is selected', () => {
+    expect(buildOverrideMap(rows, null)).toEqual({ user: 'everywhere', tenant: 'acme' })
+  })
+
+  it("falls through a blank environment override to the all-environments one", () => {
+    expect(buildOverrideMap([
+      { key: 'user', value: null, environment_id: 'env-stg' },
+      { key: 'user', value: 'everywhere', environment_id: null },
+    ], 'env-stg')).toEqual({ user: 'everywhere' })
+  })
+
+  it('treats rows without environment_id as all-environments overrides', () => {
+    expect(buildOverrideMap([{ key: 'user', value: 'mine' }], 'env-stg')).toEqual({ user: 'mine' })
+  })
+
+  it('handles keys that collide with Object.prototype names', () => {
+    expect(buildOverrideMap([{ key: 'constructor', value: 'x', environment_id: null }], null)).toEqual({ constructor: 'x' })
+  })
+})
+
+describe('applicableOverrides', () => {
+  it("orders the environment's own rows first and drops other environments", () => {
+    const rows = [
+      { id: 'a', environment_id: null },
+      { id: 'b', environment_id: 'env-prod' },
+      { id: 'c', environment_id: 'env-stg' },
+    ]
+    expect(applicableOverrides(rows, 'env-stg').map((r) => r.id)).toEqual(['c', 'a'])
   })
 })

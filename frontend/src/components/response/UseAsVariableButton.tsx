@@ -76,7 +76,7 @@ export function UseAsVariableButton({
     const savingProjectBaseUrl = scope !== 'global' && isReservedBaseUrlKey(trimmedKey)
     // A key this user has overridden is saved to their override instead of the shared
     // row (see `useUpsertEnvironmentVariable`) — say so, rather than claiming a shared save.
-    const savingToOverride = scope !== 'global' && !savingProjectBaseUrl && !!findCachedOverride(queryClient, projectId ?? null, trimmedKey)
+    const savingToOverride = scope !== 'global' && !savingProjectBaseUrl && !!findCachedOverride(queryClient, projectId ?? null, trimmedKey, environmentId ?? null)
 
     // Toast only once the save lands — a member without edit rights gets a 404 on shared
     // rows and on `baseUrl`, which must not read as a success.

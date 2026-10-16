@@ -17,6 +17,7 @@ class VariableOverrideFactory extends Factory
         return [
             'project_id' => Project::factory(),
             'user_id' => User::factory(),
+            'environment_id' => null,
             'key' => fake()->unique()->word(),
             'value' => fake()->word(),
         ];

@@ -14,6 +14,7 @@ class VariableOverride extends BaseULIDModel
     protected $fillable = [
         'project_id',
         'user_id',
+        'environment_id',
         'key',
         'value',
     ];
@@ -28,5 +29,15 @@ class VariableOverride extends BaseULIDModel
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * The one environment this override applies to — null means every environment of the project.
+     *
+     * @return BelongsTo<Environment, $this>
+     */
+    public function environment(): BelongsTo
+    {
+        return $this->belongsTo(Environment::class);
     }
 }

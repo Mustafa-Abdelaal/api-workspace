@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Models\Environment;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
 use App\Models\VariableOverride;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -36,7 +38,7 @@ class VariableOverrideControllerTest extends TestCase
             ->assertJsonPath('data.0.key', 'password')
             ->assertJsonPath('data.0.project_id', $project->id)
             ->assertJsonStructure([
-                'data' => [['id', 'project_id', 'key', 'value', 'created_at', 'updated_at']],
+                'data' => [['id', 'project_id', 'environment_id', 'key', 'value', 'created_at', 'updated_at']],
             ]);
     }
 
@@ -73,6 +75,7 @@ class VariableOverrideControllerTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.project_id', $project->id)
+            ->assertJsonPath('data.environment_id', null)
             ->assertJsonPath('data.key', 'username')
             ->assertJsonPath('data.value', 'me@example.com');
 
@@ -80,9 +83,134 @@ class VariableOverrideControllerTest extends TestCase
         $this->assertDatabaseHas('variable_overrides', [
             'project_id' => $project->id,
             'user_id' => $user->id,
+            'environment_id' => null,
             'key' => 'username',
             'value' => 'me@example.com',
         ]);
+    }
+
+    public function test_store_creates_an_override_for_one_environment(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", [
+                'key' => 'password',
+                'value' => 'staging-secret',
+                'environment_id' => $environment->id,
+            ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.environment_id', $environment->id)
+            ->assertJsonPath('data.key', 'password');
+
+        $this->assertDatabaseHas('variable_overrides', [
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'environment_id' => $environment->id,
+            'key' => 'password',
+            'value' => 'staging-secret',
+        ]);
+    }
+
+    public function test_store_allows_the_same_key_once_for_all_environments_and_once_per_environment(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $staging = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Staging']);
+        $production = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Production']);
+        VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'key' => 'username']);
+
+        foreach ([$staging, $production] as $environment) {
+            $this->actingAs($user)
+                ->postJson("/api/projects/{$project->id}/variable-overrides", [
+                    'key' => 'username',
+                    'value' => "me@{$environment->name}",
+                    'environment_id' => $environment->id,
+                ])
+                ->assertStatus(201);
+        }
+
+        $this->assertDatabaseCount('variable_overrides', 3);
+    }
+
+    public function test_store_returns_422_for_duplicate_key_in_the_same_environment(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        VariableOverride::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'environment_id' => $environment->id,
+            'key' => 'username',
+        ]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", [
+                'key' => 'username',
+                'value' => 'x',
+                'environment_id' => $environment->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_store_returns_404_for_an_environment_of_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $foreignEnvironment = Environment::factory()->create(['project_id' => $this->createOwnedProject($user)->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", [
+                'key' => 'username',
+                'value' => 'x',
+                'environment_id' => $foreignEnvironment->id,
+            ])
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('variable_overrides', 0);
+    }
+
+    public function test_store_returns_422_when_environment_id_is_not_a_ulid(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", [
+                'key' => 'username',
+                'environment_id' => 'not-an-id',
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['environment_id']);
+    }
+
+    public function test_the_database_keeps_one_all_environments_override_per_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'key' => 'token']);
+
+        // Not only the service's validation: concurrent write-backs that both pass it still collide here.
+        $this->expectException(UniqueConstraintViolationException::class);
+        VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'key' => 'token']);
+    }
+
+    public function test_deleting_an_environment_deletes_its_overrides_only(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $scoped = VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'environment_id' => $environment->id]);
+        $everywhere = VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id]);
+
+        $environment->delete();
+
+        $this->assertDatabaseMissing('variable_overrides', ['id' => $scoped->id]);
+        $this->assertDatabaseHas('variable_overrides', ['id' => $everywhere->id]);
     }
 
     public function test_store_is_allowed_for_read_only_members(): void
@@ -205,6 +333,59 @@ class VariableOverrideControllerTest extends TestCase
 
         $this->actingAs($user)
             ->putJson("/api/variable-overrides/{$override->id}", ['key' => 'taken'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['key']);
+    }
+
+    public function test_update_moves_an_override_to_one_environment_and_back(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $override = VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'key' => 'username']);
+
+        $this->actingAs($user)
+            ->putJson("/api/variable-overrides/{$override->id}", ['environment_id' => $environment->id])
+            ->assertStatus(200)
+            ->assertJsonPath('data.environment_id', $environment->id);
+        $this->assertDatabaseHas('variable_overrides', ['id' => $override->id, 'environment_id' => $environment->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/variable-overrides/{$override->id}", ['environment_id' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.environment_id', null);
+        $this->assertDatabaseHas('variable_overrides', ['id' => $override->id, 'environment_id' => null]);
+    }
+
+    public function test_update_returns_404_for_an_environment_of_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $foreignEnvironment = Environment::factory()->create(['project_id' => $this->createOwnedProject($user)->id]);
+        $override = VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id]);
+
+        $this->actingAs($user)
+            ->putJson("/api/variable-overrides/{$override->id}", ['environment_id' => $foreignEnvironment->id])
+            ->assertStatus(404);
+
+        $this->assertDatabaseHas('variable_overrides', ['id' => $override->id, 'environment_id' => null]);
+    }
+
+    public function test_update_returns_422_when_moving_into_an_environment_that_already_overrides_the_key(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        VariableOverride::factory()->create([
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'environment_id' => $environment->id,
+            'key' => 'username',
+        ]);
+        $override = VariableOverride::factory()->create(['project_id' => $project->id, 'user_id' => $user->id, 'key' => 'username']);
+
+        $this->actingAs($user)
+            ->putJson("/api/variable-overrides/{$override->id}", ['environment_id' => $environment->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['key']);
     }

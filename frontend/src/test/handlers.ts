@@ -130,12 +130,16 @@ export function setMockGlobalVariables(rows: Array<{ key: string; value: string 
 }
 
 /** Seeds the signed-in user's Variable Overrides for one project. */
-export function setMockVariableOverrides(projectId: string, rows: Array<{ key: string; value: string | null }>) {
+export function setMockVariableOverrides(
+  projectId: string,
+  rows: Array<{ key: string; value: string | null; environment_id?: string | null }>,
+) {
   mockVariableOverrides = [
     ...mockVariableOverrides.filter((o) => o.project_id !== projectId),
     ...rows.map((r, i) => ({
       id: `01JRTEST000000VOVR${projectId.slice(-3)}${String(i + 1).padStart(4, '0')}`,
       project_id: projectId,
+      environment_id: r.environment_id ?? null,
       key: r.key,
       value: r.value,
       ...mockTimestamps(),
@@ -1230,10 +1234,11 @@ export const handlers = [
     if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    const body = (await request.json()) as { key: string; value: string | null }
+    const body = (await request.json()) as { key: string; value: string | null; environment_id?: string | null }
     const created: VariableOverride = {
       id: `01JRTEST000000VOVRNEW${String(mockVariableOverrides.length + 1).padStart(4, '0')}`,
       project_id: params.projectId as string,
+      environment_id: body.environment_id ?? null,
       key: body.key,
       value: body.value ?? null,
       ...mockTimestamps(),
@@ -1245,7 +1250,7 @@ export const handlers = [
   http.put(`${API}/variable-overrides/:id`, async ({ params, request }) => {
     const existing = mockVariableOverrides.find((o) => o.id === params.id)
     if (!existing) return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
-    const body = (await request.json()) as { value?: string | null }
+    const body = (await request.json()) as { value?: string | null; environment_id?: string | null }
     const updated: VariableOverride = { ...existing, ...body }
     mockVariableOverrides = mockVariableOverrides.map((o) => (o.id === updated.id ? updated : o))
     return HttpResponse.json({ data: updated })

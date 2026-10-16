@@ -159,16 +159,34 @@ export function buildVariableMap(
   return map
 }
 
-/** Converts the user's Variable Overrides into a lookup map. An override with no value
- *  yet is skipped rather than resolving to an empty string, so a freshly-created (still
- *  blank) override keeps falling through to the shared value until one is typed in. */
+/** The user's Variable Overrides that apply in `environmentId` (`null` = no environment
+ *  selected), in priority order: that environment's own overrides first, then the
+ *  all-environments ones (`environment_id` null or absent). Overrides of other
+ *  environments are dropped. Read the first entry with a value per key (VAR-01). */
+export function applicableOverrides<T extends { environment_id?: string | null }>(
+  rows: T[],
+  environmentId: string | null,
+): T[] {
+  const own = environmentId == null ? [] : rows.filter((r) => r.environment_id === environmentId)
+  return [...own, ...rows.filter((r) => r.environment_id == null)]
+}
+
+/** Converts the user's Variable Overrides into a lookup map for `environmentId` — an
+ *  environment's own override beats an all-environments one (see `applicableOverrides`).
+ *  An override with no value yet is skipped rather than resolving to an empty string, so a
+ *  freshly-created (still blank) override keeps falling through — to the all-environments
+ *  override, then to the shared value — until one is typed in. */
 export function buildOverrideMap(
-  rows: Array<{ key: string; value: string | null }>,
+  rows: Array<{ key: string; value: string | null; environment_id?: string | null }>,
+  environmentId: string | null,
 ): Record<string, string> {
   const map: Record<string, string> = {}
-  for (const row of rows) {
+  const seen = new Set<string>()
+  for (const row of applicableOverrides(rows, environmentId)) {
     const k = row.key.trim()
-    if (k && row.value) map[k] = row.value
+    if (!k || !row.value || seen.has(k)) continue
+    seen.add(k)
+    map[k] = row.value
   }
   return map
 }

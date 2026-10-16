@@ -192,7 +192,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // variable, or in the user's own override when that key is overridden), without
     // waiting for this hook's own rows to reflect it on next render.
     const sessionScope = sessionOverrides
-    const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows) : overrideScope
+    const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows, activeEnvironmentId) : overrideScope
     const envScope = buildVariableMap((fresh?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const scopes = [sessionScope, userOverrideScope, envScope, projectScope, globalScope]
@@ -259,6 +259,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     urlencodedRows,
     sessionOverrides,
     overrideScope,
+    activeEnvironmentId,
     envVarRows,
     projectVarRows,
     globalScope,

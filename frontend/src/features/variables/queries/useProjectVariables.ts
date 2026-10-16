@@ -9,6 +9,7 @@ import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import type { ProjectVariable } from '@/types/variable'
 
 export function projectVariableQueryKey(projectId: string) {
@@ -77,6 +78,8 @@ export function useDeleteProjectVariable(projectId: string) {
  */
 export function useUpsertProjectVariable(projectId: string | null) {
   const queryClient = useQueryClient()
+  // Which of the user's overrides applies depends on the environment (VAR-01).
+  const { environmentId } = useGoverningEnvironment(projectId)
   return useMutation({
     mutationFn: async ({ key, value }: { key: string; value: string }) => {
       if (!projectId) return
@@ -84,8 +87,8 @@ export function useUpsertProjectVariable(projectId: string | null) {
         return updateProject(projectId, { base_url: value })
       }
       // Overridden by this user — see useUpsertEnvironmentVariable.
-      if (findCachedOverride(queryClient, projectId, key)) {
-        return upsertVariableOverride(queryClient, projectId, key, value)
+      if (findCachedOverride(queryClient, projectId, key, environmentId)) {
+        return upsertVariableOverride(queryClient, projectId, key, value, environmentId)
       }
       const cached = queryClient.getQueryData<ProjectVariable[]>(
         projectVariableQueryKey(projectId),

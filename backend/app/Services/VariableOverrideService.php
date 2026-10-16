@@ -15,6 +15,8 @@ use Illuminate\Validation\Rule;
  * A user's private, per-project replacement value for a shared variable key.
  * Always scoped to the requesting user — never readable by other project members,
  * whatever their role — so any member (including read-only roles) may keep their own.
+ * An override applies in one environment of the project (`environment_id`) or, when that
+ * is null, in every environment; the client resolves an environment's own override first.
  */
 class VariableOverrideService extends BaseService
 {
@@ -36,6 +38,7 @@ class VariableOverrideService extends BaseService
 
     public function create(Project $project, User $user, VariableOverrideDTO $dto): VariableOverride
     {
+        $this->assertEnvironmentInProject($project, $dto);
         $this->validateBeforeCreate($project, $user, $dto);
 
         /** @var VariableOverride */
@@ -57,6 +60,7 @@ class VariableOverrideService extends BaseService
 
     public function update(VariableOverride $variableOverride, VariableOverrideDTO $dto): VariableOverride
     {
+        $this->assertEnvironmentInProject($variableOverride->project, $dto);
         $this->validateBeforeUpdate($variableOverride, $dto);
         $variableOverride->update($dto->toArray());
 
@@ -68,30 +72,45 @@ class VariableOverrideService extends BaseService
         $variableOverride->delete();
     }
 
+    /** An environment of another project is hidden like any other foreign resource (404). */
+    private function assertEnvironmentInProject(Project $project, VariableOverrideDTO $dto): void
+    {
+        if ($dto->environment_id !== null) {
+            $project->environments()->findOrFail($dto->environment_id);
+        }
+    }
+
     protected function validateBeforeCreate(Project $project, User $user, VariableOverrideDTO $dto): void
     {
+        // A null environment_id is matched with IS NULL, so there's one all-environments row
+        // per key as well as one row per key in each environment.
         Validator::validate($dto->toArray(), [
             'key' => [
                 'required',
                 Rule::unique('variable_overrides', 'key')
                     ->where('project_id', $project->id)
-                    ->where('user_id', $user->id),
+                    ->where('user_id', $user->id)
+                    ->where('environment_id', $dto->environment_id),
             ],
         ]);
     }
 
     protected function validateBeforeUpdate(VariableOverride $variableOverride, VariableOverrideDTO $dto): void
     {
-        if (! array_key_exists('key', $dto->toArray())) {
+        $data = $dto->toArray();
+        if (! array_key_exists('key', $data) && ! array_key_exists('environment_id', $data)) {
             return;
         }
 
-        Validator::validate($dto->toArray(), [
+        $environmentId = array_key_exists('environment_id', $data) ? $dto->environment_id : $variableOverride->environment_id;
+
+        Validator::validate(['key' => $data['key'] ?? $variableOverride->key], [
             'key' => [
                 'required',
                 Rule::unique('variable_overrides', 'key')
                     ->where('project_id', $variableOverride->project_id)
                     ->where('user_id', $variableOverride->user_id)
+                    ->where('environment_id', $environmentId)
                     ->ignore($variableOverride->id),
             ],
         ]);

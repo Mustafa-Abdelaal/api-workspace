@@ -11,6 +11,7 @@ import {
   updateVariableOverride,
   deleteVariableOverride,
 } from '@/features/variables/api'
+import { applicableOverrides } from '@/lib/interpolation'
 import type { GlobalVariable, VariableOverride } from '@/types/variable'
 
 // "Personal" variables: Global variables and per-project Variable Overrides are both
@@ -109,7 +110,8 @@ export function useVariableOverrideList(projectId: string | null) {
 export function useCreateVariableOverride(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { key: string; value: string | null }) => createVariableOverride(projectId, payload),
+    mutationFn: (payload: { key: string; value: string | null; environment_id?: string | null }) =>
+      createVariableOverride(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
     },
@@ -120,7 +122,7 @@ export function useCreateVariableOverride(projectId: string) {
 export function useUpdateVariableOverride(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { value?: string | null } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { value?: string | null; environment_id?: string | null } }) =>
       updateVariableOverride(id, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
@@ -141,23 +143,63 @@ export function useDeleteVariableOverride(projectId: string) {
   })
 }
 
-/** The cached override row for `key` in `projectId`, if the user has one. */
+/** The cached override row that resolution reads for `key` in `projectId` under
+ *  `environmentId` (`null` = no environment selected): that environment's own override,
+ *  else the all-environments one (VAR-01 — see `applicableOverrides`). */
 export function findCachedOverride(
   queryClient: QueryClient,
   projectId: string | null,
   key: string,
+  environmentId: string | null,
+): VariableOverride | undefined {
+  if (!projectId) return undefined
+  const rows = queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(projectId)) ?? []
+  return applicableOverrides(rows, environmentId).find((o) => o.key === key)
+}
+
+/** The cached override row for `key` saved for exactly `environmentId` — `null` is the
+ *  all-environments row, not "whichever applies". */
+export function findCachedOverrideIn(
+  queryClient: QueryClient,
+  projectId: string | null,
+  key: string,
+  environmentId: string | null,
 ): VariableOverride | undefined {
   if (!projectId) return undefined
   return queryClient
     .getQueryData<VariableOverride[]>(variableOverrideQueryKey(projectId))
-    ?.find((o) => o.key === key)
+    ?.find((o) => o.key === key && (o.environment_id ?? null) === environmentId)
+}
+
+/** Updates `existing` (or creates the row in `environmentId`) and patches the query cache
+ *  synchronously with the response, so a caller that re-reads the override immediately
+ *  after awaiting this (e.g. `useExecuteRequest`'s refresh-and-retry-on-401) never sees
+ *  the stale value. */
+async function saveOverride(
+  queryClient: QueryClient,
+  projectId: string,
+  existing: VariableOverride | undefined,
+  key: string,
+  value: string,
+  environmentId: string | null,
+): Promise<VariableOverride> {
+  const saved = existing
+    ? await updateVariableOverride(existing.id, { value })
+    : await createVariableOverride(projectId, { key, value, environment_id: environmentId })
+  queryClient.setQueryData<VariableOverride[]>(variableOverrideQueryKey(projectId), (old) => {
+    if (!old) return [saved]
+    return old.some((o) => o.id === saved.id)
+      ? old.map((o) => (o.id === saved.id ? saved : o))
+      : [...old, saved]
+  })
+  void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
+  return saved
 }
 
 /**
- * Writes `value` into the user's own override for `key` (creating it if missing) and
- * patches the query cache synchronously with the response, so a caller that re-reads
- * the override immediately after awaiting this (e.g. `useExecuteRequest`'s
- * refresh-and-retry-on-401) never sees the stale value.
+ * Writes `value` into the override that applies for `key` under `environmentId` (that
+ * environment's own, else the all-environments one), creating an all-environments
+ * override when the user has neither. Tokens go through `upsertVariableOverrideIn` instead.
  *
  * Shared-scope write-backs (`useUpsertEnvironmentVariable`/`useUpsertProjectVariable`)
  * route through this whenever the key is overridden — resolution reads the override
@@ -169,27 +211,35 @@ export async function upsertVariableOverride(
   projectId: string,
   key: string,
   value: string,
+  environmentId: string | null,
 ): Promise<VariableOverride> {
-  const existing = findCachedOverride(queryClient, projectId, key)
-  const saved = existing
-    ? await updateVariableOverride(existing.id, { value })
-    : await createVariableOverride(projectId, { key, value })
-  queryClient.setQueryData<VariableOverride[]>(variableOverrideQueryKey(projectId), (old) => {
-    if (!old) return [saved]
-    return old.some((o) => o.id === saved.id)
-      ? old.map((o) => (o.id === saved.id ? saved : o))
-      : [...old, saved]
-  })
-  void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
-  return saved
+  const existing = findCachedOverride(queryClient, projectId, key, environmentId)
+  return saveOverride(queryClient, projectId, existing, key, value, existing?.environment_id ?? null)
 }
 
-export function useUpsertVariableOverride(projectId: string | null) {
+/** Writes `value` into the override saved for exactly `environmentId` (`null` = all
+ *  environments), creating it if missing. What a variable chip's override field saves, and
+ *  where a token issued for the user's own login or OAuth 2.0 client goes: a token belongs to
+ *  the environment it was issued in, so an all-environments row would carry, say, a Staging
+ *  token to Production and beat Production's own token there (ADR 036 §4). */
+export async function upsertVariableOverrideIn(
+  queryClient: QueryClient,
+  projectId: string,
+  key: string,
+  value: string,
+  environmentId: string | null,
+): Promise<VariableOverride> {
+  const existing = findCachedOverrideIn(queryClient, projectId, key, environmentId)
+  return saveOverride(queryClient, projectId, existing, key, value, environmentId)
+}
+
+export function useUpsertVariableOverrideIn(projectId: string | null) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: async ({ key, value }: { key: string; value: string }) => {
+    mutationFn: async ({ key, value, environmentId }: { key: string; value: string; environmentId: string | null }) => {
       if (!projectId) return
-      return upsertVariableOverride(queryClient, projectId, key, value)
+      return upsertVariableOverrideIn(queryClient, projectId, key, value, environmentId)
     },
+    onError: (error) => { toastApiError(error) },
   })
 }

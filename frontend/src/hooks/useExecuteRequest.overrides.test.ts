@@ -91,6 +91,34 @@ describe('useExecuteRequest — personal variable overrides', () => {
     expect(captured.url).toBe(`${TARGET}/my-user`)
   })
 
+  it("resolves the active environment's own override ahead of an all-environments one", async () => {
+    useProjectEnvironment([makeEnvVar('username', 'shared-user')])
+    setMockVariableOverrides('proj-1', [
+      { key: 'username', value: 'everywhere-user' },
+      { key: 'username', value: 'staging-user', environment_id: 'env-1' },
+    ])
+    const captured = captureTarget()
+    seedDraft(`${TARGET}/{{username}}`)
+
+    const { result } = await renderReady()
+    await waitFor(() => expect(result.current.buildRequestPreview()?.request.url).toBe(`${TARGET}/staging-user`))
+    await act(async () => { await result.current.execute() })
+
+    expect(captured.url).toBe(`${TARGET}/staging-user`)
+  })
+
+  it("ignores an override saved for another environment", async () => {
+    useProjectEnvironment([makeEnvVar('username', 'shared-user')])
+    setMockVariableOverrides('proj-1', [{ key: 'username', value: 'production-user', environment_id: 'env-2' }])
+    const captured = captureTarget()
+    seedDraft(`${TARGET}/{{username}}`)
+
+    const { result } = await renderReady()
+    await act(async () => { await result.current.execute() })
+
+    expect(captured.url).toBe(`${TARGET}/shared-user`)
+  })
+
   it('falls through to the shared value while the override is still blank', async () => {
     useProjectEnvironment([makeEnvVar('username', 'shared-user')])
     setMockVariableOverrides('proj-1', [{ key: 'username', value: null }])
@@ -159,6 +187,27 @@ describe('useExecuteRequest — personal variable overrides', () => {
 
     await waitFor(() => expect(mockVariableOverrides.find((o) => o.key === 'token')?.value).toBe('my-new-token'))
     expect(sharedWrites).toBe(0)
+  })
+
+  it("writes a chain-rule extraction into the active environment's own override, leaving the all-environments one", async () => {
+    useProjectEnvironment([makeEnvVar('token', 'shared-token')])
+    setMockVariableOverrides('proj-1', [
+      { key: 'token', value: 'everywhere-token' },
+      { key: 'token', value: 'staging-old-token', environment_id: 'env-1' },
+    ])
+    server.use(http.get(TARGET, () => HttpResponse.json({ access_token: 'staging-new-token' })))
+    seedDraft(TARGET)
+    useUIStore.setState({
+      chainRules: { [TAB_ID]: [{ id: 'r1', jsonPath: 'access_token', variableKey: 'token', scope: 'env' }] },
+    })
+
+    const { result } = await renderReady()
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() =>
+      expect(mockVariableOverrides.find((o) => o.environment_id === 'env-1')?.value).toBe('staging-new-token'),
+    )
+    expect(mockVariableOverrides.find((o) => o.environment_id === null)?.value).toBe('everywhere-token')
   })
 
   it('writes a global-scope chain-rule extraction to the account', async () => {
@@ -234,6 +283,37 @@ describe('useExecuteRequest — personal variable overrides', () => {
       expect(sharedTokenWrites).toBe(0)
       expect(captured.auth).toBe('Bearer my-personal-token')
       expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it("stores a token from the user's own login in the active environment's override, not an all-environments one", async () => {
+      useProjectEnvironment([makeEnvVar('username', 'team-login'), makeEnvVar('password', 'team-pass')])
+      setMockVariableOverrides('proj-1', [
+        { key: 'username', value: 'me@staging', environment_id: 'env-1' },
+        { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
+        { key: 'access_token', value: null },
+      ])
+      mockLoginAutomation({ username: '{{username}}', password: '{{password}}' })
+      server.use(http.post(LOGIN_URL, () => HttpResponse.json({ token: 'staging-token' })))
+      const captured = captureTarget()
+      seedDraft(`${TARGET}/me`)
+
+      const { result } = await renderReady({
+        projectId: 'proj-1',
+        authType: 'bearer',
+        authConfig: { type: 'bearer', token: '{{access_token}}' } as never,
+      })
+      await waitFor(() => expect(result.current.unresolvedVariables).toEqual(['access_token']))
+      await act(async () => { await result.current.execute() })
+
+      expect(
+        mockVariableOverrides
+          .filter((o) => o.key === 'access_token')
+          .map(({ value, environment_id }) => ({ value, environment_id })),
+      ).toEqual([
+        { value: null, environment_id: null },
+        { value: 'staging-token', environment_id: 'env-1' },
+      ])
+      expect(captured.auth).toBe('Bearer staging-token')
     })
 
     it('still writes the token to the shared environment variable for a shared login', async () => {

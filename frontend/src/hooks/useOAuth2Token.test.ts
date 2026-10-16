@@ -3,7 +3,7 @@ import { act, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
-import { resetUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
 import { variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
@@ -139,6 +139,29 @@ describe('useOAuth2Token', () => {
     await act(async () => { await result.current.clearToken(CONFIG) })
 
     expect(mockVariableOverrides).toHaveLength(0)
+    await waitFor(() => expect(result.current.storedToken(CONFIG)).toBeNull())
+  })
+
+  it("Clear token also deletes a stale all-environments token, not only the active environment's", async () => {
+    server.use(
+      http.get('http://localhost:8000/api/projects/proj-1/environments', () =>
+        HttpResponse.json({
+          data: [{ id: 'env-1', project_id: 'proj-1', name: 'Staging', is_active: true, created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    setMockVariableOverrides('proj-1', [
+      { key: 'svc_token', value: 'legacy-everywhere' },
+      { key: 'svc_token', value: 'staging-token', environment_id: 'env-1' },
+      { key: 'svc_token', value: 'production-token', environment_id: 'env-2' },
+    ])
+    const { result } = await renderReady()
+    await waitFor(() => expect(result.current.storedToken(CONFIG)).toBe('staging-token'))
+
+    await act(async () => { await result.current.clearToken(CONFIG) })
+
+    expect(mockVariableOverrides.map(({ value }) => value)).toEqual(['production-token'])
     await waitFor(() => expect(result.current.storedToken(CONFIG)).toBeNull())
   })
 })

@@ -457,6 +457,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         }
         runOverrideScope = buildOverrideMap(
           queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(suite.project_id)) ?? [],
+          governingEnvironmentId,
         )
       }
 
@@ -525,6 +526,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       project,
       sessionOverrides,
       overrideScope,
+      governingEnvironmentId,
       envScope,
       projectScope,
       globalScope,

@@ -19,8 +19,8 @@ import { useProjectVariableList } from '@/features/variables/queries/useProjectV
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { deleteVariableOverride } from '@/features/variables/api'
 import {
-  findCachedOverride,
-  upsertVariableOverride,
+  findCachedOverrideIn,
+  upsertVariableOverrideIn,
   variableOverrideQueryKey,
 } from '@/features/variables/queries/usePersonalVariables'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -153,7 +153,8 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
       const parsed = parseTokenResponse(result.response)
       if (!parsed.ok) return fail(parsed.error)
 
-      await upsertVariableOverride(queryClient, projectId, oauth2TokenVariable(config), parsed.token)
+      // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
+      await upsertVariableOverrideIn(queryClient, projectId, oauth2TokenVariable(config), parsed.token, environmentId)
       return { ok: true }
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Token request failed')
@@ -161,24 +162,31 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
       signal?.removeEventListener('abort', onAbort)
       setIsPending(false)
     }
-  }, [projectId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])
+  }, [projectId, environmentId, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope, recordTokenRequest, queryClient, startSignIn, endSignIn])
 
-  /** Deletes the stored token (the user's override) so the next Send fetches a new one. */
+  /** Deletes the stored token (the user's override) so the next Send fetches a new one: this
+   *  environment's own row and the all-environments one. A token stored for all environments
+   *  before tokens became per-environment (ADR 036 §4) would otherwise come back as the token. */
   const clearToken = useCallback(async (config: AuthConfig) => {
     if (!projectId) return
-    const existing = findCachedOverride(queryClient, projectId, oauth2TokenVariable(config))
-    if (!existing) return
+    const key = oauth2TokenVariable(config)
+    const rows = [
+      environmentId ? findCachedOverrideIn(queryClient, projectId, key, environmentId) : undefined,
+      findCachedOverrideIn(queryClient, projectId, key, null),
+    ].filter((row): row is VariableOverride => row !== undefined)
+    if (rows.length === 0) return
     setError(null)
     try {
-      await deleteVariableOverride(existing.id)
+      await Promise.all(rows.map((row) => deleteVariableOverride(row.id)))
+      const deleted = new Set(rows.map((row) => row.id))
       queryClient.setQueryData<VariableOverride[]>(variableOverrideQueryKey(projectId), (old) =>
-        old?.filter((o) => o.id !== existing.id),
+        old?.filter((o) => !deleted.has(o.id)),
       )
       void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not clear the token')
     }
-  }, [projectId, queryClient])
+  }, [projectId, environmentId, queryClient])
 
   /** The token currently stored in the user's override, if any. */
   const storedToken = useCallback(

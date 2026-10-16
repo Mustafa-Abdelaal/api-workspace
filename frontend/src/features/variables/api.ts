@@ -91,7 +91,7 @@ export async function listVariableOverrides(projectId: string): Promise<Variable
 
 export async function createVariableOverride(
   projectId: string,
-  payload: { key: string; value: string | null },
+  payload: { key: string; value: string | null; environment_id?: string | null },
 ): Promise<VariableOverride> {
   const res = await apiFetch<VOResponse>(`/projects/${projectId}/variable-overrides`, {
     method: 'POST',
@@ -102,7 +102,7 @@ export async function createVariableOverride(
 
 export async function updateVariableOverride(
   id: string,
-  payload: { key?: string; value?: string | null },
+  payload: { key?: string; value?: string | null; environment_id?: string | null },
 ): Promise<VariableOverride> {
   const res = await apiFetch<VOResponse>(`/variable-overrides/${id}`, {
     method: 'PUT',

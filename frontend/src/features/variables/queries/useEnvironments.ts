@@ -182,8 +182,8 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
       }
       // Overridden by this user → their override is what every resolver reads for this
       // key, so write there instead of publishing the value to the shared row.
-      if (projectId && findCachedOverride(queryClient, projectId, key)) {
-        return upsertVariableOverride(queryClient, projectId, key, value)
+      if (projectId && findCachedOverride(queryClient, projectId, key, envId)) {
+        return upsertVariableOverride(queryClient, projectId, key, value, envId)
       }
       if (!envId) return
       const cached = queryClient.getQueryData<EnvironmentVariable[]>(
@@ -206,7 +206,9 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
         // this variable again immediately after awaiting the mutation (e.g.
         // useExecuteRequest's auto-refresh-and-retry-on-401) would otherwise see the
         // pre-update value until the async invalidate below resolves.
-        if (updated && 'environment_id' in updated) {
+        // Only a shared row goes in this cache — a write routed to the user's override
+        // (which also carries `environment_id`, plus `project_id`) patched its own cache.
+        if (updated && 'environment_id' in updated && !('project_id' in updated)) {
           queryClient.setQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(envId), (old) => {
             if (!old) return old
             const exists = old.some((v) => v.id === updated.id)

@@ -10,7 +10,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
-import { upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
+import { upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
@@ -134,7 +134,8 @@ export function useRefreshAuthToken({
       const loggedInWithOwnCredentials =
         referencesAny(authConfig.username, overrideScope) || referencesAny(authConfig.password, overrideScope)
       if (loggedInWithOwnCredentials && projectId) {
-        await upsertVariableOverride(queryClient, projectId, tokenKey, token)
+        // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
+        await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
       } else {
         // Still lands in the user's override if they've already overridden the token
         // key itself — see useUpsertEnvironmentVariable.
@@ -158,6 +159,7 @@ export function useRefreshAuthToken({
     sessionOverrides,
     projectBaseUrl,
     projectId,
+    environmentId,
     queryClient,
     upsertEnvVariable,
   ])

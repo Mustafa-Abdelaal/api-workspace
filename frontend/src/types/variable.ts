@@ -22,6 +22,9 @@ export interface GlobalVariable {
 export interface VariableOverride {
   id: string
   project_id: string
+  /** The one environment this override applies to; `null` = every environment of the
+   *  project. An environment's own override beats an all-environments one. */
+  environment_id: string | null
   key: string
   value: string | null
   created_at: string
