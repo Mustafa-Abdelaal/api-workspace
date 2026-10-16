@@ -4,8 +4,11 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { queryClient } from '@/lib/queryClient'
 import { OAUTH2_CALLBACK_PATH, publishOAuth2Callback } from '@/lib/oauth2Authorize'
 import { OAuth2CallbackPage } from '@/pages/OAuth2CallbackPage'
+import { installStaleChunkReload } from '@/lib/staleChunkReload'
 import App from './App.tsx'
 import './index.css'
+
+installStaleChunkReload()
 
 const root = createRoot(document.getElementById('root')!)
 

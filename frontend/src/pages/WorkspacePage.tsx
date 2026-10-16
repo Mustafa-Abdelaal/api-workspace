@@ -12,15 +12,15 @@ import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
 import { WorkspaceErrorBoundary } from '@/components/WorkspaceErrorBoundary'
 import { TabErrorBoundary } from '@/components/TabErrorBoundary'
+import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
+import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { TopBar } from '@/components/workspace/TopBar'
 import { TabBar } from '@/components/workspace/TabBar'
 import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
 import { ProjectCreateModal } from '@/features/projects/components/ProjectCreateModal'
-import { ProjectSettingsView } from '@/features/projects/components/ProjectSettingsView'
 import { ResourcePanel } from '@/features/resources/components/ResourcePanel'
 import { ScenarioSuitePanel } from '@/features/scenarios/components/ScenarioSuitePanel'
-import { ScenarioTabView } from '@/features/scenarios/components/ScenarioTabView'
 import { RequestPanel } from '@/features/request/components/RequestPanel'
 import { ScratchpadPanel } from '@/features/request/components/ScratchpadPanel'
 import { ContractView } from '@/features/dtos/components/ContractView'
@@ -29,7 +29,6 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
-import { GlobalVariablesPanel } from '@/features/variables/components/GlobalVariablesPanel'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
 import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
@@ -53,6 +52,16 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
 import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
+
+// Loaded on first use (UX-perf-no-route-splitting): none of these is on the first screen —
+// Project Settings and Workflow tabs open on demand, the Variables panel starts closed.
+// Each sits in a LazyLoadBoundary whose Try again re-imports it.
+const loadProjectSettingsView = () =>
+  import('@/features/projects/components/ProjectSettingsView').then((m) => ({ default: m.ProjectSettingsView }))
+const loadScenarioTabView = () =>
+  import('@/features/scenarios/components/ScenarioTabView').then((m) => ({ default: m.ScenarioTabView }))
+const loadGlobalVariablesPanel = () =>
+  import('@/features/variables/components/GlobalVariablesPanel').then((m) => ({ default: m.GlobalVariablesPanel }))
 
 type ViewMode = 'run' | 'contract' | 'examples' | 'history'
 
@@ -307,6 +316,9 @@ function FeatureCard({
 // ── WorkspacePage ─────────────────────────────────────────────────────────────
 
 export function WorkspacePage() {
+  const [ProjectSettingsView, retryProjectSettingsView] = useRetryableLazy(loadProjectSettingsView)
+  const [ScenarioTabView, retryScenarioTabView] = useRetryableLazy(loadScenarioTabView)
+  const [GlobalVariablesPanel, retryGlobalVariablesPanel] = useRetryableLazy(loadGlobalVariablesPanel)
   const [searchParams, setSearchParams] = useSearchParams()
   useImportLegacyGlobalVariables()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
@@ -842,7 +854,9 @@ export function WorkspacePage() {
         aria-label="Resize variables panel"
       />
       <div className="flex-1 min-w-0 border-l border-border flex flex-col overflow-hidden">
-        <GlobalVariablesPanel />
+        <LazyLoadBoundary label="the Variables panel" onRetry={retryGlobalVariablesPanel}>
+          <GlobalVariablesPanel />
+        </LazyLoadBoundary>
       </div>
     </>
   )
@@ -940,10 +954,14 @@ export function WorkspacePage() {
                 </div>
               ) : activeTab.type === 'project' ? (
                 <div className="flex-1 overflow-hidden">
-                  <ProjectSettingsView projectId={activeTab.projectId} />
+                  <LazyLoadBoundary label="Project Settings" onRetry={retryProjectSettingsView}>
+                    <ProjectSettingsView projectId={activeTab.projectId} />
+                  </LazyLoadBoundary>
                 </div>
               ) : activeTab.type === 'scenario' ? (
-                <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} canEdit={canEditActiveProject} />
+                <LazyLoadBoundary label="this Workflow" onRetry={retryScenarioTabView}>
+                  <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} canEdit={canEditActiveProject} />
+                </LazyLoadBoundary>
               ) : activeTab.type === 'example' ? (
                 <>
                   <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />

@@ -10,7 +10,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - [x] `UX-request-response-split` → **A:** default split to 40/60 ratio. **Shipped 2026-10-15.**
 - [x] `UX-shortcut-search-scope` → **B:** keep chords, fatten palette (recents, Switch environment, Run Workflow, Send). **Shipped 2026-10-15.**
 - [x] `UX-sidebar-project-delete-blast-radius` → shared `AlertDialog` with cascade counts. **Shipped 2026-10-15.**
-- [x] `UX-perf-no-route-splitting` → **DO measured bundle pass** (web is majority): vendor chunks + lazy heavy dialogs, measure before/after, keep if meaningful.
+- [x] `UX-perf-no-route-splitting` → **DO measured bundle pass** (web is majority): vendor chunks + lazy heavy dialogs, measure before/after, keep if meaningful. **Shipped 2026-10-16** — first-load JS 1,443 kB → 1,216 kB (402 → 348 kB gzip, −13.5%); an app-only deploy re-downloads ≈157 kB gzip instead of 402 (see the finding's Outcome row).
 - [x] Postman Two-Way Sync + Script Engine → **WON'T DO** (see § Won't do — conflicts with PRODUCT.md pillars).
 
 **Ready for the next batch run (no decision needed)**
@@ -82,4 +82,3 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-perf-no-route-splitting | P3 | M | Both | One 1.39 MB entry chunk (re-measured 2026-10-11: 1,385 kB, 383 kB gzip); lazy-loading Admin/Profile was measured at 2% and reverted — a real fix is a measured bundle pass (vendor chunks, lazy heavy dialogs), or leave it | [2026-10-05](audits/2026-10-05-ux-audit/findings.md#ux-perf-no-route-splitting--the-entry-bundle-is-one-137-mb-chunk-and-route-splitting-barely-dents-it) |

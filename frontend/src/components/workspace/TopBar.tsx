@@ -25,7 +25,6 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { useUIStore, hasChosenNoEnvironment, setChosenNoEnvironment } from '@/lib/store'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
-import { ImportPreviewDialog } from '@/components/workspace/ImportPreviewDialog'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
@@ -33,6 +32,14 @@ import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { ApiError } from '@/lib/api'
 import { isProductionLikeEnvironment } from '@/lib/environmentName'
+import { useOpenedOnce } from '@/hooks/useOpenedOnce'
+import { useRetryableLazy } from '@/hooks/useRetryableLazy'
+import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+
+// The Postman/OpenAPI import flow loads on first open (UX-perf-no-route-splitting).
+const loadImportPreviewDialog = () =>
+  import('@/components/workspace/ImportPreviewDialog').then((m) => ({ default: m.ImportPreviewDialog }))
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
@@ -118,6 +125,8 @@ export function TopBar() {
   const [entrypointOpen, setEntrypointOpen] = useState(false)
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
+  const importMounted = useOpenedOnce(importOpen)
+  const [ImportPreviewDialog, retryImportPreviewDialog] = useRetryableLazy(loadImportPreviewDialog)
 
   const queryClient = useQueryClient()
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -435,11 +444,37 @@ export function TopBar() {
         onOpenChange={setEntrypointOpen}
         onFileSelected={handleEntrypointFileSelected}
       />
-      <ImportPreviewDialog
-        open={importOpen}
-        onOpenChange={handleImportOpenChange}
-        initialFiles={importFiles}
-      />
+      {importMounted && (
+        <LazyLoadBoundary
+          label="the importer"
+          onRetry={retryImportPreviewDialog}
+          fallback={null}
+          renderError={({ message, retry }) => (
+            <Dialog open={importOpen} onOpenChange={handleImportOpenChange}>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle className="text-sm">Import unavailable</DialogTitle>
+                  <DialogDescription className="text-xs">{message}</DialogDescription>
+                </DialogHeader>
+                <DialogFooter className="gap-2">
+                  <Button variant="ghost" size="sm" className="h-7 px-3 text-xs" onClick={() => handleImportOpenChange(false)}>
+                    Cancel
+                  </Button>
+                  <Button size="sm" className="h-7 px-3 text-xs" onClick={retry}>
+                    Try again
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
+        >
+          <ImportPreviewDialog
+            open={importOpen}
+            onOpenChange={handleImportOpenChange}
+            initialFiles={importFiles}
+          />
+        </LazyLoadBoundary>
+      )}
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
       <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
