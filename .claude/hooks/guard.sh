@@ -19,6 +19,32 @@ decide() {
 
 GATE_PATHS='scripts/verify\.sh|\.githooks/|\.claude/hooks/|\.claude/settings(\.local)?\.json|backend/phpstan(-baseline)?\.neon|azure-pipelines[^[:space:]]*\.yml'
 
+# rollback_is_own_work <whole command text>: true only when the entire command is exactly one
+# `docker compose exec [-T] app php artisan migrate:rollback --step=N` (optionally after `cd <dir> &&`,
+# optionally piped to `tail`) — no other options, no quotes, no second command — and each of the N
+# most recently applied migrations (Laravel's order: batch desc, name desc) is a migration file that
+# exists but isn't in HEAD yet. Anything else, Docker down or git unclear → false (the caller asks).
+# `--env=testing` gets no exemption: the app container's env_file pins DB_DATABASE to the dev DB.
+rollback_is_own_work() {
+  local root="${CLAUDE_PROJECT_DIR:-.}" steps names n
+  local re='^[[:space:]]*(cd ([A-Za-z0-9_./~-]+) && )?docker compose exec( -T)? app php artisan migrate:rollback --step[= ]0*([1-9][0-9]?)( 2>&1)?( \| tail( -n)? -?[0-9]+)?[[:space:]]*$'
+  [[ $1 =~ $re ]] || return 1
+  steps="${BASH_REMATCH[4]}"
+  # The rollback must hit this repo's compose project — the one migrate:status below inspects.
+  local dir="${BASH_REMATCH[2]:-$(printf '%s' "$INPUT" | jq -r '.cwd // ""')}"
+  case "${dir%/}" in "$root"|"$root/backend") ;; *) return 1 ;; esac
+  git -C "$root" rev-parse --verify -q HEAD >/dev/null || return 1
+  names="$(cd "$root" && timeout 6 docker compose exec -T app php artisan migrate:status 2>/dev/null \
+    | sed -nE 's/^[[:space:]]*([0-9A-Za-z_]+)[[:space:].]+\[([0-9]+)\][[:space:]]+Ran.*/\2 \1/p' \
+    | LC_ALL=C sort -k1,1nr -k2,2r | head -n "$steps" | cut -d' ' -f2)"
+  [ "$(printf '%s\n' "$names" | grep -c .)" -eq "$steps" ] || return 1
+  while IFS= read -r n; do
+    [ -f "$root/backend/database/migrations/$n.php" ] || return 1
+    git -C "$root" cat-file -e "HEAD:backend/database/migrations/$n.php" 2>/dev/null && return 1
+  done <<< "$names"
+  return 0
+}
+
 if [ "$TOOL" = "Bash" ]; then
   RAW="$(printf '%s' "$INPUT" | jq -r '.tool_input.command // ""')"
   # 1. Join backslash-continued lines so a flag on the next line is still seen.
@@ -75,11 +101,11 @@ if [ "$TOOL" = "Bash" ]; then
     [ $STAGED_ONLY = 0 ] && m "${G}(checkout\b.*[[:space:]]--[[:space:]]|restore\b)" \
       && decide ask "This discards working-tree changes to the named paths — confirm none of it is the user's in-progress work."
 
-    # --- dev database (deny wipes, ask for rollbacks)
+    # --- dev database (deny wipes, ask for rollbacks unless they only undo uncommitted migrations)
     m 'artisan[[:space:]]+(migrate:fresh|migrate:reset|db:wipe)' \
       && decide deny "This wipes the persistent dev database the user tests against. Tests use RefreshDatabase on a separate connection and never need this — escalate if you really do."
-    m 'artisan[[:space:]]+migrate:(rollback|refresh)' \
-      && decide ask "Rolling back migrations on the dev database can drop data the user relies on — confirm first."
+    m 'artisan[[:space:]]+migrate:(rollback|refresh)' && ! rollback_is_own_work "$TEXT" \
+      && decide ask "Rolling back migrations on the dev database can drop data the user relies on — confirm first. Runs without asking only as one standalone \`docker compose exec -T app php artisan migrate:rollback --step=N\` whose N migrations are all uncommitted."
 
     # --- gates (ask)
     m 'phpstan.*--generate-baseline' \

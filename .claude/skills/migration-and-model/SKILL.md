@@ -84,3 +84,4 @@ class Field extends BaseULIDModel
 - `[ ]` All relationships declare return types (`: BelongsTo`, `: HasMany`, etc.)
 - `[ ]` `down()` is non-destructive and exactly symmetric
 - `[ ]` Pre-flight: `docker compose exec app php artisan migrate --pretend`
+- `[ ]` Round-trip on the dev DB: `migrate`, then `docker compose exec -T app php artisan migrate:rollback --step=N` (N = your new migrations) **as its own Bash call**, then `migrate` again. `.claude/hooks/guard.sh` runs that rollback without approval only in exactly that standalone form (an optional `| tail -N` is fine) and only while every migration it undoes is uncommitted. Anything else asks the user and stalls an unattended run: no `--step`, extra options (including `--env=testing`, which still hits the dev DB in this container), a chained or looped second command, or reaching a committed migration.
