@@ -69,8 +69,10 @@ each item below, one slice per commit, with these changes:
   files you didn't create.
 - A verify.sh "verify.lock" timeout means another check is running. It is not a failure:
   wait, re-run, and never report it as FAILED.
-- Before reporting, stop every background process you started (a dev server you found
-  already running stays up) and leave no Monitors or watch loops behind.
+- Before reporting, stop everything you started (CLAUDE.md §1a "Stop what you start"):
+  background processes and the Playwright browser. Anything you found already running stays
+  up. Leave Docker running, even if you had to start it: the coordinator stops it at the
+  close. Leave no Monitors or watch loops behind.
 - Already failing before you started (not yours to fix): <pre-existing failures | none>
 
 Items:
@@ -110,7 +112,7 @@ After the last batch:
 
 1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 10 minutes), and clear the marker when it ends. Read only its tail.
 2. `graphify update .`
-3. Clean up: confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped.
+3. Clean up: confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped, any Playwright browser gets closed, and `docker compose stop` runs if the containers were down when you started the run (step 6).
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.
 5. Final reply, per CLAUDE.md §4a.10:
    - What shipped, per item, in user terms, with hashes.

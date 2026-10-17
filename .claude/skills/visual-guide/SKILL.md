@@ -176,8 +176,9 @@ Image references are relative: `images/<slug>/NN-description.png`.
 - `git status --porcelain` on the new images dir and confirm nothing under it shows as ignored
   (`git add -n <dir>` should list every file; if it lists fewer than expected, the gitignore exception
   isn't matching — fix it, don't work around it by renaming files).
-- If you started a dev server (Vite) solely for this session, stop it. Leave Docker containers that were
-  already part of the normal dev environment running.
+- Stop what you started (CLAUDE.md §1a "Stop what you start"): close the Playwright browser, stop a dev
+  server (Vite) you started, and `docker compose stop` if the containers were down when you began
+  (after any commit). Leave containers that were already running as they were.
 - Report: new/modified files, and whether any test data (seeded users/projects) is still sitting in the
   dev DB that the user might want cleared — don't delete it yourself without asking, it's their local DB.
 

@@ -57,7 +57,7 @@ Tests prove behavior; they don't prove it looks and feels right, which is what t
 
 Keep screenshots in the scratchpad. A visual-guide image this change made stale is logged, not retaken (§7).
 
-When the walk is done, close the Playwright browser and stop what you started for it (the `npm run dev` background task; `docker compose stop` if the containers were down when you began) before the next `verify.sh` or commit, so test workers aren't competing with them.
+When the walk is done, close the Playwright browser and stop the `npm run dev` background task you started for it before the next `verify.sh` or commit, so test workers aren't competing with them. If the containers were down when you began, `docker compose stop` them only after your last slice's commit (CLAUDE.md §1a "Stop what you start"): backend checks need the app container.
 
 ## 6. Independent review
 
