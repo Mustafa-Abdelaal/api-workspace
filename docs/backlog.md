@@ -30,9 +30,61 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
 
-### ENV-01 Local envs per-user + 24h TTL + sync prunes deleted
-**Current:** envs free-form per project (seed dev+prod), `EnvironmentService.php:96` find-or-create, manual=`null` (`sourceEnvironments.ts:8`); push `PUT /integrations/{key}/sync` (`project-management.md:134-138`); no TTL, no per-user local, no prune. User: dev/stg/prod shared+synced (delete-in-git → delete-on-deploy via pipeline sync), but local testing collides across devs and stale locals linger; QC should never see local/manual. **Fix:** (a) `local` scope keyed (project,user) invisible to others/QC; (b) 24h expiry auto-purge; (c) sync with `prune:true` deletes endpoints removed from spec for dev/stg/prod.
-**Size:** L.
+### ENV-01 Personal environments, personal sync codes, 24h expiry, sync deletes for real
+
+**Status:** DECIDED by the user on 2026-10-17 and ready for `/batch-run`. Every product call is settled below. The user explicitly approved these §1a escalation items, so workers build them and do not park them: dropping `environments.is_active` after the backfill; permanently deleting endpoints and everything hanging off them on sync and on expiry; a second, per-user sync credential; and amending the Phase 8 Scope Boundary, ADR 028 §2/§8 and ADR 031 to match. The ADR (F17) records this confirmation, so it does **not** wait for another one.
+**Size:** XL. Seven slices, F17–F23, run as about three batch-run batches in this order: F17 → F18 → F19+F20 → F21 → F22+F23.
+
+#### Why (the user's words, 2026-10-15 and 2026-10-17)
+Dev, staging and prod are shared and pushed by the deploy pipeline. "Deleted in git" should mean "deleted on deploy". Local testing collides across developers, stale local environments pile up, and QA should never see someone's local work. Today:
+- environments are one shared list per project;
+- the **selected** environment is project-wide (`EnvironmentService::activate` flips `environments.is_active` for everyone);
+- there is one integration token per project (`project_integrations.project_id` is unique);
+- removed endpoints are only marked (`source_removed_at`, "Removed from source" badge) and never deleted (source-sync.md §8, ADR 028).
+
+#### The decisions
+1. **Selected environment per account.** Each member picks their own active environment, and switching no longer changes it for anyone else.
+   - New `environment_selections` (`project_id`, `user_id`, `environment_id`; unique on project and user; ULID PK; cascade on all three).
+   - Backfill: every member of a project starts on the environment that is active today, if there is one.
+   - **Then drop `environments.is_active`.** User-approved. `down()` re-adds it, nullable/false.
+   - `EnvironmentResource.is_active` stays in the contract (Rule 10) and now means "active for the viewer".
+   - Everything that read the project-wide flag now reads the viewer's selection: the Run view, variable resolution, governing-environment presence (F12), the prod-write confirmation, Workflows, Login Token Automation, the Postman export, search and the Integrations tab.
+2. **Two kinds of sync code, both managed on the same Integrations tab.**
+   - **Project code** (the existing `pbi_` token). Used by deployments. A push that names the `local` environment (or a local environment's name) is **rejected with 422**.
+   - **Personal code** (new). Each member with edit rights (ADR 025 "may edit this project": Owner and Backend by default, user-approved) generates one for themselves. Postboy then knows exactly who pushed. A personal code **only** syncs to its owner's local environment: `environment` may be omitted or set to `local`, and anything else is a 422.
+   - Storage: new table `integration_user_tokens` (`project_integration_id`, `user_id`, hashed token with its own prefix so the two are distinguishable, `last_used_at`; unique on integration and user). Same hashing, show-once and copy UX as the project code.
+   - Each member generates, rotates and revokes **their own** code. The Owner can see every member's code row (never the secret) and revoke any of them. Removing a member from the project revokes their code and deletes their local environment.
+   - The push route authenticates either kind. With a personal code it acts **as that user**, which amends "the sync route is the one sanctioned write path without a user" in CLAUDE.md §1.
+3. **Local environments are private.**
+   - A personal push lands in the pusher's local environment for that project. It is named `local`, created on first push, and there is one per user per project. `environments.owner_id` is nullable: null means shared, set means local to that user.
+   - A local environment is visible **only** to its owner. Hidden from everyone else everywhere: environment lists and the picker, presence chips, Contract-view differences, Integrations-tab contract rows, the Postman export, search and Workflows.
+   - **Local contracts never write shared rows.** The materialized Endpoint, DTO, Resource and Field rows (source-sync.md §10.3, "most recently synced wins") take only **shared** contracts into account. A local push that changes a shared endpoint shows the owner the difference through the existing per-environment overlay, while their local environment is selected. Everyone else's view never changes. `override` (ADR 033) from a local push never resets user edits on shared rows.
+   - Endpoints and generated Resources that exist **only** in someone's local contract are created with `local_owner_id` (nullable column on `endpoints` and `resources`) and are visible to that owner only. Once a shared contract includes them, `local_owner_id` is cleared and they become normal shared rows.
+4. **Local environments expire 24 hours after their last push.**
+   - `environments.last_pushed_at` is set on every push into that local environment.
+   - An hourly scheduled command (`routes/console.php`, next to `sanctum:prune-expired`) permanently deletes each local environment idle for 24 hours or more. That covers its variables, auth config, personal overrides scoped to it (ADR 036), its contract and every member's selection of it (they fall back to no selection), plus its local-only endpoints and Resources, through the same delete path as item 5.
+   - Deployment needs `schedule:run` (Sanctum pruning already relies on it). Say so in the deploy docs.
+5. **Sync deletes for real.** An endpoint with a `source_key` that is absent from **every current shared contract** gets permanently deleted. Shared contracts are every non-local environment plus the "Manual push" one, which came from the project code. Deletion is checked after each push, after a contract is removed on the Integrations tab, and on expiry for local-only endpoints.
+   - **Deleted with it:** its request DTO and fields, examples, request history, saved chain rules (ADR 034) and open-tab state (the frontend already prunes tabs whose endpoint is gone). Also deleted: generated Resources no longer referenced by any remaining endpoint, and generated folders left empty (the existing rule).
+   - **Never deleted:** hand-made (manual) endpoints, folders and Resources (source-sync.md §6.3).
+   - **Workflows: hands-off, nothing breaks.** A Workflow step already stores its own method, URL, headers, body, auth and assertions; `scenario_steps.endpoint_id` is `nullOnDelete`. Deleting the endpoint leaves the step as a **custom request** that keeps working exactly as before, just no longer linked. Add a nullable `scenario_steps.detached_from` string (e.g. `DELETE /v1/reasons/{id}`), set when the link is cut by a sync deletion. The step shows a muted, dismissible note: "Its endpoint `DELETE /v1/reasons/{id}` was deleted by sync. This step now sends its own request." Dismissing it clears the column.
+   - **Login Token Automation** whose login endpoint gets deleted (`environment_auth_configs.login_endpoint_id` is `nullOnDelete`): the Auth tab shows "Its login endpoint was deleted by sync. Pick another." Automation stays off until someone does.
+   - **Safety net (user-approved):** a push that would delete **more than 25%** of the project's synced endpoints **and more than 5** is refused with 409, unless it sends `allow_mass_delete: true`. `dry_run` always lists what would be deleted and which Workflow steps would be detached, and dry runs are never refused. The same threshold applies to removing a contract on the Integrations tab: a confirm dialog shows the counts.
+   - **Existing "Removed from source" rows** are deleted on that project's next push, or when a contract is removed. No migration deletes data.
+   - **Contract:** `removed` in the push response now means "deleted". Additive fields: `summary.deleted`, `detached_steps` (count plus the step list) and `refused` (when the safety net trips). `source.removed_at` stays on `EndpointResource` and `ResourceResource` for Rule 10, and is always `null` going forward.
+
+#### Slices (Phase 8 Track F; add them to `docs/phase-8.md` as F17–F23 in F17)
+- **F17 — ADR 037 plus constraint-doc amendments (docs-only, reviewed).**
+  - Write `docs/decisions/037-personal-environments-and-sync-deletion.md` from this entry, recording the user's 2026-10-17 confirmation.
+  - Mark the superseded parts of ADR 028 (§2 "never delete", §8), ADR 031 (removal only "from all snapshots" now means shared ones; local contracts don't materialize) and ADR 001 (active environment).
+  - Amend CLAUDE.md §1 Scope Boundary: personal sync codes act as their user; deletion on sync; Phase 2 "as ADR 031 defines it" becomes "as ADR 031 and ADR 037 define it".
+  - Update `docs/source-sync.md` §8 and §10, the `docs/phase-8.md` Track F list plus Guardrails, and `PRODUCT.md` if it states "never deletes".
+- **F18 — Selected environment per account** (decision 1). Migration with backfill, then the column drop. Every consumer switches to the viewer's selection. Handbook: environments section of project-management.
+- **F19 — Personal sync codes** (decision 2, the API part). Table, generate/rotate/revoke for self, Owner revoke-any, push authentication for either code kind, the project code rejecting local and the personal code allowing only local. Revoke on member removal. 4-tier tests: 401 bad token, 404 cross-project, 422 wrong environment for the code kind.
+- **F20 — Personal codes on the Integrations tab** (decision 2, the UI part). "Your personal code" card: generate (shown once), copy, rotate, revoke, plus the push snippet with `environment: local`. Owner's list of members' codes with revoke. Handbook and the technical source-sync guide.
+- **F21 — Private local environments** (decision 3). `environments.owner_id`, find-or-create of the pusher's `local`, visibility filters everywhere listed above, shared-only materialization, `local_owner_id` on endpoints/Resources and promotion when a shared contract includes them. Tests: a second member and a QA member see nothing of it.
+- **F22 — Sync deletes for real** (decision 5). Delete path, Workflow detach plus note (`detached_from`), Login automation warning, safety net (409 plus `allow_mass_delete`), dry-run listing, contract-removal confirm, push response fields. Handbook: Workflows (detached steps), project-management (Integrations and Auth). Log the visual-guide screenshots this makes stale.
+- **F23 — 24-hour expiry** (decision 4). `last_pushed_at`, hourly scheduled purge through the F22 delete path, deploy docs (`schedule:run`). Test with time travel (`$this->travel(25)->hours()`).
 
 
 ---
