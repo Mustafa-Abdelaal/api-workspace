@@ -133,7 +133,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** every deploy push overrides by default (ADR 033). It resets body values, descriptions and params people typed, so synced endpoints stay "keys without values", and any Postman import would be wiped.
 **Options:** **A (recommended):** two layers. A read-only *source layer* the sync owns: contract, field descriptions, allowed values, constraints, generated examples. A *team layer* it never touches: saved values, notes, examples, Postman-imported metadata. The Run view merges team value → source example → generated sample. **B:** default `override: false`; edits survive, but the contract drifts from the code.
 **Size:** L. ADR amending 033, schema for team-layer values/notes, UI lock on source fields.
-**Decision needed:** A or B. Under A, confirm the source-vs-team split. Write the ADR alongside ENV-01's F17.
+**Decision (user, 2026-10-17):** **A, two layers.** Only endpoints in a project with an active integration get the read-only source layer; projects without one stay fully editable by hand, exactly as today. Write the ADR alongside ENV-01's F17.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
@@ -145,7 +145,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** importing a Postman collection into a synced project dedupes only by folder and name, so it duplicates every endpoint as a manual copy.
 **Options:** **A (recommended):** for a project with an integration, the import matches each Postman request to a synced endpoint and imports only examples, values and descriptions into the team layer. It never creates endpoints or touches the contract, and remembers the Postman item id. The matching algorithm is in the [report](audits/2026-10-17-ux-audit-sync/findings.md): method equal, normalize the URL, right-align segments with `{}` slots, a literal mismatch disqualifies, unique top score wins, ties go to "Pick a match". **B:** keep today's import and dedupe by method + path only (still creates duplicates for unmatched ones, and brings no metadata onto synced rows).
-**Size:** XL. **Decision needed:** A; a re-import's latest value wins per field. Depends on the team-layer decision.
+**Size:** XL. **Decision (user, 2026-10-17):** **A.** A re-import's latest value wins per field. Builds on the team layer (decided A above), so it runs after that ADR and its schema.
 
 ## ⚑ Run view: show each body field's description, allowed values and example (UX-run-body-no-field-hints)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
