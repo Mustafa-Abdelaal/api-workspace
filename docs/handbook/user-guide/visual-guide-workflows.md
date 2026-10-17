@@ -163,13 +163,13 @@ thread count stays `1`; only step 3's own override is `50`.
 Switch to the **Run** tab. Before firing anything, it already tells you the shape of what's about to
 happen:
 
-![The Run tab before any run: "Concurrency Fixture Race · Environment: No environment active", "3 steps · 1 thread · 0ms delay", a note "3. Race: claim the fixture: 50 threads · 0ms delay", and "Click Run to fire this workflow's steps in order." with an empty History section](images/workflows/08-run-view-initial.png)
+![The Run tab before any run: "Concurrency Fixture Race · Environment: No environment active" with the Workflow's description under it, "3 steps · 52 requests · peak 50 threads", a step plan listing Login and Create Fixture (1 slot) at "1 thread" and "Race: claim the fixture" at "50 threads (own)", each with its "Each thread must: …" line and the race step's "Whole batch must: exactly 1 response with status 201, exactly 49 responses with status 409", then "Click Run to fire this workflow's steps in order." and an empty History section](images/workflows/08-run-view-initial.png)
 
 Nothing here mentions the `{{authToken}}`/`{{fixtureId}}` variables as unresolved, even though neither
 exists yet in any Environment — because they're produced *by this same run*, the pre-flight check
 correctly doesn't block on them. Click **Run**:
 
-![A completed run: green "passed" badge, Shared Thread Variables showing the real extracted authToken and fixtureId, Login (200, 274ms) and Create Fixture (201, 40ms) each as a single green thread bar, and the race step's 50 result dots — one green 201 and forty-nine red 409s, with an "18.60ms spread" note](images/workflows/09-run-result-passed.png)
+![A completed run: green "passed" badge, Shared Thread Variables showing the real extracted authToken and fixtureId, Login (200, 294ms) and Create Fixture (201, 38ms) each as a single green thread bar, and the race step's 50 result dots — one green 201 and forty-nine red 409s, with a "22.20ms spread" note — each step's "Each thread must: … · Whole batch must: …" line sits above its results](images/workflows/09-run-result-passed.png)
 
 One `201`, forty-nine `409`s — exactly what the fixture is supposed to guarantee. Scrolling down shows
 the full 50-thread timeline, an amber warning, and the assertion verdicts:
@@ -177,7 +177,7 @@ the full 50-thread timeline, an amber warning, and the assertion verdicts:
 ![The bottom of the same run: a dense 50-row concurrency timeline with response times climbing in an almost perfectly linear staircase from 399ms to 1290ms, an amber "Responses may be serialized" warning, two green assertion lines both reading "got" the expected count, and the start of a History list showing one passed run](images/workflows/10-run-result-serialized-warning.png)
 
 That staircase is real, and the warning underneath is exactly why: every request really was *sent* at
-the same instant (18.6ms dispatch spread), but the 50 responses came back at steadily increasing
+the same instant (about 20ms dispatch spread), but the 50 responses came back at steadily increasing
 delays — a dev server processing them one at a time, not 50 truly-parallel executions. §8 below fixes
 that and shows what genuine parallelism actually finds.
 
@@ -207,12 +207,12 @@ same database, just launched with multiple PHP workers instead of one (see the c
 this guide for the exact command). Running the identical Workflow again, against that second process,
 tells a very different story:
 
-![A run against the multi-worker backend: red "assertions failed" badge, Shared Thread Variables with a fresh authToken/fixtureId, and the race step's 50 result dots showing two red 500s mixed in among the 201/409s, with a much tighter dispatch spread](images/workflows/12-run-genuine-parallelism.png)
+![A run against the multi-worker backend: the Workflow's description under its name, a red "assertions failed" badge, Shared Thread Variables with a fresh authToken/fixtureId, each step's "Each thread must: … · Whole batch must: …" line above its results, and the race step's 50 result dots showing four red 500s mixed in among one green 201 and the 409s, with a "20.20ms spread" note](images/workflows/12-run-genuine-parallelism.png)
 
-Two threads came back with a genuine `500`, not a clean `409`. Scrolling down confirms exactly what
+Four threads came back with a genuine `500`, not a clean `409`. Scrolling down confirms exactly what
 failed and why:
 
-![The bottom of the genuine-parallelism run: the full 50-thread timeline, the amber serialization warning still present, one red assertion line reading "Expected exactly 1 response with status 201 — got 1" in green but the 409 line reading "got 47" in red, and a History list now showing four runs with alternating passed/failed badges](images/workflows/13-run-genuine-parallelism-assertions.png)
+![The bottom of the genuine-parallelism run: the full 50-thread timeline, the amber serialization warning still present, the 201 assertion line reading "Expected exactly 1 response with status 201 — got 1" in green but the 409 line reading "got 45" in red, and a History list showing this failed run above the earlier passed one](images/workflows/13-run-genuine-parallelism-assertions.png)
 
 This is a **real bug**, not a fixture malfunction — the exact TOCTOU gap the fixture was built to
 demonstrate (§2) finally had enough true overlap to be hit more than once in the same instant. Multiple

@@ -365,11 +365,11 @@ Pick **token**. The row moves down into **Your overrides · Fleet Telemetry API*
 focused so you can paste your own token. It saves when you click away, masked like any other
 secret-looking value:
 
-![The "Your overrides · Fleet Telemetry API" section with one row: key "token" and a masked value with a reveal (eye) icon, below the unchanged "timeout = 30" global variable](images/project-management/38-override-saved.png)
+![The "Your overrides · Fleet Telemetry API" section with one row: key "token", a masked value with a reveal (eye) icon, and an "Applies in: All environments" dropdown under it, below the unchanged "timeout = 30" global variable](images/project-management/38-override-saved.png)
 
 From now on, anywhere `{{token}}` is used in this project, **you** get your own value: in every
 environment (Local, Production and Staging alike), on Send, in Workflow runs, and in Login Token
-Automation. The dropdown next to the override's name says where it applies — **All environments**
+Automation. The **Applies in** dropdown under the override says where it applies — **All environments**
 here; pick one environment instead to keep a different value per environment. Your teammates keep getting the shared one. Back on the **Project** tab, the shared
 `token` row now carries a small person-with-pencil icon. That's a reminder that editing this shared
 value won't change anything for you while your override exists:

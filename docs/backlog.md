@@ -19,10 +19,10 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - [x] `UX-sidebar-resources-unfiltered` (M) **Shipped 2026-10-15.**
 
 **Housekeeping**
-- [ ] Delete test data left in the dev DB:
+- [x] Delete test data left in the dev DB:
   - project "J1b Orders";
   - user dana.reyes@example.com with project "Coupon Service" and Sanctum token "qa".
-- [ ] Retake the screenshots listed in `docs/stale-screenshots.md`.
+- [x] Retake the screenshots listed in `docs/stale-screenshots.md`.
 
 ---
 

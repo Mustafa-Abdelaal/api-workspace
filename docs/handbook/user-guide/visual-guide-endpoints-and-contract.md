@@ -128,7 +128,7 @@ from any saved example responses (off by default):
 Click **Import**. When it finishes, a summary shows exactly what got created, plus a warning if no
 Base URL could be detected:
 
-![The "Import complete" screen: Folders 3, Endpoints 4, DTOs created 1, Resources created 1, Examples 1, Variables 1, and an amber "No Base URL was detected" warning with an "Open first endpoint" button](images/endpoints-and-contract/11-import-done.png)
+![The "Import complete" screen: Folders 3, Endpoints 4, DTOs created 1, Resources created 1, Examples 1, Variables 1, a line saying the collection's variables were added to every environment with their values, and an amber "No Base URL was detected" warning with an "Open first endpoint" button](images/endpoints-and-contract/11-import-done.png)
 
 Click **Open first endpoint** so you're not left looking at an empty project.
 
