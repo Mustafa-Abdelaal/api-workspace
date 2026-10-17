@@ -64,12 +64,19 @@ if [ "$TOOL" = "Bash" ]; then
   # 4. Evaluate each command segment on its own (split on && || ; | and newlines).
   SEGMENTS="$(printf '%s\n' "$CMD" | sed -E 's/(&&|\|\||;|\|)/\n/g')"
 
+  # `artisan`, optional global options, then the command; `migrate:` with its namespace abbreviated.
+  # `--env` is the one global option that takes a value after a space; Symfony then reads the next word as the command.
+  ART='artisan([[:space:]]+(--env[[:space:]]+[^-[:space:]][^[:space:]]*|-[^[:space:]]+))*[[:space:]]+'
+  MIG='m(i(g(r(a(t(e)?)?)?)?)?)?:'
+  END='([[:space:]]|$)'
+
   # `git` followed by any global options (-C <dir>, -c <k=v>, --git-dir=…) before the subcommand.
   G='(^|[[:space:](])git([[:space:]]+(-[cC][[:space:]]*[^[:space:]]+|-[a-zA-Z]|--[a-z-]+(=[^[:space:]]+)?))*[[:space:]]+'
 
   while IFS= read -r SEG; do
     [ -z "${SEG//[[:space:]]/}" ] && continue
     m() { printf '%s' "$SEG" | grep -Eq "$1"; }
+    mi() { printf '%s' "$SEG" | grep -Eiq "$1"; }
 
     # --- verification bypasses (deny)
     m "${G}(commit|push|merge|rebase|am|cherry-pick|revert)\b.*--no-verify" \
@@ -102,9 +109,12 @@ if [ "$TOOL" = "Bash" ]; then
       && decide ask "This discards working-tree changes to the named paths — confirm none of it is the user's in-progress work."
 
     # --- dev database (deny wipes, ask for rollbacks unless they only undo uncommitted migrations)
-    m 'artisan[[:space:]]+(migrate:fresh|migrate:reset|db:wipe)' \
+    # Symfony runs any unambiguous abbreviation of a command (`mig:fre`, `migrate:r`, `db:w`), so match
+    # every prefix of each name segment, and global options before the command (`artisan -n migrate:fresh`).
+    # Symfony also retries the lookup case-insensitively (`MIGRATE:FRESH`), so these match with -i.
+    mi "${ART}(${MIG}(f(r(e(s(h)?)?)?)?|r(e(s(e(t)?)?)?)?)|d(b)?:w(i(p(e)?)?)?)${END}" \
       && decide deny "This wipes the persistent dev database the user tests against. Tests use RefreshDatabase on a separate connection and never need this — escalate if you really do."
-    m 'artisan[[:space:]]+migrate:(rollback|refresh)' && ! rollback_is_own_work "$TEXT" \
+    mi "${ART}${MIG}(r(o(l(l(b(a(c(k)?)?)?)?)?)?)?|r(e(f(r(e(s(h)?)?)?)?)?)?)${END}" && ! rollback_is_own_work "$TEXT" \
       && decide ask "Rolling back migrations on the dev database can drop data the user relies on — confirm first. Runs without asking only as one standalone \`docker compose exec -T app php artisan migrate:rollback --step=N\` whose N migrations are all uncommitted."
 
     # --- gates (ask)
@@ -114,7 +124,7 @@ if [ "$TOOL" = "Bash" ]; then
 
   # Destructive SQL: the SQL itself is usually quoted, so match the unstripped text — but only when
   # a SQL client is actually being invoked (outside quotes), not when the text is merely mentioned.
-  printf '%s' "$CMD" | grep -Eq '(^|[[:space:]/])(mysql|mariadb|psql|sqlite3)([[:space:]]|$)|artisan[[:space:]]+(tinker|db)\b' \
+  printf '%s' "$CMD" | grep -Eiq '(^|[[:space:]/])(mysql|mariadb|psql|sqlite3)([[:space:]]|$)|artisan([[:space:]]+(--env[[:space:]]+[^-[:space:]][^[:space:]]*|-[^[:space:]]+))*[[:space:]]+(t(i(n(k(e(r)?)?)?)?)?|d(b)?)([[:space:]]|$)' \
     && printf '%s' "$TEXT" | grep -Eiq '\b(drop[[:space:]]+(table|database|schema)|truncate([[:space:]]+table)?[[:space:]]+[a-z_`])|->truncate\(|Schema::drop' \
     && decide ask "Destructive SQL against a database — confirm first."
 
