@@ -7,13 +7,14 @@ import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
-import { hasUnsavedSuiteChanges } from '@/lib/stepDraft'
+import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
@@ -60,6 +61,8 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
   // shown here so a click on Run is never the first place this suite's governing environment
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
+  // A step's relative URL as this run will send it (UX-workflow-step-host-frozen).
+  const urlContext = useWorkflowUrlContext(suite.project_id)
 
   // Every Run against a production-like environment asks first, once per login session
   // (UX-env-prod-send-unguarded) — the Run button, the Run shortcut and re-run failed steps.
@@ -197,13 +200,16 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
             {suite.steps.map((step, index) => {
               const threads = step.thread_count ?? suite.thread_count
               const delay = step.delay_ms ?? suite.delay_ms
+              const stepUrl = resolvedStepUrl(step.url, urlContext)
               return (
                 <li key={step.id} className="flex flex-col pb-1">
                   <div className="h-6 flex items-center gap-2 min-w-0">
                     <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
                     <MethodBadge method={step.method} className="w-12 text-[10px]" />
-                    <span className="flex-1 min-w-0 truncate text-xs text-foreground/90" title={step.url}>
-                      {step.label}
+                    <span className="min-w-0 truncate text-xs text-foreground/90" title={step.label}>{step.label}</span>
+                    {/* The URL this run sends to, resolved for the selected environment (UX-workflow-step-host-frozen). */}
+                    <span className="flex-1 min-w-0 truncate text-[10px] font-mono text-muted-foreground" title={stepUrl}>
+                      {stepUrl}
                     </span>
                     <span
                       className={cn(

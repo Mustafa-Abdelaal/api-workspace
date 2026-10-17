@@ -1,6 +1,7 @@
 import { arrayMove } from '@dnd-kit/sortable'
 import { flattenJsonPaths, type FlattenedJsonPath } from '@/lib/jsonPath'
 import { combineBaseAndPath } from '@/lib/urlUtils'
+import { interpolate, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { pickPathParams } from '@/lib/urlTokens'
 import { defaultBodyMode, formRowsToObject, parseJsonBodyToFormRows, serializeFormRowsToJson } from '@/lib/serializeBody'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -675,27 +676,64 @@ export function applyScenarioSuiteTemplate(
   return { ...form, name: form.name || 'Login → setup → race', thread_count: '1', steps: [setupStep, raceStep] }
 }
 
-/** A step stores a one-time snapshot of its bound Endpoint's method/URL/auth (taken at pick
+/** A step stores a one-time snapshot of its bound Endpoint's method/path/auth (taken at pick
  * time, `handleEndpointSelect`) — this deliberately never auto-syncs (Finding 12/P2-11's own
  * DOD: informational only, no re-pick, no auto-sync). This compares that snapshot against the
  * endpoint's *current* live state, so a since-changed endpoint can be flagged without altering
- * the step. `effectiveBase` must be resolved the same way `handleEndpointSelect` resolves it
- * (env `baseUrl` override, else `project.base_url`, interpolated) so a step authored against an
- * unrelated environment doesn't spuriously read as diverged. Custom-mode steps (no live
- * `endpoint` reference) never diverge — there's nothing to compare against. */
-export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | undefined, effectiveBase: string): string[] {
+ * the step. An endpoint step stores the endpoint's path, never a host: the Base URL is resolved
+ * at run time from the run's environment (UX-workflow-step-host-frozen), so a step picked before
+ * that, with a host baked in, reads as a URL divergence (see `frozenStepHost`). Custom-mode steps
+ * (no live `endpoint` reference) never diverge — there's nothing to compare against. */
+export function stepEndpointDivergence(step: StepDraft, endpoint: Endpoint | undefined): string[] {
   if (!endpoint) return []
   const diverged: string[] = []
   if (step.method !== endpoint.method) diverged.push('method')
-  const expectedUrl = /^https?:\/\//i.test(endpoint.path)
-    ? endpoint.path
-    : combineBaseAndPath(effectiveBase, endpoint.path)
   // The query string lives in the step's Query Params rows, so only the URL before it compares.
-  if (step.url !== splitStepUrl(expectedUrl).url) diverged.push('URL')
+  if (step.url !== splitStepUrl(endpoint.path).url) diverged.push('URL')
   if (step.authType !== endpoint.auth_type) diverged.push('auth')
   return diverged
 }
 
+/** What a step URL is resolved against: the project's Base URL and the run's scope list
+ * (`useWorkflowUrlContext`). */
+export interface StepUrlContext {
+  projectBaseUrl: string
+  scopes: Array<Record<string, string>>
+}
+
+/** What a step's URL resolves to — what the step card and the Run plan show. Decides the host
+ * exactly as `buildExecutionRequest` does: a URL that is absolute *after* variable substitution
+ * (`{{apiHost}}/users`) keeps its own host, anything else gets the Base URL resolved from the
+ * same scopes in front. The path keeps its `{{variables}}` as written, so no value is shown. */
+export function resolvedStepUrl(url: string, context: StepUrlContext): string {
+  if (!url || /^https?:\/\//.test(interpolate(url, context.scopes))) return url
+  const base = resolveEffectiveBaseUrl(context.projectBaseUrl, context.scopes)
+  return base ? combineBaseAndPath(base, url) : url
+}
+
+/** The environment Base URL baked into the front of an endpoint step's URL — a step picked
+ * before endpoint steps stored their path. `bases` are the Base URLs resolved for the project's
+ * environments (`useEnvironmentBaseUrls`, no trailing slash); the longest match wins. `null`
+ * when the step isn't bound, its endpoint's own path is absolute, or no base matches. */
+export function frozenStepHost(step: StepDraft, endpoint: Endpoint | undefined, bases: string[]): string | null {
+  if (step.mode !== 'endpoint' || !endpoint || /^https?:\/\//i.test(endpoint.path)) return null
+  let match: string | null = null
+  for (const base of bases) {
+    if ((step.url === base || step.url.startsWith(`${base}/`)) && (match === null || base.length > match.length)) {
+      match = base
+    }
+  }
+  return match
+}
+
+/** The URL a step with a frozen `host` stores once the host is taken off: the endpoint's own
+ * path when the step was picked from it under that host, else the rest of the URL after it. */
+export function unfreezeStepUrl(stepUrl: string, host: string, endpoint: Endpoint): string {
+  const endpointUrl = splitStepUrl(endpoint.path).url
+  if (splitStepUrl(combineBaseAndPath(host, endpoint.path)).url === stepUrl) return endpointUrl
+  const rest = stepUrl.slice(host.length)
+  return rest.startsWith('/') ? rest : `/${rest}`
+}
 
 export interface SuitePayload {
   name: string

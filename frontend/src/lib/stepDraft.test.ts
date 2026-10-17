@@ -19,6 +19,9 @@ import {
   parseJsonField,
   reorderSteps,
   stepEndpointDivergence,
+  resolvedStepUrl,
+  frozenStepHost,
+  unfreezeStepUrl,
   stepRequestBody,
   stepRequestUrl,
   stepVariableSuggestions,
@@ -597,43 +600,101 @@ describe('stepEndpointDivergence (Phase 6.2 P2-11)', () => {
   }
 
   it('returns an empty array when there is no bound endpoint (custom-mode step)', () => {
-    expect(stepEndpointDivergence(matchingStep(), undefined, '')).toEqual([])
+    expect(stepEndpointDivergence(matchingStep(), undefined)).toEqual([])
   })
 
   it('returns an empty array when the step matches the endpoint exactly', () => {
-    expect(stepEndpointDivergence(matchingStep(), endpoint(), '')).toEqual([])
+    expect(stepEndpointDivergence(matchingStep(), endpoint())).toEqual([])
   })
 
   it('flags method divergence', () => {
-    expect(stepEndpointDivergence(matchingStep(), endpoint({ method: 'POST' }), '')).toEqual(['method'])
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ method: 'POST' }))).toEqual(['method'])
   })
 
   it('flags URL divergence when the endpoint path has changed', () => {
-    expect(stepEndpointDivergence(matchingStep(), endpoint({ path: '/accounts' }), '')).toEqual(['URL'])
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ path: '/accounts' }))).toEqual(['URL'])
   })
 
   it('flags auth divergence', () => {
-    expect(stepEndpointDivergence(matchingStep(), endpoint({ auth_type: 'none' }), '')).toEqual(['auth'])
+    expect(stepEndpointDivergence(matchingStep(), endpoint({ auth_type: 'none' }))).toEqual(['auth'])
   })
 
   it('flags all three when everything has changed', () => {
     const diverged = stepEndpointDivergence(
       matchingStep(),
       endpoint({ method: 'POST', path: '/accounts', auth_type: 'none' }),
-      '',
     )
     expect(diverged).toEqual(['method', 'URL', 'auth'])
   })
 
-  it('resolves the URL against effectiveBase before comparing, matching handleEndpointSelect', () => {
+  // UX-workflow-step-host-frozen — an endpoint step stores the path; a host baked into an older
+  // step is a divergence, whatever environment it came from.
+  it('flags a step that carries a host in front of the endpoint path', () => {
     const step: StepDraft = { ...matchingStep(), url: 'https://api.example.com/users' }
-    expect(stepEndpointDivergence(step, endpoint(), 'https://api.example.com')).toEqual([])
+    expect(stepEndpointDivergence(step, endpoint())).toEqual(['URL'])
   })
 
-  it('treats an absolute-URL endpoint path as-is, ignoring effectiveBase', () => {
+  it('treats an absolute-URL endpoint path as-is', () => {
     const step: StepDraft = { ...matchingStep(), url: 'https://other-service.example.com/webhook' }
     const absoluteEndpoint = endpoint({ path: 'https://other-service.example.com/webhook' })
-    expect(stepEndpointDivergence(step, absoluteEndpoint, 'https://api.example.com')).toEqual([])
+    expect(stepEndpointDivergence(step, absoluteEndpoint)).toEqual([])
+  })
+})
+
+describe('resolvedStepUrl', () => {
+  const ctx = (projectBaseUrl: string, ...scopes: Array<Record<string, string>>) => ({ projectBaseUrl, scopes })
+
+  it('puts the Base URL in front of a relative URL', () => {
+    expect(resolvedStepUrl('/users?page=1', ctx('https://staging.example.com/v1'))).toBe('https://staging.example.com/v1/users?page=1')
+  })
+
+  it('leaves an absolute URL, an empty URL or a missing Base URL alone', () => {
+    expect(resolvedStepUrl('https://other.example.com/x', ctx('https://staging.example.com'))).toBe('https://other.example.com/x')
+    expect(resolvedStepUrl('', ctx('https://staging.example.com'))).toBe('')
+    expect(resolvedStepUrl('/users', ctx(''))).toBe('/users')
+  })
+
+  // Same host decision as buildExecutionRequest: absolute after substitution keeps its own host.
+  it('keeps a URL whose variable resolves to a host as written, without the Base URL', () => {
+    expect(resolvedStepUrl('{{apiHost}}/users', ctx('https://api.example.com', { apiHost: 'https://svc.example.com' }))).toBe(
+      '{{apiHost}}/users',
+    )
+  })
+
+  it('resolves the Base URL from the scopes in priority order, a session override first', () => {
+    expect(resolvedStepUrl('/users/{{id}}', ctx('https://{{env}}.example.com', { env: 'mine' }, { env: 'dev' }))).toBe(
+      'https://mine.example.com/users/{{id}}',
+    )
+  })
+})
+
+describe('frozenStepHost / unfreezeStepUrl (UX-workflow-step-host-frozen)', () => {
+  const bases = ['https://dev.example.com', 'https://dev.example.com/v1', 'https://staging.example.com']
+  function frozenStep(url: string): StepDraft {
+    return { ...newStepDraft(), mode: 'endpoint', endpointId: 'ep-1', method: 'GET', url, authType: 'bearer' }
+  }
+
+  it('finds the longest environment Base URL the step URL starts with', () => {
+    expect(frozenStepHost(frozenStep('https://dev.example.com/v1/users'), endpoint(), bases)).toBe('https://dev.example.com/v1')
+    expect(frozenStepHost(frozenStep('https://staging.example.com/users'), endpoint(), bases)).toBe('https://staging.example.com')
+  })
+
+  it('finds nothing for a path, an unknown host, a host-name prefix, a custom step or an absolute endpoint', () => {
+    expect(frozenStepHost(frozenStep('/users'), endpoint(), bases)).toBeNull()
+    expect(frozenStepHost(frozenStep('https://prod.example.com/users'), endpoint(), bases)).toBeNull()
+    expect(frozenStepHost(frozenStep('https://dev.example.com.evil.io/users'), endpoint(), bases)).toBeNull()
+    expect(frozenStepHost({ ...frozenStep('https://dev.example.com/users'), mode: 'custom' }, endpoint(), bases)).toBeNull()
+    expect(frozenStepHost(frozenStep('https://dev.example.com/users'), endpoint({ path: 'https://dev.example.com/users' }), bases)).toBeNull()
+  })
+
+  it('restores the endpoint path when the step was picked from it under that host', () => {
+    expect(unfreezeStepUrl('https://dev.example.com/v1/users', 'https://dev.example.com/v1', endpoint({ path: '/v1/users' }))).toBe('/v1/users')
+    expect(unfreezeStepUrl('https://dev.example.com/users', 'https://dev.example.com', endpoint())).toBe('/users')
+  })
+
+  it('keeps the rest of the URL when the endpoint path has changed since', () => {
+    expect(unfreezeStepUrl('https://dev.example.com/users', 'https://dev.example.com', endpoint({ path: '/accounts' }))).toBe('/users')
+    expect(unfreezeStepUrl('https://dev.example.com', 'https://dev.example.com', endpoint({ path: '/accounts' }))).toBe('/')
   })
 })
 
@@ -843,6 +904,6 @@ describe('step body and query params (WF-01)', () => {
       queryRows: [{ id: 'q', key: 'keyword', value: 'x' }],
       authType: 'bearer',
     }
-    expect(stepEndpointDivergence(step, endpoint({ path: '/users/search?keyword=x' }), '')).toEqual([])
+    expect(stepEndpointDivergence(step, endpoint({ path: '/users/search?keyword=x' }))).toEqual([])
   })
 })

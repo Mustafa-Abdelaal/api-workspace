@@ -247,7 +247,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** picking an endpoint stores the resolved Base URL of the environment active then; switching environment still calls the old host; `{{baseUrl}}` in a custom step is reserved and unresolved. ENV-01 would publish developers' local hosts into shared workflows.
 **Options:** **A (recommended):** endpoint steps store the path; the Base URL resolves at run time from the run's environment; old steps convert one click at a time from the divergence note. **B:** rewrite hosts on environment switch.
-**Size:** L. **Decision (user, 2026-10-17):** **A.** Schedule it before ENV-01's F21.
+**Size:** L. **Decision (user, 2026-10-17):** **A.** Schedule it before ENV-01's F21. **Shipped 2026-10-17:** endpoint steps store the path; card and Run plan show it resolved; old steps convert from the divergence note (**Use the environment's Base URL**). `{{baseUrl}}` stays reserved: a custom step typed as a path (`/users`) already gets the Base URL in front.
 
 ## ⚑ Workflows: QA role wall (UX-workflow-qa-role-wall)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.

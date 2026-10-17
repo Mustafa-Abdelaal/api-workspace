@@ -11,7 +11,6 @@ import {
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
-import { combineBaseAndPath } from '@/lib/urlUtils'
 import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
@@ -23,13 +22,14 @@ import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
-import { buildVariableMap, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { buildVariableMap } from '@/lib/interpolation'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useEnvironmentBaseUrls, useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -199,16 +199,14 @@ export function ScenarioSuiteEditView({
     return targets
   }, [form?.steps, workflowValues, envVarRows, projectVarRows, globalVariables])
 
-  // Base URL resolution mirrors useExecuteRequest.ts — project.base_url is interpolated
-  // like any other template, so an active environment's `baseUrl` variable fills in its
-  // embedded `{{baseUrl}}` placeholder rather than replacing the whole template. Lifted
-  // out of `handleEndpointSelect` so P2-11's staleness check can reuse the exact same
-  // resolution without duplicating it per step render.
-  const effectiveBase = useMemo(() => {
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    return resolveEffectiveBaseUrl(project?.base_url ?? '', [overrideScope, envScope, projectScope, globalScope])
-  }, [overrideScope, envVarRows, projectVarRows, globalScope, project])
+  // What a step's path resolves to under the viewer's environment (shown on each card), and
+  // every environment's Base URL, which a step picked before steps stored their path may still
+  // carry in its URL (UX-workflow-step-host-frozen).
+  const urlContext = useWorkflowUrlContext(projectId)
+  const hasHostInEndpointStep = (draft?.form.steps ?? []).some(
+    (step) => step.mode === 'endpoint' && step.endpointId !== null && /^https?:\/\//i.test(step.url),
+  )
+  const environmentBases = useEnvironmentBaseUrls(projectId, hasHostInEndpointStep)
 
   // One-time initial form, computed synchronously on first mount only — folds in edit-mode
   // seeding (defaultForm(suite)) and create-mode template seeding (both synchronous). The
@@ -310,12 +308,11 @@ export function ScenarioSuiteEditView({
   }
 
   async function handleEndpointSelect(key: string, endpoint: Endpoint) {
-    // Endpoints authored with a full absolute URL (no project base URL needed) must not
-    // get the project's base URL prepended too — mirrors the same absolute-URL guard
-    // useExecuteRequest.ts/useRefreshAuthToken.ts already apply before combineBaseAndPath.
-    const url = /^https?:\/\//i.test(endpoint.path)
-      ? endpoint.path
-      : combineBaseAndPath(effectiveBase, endpoint.path)
+    // The step stores the endpoint's path, never the host of the environment active now: a run
+    // or Send resolves the Base URL from its own environment, like an endpoint's Send, so one
+    // workflow runs on dev, staging and prod (UX-workflow-step-host-frozen). An endpoint with an
+    // absolute URL keeps it as-is.
+    const url = endpoint.path
     // The endpoint's own query params (enabled ones) become the step's Query Params rows — an
     // endpoint-mode step has no URL field to type them into, so a GET search endpoint would
     // otherwise send without its inputs (WF-01). An Example's own query params replace them below.
@@ -684,7 +681,8 @@ export function ScenarioSuiteEditView({
                   projectDefaultHeaders={projectDefaultHeaders}
                   suiteThreadCount={form.thread_count}
                   suiteDelayMs={form.delay_ms}
-                  effectiveBase={effectiveBase}
+                  urlContext={urlContext}
+                  environmentBases={environmentBases}
                   onToggleCollapse={() => toggleCollapsed(step.key)}
                   onUpdate={(patch) => updateStep(step.key, patch)}
                   onRemove={() => removeStep(step.key)}

@@ -1429,11 +1429,10 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(steps[0].url).toBe(absoluteEndpoint.path)
   })
 
-  // `baseUrl` is reserved (2026-09-12) — an environment variable of that name is
-  // filtered out and can never override project.base_url (a different host per
-  // environment via this key is no longer a supported concept). Renamed/rewritten
-  // from the removed Finding F-01 behavior this test used to pin.
-  it('resolves the base URL from project.base_url, ignoring an environment baseUrl variable of the same name', async () => {
+  // UX-workflow-step-host-frozen — the step stores the endpoint's path; the Base URL resolves
+  // when the step is sent, and the card shows it resolved. `baseUrl` is reserved (2026-09-12):
+  // an environment variable of that name is filtered out and never overrides project.base_url.
+  it('stores the endpoint path, not the Base URL resolved for the environment active at pick time', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null
     server.use(
@@ -1476,10 +1475,12 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
     )
 
+    expect(await screen.findByText(`${endpoint.method} https://real-project-base.example.com${endpoint.path}`)).toBeInTheDocument()
+
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
     const steps = capturedBody!.steps as Array<Record<string, unknown>>
-    expect(steps[0].url).toBe(`https://real-project-base.example.com${endpoint.path}`)
+    expect(steps[0].url).toBe(endpoint.path)
   })
 
   it('toggling back to custom URL mode clears the selected endpoint and reveals freeform inputs', async () => {
@@ -1941,5 +1942,82 @@ describe('ScenarioSuiteEditView — step Send on a production-like environment',
     fireEvent.click(await screen.findByRole('button', { name: 'Send to production' }))
     await waitFor(() => expect(dispatched).toBe(1))
     await waitFor(() => expect(screen.getByText('201')).toBeInTheDocument())
+  })
+})
+
+// UX-workflow-step-host-frozen — a step saved before endpoint steps stored their path.
+describe('ScenarioSuiteEditView — a step with a baked-in host', () => {
+  const endpoint = mockEndpoints[0] // GET /users
+  const frozenSuite: ScenarioSuite = {
+    ...mockScenarioSuites[0],
+    steps: [
+      {
+        ...mockScenarioSuites[0].steps[0],
+        endpoint_id: endpoint.id,
+        method: endpoint.method,
+        url: `https://dev.example.com${endpoint.path}`,
+        body: null,
+        auth_type: endpoint.auth_type,
+      },
+    ],
+  }
+  const convertButton = { name: "Use the environment's Base URL" }
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], base_url: 'https://{{env}}.example.com' }] }),
+      ),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })),
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-dev', project_id: projectId, name: 'dev', is_active: false, created_at: '', updated_at: '' }] }),
+      ),
+    )
+  })
+
+  function renderFrozen() {
+    return renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={frozenSuite} onSaved={vi.fn()} />,
+    )
+  }
+
+  it('shows the note, and Save after the click sends the endpoint path', async () => {
+    let putBody: Record<string, unknown> | null = null
+    server.use(
+      http.get(`${API}/environments/env-dev/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'v1', environment_id: 'env-dev', key: 'env', value: 'dev', created_at: '', updated_at: '' }] }),
+      ),
+      http.put(`${API}/scenario-suites/:id`, async ({ request }) => {
+        putBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: frozenSuite })
+      }),
+    )
+    renderFrozen()
+    expect(await screen.findByText('https://dev.example.com')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', convertButton))
+    await waitFor(() => expect(screen.queryByRole('button', convertButton)).not.toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(putBody).not.toBeNull())
+    const steps = putBody!.steps as Array<Record<string, unknown>>
+    expect(steps[0].url).toBe(endpoint.path)
+    expect(steps[0].endpoint_id).toBe(endpoint.id)
+  })
+
+  it('offers no conversion while the environment variables are still loading', async () => {
+    server.use(http.get(`${API}/environments/env-dev/variables`, () => new Promise<never>(() => {})))
+    renderFrozen()
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.queryByRole('button', convertButton)).not.toBeInTheDocument()
+  })
+
+  it('offers no conversion, and keeps working, when the environment variables fail to load', async () => {
+    server.use(http.get(`${API}/environments/env-dev/variables`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+    renderFrozen()
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.queryByRole('button', convertButton)).not.toBeInTheDocument()
+    expect(screen.getByDisplayValue('Coupon Race')).toBeInTheDocument()
   })
 })

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Send, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -51,11 +51,15 @@ import {
   parseJsonField,
   statusColorClass,
   stepEndpointDivergence,
+  frozenStepHost,
+  resolvedStepUrl,
+  unfreezeStepUrl,
   stepRequestBody,
   stepRequestUrl,
   type DryRunResult,
   type StepDraft,
   type StepFieldTouched,
+  type StepUrlContext,
 } from '@/lib/stepDraft'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
@@ -77,9 +81,12 @@ interface ScenarioStepCardProps {
   projectDefaultHeaders: ProjectDefaultHeader[]
   suiteThreadCount: string
   suiteDelayMs: string
-  /** Resolved the same way `handleEndpointSelect` resolves it (env `baseUrl` override, else
-   * `project.base_url`, interpolated) — powers the P2-11 staleness comparison below. */
-  effectiveBase: string
+  /** The project's Base URL and the run's scopes (`useWorkflowUrlContext`) — what the step's URL
+   * is shown resolved against. */
+  urlContext: StepUrlContext
+  /** The Base URL resolved for each of the project's environments (`useEnvironmentBaseUrls`) —
+   * finds a host baked into a step picked before endpoint steps stored their path. */
+  environmentBases: string[]
   onToggleCollapse: () => void
   onUpdate: (patch: Partial<StepDraft>) => void
   onRemove: () => void
@@ -107,7 +114,8 @@ export function ScenarioStepCard({
   projectDefaultHeaders,
   suiteThreadCount,
   suiteDelayMs,
-  effectiveBase,
+  urlContext,
+  environmentBases,
   onToggleCollapse,
   onUpdate,
   onRemove,
@@ -135,6 +143,7 @@ export function ScenarioStepCard({
   const threadChip = `${effectiveThreads} thread${effectiveThreads === 1 ? '' : 's'}${hasThreadOverride ? ' (own)' : ''}`
 
   const pathParamKeys = useMemo(() => extractPathParamKeys(step.url), [step.url])
+  const modeToggleRef = useRef<HTMLButtonElement>(null)
 
   // Memoized rather than recomputed on every render: `updateStep`'s immutable-update
   // (`ScenarioSuiteEditView.tsx`) keeps every *other* step's `step` object reference
@@ -201,13 +210,16 @@ export function ScenarioStepCard({
   )
   // Phase 6.2 P2-11 — informational only: never auto-syncs or blocks, just flags that the
   // step's one-time snapshot (taken at pick time) no longer matches the live endpoint.
-  const divergedFields = useMemo(
-    () => stepEndpointDivergence(step, boundEndpoint, effectiveBase),
-    [step, boundEndpoint, effectiveBase],
+  const divergedFields = useMemo(() => stepEndpointDivergence(step, boundEndpoint), [step, boundEndpoint])
+  // UX-workflow-step-host-frozen — a step picked before endpoint steps stored their path still
+  // carries the host of the environment active then, and sends there whatever is selected.
+  const frozenHost = useMemo(
+    () => (divergedFields.includes('URL') ? frozenStepHost(step, boundEndpoint, environmentBases) : null),
+    [divergedFields, step, boundEndpoint, environmentBases],
   )
 
   const sendsBody = BODY_METHODS.has(step.method)
-  const requestUrl = stepRequestUrl(step)
+  const requestUrl = resolvedStepUrl(stepRequestUrl(step), urlContext)
   // A body the rows can't hold (a top-level list, `{}`) stays in Raw: in Form it would show
   // no rows and send nothing.
   const bodyNeedsRaw = useMemo(
@@ -357,6 +369,7 @@ export function ScenarioStepCard({
           <div className="flex gap-2 items-center">
             <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
             <button
+              ref={modeToggleRef}
               type="button"
               className="text-[10px] text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0"
               onClick={onToggleMode}
@@ -379,6 +392,28 @@ export function ScenarioStepCard({
               </span>
             )}
           </div>
+          {frozenHost && boundEndpoint && (
+            <div className="flex gap-2 items-center">
+              <span className="w-4 shrink-0" />
+              <p className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 text-[10px] text-muted-foreground">
+                <span className="min-w-0 break-all">
+                  Sends to <span className="font-mono">{frozenHost}</span> whichever environment is selected.
+                </span>
+                <button
+                  type="button"
+                  className="text-muted-foreground hover:text-foreground underline underline-offset-2 shrink-0"
+                  onClick={() => {
+                    onUpdate({ url: unfreezeStepUrl(step.url, frozenHost, boundEndpoint) })
+                    // The button goes away with the host; keep focus in this step, not on <body>.
+                    modeToggleRef.current?.focus()
+                  }}
+                  disabled={isPending}
+                >
+                  Use the environment&apos;s Base URL
+                </button>
+              </p>
+            </div>
+          )}
           {/* Directly under the URL/mode row it's derived from, not after auth/concurrency. */}
           {pathParamKeys.length > 0 && (
             <div className="flex gap-2">

@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockProjects, mockEndpoints, mockResources } from '@/test/handlers'
 import { ScenarioStepCard } from './ScenarioStepCard'
-import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched } from '@/lib/stepDraft'
+import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched, type StepUrlContext } from '@/lib/stepDraft'
 import type { ProjectDefaultHeader } from '@/types/project'
 
 const API = 'http://localhost:8000/api'
@@ -44,7 +44,8 @@ function renderCard(overrides: {
   touched?: StepFieldTouched
   noExampleHint?: boolean
   projectDefaultHeaders?: ProjectDefaultHeader[]
-  effectiveBase?: string
+  urlContext?: StepUrlContext
+  environmentBases?: string[]
   onToggleCollapse?: () => void
   onRemove?: () => void
   onUpdate?: (patch: Partial<StepDraft>) => void
@@ -66,7 +67,8 @@ function renderCard(overrides: {
       projectDefaultHeaders={overrides.projectDefaultHeaders ?? []}
       suiteThreadCount="1"
       suiteDelayMs="0"
-      effectiveBase={overrides.effectiveBase ?? ''}
+      urlContext={overrides.urlContext ?? { projectBaseUrl: '', scopes: [] }}
+      environmentBases={overrides.environmentBases ?? []}
       onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
       onUpdate={overrides.onUpdate ?? vi.fn()}
       onRemove={overrides.onRemove ?? vi.fn()}
@@ -584,6 +586,40 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
     server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })))
     renderCard({ step: stepMatchingEndpoint({ endpointId: 'deleted-endpoint' }) })
     await screen.findByText('Assertions (optional)')
+    expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
+  })
+
+  // UX-workflow-step-host-frozen — a step picked before endpoint steps stored their path.
+  it('offers to drop a host baked into the step and stores the endpoint path instead', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [boundEndpoint] })))
+    renderCard({
+      step: stepMatchingEndpoint({ url: `https://dev.example.com${boundEndpoint.path}` }),
+      environmentBases: ['https://dev.example.com', 'https://staging.example.com'],
+      onUpdate,
+    })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.getByText('https://dev.example.com')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: "Use the environment's Base URL" }))
+    expect(onUpdate).toHaveBeenCalledWith({ url: boundEndpoint.path })
+    expect(screen.getByRole('button', { name: /use custom url instead/i })).toHaveFocus()
+  })
+
+  it('offers no conversion when the host is not any environment\'s Base URL', async () => {
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [boundEndpoint] })))
+    renderCard({
+      step: stepMatchingEndpoint({ url: `https://elsewhere.example.com${boundEndpoint.path}` }),
+      environmentBases: ['https://dev.example.com'],
+    })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: "Use the environment's Base URL" })).not.toBeInTheDocument()
+  })
+
+  it('shows a path-only step resolved against the viewer\'s environment Base URL', async () => {
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [boundEndpoint] })))
+    renderCard({ step: stepMatchingEndpoint(), urlContext: { projectBaseUrl: 'https://staging.example.com', scopes: [] } })
+    expect(await screen.findByText(`GET https://staging.example.com${boundEndpoint.path}`)).toBeInTheDocument()
     expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
   })
 

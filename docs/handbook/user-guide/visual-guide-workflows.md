@@ -99,7 +99,7 @@ combobox) to bind the step to a saved Endpoint:
 
 ![The endpoint picker open beneath a step's Label field, showing a filtered list of three matching endpoints (Login, Create Fixture, Claim Fixture) each with method, path, and name](images/workflows/03-endpoint-picker-open.png)
 
-Picking **Login** auto-fills the step's method and resolved URL from the endpoint. Because this
+Picking **Login** auto-fills the step's method and path (shown resolved for your environment) from the endpoint. Because this
 endpoint has no saved Example yet, Postboy says so plainly rather than leaving the Body silently
 empty:
 
