@@ -26,6 +26,51 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-10-17: audit decisions, ready for `/batch-run`
+
+The user accepted every recommendation from the three 2026-10-17 audits:
+- [sync](audits/2026-10-17-ux-audit-sync/README.md);
+- [workflows](audits/2026-10-17-ux-audit-workflows/README.md);
+- [postman-switch](audits/2026-10-17-ux-audit-postman-switch/README.md).
+
+Each ⚑ entry below carries its **Decision** line, and these entries count as promoted. Two exceptions stay deferred: UX-import-multipart-binary-methods option A, and UX-postman-history-global option A.
+
+Suggested order (dependencies first):
+1. **Two-layer ADR** (amends ADR 033), written with ENV-01's F17 ADR. Then **UX-workflow-step-host-frozen**, which must land before F21. ENV-01 then runs as planned, with the workflow amendments.
+2. **`/ux-audit fix`** for the promoted S rows:
+   - workflow reorder keyboard;
+   - 1100px collapse;
+   - chip contrast;
+   - `{{` combobox;
+   - Run shortcut;
+   - `/api` host strip;
+   - import error contrast;
+   - QA role wall.
+3. **Run-view field hints** (frontend only).
+4. **Workflows:**
+   - failed-step response/request;
+   - secrets redaction;
+   - Login Token Automation in runs;
+   - skip-step and run export.
+5. **Sync source layer:**
+   - generated examples;
+   - enum labels;
+   - query-param metadata;
+   - the `{{apiHost}}` seed.
+6. **Postman import/export:**
+   - the "What changes" report;
+   - token-script → extraction rule;
+   - environment-aware import with `{{apiHost}}`;
+   - environment-file export;
+   - example text bodies and headers;
+   - form-data → urlencoded;
+   - "My recent sends".
+7. **Postman "Enrich synced endpoints" import**, last, because it writes into the team layer.
+
+**Not for `/batch-run`:** the PMS sender changes (enum `x-enum-varnames`, PHPDoc summaries, param descriptions) live in the PMS repo, which is human-gated. Postboy's side works without them and simply shows more once PMS sends them.
+
+---
+
 ## 🔥 High-priority queue (added 2026-10-15 per user — workflows / variables / envs / search)
 
 > All from live workflow session on `rx-dev.isupply.tech` + follow-ups. Implement before UX polish queue below.
@@ -34,6 +79,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **Status:** DECIDED by the user on 2026-10-17 and ready for `/batch-run`. Every product call is settled below. The user explicitly approved these §1a escalation items, so workers build them and do not park them: dropping `environments.is_active` after the backfill; permanently deleting endpoints and everything hanging off them on sync and on expiry; a second, per-user sync credential; and amending the Phase 8 Scope Boundary, ADR 028 §2/§8 and ADR 031 to match. The ADR (F17) records this confirmation, so it does **not** wait for another one.
 **Size:** XL. Seven slices, F17–F23, run as about three batch-run batches in this order: F17 → F18 → F19+F20 → F21 → F22+F23.
+**Amended 2026-10-17 (user):** run UX-workflow-step-host-frozen before F21, and fold UX-workflow-env01-gaps items (2)–(4) into F21/F22: the run environment and runner on each history row, local-only endpoints in shared workflows, and the detach note. Details are in their ⚑ entries below.
 
 #### Why (the user's words, 2026-10-15 and 2026-10-17)
 Dev, staging and prod are shared and pushed by the deploy pipeline. "Deleted in git" should mean "deleted on deploy". Local testing collides across developers, stale local environments pile up, and QA should never see someone's local work. Today:
@@ -139,7 +185,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** 0 examples on all 120 PMS endpoints. The spec has none and sync never creates any.
 **Options:** **A (recommended):** one read-only generated example per synced endpoint, from the DTO (sample values) plus the linked Resource in its envelope, plus a 422 from the DTO. Regenerated each push. Imported and saved examples sit beside it. **B:** examples only from Postman import or Save as Example.
-**Size:** L. **Decision needed:** A or B; include 422 (recommended yes).
+**Size:** L. **Decision (user, 2026-10-17):** **A.** Postboy generates one read-only "From contract" example per synced endpoint at push time, statically from the stored contract (no request sent, no sender change): request body, the linked Resource in its response envelope, and a 422 from the DTO's required fields. It is regenerated on every push. A spec-provided example always wins over a generated sample. Saved and imported examples sit beside it (team layer).
 
 ## ⚑ Sync: Postman "Enrich synced endpoints" import (UX-sync-postman-enrich-import)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
@@ -151,151 +197,151 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** Form body rows show type + required only (`FormBodyEditor.tsx:176–181`, top level only). Descriptions, enums, examples and defaults are only visible in Contract.
 **Options:** **A (recommended):** helper text or an info tooltip per row, an enum select (free text still allowed for variables), example/default as the placeholder, nested rows included. **B:** a "Docs" side panel listing fields for the open endpoint.
-**Size:** M, frontend only, no dependency. **Decision needed:** A or B (A recommended; it can ship before the ADR).
+**Size:** M, frontend only, no dependency. **Decision (user, 2026-10-17):** **A.** It ships before the two-layer ADR.
 
 ## ⚑ Sync: enum labels end to end (UX-sync-enum-labels)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** allowed values show as "one of 1 | 2". PMS sends `enum` with no labels, and Postboy stores values only.
 **Options:** **A (recommended):** the PMS command adds `x-enum-varnames`/`x-enum-descriptions` from the PHP backed enum (case names, plus `#[Description]` or `label()`). The Postboy mapper stores an additive `fields.enum_labels` (read-only source layer), shown in Contract, the Run select and generated examples. **B:** the PMS command writes the allowed values into the field's description as text only.
-**Size:** L (schema + mapper + UI; sender change in PMS). **Decision needed:** A or B.
+**Size:** L (schema + mapper + UI; sender change in PMS). **Decision (user, 2026-10-17):** **A, structured labels.** No plain-text comments in descriptions.
 
 ## ⚑ Sync: query-param metadata (UX-run-query-params-no-metadata)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** query-param rows are `{key, value, enabled}`. The mapper drops the param's description, type, enum and required (PMS: 0 of 27 described).
 **Options:** **A (recommended):** additive source-layer `description`/`type`/`required`/`enum` on synced param rows, a Description column, type badges and a boolean toggle. **B:** show the spec's param info only in Contract.
-**Size:** L (additive `EndpointResource` fields). **Decision needed:** A or B.
+**Size:** L (additive `EndpointResource` fields). **Decision (user, 2026-10-17):** **A.**
 
 ## ⚑ Sync: seed each environment's base URL (UX-sync-no-base-url)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** every synced environment starts with "No base URL". The sender's `source.app_url` is ignored.
 **Options:** **A (recommended):** on a push into an environment whose `baseUrl` variable is empty, seed it from `source.app_url` (seed-once, ADR 032 style). **B:** the sender puts `app.url` in `servers`, giving one project-level base URL, which is wrong for dev/stg/prod.
-**Size:** M. **Decision needed:** A, and confirm it fits CLAUDE.md §1's "no per-environment base URL" (it seeds a variable, not a contract field).
+**Size:** M. **Decision (user, 2026-10-17):** **A host per environment via a template variable**, not a reserved `baseUrl`. This keeps the 2026-09-12 one-Base-URL decision, so it fits CLAUDE.md §1. On a push, if the project Base URL is empty, set it to `{{apiHost}}`. Seed the pushed environment's `apiHost` from `source.app_url` only while that variable is empty; never overwrite it. A personal (ENV-01) push seeds the pusher's local environment the same way. If the project Base URL is already set, leave it alone. It is the same mechanism as UX-postman-env-base-url (B).
 
 ## ⚑ Workflows: keyboard reorder of steps (UX-workflow-reorder-keyboard)
 **Found:** 2026-10-17 by `/ux-audit deep workflows` ([report](audits/2026-10-17-ux-audit-workflows/README.md)).
 **Problem:** steps reorder by mouse only (`PointerSensor` only); the grip announces "press space" and does nothing. WCAG 2.1.1 (A).
 **Options:** copy `FolderTreePanel`'s `KeyboardSensor` + announcements and a 24px button handle (no direction call).
-**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also listed in the queue).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ Workflows: show a failed step's response and request (UX-workflow-failed-step-no-response)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** a red step says "Expected 200 — got 401" and nothing else. Response bodies are captured and persisted but never shown; the request sent isn't captured.
 **Options:** **A (recommended):** thread chip → inline detail with the request line and the response body (`JsonBlock`), identical responses grouped; capture URL + method in the client-written snapshot (additive, no schema). **B:** "Replay in a tab".
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.**
 
 ## ⚑ Workflows: tokens saved in clear in run history (UX-workflow-secrets-in-run-history)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** `thread_variables` (e.g. `authToken`) and login response bodies are persisted verbatim and returned to every member, including `qa`.
 **Options:** **A (recommended):** redact credential-like and auth-used values before persisting (and inside stored bodies); live view masks with reveal; reviewer required. **B:** stop persisting thread variables and bodies.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.** The reviewer is required.
 
 ## ⚑ Workflows: use Login Token Automation in runs (UX-workflow-login-automation-ignored)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** runs ignore the automation: an empty token blocks the run without mentioning it; an expired one turns every step 401 with no hint (`useExecuteRequest.ts:125-131`).
 **Options:** **A (recommended):** one login in the run pre-flight (like Client Credentials), and a **Refresh token** prompt after an all-401 step; never auto-retry threads. **B:** messaging only.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.**
 
 ## ⚑ Workflows: steps freeze the environment's host (UX-workflow-step-host-frozen)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** picking an endpoint stores the resolved Base URL of the environment active then; switching environment still calls the old host; `{{baseUrl}}` in a custom step is reserved and unresolved. ENV-01 would publish developers' local hosts into shared workflows.
 **Options:** **A (recommended):** endpoint steps store the path; the Base URL resolves at run time from the run's environment; old steps convert one click at a time from the divergence note. **B:** rewrite hosts on environment switch.
-**Size:** L. **Decision needed:** A or B; schedule before ENV-01's F21.
+**Size:** L. **Decision (user, 2026-10-17):** **A.** Schedule it before ENV-01's F21.
 
 ## ⚑ Workflows: QA role wall (UX-workflow-qa-role-wall)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** `qa` members can edit and save workflows (server and ADR 025 allow every member) but the sidebar hides New/Duplicate/Delete and an empty workflow says "a project editor adds them".
 **Options:** **A (recommended):** follow ADR 025: actions for every member, copy fixed. **B:** make workflows editor-only on the server (§1a permission change).
-**Size:** S (A). **Decision needed:** A or B.
+**Size:** S (A). **Decision (user, 2026-10-17):** **A.** Follow ADR 025: show New, Duplicate and Delete to every member, and fix the copy.
 
 ## ⚑ Workflows: step body unusable at 1100px with the Variables panel (UX-workflow-editor-narrow-collapse)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** Headers and Body sit side by side; body inputs shrink to 26px and the pane scrolls sideways (UI-07).
 **Options:** container-query stack + `min-w-0` (no direction call).
-**Size:** S. **Decision needed:** promote to `/ux-audit fix` (also in the queue).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ Variables: chip contrast and `{{` combobox (UX-variable-chip-contrast-light, UX-variable-input-combobox-a11y)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** resolved chips are 3.22:1 in light (`variableChips.tsx:130`, emerald-600); the `{{` autocomplete has no combobox role or active descendant (`VariableInput.tsx:303-312`). Both pattern-wide.
 **Options:** `text-green-700 dark:text-green-400`; copy `EndpointPicker`'s combobox wiring (no direction call).
-**Size:** S each. **Decision needed:** promote to `/ux-audit fix` (both in the queue).
+**Size:** S each. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ Workflows: Run shortcut runs the wrong workflow (UX-workflow-run-shortcut-target)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** Ctrl/Cmd+Shift+R runs the workflow last picked in the sidebar or palette, not the tab on screen; it can fire another workflow's concurrent writes.
 **Options:** target the active workflow tab first (no direction call).
-**Size:** S. **Decision needed:** promote to `/ux-audit fix` (also in the queue).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ ENV-01: Workflow gaps in the plan (UX-workflow-env01-gaps)
 **Found:** 2026-10-17 by `/ux-audit deep workflows` ([findings](audits/2026-10-17-ux-audit-workflows/findings.md)).
 **Problem:** the decided plan misses: (1) frozen hosts leaking local URLs (UX-workflow-step-host-frozen); (2) run history records neither runner nor environment, so History/Compare/Flaky mix local, staging and prod; (3) local-only endpoints bound in shared workflows show others an empty picker and get detached by someone's 24h expiry; (4) any member dismisses the detach note for everyone, and Run/History show no detached marker.
 **Options:** **A (recommended):** add (2)–(4) to F21/F22 (additive `environment_name` in the run snapshot, runner + environment per history row, flakiness per environment; block or label local-only endpoints in shared workflows; keep the note until re-bound or show who dismissed it; detached marker in Run and History) and do (1) before F21. **B:** ship ENV-01 as planned and backlog these.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.** Items (2)–(4) join F21/F22; UX-workflow-step-host-frozen runs before F21.
 
 ## ⚑ Workflows: Postman Runner parity (UX-workflow-postman-runner-parity)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** no way to skip a step, export a run, or run iterations from a data file.
 **Options:** **A (recommended):** skip step (additive `scenario_steps.enabled`, M) + export run as JSON/JUnit (S–M) now; iterations/data file (L) deferred. **B:** all three. **C:** none.
-**Size:** L overall. **Decision needed:** which pieces to promote.
+**Size:** L overall. **Decision (user, 2026-10-17):** **A.** Skip-step and run export are promoted. Iterations and data files stay deferred.
 
 ## ⚑ Postman: environments' Base URL (UX-postman-env-base-url)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch` ([report](audits/2026-10-17-ux-audit-postman-switch/README.md)).
 **Problem:** a Postman environment's `baseUrl` is stored but ignored (`baseUrl` is reserved; one project Base URL, 2026-09-12). With *Production* selected, Send still went to the staging host.
 **Options:** **B (recommended):** on import, write per-environment hosts into a normal variable (e.g. `apiHost`) and set the project Base URL to `{{apiHost}}`; works today, keeps the one-Base-URL decision. **A:** let an environment override the Base URL (reverses 2026-09-12). The same answer settles `UX-sync-no-base-url`.
-**Size:** M (B) · L (A). **Decision needed:** A or B.
+**Size:** M (B) · L (A). **Decision (user, 2026-10-17):** **B.** `{{apiHost}}` template, the same mechanism as UX-sync-no-base-url.
 
 ## ⚑ Postman: environment-aware import (UX-postman-env-import)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** only the last environment file is kept; an environment file alone is refused; a globals file becomes an environment; re-import duplicates environments by name; a later environment gets blank copies of earlier keys; `secret` values become plain shared values; the imported environment isn't selected.
 **Options:** **A (recommended):** any number of environment files (alone or with a collection), matched by name and filled (never overwritten), collection values copied into new environments, `secret` values to the importer's personal per-environment overrides (ADR 036), globals to Global variables, first one selected. Amend ADR 032. **B:** one environment per import; warn about ignored files and pre-select.
-**Size:** L. **Decision needed:** A or B, and the ADR 032 amendment.
+**Size:** L. **Decision (user, 2026-10-17):** **A**, with the ADR 032 amendment.
 
 ## ⚑ Postman import: say what changed and what was dropped (UX-import-silent-changes)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** only auth and flattening are warned about. Scripts, file fields, GraphQL/binary bodies, HEAD/OPTIONS → GET, disabled rows → enabled, descriptions, example headers/text bodies and folder auth copying all happen silently.
 **Options:** **A (recommended):** plan warnings rendered as a "What changes" section in the preview and on the done screen (Dropped · Changed · Kept with a caveat, per request, copyable). **B:** a static note linking to a handbook page.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.**
 
 ## ⚑ Postman import: multipart/file, binary, HEAD/OPTIONS (UX-import-multipart-binary-methods)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** no multipart or binary body and no HEAD/OPTIONS. Form-data is sent as JSON with files empty; HEAD/OPTIONS become GET.
 **Options:** **B (recommended now, S):** text-only form-data → urlencoded, file rows as disabled "(file)" rows, warnings. **A (scope call, L):** additive `multipart` body mode with file rows, a binary body, and HEAD/OPTIONS methods.
-**Size:** L (A) · S (B). **Decision needed:** whether A is in scope, and when.
+**Size:** L (A) · S (B). **Decision (user, 2026-10-17):** **B now.** A (multipart/file and binary bodies, HEAD/OPTIONS) stays a deferred scope call and is not promoted.
 
 ## ⚑ Postman import: keep the login token habit (UX-import-token-script)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** the `pm.environment.set('accessToken', pm.response.json().token)` test script is dropped; every bearer request then sends an empty token, and nothing points to Extractions.
 **Options:** **A (recommended):** recognise that narrow `…set('<name>', pm.response.json().<path>)` pattern and import it as a saved extraction rule (ADR 034); no code runs (consistent with the script-engine "won't do"). **B:** list scripts only.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A.**
 
 ## ⚑ Postman export: a collection that runs (UX-export-roundtrip)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** environment-held values export empty (`apiVersion=""`), there's no environment file, form-data becomes raw JSON, the collection description is never imported, and text examples come back empty.
 **Options:** **A (recommended):** export one `.postman_environment.json` per environment alongside the collection (values opt-in, credential-like keys blanked, personal overrides never included); keys equal across environments go out as collection values; import `info.description`. Amend ADR 032's export paragraph. **B:** add a "What doesn't round-trip" note.
-**Size:** M. **Decision needed:** A or B.
+**Size:** M. **Decision (user, 2026-10-17):** **A**, with the ADR 032 export amendment.
 
 ## ⚑ Postman import: `/api` stripping loses hosts (UX-import-api-strip-host)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** `https://legacy…/v1/reports/api/summary` imported as `/summary` on the project's host (`importPostman.ts:502-507`, `:978-982`).
 **Options:** strip only a prefix equal to the project's Base URL; never touch an absolute URL on another origin (no direction call).
-**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also in the queue).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ Import dialogs: error and warning contrast in light (UX-import-error-contrast-light)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** red-500 error text 3.02:1 and amber-700 warnings 4.25:1 on their tints; unselected tree rows at `opacity-60`.
 **Options:** reuse `OpenApiImportDialog`'s `ErrorBox` (red-700), amber-800, drop the opacity, `role="alert"` (no direction call).
-**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also in the queue).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
 
 ## ⚑ History: find a request across endpoints (UX-postman-history-global)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** history is per endpoint (50, shared, no sender or environment); a Postman user can't find "what I sent on Tuesday".
 **Options:** **B (recommended first, M):** a client-side "My recent sends" list in Search everywhere and the sidebar, with Load into Run. **A (L):** an additive project history endpoint filtered to the viewer, with `user_id` and environment name on new rows.
-**Size:** L (A) · M (B). **Decision needed:** B now, A later?
+**Size:** L (A) · M (B). **Decision (user, 2026-10-17):** **B now** ("My recent sends"). A (a server-side project history) stays deferred.
 
 ## ⚑ Examples: text bodies and response headers (UX-examples-text-headers)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** `response_body` must be a JSON object and there are no response headers, so imported 429/CSV examples show "No response body saved" and lose `Retry-After`/`Location`.
 **Options:** **A (recommended):** additive `response_headers` and a text body field, used by import, export and Save as Example. **B:** report the loss only.
-**Size:** L. **Decision needed:** A or B.
+**Size:** L. **Decision (user, 2026-10-17):** **A.**
 
 ---
 
