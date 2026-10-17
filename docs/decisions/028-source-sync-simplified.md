@@ -3,7 +3,7 @@
 **Status:** Accepted (see *Confirmation*). Partly supersedes ADR 027 (see *What ADR 027 keeps and loses*) and supersedes the parts of `docs/source-sync.md` listed under *What ADR 027 keeps and loses*.
 **Date:** 2026-09-30
 **Phase:** 8 (Track F)
-**Amended by ADR 029 (2026-10-04):** folder placement (path scope + tag), names (method and path) and re-homing of root endpoints. **Amended by ADR 030 (2026-10-04):** the *Response* and *Resources* rules (envelopes link the bare Resource and record the shape; extra keys become endpoint fields). **Amended by ADR 033 (2026-10-08):** an import resets every endpoint the document has by default (`override`, §2–§3); `override: false` keeps the rules below.
+**Amended by ADR 029 (2026-10-04):** folder placement (path scope + tag), names (method and path) and re-homing of root endpoints. **Amended by ADR 030 (2026-10-04):** the *Response* and *Resources* rules (envelopes link the bare Resource and record the shape; extra keys become endpoint fields). **Amended by ADR 033 (2026-10-08):** an import resets every endpoint the document has by default (`override`, §2–§3); `override: false` keeps the rules below. **Amended by ADR 037 (2026-10-17):** sync deletes for real. An endpoint whose `source_key` is in no current shared contract is permanently deleted (with a 409 safety net), so the "marked, never deleted" rules in §1, §2, §4 and §6 no longer hold. **Amended by ADR 038 (2026-10-17):** in a project with an integration, §3's people-owned parts are a team layer (no OpenAPI import (push or file) writes the team layer after create; only the Postman enrich import does (ADR 038 §6)), and the contract parts are read-only in the UI.
 
 ---
 
@@ -58,7 +58,7 @@ Both take the same body: the ADR 027 §5 wrapper (`dry_run`, `environment`, `sou
 Both ways in share one key space **per project**, so importing a file into a synced project updates the same endpoints the push created. The Postman importer stays client-side and unchanged.
 
 - **One integration per project.** Creating a second one returns 422 (`This project already has an integration.`), backed by a unique index on `project_integrations.project_id` so two creates at once can't both pass. The Integrations tab hides **Add integration** once one exists. This replaces ADR 027 §4's "one project may hold several integrations". A push is the whole document for its project, so a second integration would mark the first one's endpoints removed on every push. PMS sends one document for both of its APIs (its D10).
-- **Only the push marks removals.** A file import adds and updates, but never sets `source_removed_at`. A file may be one service among several in a project. The push is the full contract by definition (D4).
+- **Only the push marks removals.** *(Superseded by ADR 037 §5: removals are deleted, not marked, after a push or a contract removal; a file import still never removes anything.)* A file import adds and updates, but never sets `source_removed_at`. A file may be one service among several in a project. The push is the full contract by definition (D4).
 
 ### 2. Endpoint identity and change detection without snapshots
 
@@ -66,7 +66,7 @@ Both ways in share one key space **per project**, so importing a file into a syn
 - `source_hash` is the SHA-256 of the **contract parts only**: `method`, `path`, the `in: path` / `in: query` parameters, `requestBody`, and the chosen 2xx response schema. `$ref`s are resolved, every `x-*` key is stripped at every level, and objects are recursively key-sorted. `summary`, `description`, `tags`, `operationId`, `security` and `x-postboy` (with its shifting `order`) are left out, because they only matter on create or not at all. A renamed summary or a route inserted earlier in the file must not report every endpoint `changed` and rewrite its contract.
 - **Recursive schemas:** each `$ref` is resolved at most once per branch (a visited set). A repeated one hashes as the reference string, so `Category.children: array of $ref Category` terminates.
   *Amended in F4 (2026-09-30):* the hash doesn't inline `$ref`s. It covers the contract parts with their `$ref`s as strings plus the canonical form of every component they transitively reference, each computed once. Inlining per branch copies a shared component once per path, which ran out of memory on a 3 KB spec whose components reference each other. A changed component still changes every endpoint that reaches it; renaming a component (same content) now reports those endpoints `changed` once.
-- **added:** no row has the key. **changed:** the row's hash differs, **or** the row had `source_removed_at` set, which is then cleared. **removed** (push only): a row whose `source_key` the document doesn't have **and** whose `source_removed_at` is still `null`. It gets `source_removed_at`, and is never deleted. An endpoint already marked removed isn't reported again.
+- **added:** no row has the key. **changed:** the row's hash differs, **or** the row had `source_removed_at` set, which is then cleared. **removed** (push only): a row whose `source_key` the document doesn't have **and** whose `source_removed_at` is still `null`. It gets `source_removed_at`, and is never deleted. An endpoint already marked removed isn't reported again. *(Superseded by ADR 037 §5: a shared endpoint no shared contract has is permanently deleted and reported in `summary.deleted` and `deleted`; `removed` keeps ADR 031 §4's meaning; `source_removed_at` is always `null` from then on.)*
 - **`unchanged`:** nothing was added, changed or removed. No endpoint, DTO or Resource is written. Seeding (§4, *Servers and paths*) still runs, but it only writes what is missing.
 - **Duplicate keys:** two operations that normalize to the same key keep the first in document order. The later one is skipped.
 - A shared component that changes changes the hash of every endpoint that uses it, so each of those endpoints is reported as `changed`. That's the right answer, and it needs no differ.
@@ -107,7 +107,7 @@ Postboy reads **no** `x-postboy` field. A root `x-postboy.schema_version`, if pr
   - A root array whose `items` is a `$ref` → `resource_id` is the item's Resource. Endpoints have no "list of" flag, so the list shape isn't recorded (a later additive column would be its own decision).
   - A root array of scalars, an untyped root, or no JSON → no `resource_id`.
   - An inline root object with `properties` → a generated Resource `"<endpoint name> Response"` (`source_key = "response:<endpoint key>"`).
-- **Resources:** only components reachable from a 2xx response schema (directly or through other components) become Resources, with `source_key = "schema:<ComponentName>"`. The Resource name is the last `.` segment of the component name; the full name is used if the short one is already taken in the project. The name is set on create only. The fields of every reachable component are rewritten on each import that isn't `unchanged`. A same-named hand-made Resource is **not** adopted. Resources are never marked removed or deleted. Unused ones stay, which does no harm, and people can delete them.
+- **Resources:** only components reachable from a 2xx response schema (directly or through other components) become Resources, with `source_key = "schema:<ComponentName>"`. The Resource name is the last `.` segment of the component name; the full name is used if the short one is already taken in the project. The name is set on create only. The fields of every reachable component are rewritten on each import that isn't `unchanged`. A same-named hand-made Resource is **not** adopted. Resources are never marked removed or deleted. Unused ones stay, which does no harm, and people can delete them. *(Superseded by ADR 037 §5: generated Resources no remaining endpoint references are deleted with the endpoints sync deletes.)*
 - **Fields (Resource and DTO):**
   - `type` → `FieldType`. With `[X, "null"]` or `nullable` → `nullable`. Several non-null types → the first; the others go into the description.
   - `enum` → `enum`.
@@ -141,7 +141,7 @@ Transport stays as ADR 027 §5: throttle 30/min per key and client IP, the 10 MB
 | Table | Columns |
 | :--- | :--- |
 | `project_integrations` | `last_status`, `last_summary`, `last_source`, `last_error` (nullable) |
-| `endpoints` | `source_key`, `source_hash` (char 64), `source_removed_at`; unique (`project_id`, `source_key`) |
+| `endpoints` | `source_key`, `source_hash` (char 64), `source_removed_at` (always `null` since ADR 037); unique (`project_id`, `source_key`) |
 | `resources` | `source_key`; unique (`project_id`, `source_key`) |
 | `fields` | `description` (text, nullable). Kept from ADR 027 §6; editable on manual fields too. |
 

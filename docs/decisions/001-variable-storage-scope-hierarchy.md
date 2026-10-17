@@ -1,7 +1,8 @@
 # ADR 001 — Variable Storage Schema & Scope Hierarchy
 
 **Status:** Accepted  
-**Date:** 2026-05-29
+**Date:** 2026-05-29  
+**Amended by ADR 037 (2026-10-17):** the active environment is per account (`environment_selections`), not project-wide; `environments.is_active` is dropped, so *Single-active environment invariant* below no longer holds. "Active Environment" in the resolution order is the viewer's selection.
 
 ## Context
 
@@ -24,6 +25,8 @@ Each table has its own ULID PK and FK cascade to its parent. Scopes are not unif
 A composite unique index is declared in the migration as the safety net. `validateBeforeCreate` / `validateBeforeUpdate` in each service enforce the same constraint via `Rule::unique(...)->where(scope_id)` before any write, returning a 422 with a `key` validation error — consistent with how other domain uniqueness violations surface across the project.
 
 ### Single-active environment invariant is application-layer only
+
+> **Superseded by ADR 037 §1 (2026-10-17).** Each member selects their own environment; `EnvironmentService::activate` writes the caller's `environment_selections` row.
 
 Only one environment per project may be `is_active = true` at a time. This is **not** enforced by a DB partial unique index — it is enforced transactionally in `EnvironmentService::activate` using two raw `DB::table()` updates inside a single transaction:
 

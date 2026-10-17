@@ -1,6 +1,8 @@
 # ADR 033 — Import Override: Reset Imported Endpoints to the Document by Default
 
 **Status:** Accepted (requested by the user, 2026-10-08). Amends ADR 028 §2–§3 and ADR 031 §4.
+**Amended by ADR 038 (2026-10-17):** in a project **with an integration**, §2's table resets the source layer (contract parts and Resources) and still resets name, description and folder as today; body values and mode, path- and query-param values and rows people added, headers, auth, notes and examples are a team layer (no OpenAPI import (push or file) writes the team layer after create; only the Postman enrich import does (ADR 038 §6)), and the Import dialog's **Override my edits** says there that it resets names, descriptions and folders only. A project without an integration keeps this ADR unchanged.
+**Amended by ADR 037 (2026-10-17):** an override from a personal (local) push never resets shared rows; "endpoints marked removed" in §2 are deleted by sync instead (ADR 037 §5).
 **Date:** 2026-10-08
 **Phase:** 8 (Track F)
 
@@ -19,6 +21,8 @@ On 2026-10-08 the user asked for the opposite default: *"if I imported → chang
 The import body (push `PUT /api/integrations/{key}/sync` and file import `POST /api/projects/{project}/openapi-import`, `POST /api/openapi-import`) takes an optional boolean **`override`**, default **`true`**. Sending `false` gives the ADR 028/031 behaviour, unchanged. The setting goes with each request. It isn't stored on the integration, so a sender that never sends the field gets the default.
 
 ### 2. What an override resets
+
+> In a project with an integration, read this table through ADR 038 §2–§3: the team-layer rows (auth, body, path/query values and added rows, headers) no longer reset.
 
 With `override: true`, every endpoint the document has and the project already has is written, whether or not its contract changed. It ends up the way a fresh import would create it:
 

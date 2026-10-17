@@ -36,7 +36,7 @@ The user accepted every recommendation from the three 2026-10-17 audits:
 Each ⚑ entry below carries its **Decision** line, and these entries count as promoted. Two exceptions stay deferred: UX-import-multipart-binary-methods option A, and UX-postman-history-global option A.
 
 Suggested order (dependencies first):
-1. **Two-layer ADR** (amends ADR 033), written with ENV-01's F17 ADR. Then **UX-workflow-step-host-frozen**, which must land before F21. ENV-01 then runs as planned, with the workflow amendments.
+1. **Two-layer ADR** (amends ADR 033), written with ENV-01's F17 ADR. *(Done: ADR 038 with ADR 037; the implementation is F24 in `docs/phase-8.md`.)* Then **UX-workflow-step-host-frozen**, which must land before F21. ENV-01 then runs as planned, with the workflow amendments.
 2. **`/ux-audit fix`** for the promoted S rows:
    - workflow reorder keyboard;
    - 1100px collapse;
@@ -117,10 +117,10 @@ Dev, staging and prod are shared and pushed by the deploy pipeline. "Deleted in 
    - **Login Token Automation** whose login endpoint gets deleted (`environment_auth_configs.login_endpoint_id` is `nullOnDelete`): the Auth tab shows "Its login endpoint was deleted by sync. Pick another." Automation stays off until someone does.
    - **Safety net (user-approved):** a push that would delete **more than 25%** of the project's synced endpoints **and more than 5** is refused with 409, unless it sends `allow_mass_delete: true`. `dry_run` always lists what would be deleted and which Workflow steps would be detached, and dry runs are never refused. The same threshold applies to removing a contract on the Integrations tab: a confirm dialog shows the counts.
    - **Existing "Removed from source" rows** are deleted on that project's next push, or when a contract is removed. No migration deletes data.
-   - **Contract:** `removed` in the push response now means "deleted". Additive fields: `summary.deleted`, `detached_steps` (count plus the step list) and `refused` (when the safety net trips). `source.removed_at` stays on `EndpointResource` and `ResourceResource` for Rule 10, and is always `null` going forward.
+   - **Contract:** *(Settled differently in ADR 037 §5: `removed` keeps ADR 031 §4's meaning, and real deletions are reported in `summary.deleted` plus a `deleted` list.)* `removed` in the push response now means "deleted". Additive fields: `summary.deleted`, `detached_steps` (count plus the step list) and `refused` (when the safety net trips). `source.removed_at` stays on `EndpointResource` and `ResourceResource` for Rule 10, and is always `null` going forward.
 
 #### Slices (Phase 8 Track F; add them to `docs/phase-8.md` as F17–F23 in F17)
-- **F17 — ADR 037 plus constraint-doc amendments (docs-only, reviewed).**
+- **F17 — ADR 037 plus constraint-doc amendments (docs-only, reviewed).** *(Done: `docs/decisions/037-personal-environments-and-sync-deletion.md`; F18–F23 are in `docs/phase-8.md`.)*
   - Write `docs/decisions/037-personal-environments-and-sync-deletion.md` from this entry, recording the user's 2026-10-17 confirmation.
   - Mark the superseded parts of ADR 028 (§2 "never delete", §8), ADR 031 (removal only "from all snapshots" now means shared ones; local contracts don't materialize) and ADR 001 (active environment).
   - Amend CLAUDE.md §1 Scope Boundary: personal sync codes act as their user; deletion on sync; Phase 2 "as ADR 031 defines it" becomes "as ADR 031 and ADR 037 define it".
@@ -180,6 +180,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Options:** **A (recommended):** two layers. A read-only *source layer* the sync owns: contract, field descriptions, allowed values, constraints, generated examples. A *team layer* it never touches: saved values, notes, examples, Postman-imported metadata. The Run view merges team value → source example → generated sample. **B:** default `override: false`; edits survive, but the contract drifts from the code.
 **Size:** L. ADR amending 033, schema for team-layer values/notes, UI lock on source fields.
 **Decision (user, 2026-10-17):** **A, two layers.** Only endpoints in a project with an active integration get the read-only source layer; projects without one stay fully editable by hand, exactly as today. Write the ADR alongside ENV-01's F17.
+**ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
@@ -192,6 +193,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** importing a Postman collection into a synced project dedupes only by folder and name, so it duplicates every endpoint as a manual copy.
 **Options:** **A (recommended):** for a project with an integration, the import matches each Postman request to a synced endpoint and imports only examples, values and descriptions into the team layer. It never creates endpoints or touches the contract, and remembers the Postman item id. The matching algorithm is in the [report](audits/2026-10-17-ux-audit-sync/findings.md): method equal, normalize the URL, right-align segments with `{}` slots, a literal mismatch disqualifies, unique top score wins, ties go to "Pick a match". **B:** keep today's import and dedupe by method + path only (still creates duplicates for unmatched ones, and brings no metadata onto synced rows).
 **Size:** XL. **Decision (user, 2026-10-17):** **A.** A re-import's latest value wins per field. Builds on the team layer (decided A above), so it runs after that ADR and its schema.
+**ADR:** `docs/decisions/038-source-sync-two-layers.md` §6 settles how it writes the team layer; it runs after F24.
 
 ## ⚑ Run view: show each body field's description, allowed values and example (UX-run-body-no-field-hints)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.

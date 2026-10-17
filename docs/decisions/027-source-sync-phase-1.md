@@ -1,6 +1,6 @@
 # ADR 027 — Source Sync, Phase 1 (Integration Push)
 
-**Status:** Accepted (see *Confirmation*). **Partly superseded by ADR 028** (2026-09-30): §6 storage (except `fields.description`), §7, §8, §9, the runs route and `source` objects in §10, and the F4–F7 slice list no longer apply; §2 loses run history, §4 allows one integration per project, and §5's lock moves to the project row. See ADR 028 *What ADR 027 keeps and loses*.
+**Status:** Accepted (see *Confirmation*). **Partly superseded by ADR 028** (2026-09-30): §6 storage (except `fields.description`), §7, §8, §9, the runs route and `source` objects in §10, and the F4–F7 slice list no longer apply; §2 loses run history, §4 allows one integration per project, and §5's lock moves to the project row. See ADR 028 *What ADR 027 keeps and loses*. **Amended by ADR 037** (2026-10-17): §3's push acts as the integration only with the project code; a personal sync code acts as its user.
 **Date:** 2026-09-28
 **Phase:** 8 (Track F, item F1)
 

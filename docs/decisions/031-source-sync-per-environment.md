@@ -4,6 +4,8 @@
 **Date:** 2026-10-04
 **Phase:** 8 (Track F)
 **Amended by ADR 033 (2026-10-08):** by default (`override`) a push resets every endpoint its document has, so the last environment to push wins; §4's "don't rewrite each other" holds for `override: false`.
+**Amended by ADR 037 (2026-10-17):** the selected environment is per account, not `environments.is_active` (§7, *Active environment*). Local environments (`environments.owner_id`) are private to their owner, and their contracts never write shared rows: §4's rows, removal rules and "in **no** contract" now count only **shared** contracts (every non-local environment plus the Manual push). The project code may not push to a local environment, and a personal code pushes only to its owner's (§1). A shared row in no shared contract is **deleted**, not marked (§4, §6), with a 409 safety net; local-only rows follow ADR 037 §3. Tagged environments (§3) exclude other members' local contracts. The reply's `removed` keeps §4's meaning; real deletions are reported in `summary.deleted` and `deleted`.
+**Amended by ADR 038 (2026-10-17):** in a project with an integration, §4's row writes reach only the source layer: no OpenAPI import (push or file) writes the team layer after create; only the Postman enrich import does (ADR 038 §6).
 
 ---
 
@@ -67,7 +69,7 @@ The **comparison hash** covers exactly what the Contract view compares (§7):
 ### 3. Presence is derived, never stored on rows
 
 - An endpoint **exists in** environment E when its `source_key` is in E's contract.
-- **Tagged environments** are the environments that have a contract. The Manual push is not an environment. Presence chips only ever name tagged environments; an environment that never pushed isn't "missing" anything.
+- **Tagged environments** are the environments that have a contract. *(Since ADR 037 §3, another member's local environment is never a tagged environment for the viewer; only the viewer's own local contract can be.)* The Manual push is not an environment. Presence chips only ever name tagged environments; an environment that never pushed isn't "missing" anything.
 - An endpoint in no environment's contract is **untagged**. That covers a file import, a project that hasn't pushed with an environment, a hand-made endpoint, and an endpoint only the Manual push has. Untagged endpoints are never greyed and show no chips.
 
 No column or tag table on `endpoints`. Presence changes only when a contract changes, so it is read straight from the contracts table.
@@ -89,9 +91,9 @@ For each operation in the document:
 **Removal marks** (`source_removed_at`):
 
 - Every key in the document has its mark cleared, whether or not the row is rewritten.
-- After the push replaces its source's contract, a row is **newly marked** when it is not in the document, not already marked, and its key is in **no** contract of the integration. That includes rows no push ever stored, such as rows from a later file import, which matches Phase 1.
+- After the push replaces its source's contract, a row is **newly marked** when it is not in the document, not already marked, and its key is in **no** contract of the integration. *(Superseded by ADR 037 §5: such a row is deleted when its key is in no **shared** contract; local contracts don't count.)* That includes rows no push ever stored, such as rows from a later file import, which matches Phase 1.
 
-**What the reply reports as `removed`:** the newly marked rows, plus keys the source's previous contract had that the document doesn't. The second group covers an endpoint dropped from development while production still has it: development's CI sees it removed, but the row stays unmarked because production still has it. Nothing is ever marked without being reported. On a first push the second group is empty, so staging's first push doesn't list endpoints only development has.
+**What the reply reports as `removed`:** the newly marked rows, plus keys the source's previous contract had that the document doesn't. The second group covers an endpoint dropped from development while production still has it: development's CI sees it removed, but the row stays unmarked because production still has it. Nothing is ever marked without being reported. On a first push the second group is empty, so staging's first push doesn't list endpoints only development has. *(ADR 037 §5 keeps this meaning of `removed`. The first group is now rows deleted rather than marked; they are also listed in the additive `summary.deleted` and `deleted`.)*
 
 **Status** is `unchanged` when nothing is added, changed or reported removed.
 
@@ -109,12 +111,12 @@ A push with an environment seeds what Phase 1 seeds (ADR 028 §4: an empty proje
 
 - **Presence, project-wide:** `GET /api/projects/{project}/source-environments` (members, 404 otherwise). It returns the integration's contracts (`id`, `environment` as `{id, name}` or `null`, `source`, `summary`, `synced_at`). For each endpoint key it also returns the contracts the key appears in, with its comparison hash in each. The sidebar and the endpoint view derive greying, chips and "differs" from this. TanStack Query caches it per project and invalidates it when the project's endpoints are refetched.
 - **One endpoint across environments:** `GET /api/endpoints/{endpoint}/source-environments` (members, 404 cross-tenant). It returns that endpoint's stored contract in each contract that has its key, plus the own fields of its response Resource from that contract's Resource map. The Contract view compares these per field name.
-- **Removing one source:** `DELETE /api/integrations/{integration}/contracts/{contract}` (owner only, like the rest of integration management, ADR 027 §2). A contract that isn't under `{integration}` is a 404. It drops the contract, then newly marks the rows whose keys were **in the dropped contract** and are in no remaining one. Dropping the **last** contract marks nothing: no remaining source has spoken, so nothing is known to be gone. Use it when CI covers every environment and the Manual push is stale, or when an environment is retired.
+- **Removing one source:** `DELETE /api/integrations/{integration}/contracts/{contract}` (owner only, like the rest of integration management, ADR 027 §2). A contract that isn't under `{integration}` is a 404. It drops the contract, then newly marks the rows whose keys were **in the dropped contract** and are in no remaining one. *(Superseded by ADR 037 §5: those rows are deleted when no remaining shared contract has them, behind the same safety net and a confirm dialog with the counts.)* Dropping the **last** contract marks nothing: no remaining source has spoken, so nothing is known to be gone. Use it when CI covers every environment and the Manual push is stale, or when an environment is retired.
 - **Deleting an environment** drops its contract through the FK and marks nothing. Its endpoints become untagged where no other contract has them. The next push marks them if its document lacks them (§4).
 
 ### 7. What the UI shows
 
-**Active environment.** "Active" is the environment the client governs with, `useGoverningEnvironment(projectId)` (FE-03), as D10/D11 decided. An active environment **without** a contract (a personal `Local`, or `production` before its first push) counts as none active. Otherwise, activating one would grey the whole sidebar.
+**Active environment.** *(Since ADR 037 §1 the governing environment is the viewer's own selection, and another member's local environment is never shown.)* "Active" is the environment the client governs with, `useGoverningEnvironment(projectId)` (FE-03), as D10/D11 decided. An active environment **without** a contract (a personal `Local`, or `production` before its first push) counts as none active. Otherwise, activating one would grey the whole sidebar.
 
 **Sidebar.** Under an active tagged environment, an endpoint tagged elsewhere but not in it is greyed (still clickable), with a chip naming where it does exist ("only on development", or the list). With no active tagged environment, nothing is greyed, and a tagged endpoint missing from some tagged environment shows the environments it is in as chips.
 
