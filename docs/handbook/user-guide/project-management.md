@@ -286,6 +286,21 @@ Dry runs don't count as pushes and never show here. Every member sees this, not 
 
 Members who aren't the owner see the same list, read-only.
 
+**Personal codes — push your local work as yourself.** The integration's token belongs to your deployments. When you want to push the contract of the code running on your own machine, use a **personal code** instead: it tells Postboy exactly who pushed, and it only ever pushes to your own `local` environment, so your work in progress never lands in development, staging or production. Under the integration, **Personal codes** shows:
+
+- **Your personal code** (members who can edit the project, owner included). Press **Generate personal code**: the code (it starts with `pbu_`) appears once, masked until you press the eye button, with a copy button. Keep it in your local `.env`, never in shared CI variables; once you press **Done** it can't be shown again. Afterwards the card shows its last four characters, when it was last used, and the request to send from your machine, with a copy button:
+
+  ```
+  PUT <push URL>
+  Authorization: Bearer <your personal code>
+  { "environment": "local", "dry_run": true, "spec": <your OpenAPI document> }
+  ```
+
+  The circular-arrows button **rotates** it (the old code stops working at once and the new one is shown once); the bin button **revokes** it.
+- **Members' personal codes** (owner only): every other member's code, with their name, the code's last four characters and when it was last used — never the code itself. The bin button revokes one; that member can generate a new one while they can still edit the project.
+
+Members who can't edit the project see a note instead of the card, unless they still hold a code from before: then the card shows it with only the bin button, and says it stops working while they can't edit. A personal push may leave `environment` out or send `local`; any other environment is rejected, and the integration's token can't push to `local`. If the owner takes away your edit right, your code stops working at once; if you leave the project, it is revoked. **For now a personal push is a preview only**: send `"dry_run": true` to see what your push would add, change and remove. Private local environments arrive in a later update, and until then a personal push without `dry_run` is refused, so nothing from your machine reaches what the team sees.
+
 **What a push does.** The backend sends its whole OpenAPI contract to the push URL with the token. Postboy then:
 
 - creates an endpoint for each operation it hasn't seen. Its folder is the start of its path — a server variable such as `{tenant}` (shown as **Tenant**), a version such as `v1` (**V1**), with a plain `api` segment left out — followed by the operation's first tag (`Pos/Cart` becomes a **Pos** folder with a **Cart** folder inside), so `/{tenant}/api/v1/media/{media_id}` tagged `Media` lands in **Tenant → V1 → Media** while `/api/v1/not-production/update-statement` tagged `NotProduction` lands in **V1 → Not Production**; the tenant and landlord sides of one controller don't share a folder;

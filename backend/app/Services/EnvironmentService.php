@@ -13,6 +13,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class EnvironmentService extends BaseService
 {
+    /** The name of a member's local environment, the only one a personal sync code pushes to and
+     *  one the project code may not name (ADR 037 §2–§3). */
+    public const LOCAL_NAME = 'local';
+
     public function __construct(
         private readonly Environment $environment,
         private readonly ProjectMemberService $projectMemberService,

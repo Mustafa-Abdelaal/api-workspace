@@ -59,4 +59,10 @@ class ProjectIntegration extends BaseULIDModel
     {
         return $this->hasMany(IntegrationContract::class);
     }
+
+    /** Members' personal sync codes (ADR 037 §2). @return HasMany<IntegrationUserToken, $this> */
+    public function userTokens(): HasMany
+    {
+        return $this->hasMany(IntegrationUserToken::class);
+    }
 }

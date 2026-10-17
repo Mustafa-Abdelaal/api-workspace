@@ -82,6 +82,16 @@ class ProjectIntegrationService extends BaseService
         return $integration;
     }
 
+    /** Any member of the integration's project; anyone else gets a 404 (hide-existence). */
+    public function findForMember(User $actor, string $id): ProjectIntegration
+    {
+        /** @var ProjectIntegration */
+        return $this->getQuery()
+            ->with('project')
+            ->whereHas('project.members', fn ($q) => $q->where('user_id', $actor->id))
+            ->findOrFail($id);
+    }
+
     /** Replaces the hash at once, so the previous token stops authenticating immediately. */
     public function rotateToken(ProjectIntegration $integration, User $actor): ProjectIntegration
     {

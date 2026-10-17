@@ -71,12 +71,17 @@ Phase 1: the command runs by hand. Phase 2: the deploy pipeline for each environ
 
 ```
 PUT {POSTBOY_URL}/api/integrations/{key}/sync
-Authorization: Bearer {integration token}
+Authorization: Bearer {sync code}
 Content-Type: application/json
 Accept: application/json
 ```
 
 `{key}` matches `^[a-z0-9][a-z0-9-]{1,62}$` (e.g. `rx`, `wms`).
+
+The sync code is one of two kinds (ADR 037 §2), told apart by its prefix:
+
+- the **project code** (`pbi_…`, the integration's token): used by deployments. It acts as the integration and may name any environment except `local`.
+- a **personal code** (`pbu_…`): one per member who may edit the project, generated on the Integrations tab. It acts as that member, who must still be allowed to edit the project when the push arrives, and pushes only to their `local` environment: `environment` is `"local"` or omitted (omitted means `local`). **Until private local environments land (F21) a personal push must be a dry run**; anything else is refused with 409 and writes nothing. A developer's local run sends its personal code and `"environment": "local"`.
 
 ```json
 {
@@ -99,7 +104,7 @@ Accept: application/json
 |---|---|---|
 | `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
 | `override` | no (default `true`) | Reset every endpoint the document has to it — name, description, folder, auth, body, headers, path and query params, request DTO and response Resource fields — discarding edits made in Postboy, whether or not its contract changed (ADR 033). Saved extraction rules are never reset (ADR 034). `false` keeps them and rewrites only changed contract parts (ADR 028 §3). The manual OpenAPI file import takes it too. |
-| `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. *(ADR 037: a shared endpoint no shared contract has is deleted, not marked, and reported in `summary.deleted` and `deleted`; `removed` keeps this meaning. Lands with F22.)* The manual OpenAPI file import still rejects it. |
+| `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). `local` is reserved for personal codes (ADR 037 §2): the project code gets a 422 for it. Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. *(ADR 037: a shared endpoint no shared contract has is deleted, not marked, and reported in `summary.deleted` and `deleted`; `removed` keeps this meaning. Lands with F22.)* The manual OpenAPI file import still rejects it. |
 | `source` | no | Metadata stored as the integration's last push (`last_source`) and with the environment's contract, and shown on the Integrations tab. Every key is optional. `app_url` is shown only. It doesn't seed a base URL (ADR 031 §5). |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
 
@@ -183,9 +188,11 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
 
 | Status | When |
 |---|---|
-| **401** | Unknown key **or** a wrong/missing token. Both get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
+| **401** | Unknown key **or** a wrong/missing code (project or personal; a personal code sent with another integration's key too). All get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
+| **403** | A personal code whose member can no longer edit the project (`This personal code belongs to an account that can no longer edit the project.`). |
+| **409** | A personal push that isn't a dry run, until private local environments land (F21). |
 | **413** | Payload over the size cap (10 MB). |
-| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a 1–255 character string without surrounding whitespace, or an unsupported `x-postboy.schema_version`. |
+| **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a 1–255 character string without surrounding whitespace, the wrong `environment` for the kind of code (`local` with the project code; anything but `local` or none with a personal code), or an unsupported `x-postboy.schema_version`. |
 | **429** | Throttled (30 pushes/minute per integration key and client IP). |
 
 Pushes to the same integration are **serialized**: a second push waits on a row lock instead of failing with 409.

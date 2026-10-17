@@ -164,11 +164,18 @@ class ProjectMemberService extends BaseService
 
         $pendingUser = $member->user->must_change_password ? $member->user : null;
 
-        $member->delete();
+        DB::transaction(function () use ($member, $pendingUser): void {
+            // A removed member's personal sync code stops working with their membership (ADR 037 §2).
+            $member->user->integrationUserTokens()
+                ->whereHas('integration', fn ($q) => $q->where('project_id', $member->project_id))
+                ->delete();
 
-        if ($pendingUser && ! $pendingUser->projectMemberships()->exists()) {
-            $pendingUser->delete();
-        }
+            $member->delete();
+
+            if ($pendingUser && ! $pendingUser->projectMemberships()->exists()) {
+                $pendingUser->delete();
+            }
+        });
     }
 
     protected function validateBeforeCreate(Project $project, ?string $userId): void

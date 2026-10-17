@@ -16,6 +16,7 @@ use App\Http\Controllers\GlobalVariableController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\IntegrationContractController;
 use App\Http\Controllers\IntegrationSyncController;
+use App\Http\Controllers\IntegrationUserTokenController;
 use App\Http\Controllers\OpenApiImportController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\ProjectController;
@@ -45,7 +46,8 @@ Route::prefix('auth')->group(function () {
 });
 
 // The Source Sync push (ADR 027 §5, ADR 028): no Sanctum user — it authenticates as the
-// integration. Throttle, then the 10 MB cap, then the token, then the FormRequest.
+// integration (project code) or as a member (personal code, ADR 037 §2). Throttle, then the
+// 10 MB cap, then the code, then the FormRequest.
 Route::put('integrations/{key}/sync', IntegrationSyncController::class)
     ->middleware(['throttle:integration-sync', LimitSyncPayload::class, AuthenticateIntegration::class]);
 
@@ -88,6 +90,12 @@ Route::middleware('auth:sanctum')->group(function () {
         ->shallow()
         ->only(['index', 'store', 'destroy']);
     Route::post('integrations/{integration}/rotate-token', [ProjectIntegrationController::class, 'rotateToken']);
+    // Personal sync codes (ADR 037 §2).
+    Route::apiResource('integrations.user-tokens', IntegrationUserTokenController::class)
+        ->shallow()
+        ->only(['index', 'store', 'destroy'])
+        ->parameters(['user-tokens' => 'userToken']);
+    Route::post('user-tokens/{userToken}/rotate', [IntegrationUserTokenController::class, 'rotate']);
     // Each push source's stored contract (ADR 031 §6).
     Route::get('projects/{project}/source-environments', [IntegrationContractController::class, 'indexForProject']);
     Route::get('endpoints/{endpoint}/source-environments', [IntegrationContractController::class, 'indexForEndpoint']);

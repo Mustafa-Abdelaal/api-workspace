@@ -1281,6 +1281,14 @@ export const handlers = [
     return HttpResponse.json({ data: [] })
   }),
 
+  http.get(`${API}/integrations/:integrationId/user-tokens`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [] })
+  }),
+
   // ── Environments (fallback — returns empty list) ──────────────────────────────
 
   http.get(`${API}/projects/:projectId/environments`, ({ request }) => {

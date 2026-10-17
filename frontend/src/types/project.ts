@@ -58,6 +58,19 @@ export interface ProjectIntegration {
   updated_at: string
 }
 
+/** A member's personal sync code (ADR 037 §2): pushes as that member, only to their local environment. */
+export interface IntegrationUserToken {
+  id: string
+  project_integration_id: string
+  user: { id: string; name: string; email: string }
+  token_last_four: string
+  /** The plain code — present only in the generate and rotate responses, never again. */
+  token?: string
+  last_used_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export interface AdminProject {
   id: string
   name: string

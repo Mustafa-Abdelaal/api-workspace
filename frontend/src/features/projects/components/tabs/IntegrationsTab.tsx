@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw, Trash2, XCircle } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw, Trash2, UserRound, XCircle } from 'lucide-react'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -23,12 +23,20 @@ import {
   useRotateProjectIntegrationToken,
 } from '@/features/projects/queries/useProjectIntegrationMutations'
 import { useSourceEnvironments } from '@/features/projects/queries/useSourceEnvironments'
+import { useIntegrationUserTokens } from '@/features/projects/queries/useIntegrationUserTokens'
+import {
+  useCreateIntegrationUserToken,
+  useDeleteIntegrationUserToken,
+  useRotateIntegrationUserToken,
+} from '@/features/projects/queries/useIntegrationUserTokenMutations'
+import { useAuthStore } from '@/lib/authStore'
+import { canEditProject } from '@/lib/permissions'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { ApiError, BASE_URL } from '@/lib/api'
 import { toastApiError } from '@/lib/toastError'
 import { formatExactTime, formatRelativeTime } from '@/lib/formatTime'
 import { cn } from '@/lib/utils'
-import type { IntegrationPushStatus, Project, ProjectIntegration } from '@/types/project'
+import type { IntegrationPushStatus, IntegrationUserToken, Project, ProjectIntegration } from '@/types/project'
 import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -249,38 +257,37 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
 }
 
 interface IssuedTokenProps {
-  integrationKey: string
+  title: ReactNode
+  hint: ReactNode
   token: string
+  /** What the token is called in the reveal and copy buttons' names. */
+  noun?: string
   onDone: () => void
 }
 
-/** The plain token, shown once after create/rotate — only its hash is stored (ADR 027 §4). */
-function IssuedToken({ integrationKey, token, onDone }: IssuedTokenProps) {
+/** A plain sync code, shown once after it is issued — only its hash is stored (ADR 027 §4, ADR 037 §2).
+ *  Masked behind its prefix (`pbi_` project code, `pbu_` personal code) until revealed. */
+function IssuedToken({ title, hint, token, noun = 'token', onDone }: IssuedTokenProps) {
   const [revealed, setRevealed] = useState(false)
 
   return (
     <div role="status" className="flex flex-col gap-2 p-3 rounded border border-border bg-muted/20">
-      <p className="text-xs font-medium">
-        Token for <span className="font-mono">{integrationKey}</span>
-      </p>
-      <p className="text-[11px] text-muted-foreground leading-relaxed">
-        Copy it now — it won&apos;t be shown again. Store it as a secret in the backend that pushes its contract
-        (its <span className="font-mono">.env</span> or CI variables).
-      </p>
+      <p className="text-xs font-medium">{title}</p>
+      <p className="text-[11px] text-muted-foreground leading-relaxed">{hint}</p>
       <div className="flex items-center gap-1">
         <code className="flex-1 min-w-0 font-mono text-[11px] break-all bg-background border border-border/50 rounded px-1.5 py-1">
-          {revealed ? token : `pbi_${'•'.repeat(12)}${token.slice(-4)}`}
+          {revealed ? token : `${token.slice(0, 4)}${'•'.repeat(12)}${token.slice(-4)}`}
         </code>
         <Button
           variant="ghost"
           size="icon-xs"
           className="shrink-0 text-muted-foreground hover:text-foreground"
           onClick={() => setRevealed((v) => !v)}
-          aria-label={revealed ? 'Hide token' : 'Show token'}
+          aria-label={revealed ? `Hide ${noun}` : `Show ${noun}`}
         >
           {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
         </Button>
-        <CopyValueButton value={token} label="token" className="opacity-100" />
+        <CopyValueButton value={token} label={noun} className="opacity-100" />
       </div>
       <div className="flex justify-end">
         <Button size="sm" variant="outline" className="h-7 text-xs" onClick={onDone}>
@@ -408,6 +415,261 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
   )
 }
 
+/** The request a developer's local run sends with their personal code (wire contract, ADR 037 §2). */
+function personalPushSnippet(key: string): string {
+  return [
+    `PUT ${syncUrl(key)}`,
+    'Authorization: Bearer <your personal code>',
+    'Content-Type: application/json',
+    '',
+    '{ "environment": "local", "dry_run": true, "spec": <your OpenAPI document> }',
+  ].join('\n')
+}
+
+type PersonalCodeAction = { kind: 'rotate' | 'revoke'; code: IntegrationUserToken }
+
+interface PersonalCodesProps {
+  integration: ProjectIntegration
+  project: Project
+}
+
+/** Personal sync codes (ADR 037 §2): your own code, for members who may edit the project, and for the
+ *  owner every other member's code row (never the secret) with a revoke. */
+function PersonalCodes({ integration, project }: PersonalCodesProps) {
+  const isOwner = project.my_role === 'owner'
+  const currentUserId = useAuthStore((s) => s.user?.id)
+  const canEdit = canEditProject(project)
+  const { data: codes, isLoading, isError } = useIntegrationUserTokens(project.id, integration.id)
+  const createCode = useCreateIntegrationUserToken(project.id, integration.id)
+  const rotateCode = useRotateIntegrationUserToken(project.id, integration.id)
+  const deleteCode = useDeleteIntegrationUserToken(project.id, integration.id)
+  const [issued, setIssued] = useState<string | null>(null)
+  // Kept after the dialog closes, so its text doesn't blank out during the close animation.
+  const [action, setAction] = useState<PersonalCodeAction | null>(null)
+  const [confirming, setConfirming] = useState(false)
+
+  // Anyone but the owner gets only their own row back, so for them every row is theirs.
+  const own = codes?.find((code) => !isOwner || code.user.id === currentUserId)
+  const others = isOwner ? (codes ?? []).filter((code) => code !== own) : []
+
+  function handleIssued(code: IntegrationUserToken) {
+    if (code.token) setIssued(code.token)
+  }
+
+  function confirm(next: PersonalCodeAction) {
+    setAction(next)
+    setConfirming(true)
+  }
+
+  const isMine = action !== null && action.code.id === own?.id
+  const dialogTitle = !action
+    ? ''
+    : action.kind === 'rotate'
+      ? 'Rotate your personal code?'
+      : isMine
+        ? 'Revoke your personal code?'
+        : `Revoke ${action.code.user.name}'s personal code?`
+  const dialogDescription = !action
+    ? ''
+    : action.kind === 'rotate'
+      ? 'Your current personal code stops working immediately. Local pushes fail until they use the new code.'
+      : isMine
+        ? 'Pushes with your personal code stop working immediately. You can generate a new one at any time.'
+        : `Pushes with ${action.code.user.name}'s personal code stop working immediately. They can generate a new one while they may edit the project.`
+
+  return (
+    <section aria-labelledby={`personal-codes-${integration.id}`} className="flex flex-col gap-2 pt-3 border-t border-border">
+      <div className="flex flex-col gap-0.5">
+        <h3 id={`personal-codes-${integration.id}`} className="text-xs font-semibold">Personal codes</h3>
+        <p className="max-w-prose text-[11px] text-muted-foreground leading-relaxed">
+          A personal code pushes your local work as you, so Postboy knows who pushed. It pushes only to your own{' '}
+          <span className="font-mono">local</span> environment; deployments keep using the project&apos;s token. For
+          now a personal push is a preview: send <code className="font-mono">&quot;dry_run&quot;: true</code>, since
+          private local environments aren&apos;t available yet.
+        </p>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-10 w-full" />
+      ) : isError ? (
+        <p className="text-[11px] text-destructive">Couldn&apos;t load personal codes.</p>
+      ) : (
+        <>
+          {canEdit || own ? (
+            <div className="flex flex-col gap-2 rounded-md border border-border/60 bg-muted/20 px-3 py-2">
+              <div className="flex items-start gap-2">
+                <UserRound size={14} className="shrink-0 mt-0.5 text-muted-foreground" aria-hidden="true" />
+                <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                  <p className="text-xs font-medium">Your personal code</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    {own ? (
+                      <>
+                        Code ending in <span className="font-mono">{own.token_last_four}</span>
+                        {' · '}
+                        {own.last_used_at ? <>Last used <Time iso={own.last_used_at} /></> : 'Not used yet'}
+                      </>
+                    ) : (
+                      'You have no personal code yet.'
+                    )}
+                  </p>
+                </div>
+                {own ? (
+                  <div className="flex items-center gap-1 shrink-0">
+                    {canEdit && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="text-muted-foreground hover:text-foreground"
+                        onClick={() => confirm({ kind: 'rotate', code: own })}
+                        aria-label="Rotate your personal code"
+                        title="Rotate personal code"
+                      >
+                        <RefreshCw size={12} />
+                      </Button>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      className="text-muted-foreground hover:text-destructive"
+                      onClick={() => confirm({ kind: 'revoke', code: own })}
+                      aria-label="Revoke your personal code"
+                      title="Revoke personal code"
+                    >
+                      <Trash2 size={12} />
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    size="sm"
+                    className="h-7 px-3 text-xs shrink-0"
+                    disabled={createCode.isPending}
+                    onClick={() => createCode.mutate(undefined, { onSuccess: handleIssued, onError: (error) => toastApiError(error) })}
+                  >
+                    <KeyRound size={12} className="mr-1" />
+                    Generate personal code
+                  </Button>
+                )}
+              </div>
+              {issued && (
+                <IssuedToken
+                  title="Your personal code"
+                  hint={
+                    <>
+                      Copy it now — it won&apos;t be shown again. Keep it in your local{' '}
+                      <span className="font-mono">.env</span>, never in shared CI variables.
+                    </>
+                  }
+                  token={issued}
+                  noun="personal code"
+                  onDone={() => setIssued(null)}
+                />
+              )}
+              {own && !canEdit && (
+                <p className="text-[11px] text-muted-foreground leading-relaxed">
+                  You can&apos;t edit this project right now, so your code stops working while that lasts. Revoke it if
+                  you no longer need it.
+                </p>
+              )}
+              {own && canEdit && (
+                <div className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] text-muted-foreground">Push from your machine with:</p>
+                    <CopyValueButton
+                      value={personalPushSnippet(integration.key)}
+                      label="personal push request"
+                      className="opacity-100"
+                      iconSize={12}
+                    />
+                  </div>
+                  <pre className="font-mono text-[11px] whitespace-pre-wrap break-all bg-background border border-border/50 rounded px-1.5 py-1">
+                    {personalPushSnippet(integration.key)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-start gap-2 px-3 py-2 rounded border border-border/60 bg-muted/20 text-[11px] text-muted-foreground leading-relaxed">
+              <Lock size={12} className="shrink-0 mt-0.5 text-muted-foreground" />
+              <p>Members who can edit this project can generate a personal code.</p>
+            </div>
+          )}
+
+          {isOwner && (
+            <div className="flex flex-col gap-1">
+              <p id={`member-codes-${integration.id}`} className="text-[11px] font-medium text-muted-foreground">
+                Members&apos; personal codes
+              </p>
+              {others.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">No other member has a personal code.</p>
+              ) : (
+                <ul aria-labelledby={`member-codes-${integration.id}`} className="flex flex-col gap-1">
+                  {others.map((code) => (
+                    <li
+                      key={code.id}
+                      className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/20 px-2 py-1.5 text-[11px]"
+                    >
+                      <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <p className="font-medium truncate" title={code.user.email}>{code.user.name}</p>
+                        <p className="text-muted-foreground">
+                          Code ending in <span className="font-mono">{code.token_last_four}</span>
+                          {' · '}
+                          {code.last_used_at ? <>Last used <Time iso={code.last_used_at} /></> : 'Not used yet'}
+                        </p>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="shrink-0 text-muted-foreground hover:text-destructive"
+                        onClick={() => confirm({ kind: 'revoke', code })}
+                        aria-label={`Revoke ${code.user.name}'s personal code`}
+                        title="Revoke personal code"
+                      >
+                        <Trash2 size={12} />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-sm">{dialogTitle}</AlertDialogTitle>
+            <AlertDialogDescription className="text-xs">{dialogDescription}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="h-8 text-xs" onClick={() => setConfirming(false)}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={cn('h-8 text-xs', action?.kind === 'revoke' && 'bg-destructive text-destructive-foreground')}
+              disabled={rotateCode.isPending || deleteCode.isPending}
+              onClick={() => {
+                if (!action) return
+                const settled = { onError: (error: Error) => toastApiError(error), onSettled: () => setConfirming(false) }
+                if (action.kind === 'rotate') {
+                  rotateCode.mutate(action.code.id, { ...settled, onSuccess: handleIssued })
+                } else {
+                  deleteCode.mutate(action.code.id, {
+                    ...settled,
+                    onSuccess: () => {
+                      if (isMine) setIssued(null)
+                    },
+                  })
+                }
+              }}
+            >
+              {action?.kind === 'rotate' ? 'Rotate' : 'Revoke'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  )
+}
+
 interface AddIntegrationRowProps {
   projectId: string
   onTokenIssued: (integration: ProjectIntegration) => void
@@ -512,7 +774,19 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
           <p>Only the project owner can add integrations, rotate their tokens or delete them.</p>
         </div>
       )}
-      {issued && <IssuedToken integrationKey={issued.key} token={issued.token} onDone={() => setIssued(null)} />}
+      {issued && (
+        <IssuedToken
+          title={<>Token for <span className="font-mono">{issued.key}</span></>}
+          hint={
+            <>
+              Copy it now — it won&apos;t be shown again. Store it as a secret in the backend that pushes its contract
+              (its <span className="font-mono">.env</span> or CI variables).
+            </>
+          }
+          token={issued.token}
+          onDone={() => setIssued(null)}
+        />
+      )}
       {isError ? (
         <p className="text-xs text-destructive py-2">Couldn&apos;t load integrations.</p>
       ) : (integrations ?? []).length === 0 ? (
@@ -531,6 +805,9 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
           ))}
         </div>
       )}
+      {(integrations ?? []).map((integration) => (
+        <PersonalCodes key={integration.id} integration={integration} project={project} />
+      ))}
       {/* One integration per project (ADR 028 §1): a push is the whole document for its project. */}
       {isOwner && integrations?.length === 0 && (
         <AddIntegrationRow projectId={project.id} onTokenIssued={handleTokenIssued} />

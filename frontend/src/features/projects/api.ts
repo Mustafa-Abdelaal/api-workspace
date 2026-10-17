@@ -1,5 +1,5 @@
 import { apiFetch } from '@/lib/api'
-import type { Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
+import type { IntegrationUserToken, Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { OpenApiImportResult } from '@/types/openApiImport'
 import type { SourceEnvironments } from '@/types/sourceEnvironments'
@@ -160,6 +160,28 @@ export async function rotateProjectIntegrationToken(integrationId: string): Prom
 
 export async function deleteProjectIntegration(integrationId: string): Promise<void> {
   await apiFetch<void>(`/integrations/${integrationId}`, { method: 'DELETE' })
+}
+
+// ── Personal sync codes (ADR 037 §2) ──────────────────────────────────────────
+
+/** The owner gets every member's code row; anyone else only their own. Never the secret. */
+export async function listIntegrationUserTokens(integrationId: string): Promise<IntegrationUserToken[]> {
+  const res = await apiFetch<{ data: IntegrationUserToken[] }>(`/integrations/${integrationId}/user-tokens`)
+  return res.data
+}
+
+export async function createIntegrationUserToken(integrationId: string): Promise<IntegrationUserToken> {
+  const res = await apiFetch<{ data: IntegrationUserToken }>(`/integrations/${integrationId}/user-tokens`, { method: 'POST' })
+  return res.data
+}
+
+export async function rotateIntegrationUserToken(userTokenId: string): Promise<IntegrationUserToken> {
+  const res = await apiFetch<{ data: IntegrationUserToken }>(`/user-tokens/${userTokenId}/rotate`, { method: 'POST' })
+  return res.data
+}
+
+export async function deleteIntegrationUserToken(userTokenId: string): Promise<void> {
+  await apiFetch<void>(`/user-tokens/${userTokenId}`, { method: 'DELETE' })
 }
 
 export async function getSourceEnvironments(projectId: string): Promise<SourceEnvironments> {

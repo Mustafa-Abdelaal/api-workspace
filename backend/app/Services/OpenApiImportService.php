@@ -8,6 +8,7 @@ use App\DataTransferObjects\OpenApiImportDTO;
 use App\DataTransferObjects\ProjectDTO;
 use App\Enums\AuthType;
 use App\Models\Endpoint;
+use App\Models\IntegrationUserToken;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\Resource;
@@ -21,6 +22,7 @@ use App\Services\SourceSync\PlannedResource;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -80,6 +82,31 @@ class OpenApiImportService
 
             throw $e;
         }
+    }
+
+    /**
+     * A personal push (ADR 037 §2): acts as the code's member, re-checked at push time, and lands only
+     * in their `local` environment. Until private local environments exist (ADR 037 §3, F21) it is a
+     * preview only: a dry run maps the document against a `local` environment and rolls back like any
+     * dry run; anything else is refused with 409 before a row is written, so no local work can reach
+     * the shared environments and rows everyone sees. Nothing is recorded on the integration.
+     */
+    public function importForPersonalCode(IntegrationUserToken $userToken, OpenApiImportDTO $dto): ImportResult
+    {
+        $dto = OpenApiImportDTO::fromArray([...$dto->toArray(), 'environment' => EnvironmentService::LOCAL_NAME]);
+
+        return $this->run(
+            $dto,
+            function () use ($userToken, $dto): Project {
+                $project = $this->projectService->lockForPersonalCode($userToken);
+                if (! $dto->dryRun) {
+                    throw new ConflictHttpException('Your private local environment isn\'t available yet, so a personal push can only be a preview. Send "dry_run": true.');
+                }
+
+                return $project;
+            },
+            $userToken->integration,
+        )->forEnvironment($dto->environment);
     }
 
     /** The file import (`POST /api/projects/{project}/openapi-import`): acts as `$user`, who must be

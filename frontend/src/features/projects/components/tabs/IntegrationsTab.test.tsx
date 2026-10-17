@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { formatExactTime } from '@/lib/formatTime'
 import { IntegrationsTab } from './IntegrationsTab'
+import { useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { server } from '@/test/server'
-import { mockEndpoints, mockToken } from '@/test/handlers'
+import { mockEndpoints, mockToken, mockUser } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import type { Project, ProjectIntegration } from '@/types/project'
+import type { IntegrationUserToken, Project, ProjectIntegration } from '@/types/project'
 import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
 import type { Endpoint } from '@/types/endpoint'
 import { toast } from 'sonner'
@@ -566,5 +567,235 @@ describe('IntegrationsTab', () => {
 
     pending.forEach((resolve) => resolve())
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+})
+
+// ── Personal codes (ADR 037 §2) ──────────────────────────────────────────────
+
+const issuedPersonal = `pbu_${'B'.repeat(36)}5def`
+
+function personalCode(overrides: Partial<IntegrationUserToken> = {}): IntegrationUserToken {
+  return {
+    id: '01JRTEST0000000USERTOKEN01',
+    project_integration_id: pms.id,
+    user: { id: mockUser.id, name: mockUser.name, email: mockUser.email },
+    token_last_four: 'm1n2',
+    last_used_at: null,
+    created_at: '2026-10-17T00:00:00.000000Z',
+    updated_at: '2026-10-17T00:00:00.000000Z',
+    ...overrides,
+  }
+}
+
+const teammateCode = personalCode({
+  id: '01JRTEST0000000USERTOKEN02',
+  user: { id: '01JRTEST00000000TEAMMATE01', name: 'Sara Backend', email: 'sara@example.test' },
+  token_last_four: 'q7r8',
+  last_used_at: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+})
+
+function mockCodes(rows: IntegrationUserToken[]) {
+  server.use(http.get(`${API}/integrations/${pms.id}/user-tokens`, () => HttpResponse.json({ data: rows })))
+}
+
+function renderPersonal(viewedProject: Project = project) {
+  mockList([pms])
+  useAuthStore.setState({ token: mockToken, user: mockUser })
+  return renderWithProviders(<IntegrationsTab project={viewedProject} />)
+}
+
+describe('IntegrationsTab personal codes', () => {
+  it('shows a skeleton while the codes load', async () => {
+    server.use(http.get(`${API}/integrations/${pms.id}/user-tokens`, () => new Promise(() => {})))
+    renderPersonal()
+
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Personal codes' })).toBeInTheDocument())
+    expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
+  })
+
+  it('says so when the codes fail to load', async () => {
+    server.use(
+      http.get(`${API}/integrations/${pms.id}/user-tokens`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })),
+    )
+    renderPersonal()
+
+    expect(await screen.findByText("Couldn't load personal codes.")).toBeInTheDocument()
+  })
+
+  it('shows no personal codes section before the project has an integration', async () => {
+    mockList([])
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    renderWithProviders(<IntegrationsTab project={project} />)
+
+    await waitFor(() => expect(screen.getByText('No integrations yet.')).toBeInTheDocument())
+    expect(screen.queryByRole('heading', { name: 'Personal codes' })).not.toBeInTheDocument()
+  })
+
+  it('generates your code and shows it once, masked behind its prefix until revealed', async () => {
+    mockCodes([])
+    server.use(
+      http.post(`${API}/integrations/${pms.id}/user-tokens`, () => {
+        mockCodes([personalCode({ token_last_four: '5def' })])
+        return HttpResponse.json({ data: personalCode({ token_last_four: '5def', token: issuedPersonal }) }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPersonal(editorProject)
+
+    expect(await screen.findByText('You have no personal code yet.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Generate personal code' }))
+
+    const panel = await screen.findByRole('status')
+    expect(within(panel).getByText(`pbu_${'•'.repeat(12)}5def`)).toBeInTheDocument()
+    await user.click(within(panel).getByRole('button', { name: 'Show personal code' }))
+    expect(within(panel).getByText(issuedPersonal)).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Copy personal code' })).toBeInTheDocument()
+
+    await waitFor(() => expect(screen.getByText('5def')).toBeInTheDocument())
+    await user.click(within(panel).getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText(issuedPersonal)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate personal code' })).not.toBeInTheDocument()
+  })
+
+  it('shows your code with when it was last used and a push request that names local', async () => {
+    mockCodes([personalCode({ last_used_at: new Date(Date.now() - 5 * 60 * 1000).toISOString() })])
+    renderPersonal(editorProject)
+
+    expect(await screen.findByText('m1n2')).toBeInTheDocument()
+    expect(screen.getByText('5 minutes ago')).toBeInTheDocument()
+    const snippet = screen.getByText((_, el) => el?.tagName === 'PRE')
+    expect(snippet.textContent).toContain(`PUT ${API}/integrations/pms/sync`)
+    expect(snippet.textContent).toContain('"environment": "local"')
+    expect(screen.getByRole('button', { name: 'Copy personal push request' })).toBeInTheDocument()
+    expect(screen.queryByText(/^pbu_/)).not.toBeInTheDocument()
+  })
+
+  it('rotates your code after confirmation and shows the new one', async () => {
+    mockCodes([personalCode()])
+    server.use(
+      http.post(`${API}/user-tokens/${personalCode().id}/rotate`, () =>
+        HttpResponse.json({ data: personalCode({ token_last_four: '5def', token: issuedPersonal }) }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderPersonal(editorProject)
+
+    await user.click(await screen.findByRole('button', { name: 'Rotate your personal code' }))
+    expect(await screen.findByText('Rotate your personal code?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Rotate' }))
+
+    const panel = await screen.findByRole('status')
+    await user.click(within(panel).getByRole('button', { name: 'Show personal code' }))
+    expect(within(panel).getByText(issuedPersonal)).toBeInTheDocument()
+  })
+
+  it('revokes your code after confirmation', async () => {
+    let revoked = false
+    mockCodes([personalCode()])
+    server.use(
+      http.delete(`${API}/user-tokens/${personalCode().id}`, () => {
+        revoked = true
+        mockCodes([])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPersonal(editorProject)
+
+    await user.click(await screen.findByRole('button', { name: 'Revoke your personal code' }))
+    expect(await screen.findByText('Revoke your personal code?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Revoke' }))
+
+    expect(await screen.findByText('You have no personal code yet.')).toBeInTheDocument()
+    expect(revoked).toBe(true)
+  })
+
+  it("lists other members' codes for the owner, without the secret, and revokes one", async () => {
+    let revokedId: string | null = null
+    mockCodes([personalCode(), teammateCode])
+    server.use(
+      http.delete(`${API}/user-tokens/:id`, ({ params }) => {
+        revokedId = params.id as string
+        mockCodes([personalCode()])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderPersonal()
+
+    const list = await screen.findByRole('list', { name: "Members' personal codes" })
+    expect(within(list).getByText('Sara Backend')).toBeInTheDocument()
+    expect(within(list).getByText('q7r8')).toBeInTheDocument()
+    expect(within(list).getByText('2 hours ago')).toBeInTheDocument()
+    expect(within(list).queryByText('m1n2')).not.toBeInTheDocument()
+
+    await user.click(within(list).getByRole('button', { name: "Revoke Sara Backend's personal code" }))
+    expect(await screen.findByText("Revoke Sara Backend's personal code?")).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Revoke' }))
+
+    expect(await screen.findByText('No other member has a personal code.')).toBeInTheDocument()
+    expect(revokedId).toBe(teammateCode.id)
+  })
+
+  it('reports a failed generate and keeps offering it', async () => {
+    vi.mocked(toast.error).mockClear()
+    mockCodes([])
+    server.use(
+      http.post(`${API}/integrations/${pms.id}/user-tokens`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderPersonal(editorProject)
+
+    await user.click(await screen.findByRole('button', { name: 'Generate personal code' }))
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    expect(screen.getByRole('button', { name: 'Generate personal code' })).toBeInTheDocument()
+  })
+
+  it('offers no code to a member who may not edit, and no member list', async () => {
+    mockCodes([])
+    renderPersonal({ ...project, my_role: 'qa', my_can_edit: false })
+
+    expect(await screen.findByText('Members who can edit this project can generate a personal code.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Generate personal code' })).not.toBeInTheDocument()
+    expect(screen.queryByText("Members' personal codes")).not.toBeInTheDocument()
+  })
+
+  it("drops a removed member's code from the owner's list, since removal revokes it", async () => {
+    mockCodes([personalCode(), teammateCode])
+    server.use(
+      http.delete(`${API}/members/:id`, () => {
+        mockCodes([personalCode()])
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    function RemoveTeammate() {
+      const removeMember = useRemoveProjectMember(project.id)
+      return <button type="button" onClick={() => removeMember.mutate('01JRTEST0000000MEMBERSARA1')}>Remove Sara</button>
+    }
+    const user = userEvent.setup()
+    mockList([pms])
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    renderWithProviders(<><IntegrationsTab project={project} /><RemoveTeammate /></>)
+
+    expect(await screen.findByText('Sara Backend')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove Sara' }))
+
+    expect(await screen.findByText('No other member has a personal code.')).toBeInTheDocument()
+    expect(screen.queryByText('Sara Backend')).not.toBeInTheDocument()
+  })
+
+  it('lets a member who lost the edit right revoke, but not rotate, their code', async () => {
+    mockCodes([personalCode()])
+    renderPersonal({ ...project, my_role: 'qa', my_can_edit: false })
+
+    expect(await screen.findByText('m1n2')).toBeInTheDocument()
+    expect(screen.getByText(/so your code stops working while that lasts/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Revoke your personal code' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Rotate your personal code' })).not.toBeInTheDocument()
+    expect(screen.queryByText((_, el) => el?.tagName === 'PRE')).not.toBeInTheDocument()
+    expect(screen.queryByText('Members who can edit this project can generate a personal code.')).not.toBeInTheDocument()
   })
 })

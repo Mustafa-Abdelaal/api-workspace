@@ -8,8 +8,10 @@ use App\Models\EnvironmentVariable;
 use App\Models\Field;
 use App\Models\Folder;
 use App\Models\IntegrationContract;
+use App\Models\IntegrationUserToken;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
+use App\Models\ProjectMember;
 use App\Models\ProjectVariable;
 use App\Models\RequestDTO;
 use App\Models\Resource;
@@ -938,5 +940,115 @@ class IntegrationSyncControllerTest extends TestCase
         }
 
         $this->push([], key: 'probe-new', token: 'pbi_wrong')->assertStatus(429);
+    }
+
+    // -------------------------------------------------------------------------
+    // The two kinds of sync code (ADR 037 §2)
+    // -------------------------------------------------------------------------
+
+    private const PERSONAL = 'pbu_0123456789abcdefghijklmnopqrstuvwxyzABCD';
+
+    private function personalCodeFor(string $role = 'backend'): User
+    {
+        $member = User::factory()->create();
+        ProjectMember::factory()->{$role}()->create(['project_id' => $this->project->id, 'user_id' => $member->id]);
+        IntegrationUserToken::factory()->create([
+            'project_integration_id' => $this->integration->id,
+            'user_id' => $member->id,
+            'token_hash' => hash('sha256', self::PERSONAL),
+        ]);
+
+        return $member;
+    }
+
+    public function test_the_project_code_cannot_push_to_a_local_environment(): void
+    {
+        $this->push(['environment' => 'local', 'spec' => $this->spec()])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['environment']);
+
+        $this->push(['environment' => 'local', 'dry_run' => true, 'spec' => $this->spec()])->assertStatus(422);
+        $this->assertSame(0, Environment::where('project_id', $this->project->id)->count());
+        $this->assertNull($this->integration->fresh()->last_status);
+    }
+
+    public function test_a_personal_code_previews_its_push_into_local_and_writes_nothing(): void
+    {
+        $this->personalCodeFor();
+        IntegrationUserToken::query()->update(['updated_at' => '2026-01-01 00:00:00']);
+
+        foreach ([[], ['environment' => 'local']] as $environment) {
+            $this->push(['dry_run' => true, ...$environment, 'spec' => $this->spec()], token: self::PERSONAL)
+                ->assertStatus(200)
+                ->assertJsonPath('data.status', 'dry_run')
+                ->assertJsonPath('data.environment', 'local')
+                ->assertJsonPath('data.summary.added', 3);
+        }
+
+        $this->assertSame(0, Endpoint::where('project_id', $this->project->id)->count());
+        $this->assertSame(0, Environment::where('project_id', $this->project->id)->count());
+        $this->assertSame(0, IntegrationContract::count());
+        $this->assertNull($this->integration->fresh()->last_status);
+        $code = IntegrationUserToken::firstOrFail();
+        $this->assertNotNull($code->last_used_at);
+        $this->assertSame('2026-01-01 00:00:00', $code->updated_at->toDateTimeString());
+    }
+
+    public function test_a_personal_push_that_is_not_a_preview_is_refused_until_local_environments_exist(): void
+    {
+        $this->personalCodeFor();
+
+        $this->push(['spec' => $this->spec()], token: self::PERSONAL)
+            ->assertStatus(409)
+            ->assertJsonPath('message', 'Your private local environment isn\'t available yet, so a personal push can only be a preview. Send "dry_run": true.');
+
+        $this->assertSame(0, Endpoint::where('project_id', $this->project->id)->count());
+        $this->assertSame(0, Environment::where('project_id', $this->project->id)->count());
+        $this->assertNull($this->integration->fresh()->last_status);
+    }
+
+    public function test_a_personal_code_pushes_only_to_local(): void
+    {
+        $this->personalCodeFor();
+
+        $this->push(['dry_run' => true, 'environment' => 'staging', 'spec' => $this->spec()], token: self::PERSONAL)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['environment']);
+        $this->assertSame(0, Environment::where('project_id', $this->project->id)->count());
+    }
+
+    public function test_a_personal_code_is_refused_once_its_member_may_no_longer_edit(): void
+    {
+        $member = $this->personalCodeFor();
+        ProjectMember::where('user_id', $member->id)->update(['role' => 'qa']);
+
+        $this->push(['dry_run' => true, 'spec' => $this->spec()], token: self::PERSONAL)
+            ->assertStatus(403)
+            ->assertJsonPath('message', 'This personal code belongs to an account that can no longer edit the project.');
+    }
+
+    public function test_a_wrong_personal_code_is_rejected(): void
+    {
+        $this->personalCodeFor();
+
+        $this->push(['dry_run' => true, 'spec' => $this->spec()], token: 'pbu_wrong')
+            ->assertStatus(401)
+            ->assertJsonPath('message', 'Unknown integration or invalid token.');
+    }
+
+    public function test_a_personal_code_for_another_integration_gets_the_same_401(): void
+    {
+        $this->personalCodeFor();
+        $otherOwner = User::factory()->create();
+        ProjectIntegration::factory()->create([
+            'project_id' => $this->createOwnedProject($otherOwner)->id,
+            'key' => 'wms',
+            'created_by' => $otherOwner->id,
+        ]);
+
+        $this->push(['dry_run' => true, 'spec' => $this->spec()], key: 'wms', token: self::PERSONAL)
+            ->assertStatus(401)
+            ->assertJsonPath('message', 'Unknown integration or invalid token.');
+        $this->assertNull(IntegrationUserToken::firstOrFail()->last_used_at);
     }
 }

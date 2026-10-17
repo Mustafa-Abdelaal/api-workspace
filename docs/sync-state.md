@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: a2aa26dddfe138d176ae29167311e59e5414b0ad
+last_synced_commit: 76e9e361f767ca95ea01964cc657ac6a028cecff
+<!-- 2026-10-17 (Phase 8 F19 + F20): advanced a2aa26d..76e9e36 — 76e9e36 (F18) carries its own Docs: line. The F19/F20
+     slices after it (personal sync codes: API and Integrations tab card) carry their own README, project-management
+     user/technical, docs/rules/architecture.md, docs/source-sync.md §4 and phase-8 edits; no screenshot shows the
+     Integrations tab. -->
 <!-- 2026-10-17 (Phase 8 F18): advanced 4df093e..a2aa26d — every commit in the range (30b3170, 9c689d2, aa88528,
      db85035, 0366e1a, 5636129, 2390eb5, 7c8a2fd, 676d2c3, 5313e1f, 344e1de, 918b19f, 6be7441, 215239b, a2aa26d)
      carries its own Docs: line. The F18 slice after a2aa26d (selected environment per account) carries its own README,

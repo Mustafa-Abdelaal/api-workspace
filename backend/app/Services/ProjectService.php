@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ProjectDTO;
+use App\Models\IntegrationUserToken;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\User;
@@ -10,6 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Validator;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 class ProjectService extends BaseService
 {
@@ -123,6 +125,23 @@ class ProjectService extends BaseService
         /** @var Project $locked */
         $locked = $this->getQuery()->with('members')->whereKey($project->id)->lockForUpdate()->firstOrFail();
         $this->projectMemberService->assertCanEdit($locked, $user);
+
+        return $locked;
+    }
+
+    /** Import path: a personal push's project (ADR 037 §2), row-locked like the push's. Its member
+     *  must still be allowed to edit the project, re-checked at push time so a code generated before
+     *  the edit right was withdrawn stops working; 403, since the code already proved who is
+     *  pushing where. Call inside a transaction. */
+    public function lockForPersonalCode(IntegrationUserToken $userToken): Project
+    {
+        /** @var Project $locked */
+        $locked = $this->getQuery()->with('members')->whereKey($userToken->integration->project_id)->lockForUpdate()->firstOrFail();
+        try {
+            $this->projectMemberService->assertCanEdit($locked, $userToken->user);
+        } catch (ModelNotFoundException) {
+            throw new AccessDeniedHttpException('This personal code belongs to an account that can no longer edit the project.');
+        }
 
         return $locked;
     }

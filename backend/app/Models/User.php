@@ -62,6 +62,12 @@ class User extends Authenticatable
         return $this->hasMany(ProjectMember::class);
     }
 
+    /** Personal sync codes (ADR 037 §2), one per integration at most. @return HasMany<IntegrationUserToken, $this> */
+    public function integrationUserTokens(): HasMany
+    {
+        return $this->hasMany(IntegrationUserToken::class);
+    }
+
     /** @return BelongsToMany<Team, $this> */
     public function teams(): BelongsToMany
     {
