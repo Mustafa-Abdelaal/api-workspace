@@ -171,6 +171,72 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Options:** **A (recommended):** on a push into an environment whose `baseUrl` variable is empty, seed it from `source.app_url` (seed-once, ADR 032 style). **B:** the sender puts `app.url` in `servers`, giving one project-level base URL, which is wrong for dev/stg/prod.
 **Size:** M. **Decision needed:** A, and confirm it fits CLAUDE.md §1's "no per-environment base URL" (it seeds a variable, not a contract field).
 
+## ⚑ Workflows: keyboard reorder of steps (UX-workflow-reorder-keyboard)
+**Found:** 2026-10-17 by `/ux-audit deep workflows` ([report](audits/2026-10-17-ux-audit-workflows/README.md)).
+**Problem:** steps reorder by mouse only (`PointerSensor` only); the grip announces "press space" and does nothing. WCAG 2.1.1 (A).
+**Options:** copy `FolderTreePanel`'s `KeyboardSensor` + announcements and a 24px button handle (no direction call).
+**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also listed in the queue).
+
+## ⚑ Workflows: show a failed step's response and request (UX-workflow-failed-step-no-response)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** a red step says "Expected 200 — got 401" and nothing else. Response bodies are captured and persisted but never shown; the request sent isn't captured.
+**Options:** **A (recommended):** thread chip → inline detail with the request line and the response body (`JsonBlock`), identical responses grouped; capture URL + method in the client-written snapshot (additive, no schema). **B:** "Replay in a tab".
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Workflows: tokens saved in clear in run history (UX-workflow-secrets-in-run-history)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** `thread_variables` (e.g. `authToken`) and login response bodies are persisted verbatim and returned to every member, including `qa`.
+**Options:** **A (recommended):** redact credential-like and auth-used values before persisting (and inside stored bodies); live view masks with reveal; reviewer required. **B:** stop persisting thread variables and bodies.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Workflows: use Login Token Automation in runs (UX-workflow-login-automation-ignored)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** runs ignore the automation: an empty token blocks the run without mentioning it; an expired one turns every step 401 with no hint (`useExecuteRequest.ts:125-131`).
+**Options:** **A (recommended):** one login in the run pre-flight (like Client Credentials), and a **Refresh token** prompt after an all-401 step; never auto-retry threads. **B:** messaging only.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Workflows: steps freeze the environment's host (UX-workflow-step-host-frozen)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** picking an endpoint stores the resolved Base URL of the environment active then; switching environment still calls the old host; `{{baseUrl}}` in a custom step is reserved and unresolved. ENV-01 would publish developers' local hosts into shared workflows.
+**Options:** **A (recommended):** endpoint steps store the path; the Base URL resolves at run time from the run's environment; old steps convert one click at a time from the divergence note. **B:** rewrite hosts on environment switch.
+**Size:** L. **Decision needed:** A or B; schedule before ENV-01's F21.
+
+## ⚑ Workflows: QA role wall (UX-workflow-qa-role-wall)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** `qa` members can edit and save workflows (server and ADR 025 allow every member) but the sidebar hides New/Duplicate/Delete and an empty workflow says "a project editor adds them".
+**Options:** **A (recommended):** follow ADR 025: actions for every member, copy fixed. **B:** make workflows editor-only on the server (§1a permission change).
+**Size:** S (A). **Decision needed:** A or B.
+
+## ⚑ Workflows: step body unusable at 1100px with the Variables panel (UX-workflow-editor-narrow-collapse)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** Headers and Body sit side by side; body inputs shrink to 26px and the pane scrolls sideways (UI-07).
+**Options:** container-query stack + `min-w-0` (no direction call).
+**Size:** S. **Decision needed:** promote to `/ux-audit fix` (also in the queue).
+
+## ⚑ Variables: chip contrast and `{{` combobox (UX-variable-chip-contrast-light, UX-variable-input-combobox-a11y)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** resolved chips are 3.22:1 in light (`variableChips.tsx:130`, emerald-600); the `{{` autocomplete has no combobox role or active descendant (`VariableInput.tsx:303-312`). Both pattern-wide.
+**Options:** `text-green-700 dark:text-green-400`; copy `EndpointPicker`'s combobox wiring (no direction call).
+**Size:** S each. **Decision needed:** promote to `/ux-audit fix` (both in the queue).
+
+## ⚑ Workflows: Run shortcut runs the wrong workflow (UX-workflow-run-shortcut-target)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** Ctrl/Cmd+Shift+R runs the workflow last picked in the sidebar or palette, not the tab on screen; it can fire another workflow's concurrent writes.
+**Options:** target the active workflow tab first (no direction call).
+**Size:** S. **Decision needed:** promote to `/ux-audit fix` (also in the queue).
+
+## ⚑ ENV-01: Workflow gaps in the plan (UX-workflow-env01-gaps)
+**Found:** 2026-10-17 by `/ux-audit deep workflows` ([findings](audits/2026-10-17-ux-audit-workflows/findings.md)).
+**Problem:** the decided plan misses: (1) frozen hosts leaking local URLs (UX-workflow-step-host-frozen); (2) run history records neither runner nor environment, so History/Compare/Flaky mix local, staging and prod; (3) local-only endpoints bound in shared workflows show others an empty picker and get detached by someone's 24h expiry; (4) any member dismisses the detach note for everyone, and Run/History show no detached marker.
+**Options:** **A (recommended):** add (2)–(4) to F21/F22 (additive `environment_name` in the run snapshot, runner + environment per history row, flakiness per environment; block or label local-only endpoints in shared workflows; keep the note until re-bound or show who dismissed it; detached marker in Run and History) and do (1) before F21. **B:** ship ENV-01 as planned and backlog these.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Workflows: Postman Runner parity (UX-workflow-postman-runner-parity)
+**Found:** 2026-10-17 by `/ux-audit deep workflows`.
+**Problem:** no way to skip a step, export a run, or run iterations from a data file.
+**Options:** **A (recommended):** skip step (additive `scenario_steps.enabled`, M) + export run as JSON/JUnit (S–M) now; iterations/data file (L) deferred. **B:** all three. **C:** none.
+**Size:** L overall. **Decision needed:** which pieces to promote.
+
 ---
 
 ## UX Audit Queue
@@ -187,3 +253,32 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-workflow-reorder-keyboard ⚑ | P0 | S | Both | Steps reorder by mouse only (WCAG A); add KeyboardSensor + announcements like the folder tree. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-editor-narrow-collapse ⚑ | P1 | S | Both | At 1100px + Variables panel, step body inputs are 26px; stack Headers/Body with a container query. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-variable-chip-contrast-light ⚑ | P1 | S | Both | Resolved `{{var}}` chips 3.22:1 in light (`variableChips.tsx:130`); use green-700/-400. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-variable-input-combobox-a11y ⚑ | P1 | S | Both | `{{` autocomplete has no combobox role/active descendant (`VariableInput.tsx:303`); copy EndpointPicker. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-run-shortcut-target ⚑ | P1 | S | Power | Ctrl/Cmd+Shift+R runs the last sidebar-picked workflow, not the active tab. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-expected-status-red | P2 | S | Both | Expected 409s red, caught race green; colour threads by rule outcome, lead with the verdict. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-delay-copy-wrong | P2 | S | Beginner | "Wait before each thread starts" is wrong; delay is a pause between steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-editor-scale | P2 | M | Power | 7 steps = 5,633px, all expanded, Save at the bottom, no Ctrl/Cmd+S, Add step doesn't focus. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-dryrun-chain | P2 | M | Both | Step Send: required gate with no override, green chip before a value exists, no assertion check. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-add-to-existing | P2 | M | Both | "Add to workflow" always creates new; "Used in N" not clickable; no workflow from folder. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-rerun-failed-chains | P2 | M | Power | Re-run failed disabled for any extracting workflow; offer "Re-run from step N". | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-no-deep-link | P2 | S | Both | Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-a11y-focus-names | P2 | M | Both | Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-run-render-cost | P2 | M | Power | No memoization; each thread result re-renders every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-synced-generic-labels | P3 | S | Both | Synced steps labelled "Store a newly created resource in storage"; default to METHOD + path. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-step-required-markers | P3 | S | Beginner | Step body rows don't mark required DTO fields; path params don't suggest earlier variables. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-step-duplicate | P3 | S | Power | No Duplicate step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-sidebar-meta | P3 | S | Both | Row says "1 thread" for a 5-thread race; names cut; no selected state; mono names. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-sidebar-reach | P3 | S | Power | Workflows ~1,400px down; Ctrl+Shift+S only scrolls (guide says it opens the menu). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-helper-prose-repeated | P3 | S | Both | The 195-char assertion example repeats in every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-history-step-count | P3 | S | Both | "7 steps · 6/6 passed" doesn't explain the excluded step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-polish-nits | P3 | S | Both | "proj", red-600 errors, bare `token`, pulse w/o reduced motion, no title, no retry, casing. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
