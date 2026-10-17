@@ -13,6 +13,7 @@ class EnvironmentResource extends JsonResource
             'id' => $this->id,
             'project_id' => $this->project_id,
             'name' => $this->name,
+            // Active for the viewer (ADR 037 §1): the requester's own selection, not a project-wide flag.
             'is_active' => $this->is_active,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

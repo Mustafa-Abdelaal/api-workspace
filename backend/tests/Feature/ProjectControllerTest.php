@@ -113,8 +113,8 @@ class ProjectControllerTest extends TestCase
         $response->assertStatus(201);
 
         $projectId = $response->json('data.id');
-        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'development', 'is_active' => false]);
-        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'production', 'is_active' => false]);
+        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'development']);
+        $this->assertDatabaseHas('environments', ['project_id' => $projectId, 'name' => 'production']);
     }
 
     public function test_store_accepts_base_url_and_default_auth_type(): void

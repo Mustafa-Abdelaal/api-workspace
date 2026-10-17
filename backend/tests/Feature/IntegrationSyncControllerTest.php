@@ -648,7 +648,7 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertJsonPath('data.summary.added', 3);
 
         $created = $this->environmentsNamed('production')->sole();
-        $this->assertFalse($created->is_active);
+        $this->assertFalse($created->selections()->exists(), 'a created environment is selected by no one');
         // Its siblings' `token`, empty; then the server variable `tenant`, mirrored into every environment (ADR 032).
         $this->assertSame([['tenant', 'acme'], ['token', null]], $created->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
         $this->assertSame([['tenant', 'acme'], ['token', 'secret']], $capitalized->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());

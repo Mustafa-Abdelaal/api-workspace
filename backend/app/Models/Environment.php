@@ -8,27 +8,19 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
+/**
+ * @property bool $is_active Whether the viewer has this environment selected (ADR 037 §1). Not a
+ *                           column: EnvironmentService loads it per viewer from `selections`.
+ */
 class Environment extends BaseULIDModel
 {
     /** @use HasFactory<EnvironmentFactory> */
     use HasFactory;
 
-    protected $attributes = [
-        'is_active' => false,
-    ];
-
     protected $fillable = [
         'project_id',
         'name',
-        'is_active',
     ];
-
-    protected function casts(): array
-    {
-        return [
-            'is_active' => 'boolean',
-        ];
-    }
 
     /** @return BelongsTo<Project, $this> */
     public function project(): BelongsTo
@@ -40,6 +32,12 @@ class Environment extends BaseULIDModel
     public function variables(): HasMany
     {
         return $this->hasMany(EnvironmentVariable::class);
+    }
+
+    /** @return HasMany<EnvironmentSelection, $this> */
+    public function selections(): HasMany
+    {
+        return $this->hasMany(EnvironmentSelection::class);
     }
 
     /** @return HasOne<EnvironmentAuthConfig, $this> */

@@ -4,12 +4,12 @@ namespace App\Services;
 
 use App\DataTransferObjects\EnvironmentDTO;
 use App\Models\Environment;
+use App\Models\EnvironmentSelection;
 use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 class EnvironmentService extends BaseService
 {
@@ -23,9 +23,19 @@ class EnvironmentService extends BaseService
         return $this->environment;
     }
 
-    public function list(Project $project): Collection
+    /** `is_active` on each row is the viewer's own selection (ADR 037 §1), not a project-wide flag. */
+    public function list(Project $project, User $viewer): Collection
     {
-        return $project->environments()->orderBy('name')->get();
+        return $project->environments()
+            ->withExists(['selections as is_active' => fn ($q) => $q->where('user_id', $viewer->id)])
+            ->orderBy('name')
+            ->get();
+    }
+
+    /** Loads `is_active` for `$viewer` onto an environment the caller already resolved. */
+    public function withSelectionOf(Environment $environment, User $viewer): Environment
+    {
+        return $environment->loadExists(['selections as is_active' => fn ($q) => $q->where('user_id', $viewer->id)]);
     }
 
     public function create(Project $project, User $user, EnvironmentDTO $dto): Environment
@@ -35,7 +45,7 @@ class EnvironmentService extends BaseService
         $environment = $project->environments()->create($dto->toArray());
         $this->seedVariableKeysFromSiblings($project, $environment);
 
-        return $environment;
+        return $this->withSelectionOf($environment, $user);
     }
 
     /** New environments start with every variable key already used elsewhere in the
@@ -70,7 +80,7 @@ class EnvironmentService extends BaseService
         $this->projectMemberService->assertCanEdit($environment->project, $user);
         $environment->update($dto->toArray());
 
-        return $environment;
+        return $this->withSelectionOf($environment, $user);
     }
 
     public function delete(Environment $environment, User $user): void
@@ -85,14 +95,14 @@ class EnvironmentService extends BaseService
     public function seedDefaults(Project $project): void
     {
         $project->environments()->createMany([
-            ['name' => 'development', 'is_active' => false],
-            ['name' => 'production', 'is_active' => false],
+            ['name' => 'development'],
+            ['name' => 'production'],
         ]);
     }
 
     /** Import path (ADR 031 §1): the environment the push names, matched by exact, case-sensitive
      *  name in PHP (the collation would match `Production` to `production`), the oldest first. A
-     *  missing one is created inactive with its siblings' variable keys, like one a person creates. */
+     *  missing one is created with its siblings' variable keys, like one a person creates. */
     public function findOrCreateForImport(Project $project, string $name): Environment
     {
         $environment = $project->environments()
@@ -105,24 +115,28 @@ class EnvironmentService extends BaseService
             return $environment;
         }
 
-        $environment = $project->environments()->create(['name' => $name, 'is_active' => false]);
+        $environment = $project->environments()->create(['name' => $name]);
         $this->seedVariableKeysFromSiblings($project, $environment);
 
         return $environment;
     }
 
-    public function activate(Environment $environment): Environment
+    /** Selects `$environment` for `$user` only (ADR 037 §1): writes the caller's one selection
+     *  row for the project and never touches another member's. An upsert on the (project, user)
+     *  unique index (Eloquent adds the ULID and timestamps), so two concurrent switches by the same
+     *  account can't race into a duplicate. */
+    public function activate(Environment $environment, User $user): Environment
     {
-        DB::transaction(function () use ($environment) {
-            DB::table('environments')
-                ->where('project_id', $environment->project_id)
-                ->update(['is_active' => false]);
+        EnvironmentSelection::query()->upsert(
+            [[
+                'project_id' => $environment->project_id,
+                'user_id' => $user->id,
+                'environment_id' => $environment->id,
+            ]],
+            ['project_id', 'user_id'],
+            ['environment_id'],
+        );
 
-            DB::table('environments')
-                ->where('id', $environment->id)
-                ->update(['is_active' => true]);
-        });
-
-        return $environment->fresh();
+        return $this->withSelectionOf($environment, $user);
     }
 }

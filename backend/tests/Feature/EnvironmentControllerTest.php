@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Environment;
+use App\Models\EnvironmentSelection;
 use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\ProjectMember;
@@ -350,62 +351,146 @@ class EnvironmentControllerTest extends TestCase
     // POST /api/environments/{environment}/activate
     // -------------------------------------------------------------------------
 
-    public function test_activate_sets_environment_to_active(): void
+    public function test_activate_selects_environment_for_the_caller(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
-        $environment = Environment::factory()->create(['project_id' => $project->id, 'is_active' => false]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
 
         $response = $this->actingAs($user)
             ->postJson("/api/environments/{$environment->id}/activate");
 
-        $response->assertStatus(200)->assertJsonPath('data.is_active', true);
-        $this->assertDatabaseHas('environments', ['id' => $environment->id, 'is_active' => true]);
+        $response->assertStatus(200)
+            ->assertJsonPath('data.id', $environment->id)
+            ->assertJsonPath('data.is_active', true);
+        $this->assertDatabaseHas('environment_selections', [
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'environment_id' => $environment->id,
+        ]);
     }
 
-    public function test_activate_deactivates_all_sibling_environments(): void
+    public function test_activate_replaces_the_callers_previous_selection(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
-        $active = Environment::factory()->active()->create(['project_id' => $project->id]);
-        $target = Environment::factory()->create(['project_id' => $project->id]);
+        $previous = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Staging']);
+        $target = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Production']);
+        $this->select($previous, $user);
 
         $this->actingAs($user)
             ->postJson("/api/environments/{$target->id}/activate")
             ->assertStatus(200);
 
-        $this->assertDatabaseHas('environments', ['id' => $active->id, 'is_active' => false]);
-        $this->assertDatabaseHas('environments', ['id' => $target->id, 'is_active' => true]);
+        $this->assertSame(1, EnvironmentSelection::query()->where('project_id', $project->id)->where('user_id', $user->id)->count());
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $user->id, 'environment_id' => $target->id]);
+
+        $this->actingAs($user)
+            ->getJson("/api/projects/{$project->id}/environments")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.name', 'Production')
+            ->assertJsonPath('data.0.is_active', true)
+            ->assertJsonPath('data.1.name', 'Staging')
+            ->assertJsonPath('data.1.is_active', false);
     }
 
-    public function test_activate_does_not_affect_other_projects_environments(): void
+    public function test_activate_by_one_member_does_not_change_another_members_selection(): void
+    {
+        $owner = User::factory()->create();
+        $teammate = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $teammate->id]);
+        $staging = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Staging']);
+        $production = Environment::factory()->create(['project_id' => $project->id, 'name' => 'Production']);
+        $this->select($staging, $owner);
+        $this->select($staging, $teammate);
+
+        $this->actingAs($teammate)
+            ->postJson("/api/environments/{$production->id}/activate")
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_active', true);
+
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $owner->id, 'environment_id' => $staging->id]);
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $teammate->id, 'environment_id' => $production->id]);
+
+        // Each member reads their own selection as `is_active`, on the list and on one environment.
+        $this->actingAs($owner)
+            ->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('data.0.name', 'Production')
+            ->assertJsonPath('data.0.is_active', false)
+            ->assertJsonPath('data.1.name', 'Staging')
+            ->assertJsonPath('data.1.is_active', true);
+        $this->actingAs($owner)
+            ->getJson("/api/environments/{$production->id}")
+            ->assertJsonPath('data.is_active', false);
+        $this->actingAs($teammate)
+            ->getJson("/api/environments/{$production->id}")
+            ->assertJsonPath('data.is_active', true);
+    }
+
+    public function test_activate_does_not_affect_the_callers_selection_in_other_projects(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
         $otherProject = $this->createOwnedProject($user);
 
         $env = Environment::factory()->create(['project_id' => $project->id]);
-        $otherEnv = Environment::factory()->active()->create(['project_id' => $otherProject->id]);
+        $otherEnv = Environment::factory()->create(['project_id' => $otherProject->id]);
+        $this->select($otherEnv, $user);
 
         $this->actingAs($user)
             ->postJson("/api/environments/{$env->id}/activate")
             ->assertStatus(200);
 
-        $this->assertDatabaseHas('environments', ['id' => $otherEnv->id, 'is_active' => true]);
+        $this->assertDatabaseHas('environment_selections', ['project_id' => $otherProject->id, 'user_id' => $user->id, 'environment_id' => $otherEnv->id]);
+        $this->assertDatabaseHas('environment_selections', ['project_id' => $project->id, 'user_id' => $user->id, 'environment_id' => $env->id]);
     }
 
-    public function test_activate_is_idempotent_when_already_active(): void
+    public function test_activate_is_idempotent_when_already_selected(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
-        $environment = Environment::factory()->active()->create(['project_id' => $project->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $this->select($environment, $user);
 
         $this->actingAs($user)
             ->postJson("/api/environments/{$environment->id}/activate")
             ->assertStatus(200)
             ->assertJsonPath('data.is_active', true);
 
-        $this->assertDatabaseHas('environments', ['id' => $environment->id, 'is_active' => true]);
+        $this->assertSame(1, EnvironmentSelection::query()->where('user_id', $user->id)->count());
+    }
+
+    /** The endpoint takes no input, so there is nothing to reject with 422: a body naming another
+     *  member is ignored and the selection is still the caller's own. */
+    public function test_activate_ignores_a_body_naming_another_member(): void
+    {
+        $owner = User::factory()->create();
+        $teammate = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $teammate->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($owner)
+            ->postJson("/api/environments/{$environment->id}/activate", ['user_id' => $teammate->id])
+            ->assertStatus(200);
+
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $owner->id, 'environment_id' => $environment->id]);
+        $this->assertDatabaseMissing('environment_selections', ['user_id' => $teammate->id]);
+    }
+
+    public function test_deleting_the_selected_environment_removes_the_selection(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $this->select($environment, $user);
+
+        $this->actingAs($user)
+            ->deleteJson("/api/environments/{$environment->id}")
+            ->assertStatus(204);
+
+        $this->assertDatabaseMissing('environment_selections', ['environment_id' => $environment->id]);
     }
 
     public function test_activate_returns_404_for_another_users_environment(): void
@@ -418,6 +503,8 @@ class EnvironmentControllerTest extends TestCase
         $this->actingAs($user)
             ->postJson("/api/environments/{$environment->id}/activate")
             ->assertStatus(404);
+
+        $this->assertDatabaseCount('environment_selections', 0);
     }
 
     public function test_activate_requires_authentication(): void
@@ -425,5 +512,16 @@ class EnvironmentControllerTest extends TestCase
         $environment = Environment::factory()->create();
 
         $this->postJson("/api/environments/{$environment->id}/activate")->assertStatus(401);
+
+        $this->assertDatabaseCount('environment_selections', 0);
+    }
+
+    private function select(Environment $environment, User $user): void
+    {
+        EnvironmentSelection::query()->create([
+            'project_id' => $environment->project_id,
+            'user_id' => $user->id,
+            'environment_id' => $environment->id,
+        ]);
     }
 }

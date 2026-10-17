@@ -188,11 +188,10 @@ export function TopBar() {
     }
   }, [activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
 
-  // The project's environment is shared: a browser with no pick of its own starts on the one
-  // the project has active (set by whoever picked last), unless this user chose "No
-  // Environment" here. Personal differences go through Variables → Global overrides, which
-  // sit above the environment in resolution order. Holding a pick that belongs to this
-  // project also ends an earlier "No Environment" choice.
+  // The selected environment belongs to each account (ADR 037 §1): a browser with no pick of
+  // its own starts on the one this user last selected in the project (`is_active` is the
+  // viewer's own selection, never a teammate's), unless this user chose "No Environment" here.
+  // Holding a pick that belongs to this project also ends an earlier "No Environment" choice.
   useEffect(() => {
     if (!selectedProjectId || !environmentsLoaded) return
     if (activeEnvironmentId != null) {
@@ -200,8 +199,8 @@ export function TopBar() {
       return
     }
     if (hasChosenNoEnvironment(selectedProjectId)) return
-    const shared = environments.find((e) => e.is_active)
-    if (shared) setActiveEnvironment(shared.id)
+    const selected = environments.find((e) => e.is_active)
+    if (selected) setActiveEnvironment(selected.id)
   }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
 
   const activeEnvName =
@@ -224,10 +223,10 @@ export function TopBar() {
       setActiveEnvironment(null)
       return
     }
-    // Mirrors GlobalVariablesPanel.handleActivate — write the server's project-wide
-    // `is_active` flag too, not just this client's localStorage copy, so a teammate
-    // (or this same browser after clearing site data) starts on the same active environment
-    // (the adoption effect above reads it back).
+    // Mirrors GlobalVariablesPanel.handleActivate — write this account's selection on the
+    // server too, not just this client's localStorage copy, so this user's other browsers (or
+    // this one after clearing site data) start on the same environment (the adoption effect
+    // above reads it back). Teammates' selections are untouched (ADR 037 §1).
     const previous = activeEnvironmentId
     setActiveEnvironment(value)
     // Only a server rejection undoes the local pick — a request cut off by a reload or

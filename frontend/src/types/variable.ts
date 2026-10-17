@@ -35,6 +35,8 @@ export interface Environment {
   id: string
   project_id: string
   name: string
+  /** Selected by the signed-in user (ADR 037 §1). Each account has its own selection per project;
+   *  it is not a project-wide flag, so a teammate's switch never changes it. */
   is_active: boolean
   created_at: string
   updated_at: string

@@ -151,7 +151,7 @@ const ACTIVE_ENV_KEY = 'postboy:active-environment-id'
 const _storedActiveEnvironmentId = localStorage.getItem(ACTIVE_ENV_KEY)
 
 /** Projects where this browser's user explicitly picked "No Environment". Without it, the
- *  top bar would re-adopt the project's shared (server-active) environment right after
+ *  top bar would re-adopt this account's server-side selection (ADR 037 §1) right after
  *  that choice. Plain localStorage, not store state: it only guards the adoption effect. */
 const NO_ENV_PROJECTS_KEY = 'postboy:no-environment-projects'
 

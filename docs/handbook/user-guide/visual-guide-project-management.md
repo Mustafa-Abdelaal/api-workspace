@@ -293,7 +293,7 @@ here, after renaming the two starter environments and adding a third, **Local**,
 <summary>⚙ Technical note</summary>
 
 Click the dot next to an environment's name to activate it — only one environment can be active at a
-time per project. Renaming, adding, and deleting environments works the same way as variables: click
+time per project, and the choice is yours: it doesn't change which environment is active for your teammates. Renaming, adding, and deleting environments works the same way as variables: click
 into the name field to rename, or **Add Environment** for a new one seeded with an incrementing default
 name (`Environment 3`, etc.) that you're expected to rename immediately.
 </details>

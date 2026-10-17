@@ -25,7 +25,7 @@ class EnvironmentController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
 
         return EnvironmentResource::collection(
-            $this->environmentService->list($project)
+            $this->environmentService->list($project, $request->user())
         );
     }
 
@@ -44,8 +44,10 @@ class EnvironmentController extends BaseController
 
     public function show(Request $request, string $environment): EnvironmentResource
     {
+        $user = $request->user();
+
         return new EnvironmentResource(
-            $this->environmentService->findForUser($request->user(), $environment)
+            $this->environmentService->withSelectionOf($this->environmentService->findForUser($user, $environment), $user)
         );
     }
 
@@ -73,7 +75,8 @@ class EnvironmentController extends BaseController
     public function activate(Request $request, string $environment): EnvironmentResource
     {
         $model = $this->environmentService->activate(
-            $this->environmentService->findForUser($request->user(), $environment)
+            $this->environmentService->findForUser($request->user(), $environment),
+            $request->user()
         );
 
         return new EnvironmentResource($model);

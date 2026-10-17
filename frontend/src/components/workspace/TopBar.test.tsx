@@ -505,14 +505,14 @@ describe('TopBar', () => {
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
 
-  // ── Shared project environment ────────────────────────────────────────────
+  // ── This account's selected environment (ADR 037 §1) ──────────────────────
 
-  describe('shared active environment', () => {
+  describe('this account\'s selected environment', () => {
     function serveEnvs(...envs: Environment[]) {
       server.use(http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: envs })))
     }
 
-    it('starts a browser with no pick of its own on the environment the project has active', async () => {
+    it('starts a browser with no pick of its own on the environment this account selected', async () => {
       serveEnvs(makeEnv('env-1', 'Staging'), { ...makeEnv('env-2', 'Production'), is_active: true })
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
       renderTopBar()
@@ -520,7 +520,7 @@ describe('TopBar', () => {
       await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
     })
 
-    it('keeps this browser\'s own pick over the project\'s active environment', async () => {
+    it('keeps this browser\'s own pick over the account\'s selected environment', async () => {
       serveEnvs({ ...makeEnv('env-1', 'Staging'), is_active: true }, makeEnv('env-2', 'Production'))
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-2' })
       renderTopBar()
@@ -530,7 +530,7 @@ describe('TopBar', () => {
       expect(useUIStore.getState().activeEnvironmentId).toBe('env-2')
     })
 
-    it('does not re-adopt the shared environment after the user chose "No Environment"', async () => {
+    it('does not re-adopt the account\'s selection after the user chose "No Environment"', async () => {
       const user = userEvent.setup()
       serveEnvs({ ...makeEnv('env-1', 'Staging'), is_active: true })
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
@@ -553,7 +553,7 @@ describe('TopBar', () => {
       await waitFor(() => expect(hasChosenNoEnvironment('proj-1')).toBe(false))
     })
 
-    it('drops another project\'s stale pick and then adopts this project\'s shared environment', async () => {
+    it('drops another project\'s stale pick and then adopts the account\'s selection in this project', async () => {
       serveEnvs(makeEnv('env-1', 'Staging'), { ...makeEnv('env-2', 'Production'), is_active: true })
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-from-other-project' })
       renderTopBar()
@@ -561,7 +561,7 @@ describe('TopBar', () => {
       await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
     })
 
-    it('adopts nothing when the project has no active environment', async () => {
+    it('adopts nothing when the account has no selection in the project', async () => {
       serveEnvs(makeEnv('env-1', 'Staging'))
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
       renderTopBar()

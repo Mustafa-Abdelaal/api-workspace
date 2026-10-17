@@ -16,12 +16,6 @@ class EnvironmentFactory extends Factory
         return [
             'project_id' => Project::factory(),
             'name' => fake()->randomElement(['Local', 'Staging', 'Production', 'Development']),
-            'is_active' => false,
         ];
-    }
-
-    public function active(): static
-    {
-        return $this->state(['is_active' => true]);
     }
 }
