@@ -128,9 +128,62 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 
 ---
 
+## ⚑ Sync: a safe team layer on synced endpoints (UX-sync-override-wipes-human-values)
+**Found:** 2026-10-17 by `/ux-audit deep sync` ([report](audits/2026-10-17-ux-audit-sync/README.md)).
+**Problem:** every deploy push overrides by default (ADR 033). It resets body values, descriptions and params people typed, so synced endpoints stay "keys without values", and any Postman import would be wiped.
+**Options:** **A (recommended):** two layers. A read-only *source layer* the sync owns: contract, field descriptions, allowed values, constraints, generated examples. A *team layer* it never touches: saved values, notes, examples, Postman-imported metadata. The Run view merges team value → source example → generated sample. **B:** default `override: false`; edits survive, but the contract drifts from the code.
+**Size:** L. ADR amending 033, schema for team-layer values/notes, UI lock on source fields.
+**Decision needed:** A or B. Under A, confirm the source-vs-team split. Write the ADR alongside ENV-01's F17.
+
+## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** 0 examples on all 120 PMS endpoints. The spec has none and sync never creates any.
+**Options:** **A (recommended):** one read-only generated example per synced endpoint, from the DTO (sample values) plus the linked Resource in its envelope, plus a 422 from the DTO. Regenerated each push. Imported and saved examples sit beside it. **B:** examples only from Postman import or Save as Example.
+**Size:** L. **Decision needed:** A or B; include 422 (recommended yes).
+
+## ⚑ Sync: Postman "Enrich synced endpoints" import (UX-sync-postman-enrich-import)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** importing a Postman collection into a synced project dedupes only by folder and name, so it duplicates every endpoint as a manual copy.
+**Options:** **A (recommended):** for a project with an integration, the import matches each Postman request to a synced endpoint and imports only examples, values and descriptions into the team layer. It never creates endpoints or touches the contract, and remembers the Postman item id. The matching algorithm is in the [report](audits/2026-10-17-ux-audit-sync/findings.md): method equal, normalize the URL, right-align segments with `{}` slots, a literal mismatch disqualifies, unique top score wins, ties go to "Pick a match". **B:** keep today's import and dedupe by method + path only (still creates duplicates for unmatched ones, and brings no metadata onto synced rows).
+**Size:** XL. **Decision needed:** A; a re-import's latest value wins per field. Depends on the team-layer decision.
+
+## ⚑ Run view: show each body field's description, allowed values and example (UX-run-body-no-field-hints)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** Form body rows show type + required only (`FormBodyEditor.tsx:176–181`, top level only). Descriptions, enums, examples and defaults are only visible in Contract.
+**Options:** **A (recommended):** helper text or an info tooltip per row, an enum select (free text still allowed for variables), example/default as the placeholder, nested rows included. **B:** a "Docs" side panel listing fields for the open endpoint.
+**Size:** M, frontend only, no dependency. **Decision needed:** A or B (A recommended; it can ship before the ADR).
+
+## ⚑ Sync: enum labels end to end (UX-sync-enum-labels)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** allowed values show as "one of 1 | 2". PMS sends `enum` with no labels, and Postboy stores values only.
+**Options:** **A (recommended):** the PMS command adds `x-enum-varnames`/`x-enum-descriptions` from the PHP backed enum (case names, plus `#[Description]` or `label()`). The Postboy mapper stores an additive `fields.enum_labels` (read-only source layer), shown in Contract, the Run select and generated examples. **B:** the PMS command writes the allowed values into the field's description as text only.
+**Size:** L (schema + mapper + UI; sender change in PMS). **Decision needed:** A or B.
+
+## ⚑ Sync: query-param metadata (UX-run-query-params-no-metadata)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** query-param rows are `{key, value, enabled}`. The mapper drops the param's description, type, enum and required (PMS: 0 of 27 described).
+**Options:** **A (recommended):** additive source-layer `description`/`type`/`required`/`enum` on synced param rows, a Description column, type badges and a boolean toggle. **B:** show the spec's param info only in Contract.
+**Size:** L (additive `EndpointResource` fields). **Decision needed:** A or B.
+
+## ⚑ Sync: seed each environment's base URL (UX-sync-no-base-url)
+**Found:** 2026-10-17 by `/ux-audit deep sync`.
+**Problem:** every synced environment starts with "No base URL". The sender's `source.app_url` is ignored.
+**Options:** **A (recommended):** on a push into an environment whose `baseUrl` variable is empty, seed it from `source.app_url` (seed-once, ADR 032 style). **B:** the sender puts `app.url` in `servers`, giving one project-level base URL, which is wrong for dev/stg/prod.
+**Size:** M. **Decision needed:** A, and confirm it fits CLAUDE.md §1's "no per-environment base URL" (it seeds a variable, not a contract field).
+
+---
+
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
+| UX-sync-sample-values | P2 | M | Both | The synced body opens with `""`/`0`/first enum. Generate plausible samples (format, name, constraints) when the spec has no example. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-endpoint-descriptions | P2 | M | Both | 3/120 endpoints have a description. Sender PHPDoc + a docs strip above the request tabs. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-missing-response-contracts | P2 | M | Both | 46/120 synced endpoints have no response Resource. Sender annotations + a Save-as-example nudge after Send. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders (direction call). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-dev-copy-stale | P3 | S | Both | Dev copy (pushed 2026-10-04) has 26 `/:id/api` tenant paths and old names. Re-push with `--dry-run` to confirm they're gone. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
