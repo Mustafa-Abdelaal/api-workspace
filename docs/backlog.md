@@ -237,6 +237,66 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Options:** **A (recommended):** skip step (additive `scenario_steps.enabled`, M) + export run as JSON/JUnit (S–M) now; iterations/data file (L) deferred. **B:** all three. **C:** none.
 **Size:** L overall. **Decision needed:** which pieces to promote.
 
+## ⚑ Postman: environments' Base URL (UX-postman-env-base-url)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch` ([report](audits/2026-10-17-ux-audit-postman-switch/README.md)).
+**Problem:** a Postman environment's `baseUrl` is stored but ignored (`baseUrl` is reserved; one project Base URL, 2026-09-12). With *Production* selected, Send still went to the staging host.
+**Options:** **B (recommended):** on import, write per-environment hosts into a normal variable (e.g. `apiHost`) and set the project Base URL to `{{apiHost}}`; works today, keeps the one-Base-URL decision. **A:** let an environment override the Base URL (reverses 2026-09-12). The same answer settles `UX-sync-no-base-url`.
+**Size:** M (B) · L (A). **Decision needed:** A or B.
+
+## ⚑ Postman: environment-aware import (UX-postman-env-import)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** only the last environment file is kept; an environment file alone is refused; a globals file becomes an environment; re-import duplicates environments by name; a later environment gets blank copies of earlier keys; `secret` values become plain shared values; the imported environment isn't selected.
+**Options:** **A (recommended):** any number of environment files (alone or with a collection), matched by name and filled (never overwritten), collection values copied into new environments, `secret` values to the importer's personal per-environment overrides (ADR 036), globals to Global variables, first one selected. Amend ADR 032. **B:** one environment per import; warn about ignored files and pre-select.
+**Size:** L. **Decision needed:** A or B, and the ADR 032 amendment.
+
+## ⚑ Postman import: say what changed and what was dropped (UX-import-silent-changes)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** only auth and flattening are warned about. Scripts, file fields, GraphQL/binary bodies, HEAD/OPTIONS → GET, disabled rows → enabled, descriptions, example headers/text bodies and folder auth copying all happen silently.
+**Options:** **A (recommended):** plan warnings rendered as a "What changes" section in the preview and on the done screen (Dropped · Changed · Kept with a caveat, per request, copyable). **B:** a static note linking to a handbook page.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Postman import: multipart/file, binary, HEAD/OPTIONS (UX-import-multipart-binary-methods)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** no multipart or binary body and no HEAD/OPTIONS. Form-data is sent as JSON with files empty; HEAD/OPTIONS become GET.
+**Options:** **B (recommended now, S):** text-only form-data → urlencoded, file rows as disabled "(file)" rows, warnings. **A (scope call, L):** additive `multipart` body mode with file rows, a binary body, and HEAD/OPTIONS methods.
+**Size:** L (A) · S (B). **Decision needed:** whether A is in scope, and when.
+
+## ⚑ Postman import: keep the login token habit (UX-import-token-script)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** the `pm.environment.set('accessToken', pm.response.json().token)` test script is dropped; every bearer request then sends an empty token, and nothing points to Extractions.
+**Options:** **A (recommended):** recognise that narrow `…set('<name>', pm.response.json().<path>)` pattern and import it as a saved extraction rule (ADR 034); no code runs (consistent with the script-engine "won't do"). **B:** list scripts only.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Postman export: a collection that runs (UX-export-roundtrip)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** environment-held values export empty (`apiVersion=""`), there's no environment file, form-data becomes raw JSON, the collection description is never imported, and text examples come back empty.
+**Options:** **A (recommended):** export one `.postman_environment.json` per environment alongside the collection (values opt-in, credential-like keys blanked, personal overrides never included); keys equal across environments go out as collection values; import `info.description`. Amend ADR 032's export paragraph. **B:** add a "What doesn't round-trip" note.
+**Size:** M. **Decision needed:** A or B.
+
+## ⚑ Postman import: `/api` stripping loses hosts (UX-import-api-strip-host)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** `https://legacy…/v1/reports/api/summary` imported as `/summary` on the project's host (`importPostman.ts:502-507`, `:978-982`).
+**Options:** strip only a prefix equal to the project's Base URL; never touch an absolute URL on another origin (no direction call).
+**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also in the queue).
+
+## ⚑ Import dialogs: error and warning contrast in light (UX-import-error-contrast-light)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** red-500 error text 3.02:1 and amber-700 warnings 4.25:1 on their tints; unselected tree rows at `opacity-60`.
+**Options:** reuse `OpenApiImportDialog`'s `ErrorBox` (red-700), amber-800, drop the opacity, `role="alert"` (no direction call).
+**Size:** S. **Decision needed:** promote to the next `/ux-audit fix` (also in the queue).
+
+## ⚑ History: find a request across endpoints (UX-postman-history-global)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** history is per endpoint (50, shared, no sender or environment); a Postman user can't find "what I sent on Tuesday".
+**Options:** **B (recommended first, M):** a client-side "My recent sends" list in Search everywhere and the sidebar, with Load into Run. **A (L):** an additive project history endpoint filtered to the viewer, with `user_id` and environment name on new rows.
+**Size:** L (A) · M (B). **Decision needed:** B now, A later?
+
+## ⚑ Examples: text bodies and response headers (UX-examples-text-headers)
+**Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
+**Problem:** `response_body` must be a JSON object and there are no response headers, so imported 429/CSV examples show "No response body saved" and lose `Retry-After`/`Location`.
+**Options:** **A (recommended):** additive `response_headers` and a text body field, used by import, export and Save as Example. **B:** report the loss only.
+**Size:** L. **Decision needed:** A or B.
+
 ---
 
 ## UX Audit Queue
@@ -282,3 +342,30 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-workflow-helper-prose-repeated | P3 | S | Both | The 195-char assertion example repeats in every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-history-step-count | P3 | S | Both | "7 steps · 6/6 passed" doesn't explain the excluded step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-polish-nits | P3 | S | Both | "proj", red-600 errors, bare `token`, pulse w/o reduced motion, no title, no retry, casing. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-import-api-strip-host ⚑ | P1 | S | Both | An absolute URL on another host with `/api/` imports as `/summary` on the project host; strip only the Base URL prefix. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-export-roundtrip ⚑ | P1 | M | Both | The export doesn't run in Postman: env-held values empty, no environment file, form-data → raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-preview-names | P2 | S | Power | The import tree shows method+path, not request names; tree roles without treeitems; 16px chevron. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-env-not-selected | P2 | S | Both | After import, "No Environment" is selected beside two empty default environments; select the imported one. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-folder-order | P2 | S | Both | Root folders created concurrently all get order 0; the sidebar order is scrambled. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-existing-project-defaults | P2 | S | Both | Ignore duplicates starts off; the project list includes projects you can't edit (OpenAPI filters `my_can_edit`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-feedback-gaps | P2 | S | Both | Env-only refusal copy, silent non-.json drops, raw SyntaxError, v2.0/v2.1 mismatch, no count on Import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-sidebar-filter-enter-collapses | P2 | S | Power | Filter → ↓ lands on the folder, Enter collapses it, and it stays collapsed across queries. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-tabs-active-offscreen | P2 | S | Power | The active tab isn't scrolled into view (7th tab hidden at 1280px). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-terminology-map | P2 | S | Both | No "Coming from Postman" map (collection→project, Runner→Workflows, scripts→Extractions). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-search-word-order | P3 | S | Power | "stats orders" and "GET /orders" find nothing; match tokens in any order, including the method. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-dto-field-writes | P3 | M | Power | DTO fields are written one request at a time; every progress line is announced. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-shortcut-map | P3 | S | Power | Duplicate "Search everywhere" key; no Postman column; desktop Ctrl+W swallowed silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-curl-import-form-file | P3 | S | Power | `--form f=@file` becomes literal text; `--data-urlencode` without -G becomes query params. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-export-findability | P3 | S | Both | Export only at the bottom of Settings → Overview; object URL revoked right after click. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-code-snippets | P3 | M | Power | Copy as cURL only; add fetch and Python requests (not SDK codegen). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-descriptions | P3 | S | Both | `info.description` isn't imported (the export writes it); markdown descriptions show raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-openapi-import-preview-paths | P3 | S | Power | The OpenAPI preview shows `{}` paths; show the original path. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-polish-nits | P3 | S | Both | Dead ResponseDisplay.tsx; colour-only tab status dot; status aria-labels replace visible text. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
