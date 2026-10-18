@@ -9,7 +9,7 @@ import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioSte
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { RunComparisonView } from '@/features/scenarios/components/RunComparisonView'
 import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
-import { computeFlakyAssertions, type FlakyAssertion } from '@/lib/scenarioFlakiness'
+import { computeFlakyAssertions, runEnvironmentLabel, type FlakyAssertion } from '@/lib/scenarioFlakiness'
 import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
@@ -113,6 +113,15 @@ function ScenarioRunHistoryRow({
           <span className="text-[11px] font-mono text-foreground/80 flex-1 truncate">
             {runLabel}
           </span>
+          {/* Where and by whom (ADR 037 §6.2), so local, staging and prod runs never mix unlabelled. */}
+          <span className="text-[10px] text-muted-foreground shrink-0 max-w-[30%] truncate" title="Environment the run used">
+            {runEnvironmentLabel(run)}
+          </span>
+          {run.created_by_name && (
+            <span className="text-[10px] text-muted-foreground shrink-0 max-w-[20%] truncate" title="Run by">
+              {run.created_by_name}
+            </span>
+          )}
           <span className="text-[10px] text-muted-foreground shrink-0">
             {run.steps.length} step{run.steps.length === 1 ? '' : 's'}
           </span>
@@ -189,6 +198,7 @@ function FlakyAssertionRow({ flaky }: { flaky: FlakyAssertion }) {
         ))}
       </div>
       <span className="text-[10px] font-mono text-foreground/80 truncate">
+        {flaky.environmentName !== null && <span className="text-muted-foreground">[{flaky.environmentName}] </span>}
         <span className="text-muted-foreground">{flaky.stepLabel}:</span> {flaky.label}
       </span>
     </div>
@@ -203,10 +213,10 @@ function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
     <div className="flex flex-col gap-1 rounded-sm bg-amber-500/10 ring-1 ring-amber-500/30 py-1.5">
       <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
         <AlertTriangle size={11} />
-        Flaky assertion{flaky.length === 1 ? '' : 's'} — inconsistent across recent runs
+        Flaky assertion{flaky.length === 1 ? '' : 's'} — inconsistent across recent runs in the same environment
       </span>
       {flaky.map((f) => (
-        <FlakyAssertionRow key={`${f.stepId}-${f.kind}-${f.ruleIndex}`} flaky={f} />
+        <FlakyAssertionRow key={`${f.environmentName ?? ''}-${f.stepId}-${f.kind}-${f.ruleIndex}`} flaky={f} />
       ))}
     </div>
   )

@@ -25,7 +25,7 @@ class ResourceController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
 
         return ResourceResource::collection(
-            $this->resourceService->list($project)
+            $this->resourceService->list($project, $request->user())
         );
     }
 
@@ -74,6 +74,6 @@ class ResourceController extends BaseController
     {
         $resource = $this->resourceService->findForUser($request->user(), $resource);
 
-        return response()->json(['data' => $this->resourceService->getUsages($resource)]);
+        return response()->json(['data' => $this->resourceService->getUsages($resource, $request->user())]);
     }
 }

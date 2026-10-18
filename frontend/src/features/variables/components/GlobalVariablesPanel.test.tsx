@@ -41,7 +41,7 @@ function renderPanel() {
 }
 
 function makeEnv(id: string, name: string): Environment {
-  return { id, project_id: 'proj-1', name, is_active: false, created_at: '', updated_at: '' }
+  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, created_at: '', updated_at: '' }
 }
 
 function makeEnvVar(id: string, key: string, value: string): EnvironmentVariable {
@@ -775,6 +775,22 @@ describe('GlobalVariablesPanel', () => {
 
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
     expect(screen.queryByDisplayValue('baseUrl')).not.toBeInTheDocument()
+  })
+
+  it('shows your private local environment without a rename field (ADR 037 §3)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'local'), is_local: true }, makeEnv('env-2', 'staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('staging')).toBeInTheDocument())
+    expect(screen.queryByDisplayValue('local')).not.toBeInTheDocument()
+    expect(screen.getByText('(private)')).toBeInTheDocument()
   })
 
   it('activation dot activates the environment without collapsing the accordion', async () => {

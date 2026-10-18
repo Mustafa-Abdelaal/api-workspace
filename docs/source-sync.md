@@ -81,7 +81,7 @@ Accept: application/json
 The sync code is one of two kinds (ADR 037 §2), told apart by its prefix:
 
 - the **project code** (`pbi_…`, the integration's token): used by deployments. It acts as the integration and may name any environment except `local`.
-- a **personal code** (`pbu_…`): one per member who may edit the project, generated on the Integrations tab. It acts as that member, who must still be allowed to edit the project when the push arrives, and pushes only to their `local` environment: `environment` is `"local"` or omitted (omitted means `local`). **Until private local environments land (F21) a personal push must be a dry run**; anything else is refused with 409 and writes nothing. A developer's local run sends its personal code and `"environment": "local"`.
+- a **personal code** (`pbu_…`): one per member who may edit the project, generated on the Integrations tab. It acts as that member, who must still be allowed to edit the project when the push arrives, and pushes only to their `local` environment: `environment` is `"local"` or omitted (omitted means `local`). The push lands in that member's **private `local` environment** (created on their first push, one per member per project, visible only to them, ADR 037 §3). A local contract never writes shared rows: endpoints and Resources only it has are created local-only to the member (`local_owner_id`) and become shared when a shared contract includes them; shared rows it changes stay as they are (the member sees the difference through their local contract while `local` is selected); an `override` resets only the member's own local-only rows; its removals mark only those rows; its server variables go into the member's `local` environment and it never fills the Base URL; and nothing is recorded on the integration. `local` is reserved: a member's local environment is always named `local` and can't be renamed, no shared environment may be created or renamed to `local` (422), and the project code is refused (422) for `local`. A developer's local run sends its personal code and `"environment": "local"`.
 
 ```json
 {
@@ -190,7 +190,6 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
 |---|---|
 | **401** | Unknown key **or** a wrong/missing code (project or personal; a personal code sent with another integration's key too). All get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
 | **403** | A personal code whose member can no longer edit the project (`This personal code belongs to an account that can no longer edit the project.`). |
-| **409** | A personal push that isn't a dry run, until private local environments land (F21). |
 | **413** | Payload over the size cap (10 MB). |
 | **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a 1–255 character string without surrounding whitespace, the wrong `environment` for the kind of code (`local` with the project code; anything but `local` or none with a personal code), or an unsupported `x-postboy.schema_version`. |
 | **429** | Throttled (30 pushes/minute per integration key and client IP). |

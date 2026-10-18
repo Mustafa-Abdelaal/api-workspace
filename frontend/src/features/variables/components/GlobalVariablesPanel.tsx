@@ -1000,7 +1000,8 @@ function ProjectTab() {
                     className={`w-3 h-3 rounded-full border transition-colors ${activeEnvironmentId === env.id ? 'bg-green-500 border-green-500' : 'border-muted-foreground group-hover:border-green-500'}`}
                   />
                 </button>
-                {canEdit ? (
+                {/* A private local environment is always named `local` (ADR 037 §3): no rename. */}
+                {canEdit && !env.is_local ? (
                   <Input
                     className="flex-1 h-7 font-mono text-xs border-0 bg-transparent shadow-none focus-visible:ring-0 px-1 cursor-text"
                     defaultValue={env.name}
@@ -1016,7 +1017,18 @@ function ProjectTab() {
                     aria-label="Environment name"
                   />
                 ) : (
-                  <span className="flex-1 h-7 flex items-center font-mono text-xs px-1 truncate" title={env.name}>{env.name}</span>
+                  <span
+                    className="flex-1 h-7 flex items-center gap-1 font-mono text-xs px-1 truncate"
+                    title={env.is_local ? 'Your private local environment: only you see it, and its name is fixed' : env.name}
+                  >
+                    {env.name}
+                    {env.is_local && (
+                      <>
+                        <Lock size={10} className="shrink-0 text-muted-foreground" aria-hidden="true" />
+                        <span className="sr-only"> (private)</span>
+                      </>
+                    )}
+                  </span>
                 )}
                 <button
                   className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground"

@@ -118,7 +118,7 @@ class ProjectIntegrationService extends BaseService
     public function deleteContract(ProjectIntegration $integration, string $contractId, User $actor): void
     {
         $this->enforceOwner($integration->project, $actor);
-        $this->integrationContractService->deleteForIntegration($integration, $contractId);
+        $this->integrationContractService->deleteForIntegration($integration, $contractId, $actor);
     }
 
     /** One integration per project; keys are unique across every project (the key alone must

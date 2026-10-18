@@ -26,7 +26,7 @@ class EndpointController extends BaseController
         $project = $this->projectService->findForUser($request->user(), $project);
 
         return EndpointResource::collection(
-            $this->endpointService->list($project)
+            $this->endpointService->list($project, $request->user())
         );
     }
 

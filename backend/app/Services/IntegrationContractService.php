@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\Endpoint;
+use App\Models\Environment;
 use App\Models\IntegrationContract;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -36,13 +38,16 @@ class IntegrationContractService extends BaseService
             ->first();
     }
 
-    /** Import path: every endpoint key in the integration's contracts other than `$except`'s.
+    /** Import path: every endpoint key in the integration's **shared** contracts other than
+     *  `$except`'s. A member's local contract never keeps a shared row (ADR 037 §3).
+     *
      *  @return array<string, true> */
     public function otherEndpointKeysForImport(ProjectIntegration $integration, ?IntegrationContract $except): array
     {
         $keys = [];
         $contracts = $this->getQuery()
             ->where('project_integration_id', $integration->id)
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', fn ($q) => $q->whereNull('owner_id')))
             ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
             ->get();
         foreach ($contracts as $contract) {
@@ -82,12 +87,15 @@ class IntegrationContractService extends BaseService
     /** The project's stored contracts, most recently synced first (ADR 031 §6). Sorted here, not in
      *  SQL: a MySQL sort carries each row's whole `contract`, which for a large push overflows the
      *  server's sort buffer ("Out of sort memory"); a project has only a handful of rows. The caller
-     *  has checked membership. @return Collection<int, IntegrationContract> */
-    public function listForProject(Project $project): Collection
+     *  has checked membership. Another member's local contract is left out (ADR 037 §3).
+     *
+     *  @return Collection<int, IntegrationContract> */
+    public function listForProject(Project $project, User $viewer): Collection
     {
         /** @var Collection<int, IntegrationContract> $contracts */
         $contracts = $this->getQuery()
             ->whereHas('integration', fn ($query) => $query->where('project_id', $project->id))
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', Environment::visibleTo($viewer)))
             ->with('environment')
             ->get();
 
@@ -101,14 +109,14 @@ class IntegrationContractService extends BaseService
      *
      * @return list<array{contract: IntegrationContract, endpoint: array<string, mixed>, resource_fields: list<array<string, mixed>>}>
      */
-    public function listForEndpoint(Endpoint $endpoint): array
+    public function listForEndpoint(Endpoint $endpoint, User $viewer): array
     {
         if ($endpoint->source_key === null) {
             return [];
         }
 
         $entries = [];
-        foreach ($this->listForProject($endpoint->project) as $contract) {
+        foreach ($this->listForProject($endpoint->project, $viewer) as $contract) {
             /** @var IntegrationContract $contract */
             /** @var array<string, mixed>|null $stored */
             $stored = $contract->contract['endpoints'][$endpoint->source_key] ?? null;
@@ -130,28 +138,43 @@ class IntegrationContractService extends BaseService
     /**
      * Drops one source's contract (ADR 031 §6), under the project's row lock so it can't interleave
      * with a push. Rows whose key the dropped contract had and no remaining contract has are marked
-     * removed; dropping the last contract marks nothing, since no remaining source has spoken. A
-     * contract under another integration is a 404. The caller has checked that the actor owns the
-     * project.
+     * removed; dropping the last shared contract marks nothing, since no remaining source has
+     * spoken. Only shared contracts and shared rows count (ADR 037 §3): dropping the actor's own
+     * local contract marks nothing. A contract under another integration, or another member's local
+     * contract, is a 404. The caller has checked that the actor owns the project.
      */
-    public function deleteForIntegration(ProjectIntegration $integration, string $id): void
+    public function deleteForIntegration(ProjectIntegration $integration, string $id, User $actor): void
     {
-        DB::transaction(function () use ($integration, $id): void {
+        DB::transaction(function () use ($integration, $id, $actor): void {
             $project = $this->projectService->lockForIntegration($integration);
             /** @var IntegrationContract $contract */
-            $contract = $this->getQuery()->where('project_integration_id', $integration->id)->findOrFail($id);
+            $contract = $this->getQuery()
+                ->where('project_integration_id', $integration->id)
+                ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', Environment::visibleTo($actor)))
+                ->with('environment')
+                ->findOrFail($id);
             $dropped = $contract->contract['endpoints'] ?? [];
+            $local = $contract->environment?->owner_id !== null;
             $contract->delete();
 
-            if (! $this->getQuery()->where('project_integration_id', $integration->id)->exists()) {
+            if ($local || ! $this->hasSharedContract($integration)) {
                 return;
             }
             $remaining = $this->otherEndpointKeysForImport($integration, null);
             $removed = $this->endpointService->listSourcedForImport($project)
-                ->filter(fn (Endpoint $row) => isset($dropped[$row->source_key]) && ! isset($remaining[$row->source_key]) && $row->source_removed_at === null);
+                ->filter(fn (Endpoint $row) => $row->local_owner_id === null && isset($dropped[$row->source_key]) && ! isset($remaining[$row->source_key]) && $row->source_removed_at === null);
             if ($removed->isNotEmpty()) {
                 $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
             }
         });
+    }
+
+    /** Whether the integration still has a shared contract (an environment's or the Manual push). */
+    private function hasSharedContract(ProjectIntegration $integration): bool
+    {
+        return $this->getQuery()
+            ->where('project_integration_id', $integration->id)
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', fn ($q) => $q->whereNull('owner_id')))
+            ->exists();
     }
 }

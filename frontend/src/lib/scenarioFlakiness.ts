@@ -1,6 +1,9 @@
 import type { AssertionResult, ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 export interface FlakyAssertion {
+  /** The environment whose runs flip (ADR 037 §6.2): runs are only compared with runs from the same
+   *  environment, so local, staging and prod never mix. `null` for runs that recorded none. */
+  environmentName: string | null
   stepId: string
   stepLabel: string
   kind: 'perThread' | 'batch'
@@ -28,6 +31,27 @@ function maxRuleCount(runs: ScenarioRun[], stepId: string, kind: 'perThread' | '
   return max
 }
 
+/** How History, Compare and the flaky banner name the environment a run used (ADR 037 §6.2). */
+export function runEnvironmentLabel(run: Pick<ScenarioRun, 'environment_name'>): string {
+  return run.environment_name ?? 'No environment recorded'
+}
+
+/**
+ * Flaky rules per environment (ADR 037 §6.2): the runs are grouped by the environment they ran in,
+ * in the order each environment first appears, and each group is checked on its own, so a rule that
+ * passes on staging and fails on local is not called flaky.
+ */
+export function computeFlakyAssertions(runs: ScenarioRun[]): FlakyAssertion[] {
+  const groups = new Map<string | null, ScenarioRun[]>()
+  for (const run of runs) {
+    const name = run.environment_name ?? null
+    groups.set(name, [...(groups.get(name) ?? []), run])
+  }
+  return [...groups.entries()].flatMap(([environmentName, group]) =>
+    computeFlakyAssertionsInOneEnvironment(group).map((flaky) => ({ ...flaky, environmentName })),
+  )
+}
+
 /**
  * Flags an assertion rule — identified by its step plus its position in that step's own
  * `perThread`/`batch` rule list, stable across runs as long as the suite's step/assertion
@@ -38,7 +62,7 @@ function maxRuleCount(runs: ScenarioRun[], stepId: string, kind: 'perThread' | '
  * Pure function over already-persisted `ScenarioRun.steps[].assertionResults` — the same
  * zero-backend-change precedent as the Contract Health view and Run Comparison.
  */
-export function computeFlakyAssertions(runs: ScenarioRun[]): FlakyAssertion[] {
+function computeFlakyAssertionsInOneEnvironment(runs: ScenarioRun[]): Omit<FlakyAssertion, 'environmentName'>[] {
   if (runs.length < 2) return []
   const orderedRuns = [...runs].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
 
@@ -53,7 +77,7 @@ export function computeFlakyAssertions(runs: ScenarioRun[]): FlakyAssertion[] {
     }
   }
 
-  const flaky: FlakyAssertion[] = []
+  const flaky: Omit<FlakyAssertion, 'environmentName'>[] = []
 
   for (const stepId of stepIds) {
     const stepLabel = stepLabels.get(stepId) ?? stepId

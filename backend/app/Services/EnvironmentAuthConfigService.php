@@ -53,7 +53,11 @@ class EnvironmentAuthConfigService extends BaseService
     protected function validateBeforeUpdate(Environment $environment, EnvironmentAuthConfigDTO $dto): void
     {
         Validator::validate($dto->toArray(), [
-            'login_endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')->where('project_id', $environment->project_id)],
+            // A shared environment's login endpoint is shared; a local one may also use its owner's
+            // local-only endpoints (ADR 037 §3).
+            'login_endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')
+                ->where('project_id', $environment->project_id)
+                ->where(fn ($q) => $q->whereNull('local_owner_id')->orWhere('local_owner_id', $environment->owner_id))],
         ]);
     }
 }

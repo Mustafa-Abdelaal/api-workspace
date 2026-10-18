@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Lock, Send, Trash2 } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -303,6 +303,7 @@ export function ScenarioStepCard({
                 onSelect={onEndpointSelect}
                 disabled={isPending}
                 stepKey={step.key}
+                unavailableLabel={step.endpointPrivateTo ? `Private to ${step.endpointPrivateTo}` : undefined}
               />
             ) : (
               <>
@@ -353,6 +354,15 @@ export function ScenarioStepCard({
           <Trash2 size={12} />
         </button>
       </div>
+
+      {step.mode === 'endpoint' && step.endpointPrivateTo && (
+        <p className="flex items-start gap-1 pl-6 text-[10px] text-muted-foreground leading-tight">
+          <Lock size={10} className="mt-px shrink-0" aria-hidden="true" />
+          <span>
+            Private to {step.endpointPrivateTo}, removed when their local environment expires.
+          </span>
+        </p>
+      )}
 
       {missingRequiredFields.length > 0 && (
         <p id={missingRequiredId} className="flex items-start gap-1 pl-6 text-[10px] text-amber-700 dark:text-amber-400 leading-tight">

@@ -144,6 +144,35 @@ class ScenarioRunControllerTest extends TestCase
             ->assertJsonPath('data.steps.0.blocking', false);
     }
 
+    public function test_store_records_the_environment_and_returns_the_runner(): void
+    {
+        $user = User::factory()->create(['name' => 'Alice']);
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $runId = $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/runs", [...$this->validRunPayload(), 'environment_name' => 'staging'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.environment_name', 'staging')
+            ->assertJsonPath('data.created_by_name', 'Alice')
+            ->json('data.id');
+
+        $this->actingAs($user)->getJson("/api/scenario-runs/{$runId}")
+            ->assertJsonPath('data.environment_name', 'staging')
+            ->assertJsonPath('data.created_by_name', 'Alice');
+        $this->actingAs($user)->getJson("/api/scenario-suites/{$suite->id}/runs")
+            ->assertJsonPath('data.0.environment_name', 'staging')
+            ->assertJsonPath('data.0.created_by_name', 'Alice');
+
+        // A run without an environment (none selected, or recorded before F21) reads null.
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $this->validRunPayload())
+            ->assertStatus(201)
+            ->assertJsonPath('data.environment_name', null);
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", [...$this->validRunPayload(), 'environment_name' => str_repeat('x', 256)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['environment_name']);
+    }
+
     public function test_store_requires_authentication(): void
     {
         $suite = ScenarioSuite::factory()->create();

@@ -1464,7 +1464,7 @@ describe('executeImport', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, is_local: false, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null,
@@ -1487,7 +1487,7 @@ describe('executeImport', () => {
     vi.mocked(updateEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
       order: 0, method: 'GET', path: '/users', name: 'Get Users', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, is_local: false, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
@@ -1495,7 +1495,7 @@ describe('executeImport', () => {
       response_body: null, contract_snapshot: null, order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironment).mockResolvedValue({
-      id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false,
+      id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false, is_local: false,
       created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironmentVariable).mockResolvedValue({
@@ -1597,7 +1597,7 @@ describe('executeImport', () => {
         id, project_id: 'existing-proj', folder_id: folderId, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
         order: 0, method: 'GET' as const, path: '/x', name, description: null,
         auth_type: 'none' as const, auth_config: null, query_params: null, headers: null, body: null,
-        body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+        body_mode: null, path_params: null, is_local: false, source: null, created_at: '', updated_at: '',
       }
     }
     const collection = makeCollection({
@@ -2100,6 +2100,16 @@ describe('executeImport', () => {
     expect(createEnvironmentVariable).toHaveBeenCalledWith(ENV_ID, { key: 'host', value: 'https://example.com' })
   })
 
+  it('imports an environment file named "local" as "local (imported)", since "local" is reserved (ADR 037 §3)', async () => {
+    const env = makeEnvFile('local', [{ key: 'host', value: 'http://localhost:8000' }])
+    const steps: string[] = []
+    await executeImport(buildImportPlan(makeCollection(), env), { mode: 'new', name: 'Test' }, (label) => steps.push(label))
+    expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'local (imported)' })
+    expect(createEnvironment).not.toHaveBeenCalledWith(PROJ_ID, { name: 'local' })
+    expect(createEnvironmentVariable).toHaveBeenCalledWith(ENV_ID, { key: 'host', value: 'http://localhost:8000' })
+    expect(steps).toContain('Created environment "local (imported)" ("local" is reserved for your private local environment)')
+  })
+
   it('skips environment creation when no env variables are present', async () => {
     const plan = buildImportPlan(makeCollection(), null)
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
@@ -2236,7 +2246,7 @@ describe('executeImport — placeholder variables', () => {
 
   type EnvRow = ReturnType<typeof envVariable>
   function environment(id: string, name: string) {
-    return { id, project_id: PROJECT, name, is_active: false, created_at: '', updated_at: '' }
+    return { id, project_id: PROJECT, name, is_active: false, is_local: false, created_at: '', updated_at: '' }
   }
   function envVariable(environmentId: string, key: string, value: string | null = 'set') {
     return { id: `ev-${environmentId}-${key}`, environment_id: environmentId, key, value, created_at: '', updated_at: '' }
@@ -2275,7 +2285,7 @@ describe('executeImport — placeholder variables', () => {
     vi.mocked(createEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJECT, folder_id: null, resource_id: null, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,
       order: 0, method: 'GET', path: '/x', name: 'Get Order', description: null,
-      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+      auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null, body_mode: null, path_params: null, is_local: false, source: null, created_at: '', updated_at: '',
     })
     vi.mocked(createDTO).mockResolvedValue({
       id: DTO_ID, endpoint_id: EP_ID, description: null, used_by_count: 1, used_by: null, created_at: '', updated_at: '',
@@ -2334,6 +2344,15 @@ describe('executeImport — placeholder variables', () => {
     const last = steps[steps.length - 1]
     expect(last[0]).toBe("Added 5 empty variables for the requests' {{placeholders}}")
     expect(last[1]).toBe(last[2])
+  })
+
+  it('adds variables through a shared environment, never only to the viewer\'s private local one (ADR 037 §3)', async () => {
+    // `local` sorts first, but a key created there wouldn't reach the shared environments.
+    givenEnvironments({ 'env-local': [], 'env-dev': [], 'env-prod': [] })
+    environments[0] = { ...environments[0], name: 'local', is_local: true }
+    await executeImport(buildImportPlan(collection, null), { mode: 'existing', projectId: PROJECT }, () => {})
+
+    expect(seeded().map(([envId]) => envId)).toEqual(['env-dev', 'env-dev', 'env-dev', 'env-dev', 'env-dev', 'env-dev'])
   })
 
   it('leaves out names a project variable (any case), every environment or a Global variable already has', async () => {

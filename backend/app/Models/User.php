@@ -68,6 +68,30 @@ class User extends Authenticatable
         return $this->hasMany(IntegrationUserToken::class);
     }
 
+    /** The member's private local environments, one per project (ADR 037 §3). @return HasMany<Environment, $this> */
+    public function localEnvironments(): HasMany
+    {
+        return $this->hasMany(Environment::class, 'owner_id');
+    }
+
+    /** Endpoints only this member's local contract has (ADR 037 §3). @return HasMany<Endpoint, $this> */
+    public function localEndpoints(): HasMany
+    {
+        return $this->hasMany(Endpoint::class, 'local_owner_id');
+    }
+
+    /** Resources only this member's local contract has (ADR 037 §3). @return HasMany<\App\Models\Resource, $this> */
+    public function localResources(): HasMany
+    {
+        return $this->hasMany(Resource::class, 'local_owner_id');
+    }
+
+    /** The member's selected environment in each project (ADR 037 §1). @return HasMany<EnvironmentSelection, $this> */
+    public function environmentSelections(): HasMany
+    {
+        return $this->hasMany(EnvironmentSelection::class);
+    }
+
     /** @return BelongsToMany<Team, $this> */
     public function teams(): BelongsToMany
     {

@@ -58,6 +58,8 @@ export interface Endpoint {
   chain_rules?: EndpointChainRule[] | null
   /** `null` on endpoints no import touched. */
   source: EndpointSource | null
+  /** Exists only in the signed-in user's own local contract (ADR 037 §3); nobody else receives such an endpoint. */
+  is_local: boolean
   created_at: string
   updated_at: string
 }

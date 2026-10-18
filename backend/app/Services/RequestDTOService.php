@@ -33,10 +33,10 @@ class RequestDTOService extends BaseService
         );
 
         return $this->getQuery()
-            ->whereHas('endpoint', fn ($q) => $q->where('project_id', $project->id))
+            ->whereHas('endpoint', fn ($q) => $q->where('project_id', $project->id)->where(Endpoint::visibleTo($user)))
             ->with([
                 'endpoint:id,name,method,path',
-                'referencingEndpoints:id,name,method,path,request_schema_id',
+                'referencingEndpoints' => fn ($q) => $q->where(Endpoint::visibleTo($user))->select(['id', 'name', 'method', 'path', 'request_schema_id']),
             ])
             ->get();
     }
@@ -48,7 +48,7 @@ class RequestDTOService extends BaseService
 
         return $dto?->loadMissing([
             'endpoint:id,name,method,path',
-            'referencingEndpoints:id,name,method,path,request_schema_id',
+            'referencingEndpoints' => fn ($q) => $q->where(Endpoint::visibleTo($user))->select(['id', 'name', 'method', 'path', 'request_schema_id']),
         ]);
     }
 
@@ -66,6 +66,7 @@ class RequestDTOService extends BaseService
         /** @var RequestDTO */
         return $this->getQuery()
             ->whereHas('endpoint.project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+            ->whereHas('endpoint', Endpoint::visibleTo($user))
             ->findOrFail($dtoId);
     }
 

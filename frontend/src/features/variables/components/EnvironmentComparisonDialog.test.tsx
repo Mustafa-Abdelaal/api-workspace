@@ -10,7 +10,7 @@ import type { Environment, EnvironmentVariable } from '@/types/variable'
 const API = 'http://localhost:8000/api'
 
 function makeEnv(id: string, name: string): Environment {
-  return { id, project_id: 'proj-1', name, is_active: false, created_at: '', updated_at: '' }
+  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, created_at: '', updated_at: '' }
 }
 
 function makeEnvVar(id: string, key: string, value: string | null): EnvironmentVariable {

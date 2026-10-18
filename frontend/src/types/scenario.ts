@@ -92,6 +92,9 @@ export interface ScenarioStep {
   /** When `false`, this step's failure (a dispatch error or a failed assertion) does not mark the
    * overall run as failed and is excluded from the run's aggregate outcome. Defaults to `true`. */
   blocking: boolean
+  /** The name of the member whose local-only endpoint this step is bound to (ADR 037 §6.3), shown to
+   *  everyone, including members who can't open that endpoint; `null` for a shared or no endpoint. */
+  endpoint_private_to: string | null
   created_at: string
   updated_at: string
 }
@@ -205,6 +208,11 @@ export interface ScenarioRun {
   id: string
   scenario_suite_id: string
   created_by: string
+  /** Who ran it (ADR 037 §6.2). */
+  created_by_name: string | null
+  /** The environment the run used, written by the client; `null` for a run with none selected or
+   *  recorded before runs kept it (ADR 037 §6.2). */
+  environment_name: string | null
   passed: boolean | null
   started_at: string
   finished_at: string
@@ -219,4 +227,5 @@ export interface CreateScenarioRunPayload {
   passed: boolean | null
   started_at: string
   finished_at: string
+  environment_name: string | null
 }

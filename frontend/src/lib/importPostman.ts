@@ -24,6 +24,9 @@ import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { FormBodyRow } from '@/types/request'
 import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 
+/** The name of each member's private local environment, which no other environment may take (ADR 037 §3). */
+const RESERVED_ENVIRONMENT_NAME = 'local'
+
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
 interface PostmanHeader {
@@ -1139,8 +1142,11 @@ async function placeholderSeedTargets(projectId: string, names: string[]): Promi
       targets.push({ environmentId: null, key: name })
       continue
     }
-    const lacking = environments.findIndex((_, i) => !environmentKeys[i].has(lower))
-    if (lacking === -1) continue
+    // A shared environment first: the server mirrors a key added there into every environment,
+    // while one added to the viewer's private `local` stays there (ADR 037 §3).
+    const lackingAll = environments.flatMap((_, i) => (environmentKeys[i].has(lower) ? [] : [i]))
+    if (lackingAll.length === 0) continue
+    const lacking = lackingAll.find((i) => !environments[i].is_local) ?? lackingAll[0]
     const spelling = environmentKeys.find((keys) => keys.has(lower))?.get(lower) ?? name
     targets.push({ environmentId: environments[lacking].id, key: spelling })
   }
@@ -1209,7 +1215,11 @@ async function importCollectionVariables(projectId: string, variables: ImportPla
         outcome.target = 'project'
         continue
       }
-      const lacking = environments.flatMap((_, i) => (environmentKeys[i].has(lower) ? [] : [i]))
+      // Shared environments first, so the key is mirrored to every environment; a key created in the
+      // viewer's private `local` would stay there (ADR 037 §3).
+      const lacking = environments
+        .flatMap((_, i) => (environmentKeys[i].has(lower) ? [] : [i]))
+        .sort((a, b) => Number(environments[a].is_local) - Number(environments[b].is_local))
       if (lacking.length === 0) continue
       const spelling = environmentKeys.find((keys) => keys.has(lower))?.get(lower) ?? key
       await createEnvironmentVariable(environments[lacking[0]].id, { key: spelling, value: v.value })
@@ -1539,7 +1549,11 @@ export async function executeImport(
   }
 
   // ── Step 5: Environment + variables ──────────────────────────────────────
-  async function importEnvironmentFileStep(environmentName: string) {
+  async function importEnvironmentFileStep(fileEnvironmentName: string) {
+    // `local` is reserved for each member's private local environment (ADR 037 §3; the server
+    // matches it exactly, after trimming), so a Postman environment called `local` gets another name.
+    const reserved = fileEnvironmentName.trim() === RESERVED_ENVIRONMENT_NAME
+    const environmentName = reserved ? `${RESERVED_ENVIRONMENT_NAME} (imported)` : fileEnvironmentName
     const env = await createEnvironment(projectId, { name: environmentName })
     // A new environment starts with every key its siblings have, with no value — the collection
     // variables just added among them. A key the file sets is filled in rather than created a
@@ -1560,7 +1574,11 @@ export async function executeImport(
       }
       result.variableCount++
     }
-    step(`Created environment "${environmentName}"`)
+    step(
+      reserved
+        ? `Created environment "${environmentName}" ("${RESERVED_ENVIRONMENT_NAME}" is reserved for your private local environment)`
+        : `Created environment "${environmentName}"`,
+    )
   }
 
   // An existing project with no environment gets one from the file first, so the collection

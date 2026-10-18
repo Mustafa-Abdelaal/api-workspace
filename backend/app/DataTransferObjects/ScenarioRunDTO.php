@@ -10,6 +10,7 @@ final class ScenarioRunDTO extends BaseDTO
         public readonly ?bool $passed = null,
         public readonly ?string $startedAt = null,
         public readonly ?string $finishedAt = null,
+        public readonly ?string $environmentName = null,
         private readonly array $provided = [],
     ) {}
 
@@ -21,6 +22,7 @@ final class ScenarioRunDTO extends BaseDTO
             passed: array_key_exists('passed', $data) ? $data['passed'] : null,
             startedAt: $data['started_at'] ?? null,
             finishedAt: $data['finished_at'] ?? null,
+            environmentName: $data['environment_name'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -33,6 +35,7 @@ final class ScenarioRunDTO extends BaseDTO
             'passed' => $this->passed,
             'started_at' => $this->startedAt,
             'finished_at' => $this->finishedAt,
+            'environment_name' => $this->environmentName,
         ], array_flip($this->provided));
     }
 
@@ -44,6 +47,7 @@ final class ScenarioRunDTO extends BaseDTO
             'passed' => ['sometimes', 'nullable', 'boolean'],
             'started_at' => ['required', 'date'],
             'finished_at' => ['required', 'date'],
+            'environment_name' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

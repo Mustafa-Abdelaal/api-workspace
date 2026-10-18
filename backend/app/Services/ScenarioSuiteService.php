@@ -13,6 +13,9 @@ use Illuminate\Validation\Rule;
 
 class ScenarioSuiteService extends BaseService
 {
+    /** A suite's steps, each with whose local-only endpoint it is bound to, if any (ADR 037 §6.3). */
+    private const STEPS = ['steps.endpoint:id,local_owner_id', 'steps.endpoint.localOwner:id,name'];
+
     public function __construct(private readonly ScenarioSuite $scenarioSuite) {}
 
     public function getModel(): Model
@@ -22,13 +25,13 @@ class ScenarioSuiteService extends BaseService
 
     public function list(Project $project): Collection
     {
-        return $project->scenarioSuites()->with('steps')->get();
+        return $project->scenarioSuites()->with(self::STEPS)->get();
     }
 
     public function create(Project $project, User $user, ScenarioSuiteDTO $dto): ScenarioSuite
     {
         if ($dto->steps !== null) {
-            $this->validateStepEndpoints($project, $dto->steps);
+            $this->validateStepEndpoints($project, $user, $dto->steps, []);
         }
 
         $suite = $project->scenarioSuites()->create([
@@ -42,22 +45,22 @@ class ScenarioSuiteService extends BaseService
             $this->syncSteps($suite, $dto->steps);
         }
 
-        return $suite->load('steps');
+        return $suite->load(self::STEPS);
     }
 
     public function findForUser(User $user, string $id): ScenarioSuite
     {
         /** @var ScenarioSuite */
         return $this->getQuery()
-            ->with('steps')
+            ->with(self::STEPS)
             ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
             ->findOrFail($id);
     }
 
-    public function update(ScenarioSuite $suite, ScenarioSuiteDTO $dto): ScenarioSuite
+    public function update(ScenarioSuite $suite, User $user, ScenarioSuiteDTO $dto): ScenarioSuite
     {
         if ($dto->steps !== null) {
-            $this->validateStepEndpoints($suite->project, $dto->steps);
+            $this->validateStepEndpoints($suite->project, $user, $dto->steps, $suite->steps->pluck('endpoint_id')->filter()->values()->all());
         }
 
         $suite->update($dto->toArray());
@@ -66,7 +69,7 @@ class ScenarioSuiteService extends BaseService
             $this->syncSteps($suite, $dto->steps);
         }
 
-        return $suite->load('steps');
+        return $suite->load(self::STEPS);
     }
 
     public function delete(ScenarioSuite $suite): void
@@ -104,13 +107,20 @@ class ScenarioSuiteService extends BaseService
             ]);
         }
 
-        return $copy->load('steps');
+        return $copy->load(self::STEPS);
     }
 
-    private function validateStepEndpoints(Project $project, array $stepsData): void
+    /** A step binds a shared endpoint, the author's own local-only one (labelled for everyone, ADR 037
+     *  §6.3), or one the suite's steps were already bound to, so a teammate can still save a suite with
+     *  a step bound to someone else's local-only endpoint. Any other member's local-only id is a 422.
+     *
+     *  @param  list<string>  $alreadyBound */
+    private function validateStepEndpoints(Project $project, User $user, array $stepsData, array $alreadyBound): void
     {
         Validator::validate($stepsData, [
-            '*.endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')->where('project_id', $project->id)],
+            '*.endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')
+                ->where('project_id', $project->id)
+                ->where(fn ($q) => $q->whereNull('local_owner_id')->orWhere('local_owner_id', $user->id)->orWhereIn('id', $alreadyBound))],
         ]);
     }
 

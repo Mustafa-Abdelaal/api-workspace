@@ -19,7 +19,24 @@ class Resource extends BaseULIDModel
         'name',
         'description',
         'source_key',
+        'local_owner_id',
     ];
+
+    /** Shared rows, plus `$user`'s own local-only ones (ADR 037 §3): a Resource that exists only in
+     *  another member's local contract is hidden everywhere. Pass to `where()` on
+     *  any query of this model.
+     */
+    public static function visibleTo(User $user): \Closure
+    {
+        return fn ($query) => $query->whereNull('local_owner_id')->orWhere('local_owner_id', $user->id);
+    }
+
+    /** The member whose local contract alone has this Resource; null once it is shared (ADR 037 §3).
+     *  @return BelongsTo<User, $this> */
+    public function localOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'local_owner_id');
+    }
 
     protected static function booted(): void
     {

@@ -994,17 +994,145 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame('2026-01-01 00:00:00', $code->updated_at->toDateTimeString());
     }
 
-    public function test_a_personal_push_that_is_not_a_preview_is_refused_until_local_environments_exist(): void
+    // -------------------------------------------------------------------------
+    // Private local environments (ADR 037 §3)
+    // -------------------------------------------------------------------------
+
+    /** @return Collection<string, Endpoint> keyed by source_key */
+    private function endpointsByKey(): Collection
     {
-        $this->personalCodeFor();
+        return Endpoint::where('project_id', $this->project->id)->get()->keyBy('source_key');
+    }
+
+    public function test_a_personal_push_lands_in_the_members_private_local_environment(): void
+    {
+        $member = $this->personalCodeFor();
 
         $this->push(['spec' => $this->spec()], token: self::PERSONAL)
-            ->assertStatus(409)
-            ->assertJsonPath('message', 'Your private local environment isn\'t available yet, so a personal push can only be a preview. Send "dry_run": true.');
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.environment', 'local')
+            ->assertJsonPath('data.summary.added', 3);
 
-        $this->assertSame(0, Endpoint::where('project_id', $this->project->id)->count());
-        $this->assertSame(0, Environment::where('project_id', $this->project->id)->count());
+        $local = Environment::where('project_id', $this->project->id)->sole();
+        $this->assertSame('local', $local->name);
+        $this->assertSame($member->id, $local->owner_id);
+        $endpoints = $this->endpointsByKey();
+        $this->assertCount(3, $endpoints);
+        $this->assertSame([$member->id], $endpoints->pluck('local_owner_id')->unique()->values()->all());
+        $this->assertSame([$member->id], Resource::where('project_id', $this->project->id)->pluck('local_owner_id')->unique()->values()->all());
+        $this->assertSame($local->id, IntegrationContract::sole()->environment_id);
+        // The server variable lands in the member's local environment only, and nothing is
+        // recorded on the integration every member sees.
+        $this->assertSame(['tenant'], EnvironmentVariable::where('environment_id', $local->id)->pluck('key')->all());
+        $this->assertSame(0, ProjectVariable::where('project_id', $this->project->id)->count());
         $this->assertNull($this->integration->fresh()->last_status);
+
+        // The second push finds the same environment.
+        $this->push(['spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $this->assertSame(1, Environment::where('project_id', $this->project->id)->count());
+    }
+
+    public function test_a_personal_push_never_writes_shared_rows(): void
+    {
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+        $before = $this->endpointsByKey()->map(fn (Endpoint $row) => [$row->source_hash, $row->name, $row->source_removed_at]);
+        $customer = Resource::where('project_id', $this->project->id)->where('name', 'CustomerResource')->sole();
+        $fieldsBefore = $customer->fields()->pluck('name')->sort()->values()->all();
+        $member = $this->personalCodeFor();
+
+        // The local branch changes a shared endpoint and its Resource, drops another and adds a new one.
+        $paths = $this->paths();
+        $paths['/{tenant}/api/v1/customers/{customer}']['get']['parameters'][] = ['name' => 'expand', 'in' => 'query', 'schema' => ['type' => 'string']];
+        unset($paths['/api/health']);
+        $paths['/api/v1/branches'] = ['get' => ['responses' => ['204' => ['description' => '']]]];
+        $schemas = $this->schemas();
+        $schemas['CustomerResource']['properties']['nickname'] = ['type' => 'string'];
+
+        $this->push(['spec' => $this->spec($paths, $schemas)], token: self::PERSONAL)
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary.added', 1)
+            ->assertJsonPath('data.summary.changed', 2);
+
+        $after = $this->endpointsByKey();
+        foreach ($before as $key => $state) {
+            $this->assertSame($state, [$after[$key]->source_hash, $after[$key]->name, $after[$key]->source_removed_at], "shared row {$key} was written");
+            $this->assertNull($after[$key]->local_owner_id);
+        }
+        $this->assertSame($member->id, $after['GET /api/v1/branches']->local_owner_id);
+        $this->assertSame($fieldsBefore, $customer->fields()->pluck('name')->sort()->values()->all());
+        // The difference lives in the member's local contract, where their overlay reads it.
+        $local = IntegrationContract::whereHas('environment', fn ($q) => $q->where('owner_id', $member->id))->sole();
+        $this->assertArrayHasKey('GET /api/v1/branches', $local->contract['endpoints']);
+        $this->assertArrayNotHasKey('GET /api/health', $local->contract['endpoints']);
+    }
+
+    public function test_a_shared_push_makes_local_only_rows_shared(): void
+    {
+        $this->personalCodeFor();
+        $this->push(['spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $ids = $this->endpointsByKey()->map->id->all();
+
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+
+        $endpoints = $this->endpointsByKey();
+        $this->assertSame($ids, $endpoints->map->id->all());
+        $this->assertSame([null], $endpoints->pluck('local_owner_id')->unique()->values()->all());
+        $this->assertSame([null], Resource::where('project_id', $this->project->id)->pluck('local_owner_id')->unique()->values()->all());
+    }
+
+    public function test_removals_never_cross_between_local_and_shared_rows(): void
+    {
+        $member = $this->personalCodeFor();
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+        $paths = [...$this->paths(), '/api/v1/branches' => ['get' => ['responses' => ['204' => ['description' => '']]]]];
+        $this->push(['spec' => $this->spec($paths)], token: self::PERSONAL)->assertStatus(200);
+
+        // A shared push that lacks the local-only endpoint leaves it alone.
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertNull($this->endpointsByKey()['GET /api/v1/branches']->source_removed_at);
+
+        // A personal push that drops a shared endpoint doesn't mark it; one that drops its own
+        // local-only endpoint does.
+        $paths = $this->paths();
+        unset($paths['/api/health']);
+        $this->push(['spec' => $this->spec($paths)], token: self::PERSONAL)->assertStatus(200);
+        $endpoints = $this->endpointsByKey();
+        $this->assertNull($endpoints['GET /api/health']->source_removed_at);
+        $this->assertNotNull($endpoints['GET /api/v1/branches']->source_removed_at);
+        $this->assertSame($member->id, $endpoints['GET /api/v1/branches']->local_owner_id);
+    }
+
+    public function test_a_personal_push_cannot_reach_another_members_local_only_rows(): void
+    {
+        $other = User::factory()->create();
+        ProjectMember::factory()->backend()->create(['project_id' => $this->project->id, 'user_id' => $other->id]);
+        $theirs = Endpoint::factory()->create([
+            'project_id' => $this->project->id,
+            'name' => 'Their health',
+            'source_key' => 'GET /api/health',
+            'source_hash' => str_repeat('a', 64),
+            'local_owner_id' => $other->id,
+        ]);
+        $this->personalCodeFor();
+
+        $response = $this->push(['spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+
+        $this->assertSame(1, Endpoint::where('project_id', $this->project->id)->where('source_key', 'GET /api/health')->count());
+        $theirs->refresh();
+        $this->assertSame([$other->id, 'Their health', str_repeat('a', 64)], [$theirs->local_owner_id, $theirs->name, $theirs->source_hash]);
+        $this->assertNotContains('Their health', array_column($response->json('data.changes'), 'name'));
+    }
+
+    public function test_an_identical_personal_push_is_unchanged(): void
+    {
+        $this->personalCodeFor();
+        $this->push(['override' => false, 'spec' => $this->spec()], token: self::PERSONAL)->assertJsonPath('data.status', 'applied');
+
+        $this->push(['override' => false, 'spec' => $this->spec()], token: self::PERSONAL)
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged');
     }
 
     public function test_a_personal_code_pushes_only_to_local(): void

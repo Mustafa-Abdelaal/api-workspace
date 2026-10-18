@@ -26,9 +26,10 @@ class EndpointService extends BaseService
         return $this->endpoint;
     }
 
-    public function list(Project $project): Collection
+    /** Shared endpoints and `$viewer`'s own local-only ones (ADR 037 §3). */
+    public function list(Project $project, User $viewer): Collection
     {
-        return $project->endpoints()->orderBy('order')->orderBy('created_at')->get();
+        return $project->endpoints()->where(Endpoint::visibleTo($viewer))->orderBy('order')->orderBy('created_at')->get();
     }
 
     public function create(Project $project, User $user, EndpointDTO $dto): Endpoint
@@ -49,6 +50,7 @@ class EndpointService extends BaseService
         /** @var Endpoint */
         return $this->getQuery()
             ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+            ->where(Endpoint::visibleTo($user))
             ->findOrFail($id);
     }
 
@@ -73,8 +75,8 @@ class EndpointService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($project, $user);
 
-        return DB::transaction(function () use ($project, $endpointIds, $authType, $authConfig) {
-            $endpoints = $project->endpoints()->whereIn('id', $endpointIds)->get();
+        return DB::transaction(function () use ($project, $user, $endpointIds, $authType, $authConfig) {
+            $endpoints = $project->endpoints()->where(Endpoint::visibleTo($user))->whereIn('id', $endpointIds)->get();
             foreach ($endpoints as $endpoint) {
                 $endpoint->update(['auth_type' => $authType, 'auth_config' => $authConfig]);
             }
@@ -137,10 +139,11 @@ class EndpointService extends BaseService
             ->get();
     }
 
-    /** Import path: a new imported endpoint, last among its siblings (ADR 028 §4). */
-    public function createForImport(Project $project, EndpointDTO $dto, string $sourceKey, string $sourceHash): Endpoint
+    /** Import path: a new imported endpoint, last among its siblings (ADR 028 §4). A personal push
+     *  creates it local-only to its member (ADR 037 §3). */
+    public function createForImport(Project $project, EndpointDTO $dto, string $sourceKey, string $sourceHash, ?User $localOwner = null): Endpoint
     {
-        $this->validateBeforeCreate($project, $dto);
+        $this->validateBeforeCreate($project, $dto, $localOwner?->id);
         $data = $dto->toArray();
 
         return $project->endpoints()->create([
@@ -148,7 +151,17 @@ class EndpointService extends BaseService
             'order' => $this->nextOrder($project, $data['folder_id'] ?? null),
             'source_key' => $sourceKey,
             'source_hash' => $sourceHash,
+            'local_owner_id' => $localOwner?->id,
         ]);
+    }
+
+    /** Import path: a shared contract now has this local-only endpoint, so everyone sees it (ADR 037 §3). */
+    public function promoteForImport(Project $project, Endpoint $endpoint): void
+    {
+        if ($endpoint->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $endpoint->update(['local_owner_id' => null]);
     }
 
     /** Import path: rewrites an imported endpoint's contract parts and clears a removal mark. */
@@ -197,22 +210,26 @@ class EndpointService extends BaseService
         return ($project->endpoints()->where('folder_id', $folderId)->max('order') ?? -1) + 1;
     }
 
-    protected function validateBeforeCreate(Project $project, EndpointDTO $dto): void
+    /** A shared endpoint links only shared Resources and request DTOs; a local-only one also its
+     *  owner's own (`$localOwnerId`, ADR 037 §3), so nobody gets a link they can't open. */
+    protected function validateBeforeCreate(Project $project, EndpointDTO $dto, ?string $localOwnerId = null): void
     {
+        $owned = fn ($q) => $q->whereNull('local_owner_id')->orWhere('local_owner_id', $localOwnerId);
         Validator::validate($dto->toArray(), [
-            'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $project->id)],
+            'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $project->id)->where($owned)],
             'request_schema_id' => ['nullable', Rule::exists('request_dtos', 'id')
-                ->where(fn ($q) => $q->whereIn('endpoint_id', $project->endpoints()->pluck('id')->toArray()))],
+                ->where(fn ($q) => $q->whereIn('endpoint_id', $project->endpoints()->where($owned)->pluck('id')->toArray()))],
             'folder_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $project->id)],
         ]);
     }
 
     protected function validateBeforeUpdate(Endpoint $endpoint, EndpointDTO $dto): void
     {
+        $owned = fn ($q) => $q->whereNull('local_owner_id')->orWhere('local_owner_id', $endpoint->local_owner_id);
         Validator::validate($dto->toArray(), [
-            'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $endpoint->project_id)],
+            'resource_id' => ['nullable', Rule::exists('resources', 'id')->where('project_id', $endpoint->project_id)->where($owned)],
             'request_schema_id' => ['nullable', Rule::exists('request_dtos', 'id')
-                ->where(fn ($q) => $q->whereIn('endpoint_id', Endpoint::where('project_id', $endpoint->project_id)->pluck('id')->toArray()))],
+                ->where(fn ($q) => $q->whereIn('endpoint_id', Endpoint::where('project_id', $endpoint->project_id)->where($owned)->pluck('id')->toArray()))],
             'folder_id' => ['nullable', Rule::exists('folders', 'id')->where('project_id', $endpoint->project_id)],
         ]);
     }

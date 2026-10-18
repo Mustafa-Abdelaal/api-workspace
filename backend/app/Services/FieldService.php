@@ -155,16 +155,19 @@ class FieldService extends BaseService
         $owned = match ($field->fieldable_type) {
             RequestDTO::class => $this->requestDTOService->getQuery()
                 ->whereHas('endpoint.project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+                ->whereHas('endpoint', Endpoint::visibleTo($user))
                 ->where('id', $field->fieldable_id)
                 ->exists(),
 
             Resource::class => $this->resourceService->getQuery()
                 ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+                ->where(Resource::visibleTo($user))
                 ->where('id', $field->fieldable_id)
                 ->exists(),
 
             Endpoint::class => $this->endpointService->getQuery()
                 ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+                ->where(Endpoint::visibleTo($user))
                 ->where('id', $field->getAttribute('fieldable_id'))
                 ->exists(),
 

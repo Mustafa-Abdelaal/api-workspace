@@ -17,7 +17,7 @@ const API = 'http://localhost:8000/api'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function makeEnv(id: string, name: string): Environment {
-  return { id, project_id: 'proj-1', name, is_active: false, created_at: '', updated_at: '' }
+  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, created_at: '', updated_at: '' }
 }
 
 function renderTopBar() {
@@ -344,6 +344,21 @@ describe('TopBar', () => {
     await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
     expect(await screen.findByRole('option', { name: 'EU Live PROD' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'product-catalog' })).toBeInTheDocument()
+  })
+
+  it('marks the viewer\'s own local environment as private (ADR 037 §3)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'local'), is_local: true }, makeEnv('env-2', 'staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+    expect(await screen.findByRole('option', { name: /^local\s*\(private\)$/ })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'staging' })).toBeInTheDocument()
   })
 
   it('refetches the environment list each time the selector is opened, picking up out-of-band changes', async () => {

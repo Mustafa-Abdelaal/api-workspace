@@ -7,6 +7,7 @@ use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -63,6 +64,13 @@ class AdminUserService extends BaseService
             ]);
         }
 
-        $target->delete();
+        DB::transaction(function () use ($target): void {
+            // The account's private local work goes explicitly first (ADR 037 §3): the FKs alone would
+            // make its local-only Resources shared and leave its endpoints' response fields behind.
+            foreach ($target->projectMemberships()->pluck('project_id') as $projectId) {
+                $this->projectMemberService->deleteLocalWork($target, $projectId);
+            }
+            $target->delete();
+        });
     }
 }

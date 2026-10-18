@@ -20,7 +20,7 @@ class ScenarioRunService extends BaseService
 
     public function list(ScenarioSuite $suite): Collection
     {
-        return $suite->runs;
+        return $suite->runs()->with('creator:id,name')->get();
     }
 
     public function create(ScenarioSuite $suite, User $user, ScenarioRunDTO $dto): ScenarioRun
@@ -28,13 +28,14 @@ class ScenarioRunService extends BaseService
         return $suite->runs()->create([
             ...$dto->toArray(),
             'created_by' => $user->id,
-        ]);
+        ])->load('creator:id,name');
     }
 
     public function findForUser(User $user, string $id): ScenarioRun
     {
         /** @var ScenarioRun */
         return $this->getQuery()
+            ->with('creator:id,name')
             ->whereHas('suite', fn ($q) => $q->whereHas('project', fn ($q2) => $q2->whereHas('members', fn ($q3) => $q3->where('user_id', $user->id))))
             ->findOrFail($id);
     }

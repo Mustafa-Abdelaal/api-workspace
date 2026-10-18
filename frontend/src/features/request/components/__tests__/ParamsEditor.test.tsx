@@ -32,6 +32,7 @@ const baseEndpoint: Endpoint = {
   body: null,
   body_mode: null,
   path_params: null,
+  is_local: false,
   source: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',

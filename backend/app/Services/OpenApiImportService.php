@@ -8,6 +8,7 @@ use App\DataTransferObjects\OpenApiImportDTO;
 use App\DataTransferObjects\ProjectDTO;
 use App\Enums\AuthType;
 use App\Models\Endpoint;
+use App\Models\Environment;
 use App\Models\IntegrationUserToken;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
@@ -22,7 +23,6 @@ use App\Services\SourceSync\PlannedResource;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Throwable;
 
@@ -85,11 +85,11 @@ class OpenApiImportService
     }
 
     /**
-     * A personal push (ADR 037 §2): acts as the code's member, re-checked at push time, and lands only
-     * in their `local` environment. Until private local environments exist (ADR 037 §3, F21) it is a
-     * preview only: a dry run maps the document against a `local` environment and rolls back like any
-     * dry run; anything else is refused with 409 before a row is written, so no local work can reach
-     * the shared environments and rows everyone sees. Nothing is recorded on the integration.
+     * A personal push (ADR 037 §2–§3): acts as the code's member, re-checked at push time, and lands
+     * only in their private `local` environment, created on their first push. Its contract never
+     * writes shared rows: endpoints and Resources only it has are created local-only to the member,
+     * shared ones are linked but left alone, and its removals touch only the member's own local-only
+     * rows. Nothing is recorded on the integration, which every member sees.
      */
     public function importForPersonalCode(IntegrationUserToken $userToken, OpenApiImportDTO $dto): ImportResult
     {
@@ -97,15 +97,9 @@ class OpenApiImportService
 
         return $this->run(
             $dto,
-            function () use ($userToken, $dto): Project {
-                $project = $this->projectService->lockForPersonalCode($userToken);
-                if (! $dto->dryRun) {
-                    throw new ConflictHttpException('Your private local environment isn\'t available yet, so a personal push can only be a preview. Send "dry_run": true.');
-                }
-
-                return $project;
-            },
+            fn () => $this->projectService->lockForPersonalCode($userToken),
             $userToken->integration,
+            localOwner: $userToken->user,
         )->forEnvironment($dto->environment);
     }
 
@@ -141,8 +135,9 @@ class OpenApiImportService
      * @param  \Closure(): Project  $lock
      * @param  ProjectIntegration|null  $integration  the push's integration; null for the file import
      * @param  (\Closure(ImportResult): void)|null  $afterApply  runs inside the transaction, never on a dry run
+     * @param  User|null  $localOwner  the member of a personal push (ADR 037 §3); null for a shared import
      */
-    private function run(OpenApiImportDTO $dto, \Closure $lock, ?ProjectIntegration $integration, ?\Closure $afterApply = null): ImportResult
+    private function run(OpenApiImportDTO $dto, \Closure $lock, ?ProjectIntegration $integration, ?\Closure $afterApply = null, ?User $localOwner = null): ImportResult
     {
         DB::beginTransaction();
         try {
@@ -154,7 +149,7 @@ class OpenApiImportService
         }
 
         try {
-            $result = $this->apply($project, $this->openApiMapper->map($dto->spec), $integration, $dto)
+            $result = $this->apply($project, $this->openApiMapper->map($dto->spec), $integration, $dto, $localOwner)
                 ->forProject($project->id);
 
             if ($dto->dryRun) {
@@ -184,18 +179,28 @@ class OpenApiImportService
      * disagree don't rewrite each other on every push. An override also resets every `unchanged`
      * endpoint, which makes the import `applied` whenever the document has an endpoint the project
      * already has (ADR 033); the summary still counts changes against the document.
+     *
+     * Only shared imports write shared rows (ADR 037 §3). A shared one also makes shared every
+     * local-only row its document has. A personal push (`$localOwner`) writes only its member's own
+     * local-only rows, creating the ones it adds; a shared row it changes stays as it is, and its
+     * difference shows through that member's local contract. A key another member's local-only row
+     * holds is out of its reach.
      */
-    private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto): ImportResult
+    private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto, ?User $localOwner): ImportResult
     {
-        $environmentId = $integration !== null && $dto->environment !== null
-            ? $this->environmentService->findOrCreateForImport($project, $dto->environment)->id
-            : null;
+        $environment = match (true) {
+            $localOwner !== null => $this->environmentService->findOrCreateLocalForImport($project, $localOwner),
+            $integration !== null && $dto->environment !== null => $this->environmentService->findOrCreateForImport($project, $dto->environment),
+            default => null,
+        };
+        $environmentId = $environment?->id;
         $stored = $integration === null ? null : $this->integrationContractService->findForImport($integration, $environmentId);
         /** @var array<string, array<string, mixed>>|null $previous null: compare against the rows */
         $previous = $stored?->contract['endpoints'] ?? null;
         $contract = $plan->contract();
 
-        $existing = $this->endpointService->listSourcedForImport($project)->keyBy('source_key');
+        $all = $this->endpointService->listSourcedForImport($project)->keyBy('source_key');
+        $existing = $all->filter(fn (Endpoint $row) => $this->canSee($localOwner, $row));
         $summary = ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 0];
         $changes = [];
         $writes = [];
@@ -219,9 +224,11 @@ class OpenApiImportService
                 // it was in was deleted (which re-homes its endpoints to the root), so it is put back.
                 $change = $baseline !== $endpoint->hash || $this->isMisplaced($row, $endpoint) ? 'changed' : null;
             }
+            $writable = $row !== null ? $this->canWrite($localOwner, $row) : ! $all->has($endpoint->key);
             if ($change === null) {
                 $summary['unchanged']++;
-                if ($dto->override) {
+                // A shared import always writes a local-only row its document has, which makes it shared.
+                if ($writable && ($dto->override || ($localOwner === null && $row?->local_owner_id !== null))) {
                     $writes[] = [$endpoint, $row];
                 }
 
@@ -229,18 +236,25 @@ class OpenApiImportService
             }
             $summary[$change]++;
             $changes[] = ['key' => $endpoint->key, 'change' => $change, 'name' => $row->name ?? $endpoint->name];
-            $writes[] = [$endpoint, $row];
+            if ($writable) {
+                $writes[] = [$endpoint, $row];
+            }
         }
 
         // Removed (push only): a row is marked when no source's contract has its key any more; the
         // reply also lists keys this source's previous contract had, so a removal from one
         // environment is reported though another still has it. Nothing is marked without being
         // reported, and a removal is marked once.
+        // A shared push marks only shared rows that no shared contract has; local-only rows are exempt
+        // (ADR 037 §3). A personal push marks only its member's own local-only rows its document dropped.
         $removed = new Collection;
         $reported = [];
         if ($integration !== null) {
-            $elsewhere = $this->integrationContractService->otherEndpointKeysForImport($integration, $stored);
-            $removed = $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key]) && $row->source_removed_at === null && ! isset($elsewhere[$row->source_key]))->values();
+            $elsewhere = $localOwner === null ? $this->integrationContractService->otherEndpointKeysForImport($integration, $stored) : [];
+            $removed = $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key])
+                && $row->source_removed_at === null
+                && ! isset($elsewhere[$row->source_key])
+                && $row->local_owner_id === $localOwner?->id)->values();
             foreach ($removed as $row) {
                 $reported[$row->source_key] = $row->name ?? $row->source_key;
             }
@@ -255,16 +269,20 @@ class OpenApiImportService
             $changes[] = ['key' => (string) $key, 'change' => 'removed', 'name' => $name];
         }
 
-        $this->seedServers($project, $plan);
+        $this->seedServers($project, $plan, $localOwner !== null ? $environment : null);
 
-        if ($writes === [] && $reported === []) {
+        // A personal push whose changes are all to shared rows writes no row, but its contract changed.
+        if ($writes === [] && $reported === [] && ($localOwner === null || $changes === [])) {
             $result = new ImportResult(ImportResult::STATUS_UNCHANGED, $summary, []);
         } else {
             $sourcedResources = $this->resourceService->listSourcedForImport($project);
-            $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null, $dto->override);
+            $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null, $dto->override, $localOwner);
             $folderIds = [];
             foreach ($writes as [$endpoint, $row]) {
-                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override);
+                if ($row !== null && $row->local_owner_id !== null && $localOwner === null) {
+                    $this->endpointService->promoteForImport($project, $row);
+                }
+                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override, $localOwner);
             }
             if ($removed->isNotEmpty()) {
                 $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
@@ -285,17 +303,21 @@ class OpenApiImportService
      *  environment variable in every environment, from its server variable's default (ADR 032). A
      *  name the project already has as a project variable is left alone, since an empty environment
      *  value would shadow it, and a project without environments gets a project variable instead.
-     *  Nothing is ever overwritten, so this runs even when nothing else changed. */
-    private function seedServers(Project $project, ImportPlan $plan): void
+     *  Nothing is ever overwritten, so this runs even when nothing else changed. A personal push
+     *  (`$local`, the member's environment) seeds its variables there only and never the shared base
+     *  URL (ADR 037 §3). */
+    private function seedServers(Project $project, ImportPlan $plan, ?Environment $local): void
     {
-        if ($plan->baseUrl !== null) {
+        if ($plan->baseUrl !== null && $local === null) {
             $this->projectService->seedBaseUrlForImport($project, $plan->baseUrl);
         }
         foreach ($plan->variables() as $name => $default) {
             if ($this->projectVariableService->existsForImport($project, $name)) {
                 continue;
             }
-            if (! $this->environmentVariableService->createInEveryEnvironmentForImport($project, $name, $default)) {
+            if ($local !== null) {
+                $this->environmentVariableService->createInLocalEnvironmentForImport($local, $name, $default);
+            } elseif (! $this->environmentVariableService->createInEveryEnvironmentForImport($project, $name, $default)) {
                 $this->projectVariableService->createIfMissingForImport($project, $name, $default);
             }
         }
@@ -309,21 +331,29 @@ class OpenApiImportService
      * @param  list<PlannedResource>  $resources
      * @param  array<string, array{hash: string}>  $planned  the pushed contract's Resources
      * @param  array<string, array{hash: string}>|null  $previous  the source's previous contract's Resources
-     * @return array<string, string> source key => Resource id
+     * @return array<string, string> source key => Resource id; a personal push leaves out another member's local-only ones
      */
-    private function writeResources(Project $project, array $resources, Collection $sourcedResources, array $planned, ?array $previous, bool $override): array
+    private function writeResources(Project $project, array $resources, Collection $sourcedResources, array $planned, ?array $previous, bool $override, ?User $localOwner): array
     {
         $models = [];
         $rewrite = [];
         foreach ($resources as $resource) {
             $key = $resource->sourceKey;
-            $rewrite[$key] = $override || ! $sourcedResources->has($key) || $previous === null || ($previous[$key]['hash'] ?? null) !== $planned[$key]['hash'];
-            $models[$key] = $this->resource($project, $resource, $sourcedResources, $override);
+            /** @var \App\Models\Resource|null $current */
+            $current = $sourcedResources->get($key);
+            $model = $this->resource($project, $resource, $sourcedResources, $override, $localOwner);
+            if ($model === null) {
+                continue;
+            }
+            $models[$key] = $model;
+            // A Resource a shared import just made shared is rewritten from its document.
+            $rewrite[$key] = $this->canWrite($localOwner, $model)
+                && ($override || $current === null || ($localOwner === null && $current->local_owner_id !== null) || $previous === null || ($previous[$key]['hash'] ?? null) !== $planned[$key]['hash']);
         }
         $ids = array_map(fn (Resource $resource) => $resource->id, $models);
 
         foreach ($resources as $resource) {
-            if ($rewrite[$resource->sourceKey]) {
+            if ($rewrite[$resource->sourceKey] ?? false) {
                 $this->fieldService->syncForImport($project, $models[$resource->sourceKey], $this->fieldDTOs($resource->fields, $ids));
             }
         }
@@ -343,10 +373,17 @@ class OpenApiImportService
         Collection $sourcedResources,
         array &$folderIds,
         bool $override,
+        ?User $localOwner,
     ): void {
         if (! $override && $row !== null && $row->source_hash === $planned->hash) {
             // The row is current (another source may have written it already): at most its removal mark
-            // goes and its folder is out of place; the rest belongs to people (ADR 031 §4).
+            // goes and its folder is out of place; the rest belongs to people (ADR 031 §4). A shared
+            // import still makes its inline response Resource shared with it (ADR 037 §3).
+            // Only one that exists and is local-only: one someone deleted by hand isn't recreated here.
+            $inline = $planned->inlineResponse === null ? null : $sourcedResources->get($planned->inlineResponse->sourceKey);
+            if ($localOwner === null && $inline instanceof Resource && $inline->local_owner_id !== null) {
+                $this->resourceService->promoteForImport($project, $inline);
+            }
             if ($row->source_removed_at !== null) {
                 $this->endpointService->clearRemovedForImport($project, $row);
             }
@@ -359,9 +396,11 @@ class OpenApiImportService
 
         $resourceId = null;
         if ($planned->inlineResponse !== null) {
-            $inline = $this->resource($project, $planned->inlineResponse, $sourcedResources, $override);
-            $this->fieldService->syncForImport($project, $inline, $this->fieldDTOs($planned->inlineResponse->fields, $resourceIds));
-            $resourceId = $inline->id;
+            $inline = $this->resource($project, $planned->inlineResponse, $sourcedResources, $override, $localOwner);
+            if ($inline !== null && $this->canWrite($localOwner, $inline)) {
+                $this->fieldService->syncForImport($project, $inline, $this->fieldDTOs($planned->inlineResponse->fields, $resourceIds));
+            }
+            $resourceId = $inline?->id;
         } elseif ($planned->responseResourceKey !== null) {
             $resourceId = $resourceIds[$planned->responseResourceKey] ?? null;
         }
@@ -410,7 +449,7 @@ class OpenApiImportService
                 'auth_type' => $planned->authNone ? AuthType::None->value : AuthType::Inherit->value,
                 'body' => $planned->body,
                 'body_mode' => $planned->bodyMode,
-            ]), $planned->key, $planned->hash);
+            ]), $planned->key, $planned->hash, $localOwner);
         } else {
             $endpoint = $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($contract), $planned->hash);
             if ($override) {
@@ -463,19 +502,49 @@ class OpenApiImportService
         return $added === [] ? null : [...$rows, ...$added];
     }
 
-    /** Finds or creates the planned Resource; an override also resets the name of one that exists. */
-    private function resource(Project $project, PlannedResource $planned, Collection $sourcedResources, bool $override): Resource
+    /**
+     * Finds or creates the planned Resource; an override also resets the name of one this import may
+     * write. A shared import makes a local-only one shared. A personal push creates its own local-only
+     * one, links a shared one without changing it, and can't reach another member's (null) (ADR 037 §3).
+     */
+    private function resource(Project $project, PlannedResource $planned, Collection $sourcedResources, bool $override, ?User $localOwner): ?Resource
     {
         /** @var \App\Models\Resource|null $resource */
         $resource = $sourcedResources->get($planned->sourceKey);
         if ($resource === null) {
-            $resource = $this->resourceService->createForImport($project, $planned->sourceKey, $planned->name, $planned->fallbackName);
+            $resource = $this->resourceService->createForImport($project, $planned->sourceKey, $planned->name, $planned->fallbackName, $localOwner);
             $sourcedResources->put($planned->sourceKey, $resource);
-        } elseif ($override) {
+
+            return $resource;
+        }
+        if (! $this->canSee($localOwner, $resource)) {
+            return null;
+        }
+        if (! $this->canWrite($localOwner, $resource)) {
+            return $resource;
+        }
+        if ($localOwner === null && $resource->local_owner_id !== null) {
+            $this->resourceService->promoteForImport($project, $resource);
+        }
+        if ($override) {
             $this->resourceService->resetForImport($project, $resource, $planned->name, $planned->fallbackName);
         }
 
         return $resource;
+    }
+
+    /** Whether the import may read `$row`: a shared import reads every row, a personal push the shared
+     *  ones and its member's own local-only ones (ADR 037 §3). */
+    private function canSee(?User $localOwner, Endpoint|Resource $row): bool
+    {
+        return $localOwner === null || $row->local_owner_id === null || $row->local_owner_id === $localOwner->id;
+    }
+
+    /** Whether the import may write `$row`: a shared import every row, a personal push only its
+     *  member's own local-only ones (ADR 037 §3). */
+    private function canWrite(?User $localOwner, Endpoint|Resource $row): bool
+    {
+        return $localOwner === null || $row->local_owner_id === $localOwner->id;
     }
 
     /**

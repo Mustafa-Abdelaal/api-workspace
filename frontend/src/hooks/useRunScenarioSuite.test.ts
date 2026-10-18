@@ -46,6 +46,7 @@ const suite: ScenarioSuite = {
       auth_type: null,
       auth_config: null,
       blocking: true,
+      endpoint_private_to: null,
       created_at: '',
       updated_at: '',
     },
@@ -67,6 +68,7 @@ const suite: ScenarioSuite = {
       auth_type: null,
       auth_config: null,
       blocking: true,
+      endpoint_private_to: null,
       created_at: '',
       updated_at: '',
     },
@@ -548,6 +550,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        endpoint_private_to: null,
         created_at: '',
         updated_at: '',
       },
@@ -728,6 +731,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        endpoint_private_to: null,
         created_at: '',
         updated_at: '',
       },
@@ -749,6 +753,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        endpoint_private_to: null,
         created_at: '',
         updated_at: '',
       },
@@ -1020,6 +1025,32 @@ describe('useRunScenarioSuite', () => {
     expect(typeof capturedBody?.finished_at).toBe('string')
     expect(Array.isArray(capturedBody?.steps)).toBe(true)
     expect((capturedBody?.steps as unknown[]).length).toBe(2)
+    expect(capturedBody?.environment_name).toBeNull()
+  })
+
+  it('persists the name of the environment the run used (ADR 037 §6.2)', async () => {
+    let capturedBody: Record<string, unknown> | undefined
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'staging', is_active: true, is_local: false, created_at: '', updated_at: '' }] }),
+      ),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.environment_name).toBe('staging')
   })
 
   it('persists passed: true when every configured assertion in the run passes', async () => {

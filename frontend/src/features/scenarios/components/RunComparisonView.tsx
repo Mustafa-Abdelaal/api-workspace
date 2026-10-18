@@ -1,6 +1,7 @@
 import { AlertTriangle } from 'lucide-react'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
+import { runEnvironmentLabel } from '@/lib/scenarioFlakiness'
 import type { AssertionResult, ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface RunComparisonViewProps {
@@ -61,13 +62,30 @@ function StepColumn({ step }: { step: ScenarioStepRun | undefined }) {
  */
 export function RunComparisonView({ runA, runB }: RunComparisonViewProps) {
   const stepIds = orderedStepIds(runA, runB)
+  const environmentsDiffer = (runA.environment_name ?? null) !== (runB.environment_name ?? null)
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-2 gap-3 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-        <span>{new Date(runA.created_at).toLocaleString()}</span>
-        <span>{new Date(runB.created_at).toLocaleString()}</span>
+      {/* Each run says where it ran (ADR 037 §6.2); any two runs can still be compared. */}
+      <div className="grid grid-cols-2 gap-3">
+        {[runA, runB].map((run, index) => (
+          <div key={index} className="flex flex-col gap-0.5 min-w-0">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+              {new Date(run.created_at).toLocaleString()}
+            </span>
+            <span className="text-[10px] text-foreground/80 truncate">
+              {runEnvironmentLabel(run)}
+              {run.created_by_name && <span className="text-muted-foreground"> · {run.created_by_name}</span>}
+            </span>
+          </div>
+        ))}
       </div>
+      {environmentsDiffer && (
+        <p className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400">
+          <AlertTriangle size={10} className="shrink-0" aria-hidden="true" />
+          These runs used different environments, so a difference may come from the environment.
+        </p>
+      )}
 
       <div className="flex flex-col gap-1.5">
         {stepIds.map((stepId) => {

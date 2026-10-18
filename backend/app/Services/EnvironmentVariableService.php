@@ -45,6 +45,7 @@ class EnvironmentVariableService extends BaseService
         /** @var EnvironmentVariable */
         return $this->getQuery()
             ->whereHas('environment.project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+            ->whereHas('environment', Environment::visibleTo($user))
             ->findOrFail($id);
     }
 
@@ -96,6 +97,27 @@ class EnvironmentVariableService extends BaseService
         return true;
     }
 
+    /** Import path, personal push (ADR 037 §3): adds `$key` to the member's local environment only,
+     *  never overwriting a value; a local push writes nothing other members can see. */
+    public function createInLocalEnvironmentForImport(Environment $environment, string $key, ?string $value): void
+    {
+        if (! $this->getQuery()->where('environment_id', $environment->id)->where('key', $key)->exists()) {
+            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value]);
+        }
+    }
+
+    /** The environments whose key set mirrors `$environment`'s: every other environment of the
+     *  project for a shared one (local environments mirror the shared keys too), none for a member's
+     *  local one, whose own keys stay private (ADR 037 §3). @return \Illuminate\Support\Collection<int, string> */
+    private function mirroredSiblingIds(Environment $environment): \Illuminate\Support\Collection
+    {
+        if ($environment->owner_id !== null) {
+            return collect();
+        }
+
+        return $environment->project->environments()->where('id', '!=', $environment->id)->pluck('id');
+    }
+
     /** Keeps every environment in the project holding the same set of variable keys
      * (mirrors EnvironmentService::seedVariableKeysFromSiblings for the reverse
      * direction): a key added to one environment is added to its siblings too,
@@ -103,7 +125,7 @@ class EnvironmentVariableService extends BaseService
     private function propagateKeyToSiblings(Environment $environment, string $key): void
     {
         $siblingIds = $environment->project->environments()
-            ->where('id', '!=', $environment->id)
+            ->whereIn('id', $this->mirroredSiblingIds($environment))
             ->whereDoesntHave('variables', fn ($q) => $q->where('key', $key))
             ->pluck('id');
 
@@ -118,7 +140,7 @@ class EnvironmentVariableService extends BaseService
      * renamed, since two rows can't share one key in the same environment. */
     private function renameKeyOnSiblings(Environment $environment, string $oldKey, string $newKey): void
     {
-        $siblings = $environment->project->environments()->where('id', '!=', $environment->id)->get();
+        $siblings = $environment->project->environments()->whereIn('id', $this->mirroredSiblingIds($environment))->get();
 
         foreach ($siblings as $sibling) {
             $existing = $sibling->variables()->where('key', $oldKey)->first();
@@ -139,7 +161,7 @@ class EnvironmentVariableService extends BaseService
     private function deleteKeyOnSiblings(Environment $environment, string $key): void
     {
         EnvironmentVariable::query()
-            ->whereIn('environment_id', $environment->project->environments()->where('id', '!=', $environment->id)->pluck('id'))
+            ->whereIn('environment_id', $this->mirroredSiblingIds($environment))
             ->where('key', $key)
             ->delete();
     }

@@ -53,6 +53,7 @@ class ScenarioSuiteController extends BaseController
     {
         $model = $this->scenarioSuiteService->update(
             $this->scenarioSuiteService->findForUser($request->user(), $suite),
+            $request->user(),
             ScenarioSuiteDTO::fromArray($request->validated())
         );
 

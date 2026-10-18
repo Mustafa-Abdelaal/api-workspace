@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -79,6 +79,32 @@ function renderCard(overrides: {
     />,
   )
 }
+
+describe('ScenarioStepCard — a step bound to a local-only endpoint (ADR 037 §6.3)', () => {
+  it('labels the step and the picker for a member who can\'t open the endpoint', async () => {
+    renderCard({ step: { mode: 'endpoint', endpointId: 'ep-someone-elses', endpointPrivateTo: 'Alice', url: '/v1/branches' } })
+    expect(screen.getByText('Private to Alice, removed when their local environment expires.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Search endpoints' })).toHaveValue('Private to Alice'))
+  })
+
+  it('labels a local-only endpoint as private in the picker\'s options', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-mine', path: '/v1/branches', is_local: true }] }),
+      ),
+    )
+    renderCard({ step: { mode: 'endpoint', endpointId: null } })
+    const input = screen.getByRole('combobox', { name: 'Search endpoints' })
+    await waitFor(() => expect(input).not.toBeDisabled())
+    fireEvent.focus(input)
+    expect(await screen.findByText('Private to you, removed when your local environment expires')).toBeInTheDocument()
+  })
+
+  it('shows no label for a step bound to a shared endpoint', () => {
+    renderCard({ step: { mode: 'endpoint', endpointId: 'ep-1', endpointPrivateTo: null } })
+    expect(screen.queryByText(/removed when their local environment expires/)).not.toBeInTheDocument()
+  })
+})
 
 describe('ScenarioStepCard — expanded (default)', () => {
   it('renders the full editable field set', () => {

@@ -7,6 +7,8 @@ function makeRun(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
     id: 'run-1',
     scenario_suite_id: 'suite-1',
     created_by: 'user-1',
+    created_by_name: null,
+    environment_name: null,
     passed: true,
     started_at: '2026-08-04T10:00:00.000000Z',
     finished_at: '2026-08-04T10:00:01.000000Z',
@@ -215,5 +217,30 @@ describe('computeFlakyAssertions', () => {
     expect(flaky[0].passHistory).toEqual([false, true])
     // The newest run passes, so the label comes from the (older) failing run.
     expect(flaky[0].label).toBe('failing-label')
+  })
+
+  it('compares runs only with runs from the same environment (ADR 037 §6.2)', () => {
+    const step = (pass: boolean) => ({
+      stepId: 'step-1',
+      label: 'Redeem Coupon',
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass, label: pass ? 'ok' : 'failed here' }]], batch: [] },
+    })
+    // Always passes on staging, always fails on local: not flaky anywhere.
+    const steady = [
+      makeRun({ id: 'a', environment_name: 'staging', steps: [step(true)], created_at: '2026-08-04T10:00:01Z' }),
+      makeRun({ id: 'b', environment_name: 'local', steps: [step(false)], created_at: '2026-08-04T10:00:02Z' }),
+      makeRun({ id: 'c', environment_name: 'staging', steps: [step(true)], created_at: '2026-08-04T10:00:03Z' }),
+      makeRun({ id: 'd', environment_name: 'local', steps: [step(false)], created_at: '2026-08-04T10:00:04Z' }),
+    ]
+    expect(computeFlakyAssertions(steady)).toEqual([])
+
+    // Flipping within local is flaky, and says where.
+    const flipping = [...steady, makeRun({ id: 'e', environment_name: 'local', steps: [step(true)], created_at: '2026-08-04T10:00:05Z' })]
+    const flaky = computeFlakyAssertions(flipping)
+    expect(flaky).toHaveLength(1)
+    expect(flaky[0].environmentName).toBe('local')
+    expect(flaky[0].passHistory).toEqual([false, false, true])
   })
 })

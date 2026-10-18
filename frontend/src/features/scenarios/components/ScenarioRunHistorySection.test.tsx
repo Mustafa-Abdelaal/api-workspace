@@ -16,6 +16,8 @@ function makeRun(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
     id: 'run-1',
     scenario_suite_id: suiteId,
     created_by: mockUser.id,
+    created_by_name: null,
+    environment_name: null,
     passed: true,
     started_at: '2026-08-04T10:00:00.000000Z',
     finished_at: '2026-08-04T10:00:01.000000Z',
@@ -80,6 +82,24 @@ describe('ScenarioRunHistorySection', () => {
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
     await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
     expect(screen.queryByText('Redeem Coupon', { exact: false })).not.toBeInTheDocument()
+  })
+
+  it('shows each run\'s environment and runner (ADR 037 §6.2)', async () => {
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({
+          data: [
+            makeRun({ environment_name: 'staging', created_by_name: 'Alice' }),
+            makeRun({ id: 'run-2', environment_name: null, created_by_name: 'Bob' }),
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('staging')).toBeInTheDocument())
+    expect(screen.getByText('Alice')).toBeInTheDocument()
+    expect(screen.getByText('Bob')).toBeInTheDocument()
+    expect(screen.getByText('No environment recorded')).toBeInTheDocument()
   })
 
   it('shows an assertions-failed badge for a run with a failing assertion', async () => {

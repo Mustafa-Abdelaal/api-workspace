@@ -16,7 +16,7 @@ function endpoint(overrides: Partial<Endpoint>): Endpoint {
     response_shape: 'single', response_wrapped: true,
     request_schema_id: null, method: 'GET', path: '/x', name: null, description: null,
     auth_type: 'bearer', auth_config: null, query_params: null, headers: null,
-    body: null, body_mode: null, path_params: null, source: null, created_at: '', updated_at: '',
+    body: null, body_mode: null, path_params: null, is_local: false, source: null, created_at: '', updated_at: '',
     ...overrides,
   }
 }

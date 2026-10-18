@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\VariableOverrideDTO;
+use App\Models\Environment;
 use App\Models\Project;
 use App\Models\User;
 use App\Models\VariableOverride;
@@ -38,7 +39,7 @@ class VariableOverrideService extends BaseService
 
     public function create(Project $project, User $user, VariableOverrideDTO $dto): VariableOverride
     {
-        $this->assertEnvironmentInProject($project, $dto);
+        $this->assertEnvironmentInProject($project, $user, $dto);
         $this->validateBeforeCreate($project, $user, $dto);
 
         /** @var VariableOverride */
@@ -60,7 +61,7 @@ class VariableOverrideService extends BaseService
 
     public function update(VariableOverride $variableOverride, VariableOverrideDTO $dto): VariableOverride
     {
-        $this->assertEnvironmentInProject($variableOverride->project, $dto);
+        $this->assertEnvironmentInProject($variableOverride->project, $variableOverride->user, $dto);
         $this->validateBeforeUpdate($variableOverride, $dto);
         $variableOverride->update($dto->toArray());
 
@@ -72,11 +73,12 @@ class VariableOverrideService extends BaseService
         $variableOverride->delete();
     }
 
-    /** An environment of another project is hidden like any other foreign resource (404). */
-    private function assertEnvironmentInProject(Project $project, VariableOverrideDTO $dto): void
+    /** An environment of another project, or another member's local one (ADR 037 §3), is hidden
+     *  like any other foreign resource (404). */
+    private function assertEnvironmentInProject(Project $project, User $user, VariableOverrideDTO $dto): void
     {
         if ($dto->environment_id !== null) {
-            $project->environments()->findOrFail($dto->environment_id);
+            $project->environments()->where(Environment::visibleTo($user))->findOrFail($dto->environment_id);
         }
     }
 

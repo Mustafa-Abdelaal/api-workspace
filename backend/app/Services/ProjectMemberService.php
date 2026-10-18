@@ -7,6 +7,7 @@ use App\Enums\ProjectRole;
 use App\Mail\MemberInvitationMail;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
@@ -169,6 +170,7 @@ class ProjectMemberService extends BaseService
             $member->user->integrationUserTokens()
                 ->whereHas('integration', fn ($q) => $q->where('project_id', $member->project_id))
                 ->delete();
+            $this->deleteLocalWork($member->user, $member->project_id);
 
             $member->delete();
 
@@ -176,6 +178,30 @@ class ProjectMemberService extends BaseService
                 $pendingUser->delete();
             }
         });
+    }
+
+    /** A removed member's (or deleted account's) selection, private local environment (with its variables, auth config and
+     *  contract, through their FKs) and local-only endpoints and Resources in the project go with
+     *  their membership (ADR 037 §2–§3). Endpoints first, one by one so their response fields go
+     *  too: an endpoint's Resource can't be deleted while an endpoint still points at it. A local-only
+     *  Resource a shared row still references (a person linked it by hand) is made shared instead.
+     *  Public for `AdminUserService::delete`, which runs it for every project of a deleted account. */
+    public function deleteLocalWork(User $user, string $projectId): void
+    {
+        $user->environmentSelections()->where('project_id', $projectId)->delete();
+        $user->localEnvironments()->where('project_id', $projectId)->delete();
+        foreach ($user->localEndpoints()->where('project_id', $projectId)->get() as $endpoint) {
+            $endpoint->delete();
+        }
+        /** @var \App\Models\Resource $resource */
+        // Children before parents, so a parent sees only the children that stay.
+        foreach ($user->localResources()->where('project_id', $projectId)->orderByRaw('parent_id is null')->get() as $resource) {
+            if ($resource->endpoints()->exists() || $resource->children()->exists()) {
+                $resource->update(['local_owner_id' => null]);
+            } else {
+                $resource->delete();
+            }
+        }
     }
 
     protected function validateBeforeCreate(Project $project, ?string $userId): void

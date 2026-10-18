@@ -27,14 +27,14 @@ class IntegrationContractController extends BaseController
     {
         $project = $this->projectService->findForUser($request->user(), $project);
 
-        return new SourceEnvironmentsResource($this->integrationContractService->listForProject($project));
+        return new SourceEnvironmentsResource($this->integrationContractService->listForProject($project, $request->user()));
     }
 
     public function indexForEndpoint(Request $request, string $endpoint): AnonymousResourceCollection
     {
         $endpoint = $this->endpointService->findForUser($request->user(), $endpoint);
 
-        return EndpointSourceContractResource::collection($this->integrationContractService->listForEndpoint($endpoint));
+        return EndpointSourceContractResource::collection($this->integrationContractService->listForEndpoint($endpoint, $request->user()));
     }
 
     public function destroy(Request $request, string $integration, string $contract): Response

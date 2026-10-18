@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Keyboard, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { Braces, ChevronDown, Keyboard, Lock, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -281,6 +281,13 @@ export function TopBar() {
                     {env.name}{' '}
                     <ProductionTag />
                   </>
+                ) : env.is_local ? (
+                  // The viewer's own private local environment (ADR 037 §3): nobody else sees it.
+                  <span className="inline-flex items-center gap-1" title="Your private local environment: only you see it">
+                    {env.name}
+                    <Lock className="size-3 text-muted-foreground" aria-hidden="true" />
+                    <span className="sr-only"> (private)</span>
+                  </span>
                 ) : env.name}
               </SelectItem>
             ))}

@@ -163,7 +163,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   // Scoped to this suite's own project, not the app's global top-bar selection — a suite
   // belonging to a different project than whatever's currently focused must never silently
   // borrow a foreign project's environment variables (Phase 6.2 P0-5/P0-6).
-  const { environmentId: governingEnvironmentId } = useGoverningEnvironment(suite.project_id)
+  const { environmentId: governingEnvironmentId, environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
   const { data: envVarRows = [] } = useEnvironmentVariableList(governingEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(suite.project_id)
   const upsertEnvVariable = useUpsertEnvironmentVariable(governingEnvironmentId, suite.project_id)
@@ -512,6 +512,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           passed: outcomeToLegacyPassed(outcome),
           started_at: startedAt,
           finished_at: new Date().toISOString(),
+          // History labels each run with where it ran (ADR 037 §6.2).
+          environment_name: governingEnvironment?.name ?? null,
         })
       }
     },
@@ -527,6 +529,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       sessionOverrides,
       overrideScope,
       governingEnvironmentId,
+      governingEnvironment,
       envScope,
       projectScope,
       globalScope,

@@ -19,6 +19,7 @@ class StoreScenarioRunRequest extends FormRequest
             'finished_at' => ['required', 'date'],
             'passed' => ['sometimes', 'nullable', 'boolean'],
             'thread_variables' => ['sometimes', 'nullable', 'array'],
+            'environment_name' => ['sometimes', 'nullable', 'string', 'max:255'],
 
             'steps' => ['required', 'array'],
             'steps.*.stepId' => ['required', 'string'],

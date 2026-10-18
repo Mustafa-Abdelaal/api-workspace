@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
+import { Lock } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -21,6 +22,9 @@ interface EndpointPickerProps {
   className?: string
   /** Input classes — defaults to the Scenario step row's `h-7`. */
   inputClassName?: string
+  /** Shown in place of the endpoint when `value` isn't one the viewer can open, e.g. another
+   *  member's local-only endpoint (ADR 037 §6.3), so the picker never looks empty. */
+  unavailableLabel?: string
 }
 
 export function EndpointPicker({
@@ -32,6 +36,7 @@ export function EndpointPicker({
   ariaLabel = 'Search endpoints',
   className = 'flex-[2]',
   inputClassName = 'h-7',
+  unavailableLabel,
 }: EndpointPickerProps) {
   const { data: endpoints, isLoading } = useEndpointList(projectId)
   const [query, setQuery] = useState('')
@@ -87,7 +92,7 @@ export function EndpointPicker({
         className={cn('text-xs font-mono', inputClassName)}
         placeholder={isLoading ? 'Loading endpoints…' : 'Search endpoints…'}
         data-testid={stepKey ? `endpoint-picker-input-${stepKey}` : undefined}
-        value={open ? query : selected ? `${selected.method} ${selected.path}` : ''}
+        value={open ? query : selected ? `${selected.method} ${selected.path}` : value ? (unavailableLabel ?? '') : ''}
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
@@ -137,6 +142,13 @@ export function EndpointPicker({
                 <span className="text-muted-foreground">{endpoint.method}</span> {endpoint.path}
               </span>
               {endpoint.name && <span className="text-muted-foreground">{endpoint.name}</span>}
+              {endpoint.is_local && (
+                // ADR 037 §6.3: only your own local push has it; a step bound to it is labelled for everyone.
+                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                  <Lock size={10} aria-hidden="true" />
+                  Private to you, removed when your local environment expires
+                </span>
+              )}
             </button>
           ))}
         </div>

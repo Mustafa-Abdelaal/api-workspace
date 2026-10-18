@@ -51,6 +51,8 @@ class EndpointResource extends JsonResource
                 'key' => $endpoint->source_key,
                 'removed_at' => $endpoint->source_removed_at,
             ],
+            // ADR 037 §3: only the viewer's own local push has it. Nobody else ever receives such a row.
+            'is_local' => $endpoint->local_owner_id !== null,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

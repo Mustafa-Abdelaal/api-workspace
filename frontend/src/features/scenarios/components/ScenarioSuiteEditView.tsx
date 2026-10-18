@@ -26,6 +26,7 @@ import { buildVariableMap } from '@/lib/interpolation'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
@@ -92,6 +93,7 @@ export function ScenarioSuiteEditView({
   suite,
   onSaved,
 }: ScenarioSuiteEditViewProps) {
+  const currentUserName = useAuthStore((s) => s.user?.name ?? null)
   const isEditMode = !!suite
   const seedScenarioDraft = useUIStore((s) => s.seedScenarioDraft)
   const updateScenarioDraft = useUIStore((s) => s.updateScenarioDraft)
@@ -284,7 +286,7 @@ export function ScenarioSuiteEditView({
       ...s,
       steps: s.steps.map((step) =>
         step.key === key
-          ? { ...step, mode: step.mode === 'endpoint' ? 'custom' : 'endpoint', endpointId: null }
+          ? { ...step, mode: step.mode === 'endpoint' ? 'custom' : 'endpoint', endpointId: null, endpointPrivateTo: null }
           : step,
       ),
     }))
@@ -322,6 +324,8 @@ export function ScenarioSuiteEditView({
     const splitUrl = splitStepUrl(url)
     updateStep(key, {
       endpointId: endpoint.id,
+      // Your own local-only endpoint is labelled at once, as the saved step will be (ADR 037 §6.3).
+      endpointPrivateTo: endpoint.is_local ? (currentUserName ?? 'you') : null,
       method: endpoint.method,
       url: splitUrl.url,
       queryRows: [...splitUrl.queryRows, ...endpointQueryRows],

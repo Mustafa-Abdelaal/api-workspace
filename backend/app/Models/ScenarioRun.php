@@ -14,6 +14,7 @@ class ScenarioRun extends BaseULIDModel
     protected $fillable = [
         'scenario_suite_id',
         'created_by',
+        'environment_name',
         'passed',
         'started_at',
         'finished_at',

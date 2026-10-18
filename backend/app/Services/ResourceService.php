@@ -28,9 +28,10 @@ class ResourceService extends BaseService
         return $this->resource;
     }
 
-    public function list(Project $project): Collection
+    /** Shared Resources and `$viewer`'s own local-only ones (ADR 037 §3). */
+    public function list(Project $project, User $viewer): Collection
     {
-        return $project->resources()->latest()->get();
+        return $project->resources()->where(Resource::visibleTo($viewer))->latest()->get();
     }
 
     public function create(Project $project, User $user, ResourceDTO $dto): Resource
@@ -46,6 +47,7 @@ class ResourceService extends BaseService
         /** @var resource */
         return $this->getQuery()
             ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+            ->where(Resource::visibleTo($user))
             ->findOrFail($id);
     }
 
@@ -65,14 +67,17 @@ class ResourceService extends BaseService
      * fire, or what specifically it's blocked on — previously the generic 422
      * message named none of it (found via UX audit: "doesn't say which").
      */
-    public function getUsages(Resource $resource): array
+    public function getUsages(Resource $resource, User $viewer): array
     {
-        $nestedFields = Field::where('resource_id', $resource->id)->with('fieldable')->get();
+        // Another member's local-only endpoint or Resource stays hidden here too (ADR 037 §3).
+        $visible = fn (?Model $row): bool => $row === null || in_array($row->getAttribute('local_owner_id'), [null, $viewer->id], true);
+        $nestedFields = Field::where('resource_id', $resource->id)->with('fieldable')->get()
+            ->filter(fn (Field $field) => $visible($field->fieldable instanceof RequestDTO ? $field->fieldable->endpoint : $field->fieldable));
 
         return [
-            'children' => $resource->children()->get(['id', 'name'])
+            'children' => $resource->children()->where(Resource::visibleTo($viewer))->get(['id', 'name'])
                 ->map(fn (Resource $r) => ['id' => $r->id, 'name' => $r->name])->values()->all(),
-            'endpoints' => $resource->endpoints()->get(['id', 'name', 'method', 'path'])
+            'endpoints' => $resource->endpoints()->where(Endpoint::visibleTo($viewer))->get(['id', 'name', 'method', 'path'])
                 ->map(fn (Endpoint $e) => ['id' => $e->id, 'name' => $e->name, 'method' => $e->method, 'path' => $e->path])
                 ->values()->all(),
             'nested_in_fields' => $nestedFields->map(function (Field $field) {
@@ -96,15 +101,22 @@ class ResourceService extends BaseService
     {
         $this->projectMemberService->assertCanEdit($resource->project, $user);
 
-        if ($resource->children()->exists()) {
+        if ($resource->children()->where(Resource::visibleTo($user))->exists()) {
             throw ValidationException::withMessages([
                 'resource' => ['This resource cannot be deleted because other resources extend it.'],
             ]);
         }
 
-        if ($resource->endpoints()->exists()) {
+        if ($resource->endpoints()->where(Endpoint::visibleTo($user))->exists()) {
             throw ValidationException::withMessages([
                 'resource' => ['This resource cannot be deleted because it is referenced by one or more endpoints.'],
+            ]);
+        }
+
+        // Usages the user can't see belong to a teammate's private local work (ADR 037 §3).
+        if ($resource->children()->exists() || $resource->endpoints()->exists()) {
+            throw ValidationException::withMessages([
+                'resource' => ['This resource cannot be deleted because a teammate\'s private endpoint or Resource uses it.'],
             ]);
         }
 
@@ -130,10 +142,12 @@ class ResourceService extends BaseService
     }
 
     /** Import path: a new imported Resource, named `$fallbackName` when another Resource in the
-     *  project already has `$name` (ADR 028 §4). A same-named hand-made Resource is not adopted. */
-    public function createForImport(Project $project, string $sourceKey, string $name, string $fallbackName): Resource
+     *  project already has `$name` (ADR 028 §4). A same-named hand-made Resource is not adopted.
+     *  A personal push creates it local-only to its member (ADR 037 §3). */
+    public function createForImport(Project $project, string $sourceKey, string $name, string $fallbackName, ?User $localOwner = null): Resource
     {
-        $taken = $this->getQuery()->where('project_id', $project->id)->where('name', $name)->exists();
+        // Only shared names count: a teammate's private local Resource never renames a shared one.
+        $taken = $this->getQuery()->where('project_id', $project->id)->whereNull('local_owner_id')->where('name', $name)->exists();
         $dto = ResourceDTO::fromArray(['name' => $taken ? $fallbackName : $name]);
 
         /** @var \App\Models\Resource */
@@ -141,7 +155,17 @@ class ResourceService extends BaseService
             ...$dto->toArray(),
             'project_id' => $project->id,
             'source_key' => $sourceKey,
+            'local_owner_id' => $localOwner?->id,
         ]);
+    }
+
+    /** Import path: a shared contract now has this local-only Resource, so everyone sees it (ADR 037 §3). */
+    public function promoteForImport(Project $project, Resource $resource): void
+    {
+        if ($resource->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+        $resource->update(['local_owner_id' => null]);
     }
 
     /** Import path, override (ADR 033): puts an imported Resource's name back the way
@@ -151,7 +175,7 @@ class ResourceService extends BaseService
         if ($resource->project_id !== $project->id) {
             throw new ModelNotFoundException;
         }
-        $taken = $this->getQuery()->where('project_id', $project->id)->where('name', $name)->whereKeyNot($resource->id)->exists();
+        $taken = $this->getQuery()->where('project_id', $project->id)->whereNull('local_owner_id')->where('name', $name)->whereKeyNot($resource->id)->exists();
         $resource->update(['name' => $taken ? $fallbackName : $name, 'description' => null, 'parent_id' => null]);
     }
 

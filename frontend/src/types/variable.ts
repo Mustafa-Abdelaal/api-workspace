@@ -38,6 +38,9 @@ export interface Environment {
   /** Selected by the signed-in user (ADR 037 §1). Each account has its own selection per project;
    *  it is not a project-wide flag, so a teammate's switch never changes it. */
   is_active: boolean
+  /** The signed-in user's own private local environment (ADR 037 §3), where their personal sync
+   *  code pushes. Nobody else ever receives it, so it is never someone else's. */
+  is_local: boolean
   created_at: string
   updated_at: string
 }
