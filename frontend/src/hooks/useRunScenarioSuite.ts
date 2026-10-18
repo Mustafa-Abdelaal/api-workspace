@@ -477,6 +477,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           stepId: step.id,
           label: step.label,
           blocking: step.blocking,
+          // So History marks the step detached for this run (ADR 037 §6.4).
+          ...(step.detached_from ? { detachedFrom: step.detached_from } : {}),
           threads: stepThreadIndexes.map((threadIndex) => ({
             threadIndex,
             status: 'pending',

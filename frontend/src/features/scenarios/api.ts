@@ -59,6 +59,12 @@ export async function duplicateScenarioSuite(id: string): Promise<ScenarioSuite>
   return res.data
 }
 
+/** Records that the caller dismissed a detached step's note (ADR 037 §6.4); the step keeps its marker. */
+export async function dismissDetachedStep(suiteId: string, stepId: string): Promise<ScenarioSuite> {
+  const res = await apiFetch<ScenarioSuiteResponse>(`/scenario-suites/${suiteId}/steps/${stepId}/dismiss-detached`, { method: 'POST' })
+  return res.data
+}
+
 export async function listScenarioRuns(suiteId: string): Promise<ScenarioRun[]> {
   const res = await apiFetch<ScenarioRunListResponse>(`/scenario-suites/${suiteId}/runs`)
   return res.data

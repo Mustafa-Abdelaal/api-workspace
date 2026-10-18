@@ -137,4 +137,16 @@ class Endpoint extends BaseULIDModel
     {
         return $this->hasMany(RequestHistoryEntry::class);
     }
+
+    /** Workflow steps bound to this endpoint. @return HasMany<ScenarioStep, $this> */
+    public function scenarioSteps(): HasMany
+    {
+        return $this->hasMany(ScenarioStep::class);
+    }
+
+    /** Login Token Automations that log in through this endpoint. @return HasMany<EnvironmentAuthConfig, $this> */
+    public function loginAuthConfigs(): HasMany
+    {
+        return $this->hasMany(EnvironmentAuthConfig::class, 'login_endpoint_id');
+    }
 }

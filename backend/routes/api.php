@@ -99,6 +99,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Each push source's stored contract (ADR 031 §6).
     Route::get('projects/{project}/source-environments', [IntegrationContractController::class, 'indexForProject']);
     Route::get('endpoints/{endpoint}/source-environments', [IntegrationContractController::class, 'indexForEndpoint']);
+    Route::get('integrations/{integration}/contracts/{contract}/removal-preview', [IntegrationContractController::class, 'removalPreview']);
     Route::delete('integrations/{integration}/contracts/{contract}', [IntegrationContractController::class, 'destroy']);
 
     // The OpenAPI file import (ADR 028 §1): the push's importer and 10 MB cap, as the signed-in user.
@@ -149,6 +150,8 @@ Route::middleware('auth:sanctum')->group(function () {
         ->shallow()
         ->parameters(['scenario-suites' => 'suite']);
     Route::post('scenario-suites/{suite}/duplicate', [ScenarioSuiteController::class, 'duplicate']);
+    // Dismiss the note on a step sync detached from its deleted endpoint (ADR 037 §6.4).
+    Route::post('scenario-suites/{suite}/steps/{step}/dismiss-detached', [ScenarioSuiteController::class, 'dismissDetached']);
 
     Route::get('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'index']);
     Route::post('scenario-suites/{suite}/runs', [ScenarioRunController::class, 'store']);

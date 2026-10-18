@@ -50,6 +50,8 @@ function renderCard(overrides: {
   onRemove?: () => void
   onUpdate?: (patch: Partial<StepDraft>) => void
   onTouchField?: (field: keyof StepFieldTouched) => void
+  onDismissDetached?: () => void
+  isDismissingDetached?: boolean
 } = {}) {
   useAuthStore.setState({ token: 'valid-token', user: mockUser })
   return renderWithProviders(
@@ -76,6 +78,8 @@ function renderCard(overrides: {
       onEndpointSelect={vi.fn()}
       onDryRun={vi.fn()}
       onTouchField={overrides.onTouchField ?? vi.fn()}
+      onDismissDetached={overrides.onDismissDetached}
+      isDismissingDetached={overrides.isDismissingDetached}
     />,
   )
 }
@@ -103,6 +107,42 @@ describe('ScenarioStepCard — a step bound to a local-only endpoint (ADR 037 §
   it('shows no label for a step bound to a shared endpoint', () => {
     renderCard({ step: { mode: 'endpoint', endpointId: 'ep-1', endpointPrivateTo: null } })
     expect(screen.queryByText(/removed when their local environment expires/)).not.toBeInTheDocument()
+  })
+})
+
+describe('ScenarioStepCard — a step sync detached from its deleted endpoint (ADR 037 §6.4)', () => {
+  it('says the endpoint was deleted and dismisses the note', async () => {
+    const onDismissDetached = vi.fn()
+    const user = userEvent.setup()
+    renderCard({ index: 1, step: { detachedFrom: 'DELETE /v1/reasons/:id' }, onDismissDetached })
+
+    expect(screen.getByText(/was deleted by sync\. This step now sends its own request\./)).toBeInTheDocument()
+    expect(screen.getByText('DELETE /v1/reasons/:id')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Dismiss the note on step 2' }))
+    expect(onDismissDetached).toHaveBeenCalledOnce()
+  })
+
+  it('disables Dismiss while the dismissal is saving, and offers none on an unsaved step', () => {
+    const { unmount } = renderCard({ step: { detachedFrom: 'DELETE /v1/reasons/:id' }, onDismissDetached: vi.fn(), isDismissingDetached: true })
+    expect(screen.getByRole('button', { name: 'Dismiss the note on step 1' })).toBeDisabled()
+    unmount()
+
+    renderCard({ step: { detachedFrom: 'DELETE /v1/reasons/:id' } })
+    expect(screen.getByText(/was deleted by sync/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Dismiss the note/ })).not.toBeInTheDocument()
+  })
+
+  it('keeps a one-line marker naming who dismissed the note', () => {
+    renderCard({ step: { detachedFrom: 'DELETE /v1/reasons/:id', detachedDismissedBy: 'Olivia', detachedDismissedAt: '2026-10-18T10:00:00.000000Z' } })
+
+    expect(screen.getByText(/Detached from/)).toHaveTextContent('Detached from DELETE /v1/reasons/:id, deleted by sync · note dismissed by Olivia')
+    expect(screen.queryByText(/This step now sends its own request/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Dismiss the note/ })).not.toBeInTheDocument()
+  })
+
+  it('shows nothing for a step that was never detached', () => {
+    renderCard()
+    expect(screen.queryByText(/deleted by sync/)).not.toBeInTheDocument()
   })
 })
 

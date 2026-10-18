@@ -2,7 +2,7 @@ import { apiFetch } from '@/lib/api'
 import type { IntegrationUserToken, Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { OpenApiImportResult } from '@/types/openApiImport'
-import type { SourceEnvironments } from '@/types/sourceEnvironments'
+import type { ContractRemovalPreview, SourceEnvironments } from '@/types/sourceEnvironments'
 import type { OpenApiImportBody } from '@/lib/importOpenApi'
 
 interface ProjectListResponse {
@@ -189,8 +189,16 @@ export async function getSourceEnvironments(projectId: string): Promise<SourceEn
   return res.data
 }
 
-export async function deleteIntegrationContract(integrationId: string, contractId: string): Promise<void> {
-  await apiFetch<void>(`/integrations/${integrationId}/contracts/${contractId}`, { method: 'DELETE' })
+export async function getContractRemovalPreview(integrationId: string, contractId: string): Promise<ContractRemovalPreview> {
+  const res = await apiFetch<{ data: ContractRemovalPreview }>(`/integrations/${integrationId}/contracts/${contractId}/removal-preview`)
+  return res.data
+}
+
+/** `allowMassDelete` confirms a removal that deletes more than the safety net allows (ADR 037 §5);
+ *  without it such a removal is a 409. */
+export async function deleteIntegrationContract(integrationId: string, contractId: string, allowMassDelete = false): Promise<void> {
+  const query = allowMassDelete ? '?allow_mass_delete=1' : ''
+  await apiFetch<void>(`/integrations/${integrationId}/contracts/${contractId}${query}`, { method: 'DELETE' })
 }
 
 // ── Members ───────────────────────────────────────────────────────────────────

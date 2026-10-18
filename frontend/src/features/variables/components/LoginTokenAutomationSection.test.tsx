@@ -64,6 +64,7 @@ function makeConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environment
     id: 'auth-cfg-env-1',
     environment_id: 'env-1',
     login_endpoint_id: null,
+    login_endpoint_detached_from: null,
     token_path: null,
     username: null,
     password: null,
@@ -352,6 +353,28 @@ describe('LoginTokenAutomationSection', () => {
     renderSection(mockProject(), false)
 
     await waitFor(() => expect(screen.getByText('No login endpoint configured')).toBeInTheDocument())
+  })
+
+  it('warns that sync deleted the login endpoint until another is picked (ADR 037 §5)', async () => {
+    mockAuthConfig(makeConfig({ login_endpoint_detached_from: 'POST /auth/login' }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    const { unmount } = renderSection(mockProject())
+
+    expect(await screen.findByText(/was deleted by sync\. Pick another\./)).toHaveTextContent('Its login endpoint POST /auth/login was deleted by sync. Pick another.')
+    unmount()
+
+    renderSection(mockProject(), false)
+    expect(await screen.findByText(/was deleted by sync\./)).toHaveTextContent('Someone who can edit the project needs to pick another.')
+    expect(screen.queryByText('No login endpoint configured')).not.toBeInTheDocument()
+  })
+
+  it('drops the warning once a login endpoint is configured', async () => {
+    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id, login_endpoint_detached_from: null }))
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), false)
+
+    await waitFor(() => expect(screen.getByText('POST /login')).toBeInTheDocument())
+    expect(screen.queryByText(/deleted by sync/)).not.toBeInTheDocument()
   })
 
   // ── Per-environment isolation ──────────────────────────────────────────────

@@ -85,7 +85,7 @@ class OpenApiImportControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.project_id', $this->project->id)
-            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
+            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers', 'change' => 'added', 'name' => 'List customers'])
             ->assertJsonPath('data.warnings', []);
 
@@ -161,7 +161,7 @@ class OpenApiImportControllerTest extends TestCase
         $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes', []);
 
         // A file with only one of the two operations, the other one changed: the missing one is
@@ -172,7 +172,7 @@ class OpenApiImportControllerTest extends TestCase
         $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 1, 'removed' => 0, 'unchanged' => 0]);
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 1, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0]);
 
         $this->assertSame(2, Endpoint::where('project_id', $this->project->id)->count());
         $this->assertNull(Endpoint::where('source_key', 'GET /api/health')->value('source_removed_at'));
@@ -195,7 +195,7 @@ class OpenApiImportControllerTest extends TestCase
         $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2]);
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 2, 'deleted' => 0, 'detached_steps' => 0]);
         $this->assertSame(['Health', null], [$health->fresh()->name, $health->fresh()->headers]);
     }
 

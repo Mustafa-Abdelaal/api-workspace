@@ -22,6 +22,15 @@ describe('ScenarioStepRunView', () => {
     expect(screen.getByText(/3\. Redeem Coupon/)).toBeInTheDocument()
   })
 
+  it('marks a step that ran detached from its deleted endpoint, in History too (ADR 037 §6.4)', () => {
+    const { unmount } = render(<ScenarioStepRunView step={makeStep({ detachedFrom: 'DELETE /v1/reasons/:id' })} index={0} />)
+    expect(screen.getByText('detached')).toHaveAttribute('title', 'Its endpoint DELETE /v1/reasons/:id was deleted by sync; the step sent its own request.')
+    unmount()
+
+    render(<ScenarioStepRunView step={makeStep()} index={0} />)
+    expect(screen.queryByText('detached')).not.toBeInTheDocument()
+  })
+
   it('renders a thread chip per thread with status and timing', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.getByText(/^201 ·/)).toBeInTheDocument()

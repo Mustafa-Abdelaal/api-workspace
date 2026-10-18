@@ -60,6 +60,15 @@ class ScenarioSuiteController extends BaseController
         return new ScenarioSuiteResource($model);
     }
 
+    public function dismissDetached(Request $request, string $suite, string $step): ScenarioSuiteResource
+    {
+        return new ScenarioSuiteResource($this->scenarioSuiteService->dismissDetached(
+            $this->scenarioSuiteService->findForUser($request->user(), $suite),
+            $request->user(),
+            $step,
+        ));
+    }
+
     public function destroy(Request $request, string $suite): Response
     {
         $this->scenarioSuiteService->delete(

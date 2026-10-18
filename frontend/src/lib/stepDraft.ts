@@ -501,6 +501,11 @@ export interface StepDraft {
   /** The member whose local-only endpoint the saved step is bound to (ADR 037 §6.3); cleared when
    *  the step is re-bound or switched to a custom request. */
   endpointPrivateTo: string | null
+  /** `METHOD /path` of the endpoint sync deleted while the saved step was bound to it, and who
+   *  dismissed the note about it, when (ADR 037 §6.4). Cleared when the step is bound again. */
+  detachedFrom: string | null
+  detachedDismissedBy: string | null
+  detachedDismissedAt: string | null
   label: string
   method: HttpMethod
   url: string
@@ -567,6 +572,9 @@ export function newStepDraft(): StepDraft {
     mode: 'endpoint',
     endpointId: null,
     endpointPrivateTo: null,
+    detachedFrom: null,
+    detachedDismissedBy: null,
+    detachedDismissedAt: null,
     label: '',
     method: 'GET',
     url: '',
@@ -600,6 +608,9 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       mode: step.endpoint_id ? 'endpoint' : 'custom',
       endpointId: step.endpoint_id,
       endpointPrivateTo: step.endpoint_private_to,
+      detachedFrom: step.detached_from ?? null,
+      detachedDismissedBy: step.detached_dismissed_by_name ?? null,
+      detachedDismissedAt: step.detached_dismissed_at ?? null,
       label: step.label,
       method: step.method,
       ...splitStepUrl(step.url),
@@ -767,6 +778,8 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
       }
     }
     steps.push({
+      // A detached step names the saved step it was, so the server keeps its marker (ADR 037 §6.4).
+      ...(step.detachedFrom ? { id: step.key } : {}),
       endpoint_id: step.mode === 'endpoint' ? step.endpointId : null,
       label: step.label.trim(),
       method: step.method,

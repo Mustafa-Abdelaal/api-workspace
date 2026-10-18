@@ -13,9 +13,12 @@ final class ImportResult
 
     public const STATUS_FAILED = 'failed';
 
+    /** The safety net tripped (ADR 037 §5): the import was rolled back and the reply is a 409. */
+    public const STATUS_REFUSED = 'refused';
+
     public function __construct(
         public readonly string $status,
-        /** @var array{added: int, changed: int, removed: int, unchanged: int} */
+        /** @var array{added: int, changed: int, removed: int, unchanged: int, deleted: int, detached_steps: int} */
         public readonly array $summary,
         /** @var list<array{key: string, change: string, name: string}> */
         public readonly array $changes,
@@ -23,20 +26,44 @@ final class ImportResult
         public readonly ?string $projectId = null,
         /** The environment the push named (ADR 031 §1); null for the Manual push and the file import. */
         public readonly ?string $environment = null,
+        /** @var list<array{key: string, name: string}> endpoints sync deleted (ADR 037 §5) */
+        public readonly array $deleted = [],
+        /** @var list<array{step_id: string, label: string, workflow_id: string, workflow: string, endpoint: string}> */
+        public readonly array $detachedSteps = [],
+        /** @var array{deleted: int, synced: int}|null set when the safety net tripped */
+        public readonly ?array $refused = null,
+        /** Whether this push, applied without `allow_mass_delete`, trips the safety net: lets a dry run
+         *  say the real push would be refused. */
+        public readonly bool $wouldBeRefused = false,
     ) {}
 
     public function asDryRun(): self
     {
-        return new self(self::STATUS_DRY_RUN, $this->summary, $this->changes, $this->projectId, $this->environment);
+        return $this->with(status: self::STATUS_DRY_RUN);
     }
 
     public function forProject(?string $projectId): self
     {
-        return new self($this->status, $this->summary, $this->changes, $projectId, $this->environment);
+        return $this->with(projectId: $projectId);
     }
 
     public function forEnvironment(?string $environment): self
     {
-        return new self($this->status, $this->summary, $this->changes, $this->projectId, $environment);
+        return $this->with(environment: $environment);
+    }
+
+    private function with(?string $status = null, string|false|null $projectId = false, string|false|null $environment = false): self
+    {
+        return new self(
+            $status ?? $this->status,
+            $this->summary,
+            $this->changes,
+            $projectId === false ? $this->projectId : $projectId,
+            $environment === false ? $this->environment : $environment,
+            $this->deleted,
+            $this->detachedSteps,
+            $this->refused,
+            $this->wouldBeRefused,
+        );
     }
 }

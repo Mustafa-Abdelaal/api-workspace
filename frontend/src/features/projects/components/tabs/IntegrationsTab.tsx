@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw, Trash2, UserRound, XCircle } from 'lucide-react'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -23,6 +24,7 @@ import {
   useRotateProjectIntegrationToken,
 } from '@/features/projects/queries/useProjectIntegrationMutations'
 import { useSourceEnvironments } from '@/features/projects/queries/useSourceEnvironments'
+import { useContractRemovalPreview } from '@/features/projects/queries/useContractRemovalPreview'
 import { useIntegrationUserTokens } from '@/features/projects/queries/useIntegrationUserTokens'
 import {
   useCreateIntegrationUserToken,
@@ -31,14 +33,12 @@ import {
 } from '@/features/projects/queries/useIntegrationUserTokenMutations'
 import { useAuthStore } from '@/lib/authStore'
 import { canEditProject } from '@/lib/permissions'
-import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { ApiError, BASE_URL } from '@/lib/api'
 import { toastApiError } from '@/lib/toastError'
 import { formatExactTime, formatRelativeTime } from '@/lib/formatTime'
 import { cn } from '@/lib/utils'
 import type { IntegrationPushStatus, IntegrationUserToken, Project, ProjectIntegration } from '@/types/project'
-import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
-import type { Endpoint } from '@/types/endpoint'
+import type { ContractRemovalPreview, IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
 
 /** The URL a backend pushes its contract to (wire contract: `PUT /api/integrations/{key}/sync`). */
 function syncUrl(key: string): string {
@@ -82,6 +82,7 @@ function LastPush({ integration }: { integration: ProjectIntegration }) {
         {summary && (
           <span className="text-muted-foreground">
             · {summary.added} added · {summary.changed} changed · {summary.removed} removed · {summary.unchanged} unchanged
+            {!!summary.deleted && ` · ${summary.deleted} deleted`}
           </span>
         )}
       </p>
@@ -116,12 +117,17 @@ function contractLabel(contract: IntegrationContract): string {
   return contract.environment?.name ?? 'Manual push'
 }
 
-/** What removing a contract marks (ADR 031 §6): the live, unmarked endpoints whose key only it has, and
- *  nothing when it is the last. `endpoints` is the project's endpoint list, when loaded. */
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`
+}
+
+/** What removing a contract does (ADR 031 §6, ADR 037 §5): every synced endpoint no remaining push has is
+ *  permanently deleted, which the server counts in `preview`; nothing when it is the last. */
 function removeContractDescription(
   contract: IntegrationContract,
   sources: SourceEnvironments,
-  endpoints: Endpoint[] | undefined,
+  preview: ContractRemovalPreview | undefined,
+  previewFailed: boolean,
 ): string {
   const pushOf = contract.environment ? `${contract.environment.name}'s push` : 'the manual push'
   const forgets = `Postboy forgets the contract ${pushOf} stored.`
@@ -129,20 +135,21 @@ function removeContractDescription(
     ? `The ${contract.environment.name} environment and its variables stay; its next push stores a new contract.`
     : 'A push without an environment stores a new one.'
   if (sources.contracts.length === 1) {
-    return `${forgets} It is the only one stored, so no endpoint is marked removed. ${next}`
+    return `${forgets} It is the only one stored, so no endpoint is deleted. ${next}`
   }
-  const onlyHere = new Set(
-    sources.endpoints.filter((e) => e.contracts.length === 1 && e.contracts[0].id === contract.id).map((e) => e.key),
-  )
-  if (!endpoints) {
-    return `${forgets} Endpoints only it has are marked Removed from source; nothing is deleted. ${next}`
+  if (previewFailed) {
+    return `${forgets} Endpoints no other push has are permanently deleted; Postboy couldn't count them. ${next}`
   }
-  const marked = endpoints.filter((e) => e.source && !e.source.removed_at && onlyHere.has(e.source.key)).length
-  const marks =
-    marked === 0
-      ? 'No endpoint is only in this push, so none is marked removed.'
-      : `${marked} ${marked === 1 ? 'endpoint only it has is' : 'endpoints only it has are'} marked Removed from source; nothing is deleted.`
-  return `${forgets} ${marks} ${next}`
+  if (!preview) return `${forgets} Counting the endpoints it deletes…`
+  if (preview.deleted.length === 0) {
+    return `${forgets} Every endpoint it has is in another push too, so none is deleted. ${next}`
+  }
+  const deletes = `${plural(preview.deleted.length, 'endpoint no other push has is', 'endpoints no other push has are')} permanently deleted, with their examples and request history; Resources and folders the sync created that nothing uses any more go too.`
+  const detaches = preview.detached_steps.length === 0
+    ? ''
+    : ` ${plural(preview.detached_steps.length, 'Workflow step bound to them keeps', 'Workflow steps bound to them keep')} sending its own request, unlinked.`
+  const logins = ' A Login Token Automation that logs in through one of them switches off until someone picks another endpoint.'
+  return `${forgets} ${deletes}${detaches}${logins} ${next}`
 }
 
 interface SourceContractsProps {
@@ -155,11 +162,14 @@ interface SourceContractsProps {
  *  The owner can remove one; presence and differences in the workspace come from these. */
 function SourceContracts({ integration, projectId, isOwner }: SourceContractsProps) {
   const { data: sources, isLoading, isError } = useSourceEnvironments(projectId)
-  const { data: endpoints } = useEndpointList(projectId)
   const deleteContract = useDeleteIntegrationContract(projectId)
   // Kept after the dialog closes, so its text doesn't blank out during the close animation.
   const [removing, setRemoving] = useState<IntegrationContract | null>(null)
   const [confirming, setConfirming] = useState(false)
+  // A removal past the safety net needs the owner to tick it off first (ADR 037 §5).
+  const [massConfirmed, setMassConfirmed] = useState(false)
+  const preview = useContractRemovalPreview(projectId, integration.id, confirming && removing ? removing.id : null)
+  const massDelete = preview.data?.mass_delete ?? false
   const headingId = `contracts-${integration.id}`
 
   if (isLoading) return <Skeleton className="mt-1 h-8 w-full" />
@@ -192,6 +202,7 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
                 {summary && (
                   <p className="text-muted-foreground">
                     {summary.added} added · {summary.changed} changed · {summary.removed} removed · {summary.unchanged} unchanged
+                    {!!summary.deleted && ` · ${summary.deleted} deleted`}
                   </p>
                 )}
                 {source.length > 0 && (
@@ -210,7 +221,7 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
                   variant="ghost"
                   size="icon-xs"
                   className="shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => { setRemoving(contract); setConfirming(true) }}
+                  onClick={() => { setRemoving(contract); setMassConfirmed(false); setConfirming(true) }}
                   aria-label={`Remove the ${label} contract`}
                   title="Remove contract"
                 >
@@ -228,18 +239,42 @@ function SourceContracts({ integration, projectId, isOwner }: SourceContractsPro
               Remove the {removing ? contractLabel(removing) : ''} contract?
             </AlertDialogTitle>
             <AlertDialogDescription className="text-xs">
-              {removing && removeContractDescription(removing, sources, endpoints)}
+              {removing && removeContractDescription(removing, sources, preview.data, preview.isError)}
+              {massDelete && preview.data && (
+                <span className="mt-2 block text-red-700 dark:text-red-400">
+                  This deletes {preview.data.deleted.length} of the project&apos;s {preview.data.synced} synced endpoints, more than a
+                  quarter of them. Check that the other pushes are complete before you remove it.
+                </span>
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {massDelete && preview.data && (
+            <div className="flex flex-col gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-xs">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  aria-labelledby={`${headingId}-mass-delete-label`}
+                  checked={massConfirmed}
+                  onCheckedChange={(checked) => setMassConfirmed(checked === true)}
+                />
+                <Label
+                  id={`${headingId}-mass-delete-label`}
+                  className="text-xs text-foreground cursor-pointer"
+                  onClick={() => setMassConfirmed(!massConfirmed)}
+                >
+                  Delete {plural(preview.data.deleted.length, 'endpoint', 'endpoints')} permanently
+                </Label>
+              </div>
+            </div>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel className="h-8 text-xs" onClick={() => setConfirming(false)}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               className="h-8 text-xs bg-destructive text-destructive-foreground"
-              disabled={deleteContract.isPending}
+              disabled={deleteContract.isPending || (sources.contracts.length > 1 && preview.isPending) || (massDelete && !massConfirmed)}
               onClick={() =>
                 removing &&
                 deleteContract.mutate(
-                  { integrationId: integration.id, contractId: removing.id },
+                  { integrationId: integration.id, contractId: removing.id, allowMassDelete: massDelete && massConfirmed },
                   {
                     onError: (error) => toastApiError(error),
                     onSettled: () => setConfirming(false),

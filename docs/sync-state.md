@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 026d2360c550812f0f3651a88a8958dd9e79979f
+last_synced_commit: 669c12ce15b20adaafe12739a1d4e7cf72592543
+<!-- 2026-10-18 (Phase 8 F22): advanced 026d236..669c12c — 669c12c (F21) carries its own Docs: line. The F22 slice
+     after it (sync deletes for real: delete path, Workflow detach note and marker, Login automation warning, 409
+     safety net, contract-removal confirm with counts) carries its own README, project-management user/technical,
+     scenario-suite, docs/source-sync.md §4 and phase-8 edits; no visual-guide screenshot shows the Integrations tab,
+     a Removed-from-source badge, a detached step or a deleted login endpoint, so none is stale. -->
 <!-- 2026-10-18 (Phase 8 F21): advanced 76e9e36..026d236 — 026d236 (F19 + F20) carries its own Docs: line. The F21
      slice after it (private local environments, run environment and runner, per-environment flakiness, private-to
      step label) carries its own README, project-management user/technical, scenario-suite, docs/source-sync.md §4

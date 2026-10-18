@@ -190,6 +190,9 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
           auth_config: null,
           blocking: true,
           endpoint_private_to: null,
+          detached_from: null,
+          detached_dismissed_by_name: null,
+          detached_dismissed_at: null,
           created_at: '',
           updated_at: '',
         },
@@ -811,6 +814,18 @@ describe('hasUnsavedSuiteChanges', () => {
     const form = defaultForm(saved)
     form.steps[0] = { ...form.steps[0], bodyMode: 'raw', bodyText: '{ not json' }
     expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1') })
+  })
+
+  it("carries a detached step's marker and names the saved step it was (ADR 037 §6.4)", () => {
+    const detached = { ...saved, steps: [{ ...saved.steps[0], detached_from: 'DELETE /v1/reasons/:id', detached_dismissed_by_name: 'Olivia', detached_dismissed_at: '2026-10-18T10:00:00.000000Z' }] }
+    const form = defaultForm(detached)
+    expect(form.steps[0]).toMatchObject({ detachedFrom: 'DELETE /v1/reasons/:id', detachedDismissedBy: 'Olivia', detachedDismissedAt: '2026-10-18T10:00:00.000000Z' })
+    const built = buildSuitePayload(form)
+    expect('payload' in built && built.payload.steps[0].id).toBe(saved.steps[0].id)
+    expect(hasUnsavedSuiteChanges(form, detached)).toBe(false)
+
+    const plain = buildSuitePayload(defaultForm(saved))
+    expect('payload' in plain && 'id' in plain.payload.steps[0]).toBe(false)
   })
 })
 

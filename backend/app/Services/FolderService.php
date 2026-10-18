@@ -76,7 +76,8 @@ class FolderService extends BaseService
     }
 
     /** Import path (ADR 028 §1): the folder named `$name` under `$parentId` (null = the
-     *  project root), created last among its siblings when there is none (ADR 028 §4). */
+     *  project root), created last among its siblings when there is none (ADR 028 §4). One it
+     *  creates is `generated`, so sync deletion may remove it once it is empty (ADR 037 §5). */
     public function findOrCreateForImport(Project $project, ?string $parentId, string $name): Folder
     {
         /** @var Folder|null $folder */
@@ -94,7 +95,7 @@ class FolderService extends BaseService
         $this->validateBeforeCreate($project, $dto);
         $maxOrder = $project->folders()->where('parent_id', $parentId)->max('order') ?? -1;
 
-        return $project->folders()->create([...$dto->toArray(), 'order' => $maxOrder + 1]);
+        return $project->folders()->create([...$dto->toArray(), 'order' => $maxOrder + 1, 'generated' => true]);
     }
 
     protected function validateBeforeCreate(Project $project, FolderDTO $dto): void

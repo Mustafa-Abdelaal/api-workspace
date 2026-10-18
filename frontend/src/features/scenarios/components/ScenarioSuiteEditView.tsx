@@ -45,6 +45,7 @@ import { BODY_METHODS } from '@/lib/constants'
 import { defaultBodyMode } from '@/lib/serializeBody'
 import {
   useCreateScenarioSuite,
+  useDismissDetachedStep,
   useUpdateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import {
@@ -118,6 +119,7 @@ export function ScenarioSuiteEditView({
 
   const createSuite = useCreateScenarioSuite(projectId)
   const updateSuite = useUpdateScenarioSuite(projectId)
+  const dismissDetached = useDismissDetachedStep(projectId)
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === projectId)
@@ -281,6 +283,18 @@ export function ScenarioSuiteEditView({
     setForm((s) => ({ ...s, steps: s.steps.filter((step) => step.key !== key) }))
   }
 
+  /** Records the dismissal on the saved step right away (ADR 037 §6.4): it isn't a draft edit, so it
+   *  needs no Save, and the step keeps a one-line marker naming who dismissed it. */
+  function handleDismissDetached(key: string) {
+    if (!suite) return
+    dismissDetached.mutate({ suiteId: suite.id, stepId: key }, {
+      onSuccess: (saved) => {
+        const step = saved.steps.find((s) => s.id === key)
+        if (step) updateStep(key, { detachedDismissedBy: step.detached_dismissed_by_name, detachedDismissedAt: step.detached_dismissed_at })
+      },
+    })
+  }
+
   function toggleStepMode(key: string) {
     setForm((s) => ({
       ...s,
@@ -326,6 +340,10 @@ export function ScenarioSuiteEditView({
       endpointId: endpoint.id,
       // Your own local-only endpoint is labelled at once, as the saved step will be (ADR 037 §6.3).
       endpointPrivateTo: endpoint.is_local ? (currentUserName ?? 'you') : null,
+      // Bound again: the step is no longer detached (ADR 037 §6.4); the save clears it on the server.
+      detachedFrom: null,
+      detachedDismissedBy: null,
+      detachedDismissedAt: null,
       method: endpoint.method,
       url: splitUrl.url,
       queryRows: [...splitUrl.queryRows, ...endpointQueryRows],
@@ -694,6 +712,12 @@ export function ScenarioSuiteEditView({
                   onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
                   onDryRun={() => requestDryRun(step)}
                   onTouchField={(field) => touchField(step.key, field)}
+                  onDismissDetached={
+                    suite?.steps.some((saved) => saved.id === step.key && saved.detached_from)
+                      ? () => handleDismissDetached(step.key)
+                      : undefined
+                  }
+                  isDismissingDetached={dismissDetached.isPending}
                 />
               ))}
             </SortableContext>

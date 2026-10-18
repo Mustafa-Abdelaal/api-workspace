@@ -34,6 +34,12 @@ class ScenarioStepResource extends JsonResource
             // Bound to a member's local-only endpoint (ADR 037 §6.3): their name, shown to everyone,
             // including members who can't open the endpoint. Null for a shared or no endpoint.
             'endpoint_private_to' => $step->endpoint?->localOwner?->name,
+            // Set when sync deleted the endpoint this step was bound to (ADR 037 §5, §6.4): that
+            // endpoint's method and path. Cleared only by binding the step again. Who dismissed the
+            // editor's note, and when; null until someone does.
+            'detached_from' => $step->detached_from,
+            'detached_dismissed_by_name' => $step->detachedDismissedBy?->name,
+            'detached_dismissed_at' => $step->detached_dismissed_at,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

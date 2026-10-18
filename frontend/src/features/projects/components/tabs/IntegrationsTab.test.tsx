@@ -6,12 +6,11 @@ import { formatExactTime } from '@/lib/formatTime'
 import { IntegrationsTab } from './IntegrationsTab'
 import { useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { server } from '@/test/server'
-import { mockEndpoints, mockToken, mockUser } from '@/test/handlers'
+import { mockToken, mockUser } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import type { IntegrationUserToken, Project, ProjectIntegration } from '@/types/project'
-import type { IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
-import type { Endpoint } from '@/types/endpoint'
+import type { ContractRemovalPreview, IntegrationContract, SourceEnvironments } from '@/types/sourceEnvironments'
 import { toast } from 'sonner'
 
 vi.mock('sonner', () => ({
@@ -69,17 +68,12 @@ const manual: IntegrationContract = {
   synced_at: '2026-10-01T09:00:00.000000Z',
 }
 
-/** An imported endpoint row of this project with the given `source.key`. */
-function imported(key: string, removedAt: string | null = null): Endpoint {
-  return { ...mockEndpoints[0], id: `01JRTESTENDPOINT${key.replace(/\W/g, '')}`, project_id: project.id, source: { key, removed_at: removedAt } }
-}
-
-function mockEndpointRows(rows: Endpoint[]) {
-  server.use(http.get(`${API}/projects/${project.id}/endpoints`, () => HttpResponse.json({ data: rows })))
-}
-
 function mockSources(sources: SourceEnvironments) {
   server.use(http.get(`${API}/projects/${project.id}/source-environments`, () => HttpResponse.json({ data: sources })))
+}
+
+function mockPreview(preview: ContractRemovalPreview) {
+  server.use(http.get(`${API}/integrations/${pms.id}/contracts/:contract/removal-preview`, () => HttpResponse.json({ data: preview })))
 }
 
 function renderTab(viewedProject: Project = project) {
@@ -418,6 +412,15 @@ describe('IntegrationsTab', () => {
     expect(screen.queryByRole('button', { name: /^Remove the/ })).not.toBeInTheDocument()
   })
 
+  it('counts the endpoints a push deleted', async () => {
+    mockList([pms])
+    mockSources({ contracts: [{ ...manual, summary: { added: 0, changed: 0, removed: 3, unchanged: 117, deleted: 3, detached_steps: 1 } }], endpoints: [] })
+    renderTab(editorProject)
+
+    const list = await screen.findByRole('list', { name: 'Pushes by environment' })
+    expect(within(list).getByText('0 added · 0 changed · 3 removed · 117 unchanged · 3 deleted')).toBeInTheDocument()
+  })
+
   it('shows no environment list before any push stored a contract', async () => {
     mockList([pms])
     renderTab()
@@ -439,23 +442,22 @@ describe('IntegrationsTab', () => {
     await waitFor(() => expect(screen.getByText("Couldn't load the pushes by environment.")).toBeInTheDocument())
   })
 
-  it('removes a contract after a confirmation that says what it marks', async () => {
+  it('removes a contract after a confirmation that counts what it deletes', async () => {
     let removed: string | null = null
-    let sources: SourceEnvironments = {
-      contracts: [development, manual],
-      endpoints: [
-        { key: 'GET /a', contracts: [{ id: development.id, compare_hash: 'h1' }] },
-        { key: 'GET /b', contracts: [{ id: development.id, compare_hash: 'h1' }] },
-        { key: 'GET /c', contracts: [{ id: development.id, compare_hash: 'h1' }, { id: manual.id, compare_hash: 'h1' }] },
-        { key: 'GET /d', contracts: [{ id: manual.id, compare_hash: 'h1' }] },
-      ],
-    }
+    let removedUrl = ''
+    let sources: SourceEnvironments = { contracts: [development, manual], endpoints: [] }
     mockList([pms])
-    mockEndpointRows([imported('GET /a'), imported('GET /b'), imported('GET /c'), imported('GET /d')])
+    mockPreview({
+      deleted: [{ key: 'GET /a', name: 'A' }, { key: 'GET /b', name: 'B' }],
+      detached_steps: [{ step_id: 's1', label: 'Create', workflow_id: 'w1', workflow: 'Checkout', endpoint: 'GET /a' }],
+      synced: 40,
+      mass_delete: false,
+    })
     server.use(
       http.get(`${API}/projects/${project.id}/source-environments`, () => HttpResponse.json({ data: sources })),
-      http.delete(`${API}/integrations/${pms.id}/contracts/:contract`, ({ params }) => {
+      http.delete(`${API}/integrations/${pms.id}/contracts/:contract`, ({ params, request }) => {
         removed = params.contract as string
+        removedUrl = request.url
         sources = { contracts: [manual], endpoints: [] }
         return new HttpResponse(null, { status: 204 })
       }),
@@ -465,51 +467,93 @@ describe('IntegrationsTab', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
     const dialog = await screen.findByRole('dialog', { name: 'Remove the development contract?' })
-    expect(within(dialog).getByText(/2 endpoints only it has are marked Removed from source; nothing is deleted\./)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/2 endpoints no other push has are permanently deleted, with their examples and request history; Resources and folders the sync created that nothing uses any more go too\./)).toBeInTheDocument()
+    expect(within(dialog).getByText(/A Login Token Automation that logs in through one of them switches off/)).toBeInTheDocument()
+    expect(within(dialog).getByText(/1 Workflow step bound to them keeps sending its own request, unlinked\./)).toBeInTheDocument()
     expect(within(dialog).getByText(/The development environment and its variables stay/)).toBeInTheDocument()
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
 
     await waitFor(() => expect(removed).toBe(development.id))
+    expect(removedUrl).not.toContain('allow_mass_delete')
     await waitFor(() => expect(screen.queryByText('development')).not.toBeInTheDocument())
     expect(screen.getByText('Manual push')).toBeInTheDocument()
   })
 
-  it('says nothing is marked when removing the only contract, or one whose endpoints another push has', async () => {
+  it('says nothing is deleted when removing the only contract, or one whose endpoints another push has', async () => {
     mockList([pms])
-    mockEndpointRows([imported('GET /a')])
-    mockSources({
-      contracts: [development, manual],
-      endpoints: [{ key: 'GET /a', contracts: [{ id: development.id, compare_hash: 'h1' }, { id: manual.id, compare_hash: 'h2' }] }],
-    })
+    mockSources({ contracts: [development, manual], endpoints: [] })
     const user = userEvent.setup()
     const { unmount } = renderTab()
 
     await user.click(await screen.findByRole('button', { name: 'Remove the Manual push contract' }))
-    expect(await screen.findByText(/No endpoint is only in this push, so none is marked removed\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Every endpoint it has is in another push too, so none is deleted\./)).toBeInTheDocument()
     expect(screen.getByText(/A push without an environment stores a new one\./)).toBeInTheDocument()
     unmount()
 
-    mockSources({ contracts: [development], endpoints: [{ key: 'GET /a', contracts: [{ id: development.id, compare_hash: 'h1' }] }] })
+    mockSources({ contracts: [development], endpoints: [] })
     renderTab()
     await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
-    expect(await screen.findByText(/It is the only one stored, so no endpoint is marked removed\./)).toBeInTheDocument()
+    expect(await screen.findByText(/It is the only one stored, so no endpoint is deleted\./)).toBeInTheDocument()
   })
-  it('counts only endpoints that still exist and are not already marked', async () => {
+
+  it('asks the owner to confirm a removal past the safety net and sends allow_mass_delete', async () => {
+    let removedUrl = ''
     mockList([pms])
-    mockEndpointRows([imported('GET /a'), imported('GET /b', '2026-10-01T00:00:00.000000Z')])
-    mockSources({
-      contracts: [development, manual],
-      endpoints: [
-        { key: 'GET /a', contracts: [{ id: development.id, compare_hash: 'h1' }] },
-        { key: 'GET /b', contracts: [{ id: development.id, compare_hash: 'h1' }] },
-        { key: 'GET /deleted', contracts: [{ id: development.id, compare_hash: 'h1' }] },
-      ],
+    mockSources({ contracts: [development, manual], endpoints: [] })
+    mockPreview({
+      deleted: Array.from({ length: 7 }, (_, i) => ({ key: `GET /${i}`, name: `E${i}` })),
+      detached_steps: [],
+      synced: 8,
+      mass_delete: true,
     })
+    server.use(
+      http.delete(`${API}/integrations/${pms.id}/contracts/:contract`, ({ request }) => {
+        removedUrl = request.url
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
     const user = userEvent.setup()
     renderTab()
 
     await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
-    expect(await screen.findByText(/1 endpoint only it has is marked Removed from source/)).toBeInTheDocument()
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the development contract?' })
+    expect(await within(dialog).findByText(/This deletes 7 of the project's 8 synced endpoints, more than a quarter of them\./)).toBeInTheDocument()
+    // Part of the dialog's description, so screen readers announce it with the rest.
+    expect(dialog).toHaveAccessibleDescription(/This deletes 7 of the project's 8 synced endpoints/)
+    const remove = within(dialog).getByRole('button', { name: 'Remove' })
+    expect(remove).toBeDisabled()
+
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Delete 7 endpoints permanently' }))
+    expect(remove).toBeEnabled()
+    await user.click(remove)
+
+    await waitFor(() => expect(removedUrl).toContain('allow_mass_delete=1'))
+  })
+
+  it('keeps Remove off while counting, and lets the server decide when counting fails', async () => {
+    mockList([pms])
+    mockSources({ contracts: [development, manual], endpoints: [] })
+    server.use(http.get(`${API}/integrations/${pms.id}/contracts/:contract/removal-preview`, () => new Promise(() => {})))
+    const user = userEvent.setup()
+    const { unmount } = renderTab()
+
+    await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Remove the development contract?' })
+    expect(within(dialog).getByText(/Counting the endpoints it deletes/)).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'Remove' })).toBeDisabled()
+    unmount()
+
+    server.use(
+      http.get(`${API}/integrations/${pms.id}/contracts/:contract/removal-preview`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderTab()
+    await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
+    const failed = await screen.findByRole('dialog', { name: 'Remove the development contract?' })
+    expect(await within(failed).findByText(/Postboy couldn't count them\./)).toBeInTheDocument()
+    expect(within(failed).getByRole('button', { name: 'Remove' })).toBeEnabled()
   })
 
   it('shows a skeleton while the environment list loads', async () => {

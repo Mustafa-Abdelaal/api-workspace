@@ -1736,6 +1736,29 @@ describe('ScenarioSuiteEditView — edit mode', () => {
     await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
   })
 
+  it('dismisses a detached step\'s note right away, keeping a marker and leaving the draft saved (ADR 037 §6.4)', async () => {
+    const step = { ...mockScenarioSuites[0].steps[0], endpoint_id: null, detached_from: 'POST /coupons/redeem' }
+    const suite: ScenarioSuite = { ...mockScenarioSuites[0], steps: [step] }
+    let dismissed = ''
+    server.use(
+      http.post(`${API}/scenario-suites/:suiteId/steps/:stepId/dismiss-detached`, ({ params }) => {
+        dismissed = `${params.suiteId as string}/${params.stepId as string}`
+        return HttpResponse.json({
+          data: { ...suite, steps: [{ ...step, detached_dismissed_by_name: 'Olivia', detached_dismissed_at: '2026-10-18T10:00:00.000000Z' }] },
+        })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />)
+
+    expect(screen.getByText(/was deleted by sync\. This step now sends its own request\./)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Dismiss the note on step 1' }))
+
+    await waitFor(() => expect(dismissed).toBe(`${suite.id}/${step.id}`))
+    expect(await screen.findByText(/note dismissed by Olivia/)).toBeInTheDocument()
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+  })
+
   it('renders "Edit Workflow" heading and pre-fills form, including existing steps', () => {
     renderWithProviders(
       <ScenarioSuiteEditView

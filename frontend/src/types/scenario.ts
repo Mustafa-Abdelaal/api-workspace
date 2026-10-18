@@ -95,6 +95,12 @@ export interface ScenarioStep {
   /** The name of the member whose local-only endpoint this step is bound to (ADR 037 §6.3), shown to
    *  everyone, including members who can't open that endpoint; `null` for a shared or no endpoint. */
   endpoint_private_to: string | null
+  /** `METHOD /path` of the endpoint sync deleted while this step was bound to it (ADR 037 §5,
+   *  §6.4); stays until the step is bound again. */
+  detached_from: string | null
+  /** Who dismissed the editor's note about it, and when; `null` until someone does. */
+  detached_dismissed_by_name: string | null
+  detached_dismissed_at: string | null
   created_at: string
   updated_at: string
 }
@@ -113,6 +119,8 @@ export interface ScenarioSuite {
 }
 
 export interface ScenarioStepPayload {
+  /** The saved step this one was edited from, so a detached step keeps its marker (ADR 037 §6.4). */
+  id?: string
   endpoint_id?: string | null
   label: string
   method: HttpMethod
@@ -184,6 +192,9 @@ export interface ScenarioStepRun {
   /** Snapshot of the step's own `blocking` config at run-start — excluded from the run's aggregate
    * outcome (`computeRunOutcome`) when `false`. */
   blocking: boolean
+  /** The deleted endpoint the step was detached from when it ran (ADR 037 §6.4); missing when it
+   *  wasn't, and on runs recorded before sync deleted. */
+  detachedFrom?: string | null
   threads: ScenarioThreadResult[]
   assertionResults?: StepAssertionResults
 }

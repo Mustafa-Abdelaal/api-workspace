@@ -153,7 +153,7 @@ class IntegrationContractControllerTest extends TestCase
             ->assertJsonPath('data.contracts.1.id', $production->id)
             ->assertJsonPath('data.contracts.1.environment', ['id' => $production->environment_id, 'name' => 'production'])
             ->assertJsonPath('data.contracts.1.source', ['sha' => 'abc123', 'app_url' => 'https://rx.example.com'])
-            ->assertJsonPath('data.contracts.1.summary', ['added' => 1, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
+            ->assertJsonPath('data.contracts.1.summary', ['added' => 1, 'changed' => 0, 'deleted' => 0, 'removed' => 0, 'unchanged' => 0, 'detached_steps' => 0]) // MySQL's JSON key order
             ->assertJsonMissingPath('data.contracts.0.contract');
 
         $endpoints = collect($response->json('data.endpoints'))->keyBy('key');
@@ -283,7 +283,7 @@ class IntegrationContractControllerTest extends TestCase
     // DELETE /api/integrations/{integration}/contracts/{contract}
     // -------------------------------------------------------------------------
 
-    public function test_the_owner_removes_a_contract_and_only_keys_no_other_contract_has_are_marked(): void
+    public function test_the_owner_removes_a_contract_and_only_keys_no_other_contract_has_are_deleted(): void
     {
         $this->pushBoth();
         $development = $this->contractOf('development');
@@ -292,39 +292,41 @@ class IntegrationContractControllerTest extends TestCase
             ->assertStatus(204);
 
         $this->assertModelMissing($development);
-        $this->assertNotNull($this->endpoint(self::HEALTH)->source_removed_at, 'only development had it');
+        $this->assertFalse(Endpoint::where('source_key', self::HEALTH)->exists(), 'only development had it (ADR 037 §5)');
         $this->assertNull($this->endpoint(self::SHOW)->source_removed_at, 'production still has it');
         $this->assertNotNull(Environment::find($development->environment_id), 'the environment stays');
     }
 
-    public function test_a_sourced_row_the_dropped_contract_lacks_is_not_marked(): void
+    public function test_every_synced_row_no_remaining_contract_has_is_deleted_but_hand_made_rows_stay(): void
     {
         $this->pushBoth();
-        // A row no contract has, e.g. from a file import after the pushes.
+        // A row no contract has, e.g. from a file import after the pushes, and a hand-made one.
         $orphan = Endpoint::factory()->create(['project_id' => $this->project->id, 'source_key' => 'GET /api/orphan']);
+        $manual = Endpoint::factory()->create(['project_id' => $this->project->id]);
 
         $this->actingAs($this->owner)->deleteJson("/api/integrations/{$this->integration->id}/contracts/{$this->contractOf('development')->id}")
             ->assertStatus(204);
 
-        $this->assertNotNull($this->endpoint(self::HEALTH)->source_removed_at);
-        $this->assertNull($orphan->fresh()->source_removed_at);
+        $this->assertFalse(Endpoint::where('source_key', self::HEALTH)->exists());
+        $this->assertNull($orphan->fresh());
+        $this->assertModelExists($manual);
     }
 
-    public function test_an_already_marked_row_keeps_its_mark(): void
+    public function test_a_row_still_marked_removed_is_deleted(): void
     {
         $this->pushBoth();
         $this->push('production', health: true);
-        $marked = now()->subDay()->startOfSecond();
-        $this->endpoint(self::HEALTH)->update(['source_removed_at' => $marked]);
+        // Marked "Removed from source" before sync deleted (ADR 037 §5).
+        $this->endpoint(self::HEALTH)->update(['source_removed_at' => now()->subDay()]);
         $this->push('development', wallet: true);
 
         $this->actingAs($this->owner)->deleteJson("/api/integrations/{$this->integration->id}/contracts/{$this->contractOf('production')->id}")
             ->assertStatus(204);
 
-        $this->assertEquals($marked, $this->endpoint(self::HEALTH)->source_removed_at);
+        $this->assertFalse(Endpoint::where('source_key', self::HEALTH)->exists());
     }
 
-    public function test_removing_the_last_contract_marks_nothing(): void
+    public function test_removing_the_last_contract_deletes_nothing(): void
     {
         $this->push('production', health: true);
 
@@ -332,7 +334,17 @@ class IntegrationContractControllerTest extends TestCase
             ->assertStatus(204);
 
         $this->assertSame(0, IntegrationContract::count());
-        $this->assertSame(0, Endpoint::whereNotNull('source_removed_at')->count());
+        $this->assertSame(2, Endpoint::where('project_id', $this->project->id)->count());
+    }
+
+    public function test_allow_mass_delete_must_be_a_boolean(): void
+    {
+        $this->push('production');
+
+        $this->actingAs($this->owner)->deleteJson("/api/integrations/{$this->integration->id}/contracts/{$this->contractOf('production')->id}?allow_mass_delete=maybe")
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('allow_mass_delete');
+        $this->assertSame(1, IntegrationContract::count());
     }
 
     public function test_removing_a_contract_requires_authentication(): void
@@ -369,5 +381,54 @@ class IntegrationContractControllerTest extends TestCase
         $this->actingAs($this->owner)->deleteJson("/api/integrations/{$otherIntegration->id}/contracts/{$foreign->id}")
             ->assertStatus(404);
         $this->assertModelExists($foreign);
+    }
+
+    // -------------------------------------------------------------------------
+    // GET /api/integrations/{integration}/contracts/{contract}/removal-preview
+    // -------------------------------------------------------------------------
+
+    public function test_the_owner_previews_what_removing_a_contract_deletes_and_nothing_changes(): void
+    {
+        $this->pushBoth();
+        $development = $this->contractOf('development');
+
+        $this->actingAs($this->owner)->getJson("/api/integrations/{$this->integration->id}/contracts/{$development->id}/removal-preview")
+            ->assertStatus(200)
+            ->assertJsonPath('data.deleted', [['key' => self::HEALTH, 'name' => $this->endpoint(self::HEALTH)->name]])
+            ->assertJsonPath('data.detached_steps', [])
+            ->assertJsonPath('data.synced', 2)
+            ->assertJsonPath('data.mass_delete', false);
+
+        $this->assertModelExists($development);
+        $this->assertNotNull($this->endpoint(self::HEALTH));
+    }
+
+    public function test_previewing_a_removal_requires_authentication(): void
+    {
+        $this->push('production');
+
+        $this->getJson("/api/integrations/{$this->integration->id}/contracts/{$this->contractOf('production')->id}/removal-preview")
+            ->assertStatus(401);
+    }
+
+    public function test_only_the_owner_previews_a_removal(): void
+    {
+        $this->push('production');
+        $editor = $this->addMember($this->project, 'backend');
+
+        $this->actingAs($editor)->getJson("/api/integrations/{$this->integration->id}/contracts/{$this->contractOf('production')->id}/removal-preview")
+            ->assertStatus(404);
+    }
+
+    public function test_a_contract_under_another_integration_has_no_preview(): void
+    {
+        $this->push('production');
+        $otherOwner = User::factory()->create();
+        $otherProject = $this->createOwnedProject($otherOwner);
+        $otherIntegration = ProjectIntegration::factory()->create(['project_id' => $otherProject->id, 'key' => 'other', 'created_by' => $otherOwner->id]);
+
+        $this->actingAs($otherOwner)->getJson("/api/integrations/{$otherIntegration->id}/contracts/{$this->contractOf('production')->id}/removal-preview")
+            ->assertStatus(404);
+        $this->assertSame(1, IntegrationContract::count());
     }
 }

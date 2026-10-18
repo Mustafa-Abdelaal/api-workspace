@@ -11,6 +11,7 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /** Each push source's stored contract (ADR 031 §2). The `*ForImport` methods run on the push, inside
  *  the import's transaction and under the project's row lock, which also keeps the Manual push (a null
@@ -21,6 +22,7 @@ class IntegrationContractService extends BaseService
         private readonly IntegrationContract $integrationContract,
         private readonly ProjectService $projectService,
         private readonly EndpointService $endpointService,
+        private readonly SyncDeletionService $syncDeletionService,
     ) {}
 
     public function getModel(): Model
@@ -135,38 +137,90 @@ class IntegrationContractService extends BaseService
         return $entries;
     }
 
-    /**
-     * Drops one source's contract (ADR 031 §6), under the project's row lock so it can't interleave
-     * with a push. Rows whose key the dropped contract had and no remaining contract has are marked
-     * removed; dropping the last shared contract marks nothing, since no remaining source has
-     * spoken. Only shared contracts and shared rows count (ADR 037 §3): dropping the actor's own
-     * local contract marks nothing. A contract under another integration, or another member's local
-     * contract, is a 404. The caller has checked that the actor owns the project.
-     */
-    public function deleteForIntegration(ProjectIntegration $integration, string $id, User $actor): void
+    /** Import and removal path: every Resource key in the integration's shared contracts, and in
+     *  `$localOwner`'s local contract when given, other than `$except`'s. Sync deletion keeps those
+     *  Resources (ADR 037 §5).
+     *
+     *  @return array<string, true> */
+    public function resourceKeysForDeletion(ProjectIntegration $integration, ?IntegrationContract $except, ?User $localOwner): array
     {
-        DB::transaction(function () use ($integration, $id, $actor): void {
-            $project = $this->projectService->lockForIntegration($integration);
-            /** @var IntegrationContract $contract */
-            $contract = $this->getQuery()
-                ->where('project_integration_id', $integration->id)
-                ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', Environment::visibleTo($actor)))
-                ->with('environment')
-                ->findOrFail($id);
-            $dropped = $contract->contract['endpoints'] ?? [];
-            $local = $contract->environment?->owner_id !== null;
-            $contract->delete();
-
-            if ($local || ! $this->hasSharedContract($integration)) {
-                return;
+        $keys = [];
+        $contracts = $this->getQuery()
+            ->where('project_integration_id', $integration->id)
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas(
+                'environment',
+                fn ($q) => $q->where(fn ($owner) => $owner->whereNull('owner_id')->when($localOwner !== null, fn ($mine) => $mine->orWhere('owner_id', $localOwner?->id))),
+            ))
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
+            ->get();
+        foreach ($contracts as $contract) {
+            foreach (array_keys($contract->contract['resources'] ?? []) as $key) {
+                $keys[$key] = true;
             }
-            $remaining = $this->otherEndpointKeysForImport($integration, null);
-            $removed = $this->endpointService->listSourcedForImport($project)
-                ->filter(fn (Endpoint $row) => $row->local_owner_id === null && isset($dropped[$row->source_key]) && ! isset($remaining[$row->source_key]) && $row->source_removed_at === null);
-            if ($removed->isNotEmpty()) {
-                $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
+        }
+
+        return $keys;
+    }
+
+    /**
+     * Drops one source's contract (ADR 031 §6, ADR 037 §5), under the project's row lock so it can't
+     * interleave with a push. Every shared synced endpoint no remaining shared contract has is then
+     * deleted through the sync delete path, rows still marked "Removed from source" included. Dropping
+     * the last shared contract deletes nothing, since no remaining source has spoken, and dropping the
+     * actor's own local contract deletes nothing (ADR 037 §3). A removal that would delete more than
+     * the safety net allows is refused with 409 unless `$allowMassDelete`. A contract under another
+     * integration, or another member's local contract, is a 404. The caller has checked that the
+     * actor owns the project.
+     */
+    public function deleteForIntegration(ProjectIntegration $integration, string $id, User $actor, bool $allowMassDelete): void
+    {
+        DB::transaction(function () use ($integration, $id, $actor, $allowMassDelete): void {
+            $outcome = $this->removeContract($integration, $id, $actor);
+            if ($outcome['mass_delete'] && ! $allowMassDelete) {
+                $count = count($outcome['deleted']);
+                throw new HttpException(409, "Removing this contract would delete {$count} of the project's {$outcome['synced']} synced endpoints. Confirm the mass deletion to remove it.");
             }
         });
+    }
+
+    /**
+     * What removing the contract would delete and detach, without removing it: the removal run and
+     * rolled back, like a push's dry run. Same 404s as `deleteForIntegration`.
+     *
+     * @return array{deleted: list<array{key: string, name: string}>, detached_steps: list<array<string, string>>, synced: int, mass_delete: bool}
+     */
+    public function previewRemovalForIntegration(ProjectIntegration $integration, string $id, User $actor): array
+    {
+        DB::beginTransaction();
+        try {
+            return $this->removeContract($integration, $id, $actor);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /** @return array{deleted: list<array{key: string, name: string}>, detached_steps: list<array<string, string>>, synced: int, mass_delete: bool} */
+    private function removeContract(ProjectIntegration $integration, string $id, User $actor): array
+    {
+        $project = $this->projectService->lockForIntegration($integration);
+        /** @var IntegrationContract $contract */
+        $contract = $this->getQuery()
+            ->where('project_integration_id', $integration->id)
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', Environment::visibleTo($actor)))
+            ->with('environment')
+            ->findOrFail($id);
+        $local = $contract->environment?->owner_id !== null;
+        $contract->delete();
+
+        $shared = $this->endpointService->listSourcedForImport($project)->whereNull('local_owner_id');
+        if ($local || ! $this->hasSharedContract($integration)) {
+            return ['deleted' => [], 'detached_steps' => [], 'synced' => $shared->count(), 'mass_delete' => false];
+        }
+        $remaining = $this->otherEndpointKeysForImport($integration, null);
+        $ids = $shared->filter(fn (Endpoint $row) => ! isset($remaining[$row->source_key]))->pluck('id')->values()->all();
+        $report = $this->syncDeletionService->deleteEndpoints($project->id, $ids, $this->resourceKeysForDeletion($integration, null, null), null);
+
+        return [...$report, 'synced' => $shared->count(), 'mass_delete' => SyncDeletionService::isMassDelete(count($ids), $shared->count())];
     }
 
     /** Whether the integration still has a shared contract (an environment's or the Manual push). */

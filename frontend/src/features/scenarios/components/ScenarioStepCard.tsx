@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Lock, Send, Trash2 } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -24,6 +24,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
+import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -94,6 +95,10 @@ interface ScenarioStepCardProps {
   onEndpointSelect: (endpoint: Endpoint) => void
   onDryRun: () => void
   onTouchField: (field: keyof StepFieldTouched) => void
+  /** Dismisses the note that sync deleted this step's endpoint (ADR 037 §6.4); only for a saved,
+   *  detached step. */
+  onDismissDetached?: () => void
+  isDismissingDetached?: boolean
 }
 
 /** One authoring row in `ScenarioSuiteEditView`'s step list. Split out from the view
@@ -123,6 +128,8 @@ export function ScenarioStepCard({
   onEndpointSelect,
   onDryRun,
   onTouchField,
+  onDismissDetached,
+  isDismissingDetached = false,
 }: ScenarioStepCardProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: step.key,
@@ -363,6 +370,40 @@ export function ScenarioStepCard({
           </span>
         </p>
       )}
+
+      {/* Sync deleted the endpoint this step was bound to (ADR 037 §5, §6.4): it keeps sending its own
+          request. The note stays until someone dismisses it; then a one-line marker says who. */}
+      {step.detachedFrom && (step.detachedDismissedAt ? (
+        <p className="flex items-start gap-1 pl-6 text-[10px] text-muted-foreground leading-tight">
+          <Unlink size={10} className="mt-px shrink-0" aria-hidden="true" />
+          <span>
+            Detached from <span className="font-mono">{step.detachedFrom}</span>, deleted by sync · note dismissed by{' '}
+            {step.detachedDismissedBy ?? 'a former member'}
+          </span>
+        </p>
+      ) : (
+        <div className="flex items-start gap-1 pl-6 text-[10px] text-muted-foreground leading-tight">
+          <Unlink size={10} className="mt-px shrink-0" aria-hidden="true" />
+          <span className="flex-1 min-w-0">
+            Its endpoint <span className="font-mono">{step.detachedFrom}</span> was deleted by sync. This step now sends its own
+            request.
+          </span>
+          {onDismissDetached && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              className="-my-1 shrink-0 text-muted-foreground"
+              onClick={onDismissDetached}
+              disabled={isDismissingDetached}
+              aria-label={`Dismiss the note on step ${index + 1}`}
+              title="Dismiss note"
+            >
+              <X size={10} />
+            </Button>
+          )}
+        </div>
+      ))}
 
       {missingRequiredFields.length > 0 && (
         <p id={missingRequiredId} className="flex items-start gap-1 pl-6 text-[10px] text-amber-700 dark:text-amber-400 leading-tight">

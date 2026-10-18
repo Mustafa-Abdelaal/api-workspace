@@ -181,6 +181,9 @@ export const mockScenarioSuites: ScenarioSuite[] = [
         auth_config: null,
         blocking: true,
         endpoint_private_to: null,
+        detached_from: null,
+        detached_dismissed_by_name: null,
+        detached_dismissed_at: null,
         created_at: '2026-01-01T00:00:00.000000Z',
         updated_at: '2026-01-01T00:00:00.000000Z',
       },
@@ -810,6 +813,9 @@ export const handlers = [
         auth_config: step.auth_config ?? null,
         blocking: step.blocking ?? true,
         endpoint_private_to: null,
+        detached_from: null,
+        detached_dismissed_by_name: null,
+        detached_dismissed_at: null,
         created_at: '2026-05-27T00:00:00.000000Z',
         updated_at: '2026-05-27T00:00:00.000000Z',
       })),
@@ -1278,6 +1284,15 @@ export const handlers = [
     return HttpResponse.json({ data: { contracts: [], endpoints: [] } })
   }),
 
+  // What removing a contract deletes (fallback — nothing, ADR 037 §5).
+  http.get(`${API}/integrations/:integrationId/contracts/:contractId/removal-preview`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: { deleted: [], detached_steps: [], synced: 0, mass_delete: false } })
+  }),
+
   // ── Integrations (fallback — returns empty list) ──────────────────────────────
 
   http.get(`${API}/projects/:projectId/integrations`, ({ request }) => {
@@ -1325,6 +1340,7 @@ export const handlers = [
       id: `auth-cfg-${params.envId as string}`,
       environment_id: params.envId as string,
       login_endpoint_id: null,
+      login_endpoint_detached_from: null,
       token_path: null,
       username: null,
       password: null,
@@ -1347,6 +1363,7 @@ export const handlers = [
       id: `auth-cfg-${params.envId as string}`,
       environment_id: params.envId as string,
       login_endpoint_id: body.login_endpoint_id ?? null,
+      login_endpoint_detached_from: null,
       token_path: body.token_path ?? null,
       username: body.username ?? null,
       password: body.password ?? null,

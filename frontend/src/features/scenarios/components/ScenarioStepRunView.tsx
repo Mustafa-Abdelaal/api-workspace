@@ -86,6 +86,15 @@ export function ScenarioStepRunView({ step, index, ruleSummary }: ScenarioStepRu
     <div className="flex flex-col gap-1.5">
       <span className="text-xs font-mono text-foreground/90 flex items-center gap-1.5">
         {index + 1}. {step.label}
+        {/* Sync had deleted the step's endpoint when this ran (ADR 037 §6.4). */}
+        {step.detachedFrom && (
+          <span
+            className="rounded-sm border border-border px-1 font-sans text-[10px] text-muted-foreground"
+            title={`Its endpoint ${step.detachedFrom} was deleted by sync; the step sent its own request.`}
+          >
+            detached
+          </span>
+        )}
         {spread !== null && (
           <span
             className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"

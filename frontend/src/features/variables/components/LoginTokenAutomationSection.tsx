@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { X } from 'lucide-react'
+import { AlertTriangle, X } from 'lucide-react'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -107,13 +107,27 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     })
   }
 
+  // Sync deleted the login endpoint (ADR 037 §5): automation is off until someone picks another.
+  const deletedLoginEndpoint = config?.login_endpoint_detached_from ?? null
+  const deletedNote = deletedLoginEndpoint && !form.login_endpoint_id && (
+    <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+      <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span>
+        Its login endpoint <span className="font-mono">{deletedLoginEndpoint}</span> was deleted by sync.
+        {canEdit ? ' Pick another.' : ' Someone who can edit the project needs to pick another.'}
+      </span>
+    </p>
+  )
+
   if (!canEdit) {
     return (
       <div className="flex flex-col gap-1 pt-2 border-t border-border">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
-        <p className="text-sm text-muted-foreground">
-          {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
-        </p>
+        {deletedNote || (
+          <p className="text-sm text-muted-foreground">
+            {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
+          </p>
+        )}
       </div>
     )
   }
@@ -149,6 +163,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
             </Button>
           )}
         </div>
+        {deletedNote}
       </div>
 
       <div className="flex flex-col gap-1.5">

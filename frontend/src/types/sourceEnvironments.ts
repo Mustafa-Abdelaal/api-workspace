@@ -1,6 +1,7 @@
 import type { ResponseShape } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { IntegrationPushSummary } from '@/types/project'
+import type { SyncDeletedEndpoint, SyncDetachedStep } from '@/types/openApiImport'
 
 /** One push source's stored contract (ADR 031 §2), without the contract itself. */
 export interface IntegrationContract {
@@ -11,6 +12,17 @@ export interface IntegrationContract {
   source: Record<string, string | null> | null
   summary: IntegrationPushSummary | null
   synced_at: string | null
+}
+
+/** `GET /api/integrations/{integration}/contracts/{contract}/removal-preview` (ADR 037 §5): what removing
+ *  the contract would delete and detach, for the confirm dialog. `mass_delete` means the removal needs the
+ *  owner's explicit confirmation (`allow_mass_delete`). */
+export interface ContractRemovalPreview {
+  deleted: SyncDeletedEndpoint[]
+  detached_steps: SyncDetachedStep[]
+  /** The project's shared synced endpoints, before the removal. */
+  synced: number
+  mass_delete: boolean
 }
 
 /** `GET /api/projects/{project}/source-environments` (ADR 031 §6). Contracts are most recently synced first. */

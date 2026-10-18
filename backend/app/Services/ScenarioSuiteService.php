@@ -4,17 +4,19 @@ namespace App\Services;
 
 use App\DataTransferObjects\ScenarioSuiteDTO;
 use App\Models\Project;
+use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ScenarioSuiteService extends BaseService
 {
     /** A suite's steps, each with whose local-only endpoint it is bound to, if any (ADR 037 §6.3). */
-    private const STEPS = ['steps.endpoint:id,local_owner_id', 'steps.endpoint.localOwner:id,name'];
+    private const STEPS = ['steps.endpoint:id,local_owner_id', 'steps.endpoint.localOwner:id,name', 'steps.detachedDismissedBy:id,name'];
 
     public function __construct(private readonly ScenarioSuite $scenarioSuite) {}
 
@@ -72,6 +74,25 @@ class ScenarioSuiteService extends BaseService
         return $suite->load(self::STEPS);
     }
 
+    /** Records who dismissed a detached step's note, and when (ADR 037 §6.4). `detached_from` stays,
+     *  so the step keeps its marker; the first dismissal is kept. Any member may, as with every other
+     *  Workflow edit. A step of another suite is a 404; a step that isn't detached is a 422. */
+    public function dismissDetached(ScenarioSuite $suite, User $user, string $stepId): ScenarioSuite
+    {
+        /** @var ScenarioStep $step */
+        $step = $suite->steps()->findOrFail($stepId);
+        if ($step->detached_from === null) {
+            throw ValidationException::withMessages([
+                'step' => ['This step was not detached from a deleted endpoint.'],
+            ]);
+        }
+        if ($step->detached_dismissed_at === null) {
+            $step->update(['detached_dismissed_by' => $user->id, 'detached_dismissed_at' => now()]);
+        }
+
+        return $suite->load(self::STEPS);
+    }
+
     public function delete(ScenarioSuite $suite): void
     {
         $suite->delete();
@@ -90,6 +111,9 @@ class ScenarioSuiteService extends BaseService
         foreach ($source->steps as $step) {
             $copy->steps()->create([
                 'endpoint_id' => $step->endpoint_id,
+                'detached_from' => $step->detached_from,
+                'detached_dismissed_by' => $step->detached_dismissed_by,
+                'detached_dismissed_at' => $step->detached_dismissed_at,
                 'sort_order' => $step->sort_order,
                 'label' => $step->label,
                 'method' => $step->method,
@@ -124,13 +148,22 @@ class ScenarioSuiteService extends BaseService
         ]);
     }
 
+    /** Steps are replaced on every save. A step sent with the `id` of a saved step that sync detached
+     *  (ADR 037 §6.4) keeps its `detached_from` and dismissal while it stays unbound; binding it to an
+     *  endpoint again clears all three. The server's own values are kept, never the client's. */
     private function syncSteps(ScenarioSuite $suite, array $stepsData): void
     {
+        $previous = $suite->steps()->whereNotNull('detached_from')->get()->keyBy('id');
         $suite->steps()->delete();
 
         foreach ($stepsData as $index => $stepData) {
+            /** @var ScenarioStep|null $detached */
+            $detached = ($stepData['endpoint_id'] ?? null) === null && is_string($stepData['id'] ?? null) ? $previous->get($stepData['id']) : null;
             $suite->steps()->create([
                 'endpoint_id' => $stepData['endpoint_id'] ?? null,
+                'detached_from' => $detached?->detached_from,
+                'detached_dismissed_by' => $detached?->detached_dismissed_by,
+                'detached_dismissed_at' => $detached?->detached_dismissed_at,
                 'sort_order' => $stepData['sort_order'] ?? $index,
                 'label' => $stepData['label'],
                 'method' => $stepData['method'],

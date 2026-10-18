@@ -6,6 +6,9 @@ import {
   deleteIntegrationContract,
 } from '@/features/projects/api'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
+import { resourcesQueryKey } from '@/features/resources/queries/useResourceList'
 import { projectIntegrationsQueryKey } from './useProjectIntegrations'
 
 export function useCreateProjectIntegration(projectId: string) {
@@ -28,15 +31,21 @@ export function useRotateProjectIntegrationToken(projectId: string) {
   })
 }
 
-/** Removing a source's contract can mark endpoints removed (ADR 031 §6), so the project's endpoints are
- *  refetched — and with them presence and every endpoint's per-environment contracts, nested under them. */
+/** Removing a source's contract can delete endpoints (ADR 037 §5), so the project's endpoints are
+ *  refetched — and with them presence and every endpoint's per-environment contracts, nested under them —
+ *  plus its Workflows (detached steps), Login Token Automation settings (a deleted login endpoint), and the
+ *  generated folders and Resources the deletion can take with it. */
 export function useDeleteIntegrationContract(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ integrationId, contractId }: { integrationId: string; contractId: string }) =>
-      deleteIntegrationContract(integrationId, contractId),
+    mutationFn: ({ integrationId, contractId, allowMassDelete = false }: { integrationId: string; contractId: string; allowMassDelete?: boolean }) =>
+      deleteIntegrationContract(integrationId, contractId, allowMassDelete),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: folderListQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: resourcesQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: ['environment-auth-config'] })
     },
   })
 }

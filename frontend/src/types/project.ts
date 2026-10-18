@@ -35,6 +35,10 @@ export interface IntegrationPushSummary {
   changed: number
   removed: number
   unchanged: number
+  /** Endpoints the push deleted and Workflow steps it detached (ADR 037 §5); missing on pushes
+   *  stored before sync deleted. */
+  deleted?: number
+  detached_steps?: number
 }
 
 /** A Source Sync integration (ADR 027): a backend pushes its OpenAPI contract with `key` + a token. */

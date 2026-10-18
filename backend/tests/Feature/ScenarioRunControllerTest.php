@@ -144,6 +144,27 @@ class ScenarioRunControllerTest extends TestCase
             ->assertJsonPath('data.steps.0.blocking', false);
     }
 
+    public function test_store_keeps_the_endpoint_a_detached_step_came_from(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $payload = $this->validRunPayload();
+        $payload['steps'][0]['detachedFrom'] = 'DELETE /v1/reasons/:id';
+
+        // Client-written, so History marks the step detached (ADR 037 §6.4).
+        $runId = $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(201)
+            ->json('data.id');
+        $this->actingAs($user)->getJson("/api/scenario-runs/{$runId}")
+            ->assertJsonPath('data.steps.0.detachedFrom', 'DELETE /v1/reasons/:id');
+
+        $payload['steps'][0]['detachedFrom'] = ['not', 'a', 'string'];
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.detachedFrom']);
+    }
+
     public function test_store_records_the_environment_and_returns_the_runner(): void
     {
         $user = User::factory()->create(['name' => 'Alice']);

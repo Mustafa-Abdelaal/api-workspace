@@ -115,10 +115,19 @@ class ProjectIntegrationService extends BaseService
 
     /** Removes one source's stored contract (ADR 031 §6), owner only like the rest of integration
      *  management. */
-    public function deleteContract(ProjectIntegration $integration, string $contractId, User $actor): void
+    public function deleteContract(ProjectIntegration $integration, string $contractId, User $actor, bool $allowMassDelete): void
     {
         $this->enforceOwner($integration->project, $actor);
-        $this->integrationContractService->deleteForIntegration($integration, $contractId, $actor);
+        $this->integrationContractService->deleteForIntegration($integration, $contractId, $actor, $allowMassDelete);
+    }
+
+    /** What removing the contract would delete and detach (ADR 037 §5), for the confirm dialog.
+     *  @return array{deleted: list<array{key: string, name: string}>, detached_steps: list<array<string, string>>, synced: int, mass_delete: bool} */
+    public function previewContractRemoval(ProjectIntegration $integration, string $contractId, User $actor): array
+    {
+        $this->enforceOwner($integration->project, $actor);
+
+        return $this->integrationContractService->previewRemovalForIntegration($integration, $contractId, $actor);
     }
 
     /** One integration per project; keys are unique across every project (the key alone must

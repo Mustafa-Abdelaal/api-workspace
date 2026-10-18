@@ -104,7 +104,8 @@ The sync code is one of two kinds (ADR 037 §2), told apart by its prefix:
 |---|---|---|
 | `dry_run` | no (default `false`) | Run the import and roll it back: the reply is what an apply would report, and nothing is kept, not even the integration's last-push fields. |
 | `override` | no (default `true`) | Reset every endpoint the document has to it — name, description, folder, auth, body, headers, path and query params, request DTO and response Resource fields — discarding edits made in Postboy, whether or not its contract changed (ADR 033). Saved extraction rules are never reset (ADR 034). `false` keeps them and rewrites only changed contract parts (ADR 028 §3). The manual OpenAPI file import takes it too. |
-| `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). `local` is reserved for personal codes (ADR 037 §2): the project code gets a 422 for it. Each environment's contract is kept separately. Postboy marks an endpoint removed only when no environment's contract has it; the reply's `removed` also lists keys this environment's previous contract had that the document drops. *(ADR 037: a shared endpoint no shared contract has is deleted, not marked, and reported in `summary.deleted` and `deleted`; `removed` keeps this meaning. Lands with F22.)* The manual OpenAPI file import still rejects it. |
+| `environment` | no (default `null`) | The exact (case-sensitive) name of a Postboy Environment in the integration's project, 1–255 characters, no leading or trailing whitespace. If none exists, Postboy creates it (no name mapping). `null` or omitted is the **Manual push** source (ADR 031). `local` is reserved for personal codes (ADR 037 §2): the project code gets a 422 for it. Each environment's contract is kept separately. Postboy permanently deletes a shared endpoint only when no shared contract (every non-local environment's, plus the Manual push) has it (ADR 037 §5), and reports it in `summary.deleted` and `deleted`; the reply's `removed` lists keys no source has any more plus keys this environment's previous contract had that the document drops, including ones another contract still holds. The manual OpenAPI file import still rejects it. |
+| `allow_mass_delete` | no (default `false`) | Confirms a push that would delete more than 25% of the project's synced endpoints **and** more than 5 (ADR 037 §5). Without it such a push is refused with **409** and nothing is applied. A dry run is never refused; its `would_be_refused` says whether the real push would be. Rows still marked removed from before ADR 037 count toward the deletions, so the first push after the upgrade may need it. Personal pushes never trip the safety net. |
 | `source` | no | Metadata stored as the integration's last push (`last_source`) and with the environment's contract, and shown on the Integrations tab. Every key is optional. `app_url` is shown only. It doesn't seed a base URL (ADR 031 §5). |
 | `spec` | **yes** | The complete OpenAPI 3.x document for this API, never a partial one. Postboy computes the diff itself. |
 
@@ -171,25 +172,30 @@ Postboy    → path /{{tenant}}/api/v1/customers/:customer, path_params { "custo
   "data": {
     "status": "applied",
     "environment": null,
-    "summary": { "added": 2, "changed": 1, "removed": 0, "unchanged": 140 },
+    "summary": { "added": 2, "changed": 1, "removed": 0, "unchanged": 140, "deleted": 0, "detached_steps": 0 },
     "changes": [
       { "key": "POST /v1/customers/{}/wallet", "change": "added", "name": "Create customer wallet" },
       { "key": "GET /v1/customers/{}", "change": "changed", "name": "Show customer" },
       { "key": "DELETE /v1/reasons/{}", "change": "removed", "name": "Delete reason" }
     ],
+    "deleted": [],
+    "detached_steps": [],
+    "refused": null,
+    "would_be_refused": false,
     "warnings": []
   }
 }
 ```
 
-`environment` echoes the request's (`null` for the Manual push). Counts and changes are relative to that environment's previous contract, or to the project's endpoints on its first push (ADR 031 §4). `status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so no endpoint or Resource was written; with `override` on, only when the project has none of the document's endpoints to reset, ADR 033) · `dry_run` (the import ran and was rolled back). `changes[].change` is one of `added` · `changed` · `removed`. *(ADR 037, with F22: `removed` keeps its meaning; endpoints sync actually deleted are added as `summary.deleted` and a `deleted` list, with `detached_steps`, and a refused mass deletion is a 409 with `refused`.)* `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
+`environment` echoes the request's (`null` for the Manual push). Counts and changes are relative to that environment's previous contract, or to the project's endpoints on its first push (ADR 031 §4). `status` is one of `applied` · `unchanged` (every endpoint's contract hash matches and nothing was removed, so no endpoint or Resource was written; with `override` on, only when the project has none of the document's endpoints to reset, ADR 033) · `dry_run` (the import ran and was rolled back) · `refused` (only on a 409, below). `changes[].change` is one of `added` · `changed` · `removed`. Since ADR 037 §5: `summary` also counts `deleted` (endpoints actually deleted) and `detached_steps` (Workflow steps unlinked from them); `deleted` lists the deleted endpoints as `{ key, name }`; `detached_steps` lists `{ step_id, label, workflow_id, workflow, endpoint }` (the step keeps sending its own request, `endpoint` is the deleted endpoint's `METHOD /path`); `refused` is `null` except on a refused push; `would_be_refused` (boolean) says whether this push, applied without `allow_mass_delete`, trips the safety net, so a dry run can warn. A dry run lists what an apply would delete and detach. `removed` keeps its meaning: a removed key another shared contract still holds is not deleted. `unchanged` endpoints are only counted in `summary`, never listed. There are no field-level `details`, no `run_id` and no `adopted` change, and `warnings` is always `[]`: a sender prints its own diagnostics.
 
-**Errors** — all of them `{ "message": "…", "errors"?: {…} }`:
+**Errors** — all of them `{ "message": "…", "errors"?: {…} }` (the 409 also carries `data`):
 
 | Status | When |
 |---|---|
 | **401** | Unknown key **or** a wrong/missing code (project or personal; a personal code sent with another integration's key too). All get the same message (`Unknown integration or invalid token.`) so keys can't be probed. The sender prints it and exits non-zero. |
 | **403** | A personal code whose member can no longer edit the project (`This personal code belongs to an account that can no longer edit the project.`). |
+| **409** | The push would delete more than 25% of the project's synced endpoints and more than 5, and didn't send `allow_mass_delete: true` (ADR 037 §5). Nothing is applied or recorded. The body is the normal reply with `status: "refused"`, `refused: { deleted, synced }` and the `deleted` / `detached_steps` lists, plus a top-level `message`. |
 | **413** | Payload over the size cap (10 MB). |
 | **422** | The body fails validation: `spec` missing, not OpenAPI `3.x`, no `paths`, an `environment` that isn't a 1–255 character string without surrounding whitespace, the wrong `environment` for the kind of code (`local` with the project code; anything but `local` or none with a personal code), or an unsupported `x-postboy.schema_version`. |
 | **429** | Throttled (30 pushes/minute per integration key and client IP). |
@@ -205,7 +211,7 @@ GET  /v1/dock-sessions/{dock_receiving_session}/review   →   GET /v1/dock-sess
 GET  /{tenant}/api/v1/customers/{customer}               →   GET /{}/api/v1/customers/{}
 ```
 
-Renaming a parameter keeps the same endpoint. Changing the path or method is treated as one endpoint removed and a new one added. The key is scoped to the project, so a manual OpenAPI file import into the same project updates the same endpoints.
+Renaming a parameter keeps the same endpoint. Changing the path or method is treated as one endpoint removed and a new one added. The key is scoped to the project, so a manual OpenAPI file import into the same project updates the same endpoints. An endpoint a file import creates is in no push's contract, so the integration's next project-code push (or a contract removal) deletes it unless a shared contract has its key (ADR 037 §5).
 
 ---
 

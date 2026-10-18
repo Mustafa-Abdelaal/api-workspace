@@ -28,6 +28,7 @@ class ProjectMemberService extends BaseService
     public function __construct(
         private readonly ProjectMember $projectMember,
         private readonly UserService $userService,
+        private readonly SyncDeletionService $syncDeletionService,
     ) {}
 
     public function getModel(): Model
@@ -182,14 +183,22 @@ class ProjectMemberService extends BaseService
 
     /** A removed member's (or deleted account's) selection, private local environment (with its variables, auth config and
      *  contract, through their FKs) and local-only endpoints and Resources in the project go with
-     *  their membership (ADR 037 §2–§3). Endpoints first, one by one so their response fields go
-     *  too: an endpoint's Resource can't be deleted while an endpoint still points at it. A local-only
-     *  Resource a shared row still references (a person linked it by hand) is made shared instead.
+     *  their membership (ADR 037 §2–§3). Endpoints first, through the sync delete path (ADR 037 §5),
+     *  so Workflow steps bound to them are detached and their fields go too: an endpoint's Resource
+     *  can't be deleted while an endpoint still points at it. A local-only Resource a shared row
+     *  still references (a person linked it by hand) is made shared instead.
      *  Public for `AdminUserService::delete`, which runs it for every project of a deleted account. */
     public function deleteLocalWork(User $user, string $projectId): void
     {
         $user->environmentSelections()->where('project_id', $projectId)->delete();
         $user->localEnvironments()->where('project_id', $projectId)->delete();
+        $this->syncDeletionService->deleteEndpoints(
+            $projectId,
+            $user->localEndpoints()->where('project_id', $projectId)->pluck('id')->all(),
+            [],
+            $user->id,
+        );
+        // Anything the delete path skipped (it touches only rows with a source key) still goes.
         foreach ($user->localEndpoints()->where('project_id', $projectId)->get() as $endpoint) {
             $endpoint->delete();
         }

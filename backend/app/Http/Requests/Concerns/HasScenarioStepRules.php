@@ -12,6 +12,8 @@ trait HasScenarioStepRules
     {
         return [
             'steps' => ['sometimes', 'array'],
+            // The saved step this one was edited from, so a detached step keeps its marker (ADR 037 §6.4).
+            'steps.*.id' => ['sometimes', 'nullable', 'string'],
             'steps.*.endpoint_id' => ['sometimes', 'nullable', 'string'],
             'steps.*.label' => ['required', 'string', 'max:255'],
             'steps.*.method' => ['required', 'string', Rule::in(array_column(HttpMethod::cases(), 'value'))],

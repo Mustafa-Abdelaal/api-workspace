@@ -17,6 +17,11 @@ class Folder extends BaseULIDModel
         'parent_id',
         'name',
         'order',
+        'generated',
+    ];
+
+    protected $casts = [
+        'generated' => 'boolean',
     ];
 
     /** @return BelongsTo<Project, $this> */

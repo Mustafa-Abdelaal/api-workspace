@@ -5,7 +5,8 @@ namespace App\DataTransferObjects;
 use Illuminate\Contracts\Validation\ValidationRule;
 
 /** The import body shared by the push and the file import (ADR 027 §5, ADR 028 §1). Only the push
- *  accepts an `environment` (ADR 031 §1); the file import's rules prohibit it. `override` defaults
+ *  accepts an `environment` (ADR 031 §1), which the file import's rules prohibit, and
+ *  `allow_mass_delete` (ADR 037 §5). `override` defaults
  *  to true: every imported endpoint is reset to the document, discarding edits (ADR 033). */
 final class OpenApiImportDTO extends BaseDTO
 {
@@ -15,6 +16,7 @@ final class OpenApiImportDTO extends BaseDTO
         public readonly array $spec = [],
         public readonly ?string $environment = null,
         public readonly bool $override = true,
+        public readonly bool $allowMassDelete = false,
         private readonly array $provided = [],
     ) {}
 
@@ -26,6 +28,7 @@ final class OpenApiImportDTO extends BaseDTO
             spec: $data['spec'] ?? [],
             environment: $data['environment'] ?? null,
             override: (bool) ($data['override'] ?? true),
+            allowMassDelete: (bool) ($data['allow_mass_delete'] ?? false),
             provided: array_keys($data),
         );
     }
@@ -38,6 +41,7 @@ final class OpenApiImportDTO extends BaseDTO
             'spec' => $this->spec,
             'environment' => $this->environment,
             'override' => $this->override,
+            'allow_mass_delete' => $this->allowMassDelete,
         ], array_flip($this->provided));
     }
 
@@ -58,7 +62,9 @@ final class OpenApiImportDTO extends BaseDTO
             }
         };
 
-        return [...self::rules(), 'environment' => [$environmentName]];
+        // `allow_mass_delete` confirms a push that deletes more than the safety net allows (ADR 037 §5);
+        // only a push deletes, so the file import doesn't take it.
+        return [...self::rules(), 'environment' => [$environmentName], 'allow_mass_delete' => ['sometimes', 'boolean']];
     }
 
     /** The file import's rules; `environment` is the push's alone (ADR 031 §1). */

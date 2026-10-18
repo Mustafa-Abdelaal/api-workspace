@@ -150,7 +150,7 @@ class IntegrationSyncControllerTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.environment', null)
-            ->assertJsonPath('data.summary', ['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
+            ->assertJsonPath('data.summary', ['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Show customer'])
             ->assertJsonPath('data.warnings', []);
 
@@ -205,7 +205,7 @@ class IntegrationSyncControllerTest extends TestCase
 
         $integration = $this->integration->fresh();
         $this->assertSame('applied', $integration->last_status);
-        $this->assertSame(['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0], $integration->last_summary);
+        $this->assertEquals(['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0], $integration->last_summary, 'MySQL stores JSON keys in its own order');
         $this->assertSame(['sha' => 'abc123', 'generator' => 'dedoc/scramble'], $integration->last_source);
         $this->assertNull($integration->last_error);
         $this->assertNotNull($integration->last_synced_at);
@@ -221,7 +221,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'spec' => $this->spec(extra: ['info' => ['title' => 'RX', 'version' => '9.9.9']])])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes', []);
 
         $this->assertEquals($before, $this->endpoint('POST /{}/api/v1/customers')->updated_at);
@@ -256,7 +256,7 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             // Both customer endpoints use the changed component; the health check doesn't.
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My customer lookup']);
 
         $show->refresh();
@@ -310,7 +310,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes', []);
 
         $this->assertSame($imported, [$show->fresh()->only($columns), $store->fresh()->only($columns)]);
@@ -337,7 +337,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My lookup']);
 
         $customers = Folder::where('project_id', $this->project->id)->where('name', 'Customers')->firstOrFail();
@@ -417,27 +417,48 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame('paginated', $customers->fresh()->response_shape->value);
     }
 
-    public function test_removed_operations_are_marked_once_and_cleared_when_they_return(): void
+    public function test_a_removed_operation_is_deleted_and_comes_back_as_new(): void
     {
         $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $paths = $this->paths();
         unset($paths['/api/health']);
 
+        // ADR 037 §5: `removed` keeps its meaning, and the deletion is reported on its own.
         $this->push(['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2])
-            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health']]);
-        $this->assertNotNull($this->endpoint('GET /api/health')->source_removed_at, 'marked, never deleted');
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2, 'deleted' => 1, 'detached_steps' => 0])
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health']])
+            ->assertJsonPath('data.deleted', [['key' => 'GET /api/health', 'name' => 'Health']])
+            ->assertJsonPath('data.detached_steps', [])
+            ->assertJsonPath('data.refused', null);
+        $this->assertFalse(Endpoint::where('project_id', $this->project->id)->where('source_key', 'GET /api/health')->exists());
 
         $this->push(['override' => false, 'spec' => $this->spec($paths)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'unchanged')
-            ->assertJsonPath('data.summary.removed', 0);
+            ->assertJsonPath('data.summary.removed', 0)
+            ->assertJsonPath('data.summary.deleted', 0);
 
         $this->push(['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
-            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'added', 'name' => 'Health']]);
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
+    }
+
+    public function test_rows_still_marked_removed_are_deleted_on_the_next_project_code_push(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        // Marked "Removed from source" by a push before sync deleted (ADR 037 §5); no contract has it.
+        $stale = Endpoint::factory()->create([
+            'project_id' => $this->project->id, 'method' => 'GET', 'path' => '/api/old', 'name' => 'Old',
+            'source_key' => 'GET /api/old', 'source_hash' => str_repeat('0', 64), 'source_removed_at' => now(),
+        ]);
+
+        $this->push(['spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.removed', 0)
+            ->assertJsonPath('data.deleted', [['key' => 'GET /api/old', 'name' => 'Old']]);
+        $this->assertNull($stale->fresh());
     }
 
     public function test_a_push_never_touches_an_endpoints_saved_extraction_rules(): void
@@ -453,13 +474,12 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $this->assertEquals($rules, $this->endpoint('GET /api/health')->chain_rules, 'override off keeps them');
 
-        // Removed from the document and back again: the same row, rules intact.
+        // Removed from the document: deleted with its rules (ADR 037 §5); back again, a new row without them.
         $paths = $this->paths();
         unset($paths['/api/health']);
-        $this->push(['spec' => $this->spec($paths)])->assertStatus(200)->assertJsonPath('data.summary.removed', 1);
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200)->assertJsonPath('data.summary.deleted', 1);
         $this->push(['spec' => $this->spec()])->assertStatus(200);
-        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
-        $this->assertEquals($rules, $this->endpoint('GET /api/health')->chain_rules);
+        $this->assertNull($this->endpoint('GET /api/health')->chain_rules);
     }
 
     public function test_hand_made_rows_are_left_alone(): void
@@ -500,7 +520,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['dry_run' => true, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'dry_run')
-            ->assertJsonPath('data.summary', ['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0])
+            ->assertJsonPath('data.summary', ['added' => 3, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonCount(3, 'data.changes');
 
         $this->assertSame(0, Endpoint::where('project_id', $this->project->id)->count());
@@ -525,9 +545,10 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['dry_run' => true, 'spec' => $this->spec($paths, $schemas)])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'dry_run')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 1, 'unchanged' => 0]);
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 1, 'unchanged' => 0, 'deleted' => 1, 'detached_steps' => 0])
+            ->assertJsonPath('data.deleted', [['key' => 'GET /api/health', 'name' => 'Health']]);
 
-        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
+        $this->assertNull($this->endpoint('GET /api/health')->source_removed_at, 'the deletion was rolled back');
         $this->assertSame([['key' => 'include', 'value' => 'wallet', 'enabled' => false]], $this->endpoint('GET /{}/api/v1/customers/{}')->query_params);
         $this->assertSame($nameFieldIds, Field::where('name', 'name')->orderBy('id')->pluck('id')->all());
         $this->assertSame('applied', $this->integration->fresh()->last_status, 'a dry run keeps nothing, not even the last push');
@@ -686,36 +707,37 @@ class IntegrationSyncControllerTest extends TestCase
     public function test_each_environment_compares_with_its_own_contract_and_removal_needs_every_source(): void
     {
         $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
-            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0]);
+            ->assertJsonPath('data.summary', ['added' => 2, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0]);
 
         // Development's first push compares with the rows, so only health is new.
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])
-            ->assertJsonPath('data.summary', ['added' => 1, 'changed' => 0, 'removed' => 0, 'unchanged' => 2]);
+            ->assertJsonPath('data.summary', ['added' => 1, 'changed' => 0, 'removed' => 0, 'unchanged' => 2, 'deleted' => 0, 'detached_steps' => 0]);
 
         // Production still lacks health; development has it, so it isn't removed.
         $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.status', 'unchanged');
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
 
-        // Development drops the show endpoint production still has: reported, not marked.
+        // Development drops the show endpoint production still has: reported, not deleted.
         $paths = $this->paths();
         unset($paths['/{tenant}/api/v1/customers/{customer}']);
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($paths)])
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2])
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 1, 'unchanged' => 2, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes', [['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'removed', 'name' => 'Show customer']]);
         $this->assertNull($this->endpoint('GET /{}/api/v1/customers/{}')->source_removed_at);
 
-        // Development drops health, which no other source has: reported and marked.
+        // Development drops health, which no other source has: reported and deleted (ADR 037 §5).
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($this->pathsWithoutHealth())])
             ->assertJsonPath('data.changes', [
                 ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'added', 'name' => 'Show customer'],
                 ['key' => 'GET /api/health', 'change' => 'removed', 'name' => 'Health'],
-            ]);
-        $this->assertNotNull($this->endpoint('GET /api/health')->source_removed_at);
+            ])
+            ->assertJsonPath('data.deleted', [['key' => 'GET /api/health', 'name' => 'Health']]);
+        $this->assertFalse(Endpoint::where('source_key', 'GET /api/health')->exists());
 
-        // A key that comes back is `changed` and loses its mark.
+        // A key that comes back is a new row.
         $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])
-            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'changed', 'name' => 'Health']]);
+            ->assertJsonPath('data.changes', [['key' => 'GET /api/health', 'change' => 'added', 'name' => 'Health']]);
         $this->assertNull($this->endpoint('GET /api/health')->source_removed_at);
     }
 
@@ -737,7 +759,7 @@ class IntegrationSyncControllerTest extends TestCase
         $withWallet['CustomerResource']['properties']['wallet'] = ['type' => 'number'];
 
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec(schemas: $withWallet)])
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1]);
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1, 'deleted' => 0, 'detached_steps' => 0]);
         $developmentHash = $this->endpoint('GET /{}/api/v1/customers/{}')->source_hash;
         $this->fieldOf($this->resource('schema:CustomerResource'), 'wallet');
 
@@ -804,11 +826,9 @@ class IntegrationSyncControllerTest extends TestCase
     public function test_a_returning_key_whose_row_is_current_only_loses_its_mark(): void
     {
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
-        $paths = $this->paths();
-        unset($paths['/{tenant}/api/v1/customers']);
-        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec($paths)])->assertJsonPath('data.summary.removed', 1);
+        // Marked "Removed from source" by a push before sync deleted (ADR 037 §5).
         $endpoint = $this->endpoint('POST /{}/api/v1/customers');
-        $this->assertNotNull($endpoint->source_removed_at);
+        $endpoint->update(['source_removed_at' => now()]);
         $age = $this->fieldOf($endpoint->requestDTO, 'age');
         $age->update(['description' => 'Mine']);
 
@@ -1089,19 +1109,21 @@ class IntegrationSyncControllerTest extends TestCase
         $paths = [...$this->paths(), '/api/v1/branches' => ['get' => ['responses' => ['204' => ['description' => '']]]]];
         $this->push(['spec' => $this->spec($paths)], token: self::PERSONAL)->assertStatus(200);
 
-        // A shared push that lacks the local-only endpoint leaves it alone.
-        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200);
-        $this->assertNull($this->endpointsByKey()['GET /api/v1/branches']->source_removed_at);
+        // A shared push that lacks the local-only endpoint leaves it alone (ADR 037 §3).
+        $this->push(['environment' => 'development', 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.deleted', []);
+        $this->assertSame($member->id, $this->endpointsByKey()['GET /api/v1/branches']->local_owner_id);
 
-        // A personal push that drops a shared endpoint doesn't mark it; one that drops its own
-        // local-only endpoint does.
+        // A personal push that drops a shared endpoint doesn't delete it; one that drops its own
+        // local-only endpoint does, and never trips the safety net.
         $paths = $this->paths();
         unset($paths['/api/health']);
-        $this->push(['spec' => $this->spec($paths)], token: self::PERSONAL)->assertStatus(200);
+        $this->push(['spec' => $this->spec($paths)], token: self::PERSONAL)
+            ->assertStatus(200)
+            ->assertJsonPath('data.deleted', [['key' => 'GET /api/v1/branches', 'name' => 'List branches']])
+            ->assertJsonPath('data.refused', null);
         $endpoints = $this->endpointsByKey();
         $this->assertNull($endpoints['GET /api/health']->source_removed_at);
-        $this->assertNotNull($endpoints['GET /api/v1/branches']->source_removed_at);
-        $this->assertSame($member->id, $endpoints['GET /api/v1/branches']->local_owner_id);
+        $this->assertArrayNotHasKey('GET /api/v1/branches', $endpoints->all());
     }
 
     public function test_a_personal_push_cannot_reach_another_members_local_only_rows(): void

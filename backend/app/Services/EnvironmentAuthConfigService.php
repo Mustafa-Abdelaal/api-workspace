@@ -45,7 +45,12 @@ class EnvironmentAuthConfigService extends BaseService
         $this->validateBeforeUpdate($environment, $dto);
 
         $config = $this->findForEnvironment($environment);
-        $config->update($dto->toArray());
+        $attributes = $dto->toArray();
+        // Picking a login endpoint clears the note that sync deleted the last one (ADR 037 §5).
+        if (($attributes['login_endpoint_id'] ?? null) !== null) {
+            $attributes['login_endpoint_detached_from'] = null;
+        }
+        $config->update($attributes);
 
         return $config;
     }

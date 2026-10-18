@@ -195,16 +195,6 @@ class EndpointService extends BaseService
         $endpoint->update(['source_removed_at' => null]);
     }
 
-    /** Import path: marks endpoints whose key the pushed document no longer has; never deletes them.
-     *  @param  list<string>  $endpointIds */
-    public function markRemovedForImport(Project $project, array $endpointIds): void
-    {
-        $this->getQuery()
-            ->where('project_id', $project->id)
-            ->whereIn('id', $endpointIds)
-            ->update(['source_removed_at' => now()]);
-    }
-
     private function nextOrder(Project $project, ?string $folderId): int
     {
         return ($project->endpoints()->where('folder_id', $folderId)->max('order') ?? -1) + 1;

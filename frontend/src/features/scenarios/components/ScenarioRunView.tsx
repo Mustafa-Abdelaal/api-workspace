@@ -207,6 +207,14 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
                     <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
                     <MethodBadge method={step.method} className="w-12 text-[10px]" />
                     <span className="min-w-0 truncate text-xs text-foreground/90" title={step.label}>{step.label}</span>
+                    {step.detached_from && (
+                      <span
+                        className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
+                        title={`Its endpoint ${step.detached_from} was deleted by sync; this step sends its own request.`}
+                      >
+                        detached
+                      </span>
+                    )}
                     {/* The URL this run sends to, resolved for the selected environment (UX-workflow-step-host-frozen). */}
                     <span className="flex-1 min-w-0 truncate text-[10px] font-mono text-muted-foreground" title={stepUrl}>
                       {stepUrl}

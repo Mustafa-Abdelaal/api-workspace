@@ -25,6 +25,8 @@ class StoreScenarioRunRequest extends FormRequest
             'steps.*.stepId' => ['required', 'string'],
             'steps.*.label' => ['required', 'string'],
             'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
+            // Client-written: the deleted endpoint the step was detached from when it ran (ADR 037 §6.4).
+            'steps.*.detachedFrom' => ['sometimes', 'nullable', 'string', 'max:2100'],
             'steps.*.threads' => ['required', 'array'],
             'steps.*.threads.*.threadIndex' => ['required', 'integer', 'min:0'],
             'steps.*.threads.*.status' => ['required', 'string', Rule::in(['pending', 'running', 'success', 'error'])],

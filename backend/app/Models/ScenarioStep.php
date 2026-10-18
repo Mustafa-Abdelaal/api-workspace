@@ -17,6 +17,9 @@ class ScenarioStep extends BaseULIDModel
     protected $fillable = [
         'scenario_suite_id',
         'endpoint_id',
+        'detached_from',
+        'detached_dismissed_by',
+        'detached_dismissed_at',
         'sort_order',
         'label',
         'method',
@@ -47,6 +50,7 @@ class ScenarioStep extends BaseULIDModel
         'auth_type' => AuthType::class,
         'auth_config' => 'array',
         'blocking' => 'boolean',
+        'detached_dismissed_at' => 'datetime',
     ];
 
     /** @return BelongsTo<ScenarioSuite, $this> */
@@ -59,5 +63,12 @@ class ScenarioStep extends BaseULIDModel
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);
+    }
+
+    /** Who dismissed the note that sync deleted this step's endpoint (ADR 037 §6.4).
+     *  @return BelongsTo<User, $this> */
+    public function detachedDismissedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'detached_dismissed_by');
     }
 }

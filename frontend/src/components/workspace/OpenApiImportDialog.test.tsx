@@ -28,12 +28,16 @@ function result(overrides: Partial<OpenApiImportResult> = {}): OpenApiImportResu
   return {
     status: 'dry_run',
     environment: null,
-    summary: { added: 2, changed: 1, removed: 0, unchanged: 0 },
+    summary: { added: 2, changed: 1, removed: 0, unchanged: 0, deleted: 0, detached_steps: 0 },
     changes: [
       { key: 'GET /{}/api/v1/customers', change: 'added', name: 'Customers index' },
       { key: 'POST /{}/api/v1/customers', change: 'added', name: 'Create customer' },
       { key: 'GET /api/health', change: 'changed', name: 'Health' },
     ],
+    deleted: [],
+    detached_steps: [],
+    refused: null,
+    would_be_refused: false,
     warnings: [],
     project_id: null,
     ...overrides,
@@ -76,7 +80,7 @@ beforeEach(() => {
       return HttpResponse.json({
         data: result({
           status: body.dry_run ? 'dry_run' : body.override ? 'applied' : 'unchanged',
-          summary: { added: 0, changed: 0, removed: 0, unchanged: 3 },
+          summary: { added: 0, changed: 0, removed: 0, unchanged: 3, deleted: 0, detached_steps: 0 },
           changes: [],
           project_id: params.projectId as string,
         }),

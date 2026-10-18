@@ -43,6 +43,7 @@ function makeAuthConfig(overrides: Partial<EnvironmentAuthConfig> = {}): Environ
     id: 'auth-cfg-1',
     environment_id: 'env-1',
     login_endpoint_id: loginEndpoint.id,
+    login_endpoint_detached_from: null,
     token_path: 'data.token',
     username: 'alice',
     password: 'secret',

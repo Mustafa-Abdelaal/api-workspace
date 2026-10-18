@@ -47,6 +47,9 @@ const suite: ScenarioSuite = {
       auth_config: null,
       blocking: true,
       endpoint_private_to: null,
+      detached_from: null,
+      detached_dismissed_by_name: null,
+      detached_dismissed_at: null,
       created_at: '',
       updated_at: '',
     },
@@ -69,6 +72,9 @@ const suite: ScenarioSuite = {
       auth_config: null,
       blocking: true,
       endpoint_private_to: null,
+      detached_from: null,
+      detached_dismissed_by_name: null,
+      detached_dismissed_at: null,
       created_at: '',
       updated_at: '',
     },
@@ -551,6 +557,9 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         endpoint_private_to: null,
+        detached_from: null,
+        detached_dismissed_by_name: null,
+        detached_dismissed_at: null,
         created_at: '',
         updated_at: '',
       },
@@ -732,6 +741,9 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         endpoint_private_to: null,
+        detached_from: null,
+        detached_dismissed_by_name: null,
+        detached_dismissed_at: null,
         created_at: '',
         updated_at: '',
       },
@@ -754,6 +766,9 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         endpoint_private_to: null,
+        detached_from: null,
+        detached_dismissed_by_name: null,
+        detached_dismissed_at: null,
         created_at: '',
         updated_at: '',
       },
@@ -1552,6 +1567,22 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.status).toBe('done')
     expect(result.current.run?.steps.length).toBe(1)
     expect(result.current.run?.steps[0].stepId).toBe('step-2')
+  })
+
+  it("records a detached step's deleted endpoint in the run, so History marks it (ADR 037 §6.4)", async () => {
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+    const detachedSuite = { ...suite, steps: [{ ...suite.steps[0], detached_from: 'GET /v1/reasons' }, suite.steps[1]] }
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(detachedSuite))
+    await act(async () => {
+      await result.current.executeFailedSteps([detachedSuite.steps[0].id, detachedSuite.steps[1].id])
+    })
+
+    expect(result.current.run?.steps[0].detachedFrom).toBe('GET /v1/reasons')
+    expect(result.current.run?.steps[1]).not.toHaveProperty('detachedFrom')
   })
 
   it('executeFailedSteps persists the retried subset as its own new run record', async () => {

@@ -72,6 +72,20 @@ describe('ScenarioRunView', () => {
     expect(within(plan).getByText('Add item')).toBeInTheDocument()
   })
 
+  it('marks a step sync detached from its deleted endpoint in the plan (ADR 037 §6.4)', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Delete reason', detached_from: 'DELETE /v1/reasons/:id' },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'List reasons' },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const [detached, bound] = within(screen.getByRole('list', { name: 'Step plan' })).getAllByRole('listitem')
+    expect(within(detached).getByText('detached')).toHaveAttribute('title', 'Its endpoint DELETE /v1/reasons/:id was deleted by sync; this step sends its own request.')
+    expect(within(bound).queryByText('detached')).not.toBeInTheDocument()
+  })
+
   it("marks a step's own thread/delay override apart from values it inherits from the workflow", () => {
     const suite = {
       ...mockScenarioSuites[0],

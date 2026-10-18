@@ -24,6 +24,7 @@ class EnvironmentAuthConfig extends BaseULIDModel
     protected $fillable = [
         'environment_id',
         'login_endpoint_id',
+        'login_endpoint_detached_from',
         'token_path',
         'username',
         'password',

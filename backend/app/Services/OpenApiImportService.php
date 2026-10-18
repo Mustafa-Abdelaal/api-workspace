@@ -50,13 +50,14 @@ class OpenApiImportService
         private readonly ResourceService $resourceService,
         private readonly RequestDTOService $requestDTOService,
         private readonly FieldService $fieldService,
+        private readonly SyncDeletionService $syncDeletionService,
     ) {}
 
     /**
      * The push (`PUT /api/integrations/{key}/sync`): acts as the integration (ADR 027 §3) and is the
-     * only way in that marks removals, since a push is the whole contract of its source (ADR 031 §4).
-     * A failure outside a dry run is also recorded on the integration, outside the rolled-back
-     * transaction.
+     * only import that deletes, since a push is the whole contract of its source (ADR 031 §4, ADR 037
+     * §5). A failure outside a dry run is also recorded on the integration, outside the rolled-back
+     * transaction; a push the safety net refuses is rolled back and recorded nowhere.
      */
     public function importForIntegration(ProjectIntegration $integration, OpenApiImportDTO $dto): ImportResult
     {
@@ -88,8 +89,9 @@ class OpenApiImportService
      * A personal push (ADR 037 §2–§3): acts as the code's member, re-checked at push time, and lands
      * only in their private `local` environment, created on their first push. Its contract never
      * writes shared rows: endpoints and Resources only it has are created local-only to the member,
-     * shared ones are linked but left alone, and its removals touch only the member's own local-only
-     * rows. Nothing is recorded on the integration, which every member sees.
+     * shared ones are linked but left alone, and it deletes only the member's own local-only rows its
+     * document dropped (ADR 037 §3), never tripping the safety net. Nothing is recorded on the
+     * integration, which every member sees.
      */
     public function importForPersonalCode(IntegrationUserToken $userToken, OpenApiImportDTO $dto): ImportResult
     {
@@ -104,8 +106,8 @@ class OpenApiImportService
     }
 
     /** The file import (`POST /api/projects/{project}/openapi-import`): acts as `$user`, who must be
-     *  allowed to edit the project (ADR 025). It adds and updates but never marks removals, since a
-     *  file may be one service among several in the project (ADR 028 §1). */
+     *  allowed to edit the project (ADR 025). It adds and updates but never deletes, since a file may
+     *  be one service among several in the project (ADR 028 §1). */
     public function importForUser(Project $project, User $user, OpenApiImportDTO $dto): ImportResult
     {
         return $this->run($dto, fn () => $this->projectService->lockForUser($project, $user), null);
@@ -129,8 +131,9 @@ class OpenApiImportService
     /**
      * One import in one transaction: `$lock` resolves (and, for a user, authorizes) the project and
      * row-locks it, so imports into one project run one at a time (ADR 028 §2); its 404 or 422 is
-     * passed on as is. A dry run is the real import rolled back. Any later failure rolls back and is
-     * a 500 whose previous exception is the cause.
+     * passed on as is. A dry run is the real import rolled back, and so is a push the safety net
+     * refused (ADR 037 §5). Any later failure rolls back and is a 500 whose previous exception is the
+     * cause.
      *
      * @param  \Closure(): Project  $lock
      * @param  ProjectIntegration|null  $integration  the push's integration; null for the file import
@@ -156,6 +159,11 @@ class OpenApiImportService
                 DB::rollBack();
 
                 return $result->asDryRun();
+            }
+            if ($result->status === ImportResult::STATUS_REFUSED) {
+                DB::rollBack();
+
+                return $result;
             }
 
             if ($afterApply !== null) {
@@ -185,6 +193,11 @@ class OpenApiImportService
      * local-only rows, creating the ones it adds; a shared row it changes stays as it is, and its
      * difference shows through that member's local contract. A key another member's local-only row
      * holds is out of its reach.
+     *
+     * A push then deletes (ADR 037 §5): a shared one every shared row no shared contract has (rows
+     * still marked removed included), a personal one its member's own local-only rows its document
+     * dropped (§3). A shared push that would delete more than the safety net allows, without
+     * `allow_mass_delete` and outside a dry run, is `refused`; the caller rolls it back.
      */
     private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto, ?User $localOwner): ImportResult
     {
@@ -201,7 +214,7 @@ class OpenApiImportService
 
         $all = $this->endpointService->listSourcedForImport($project)->keyBy('source_key');
         $existing = $all->filter(fn (Endpoint $row) => $this->canSee($localOwner, $row));
-        $summary = ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 0];
+        $summary = ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0];
         $changes = [];
         $writes = [];
         $planned = [];
@@ -241,22 +254,24 @@ class OpenApiImportService
             }
         }
 
-        // Removed (push only): a row is marked when no source's contract has its key any more; the
-        // reply also lists keys this source's previous contract had, so a removal from one
-        // environment is reported though another still has it. Nothing is marked without being
-        // reported, and a removal is marked once.
-        // A shared push marks only shared rows that no shared contract has; local-only rows are exempt
-        // (ADR 037 §3). A personal push marks only its member's own local-only rows its document dropped.
-        $removed = new Collection;
+        // Removed (push only, ADR 031 §4): keys no source's contract has any more, plus keys this
+        // source's previous contract had, so a removal from one environment is reported though another
+        // still has it. A row still marked removed by an earlier push isn't reported again.
+        // Deleted (push only, ADR 037 §5): a shared push deletes the shared rows no shared contract has;
+        // local-only rows are exempt (§3). A personal push deletes only its member's own local-only rows
+        // its document dropped.
         $reported = [];
+        $deleteIds = [];
         if ($integration !== null) {
             $elsewhere = $localOwner === null ? $this->integrationContractService->otherEndpointKeysForImport($integration, $stored) : [];
-            $removed = $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key])
-                && $row->source_removed_at === null
+            $gone = $existing->filter(fn (Endpoint $row) => ! isset($planned[$row->source_key])
                 && ! isset($elsewhere[$row->source_key])
                 && $row->local_owner_id === $localOwner?->id)->values();
-            foreach ($removed as $row) {
-                $reported[$row->source_key] = $row->name ?? $row->source_key;
+            $deleteIds = $gone->pluck('id')->all();
+            foreach ($gone as $row) {
+                if ($row->source_removed_at === null) {
+                    $reported[$row->source_key] = $row->name ?? $row->source_key;
+                }
             }
             foreach (array_keys($previous ?? []) as $key) {
                 if (! isset($planned[$key]) && ! isset($reported[$key])) {
@@ -272,9 +287,8 @@ class OpenApiImportService
         $this->seedServers($project, $plan, $localOwner !== null ? $environment : null);
 
         // A personal push whose changes are all to shared rows writes no row, but its contract changed.
-        if ($writes === [] && $reported === [] && ($localOwner === null || $changes === [])) {
-            $result = new ImportResult(ImportResult::STATUS_UNCHANGED, $summary, []);
-        } else {
+        $unchanged = $writes === [] && $reported === [] && $deleteIds === [] && ($localOwner === null || $changes === []);
+        if (! $unchanged) {
             $sourcedResources = $this->resourceService->listSourcedForImport($project);
             $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null, $dto->override, $localOwner);
             $folderIds = [];
@@ -284,11 +298,34 @@ class OpenApiImportService
                 }
                 $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override, $localOwner);
             }
-            if ($removed->isNotEmpty()) {
-                $this->endpointService->markRemovedForImport($project, $removed->pluck('id')->all());
-            }
-            $result = new ImportResult(ImportResult::STATUS_APPLIED, $summary, $changes);
         }
+
+        $deletion = $this->syncDeletionService->deleteEndpoints(
+            $project->id,
+            $deleteIds,
+            $deleteIds === [] || $integration === null ? [] : $this->integrationContractService->resourceKeysForDeletion($integration, $stored, $localOwner)
+                + array_fill_keys(array_keys($contract['resources']), true),
+            $localOwner?->id,
+        );
+        $summary['deleted'] = count($deletion['deleted']);
+        $summary['detached_steps'] = count($deletion['detached_steps']);
+        $synced = $all->whereNull('local_owner_id')->count();
+        $wouldBeRefused = $localOwner === null && ! $dto->allowMassDelete && SyncDeletionService::isMassDelete($summary['deleted'], $synced);
+        $refused = $wouldBeRefused && ! $dto->dryRun ? ['deleted' => $summary['deleted'], 'synced' => $synced] : null;
+
+        $result = new ImportResult(
+            match (true) {
+                $refused !== null => ImportResult::STATUS_REFUSED,
+                $unchanged => ImportResult::STATUS_UNCHANGED,
+                default => ImportResult::STATUS_APPLIED,
+            },
+            $summary,
+            $unchanged ? [] : $changes,
+            deleted: $deletion['deleted'],
+            detachedSteps: $deletion['detached_steps'],
+            refused: $refused,
+            wouldBeRefused: $wouldBeRefused,
+        );
 
         // Every push stores its source's contract, whatever its status (ADR 031 §2); a dry run's
         // write is rolled back with the rest.

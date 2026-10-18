@@ -5,6 +5,7 @@ import {
   updateScenarioSuite,
   deleteScenarioSuite,
   duplicateScenarioSuite,
+  dismissDetachedStep,
 } from '@/features/scenarios/api'
 import { toastApiError } from '@/lib/toastError'
 import type { CreateScenarioSuitePayload, ScenarioSuite, UpdateScenarioSuitePayload } from '@/types/scenario'
@@ -59,6 +60,18 @@ export function useDuplicateScenarioSuite(projectId: string) {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
       toast.success('Workflow duplicated')
+    },
+    onError: (error) => { toastApiError(error) },
+  })
+}
+
+/** Dismisses the note on a step sync detached from its deleted endpoint (ADR 037 §6.4). */
+export function useDismissDetachedStep(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: ({ suiteId, stepId }: { suiteId: string; stepId: string }) => dismissDetachedStep(suiteId, stepId),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
     },
     onError: (error) => { toastApiError(error) },
   })
