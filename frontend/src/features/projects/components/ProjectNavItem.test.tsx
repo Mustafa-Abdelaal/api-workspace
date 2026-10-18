@@ -20,6 +20,7 @@ const mockEnvironments: Environment[] = ['development', 'production'].map((name,
   name,
   is_active: false,
   is_local: false,
+  expires_at: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
 }))

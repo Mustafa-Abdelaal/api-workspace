@@ -48,6 +48,7 @@ import {
   useDeleteVariableOverride,
 } from '@/features/variables/queries/usePersonalVariables'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { formatExactTime, formatRelativeTime } from '@/lib/formatTime'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 
 type PanelTab = 'global' | 'project'
@@ -431,6 +432,20 @@ function focusVariableRow(container: HTMLElement | null, key: string) {
 // flag on a variable, so this mirrors the same judgment call a developer makes
 // when naming one.
 const SECRET_LIKE_KEY = /token|secret|password|passwd|auth|key|credential/i
+
+/** "expires in 23 hours" for a local environment; "expires soon" in its last minute and once it is
+ *  past due but the hourly purge hasn't run yet (ADR 037 §4). */
+function formatExpiry(expiresAt: string, now: number = Date.now()): string {
+  const left = new Date(expiresAt).getTime() - now
+  if (left <= 60 * 1000) return 'expires soon'
+  const hour = 60 * 60 * 1000
+  // Whole hours, capped at 23: at 24 hours `formatRelativeTime` would say "tomorrow".
+  if (left >= hour) {
+    const hours = Math.min(23, Math.floor(left / hour))
+    return `expires in ${hours} ${hours === 1 ? 'hour' : 'hours'}`
+  }
+  return `expires ${formatRelativeTime(expiresAt, now)}`
+}
 
 function looksSecretLike(key: string): boolean {
   return SECRET_LIKE_KEY.test(key)
@@ -1026,6 +1041,15 @@ function ProjectTab() {
                       <>
                         <Lock size={10} className="shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span className="sr-only"> (private)</span>
+                        {/* Deleted 24 hours after its last push (ADR 037 §4); the next push restarts the clock. */}
+                        {env.expires_at && (
+                          <span
+                            className="shrink-0 font-sans text-[10px] text-muted-foreground"
+                            title={`Deleted ${formatExactTime(env.expires_at)}, 24 hours after your last push. Pushing again restarts the 24 hours.`}
+                          >
+                            · {formatExpiry(env.expires_at)}
+                          </span>
+                        )}
                       </>
                     )}
                   </span>
@@ -1085,7 +1109,9 @@ function ProjectTab() {
           <DialogHeader>
             <DialogTitle>Delete environment</DialogTitle>
             <DialogDescription>
-              Delete environment &ldquo;{deleteTarget?.name}&rdquo;? This will also delete all its variables. This action cannot be undone.
+              {deleteTarget?.is_local
+                ? <>Delete your private environment &ldquo;{deleteTarget.name}&rdquo;? This will also delete all its variables and the endpoints and Resources only your pushes have. Your next push creates a new one. This action cannot be undone.</>
+                : <>Delete environment &ldquo;{deleteTarget?.name}&rdquo;? This will also delete all its variables. This action cannot be undone.</>}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

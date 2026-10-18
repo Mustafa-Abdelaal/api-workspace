@@ -8,9 +8,12 @@ use App\Models\EnvironmentSelection;
 use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class EnvironmentService extends BaseService
 {
@@ -94,10 +97,18 @@ class EnvironmentService extends BaseService
         return $this->withSelectionOf($environment, $user);
     }
 
+    /** Deleting your own local environment also deletes your local-only endpoints and Resources in
+     *  the project, through the sync delete path (bound Workflow steps detach), as its expiry does
+     *  (ADR 037 §3–§4): nothing else would ever remove them. Only its owner can reach it. */
     public function delete(Environment $environment, User $user): void
     {
         $this->projectMemberService->assertCanEdit($environment->project, $user);
-        $environment->delete();
+        DB::transaction(function () use ($environment): void {
+            $environment->delete();
+            if ($environment->owner_id !== null && $environment->owner !== null) {
+                $this->projectMemberService->deleteLocalRows($environment->owner, $environment->project_id);
+            }
+        });
     }
 
     /** Mirrors ProjectDefaultHeaderService::seedDefaults — called once, right after
@@ -136,19 +147,80 @@ class EnvironmentService extends BaseService
 
     /** Import path (ADR 037 §3): `$user`'s private local environment in the project, named `local`,
      *  created on their first personal push with the shared environments' variable keys. One per
-     *  member per project; the project row lock the import holds keeps two pushes from both creating it. */
+     *  member per project; the project row lock the import holds keeps two pushes from both creating it.
+     *  Records the push (`last_pushed_at`), which restarts its 24 hours (ADR 037 §4); a dry run's or a
+     *  refused push's write is rolled back with the rest of the import. */
     public function findOrCreateLocalForImport(Project $project, User $user): Environment
     {
         /** @var Environment|null $environment */
         $environment = $project->environments()->where('owner_id', $user->id)->orderBy('created_at')->first();
         if ($environment !== null) {
+            $environment->update(['last_pushed_at' => now()]);
+
             return $environment;
         }
 
-        $environment = $project->environments()->create(['name' => self::LOCAL_NAME, 'owner_id' => $user->id]);
+        $environment = $project->environments()->create(['name' => self::LOCAL_NAME, 'owner_id' => $user->id, 'last_pushed_at' => now()]);
         $this->seedVariableKeysFromSiblings($project, $environment);
 
         return $environment;
+    }
+
+    /**
+     * Housekeeping (ADR 037 §4), run hourly by `environments:prune-local`: permanently deletes every
+     * local environment idle for 24 hours or more since its last push. Its variables, auth config,
+     * personal overrides scoped to it, contract and its owner's selection of it go through their FKs;
+     * its owner's local-only endpoints and Resources go through the sync delete path, which detaches
+     * Workflow steps bound to them. Each one is re-checked under the project row lock a push takes, so
+     * a push that lands meanwhile keeps it. Returns how many were deleted.
+     */
+    public function pruneExpiredLocal(): int
+    {
+        $pruned = 0;
+        foreach ($this->expiredLocalQuery()->pluck('id') as $id) {
+            try {
+                $pruned += $this->pruneOne($id);
+            } catch (Throwable $e) {
+                // One failure (a lock timeout behind a long push) is reported and retried next hour;
+                // the rest are still pruned.
+                report($e);
+            }
+        }
+
+        return $pruned;
+    }
+
+    /** Deletes one expired local environment, re-checked under the project row lock; 1 if deleted. */
+    private function pruneOne(string $id): int
+    {
+        return DB::transaction(function () use ($id): int {
+            $projectId = $this->getQuery()->whereKey($id)->value('project_id');
+            if ($projectId === null) {
+                return 0;
+            }
+            Project::query()->whereKey($projectId)->lockForUpdate()->first();
+            /** @var Environment|null $environment */
+            $environment = $this->expiredLocalQuery()->with('owner')->whereKey($id)->first();
+            if ($environment === null || $environment->owner === null) {
+                return 0;
+            }
+
+            $environment->delete();
+            $this->projectMemberService->deleteLocalRows($environment->owner, $environment->project_id);
+
+            return 1;
+        });
+    }
+
+    /** @return Builder<Environment> */
+    private function expiredLocalQuery(): Builder
+    {
+        $cutoff = now()->subHours(Environment::LOCAL_LIFETIME_HOURS);
+
+        return $this->getQuery()
+            ->whereNotNull('owner_id')
+            ->where(fn ($q) => $q->where('last_pushed_at', '<=', $cutoff)
+                ->orWhere(fn ($never) => $never->whereNull('last_pushed_at')->where('created_at', '<=', $cutoff)));
     }
 
     /** `local` is reserved (ADR 037 §2–§3): a member's local environment is always named `local` and

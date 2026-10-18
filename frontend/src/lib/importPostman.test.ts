@@ -1495,7 +1495,7 @@ describe('executeImport', () => {
       response_body: null, contract_snapshot: null, order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironment).mockResolvedValue({
-      id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false, is_local: false,
+      id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false, is_local: false, expires_at: null,
       created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironmentVariable).mockResolvedValue({
@@ -2246,7 +2246,7 @@ describe('executeImport — placeholder variables', () => {
 
   type EnvRow = ReturnType<typeof envVariable>
   function environment(id: string, name: string) {
-    return { id, project_id: PROJECT, name, is_active: false, is_local: false, created_at: '', updated_at: '' }
+    return { id, project_id: PROJECT, name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
   }
   function envVariable(environmentId: string, key: string, value: string | null = 'set') {
     return { id: `ev-${environmentId}-${key}`, environment_id: environmentId, key, value, created_at: '', updated_at: '' }

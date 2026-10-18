@@ -41,7 +41,7 @@ function renderPanel() {
 }
 
 function makeEnv(id: string, name: string): Environment {
-  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, created_at: '', updated_at: '' }
+  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
 }
 
 function makeEnvVar(id: string, key: string, value: string): EnvironmentVariable {
@@ -791,6 +791,47 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByDisplayValue('staging')).toBeInTheDocument())
     expect(screen.queryByDisplayValue('local')).not.toBeInTheDocument()
     expect(screen.getByText('(private)')).toBeInTheDocument()
+  })
+
+  it('says what deleting your private local environment takes with it', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'local'), is_local: true }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(await screen.findByRole('button', { name: 'Delete environment local' }))
+
+    expect(screen.getByText(/Delete your private environment.*local.*endpoints and Resources only your pushes have/s)).toBeInTheDocument()
+  })
+
+  it.each([
+    [5.5 * 60 * 60 * 1000, '· expires in 5 hours'],
+    [24 * 60 * 60 * 1000 + 5000, '· expires in 23 hours'],
+    [90 * 60 * 1000, '· expires in 1 hour'],
+    [30.5 * 60 * 1000, '· expires in 30 minutes'],
+    [30 * 1000, '· expires soon'],
+    [-10 * 60 * 1000, '· expires soon'],
+  ])('says when your local environment expires (ADR 037 §4): %i ms away', async (offset, text) => {
+    const user = userEvent.setup()
+    const expiresAt = new Date(Date.now() + offset).toISOString()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'local'), is_local: true, expires_at: expiresAt }, makeEnv('env-2', 'staging')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('staging')).toBeInTheDocument())
+    expect(screen.getByText(text)).toHaveAttribute('title', expect.stringContaining('24 hours after your last push'))
+    // A shared environment never expires, so it carries no note.
+    expect(screen.getAllByText(/expires/)).toHaveLength(1)
   })
 
   it('activation dot activates the environment without collapsing the accordion', async () => {

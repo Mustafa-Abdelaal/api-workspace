@@ -448,7 +448,7 @@ describe('round trip through the Postman importer', () => {
     vi.mocked(listProjectVariables).mockResolvedValue([])
     // A new project starts with its seeded environments, which take the requests' {{placeholders}}.
     vi.mocked(listEnvironments).mockResolvedValue([
-      { id: 'env-dev', project_id: 'new-project', name: 'development', is_active: false, is_local: false, created_at: '', updated_at: '' },
+      { id: 'env-dev', project_id: 'new-project', name: 'development', is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' },
     ])
     vi.mocked(listEnvironmentVariables).mockResolvedValue([])
     vi.mocked(listGlobalVariables).mockResolvedValue([])

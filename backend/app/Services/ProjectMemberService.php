@@ -192,6 +192,14 @@ class ProjectMemberService extends BaseService
     {
         $user->environmentSelections()->where('project_id', $projectId)->delete();
         $user->localEnvironments()->where('project_id', $projectId)->delete();
+        $this->deleteLocalRows($user, $projectId);
+    }
+
+    /** `$user`'s local-only endpoints and Resources in the project, as `deleteLocalWork` describes.
+     *  Public for `EnvironmentService::pruneExpiredLocal`, which runs it when their local environment
+     *  expires (ADR 037 §4). */
+    public function deleteLocalRows(User $user, string $projectId): void
+    {
         $this->syncDeletionService->deleteEndpoints(
             $projectId,
             $user->localEndpoints()->where('project_id', $projectId)->pluck('id')->all(),

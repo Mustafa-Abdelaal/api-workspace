@@ -9,3 +9,6 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+// Local environments expire 24 hours after their last push (ADR 037 §4).
+Schedule::command('environments:prune-local')->hourly();

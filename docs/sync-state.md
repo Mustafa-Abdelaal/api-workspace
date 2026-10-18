@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 669c12ce15b20adaafe12739a1d4e7cf72592543
+last_synced_commit: 86963019d97ada3a23c7b03881c6fab625de1a16
+<!-- 2026-10-18 (Phase 8 F23): advanced 669c12c..8696301 — 8696301 (F22) carries its own Docs: line. The F23 slice
+     after it (local environments expire 24 hours after their last push: last_pushed_at, hourly
+     environments:prune-local, expires_at note in the Variables panel, schedule:run in DEPLOYMENT.md) carries its own
+     README, project-management user/technical, docs/source-sync.md §4, DEPLOYMENT.md and phase-8 edits; no
+     visual-guide screenshot shows a local environment, so none is stale. -->
 <!-- 2026-10-18 (Phase 8 F22): advanced 026d236..669c12c — 669c12c (F21) carries its own Docs: line. The F22 slice
      after it (sync deletes for real: delete path, Workflow detach note and marker, Login automation warning, 409
      safety net, contract-removal confirm with counts) carries its own README, project-management user/technical,

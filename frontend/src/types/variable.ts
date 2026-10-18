@@ -41,6 +41,9 @@ export interface Environment {
   /** The signed-in user's own private local environment (ADR 037 §3), where their personal sync
    *  code pushes. Nobody else ever receives it, so it is never someone else's. */
   is_local: boolean
+  /** When the local environment and its private endpoints are deleted: 24 hours after its last
+   *  personal push (ADR 037 §4). Null for a shared environment, which never expires. */
+  expires_at: string | null
   created_at: string
   updated_at: string
 }

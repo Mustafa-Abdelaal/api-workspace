@@ -147,6 +147,21 @@ only ever applies incremental migrations after this:
 php artisan migrate --force
 ```
 
+Run Laravel's scheduler every minute. `schedule:run` is **required**: it prunes
+expired session tokens daily (`sanctum:prune-expired`) and, every hour, permanently
+deletes each member's private `local` environment, with its local-only endpoints and
+Resources, once 24 hours have passed since their last personal push
+(`environments:prune-local`, ADR 037 §4). Without it neither happens, and stale local
+environments pile up. Add one cron entry for the user PHP-FPM runs as:
+
+```bash
+echo '* * * * * cd /var/www/api-workspace/backend && php artisan schedule:run >> /dev/null 2>&1' | \
+  sudo crontab -u www-data -
+sudo crontab -u www-data -l   # confirm the entry
+```
+
+(This replaces that user's crontab; merge by hand if it already has entries.)
+
 ### 5. Let the deploy user reload PHP-FPM without a password
 
 The pipeline runs `sudo systemctl reload $(PHP_FPM_SERVICE)` as the deploy
@@ -280,4 +295,5 @@ ssh <deploy-user>@your-server
 sudo systemctl status php8.2-fpm nginx
 tail -f /var/www/api-workspace/backend/storage/logs/laravel.log
 curl -I https://your-domain.example/api/... # any known route
+cd /var/www/api-workspace/backend && php artisan schedule:list   # sanctum:prune-expired daily, environments:prune-local hourly
 ```

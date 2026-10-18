@@ -17,7 +17,7 @@ const API = 'http://localhost:8000/api'
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function makeEnv(id: string, name: string): Environment {
-  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, created_at: '', updated_at: '' }
+  return { id, project_id: 'proj-1', name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
 }
 
 function renderTopBar() {
