@@ -492,9 +492,13 @@ interface UIState {
   scenarioPanelTrigger: number
   triggerScenarioPanel: () => void
 
-  /** Bumped each time Ctrl/Cmd+Shift+R is pressed — ScenarioSuitePanel watches this to open + auto-run `activeScenarioSuiteId`'s run dialog. No-op if unset or not found in the current project's suite list. */
+  /** Bumped each time Ctrl/Cmd+Shift+R is pressed — ScenarioSuitePanel watches this to open + auto-run `runScenarioSuiteTargetId`'s run dialog. No-op if unset or not found in the current project's suite list. */
   runActiveScenarioSuiteTrigger: number
   triggerRunActiveScenarioSuite: () => void
+  /** What the latest press runs (UX-workflow-run-shortcut-target): the active Workflow tab, else
+   * `activeScenarioSuiteId`. Its own field so a press never overwrites the last pick — an unsaved
+   * Workflow tab's id matches no suite, and the press then runs nothing. */
+  runScenarioSuiteTargetId: string | null
   /** The last `runActiveScenarioSuiteTrigger` value a ScenarioRunView acted on (ran, or skipped
    * for a suite with no steps). Kept here, not in a component ref, because the Run view
    * unmounts on every Run/Edit switch and a fresh ref would replay the old trigger as a run. */
@@ -1057,7 +1061,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   triggerScenarioPanel: () => set((s) => ({ scenarioPanelTrigger: s.scenarioPanelTrigger + 1 })),
 
   runActiveScenarioSuiteTrigger: 0,
-  triggerRunActiveScenarioSuite: () => set((s) => ({ runActiveScenarioSuiteTrigger: s.runActiveScenarioSuiteTrigger + 1 })),
+  // UX-workflow-run-shortcut-target — the workflow on screen wins over the last one picked in the
+  // sidebar or palette, so the shortcut never fires another workflow's requests. An unsaved
+  // workflow tab matches no suite, so the press does nothing rather than run a different one.
+  triggerRunActiveScenarioSuite: () =>
+    set((s) => {
+      const activeTab = s.openTabs.find((t) => t.id === s.activeTabId)
+      return {
+        runActiveScenarioSuiteTrigger: s.runActiveScenarioSuiteTrigger + 1,
+        runScenarioSuiteTargetId: activeTab?.type === 'scenario' ? activeTab.id : s.activeScenarioSuiteId,
+      }
+    }),
+  runScenarioSuiteTargetId: null,
   handledRunActiveScenarioSuiteTrigger: 0,
   markRunActiveScenarioSuiteTriggerHandled: (trigger) => set({ handledRunActiveScenarioSuiteTrigger: trigger }),
 
@@ -2129,6 +2144,7 @@ export function resetUIStore() {
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,
+    runScenarioSuiteTargetId: null,
     handledRunActiveScenarioSuiteTrigger: 0,
     openScenarioSuiteTrigger: 0,
     curlImportDialogOpen: false,

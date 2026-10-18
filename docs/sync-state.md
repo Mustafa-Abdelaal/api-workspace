@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 86963019d97ada3a23c7b03881c6fab625de1a16
+last_synced_commit: 39704b7
+<!-- 2026-10-18 (UX audit S1–S3): advanced 8696301..39704b7 — 39704b7 (F23) carries its own Docs: line. The slices
+     after it (keyboard reorder of Workflow steps, Headers/Body stacking in a narrow step card, Ctrl/Cmd+Shift+R
+     targets the open Workflow tab) carry their own README and scenario-suite edits. The 24px grip button shifts the
+     step header in visual-guide-workflows.md images 04, 05, 06 and 11, logged in docs/stale-screenshots.md; the
+     stacking applies only below a 672px step card, which no screenshot shows. -->
 <!-- 2026-10-18 (Phase 8 F23): advanced 669c12c..8696301 — 8696301 (F22) carries its own Docs: line. The F23 slice
      after it (local environments expire 24 hours after their last push: last_pushed_at, hourly
      environments:prune-local, expires_at note in the Variables panel, schedule:run in DEPLOYMENT.md) carries its own

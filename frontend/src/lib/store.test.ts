@@ -1210,3 +1210,43 @@ describe('contractHealthLastViewedAt', () => {
     })
   })
 })
+
+describe('triggerRunActiveScenarioSuite (UX-workflow-run-shortcut-target)', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  it('targets the active workflow tab, not the workflow last picked in the sidebar', () => {
+    useUIStore.getState().setActiveScenarioSuiteId('01SUITE-A')
+    useUIStore.getState().openTab({ type: 'scenario', id: '01SUITE-B', endpointId: '', projectId: '01PR' })
+
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+
+    expect(useUIStore.getState().runScenarioSuiteTargetId).toBe('01SUITE-B')
+    expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
+
+  it('targets the last picked workflow when the active tab is not a workflow', () => {
+    useUIStore.getState().openTab({ type: 'scenario', id: '01SUITE-B', endpointId: '', projectId: '01PR' })
+    useUIStore.getState().openTab({ type: 'endpoint', id: '01EP', endpointId: '01EP', projectId: '01PR' })
+    useUIStore.getState().setActiveScenarioSuiteId('01SUITE-A')
+
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+
+    expect(useUIStore.getState().runScenarioSuiteTargetId).toBe('01SUITE-A')
+    expect(useUIStore.getState().runActiveScenarioSuiteTrigger).toBe(1)
+  })
+
+  it('keeps the last pick after a press in an unsaved workflow tab, so a later press elsewhere still runs it', () => {
+    useUIStore.getState().setActiveScenarioSuiteId('01SUITE-A')
+    useUIStore.getState().openTab({ type: 'scenario', id: 'unsaved-draft-tab', endpointId: '', projectId: '01PR' })
+
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+    expect(useUIStore.getState().runScenarioSuiteTargetId).toBe('unsaved-draft-tab')
+    expect(useUIStore.getState().activeScenarioSuiteId).toBe('01SUITE-A')
+
+    useUIStore.getState().openTab({ type: 'endpoint', id: '01EP', endpointId: '01EP', projectId: '01PR' })
+    useUIStore.getState().triggerRunActiveScenarioSuite()
+    expect(useUIStore.getState().runScenarioSuiteTargetId).toBe('01SUITE-A')
+  })
+})

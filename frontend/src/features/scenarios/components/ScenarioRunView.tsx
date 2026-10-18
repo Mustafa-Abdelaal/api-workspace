@@ -97,14 +97,14 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
 
   // Ctrl/Cmd+Shift+R "run active suite" shortcut — ScenarioSuitePanel bumps this counter and
   // opens/activates this suite's tab in Run view; this view auto-runs once per distinct
-  // trigger value, scoped to whichever suite is currently `activeScenarioSuiteId` (mirrors the
+  // trigger value, scoped to whichever suite is currently `runScenarioSuiteTargetId` (mirrors the
   // old `autoRunSignal` prop threaded down from the dialog, now read directly from the store
   // since ScenarioRunView is mounted by WorkspacePage's tab-content switch, not by the sidebar
   // component that owns the trigger).
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
-  const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
+  const runScenarioSuiteTargetId = useUIStore((s) => s.runScenarioSuiteTargetId)
   useEffect(() => {
-    if (activeScenarioSuiteId !== suite.id) return
+    if (runScenarioSuiteTargetId !== suite.id) return
     // The handled value lives in the store: this view unmounts on every Run/Edit switch, and
     // a component ref would come back empty and replay the old trigger as an unasked-for run.
     const { handledRunActiveScenarioSuiteTrigger, markRunActiveScenarioSuiteTriggerHandled } = useUIStore.getState()
@@ -114,7 +114,7 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
     if (suite.steps.length === 0) return
     runAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runAll intentionally excluded: only the trigger/active-suite pair should re-fire this
-  }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId, suite.id])
+  }, [runActiveScenarioSuiteTrigger, runScenarioSuiteTargetId, suite.id])
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4">

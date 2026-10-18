@@ -247,17 +247,20 @@ export function ScenarioStepCard({
     <div
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn('flex flex-col gap-2 p-2 rounded-sm border border-border/50', isDragging && 'opacity-50')}
+      className={cn('@container flex flex-col gap-2 p-2 rounded-sm border border-border/50', isDragging && 'opacity-50')}
     >
       <div className="flex gap-2 items-center">
-        <span
-          className="shrink-0 text-muted-foreground cursor-grab active:cursor-grabbing"
+        {/* A real 24px button (UX-workflow-reorder-keyboard): Space picks the step up, arrows move
+            it, Space drops it, Escape cancels — the KeyboardSensor in ScenarioSuiteEditView. */}
+        <button
+          type="button"
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm cursor-grab active:cursor-grabbing outline-none focus-visible:ring-2 focus-visible:ring-ring"
           aria-label={`Reorder step ${index + 1}`}
           {...attributes}
           {...listeners}
         >
           <GripVertical size={12} />
-        </span>
+        </button>
         <button
           type="button"
           className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
@@ -586,8 +589,11 @@ export function ScenarioStepCard({
               disabled={isPending}
             />
           </div>
-          <div className="flex gap-2">
-            <div className="flex flex-col gap-1 flex-1">
+          {/* UX-workflow-editor-narrow-collapse — side by side only when the card is wide enough for
+              both (672px); narrower, e.g. at 1100px with the Variables panel open, Body sits under
+              Headers instead of squeezing its inputs to a few pixels. */}
+          <div className="flex flex-col gap-2 @2xl:flex-row">
+            <div className="flex flex-col gap-1 flex-1 min-w-0">
               <Label className="text-[10px] text-muted-foreground">Headers (optional)</Label>
               {visibleProjectDefaults.length > 0 && (
                 <div className="flex flex-col gap-1">
@@ -623,7 +629,7 @@ export function ScenarioStepCard({
                 disabled={isPending}
               />
             </div>
-            <div className="flex flex-col gap-1 flex-1">
+            <div className="flex flex-col gap-1 flex-1 min-w-0">
               <div className="flex items-center justify-between">
                 <Label className="text-[10px] text-muted-foreground">Body (optional)</Label>
                 {/* Form-first: JSON is the explicit secondary mode for power users —

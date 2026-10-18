@@ -1,14 +1,20 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import {
   DndContext,
+  KeyboardSensor,
   PointerSensor,
+  rectIntersection,
   useSensor,
   useSensors,
+  type Announcements,
+  type Collision,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragStartEvent,
 } from '@dnd-kit/core'
-import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { pickPathParams } from '@/lib/urlTokens'
@@ -88,6 +94,30 @@ interface ScenarioSuiteEditViewProps {
   onSaved: (suite: ScenarioSuite) => void
 }
 
+/** Collision detection for a keyboard move of a step. `sortableKeyboardCoordinates` lines the moved
+ * card's bottom edge up with the step it passes going down, and its top edge going up, so a tall
+ * card passing a short (e.g. collapsed) one still overlaps its own slot most and `rectIntersection`
+ * would keep it in place. The step below whose bottom edge, or above whose top edge, is nearest the
+ * card's matching edge is the one it is over; unmoved, it is over its own slot. */
+const keyboardStepCollision: CollisionDetection = ({ active, collisionRect, droppableRects, droppableContainers }) => {
+  const origin = droppableRects.get(active.id)
+  if (!origin || collisionRect.top === origin.top) return [{ id: active.id }]
+  const movedDown = collisionRect.top > origin.top
+  let best: Collision | null = null
+  let bestDistance = Infinity
+  for (const container of droppableContainers) {
+    if (container.id === active.id) continue
+    const rect = droppableRects.get(container.id)
+    if (!rect || (movedDown ? rect.top <= origin.top : rect.top >= origin.top)) continue
+    const distance = movedDown ? Math.abs(rect.bottom - collisionRect.bottom) : Math.abs(rect.top - collisionRect.top)
+    if (distance < bestDistance) {
+      bestDistance = distance
+      best = { id: container.id, data: { droppableContainer: container, value: distance } }
+    }
+  }
+  return best ? [best] : [{ id: active.id }]
+}
+
 export function ScenarioSuiteEditView({
   tabId,
   projectId,
@@ -141,7 +171,23 @@ export function ScenarioSuiteEditView({
   const workflowValues = useScenarioRunStore((s) => s.workflowVariables[tabId]) ?? NO_WORKFLOW_VALUES
   const mergeWorkflowVariables = useScenarioRunStore((s) => s.mergeWorkflowVariables)
 
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  // UX-workflow-reorder-keyboard — as in FolderTreePanel: the KeyboardSensor makes the handle's
+  // "press space to pick up" description true (Space, arrows, Space to drop, Escape to cancel),
+  // and it is what lets the step-named `announcements` below reach a screen reader.
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  )
+  // A keyboard move needs its own collision detection (see `keyboardStepCollision`); a mouse drag
+  // keeps dnd-kit's default.
+  const keyboardDragRef = useRef(false)
+  const collisionDetection = useCallback<CollisionDetection>(
+    (args) => (keyboardDragRef.current ? keyboardStepCollision(args) : rectIntersection(args)),
+    [],
+  )
+  function handleDragStart(event: DragStartEvent) {
+    keyboardDragRef.current = event.activatorEvent instanceof KeyboardEvent
+  }
 
   // Built from this suite's own project/environment fetches above, not `useAllVariableSuggestions()` —
   // that hook reads `useUIStore.selectedProjectId` (the open tab's project), which can differ from this
@@ -177,6 +223,37 @@ export function ScenarioSuiteEditView({
   }, [overrideRows, envVarRows, projectVarRows, globalVariables])
 
   const form = draft?.form
+
+  // dnd-kit's default announcements name a step by its key; these say its number and label, and
+  // where it lands ("Step 2, Log in, moved to position 3"). Steps reorder only on drop, so the
+  // indices here are the ones the user sees during the drag. dnd-kit reports the step as over its
+  // own slot right after pick-up; that first report stays silent so "Picked up …" isn't replaced.
+  const formSteps = form?.steps
+  const reorderMovedRef = useRef(false)
+  const announcements = useMemo<Announcements>(() => {
+    const list = formSteps ?? []
+    const position = (key: string | number) => list.findIndex((s) => s.key === key) + 1
+    const describe = (key: string | number) => {
+      const step = list.find((s) => s.key === key)
+      return `Step ${position(key)}, ${step?.label.trim() || 'untitled step'}`
+    }
+    return {
+      onDragStart: ({ active }) => {
+        reorderMovedRef.current = false
+        return `Picked up ${describe(active.id)}.`
+      },
+      onDragOver: ({ active, over }) => {
+        if (!reorderMovedRef.current && over?.id === active.id) return undefined
+        reorderMovedRef.current = true
+        return over ? `${describe(active.id)} is over position ${position(over.id)}.` : `${describe(active.id)} is not over a step.`
+      },
+      onDragEnd: ({ active, over }) =>
+        over && over.id !== active.id
+          ? `${describe(active.id)} moved to position ${position(over.id)}.`
+          : `${describe(active.id)} was dropped in its place.`,
+      onDragCancel: ({ active }) => `Moving ${describe(active.id)} was cancelled.`,
+    }
+  }, [formSteps])
 
   // What an extract rule's variable name can pick (WF-06): the names this workflow already
   // extracts, then each existing Environment/Project/Global variable under its own scope.
@@ -685,7 +762,13 @@ export function ScenarioSuiteEditView({
             <p className="text-xs text-muted-foreground">No steps yet — add at least one request to run.</p>
           )}
 
-          <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={collisionDetection}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            accessibility={{ announcements }}
+          >
             <SortableContext items={form.steps.map((s) => s.key)} strategy={verticalListSortingStrategy}>
               {form.steps.map((step, index) => (
                 <ScenarioStepCard

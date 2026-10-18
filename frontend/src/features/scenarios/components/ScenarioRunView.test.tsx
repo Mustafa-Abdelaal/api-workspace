@@ -347,7 +347,7 @@ describe('ScenarioRunView', () => {
 
   // ── Auto-run trigger (Workflow-as-a-Tab, P2-7) ──────────────────────────────
   // The dialog's old `autoRunSignal` prop is gone — ScenarioRunView now watches the
-  // store's `runActiveScenarioSuiteTrigger`/`activeScenarioSuiteId` pair directly
+  // store's `runActiveScenarioSuiteTrigger`/`runScenarioSuiteTargetId` pair directly
   // (Ctrl/Cmd+Shift+R), since it's mounted by WorkspacePage's tab-content switch, not by
   // whatever set the trigger.
 
@@ -355,7 +355,7 @@ describe('ScenarioRunView', () => {
     server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
 
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
-    useUIStore.setState({ activeScenarioSuiteId: mockScenarioSuites[0].id, runActiveScenarioSuiteTrigger: 1 })
+    useUIStore.setState({ runScenarioSuiteTargetId: mockScenarioSuites[0].id, runActiveScenarioSuiteTrigger: 1 })
 
     await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
   })
@@ -372,7 +372,7 @@ describe('ScenarioRunView', () => {
     server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
 
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
-    useUIStore.setState({ activeScenarioSuiteId: 'some-other-suite', runActiveScenarioSuiteTrigger: 1 })
+    useUIStore.setState({ runScenarioSuiteTargetId: 'some-other-suite', runActiveScenarioSuiteTrigger: 1 })
 
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()
@@ -409,7 +409,7 @@ describe('ScenarioRunView', () => {
 
     renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
     act(() => {
-      useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 })
+      useUIStore.setState({ runScenarioSuiteTargetId: suite.id, runActiveScenarioSuiteTrigger: 1 })
     })
 
     await new Promise((r) => setTimeout(r, 50))
@@ -431,7 +431,7 @@ describe('ScenarioRunView', () => {
     // The shortcut on an empty suite: handled, nothing fires.
     const first = renderWithProviders(<ScenarioRunView suite={{ ...suite, steps: [] }} canEdit />)
     act(() => {
-      useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 })
+      useUIStore.setState({ runScenarioSuiteTargetId: suite.id, runActiveScenarioSuiteTrigger: 1 })
     })
     first.unmount()
 
@@ -452,7 +452,7 @@ describe('ScenarioRunView', () => {
     )
 
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
-    useUIStore.setState({ activeScenarioSuiteId: mockScenarioSuites[0].id, runActiveScenarioSuiteTrigger: 1 })
+    useUIStore.setState({ runScenarioSuiteTargetId: mockScenarioSuites[0].id, runActiveScenarioSuiteTrigger: 1 })
     await waitFor(() => expect(callCount).toBe(5))
 
     useUIStore.setState({ runActiveScenarioSuiteTrigger: 1 })
@@ -737,7 +737,7 @@ describe('ScenarioRunView', () => {
       server.use(http.post(STEP_URL, () => { callCount++; return HttpResponse.json({ ok: true }, { status: 201 }) }))
       await renderOnProduction()
 
-      act(() => useUIStore.setState({ activeScenarioSuiteId: suite.id, runActiveScenarioSuiteTrigger: 1 }))
+      act(() => useUIStore.setState({ runScenarioSuiteTargetId: suite.id, runActiveScenarioSuiteTrigger: 1 }))
       fireEvent.click(await screen.findByRole('button', { name: 'Run on production' }))
       await waitFor(() => expect(callCount).toBe(5))
     })

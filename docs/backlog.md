@@ -223,7 +223,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows` ([report](audits/2026-10-17-ux-audit-workflows/README.md)).
 **Problem:** steps reorder by mouse only (`PointerSensor` only); the grip announces "press space" and does nothing. WCAG 2.1.1 (A).
 **Options:** copy `FolderTreePanel`'s `KeyboardSensor` + announcements and a 24px button handle (no direction call).
-**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted). **Shipped 2026-10-18:** the grip is a 24px button with a focus ring; Space, arrows, Space (Escape cancels) move a step, and a screen reader hears "Step 2, Log in moved to position 3".
 
 ## ⚑ Workflows: show a failed step's response and request (UX-workflow-failed-step-no-response)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
@@ -259,7 +259,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** Headers and Body sit side by side; body inputs shrink to 26px and the pane scrolls sideways (UI-07).
 **Options:** container-query stack + `min-w-0` (no direction call).
-**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted). **Shipped 2026-10-18:** the step card is a container; Headers and Body sit side by side only from 672px (`@2xl`), otherwise Body stacks under Headers, and both columns are `min-w-0`.
 
 ## ⚑ Variables: chip contrast and `{{` combobox (UX-variable-chip-contrast-light, UX-variable-input-combobox-a11y)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
@@ -271,7 +271,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** Ctrl/Cmd+Shift+R runs the workflow last picked in the sidebar or palette, not the tab on screen; it can fire another workflow's concurrent writes.
 **Options:** target the active workflow tab first (no direction call).
-**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+**Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted). **Shipped 2026-10-18:** the shortcut runs the active Workflow tab; from any other tab, the last one picked. An unsaved Workflow tab runs nothing.
 
 ## ⚑ ENV-01: Workflow gaps in the plan (UX-workflow-env01-gaps)
 **Found:** 2026-10-17 by `/ux-audit deep workflows` ([findings](audits/2026-10-17-ux-audit-workflows/findings.md)).
@@ -361,11 +361,11 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
-| UX-workflow-reorder-keyboard ⚑ | P0 | S | Both | Steps reorder by mouse only (WCAG A); add KeyboardSensor + announcements like the folder tree. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-editor-narrow-collapse ⚑ | P1 | S | Both | At 1100px + Variables panel, step body inputs are 26px; stack Headers/Body with a container query. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-reorder-keyboard ⚑ | P0 | S | Both | Steps reorder by mouse only (WCAG A); add KeyboardSensor + announcements like the folder tree. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-editor-narrow-collapse ⚑ | P1 | S | Both | At 1100px + Variables panel, step body inputs are 26px; stack Headers/Body with a container query. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-variable-chip-contrast-light ⚑ | P1 | S | Both | Resolved `{{var}}` chips 3.22:1 in light (`variableChips.tsx:130`); use green-700/-400. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-variable-input-combobox-a11y ⚑ | P1 | S | Both | `{{` autocomplete has no combobox role/active descendant (`VariableInput.tsx:303`); copy EndpointPicker. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-run-shortcut-target ⚑ | P1 | S | Power | Ctrl/Cmd+Shift+R runs the last sidebar-picked workflow, not the active tab. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-run-shortcut-target ⚑ | P1 | S | Power | Ctrl/Cmd+Shift+R runs the last sidebar-picked workflow, not the active tab. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-expected-status-red | P2 | S | Both | Expected 409s red, caught race green; colour threads by rule outcome, lead with the verdict. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delay-copy-wrong | P2 | S | Beginner | "Wait before each thread starts" is wrong; delay is a pause between steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |

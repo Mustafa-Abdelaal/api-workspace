@@ -38,6 +38,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
   const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
   const scenarioPanelTrigger = useUIStore((s) => s.scenarioPanelTrigger)
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
+  const runScenarioSuiteTargetId = useUIStore((s) => s.runScenarioSuiteTargetId)
   const openScenarioSuiteTrigger = useUIStore((s) => s.openScenarioSuiteTrigger)
   const openTab = useUIStore((s) => s.openTab)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
@@ -49,12 +50,12 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
     rootRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
   }, [scenarioPanelTrigger])
 
-  // Ctrl/Cmd+Shift+R — open the active suite's tab in Run view; ScenarioRunView itself
-  // watches this same trigger counter (scoped to `activeScenarioSuiteId`) to auto-run once
-  // its tab is actually mounted and active.
+  // Ctrl/Cmd+Shift+R — open the target suite's tab in Run view; ScenarioRunView itself
+  // watches this same trigger counter (scoped to `runScenarioSuiteTargetId`: the active Workflow
+  // tab, else the last pick) to auto-run once its tab is actually mounted and active.
   useEffect(() => {
     if (runActiveScenarioSuiteTrigger === 0) return
-    const suite = suites?.find((s) => s.id === activeScenarioSuiteId)
+    const suite = suites?.find((s) => s.id === runScenarioSuiteTargetId)
     if (!suite) {
       // Nothing to run: retire this press, or it would stay pending and auto-run the next
       // workflow the user happens to open.
@@ -64,7 +65,7 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
     openTab({ type: 'scenario', id: suite.id, endpointId: '', projectId })
     setScenarioTabViewMode(suite.id, 'run')
     // eslint-disable-next-line react-hooks/exhaustive-deps -- suites intentionally excluded: re-fires only on trigger bump, not on background refetches
-  }, [runActiveScenarioSuiteTrigger, activeScenarioSuiteId])
+  }, [runActiveScenarioSuiteTrigger, runScenarioSuiteTargetId])
 
   // Global search "jump to Workflow" — open (but don't auto-run) `activeScenarioSuiteId`'s
   // tab in Run view, if it belongs to this project.

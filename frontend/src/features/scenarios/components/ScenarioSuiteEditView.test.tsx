@@ -2044,3 +2044,102 @@ describe('ScenarioSuiteEditView — a step with a baked-in host', () => {
     expect(screen.getByDisplayValue('Coupon Race')).toBeInTheDocument()
   })
 })
+
+// UX-workflow-reorder-keyboard — steps reorder from the keyboard, with step-named announcements.
+describe('ScenarioSuiteEditView — keyboard reorder of steps', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    // jsdom lays nothing out, so stack the step cards for dnd-kit's keyboard coordinates: an
+    // expanded card is 400px tall, a collapsed one 40px, 8px apart; everything else is empty.
+    const cards = () =>
+      Array.from(document.querySelectorAll('button[aria-label^="Reorder step"]')).map((h) => h.parentElement!.parentElement!)
+    const cardHeight = (card: Element) => (card.querySelector('button[aria-label^="Expand step"]') ? 40 : 400)
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const all = cards()
+      const index = all.indexOf(this)
+      if (index === -1) return { x: 0, y: 0, top: 0, left: 0, width: 0, height: 0, bottom: 0, right: 0, toJSON: () => ({}) } as DOMRect
+      const top = all.slice(0, index).reduce((sum, card) => sum + cardHeight(card) + 8, 0)
+      const height = cardHeight(this)
+      return { x: 0, y: top, top, left: 0, width: 500, height, bottom: top + height, right: 500, toJSON: () => ({}) } as DOMRect
+    })
+    return () => vi.restoreAllMocks()
+  })
+
+  function renderWithTwoSteps() {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    const [first, second] = screen.getAllByPlaceholderText('Label')
+    fireEvent.change(first, { target: { value: 'Log in' } })
+    fireEvent.change(second, { target: { value: 'Race' } })
+  }
+
+  const announcement = () => screen.getAllByRole('status').find((el) => el.textContent)?.textContent
+
+  it('moves a step down with Space, ArrowDown, Space and announces each move by step name', async () => {
+    renderWithTwoSteps()
+    const handle = screen.getByRole('button', { name: 'Reorder step 1' })
+    handle.focus()
+
+    fireEvent.keyDown(handle, { code: 'Space', key: ' ' })
+    await waitFor(() => expect(announcement()).toBe('Picked up Step 1, Log in.'))
+
+    fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' })
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in is over position 2.'))
+
+    fireEvent.keyDown(document, { code: 'Space', key: ' ' })
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in moved to position 2.'))
+    expect(screen.getAllByPlaceholderText('Label').map((input) => (input as HTMLInputElement).value)).toEqual(['Race', 'Log in'])
+  })
+
+  // Moving down, dnd-kit lines the card's bottom edge up with the next step's; a tall card passing a
+  // collapsed one still overlaps its own slot most, so plain rect intersection never let it move.
+  it('moves an expanded step past a collapsed one by keyboard', async () => {
+    renderWithTwoSteps()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 2' }))
+    const handle = screen.getByRole('button', { name: 'Reorder step 1' })
+    handle.focus()
+
+    fireEvent.keyDown(handle, { code: 'Space', key: ' ' })
+    await waitFor(() => expect(announcement()).toBe('Picked up Step 1, Log in.'))
+    fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' })
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in is over position 2.'))
+    fireEvent.keyDown(document, { code: 'Space', key: ' ' })
+
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in moved to position 2.'))
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Collapse step 2' })).toBeInTheDocument()
+  })
+
+  it('moves a step back up into its own place by keyboard', async () => {
+    renderWithTwoSteps()
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 2' }))
+    const handle = screen.getByRole('button', { name: 'Reorder step 1' })
+    handle.focus()
+
+    fireEvent.keyDown(handle, { code: 'Space', key: ' ' })
+    await waitFor(() => expect(announcement()).toBe('Picked up Step 1, Log in.'))
+    fireEvent.keyDown(document, { code: 'ArrowDown', key: 'ArrowDown' })
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in is over position 2.'))
+    fireEvent.keyDown(document, { code: 'ArrowUp', key: 'ArrowUp' })
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in is over position 1.'))
+    fireEvent.keyDown(document, { code: 'Space', key: ' ' })
+
+    await waitFor(() => expect(announcement()).toBe('Step 1, Log in was dropped in its place.'))
+    expect(screen.getAllByPlaceholderText('Label').map((input) => (input as HTMLInputElement).value)[0]).toBe('Log in')
+  })
+
+  it('Escape cancels a keyboard move and keeps the order', async () => {
+    renderWithTwoSteps()
+    const handle = screen.getByRole('button', { name: 'Reorder step 1' })
+    handle.focus()
+
+    fireEvent.keyDown(handle, { code: 'Space', key: ' ' })
+    await waitFor(() => expect(announcement()).toBe('Picked up Step 1, Log in.'))
+    fireEvent.keyDown(document, { code: 'Escape', key: 'Escape' })
+
+    await waitFor(() => expect(announcement()).toBe('Moving Step 1, Log in was cancelled.'))
+    expect(screen.getAllByPlaceholderText('Label').map((input) => (input as HTMLInputElement).value)).toEqual(['Log in', 'Race'])
+  })
+})

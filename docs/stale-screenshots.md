@@ -6,3 +6,4 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/workflows/04-step-login-filled.png`, `05-step-create-fixture-filled.png`, `06-step-race-filled.png`, `11-step-custom-url-mode.png` | `visual-guide-workflows.md` | Each step's reorder grip is now a 24px button, which shifts the step header slightly (UX-workflow-reorder-keyboard) | UX-workflow-reorder-keyboard (2026-10-18) |

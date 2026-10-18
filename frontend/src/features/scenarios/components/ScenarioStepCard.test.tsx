@@ -157,9 +157,24 @@ describe('ScenarioStepCard — expanded (default)', () => {
     expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
   })
 
-  it('renders a drag handle with an accessible label', () => {
+  it('renders the drag handle as a focusable button with an accessible label (UX-workflow-reorder-keyboard)', () => {
     renderCard()
-    expect(screen.getByLabelText('Reorder step 1')).toBeInTheDocument()
+    const handle = screen.getByRole('button', { name: 'Reorder step 1' })
+    expect(handle.tagName).toBe('BUTTON')
+    expect(handle).toHaveAttribute('type', 'button')
+  })
+
+  // jsdom has no layout, so this pins the classes that do it: Headers and Body stack unless the
+  // card's own width reaches the @2xl container size (UX-workflow-editor-narrow-collapse).
+  it('stacks Headers above Body unless the card is wide, without letting either column overflow', () => {
+    const { container } = renderCard()
+    expect(container.firstElementChild).toHaveClass('@container')
+    const headersColumn = screen.getByText('Headers (optional)').parentElement!
+    const bodyColumn = screen.getByText('Body (optional)').closest('div.flex-col')!
+    expect(headersColumn.parentElement).toBe(bodyColumn.parentElement)
+    expect(headersColumn.parentElement).toHaveClass('flex-col', '@2xl:flex-row')
+    expect(headersColumn).toHaveClass('min-w-0')
+    expect(bodyColumn).toHaveClass('min-w-0')
   })
 
   it('renders a collapse toggle that calls onToggleCollapse', async () => {

@@ -348,7 +348,7 @@ A Workflow is an **ordered list of steps**. Each step is one HTTP request, eithe
    - **Concurrency override (opt.)** — a per-step Thread count / Delay (ms) that overrides the suite-level default just for this one step (the field's placeholder shows what it currently inherits). This is the key to the pattern below: most steps stay at thread count 1, and only the step you actually want to race gets a high thread count.
    - **Continue on failure** — marks a step as non-blocking: if it fails (dispatch error, or a failed assertion), the rest of the Workflow still runs, and this step alone won't drag the overall run's outcome down. Useful for a setup step you expect to sometimes fail idempotently (e.g. a "register" call that 422s if the fixture already exists).
    - **Send** (per-step) — a dry run of just this one step, with the edits on screen, without executing the rest of the suite. Use it while authoring to sanity-check a step's URL/headers/body before committing to a full run. When the step's endpoint has a Request DTO, Send stays off until every required body field has a value, and the step names the ones still empty. **Run** sends the saved workflow: while the Edit view holds unsaved edits, the Run tab says so, with an **Open Edit** button. On a production-like (**PROD**) environment, Run and re-running failed steps ask you to confirm once per login, and so does a step's **Send** of anything but GET, HEAD or OPTIONS.
-   - Drag the step's handle to reorder it; click its header to collapse it to a one-line summary once it's finished being edited.
+   - Drag the step's handle to reorder it, or Tab to the handle and use Space, the arrow keys and Space again (Escape cancels); a screen reader hears each move by step number and label. Click its header to collapse it to a one-line summary once it's finished being edited. In a narrow pane, Body moves under Headers instead of beside them.
    - If a step was bound to an endpoint whose method/URL/auth-type has since changed, the step shows a small warning icon naming which field(s) diverged from the endpoint's current definition — informational only, nothing auto-syncs. A step picked before steps stored the endpoint's path still carries the host of the environment that was active then, and sends there whichever environment is selected; it shows that warning (URL) with "Sends to `<host>` whichever environment is selected" and a **Use the environment's Base URL** button, which takes the host off and keeps the path. Nothing is converted until you click it, one step at a time, and Save.
 
 4. **Assertions** (per step, optional) — how you tell a Workflow what "correct" looks like:
@@ -430,7 +430,7 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 | Switch to tab 1–9 | `⌘1`–`⌘9` | `Ctrl+1`–`Ctrl+9` |
 | New project | `⌥⇧N` | `Alt+Shift+N` |
 | Open Workflow panel | `⌘⇧S` | `Ctrl+Shift+S` |
-| Run active workflow | `⌘⇧R` | `Ctrl+Shift+R` |
+| Run active workflow (the open Workflow tab, else the last one picked in the sidebar or Search everywhere) | `⌘⇧R` | `Ctrl+Shift+R` |
 | Keyboard shortcuts | `?` | `?` |
 
 ---
