@@ -25,6 +25,7 @@ import type { OpenApiImportBody } from '@/lib/importOpenApi'
 import type { OpenApiImportTarget } from '@/features/projects/api'
 import type { OpenApiImportChange, OpenApiImportChangeKind, OpenApiImportResult } from '@/types/openApiImport'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import { useOpenApiImport, useOpenApiImportPreview } from '@/features/projects/queries/useOpenApiImport'
 import { useUIStore } from '@/lib/store'
 import { ApiError } from '@/lib/api'
@@ -61,7 +62,9 @@ function errorMessage(error: unknown): string {
  * Imports an OpenAPI 3.x file through the backend importer that Source Sync's push uses (ADR 028
  * §1): a dry run previews what the import would add or update, then the import runs as the
  * signed-in user. Endpoints are matched by method and path, so importing again updates them; with
- * Override on (the default, ADR 033) it also resets them to the file, discarding edits.
+ * Override on (the default, ADR 033) it also resets them to the file, discarding edits. A project
+ * with an integration has no Override choice (ADR 038 §5): its imported endpoints are managed by
+ * sync, the import never writes what the team added, and the default is sent.
  */
 export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportDialogProps) {
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
@@ -74,7 +77,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
   const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
   const [projectName, setProjectName] = useState(document.title ?? '')
   const [existingProjectId, setExistingProjectId] = useState('')
-  const [override, setOverride] = useState(true)
+  const [overrideChoice, setOverride] = useState(true)
   const [result, setResult] = useState<OpenApiImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
 
@@ -82,8 +85,14 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
     destinationMode === 'existing'
       ? existingProjectId ? { mode: 'existing', projectId: existingProjectId } : null
       : { mode: 'new', name: projectName.trim() || document.title || 'OpenAPI import' }
-  // A new project has nothing to override, so the choice is only offered for an existing one.
-  const resetsEdits = destinationMode === 'existing' && override
+  const integrations = useProjectIntegrations(destinationMode === 'existing' ? existingProjectId : '')
+  // Known only once the project's integrations have loaded; the choice waits for them.
+  const synced = destinationMode === 'existing' && (integrations.data?.length ?? 0) > 0
+  const override = synced || overrideChoice
+  // A new project has nothing to override, so the choice is only offered for an existing one, and
+  // in a synced one an override resets nothing people can edit.
+  // Nothing is called a reset until the integrations are known, so no warning flashes first.
+  const resetsEdits = destinationMode === 'existing' && override && !synced && !integrations.isPending
   const preview = useOpenApiImportPreview(file.key, file.body, target, override)
   const importMutation = useOpenApiImport()
 
@@ -110,6 +119,8 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
       toast.success(
         imported.status === 'unchanged'
           ? `"${projectDisplayName}" already matches this file`
+          : synced && added + changed === 0
+            ? `"${projectDisplayName}" is up to date with this file`
           : added + changed === 0
             ? `Reset ${resetCount(reset)} in "${projectDisplayName}" to this file`
             : `Imported ${parts} endpoint${added + changed === 1 ? '' : 's'} into "${projectDisplayName}"${reset > 0 ? ` and reset ${resetCount(reset)}` : ''}`,
@@ -197,6 +208,13 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                     ))}
                   </SelectContent>
                 </Select>
+                {synced ? (
+                  <p className="mt-1 text-[10px] text-muted-foreground leading-snug">
+                    This project syncs from code, so the endpoints in this file are managed by sync: their
+                    contract, name, description and folder follow the file. The values, headers, auth and examples
+                    your team added are kept.
+                  </p>
+                ) : (existingProjectId === '' || !integrations.isPending) && (
                 <div className="mt-1 flex items-start gap-2">
                   <Checkbox
                     aria-labelledby="openapi-import-override-label"
@@ -219,6 +237,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                     </p>
                   </div>
                 </div>
+                )}
               </div>
             )}
 
@@ -253,7 +272,9 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
             <p className="text-[10px] text-muted-foreground leading-snug">
               Endpoints are matched by method and path, so importing this file again updates them
               instead of adding duplicates.{' '}
-              {resetsEdits
+              {synced
+                ? 'An update rewrites each endpoint\'s contract, name, description and folder from the file and keeps what your team added.'
+                : resetsEdits
                 ? 'Override puts every one of them back the way the file describes it.'
                 : <>An update rewrites the parameters, request DTO and response Resource from the file; names,
                   auth and bodies you&apos;ve edited are kept, and so are folders you moved endpoints into (one

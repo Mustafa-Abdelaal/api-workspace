@@ -21,6 +21,15 @@ describe('EndpointSourceBadges', () => {
     expect(screen.getByText(/By default the next import resets this endpoint to the contract/)).toBeInTheDocument()
   })
 
+  it('says the endpoint is managed by sync in a project with an integration', async () => {
+    render(<EndpointSourceBadges source={{ key: 'GET /users/{}', removed_at: null }} managed />)
+
+    await userEvent.click(screen.getByRole('button', { name: /from openapi/i }))
+
+    expect(await screen.findByText(/Managed by sync: every push writes this endpoint's contract, name, description and/)).toBeInTheDocument()
+    expect(screen.queryByText(/By default the next import resets this endpoint/)).not.toBeInTheDocument()
+  })
+
   it('adds "Removed from source" for an endpoint the last push no longer included, reachable by keyboard', async () => {
     render(<EndpointSourceBadges source={{ key: 'DELETE /users/{}', removed_at: '2026-09-30T12:00:00.000000Z' }} />)
 

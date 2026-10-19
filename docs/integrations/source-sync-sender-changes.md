@@ -47,7 +47,7 @@ So: **pushing a partial spec deletes everything it leaves out** (unless another 
 
 ### 1.2a `override`: leave it unset
 
-`override` (default `true`) is unchanged on the wire. **Today**, sending `"override": false` stops name and description updates for endpoints that already exist (and moves an endpoint to its documented folder only when it sits at the root). **After F24** (planned, ADR 038 §2), name, description and folder placement follow the spec on every push whatever `override` says, and no push writes the values, notes and examples people add in Postboy. Recommendation: leave `override` unset, unless the sender pushes several environments whose specs disagree (then `false` keeps them from rewriting each other's contract on every push).
+`override` (default `true`) is unchanged on the wire. **Since F24** (ADR 038 §2), name, description and folder placement follow the spec on every push whatever `override` says, and no push writes the values, headers, auth and examples people add in Postboy after it created the endpoint; `override` decides only whether the rest of the contract is rewritten when it didn't change. Recommendation: leave `override` unset, unless the sender pushes several environments whose specs disagree (then `false` keeps them from rewriting each other's contract on every push).
 
 ### 1.3 The mass-delete safety net (409)
 

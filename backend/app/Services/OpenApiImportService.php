@@ -34,6 +34,11 @@ use Throwable;
  * server and variable seeds. A push also stores its source's contract (an environment, or the Manual push)
  * and detects changes against it (ADR 031). With `override` (the default, ADR 033) every endpoint
  * and Resource the document has is also reset to it, so edits people made to them are discarded.
+ *
+ * In a project with an integration every imported row is source-managed (ADR 038): an import
+ * writes its source layer as above, and on every endpoint the document has its name, description
+ * and folder placement whatever `override` says, but never its team layer after create (auth,
+ * headers, body and body mode, path- and query-param values, query rows people added).
  */
 class OpenApiImportService
 {
@@ -198,6 +203,10 @@ class OpenApiImportService
      * still marked removed included), a personal one its member's own local-only rows its document
      * dropped (§3). A shared push that would delete more than the safety net allows, without
      * `allow_mass_delete` and outside a dry run, is `refused`; the caller rolls it back.
+     *
+     * In a project with an integration (ADR 038 §2) an endpoint whose contract didn't change is still
+     * written when its name, description or folder differs from the document; that alone doesn't
+     * count as a change in the summary.
      */
     private function apply(Project $project, ImportPlan $plan, ?ProjectIntegration $integration, OpenApiImportDTO $dto, ?User $localOwner): ImportResult
     {
@@ -207,6 +216,9 @@ class OpenApiImportService
             default => null,
         };
         $environmentId = $environment?->id;
+        $managed = $integration !== null || $this->projectIntegrationService->existsForImport($project);
+        /** @var array<string, string> $folderIds */
+        $folderIds = [];
         $stored = $integration === null ? null : $this->integrationContractService->findForImport($integration, $environmentId);
         /** @var array<string, array<string, mixed>>|null $previous null: compare against the rows */
         $previous = $stored?->contract['endpoints'] ?? null;
@@ -241,7 +253,9 @@ class OpenApiImportService
             if ($change === null) {
                 $summary['unchanged']++;
                 // A shared import always writes a local-only row its document has, which makes it shared.
-                if ($writable && ($dto->override || ($localOwner === null && $row?->local_owner_id !== null))) {
+                if ($writable && ($dto->override
+                    || ($localOwner === null && $row?->local_owner_id !== null)
+                    || ($managed && $row !== null && $this->isRelabelled($project, $row, $endpoint, $folderIds)))) {
                     $writes[] = [$endpoint, $row];
                 }
 
@@ -291,12 +305,23 @@ class OpenApiImportService
         if (! $unchanged) {
             $sourcedResources = $this->resourceService->listSourcedForImport($project);
             $resourceIds = $this->writeResources($project, $plan->resources, $sourcedResources, $contract['resources'], $stored?->contract['resources'] ?? null, $dto->override, $localOwner);
-            $folderIds = [];
+            // A query key this source dropped stays while another shared contract documents it (ADR 038
+            // §3); a personal push answers only for its member's own contract.
+            $elsewhereQueryKeys = $managed && $integration !== null && $localOwner === null
+                ? $this->integrationContractService->otherQueryKeysForImport($integration, $stored)
+                : [];
             foreach ($writes as [$endpoint, $row]) {
                 if ($row !== null && $row->local_owner_id !== null && $localOwner === null) {
                     $this->endpointService->promoteForImport($project, $row);
                 }
-                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override, $localOwner);
+                /** @var list<string>|null $previousQueryKeys null: the source's contract never had the endpoint */
+                $previousQueryKeys = isset($previous[$endpoint->key])
+                    ? array_values(array_filter(
+                        array_column($previous[$endpoint->key]['query_params'] ?? [], 'key'),
+                        fn (string $key) => ! isset($elsewhereQueryKeys[$endpoint->key][$key]),
+                    ))
+                    : null;
+                $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override, $localOwner, $managed, $previousQueryKeys);
             }
         }
 
@@ -401,6 +426,9 @@ class OpenApiImportService
     /**
      * @param  array<string, string>  $resourceIds
      * @param  array<string, string>  $folderIds
+     * @param  bool  $managed  the project has an integration (ADR 038)
+     * @param  list<string>|null  $previousQueryKeys  the query keys the source's previous contract had for this endpoint
+     *                                                and no other shared contract has
      */
     private function writeEndpoint(
         Project $project,
@@ -411,10 +439,13 @@ class OpenApiImportService
         array &$folderIds,
         bool $override,
         ?User $localOwner,
+        bool $managed,
+        ?array $previousQueryKeys,
     ): void {
         if (! $override && $row !== null && $row->source_hash === $planned->hash) {
             // The row is current (another source may have written it already): at most its removal mark
-            // goes and its folder is out of place; the rest belongs to people (ADR 031 §4). A shared
+            // goes and its folder is out of place, and in a project with an integration its name and
+            // description follow the document too; the rest belongs to people (ADR 031 §4). A shared
             // import still makes its inline response Resource shared with it (ADR 037 §3).
             // Only one that exists and is local-only: one someone deleted by hand isn't recreated here.
             $inline = $planned->inlineResponse === null ? null : $sourcedResources->get($planned->inlineResponse->sourceKey);
@@ -424,7 +455,22 @@ class OpenApiImportService
             if ($row->source_removed_at !== null) {
                 $this->endpointService->clearRemovedForImport($project, $row);
             }
-            if ($this->isMisplaced($row, $planned)) {
+            if ($managed) {
+                // Source layer, whatever `override` says (ADR 038 §2), and a query key this source
+                // dropped that another source kept on the row until now (§3).
+                $labels = ['name' => $planned->name, 'description' => $planned->description];
+                $queryParams = $this->managedQueryParams($row, $planned, $previousQueryKeys ?? []);
+                if ($queryParams !== null) {
+                    $labels['query_params'] = $queryParams === [] ? null : $queryParams;
+                }
+                if ($row->name !== $planned->name || $row->description !== $planned->description || $queryParams !== null) {
+                    $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($labels), $planned->hash);
+                }
+                $folderId = $this->folder($project, $planned->folderPath, $folderIds);
+                if ($row->folder_id !== $folderId) {
+                    $this->endpointService->placeInFolderForImport($project, $row, $folderId);
+                }
+            } elseif ($this->isMisplaced($row, $planned)) {
                 $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
             }
 
@@ -443,8 +489,9 @@ class OpenApiImportService
         }
 
         // Contract parts (ADR 028 §3). Path-param values the user typed are kept; query params only
-        // gain the keys they don't have yet. An override keeps neither (ADR 033).
-        $currentPathParams = $override ? null : $row?->getAttribute('path_params');
+        // gain the keys they don't have yet. An override keeps neither (ADR 033), except in a project
+        // with an integration, where values and rows people added are the team layer (ADR 038 §3).
+        $currentPathParams = $override && ! $managed ? null : $row?->getAttribute('path_params');
         $currentPathParams = is_array($currentPathParams) ? $currentPathParams : [];
         $pathParams = [];
         foreach ($planned->pathParamKeys as $key) {
@@ -459,16 +506,26 @@ class OpenApiImportService
             'response_wrapped' => $planned->responseWrapped,
             'request_schema_id' => null,
         ];
-        $queryParams = $this->queryParams($override ? null : $row, $planned);
-        if ($queryParams !== null || ($override && $row !== null)) {
-            $contract['query_params'] = $queryParams;
+        if ($managed) {
+            $queryParams = $this->managedQueryParams($row, $planned, $previousQueryKeys ?? []);
+            if ($queryParams !== null) {
+                $contract['query_params'] = $queryParams === [] ? null : $queryParams;
+            }
+        } else {
+            $queryParams = $this->queryParams($override ? null : $row, $planned);
+            if ($queryParams !== null || ($override && $row !== null)) {
+                $contract['query_params'] = $queryParams;
+            }
         }
-        if ($override && $row !== null) {
-            // Everything else a new endpoint gets from the document, and nothing people added.
+        if (($override || $managed) && $row !== null) {
+            // An override's, and in a project with an integration every import's (ADR 038 §2).
+            $contract = [...$contract, 'name' => $planned->name, 'description' => $planned->description];
+        }
+        if ($override && ! $managed && $row !== null) {
+            // Everything else a new endpoint gets from the document, and nothing people added. In a
+            // project with an integration this is the team layer, which no import writes after create.
             $contract = [
                 ...$contract,
-                'name' => $planned->name,
-                'description' => $planned->description,
                 'auth_type' => $planned->authNone ? AuthType::None->value : AuthType::Inherit->value,
                 'auth_config' => null,
                 'headers' => null,
@@ -489,7 +546,7 @@ class OpenApiImportService
             ]), $planned->key, $planned->hash, $localOwner);
         } else {
             $endpoint = $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($contract), $planned->hash);
-            if ($override) {
+            if ($override || $managed) {
                 // Back into the document's folder wherever people moved it; its place among its
                 // siblings is kept while it stays in that folder.
                 $folderId = $this->folder($project, $planned->folderPath, $folderIds);
@@ -522,6 +579,42 @@ class OpenApiImportService
     private function isMisplaced(Endpoint $row, PlannedEndpoint $planned): bool
     {
         return $row->folder_id === null && $planned->folderPath !== [];
+    }
+
+    /** Name, description or folder placement differ from the document (ADR 038 §2). Resolving the
+     *  folder creates the ones the document names and the project lacks; the row is then written. */
+    private function isRelabelled(Project $project, Endpoint $row, PlannedEndpoint $planned, array &$folderIds): bool
+    {
+        return $row->name !== $planned->name
+            || $row->description !== $planned->description
+            || $row->folder_id !== $this->folder($project, $planned->folderPath, $folderIds);
+    }
+
+    /**
+     * Query rows in a project with an integration (ADR 038 §3): the keys follow the contract and the
+     * rest is the team layer. A documented key the rows lack is added with its seeded value; a row
+     * whose key the source's previous contract had and the document dropped is removed; every other
+     * row, its value and enabled flag included, stays as people left it. Null when nothing changes;
+     * an empty list when every row went.
+     *
+     * @param  list<string>  $previousKeys
+     * @return list<array>|null
+     */
+    private function managedQueryParams(?Endpoint $row, PlannedEndpoint $planned, array $previousKeys): ?array
+    {
+        if ($row === null) {
+            return $planned->queryParams === [] ? null : $planned->queryParams;
+        }
+
+        $plannedKeys = array_column($planned->queryParams, 'key');
+        $dropped = array_diff($previousKeys, $plannedKeys);
+        $rows = $row->getAttribute('query_params');
+        $rows = is_array($rows) ? array_values($rows) : [];
+        $kept = array_values(array_filter($rows, fn (mixed $param) => ! is_array($param) || ! in_array($param['key'] ?? null, $dropped, true)));
+        $keys = array_map(fn (mixed $param) => is_array($param) ? ($param['key'] ?? null) : null, $kept);
+        $added = array_values(array_filter($planned->queryParams, fn (array $param) => ! in_array($param['key'], $keys, true)));
+
+        return $added === [] && count($kept) === count($rows) ? null : [...$kept, ...$added];
     }
 
     /** The rows to write, or null when the endpoint already has every documented key. @return list<array>|null */

@@ -161,6 +161,13 @@ class ProjectIntegrationService extends BaseService
         return $integration;
     }
 
+    /** Import path (ADR 038 §1): whether the project has an integration, which makes every row an
+     *  import made in it source-managed. */
+    public function existsForImport(Project $project): bool
+    {
+        return $this->getQuery()->where('project_id', $project->id)->exists();
+    }
+
     /** The last push that wasn't a dry run (ADR 028 §5); there is no run history. */
     public function recordPush(ProjectIntegration $integration, string $status, ?array $summary, ?array $source, ?string $error): void
     {

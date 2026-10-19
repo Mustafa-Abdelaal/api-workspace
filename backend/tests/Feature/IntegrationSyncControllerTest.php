@@ -260,7 +260,10 @@ class IntegrationSyncControllerTest extends TestCase
             ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My customer lookup']);
 
         $show->refresh();
-        $this->assertSame(['My customer lookup', $mine->id, '{"mine":true}'], [$show->name, $show->folder_id, $show->body]);
+        // Name and folder are the source layer in a project with an integration (ADR 038 §2): every
+        // push writes them, override or not. The body is the team layer and stays.
+        $customers = Folder::where('project_id', $this->project->id)->where('name', 'Customers')->firstOrFail();
+        $this->assertSame(['Show customer', $customers->id, '{"mine":true}'], [$show->name, $show->folder_id, $show->body]);
         $this->assertSame(['customer' => '42'], $show->path_params);
         $this->assertSame([
             ['key' => 'include', 'value' => 'orders', 'enabled' => true],
@@ -276,14 +279,14 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertFalse($customerResource->fields()->where('name', 'born_on')->exists());
     }
 
-    public function test_by_default_a_push_resets_every_imported_endpoint_and_resource_to_the_document(): void
+    public function test_by_default_a_push_resets_the_source_layer_and_keeps_the_team_layer(): void
     {
         $this->push(['spec' => $this->spec()])->assertStatus(200);
         // Not `order`: an endpoint filed back into its folder goes last among its siblings.
-        $columns = ['name', 'description', 'folder_id', 'auth_type', 'auth_config', 'body', 'body_mode', 'path_params', 'query_params', 'headers', 'request_schema_id'];
+        $source = ['name', 'description', 'folder_id', 'request_schema_id'];
         $show = $this->endpoint('GET /{}/api/v1/customers/{}');
         $store = $this->endpoint('POST /{}/api/v1/customers');
-        $imported = [$show->only($columns), $store->only($columns)];
+        $imported = [$show->only($source), $store->only($source)];
         $resourceName = $this->resource('schema:CustomerResource')->name;
 
         $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
@@ -306,14 +309,25 @@ class IntegrationSyncControllerTest extends TestCase
         $this->resource('schema:CustomerResource')->fields()->create(['name' => 'note', 'type' => 'string', 'required' => false, 'nullable' => false]);
         $handMade = Endpoint::factory()->create(['project_id' => $this->project->id, 'name' => 'Hand made']);
 
-        // The same document: nothing changed in it, but every endpoint it has is reset.
+        // The same document: nothing changed in it, but the source layer of every endpoint it has is
+        // reset (ADR 038 §5), and the team layer people wrote is kept (§3).
         $this->push(['spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3, 'deleted' => 0, 'detached_steps' => 0])
             ->assertJsonPath('data.changes', []);
 
-        $this->assertSame($imported, [$show->fresh()->only($columns), $store->fresh()->only($columns)]);
+        $this->assertSame($imported, [$show->fresh()->only($source), $store->fresh()->only($source)]);
+        $show->refresh();
+        $this->assertSame(['bearer', ['token' => '{{token}}']], [$show->auth_type->value, $show->auth_config]);
+        $this->assertSame(['customer' => '42'], $show->path_params);
+        // The row a person added stays; the documented key they removed comes back with its seeded value.
+        $this->assertSame([
+            ['key' => 'debug', 'value' => '1', 'enabled' => true],
+            ['key' => 'include', 'value' => 'wallet', 'enabled' => false],
+        ], $show->query_params);
+        $this->assertSame([['key' => 'X-Mine', 'value' => '1', 'enabled' => true]], $show->headers);
+        $this->assertSame(['{"mine":true}', 'raw'], [$store->fresh()->body, $store->fresh()->body_mode]);
         $this->assertNull($store->fresh()->requestDTO->description);
         $this->assertNull($this->fieldOf($store->fresh()->requestDTO, 'age')->description);
         $this->assertFalse($store->fresh()->requestDTO->fields()->where('name', 'mine')->exists());
@@ -344,23 +358,87 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame($customers->id, $show->fresh()->folder_id);
         $this->assertSame($customers->id, $store->fresh()->folder_id);
         $this->assertSame(['Tenant', 'V1', 'Pos', 'Customers'], $this->folderChain($customers));
-        // Only the folder comes back; what people typed stays, and the siblings keep a clean order.
-        $this->assertSame(['My lookup', '{"mine":true}'], [$show->fresh()->name, $show->fresh()->body]);
+        // The folder and the name come back from the document (ADR 038 §2); the body people typed
+        // stays, and the siblings keep a clean order.
+        $this->assertSame(['Show customer', '{"mine":true}'], [$show->fresh()->name, $show->fresh()->body]);
         $this->assertSame([0, 1], [$show->fresh()->order, $store->fresh()->order]);
 
         // Placed again, the next push has nothing to do.
         $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
     }
 
-    public function test_an_endpoint_a_person_moved_into_another_folder_stays_there(): void
+    public function test_without_override_a_push_still_puts_back_the_name_description_and_folder(): void
     {
         $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
         $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
-        $this->endpoint('GET /{}/api/v1/customers/{}')->update(['folder_id' => $mine->id]);
+        $this->endpoint('GET /{}/api/v1/customers/{}')->update(['folder_id' => $mine->id, 'body' => '{"mine":true}']);
+        $this->endpoint('POST /{}/api/v1/customers')->update(['name' => 'My create', 'description' => 'Mine']);
 
-        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+        // The contract hash leaves the description out, so a reworded one is no change in the summary,
+        // but it is still written (ADR 038 §2).
+        $paths = $this->paths();
+        $paths['/{tenant}/api/v1/customers']['post']['description'] = 'Creates a customer and its wallet.';
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3, 'deleted' => 0, 'detached_steps' => 0])
+            ->assertJsonPath('data.changes', []);
 
-        $this->assertSame($mine->id, $this->endpoint('GET /{}/api/v1/customers/{}')->folder_id);
+        $customers = Folder::where('project_id', $this->project->id)->where('name', 'Customers')->firstOrFail();
+        $show = $this->endpoint('GET /{}/api/v1/customers/{}');
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $this->assertSame([$customers->id, '{"mine":true}'], [$show->folder_id, $show->body]);
+        $this->assertSame(['Create customer', 'Creates a customer and its wallet.'], [$store->name, $store->description]);
+
+        // Back in line with the document, the next push has nothing to do.
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+    }
+
+    public function test_a_query_key_one_environment_dropped_stays_while_another_documents_it(): void
+    {
+        $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec()])->assertStatus(200);
+        $show = $this->endpoint('GET /{}/api/v1/customers/{}');
+        $team = [['key' => 'include', 'value' => 'orders', 'enabled' => true]];
+        $show->update(['query_params' => $team]);
+
+        // Staging drops `include`; production still documents it, so the team's row and value stay.
+        $paths = $this->paths();
+        $paths['/{tenant}/api/v1/customers/{customer}']['get']['parameters'] = [
+            ['name' => 'customer', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+        ];
+        $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.changed', 1);
+        $this->assertSame($team, $show->fresh()->query_params);
+
+        // Once production drops it too, the row goes.
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($paths)])->assertStatus(200);
+        $this->assertNull($show->fresh()->query_params);
+    }
+
+    public function test_a_query_key_the_source_dropped_goes_and_a_row_a_person_added_stays(): void
+    {
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
+        $show = $this->endpoint('GET /{}/api/v1/customers/{}');
+        $show->update(['query_params' => [
+            ['key' => 'include', 'value' => 'orders', 'enabled' => true],
+            ['key' => 'debug', 'value' => '1', 'enabled' => true],
+        ]]);
+
+        $paths = $this->paths();
+        $paths['/{tenant}/api/v1/customers/{customer}']['get']['parameters'] = [
+            ['name' => 'customer', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+            ['name' => 'fields', 'in' => 'query', 'schema' => ['type' => 'string']],
+        ];
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.changed', 1);
+
+        $this->assertSame([
+            ['key' => 'debug', 'value' => '1', 'enabled' => true],
+            ['key' => 'fields', 'value' => '', 'enabled' => false],
+        ], $show->fresh()->query_params);
     }
 
     public function test_an_endpoint_the_document_gives_no_folder_stays_at_the_root(): void

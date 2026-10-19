@@ -47,18 +47,43 @@ class IntegrationContractService extends BaseService
     public function otherEndpointKeysForImport(ProjectIntegration $integration, ?IntegrationContract $except): array
     {
         $keys = [];
-        $contracts = $this->getQuery()
-            ->where('project_integration_id', $integration->id)
-            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', fn ($q) => $q->whereNull('owner_id')))
-            ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
-            ->get();
-        foreach ($contracts as $contract) {
+        foreach ($this->otherSharedContracts($integration, $except) as $contract) {
             foreach (array_keys($contract->contract['endpoints'] ?? []) as $key) {
                 $keys[$key] = true;
             }
         }
 
         return $keys;
+    }
+
+    /** Import path: the query keys each endpoint has in the integration's **shared** contracts other
+     *  than `$except`'s, so a key one source dropped isn't taken off a row another still documents
+     *  (ADR 038 §3).
+     *
+     *  @return array<string, array<string, true>> endpoint key => query key => true */
+    public function otherQueryKeysForImport(ProjectIntegration $integration, ?IntegrationContract $except): array
+    {
+        $keys = [];
+        foreach ($this->otherSharedContracts($integration, $except) as $contract) {
+            foreach ($contract->contract['endpoints'] ?? [] as $endpointKey => $endpoint) {
+                foreach ($endpoint['query_params'] ?? [] as $param) {
+                    $keys[$endpointKey][$param['key']] = true;
+                }
+            }
+        }
+
+        return $keys;
+    }
+
+    /** @return Collection<int, IntegrationContract> every shared contract of the integration but `$except` */
+    private function otherSharedContracts(ProjectIntegration $integration, ?IntegrationContract $except): Collection
+    {
+        /** @var Collection<int, IntegrationContract> */
+        return $this->getQuery()
+            ->where('project_integration_id', $integration->id)
+            ->where(fn ($query) => $query->whereNull('environment_id')->orWhereHas('environment', fn ($q) => $q->whereNull('owner_id')))
+            ->when($except !== null, fn ($query) => $query->whereKeyNot($except->id))
+            ->get();
     }
 
     /** Import path: replaces (or creates) the source's contract after a push that isn't a dry run,

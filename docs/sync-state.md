@@ -2,7 +2,16 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: c688bd3
+last_synced_commit: 2de3362
+<!-- 2026-10-19 (Phase 8 F24a): advanced c688bd3..2de3362 — 2de3362 (WF-ANY-01) carries its own Docs: line. The F24a
+     slice after it (two layers: no import writes the team layer after create in a project with an integration; name,
+     description and folder on every import; the Import dialog hides Override my edits for such a project) carries
+     its own README, project-management user/technical, docs/source-sync.md, sender guide, ADR 038, phase-8 and backlog
+     edits. The Import dialog's Override checkbox only disappears for a project with an integration, and the badge
+     popover's copy changes only for one; no visual-guide screenshot shows either for a synced project, so none is
+     stale. Interim gaps F24b/F24c close: after create a managed import never writes `body`, so a request field the
+     contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge); and a re-import
+     that only reverts a hand rename reads "Nothing to change" in the Import dialog (F24b locks the rename). -->
 <!-- 2026-10-19 (WF-ANY-01): advanced 9215cad..c688bd3 — 28b3a3a (safety-net floor) and c688bd3 (ADR 038 decision,
      sender guide; docs only) carry their own Docs: lines. The WF-ANY-01 slice after it (non-editors' write-backs go to
      their own overrides; `· personal` scope and run marks) carries its own README, scenario-suite and

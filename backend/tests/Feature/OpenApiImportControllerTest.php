@@ -199,6 +199,27 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame(['Health', null], [$health->fresh()->name, $health->fresh()->headers]);
     }
 
+    public function test_a_file_import_into_a_project_with_an_integration_never_writes_the_team_layer(): void
+    {
+        // ADR 038: with an integration, imported rows are source-managed, override or not.
+        ProjectIntegration::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $health = Endpoint::where('source_key', 'GET /api/health')->firstOrFail();
+        $headers = [['key' => 'X-Mine', 'value' => '1', 'enabled' => true]];
+        $health->update(['name' => 'My health check', 'auth_type' => 'bearer', 'headers' => $headers]);
+
+        // Without override the name still follows the file; the headers and auth people set stay.
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec()])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied');
+        $this->assertSame(['Health', 'bearer', $headers], [$health->fresh()->name, $health->fresh()->auth_type->value, $health->fresh()->headers]);
+
+        // An override (the default) doesn't reach them either.
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(['Health', 'bearer', $headers], [$health->fresh()->name, $health->fresh()->auth_type->value, $health->fresh()->headers]);
+    }
+
     public function test_a_file_import_never_touches_an_endpoints_saved_extraction_rules(): void
     {
         // ADR 034: extractions exist only in Postboy, so an import keeps them with or without override.

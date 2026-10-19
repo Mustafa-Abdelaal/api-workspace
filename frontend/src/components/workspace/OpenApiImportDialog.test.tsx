@@ -209,8 +209,9 @@ describe('OpenAPI file import', () => {
     expect(screen.queryByRole('option', { name: 'Read-only API' })).not.toBeInTheDocument()
     await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
 
-    // Override is on by default: the endpoints the file didn't change are reset too.
-    expect(screen.getByRole('checkbox', { name: 'Override my edits' })).toBeChecked()
+    // Override is on by default: the endpoints the file didn't change are reset too. The choice
+    // shows once the project's integrations are known.
+    expect(await screen.findByRole('checkbox', { name: 'Override my edits' })).toBeChecked()
     expect(
       await screen.findByText("Override is on: 3 endpoints the file didn't change will be reset to it too, discarding any edits made in Postboy."),
     ).toBeInTheDocument()
@@ -244,6 +245,48 @@ describe('OpenAPI file import', () => {
     await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText('Already up to date')).toBeInTheDocument()
     expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: false })
+  })
+
+  it('offers no Override choice for a project with an integration and sends the default', async () => {
+    server.use(
+      http.get(`${API}/projects/:projectId/integrations`, () =>
+        HttpResponse.json({
+          data: [{
+            id: '01JRTEST000000INTEGRATION1',
+            project_id: mockProjects[0].id,
+            key: 'pms',
+            token_last_four: 'wxyz',
+            last_synced_at: null,
+            last_status: null,
+            last_summary: null,
+            last_source: null,
+            last_error: null,
+            created_at: '2026-09-28T00:00:00.000000Z',
+            updated_at: '2026-09-28T00:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+
+    await screen.findByText('Import OpenAPI Document')
+    await user.click(screen.getByRole('combobox', { name: 'Destination' }))
+    await user.click(await screen.findByRole('option', { name: 'Import into existing project' }))
+    await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
+    await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
+
+    expect(await screen.findByText(/This project syncs from code, so the endpoints in this file are managed by sync/)).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: 'Override my edits' })).not.toBeInTheDocument()
+    // An override resets nothing people can edit here, so no reset warning either.
+    expect(await screen.findByText('Nothing to change: every endpoint in this file already matches the project.')).toBeInTheDocument()
+    expect(screen.queryByText(/Override is on/)).not.toBeInTheDocument()
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: true, override: true })
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+    expect(await screen.findByText('Import complete')).toBeInTheDocument()
+    expect(screen.queryByText(/were reset to it too/)).not.toBeInTheDocument()
+    expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: true })
   })
 
   it('shows why a file cannot be imported when the dry run is rejected', async () => {

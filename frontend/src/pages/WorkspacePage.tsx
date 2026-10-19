@@ -37,6 +37,7 @@ import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
 import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
@@ -460,6 +461,7 @@ export function WorkspacePage() {
   const activeEndpoint = isRequestTab
     ? endpoints?.find((e) => e.id === activeTab?.endpointId)
     : undefined
+  const activeProjectSynced = useProjectHasIntegration(activeEndpoint?.source ? activeEndpoint.project_id : '')
   const { data: activeEndpointExamples } = useExampleList(activeTab?.type === 'example' ? activeTab.endpointId : null)
 
   // Save status + the manual Save action live at this level (not just inside RequestPanel)
@@ -1008,7 +1010,7 @@ export function WorkspacePage() {
                       the endpoint exists across pushing environments (ADR 031 §7). */}
                   {activeEndpoint?.source && (
                     <div className="pl-1.5 @min-[720px]:pl-3 shrink-0 flex items-center gap-0.5 @min-[720px]:gap-1">
-                      <EndpointSourceBadges source={activeEndpoint.source} />
+                      <EndpointSourceBadges source={activeEndpoint.source} managed={activeProjectSynced} />
                       <EndpointEnvironmentBadges endpoint={activeEndpoint} />
                     </div>
                   )}

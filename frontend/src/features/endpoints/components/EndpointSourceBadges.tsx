@@ -11,8 +11,10 @@ const BADGE =
  *  is a popover trigger rather than a `title`-only span, so its explanation is reachable by
  *  keyboard (review rule A11Y-07). Renders nothing for a hand-made endpoint. Labels show only
  *  from a 720px `@container` (the endpoint view strip); narrower, each badge is its icon plus
- *  its `aria-label`, so the strip's Save button isn't pushed out of view. */
-export function EndpointSourceBadges({ source }: { source: EndpointSource | null }) {
+ *  its `aria-label`, so the strip's Save button isn't pushed out of view. `managed`: the project has
+ *  an integration, so the endpoint is managed by sync and no import writes what the team added
+ *  (ADR 038). */
+export function EndpointSourceBadges({ source, managed = false }: { source: EndpointSource | null; managed?: boolean }) {
   if (!source) return null
 
   return (
@@ -30,12 +32,20 @@ export function EndpointSourceBadges({ source }: { source: EndpointSource | null
           <div className="flex flex-col gap-1.5 text-xs">
             <span className="font-medium text-foreground">Imported from an OpenAPI contract</span>
             <span className="font-mono text-[11px] text-muted-foreground break-all">{source.key}</span>
-            <p className="text-muted-foreground leading-relaxed">
-              By default the next import resets this endpoint to the contract — name, folder, auth,
-              body, headers, parameters, request schema and response Resource — discarding your edits;
-              its examples and history stay. An import with Override turned off only rewrites the
-              method, path, parameters, request schema and response Resource when the contract changed.
-            </p>
+            {managed ? (
+              <p className="text-muted-foreground leading-relaxed">
+                Managed by sync: every push writes this endpoint&apos;s contract, name, description and
+                folder from the code. The values, headers, auth and examples your team adds here are kept,
+                and so is its history.
+              </p>
+            ) : (
+              <p className="text-muted-foreground leading-relaxed">
+                By default the next import resets this endpoint to the contract — name, folder, auth,
+                body, headers, parameters, request schema and response Resource — discarding your edits;
+                its examples and history stay. An import with Override turned off only rewrites the
+                method, path, parameters, request schema and response Resource when the contract changed.
+              </p>
+            )}
           </div>
         </PopoverContent>
       </Popover>

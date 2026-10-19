@@ -491,6 +491,43 @@ describe('WorkspacePage', () => {
     expect(screen.getByRole('button', { name: /from openapi/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /removed from source/i })).toBeInTheDocument()
   })
+
+  it('says an imported endpoint is managed by sync when its project has an integration (ADR 038)', async () => {
+    const imported = { ...mockEndpoints[0], source: { key: 'GET /users', removed_at: null } }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: mockEndpoints.filter((e) => e.project_id === imported.project_id).map((e) => (e.id === imported.id ? imported : e)) }),
+      ),
+      http.get(`${API}/projects/:projectId/integrations`, ({ params }) =>
+        HttpResponse.json({
+          data: [{
+            id: '01JRTEST000000INTEGRATION1',
+            project_id: params.projectId as string,
+            key: 'pms',
+            token_last_four: 'wxyz',
+            last_synced_at: null,
+            last_status: null,
+            last_summary: null,
+            last_source: null,
+            last_error: null,
+            created_at: '2026-09-28T00:00:00.000000Z',
+            updated_at: '2026-09-28T00:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    useUIStore.setState({
+      selectedProjectId: imported.project_id,
+      openTabs: [{ type: 'endpoint' as const, id: imported.id, endpointId: imported.id, projectId: imported.project_id }],
+      activeTabId: imported.id,
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    // The open popover follows the integrations list, whenever it arrives.
+    await userEvent.click(await screen.findByRole('button', { name: /from openapi/i }))
+    expect(await screen.findByText(/Managed by sync: every push writes this endpoint/)).toBeInTheDocument()
+    expect(screen.queryByText(/By default the next import resets this endpoint/)).not.toBeInTheDocument()
+  })
 })
 
 // ── First-run clarity: auto-open the only project ───────────────────────────
