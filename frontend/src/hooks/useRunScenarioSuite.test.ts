@@ -1239,6 +1239,64 @@ describe('useRunScenarioSuite', () => {
     })
   })
 
+  it("saves a member who can't edit the project's env and project extractions to their own overrides, writing nothing shared (WF-ANY-01)", async () => {
+    const sharedWrites: string[] = []
+    const qaSuite: ScenarioSuite = {
+      ...extractSuite,
+      steps: [
+        {
+          ...extractSuite.steps[0],
+          extract: [
+            { jsonPath: 'data.token', variableKey: 'couponToken' },
+            { jsonPath: 'data.token', variableKey: 'projectToken', scope: 'project' },
+          ],
+        },
+        extractSuite.steps[1],
+      ],
+    }
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', my_role: 'qa', my_can_edit: false }] }),
+      ),
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: 'qa-val' } }, { status: 200 })),
+      http.get(`${STEP_TWO_URL}*`, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/environments/env-1/variables`, () => {
+        sharedWrites.push('env')
+        return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+      }),
+      http.post(`${API}/projects/proj-1/variables`, () => {
+        sharedWrites.push('project')
+        return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+      }),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(qaSuite))
+    await waitFor(() => {
+      expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined()
+      expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined()
+    })
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(mockVariableOverrides).toHaveLength(2))
+    expect(mockVariableOverrides.find((o) => o.key === 'couponToken')).toMatchObject({
+      project_id: 'proj-1',
+      environment_id: 'env-1',
+      value: 'qa-val',
+    })
+    expect(mockVariableOverrides.find((o) => o.key === 'projectToken')).toMatchObject({
+      project_id: 'proj-1',
+      environment_id: null,
+      value: 'qa-val',
+    })
+    expect(sharedWrites).toEqual([])
+  })
+
   it('keeps a workflow-scoped extraction inside the workflow: chained to the next step, written to no variable store (WF-06)', async () => {
     let capturedAuthHeader: string | null = null
     let storeWrites = 0

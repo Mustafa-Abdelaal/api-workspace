@@ -138,7 +138,7 @@ export function useRefreshAuthToken({
         await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
       } else {
         // Still lands in the user's override if they've already overridden the token
-        // key itself — see useUpsertEnvironmentVariable.
+        // key itself, or may not edit the project — see useUpsertEnvironmentVariable.
         await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
       }
       return true

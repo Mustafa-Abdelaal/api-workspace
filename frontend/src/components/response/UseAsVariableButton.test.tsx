@@ -7,8 +7,15 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
-import { mockToken, mockUser, mockGlobalVariables, mockProjects } from '@/test/handlers'
+import { mockToken, mockUser, mockGlobalVariables, mockProjects, mockVariableOverrides } from '@/test/handlers'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { UseAsVariableButton } from './UseAsVariableButton'
+
+/** Loads the project list, as the workspace always has it, so the button can read the viewer's edit right. */
+function ProjectListLoader() {
+  const { isSuccess } = useProjectList()
+  return isSuccess ? <span>projects loaded</span> : null
+}
 
 describe('UseAsVariableButton', () => {
   beforeEach(() => {
@@ -110,6 +117,38 @@ describe('UseAsVariableButton', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith("Updated the project's Base URL"))
+    toastSuccessSpy.mockRestore()
+  })
+
+  it("saves to the member's own override, and says so, when they can't edit the project (WF-ANY-01)", async () => {
+    let sharedWrites = 0
+    server.use(
+      http.get('http://localhost:8000/api/projects', () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', my_role: 'qa', my_can_edit: false }] }),
+      ),
+      http.post('http://localhost:8000/api/projects/proj-1/variables', () => {
+        sharedWrites += 1
+        return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+      }),
+    )
+    const user = userEvent.setup()
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    renderWithProviders(
+      <>
+        <ProjectListLoader />
+        <UseAsVariableButton value="acme" suggestedKey="tenant" projectId="proj-1" />
+      </>,
+    )
+    await screen.findByText('projects loaded')
+
+    await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Saved {{tenant}} to your override'))
+    expect(mockVariableOverrides).toEqual([
+      expect.objectContaining({ project_id: 'proj-1', environment_id: null, key: 'tenant', value: 'acme' }),
+    ])
+    expect(sharedWrites).toBe(0)
     toastSuccessSpy.mockRestore()
   })
 

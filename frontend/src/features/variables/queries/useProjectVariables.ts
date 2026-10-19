@@ -8,7 +8,12 @@ import {
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
-import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
+import {
+  canWriteSharedVariables,
+  findCachedOverride,
+  upsertVariableOverride,
+  upsertVariableOverrideIn,
+} from '@/features/variables/queries/usePersonalVariables'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import type { ProjectVariable } from '@/types/variable'
 
@@ -75,6 +80,9 @@ export function useDeleteProjectVariable(projectId: string) {
  * caller's point of view this is just "saving a project-scope `baseUrl` variable"; under
  * the hood it's a shortcut for editing the project's own Base URL field, not a second
  * value that could diverge from it.
+ *
+ * A key the user has overridden is written to that override; a member who may not edit the
+ * project writes every other key to their all-environments override (WF-ANY-01).
  */
 export function useUpsertProjectVariable(projectId: string | null) {
   const queryClient = useQueryClient()
@@ -89,6 +97,11 @@ export function useUpsertProjectVariable(projectId: string | null) {
       // Overridden by this user — see useUpsertEnvironmentVariable.
       if (findCachedOverride(queryClient, projectId, key, environmentId)) {
         return upsertVariableOverride(queryClient, projectId, key, value, environmentId)
+      }
+      // A member who may not edit the project (WF-ANY-01) keeps the value as their own
+      // all-environments override — see useUpsertEnvironmentVariable.
+      if (!canWriteSharedVariables(queryClient, projectId)) {
+        return upsertVariableOverrideIn(queryClient, projectId, key, value, null)
       }
       const cached = queryClient.getQueryData<ProjectVariable[]>(
         projectVariableQueryKey(projectId),

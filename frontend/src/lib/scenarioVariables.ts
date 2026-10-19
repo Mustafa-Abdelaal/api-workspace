@@ -1,4 +1,5 @@
 import { resolveJsonPath } from '@/lib/jsonPath'
+import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { VariableExtractionRule } from '@/types/scenario'
 
 function parseBody(raw: string | null): unknown {
@@ -81,4 +82,35 @@ export function splitExtractedByScope(
     else writes.persisted.push({ key, value, scope })
   }
   return writes
+}
+
+/** Whether an extract rule saves to the member's own Variable Override instead of a shared
+ * variable (WF-ANY-01): a `project` rule, or an `env` rule (a missing scope is `'env'`) when an
+ * environment governs — with none, an `env` value is written nowhere — for a member who may
+ * not edit the project. `baseUrl` never does: it is the project's Base URL field. */
+export function savesToPersonalOverride(
+  rule: { variableKey: string; scope?: VariableExtractionRule['scope'] },
+  canEditShared: boolean,
+  hasEnvironment: boolean,
+): boolean {
+  const key = rule.variableKey.trim()
+  if (canEditShared || !key || isReservedBaseUrlKey(key)) return false
+  const scope = rule.scope ?? 'env'
+  return scope === 'project' || (scope === 'env' && hasEnvironment)
+}
+
+/** The extracted keys a run saves to the member's own Variable Override — see
+ * `savesToPersonalOverride`. Empty for a member who may edit the project. */
+export function personalExtractKeys(
+  steps: Array<{ extract?: VariableExtractionRule[] | null }>,
+  canEditShared: boolean,
+  hasEnvironment: boolean,
+): Set<string> {
+  const keys = new Set<string>()
+  for (const step of steps) {
+    for (const rule of step.extract ?? []) {
+      if (savesToPersonalOverride(rule, canEditShared, hasEnvironment)) keys.add(rule.variableKey.trim())
+    }
+  }
+  return keys
 }

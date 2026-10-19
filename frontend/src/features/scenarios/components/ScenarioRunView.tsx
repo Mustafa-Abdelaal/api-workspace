@@ -15,6 +15,9 @@ import { ScenarioRunHistorySection } from '@/features/scenarios/components/Scena
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
+import { personalExtractKeys } from '@/lib/scenarioVariables'
+import { canEditProject } from '@/lib/permissions'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
@@ -58,6 +61,14 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // shown here so a click on Run is never the first place this suite's governing environment
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
+  // WF-ANY-01 — a member who may not edit the project saves env/project extractions to their
+  // own override (see `useUpsertEnvironmentVariable`); the variable summary marks those.
+  const { data: projects } = useProjectList()
+  const suiteProject = projects?.find((p) => p.id === suite.project_id)
+  const personalKeys = useMemo(
+    () => personalExtractKeys(suite.steps, !suiteProject || canEditProject(suiteProject), governingEnvironment != null),
+    [suite.steps, suiteProject, governingEnvironment],
+  )
   // A step's relative URL as this run will send it (UX-workflow-step-host-frozen).
   const urlContext = useWorkflowUrlContext(suite.project_id)
 
@@ -350,9 +361,10 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                 <span
                   key={key}
                   className="px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono text-foreground/90"
-                  title={value}
+                  title={personalKeys.has(key) ? `${value} (saved as your personal value)` : value}
                 >
                   {key}={value}
+                  {personalKeys.has(key) && <span className="ml-1 font-sans text-muted-foreground">personal</span>}
                 </span>
               ))}
             </div>

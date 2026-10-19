@@ -5,9 +5,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockProjects } from '@/test/handlers'
+import { mockUser, mockProjects, mockVariableOverrides } from '@/test/handlers'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
-import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { projectsQueryKey, useProjectList } from '@/features/projects/queries/useProjectList'
 import {
   useProjectVariableList,
   useUpsertProjectVariable,
@@ -182,5 +182,63 @@ describe('useUpsertProjectVariable — baseUrl redirects to project.base_url', (
 describe('projectVariableQueryKey', () => {
   it('is stable and keyed by projectId', () => {
     expect(projectVariableQueryKey('p1')).toEqual(['project-variables', 'p1'])
+  })
+})
+
+describe('useUpsertProjectVariable — members who may not edit the project (WF-ANY-01)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  function serveProject(canEdit: boolean) {
+    const sharedWrites: string[] = []
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], my_role: canEdit ? 'owner' : 'qa', my_can_edit: canEdit }] }),
+      ),
+      http.get(`${API}/projects/${PROJECT_ID}/variables`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/projects/${PROJECT_ID}/variables`, async ({ request }) => {
+        const body = (await request.json()) as { key: string; value: string }
+        sharedWrites.push(body.key)
+        return HttpResponse.json({ data: makeProjectVar(body.key, body.value) }, { status: 201 })
+      }),
+    )
+    return sharedWrites
+  }
+
+  async function renderUpsert() {
+    const rendered = renderHookWithProviders(() => {
+      useProjectList()
+      return useUpsertProjectVariable(PROJECT_ID)
+    })
+    await waitFor(() => expect(rendered.queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    return rendered
+  }
+
+  it("creates the member's own all-environments override instead of the shared project variable", async () => {
+    const sharedWrites = serveProject(false)
+    const { result } = await renderUpsert()
+
+    result.current.mutate({ key: 'tenant', value: 'qa-tenant' })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(sharedWrites).toEqual([])
+    expect(mockVariableOverrides).toHaveLength(1)
+    expect(mockVariableOverrides[0]).toMatchObject({ project_id: PROJECT_ID, environment_id: null, key: 'tenant', value: 'qa-tenant' })
+  })
+
+  it('still writes the shared project variable for a member who may edit the project', async () => {
+    const sharedWrites = serveProject(true)
+    const { result } = await renderUpsert()
+
+    result.current.mutate({ key: 'tenant', value: 'team-tenant' })
+    await waitFor(() => expect(result.current.isSuccess).toBe(true))
+
+    expect(sharedWrites).toEqual(['tenant'])
+    expect(mockVariableOverrides).toEqual([])
   })
 })

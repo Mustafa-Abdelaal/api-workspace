@@ -12,7 +12,10 @@ import {
   deleteVariableOverride,
 } from '@/features/variables/api'
 import { applicableOverrides } from '@/lib/interpolation'
+import { canEditProject } from '@/lib/permissions'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { GlobalVariable, VariableOverride } from '@/types/variable'
+import type { Project } from '@/types/project'
 
 // "Personal" variables: Global variables and per-project Variable Overrides are both
 // stored on the signed-in user's own account (so they follow the user between the web
@@ -141,6 +144,18 @@ export function useDeleteVariableOverride(projectId: string) {
     },
     onError: (error) => { toastApiError(error) },
   })
+}
+
+/** Whether the signed-in member may write `projectId`'s shared environment and project
+ *  variables (`my_can_edit`, ADR 025), read from the cached project list. A member who may
+ *  not has their write-backs (Workflow extraction, Send chain rules, "Use as variable", token
+ *  refreshes) saved to their own Variable Override instead (WF-ANY-01). A project that isn't
+ *  cached counts as editable: the write then goes to the shared row as before, and the server
+ *  still enforces the right. */
+export function canWriteSharedVariables(queryClient: QueryClient, projectId: string | null): boolean {
+  if (!projectId) return true
+  const project = queryClient.getQueryData<Project[]>(projectsQueryKey)?.find((p) => p.id === projectId)
+  return project ? canEditProject(project) : true
 }
 
 /** The cached override row that resolution reads for `key` in `projectId` under

@@ -7,7 +7,11 @@ import { cn } from '@/lib/utils'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
-import { findCachedOverride, useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
+import {
+  canWriteSharedVariables,
+  findCachedOverride,
+  useUpsertGlobalVariable,
+} from '@/features/variables/queries/usePersonalVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -74,12 +78,17 @@ export function UseAsVariableButton({
     // one key to updating it directly (a different host per environment via this key is
     // not a supported concept — see `isReservedBaseUrlKey`).
     const savingProjectBaseUrl = scope !== 'global' && isReservedBaseUrlKey(trimmedKey)
-    // A key this user has overridden is saved to their override instead of the shared
-    // row (see `useUpsertEnvironmentVariable`) — say so, rather than claiming a shared save.
-    const savingToOverride = scope !== 'global' && !savingProjectBaseUrl && !!findCachedOverride(queryClient, projectId ?? null, trimmedKey, environmentId ?? null)
+    // A key this user has overridden — or any key, for a member who may not edit the project
+    // (WF-ANY-01) — is saved to their override instead of the shared row (see
+    // `useUpsertEnvironmentVariable`): say so, rather than claiming a shared save.
+    const savingToOverride =
+      scope !== 'global' &&
+      !savingProjectBaseUrl &&
+      (!canWriteSharedVariables(queryClient, projectId ?? null) ||
+        !!findCachedOverride(queryClient, projectId ?? null, trimmedKey, environmentId ?? null))
 
-    // Toast only once the save lands — a member without edit rights gets a 404 on shared
-    // rows and on `baseUrl`, which must not read as a success.
+    // Toast only once the save lands — a member without edit rights gets a 404 on
+    // `baseUrl`, which must not read as a success.
     const callbacks = {
       onSuccess: () => {
         toast.success(

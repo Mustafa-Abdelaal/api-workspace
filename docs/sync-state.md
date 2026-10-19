@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 9215cad
+last_synced_commit: c688bd3
+<!-- 2026-10-19 (WF-ANY-01): advanced 9215cad..c688bd3 — 28b3a3a (safety-net floor) and c688bd3 (ADR 038 decision,
+     sender guide; docs only) carry their own Docs: lines. The WF-ANY-01 slice after it (non-editors' write-backs go to
+     their own overrides; `· personal` scope and run marks) carries its own README, scenario-suite and
+     project-management edits; no visual-guide screenshot shows a non-editor's extract rule or run, so none is stale. -->
 <!-- 2026-10-19 (user answers: safety net, ADR 038 decision, sender doc): advanced 6528339..9215cad — 9215cad (S4–S6)
      carries its own Docs: line. The safety-net slice after it (floor 5→10) carries its own README, project-management
      user/technical, docs/source-sync.md §4, ADR 037 and backlog edits; the threshold isn't visible in any visual-guide

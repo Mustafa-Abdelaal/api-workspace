@@ -188,7 +188,7 @@ The role sets a member's *default*; the Owner can change it per member with the 
 
 Changing a member's role keeps a **custom** edit right, and drops the **custom** mark once the new role's default matches it: a QA member granted edit who is then made Backend simply has Backend's default. A member without a custom edit right takes the new role's default — making a Backend member QA removes their edit rights.
 
-> **Be aware:** Owner-vs-everyone-else and edit rights are both genuinely locked down on the server, not just hidden buttons — members without edit rights really can't create or edit most project content, even by going around the interface. The one place this is looser than you might expect: Workflows and saved Examples currently have **no role restriction at all** — any member, any role, can create and run a Workflow or save an Example.
+> **Be aware:** Owner-vs-everyone-else and edit rights are both genuinely locked down on the server, not just hidden buttons — members without edit rights really can't create or edit most project content, even by going around the interface. The one place this is looser than you might expect: Workflows and saved Examples currently have **no role restriction at all** — any member, any role, can create and run a Workflow or save an Example. A member without edit rights still can't change shared variables from a Workflow: values its extraction rules save go to that member's own overrides instead.
 
 ---
 
@@ -231,8 +231,9 @@ Say the team's environments hold a shared `username`/`password` that every reque
 - **Shortcut:** hover any `{{variable}}` in a request, a Workflow step or the Variables panel and type your value in the field under it. It saves the same override, for the active environment by default; click **All environments** first to save it for every environment. Press Enter (or click away) to save; Escape cancels. Clearing the field, or **remove**, deletes that override. Deleting an environment deletes your overrides for it.
 - Leave an override blank and it falls back to the shared value until you fill it in. Remove it with its **×** button.
 - On the Project tab, a shared variable you've overridden shows a small person-with-pencil icon, so editing that shared value and seeing no change for yourself isn't a mystery.
-- An override whose key is no longer a shared variable (renamed or deleted) shows a warning icon. It still applies wherever `{{thatKey}}` is used.
+- An override whose key isn't a shared variable right now (renamed or deleted, or one only you ever had, such as a value a Workflow saved for a member who can't edit) shows a warning icon. It still applies wherever `{{thatKey}}` is used.
 - A value written back into a key you've overridden goes to your override, not the shared row: an extraction rule, **Use as variable**, or a Workflow **Extract Variables** rule. Otherwise the shared row would get your personal value while you kept reading your own.
+- If you can't edit the project, every such write-back goes to your override, overridden before or not: an Environment-scope value to your override for that environment (created if you have none), a Project-scope value to your all-environments override, and a refreshed login token to your override for its environment. So Workflows, extraction rules, **Use as variable** and Login Token Automation all work for you without changing what the team sees. **Use as variable** then says "Saved … to your override". The one exception is `baseUrl`, which always means the project's Base URL field and still needs edit rights.
 
 A variable whose name looks like it holds a secret (`token`, `secret`, `password`, `key`, `auth`, `credential`) displays masked by default in the Variables panel, with a click-to-reveal toggle — the same pattern the Headers tab already uses for `Authorization`.
 

@@ -367,7 +367,7 @@ function VariableOverridesSection({
                 {o.key}
               </span>
               {!shared && (
-                <span className="shrink-0 text-amber-700 dark:text-amber-400" title={`No shared variable named "${o.key}" in ${projectName} right now — it may have been renamed or removed.`}>
+                <span className="shrink-0 text-amber-700 dark:text-amber-400" title={`No shared variable named "${o.key}" in ${projectName} right now — it may have been renamed or removed, or only ever existed as your own value.`}>
                   <AlertTriangle className="w-3 h-3" />
                 </span>
               )}

@@ -4,6 +4,8 @@
 **Date:** 2026-10-11
 **Phase:** 8
 
+**Amended by WF-ANY-01 (2026-10-19):** §5's "the edit right needed to write an `env`/`project` variable" no longer applies to members without it: their rule's value goes to their own Variable Override instead (an `env` value to their override for the governing environment, created if missing; a `project` value to their all-environments override), so a Send's rules never fail for them and never change what the team sees. Members with the edit right are unchanged, and `baseUrl` still needs it. See `docs/backlog.md` WF-ANY-01 and ADR 036 §4.
+
 ---
 
 ## Context

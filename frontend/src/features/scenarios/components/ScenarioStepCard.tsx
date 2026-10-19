@@ -79,6 +79,11 @@ interface ScenarioStepCardProps {
   headerSuggestions: VariableSuggestion[]
   /** What an extract rule's variable name can pick — see `StepExtractRows`. */
   extractTargets: ExtractTarget[]
+  /** The member may not edit the project: `env`/`project` extract rules save to their own
+   *  override (WF-ANY-01) — see `StepExtractRows`. */
+  personalWrites?: boolean
+  /** An environment governs the Workflow — see `StepExtractRows`. */
+  hasEnvironment?: boolean
   projectDefaultHeaders: ProjectDefaultHeader[]
   suiteThreadCount: string
   suiteDelayMs: string
@@ -116,6 +121,8 @@ export function ScenarioStepCard({
   noExampleHint,
   headerSuggestions,
   extractTargets,
+  personalWrites = false,
+  hasEnvironment = true,
   projectDefaultHeaders,
   suiteThreadCount,
   suiteDelayMs,
@@ -824,6 +831,8 @@ export function ScenarioStepCard({
               onChange={(extract) => onUpdate({ extract })}
               targets={extractTargets}
               disabled={isPending}
+              personalWrites={personalWrites}
+              hasEnvironment={hasEnvironment}
             />
             {extractSuggestionChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-1">

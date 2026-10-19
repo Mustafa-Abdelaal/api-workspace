@@ -42,6 +42,8 @@ The user answered the questions the 2026-10-18/19 batch run left open:
 
 ### ⚑ WF-ANY-01 Workflows usable by every member, end to end (high priority)
 
+- [x] **Done 2026-10-19** as designed below: the routing lives in `useUpsertEnvironmentVariable`/`useUpsertProjectVariable` (`canWriteSharedVariables`), with the scope copy in `StepExtractRows` and the **personal** mark in the Run view's Shared Thread Variables. `baseUrl` still needs edit rights.
+
 **Status:** DECIDED by the user on 2026-10-19: *"I want to make workflows usable to anyone."* Ready for `/batch-run`; the design below is the agent's recommendation and the worker builds it unless it finds a blocker.
 **Problem:** ADR 025 lets every member author, save and run Workflows (UX-workflow-qa-role-wall shipped the UI for it on 2026-10-18), but a member who may not edit the project (QA by default) gets a **403** on Run and on a step's dry run as soon as an extraction rule writes to the **environment** or **project** scope. The dry run (`ScenarioSuiteEditView.tsx` ~617-623) and the Run (`useRunScenarioSuite.ts` ~382-386) call `useUpsertEnvironmentVariable` / `useUpsertProjectVariable`, which write the shared variable unless the member already has a personal override for that key (ADR 036 §4), and `EnvironmentVariableService` / `ProjectVariableService` call `assertCanEdit`. The run itself works; the write-back fails, so the next step reads a stale or missing value and a chained Workflow breaks for QA.
 **Goal:** every member can author and run any Workflow end to end, without changing ADR 025's permission grain ("may edit this project").

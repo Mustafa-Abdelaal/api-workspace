@@ -20,6 +20,7 @@ import { ApiError } from '@/lib/api'
 import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { canEditProject } from '@/lib/permissions'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { listExamples } from '@/features/examples/api'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
@@ -783,6 +784,8 @@ export function ScenarioSuiteEditView({
                   noExampleHint={!!noExampleHint[step.key]}
                   headerSuggestions={stepVariableSuggestions(form.steps, index, workflowValues, headerSuggestions)}
                   extractTargets={extractTargets}
+                  personalWrites={!!project && !canEditProject(project)}
+                  hasEnvironment={activeEnvironmentId != null}
                   projectDefaultHeaders={projectDefaultHeaders}
                   suiteThreadCount={form.thread_count}
                   suiteDelayMs={form.delay_ms}

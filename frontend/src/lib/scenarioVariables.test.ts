@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { extractVariables, mergeThreadVariables, splitExtractedByScope } from './scenarioVariables'
+import { extractVariables, mergeThreadVariables, personalExtractKeys, splitExtractedByScope } from './scenarioVariables'
 import type { VariableExtractionRule } from '@/types/scenario'
 
 describe('extractVariables', () => {
@@ -106,5 +106,26 @@ describe('splitExtractedByScope (WF-06)', () => {
 
   it('returns nothing to write for no rules', () => {
     expect(splitExtractedByScope(null, { a: '1' })).toEqual({ workflow: {}, persisted: [] })
+  })
+})
+
+describe('personalExtractKeys (WF-ANY-01)', () => {
+  const steps = [
+    { extract: [{ jsonPath: 'a', variableKey: 'legacy' }, { jsonPath: 'b', variableKey: 'envKey', scope: 'env' as const }] },
+    { extract: [{ jsonPath: 'c', variableKey: 'projKey', scope: 'project' as const }, { jsonPath: 'd', variableKey: 'wf', scope: 'workflow' as const }] },
+    { extract: [{ jsonPath: 'e', variableKey: 'mine', scope: 'global' as const }, { jsonPath: 'f', variableKey: 'baseUrl', scope: 'project' as const }] },
+    { extract: null },
+  ]
+
+  it("lists every env and project rule's key for a member who may not edit the project, never baseUrl", () => {
+    expect([...personalExtractKeys(steps, false, true)].sort()).toEqual(['envKey', 'legacy', 'projKey'])
+  })
+
+  it('leaves env rules out when no environment governs the run, since they write nowhere', () => {
+    expect([...personalExtractKeys(steps, false, false)]).toEqual(['projKey'])
+  })
+
+  it('is empty for a member who may edit the project', () => {
+    expect(personalExtractKeys(steps, true, true).size).toBe(0)
   })
 })

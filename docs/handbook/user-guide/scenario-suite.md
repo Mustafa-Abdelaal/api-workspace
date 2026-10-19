@@ -117,6 +117,8 @@ The variable name is select-or-type. Clicking it lists what you can write to, gr
 
 A value saved to a variable genuinely persists to your real variable store: a later Workflow run, or an unrelated request tab, can reference `{{yourVariableName}}` and get the value the last run extracted.
 
+**Members who can't edit the project** (QA and Frontend by default) can run every Workflow end to end, extraction included. Their `env` and `project` values are saved as **their own personal value** instead of the shared variable: an `env` value to their override for the Workflow's environment, a `project` value to their override for all environments (see *Overriding a shared variable just for you* in the Variables guide). It resolves for them exactly as the shared variable would, on later steps, later runs and Send, and nobody else sees it; the shared variable keeps the team's value. Such a rule's scope reads `env · personal` or `project · personal`, with a note under the rules, and the run's **Shared Thread Variables** list marks those values **personal**. `global` values are personal anyway and save as before.
+
 The path has to land on a single value. A path that stops on an object or an array is reported as not found and nothing is saved, rather than storing a stringified object that would then be sent as if it were a real token.
 
 ---

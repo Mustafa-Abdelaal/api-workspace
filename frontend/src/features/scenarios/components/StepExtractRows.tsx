@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ExtractVariableNameInput, type ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
 import type { ExtractRowDraft } from '@/lib/stepDraft'
+import { savesToPersonalOverride } from '@/lib/scenarioVariables'
 import type { VariableExtractionScope } from '@/types/scenario'
 
 /** Where a rule that isn't workflow-local also writes its value. */
@@ -12,12 +13,21 @@ const PERSISTED_SCOPE_TITLES: Record<Exclude<VariableExtractionScope, 'workflow'
   global: 'Also saved to your global variable',
 }
 
+/** WF-ANY-01: what an `env`/`project` rule does for a member who may not edit the project. */
+const PERSONAL_SCOPE_TITLE = "Saved as your personal value (you can't edit shared variables)"
+
 interface StepExtractRowsProps {
   rows: ExtractRowDraft[]
   onChange: (rows: ExtractRowDraft[]) => void
   /** Variables a rule can write to — names this workflow extracts, plus existing variables. */
   targets: ExtractTarget[]
   disabled?: boolean
+  /** The member may not edit the project, so `env`/`project` rules write their own Variable
+   *  Override instead of the shared variable (WF-ANY-01) — the rows say so. */
+  personalWrites?: boolean
+  /** An environment governs the Workflow — without one an `env` rule writes nowhere, so it
+   *  isn't marked personal. */
+  hasEnvironment?: boolean
 }
 
 /**
@@ -27,7 +37,16 @@ interface StepExtractRowsProps {
  * (WF-06): a typed name stays inside this workflow; picking an existing variable writes to it,
  * and that scope is shown beside the name (as it is for rules saved before WF-06).
  */
-export function StepExtractRows({ rows, onChange, targets, disabled }: StepExtractRowsProps) {
+export function StepExtractRows({
+  rows,
+  onChange,
+  targets,
+  disabled,
+  personalWrites = false,
+  hasEnvironment = true,
+}: StepExtractRowsProps) {
+  const savesPersonally = (row: ExtractRowDraft) => savesToPersonalOverride(row, !personalWrites, hasEnvironment)
+
   function updateRow(id: string, patch: Partial<ExtractRowDraft>) {
     onChange(rows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
@@ -64,10 +83,11 @@ export function StepExtractRows({ rows, onChange, targets, disabled }: StepExtra
           {row.scope !== 'workflow' && (
             <span
               className="shrink-0 rounded-sm border border-border px-1 text-[10px] leading-4 text-muted-foreground"
-              title={PERSISTED_SCOPE_TITLES[row.scope]}
+              title={savesPersonally(row) ? PERSONAL_SCOPE_TITLE : PERSISTED_SCOPE_TITLES[row.scope]}
             >
               <span className="sr-only">Also saved to </span>
               {row.scope}
+              {savesPersonally(row) && ' · personal'}
             </span>
           )}
           <Button
@@ -83,6 +103,11 @@ export function StepExtractRows({ rows, onChange, targets, disabled }: StepExtra
           </Button>
         </div>
       ))}
+      {rows.some(savesPersonally) && (
+        <p className="text-[10px] text-muted-foreground">
+          Environment and project values are saved as your personal value (you can't edit shared variables).
+        </p>
+      )}
       <Button
         type="button"
         variant="ghost"

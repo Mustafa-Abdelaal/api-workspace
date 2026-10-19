@@ -6,7 +6,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
-import { mockUser, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockProjects, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { defaultForm } from '@/lib/stepDraft'
@@ -315,6 +315,36 @@ describe('ScenarioRunView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
     await waitFor(() => expect(screen.getByText('couponToken=abc123')).toBeInTheDocument())
+  })
+
+  it("marks an extraction saved as the member's personal value when they can't edit the project (WF-ANY-01)", async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], id: SUITE_PROJECT_ID, my_role: 'qa', my_can_edit: false }] }),
+      ),
+      http.post(STEP_URL, () => HttpResponse.json({ data: { token: 'abc123', id: 'run-1' } }, { status: 201 })),
+    )
+
+    const suiteWithExtract = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          extract: [
+            { jsonPath: 'data.token', variableKey: 'couponToken', scope: 'project' as const },
+            { jsonPath: 'data.id', variableKey: 'runId', scope: 'workflow' as const },
+          ],
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunView suite={suiteWithExtract} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByTitle('abc123 (saved as your personal value)')).toHaveTextContent('couponToken=abc123personal'))
+    // A workflow-scoped value is written nowhere, so it isn't personal either.
+    expect(screen.getByTitle('run-1')).toHaveTextContent(/^runId=run-1$/)
   })
 
   it('does not show the Shared Thread Variables section when no step extracts anything', async () => {

@@ -16,6 +16,7 @@ import {
   mockExamples,
   mockDTO,
   mockDTOFields,
+  mockVariableOverrides,
   setMockGlobalVariables,
 } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
@@ -920,6 +921,57 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     await waitFor(() => expect(capturedPayload).not.toBeNull())
     expect(capturedPayload!.key).toBe('authToken')
     expect(capturedPayload!.value).toBe('abc123')
+  })
+
+  it("a member who can't edit the project dry-runs env and project extractions into their own overrides, with no shared write (WF-ANY-01)", async () => {
+    const sharedWrites: string[] = []
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[0], my_role: 'qa', my_can_edit: false }] }),
+      ),
+      http.post('https://api.example.com/coupons/redeem', () =>
+        HttpResponse.json({ data: { token: 'qa-token', tenant: 'qa-tenant' } }, { status: 200 }),
+      ),
+      http.post(`${API}/environments/env-1/variables`, () => {
+        sharedWrites.push('env')
+        return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+      }),
+      http.post(`${API}/projects/${projectId}/variables`, () => {
+        sharedWrites.push('project')
+        return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+      }),
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: projectId, name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+    )
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    const suite: ScenarioSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{
+        ...mockScenarioSuites[0].steps[0],
+        extract: [
+          { jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' },
+          { jsonPath: 'data.tenant', variableKey: 'tenant', scope: 'project' },
+        ],
+      }],
+    }
+
+    const { queryClient } = renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => {
+      expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined()
+      expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined()
+    })
+    // The rules say where the values go before anything is sent.
+    expect(screen.getAllByTitle("Saved as your personal value (you can't edit shared variables)")).toHaveLength(2)
+    expect(screen.getByText(/saved as your personal value \(you can't edit shared variables\)\.$/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+
+    await waitFor(() => expect(mockVariableOverrides).toHaveLength(2))
+    expect(mockVariableOverrides.find((o) => o.key === 'authToken')).toMatchObject({ environment_id: 'env-1', value: 'qa-token' })
+    expect(mockVariableOverrides.find((o) => o.key === 'tenant')).toMatchObject({ environment_id: null, value: 'qa-tenant' })
+    expect(sharedWrites).toEqual([])
   })
 
   it('a typed extract name stays in the workflow: step 1\'s Send feeds step 2\'s, and no variable is written (WF-06)', async () => {

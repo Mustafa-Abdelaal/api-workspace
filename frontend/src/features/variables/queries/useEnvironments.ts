@@ -18,7 +18,12 @@ import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
-import { findCachedOverride, upsertVariableOverride } from '@/features/variables/queries/usePersonalVariables'
+import {
+  canWriteSharedVariables,
+  findCachedOverride,
+  upsertVariableOverride,
+  upsertVariableOverrideIn,
+} from '@/features/variables/queries/usePersonalVariables'
 import type { Environment, EnvironmentVariable } from '@/types/variable'
 
 export function environmentListQueryKey(projectId: string) {
@@ -170,7 +175,9 @@ export function useDeleteEnvironmentVariable(envId: string) {
  * silently no-ops, matching the `!envId` guard's existing behavior).
  *
  * A key the user has a Variable Override for (in `projectId`) is written to that
- * override instead of the shared row — see `upsertVariableOverride`.
+ * override instead of the shared row — see `upsertVariableOverride`. A member who may not
+ * edit the project writes every other key to their override for `envId` (WF-ANY-01 — see
+ * `canWriteSharedVariables`).
  */
 export function useUpsertEnvironmentVariable(envId: string | null, projectId: string | null = null) {
   const queryClient = useQueryClient()
@@ -186,6 +193,12 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
         return upsertVariableOverride(queryClient, projectId, key, value, envId)
       }
       if (!envId) return
+      // A member who may not edit the project (WF-ANY-01) keeps the value as their own
+      // override for this environment, created if missing: it resolves for them exactly as
+      // the shared row would, and nothing shared changes.
+      if (projectId && !canWriteSharedVariables(queryClient, projectId)) {
+        return upsertVariableOverrideIn(queryClient, projectId, key, value, envId)
+      }
       const cached = queryClient.getQueryData<EnvironmentVariable[]>(
         environmentVariableQueryKey(envId),
       )

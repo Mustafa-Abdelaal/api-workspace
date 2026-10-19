@@ -41,6 +41,49 @@ describe('StepExtractRows', () => {
     expect(screen.getAllByText(/Also saved to/)).toHaveLength(2)
   })
 
+  it("marks env and project rules as the member's personal value when they can't edit shared variables (WF-ANY-01)", () => {
+    render(
+      <StepExtractRows
+        rows={[
+          { id: '1', jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' },
+          { id: '2', jsonPath: 'data.id', variableKey: 'fixtureId', scope: 'project' },
+          { id: '3', jsonPath: 'data.key', variableKey: 'apiKey', scope: 'global' },
+          { id: '4', jsonPath: 'data.cart', variableKey: 'cartId', scope: 'workflow' },
+        ]}
+        onChange={vi.fn()}
+        targets={[]}
+        personalWrites
+      />,
+    )
+    const personalTitle = "Saved as your personal value (you can't edit shared variables)"
+    expect(screen.getAllByTitle(personalTitle).map((el) => el.textContent)).toEqual([
+      'Also saved to env · personal',
+      'Also saved to project · personal',
+    ])
+    expect(screen.getByTitle('Also saved to your global variable')).toHaveTextContent(/^Also saved to global$/)
+    expect(
+      screen.getByText("Environment and project values are saved as your personal value (you can't edit shared variables)."),
+    ).toBeInTheDocument()
+  })
+
+  it('shows no personal-value note when the member may edit, or no rule saves to an override', () => {
+    const rows = [{ id: '1', jsonPath: 'data.token', variableKey: 'authToken', scope: 'env' as const }]
+    const { rerender } = render(<StepExtractRows rows={rows} onChange={vi.fn()} targets={[]} />)
+    expect(screen.queryByText(/saved as your personal value/)).not.toBeInTheDocument()
+    rerender(
+      <StepExtractRows rows={[{ ...rows[0], scope: 'workflow' }]} onChange={vi.fn()} targets={[]} personalWrites />,
+    )
+    expect(screen.queryByText(/saved as your personal value/)).not.toBeInTheDocument()
+    // baseUrl is the project's Base URL field, never an override.
+    rerender(
+      <StepExtractRows rows={[{ ...rows[0], variableKey: 'baseUrl' }]} onChange={vi.fn()} targets={[]} personalWrites />,
+    )
+    expect(screen.queryByText(/saved as your personal value/)).not.toBeInTheDocument()
+    // With no environment an env rule writes nowhere.
+    rerender(<StepExtractRows rows={rows} onChange={vi.fn()} targets={[]} personalWrites hasEnvironment={false} />)
+    expect(screen.queryByText(/saved as your personal value/)).not.toBeInTheDocument()
+  })
+
   it('clicking Add Extract Rule appends a new blank workflow-local row', () => {
     const onChange = vi.fn()
     render(<StepExtractRows rows={[]} onChange={onChange} targets={[]} />)

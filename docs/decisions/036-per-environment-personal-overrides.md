@@ -5,6 +5,8 @@
 **Phase:** 8
 **Amends:** ADR 024 (the `variable_overrides` key)
 
+**Amended by WF-ANY-01 (2026-10-19):** §4's write-backs also cover members who may not edit the project. For them, an Environment-scope write-back for a key with no applicable override creates their override for the governing environment, and a Project-scope one their all-environments override, instead of writing the shared row (which they can't). Members with the edit right keep §4 as written; `baseUrl` still needs the edit right.
+
 ---
 
 ## Context
