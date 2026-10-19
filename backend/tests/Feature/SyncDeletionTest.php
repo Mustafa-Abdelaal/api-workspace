@@ -229,51 +229,58 @@ class SyncDeletionTest extends TestCase
     // The safety net
     // -------------------------------------------------------------------------
 
-    public function test_a_push_deleting_more_than_a_quarter_and_more_than_five_is_refused(): void
+    public function test_a_push_deleting_more_than_a_quarter_and_more_than_ten_is_refused(): void
     {
-        $this->push($this->items(8))->assertStatus(200);
+        $this->push($this->items(14))->assertStatus(200);
         $before = $this->integration->fresh()->last_synced_at;
         $this->travel(1)->minutes();
 
-        $this->push($this->items(2))
+        $this->push($this->items(3))
             ->assertStatus(409)
-            ->assertJsonPath('message', fn (string $message) => str_contains($message, 'delete 6 of the project\'s 8 synced endpoints') && str_contains($message, 'allow_mass_delete'))
+            ->assertJsonPath('message', fn (string $message) => str_contains($message, 'delete 11 of the project\'s 14 synced endpoints') && str_contains($message, 'allow_mass_delete'))
             ->assertJsonPath('data.status', 'refused')
-            ->assertJsonPath('data.refused', ['deleted' => 6, 'synced' => 8])
+            ->assertJsonPath('data.refused', ['deleted' => 11, 'synced' => 14])
             ->assertJsonPath('data.would_be_refused', true)
-            ->assertJsonCount(6, 'data.deleted');
+            ->assertJsonCount(11, 'data.deleted');
 
-        $this->assertSame(8, Endpoint::where('project_id', $this->project->id)->count(), 'nothing was deleted');
+        $this->assertSame(14, Endpoint::where('project_id', $this->project->id)->count(), 'nothing was deleted');
         $this->assertEquals($before, $this->integration->fresh()->last_synced_at, 'a refused push is recorded nowhere');
-        $this->assertCount(8, IntegrationContract::firstOrFail()->contract['endpoints'], 'nor is its contract stored');
+        $this->assertCount(14, IntegrationContract::firstOrFail()->contract['endpoints'], 'nor is its contract stored');
 
         // A dry run is never refused, but says the real push would be.
-        $this->push($this->items(2), ['dry_run' => true])
+        $this->push($this->items(3), ['dry_run' => true])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'dry_run')
             ->assertJsonPath('data.refused', null)
             ->assertJsonPath('data.would_be_refused', true)
-            ->assertJsonCount(6, 'data.deleted');
+            ->assertJsonCount(11, 'data.deleted');
 
-        $this->push($this->items(2), ['dry_run' => true, 'allow_mass_delete' => true])
+        $this->push($this->items(3), ['dry_run' => true, 'allow_mass_delete' => true])
             ->assertJsonPath('data.would_be_refused', false);
-        $this->push($this->items(2), ['allow_mass_delete' => true])
+        $this->push($this->items(3), ['allow_mass_delete' => true])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
             ->assertJsonPath('data.would_be_refused', false)
-            ->assertJsonPath('data.summary.deleted', 6);
-        $this->assertSame(2, Endpoint::where('project_id', $this->project->id)->count());
+            ->assertJsonPath('data.summary.deleted', 11);
+        $this->assertSame(3, Endpoint::where('project_id', $this->project->id)->count());
     }
 
-    public function test_the_safety_net_needs_both_more_than_a_quarter_and_more_than_five(): void
+    public function test_the_safety_net_needs_both_more_than_a_quarter_and_more_than_ten(): void
     {
-        $this->push($this->items(8))->assertStatus(200);
-        // 5 of 8: more than a quarter, but not more than five.
-        $this->push($this->items(3))->assertStatus(200)->assertJsonPath('data.summary.deleted', 5);
+        $this->push($this->items(14))->assertStatus(200);
+        // 10 of 14: more than a quarter, but not more than ten.
+        $this->push($this->items(4))
+            ->assertStatus(200)
+            ->assertJsonPath('data.would_be_refused', false)
+            ->assertJsonPath('data.summary.deleted', 10);
 
-        $this->push($this->items(30))->assertStatus(200);
-        // 6 of 30: more than five, but only a fifth.
-        $this->push($this->items(24))->assertStatus(200)->assertJsonPath('data.summary.deleted', 6);
+        $this->push($this->items(15))->assertStatus(200);
+        // 11 of 15: the first count over ten trips it.
+        $this->push($this->items(4), ['dry_run' => true])->assertJsonPath('data.would_be_refused', true);
+
+        $this->push($this->items(44))->assertStatus(200);
+        // 11 of 44: more than ten, but exactly a quarter.
+        $this->push($this->items(33))->assertStatus(200)->assertJsonPath('data.summary.deleted', 11);
     }
 
     public function test_allow_mass_delete_must_be_a_boolean(): void
@@ -306,22 +313,22 @@ class SyncDeletionTest extends TestCase
 
     public function test_removing_a_contract_uses_the_same_threshold(): void
     {
-        $this->push($this->items(8), ['environment' => 'production'])->assertStatus(200);
+        $this->push($this->items(12), ['environment' => 'production'])->assertStatus(200);
         $this->push($this->items(1), ['environment' => 'development'])->assertStatus(200);
         $production = IntegrationContract::whereHas('environment', fn ($q) => $q->where('name', 'production'))->firstOrFail();
         $url = "/api/integrations/{$this->integration->id}/contracts/{$production->id}";
 
         $this->actingAs($this->owner)->getJson("{$url}/removal-preview")
             ->assertStatus(200)
-            ->assertJsonCount(7, 'data.deleted')
-            ->assertJsonPath('data.synced', 8)
+            ->assertJsonCount(11, 'data.deleted')
+            ->assertJsonPath('data.synced', 12)
             ->assertJsonPath('data.mass_delete', true);
 
         $this->actingAs($this->owner)->deleteJson($url)
             ->assertStatus(409)
-            ->assertJsonPath('message', fn (string $message) => str_contains($message, 'delete 7 of the project\'s 8 synced endpoints'));
+            ->assertJsonPath('message', fn (string $message) => str_contains($message, 'delete 11 of the project\'s 12 synced endpoints'));
         $this->assertModelExists($production);
-        $this->assertSame(8, Endpoint::where('project_id', $this->project->id)->count());
+        $this->assertSame(12, Endpoint::where('project_id', $this->project->id)->count());
 
         $this->actingAs($this->owner)->deleteJson("{$url}?allow_mass_delete=1")->assertStatus(204);
         $this->assertModelMissing($production);

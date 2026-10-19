@@ -38,7 +38,7 @@ export interface OpenApiImportResult {
   detached_steps: SyncDetachedStep[]
   /** Set, with a 409, when a push would delete more than the safety net allows. */
   refused: { deleted: number; synced: number } | null
-  /** Whether this push, applied without `allow_mass_delete`, trips the safety net — a dry run's hint. */
+  /** Whether this push, as sent (including its `allow_mass_delete`), would be refused — a dry run's hint. */
   would_be_refused: boolean
   warnings: string[]
   /** The project imported into; `null` after a dry run into a new project. */

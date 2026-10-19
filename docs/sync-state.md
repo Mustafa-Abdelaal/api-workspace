@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 6528339
+last_synced_commit: 9215cad
+<!-- 2026-10-19 (user answers: safety net, ADR 038 decision, sender doc): advanced 6528339..9215cad — 9215cad (S4–S6)
+     carries its own Docs: line. The safety-net slice after it (floor 5→10) carries its own README, project-management
+     user/technical, docs/source-sync.md §4, ADR 037 and backlog edits; the threshold isn't visible in any visual-guide
+     screenshot, so none is stale. -->
 <!-- 2026-10-18 (UX audit S4–S6): advanced 39704b7..6528339 — 6528339 (S1–S3) carries its own README and
      scenario-suite edits. The slices after it (resolved chips green-800/-400, the `{{` field as a combobox, Workflow
      actions for every member) carry their own README, endpoints, scenario-suite and project-management technical

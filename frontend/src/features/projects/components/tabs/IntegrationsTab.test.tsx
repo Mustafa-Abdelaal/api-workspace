@@ -502,9 +502,9 @@ describe('IntegrationsTab', () => {
     mockList([pms])
     mockSources({ contracts: [development, manual], endpoints: [] })
     mockPreview({
-      deleted: Array.from({ length: 7 }, (_, i) => ({ key: `GET /${i}`, name: `E${i}` })),
+      deleted: Array.from({ length: 11 }, (_, i) => ({ key: `GET /${i}`, name: `E${i}` })),
       detached_steps: [],
-      synced: 8,
+      synced: 12,
       mass_delete: true,
     })
     server.use(
@@ -518,13 +518,13 @@ describe('IntegrationsTab', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Remove the development contract' }))
     const dialog = await screen.findByRole('dialog', { name: 'Remove the development contract?' })
-    expect(await within(dialog).findByText(/This deletes 7 of the project's 8 synced endpoints, more than a quarter of them\./)).toBeInTheDocument()
+    expect(await within(dialog).findByText(/This deletes 11 of the project's 12 synced endpoints, more than a quarter of them\./)).toBeInTheDocument()
     // Part of the dialog's description, so screen readers announce it with the rest.
-    expect(dialog).toHaveAccessibleDescription(/This deletes 7 of the project's 8 synced endpoints/)
+    expect(dialog).toHaveAccessibleDescription(/This deletes 11 of the project's 12 synced endpoints/)
     const remove = within(dialog).getByRole('button', { name: 'Remove' })
     expect(remove).toBeDisabled()
 
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Delete 7 endpoints permanently' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Delete 11 endpoints permanently' }))
     expect(remove).toBeEnabled()
     await user.click(remove)
 

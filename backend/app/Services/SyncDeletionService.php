@@ -32,7 +32,7 @@ class SyncDeletionService extends BaseService
     public const MASS_DELETE_PERCENT = 25;
 
     /** …and of more than this many of them is refused without `allow_mass_delete` (ADR 037 §5). */
-    public const MASS_DELETE_MIN = 5;
+    public const MASS_DELETE_MIN = 10;
 
     public function __construct(private readonly Endpoint $endpoint) {}
 

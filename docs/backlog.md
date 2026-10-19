@@ -26,6 +26,35 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-10-19: answers to the batch run's open questions, and what runs next
+
+The user answered the questions the 2026-10-18/19 batch run left open:
+- [x] **Manual OpenAPI file import into a project with an integration:** the endpoints it creates **are** deleted by the integration's next project-code push when no shared contract holds them, as F22 shipped. *"Keep it this way where a sync from an integrated project resets everything."* Recorded in ADR 037 §5 and *Confirmation*.
+- [x] **Mass-delete safety net:** the absolute floor goes from more than 5 to **more than 10** deleted endpoints (still with more than 25%). *"Let's increase the safety tolerance to 10 instead of 5."* Shipped with this entry (`SyncDeletionService::MASS_DELETE_MIN`).
+- [x] **ADR 038 §2, name/description/folder:** they join the read-only source layer. *"No point in making anything editable if we're not gonna persist it (gone with next sync)."* Hand delete of a source-managed endpoint is locked in the UI too, the Import dialog hides **Override my edits** for a project with an integration, and every push writes those three fields whatever `override` says (ADR 038 §2, §5). F24 builds this.
+- [x] **The PMS sender changes:** written up for the sender's developer in [`docs/integrations/source-sync-sender-changes.md`](integrations/source-sync-sender-changes.md). The edits themselves stay in the PMS repo.
+
+**Next-batch order (2026-10-19):**
+1. **WF-ANY-01** (below), first.
+2. **F24** (ADR 038, as revised on 2026-10-19).
+3. The housekeeping entry below (screenshots, flaky test).
+4. Then the 2026-10-17 order below, from its first unshipped item.
+
+### ⚑ WF-ANY-01 Workflows usable by every member, end to end (high priority)
+
+**Status:** DECIDED by the user on 2026-10-19: *"I want to make workflows usable to anyone."* Ready for `/batch-run`; the design below is the agent's recommendation and the worker builds it unless it finds a blocker.
+**Problem:** ADR 025 lets every member author, save and run Workflows (UX-workflow-qa-role-wall shipped the UI for it on 2026-10-18), but a member who may not edit the project (QA by default) gets a **403** on Run and on a step's dry run as soon as an extraction rule writes to the **environment** or **project** scope. The dry run (`ScenarioSuiteEditView.tsx` ~617-623) and the Run (`useRunScenarioSuite.ts` ~382-386) call `useUpsertEnvironmentVariable` / `useUpsertProjectVariable`, which write the shared variable unless the member already has a personal override for that key (ADR 036 §4), and `EnvironmentVariableService` / `ProjectVariableService` call `assertCanEdit`. The run itself works; the write-back fails, so the next step reads a stale or missing value and a chained Workflow breaks for QA.
+**Goal:** every member can author and run any Workflow end to end, without changing ADR 025's permission grain ("may edit this project").
+**Design (recommended):** for a member who can't edit the project, an extracted value whose scope is `env` is written to **their personal override for the governing environment** (ADR 036, VAR-01: the environment's own override, created if missing), and one whose scope is `project` to their **all-environments** override. Nothing shared changes, so no permission changes; the value resolves for them exactly as the shared variable would (overrides sit above Environment and Project in the chain), and other members never see it. Members who can edit keep today's behaviour. Put the routing in the shared upsert hooks (where the "already overridden → write the override" branch lives), so Send's chain rules (ADR 034), **Use as variable** and token refreshes get it too. The UI says so: the extraction rule's scope picker shows "saved as your personal value (you can't edit shared variables)" for such a member, and the run's variable summary marks those writes **personal**. `global` is already per user and unchanged.
+**Alternatives (not recommended):** (B) let every member write shared environment/project variables: a §1a item 3 permission change that also lets QA overwrite the team's values. (C) keep the values run-local for such members (Workflow scope only): the run works, but nothing persists for the member's next run or for Send. (D) block Run with a clear message: keeps the 403, only explains it.
+**Size:** M. Frontend only (the hooks, the scope picker copy, the run summary); the override API already accepts these writes from any member. Tests: a QA member's dry run and Run with env- and project-scoped extraction write overrides and no 403; an editor still writes the shared variable. Docs: handbook Workflows and Variables, README.
+
+### Housekeeping (2026-10-19)
+- [ ] Retake the screenshots listed in `docs/stale-screenshots.md`: workflows `04-step-login-filled.png`, `05-step-create-fixture-filled.png`, `06-step-race-filled.png`, `11-step-custom-url-mode.png` (reorder grip), and the four variable-chip images (`workflows/06-step-race-filled.png`, `workflows/11-step-custom-url-mode.png`, `project-management/11-auth-bearer-filled.png`, `project-management/35-session-override-hover.png`). Use the `visual-guide` skill; empty the rows once committed.
+- [ ] Fix the flaky `waitFor` in `frontend/src/pages/WorkspacePage.test.tsx` that times out under host load (seen in the 2026-10-18/19 batch runs, green when re-run alone). Find what it waits on, make the wait deterministic (await the query it depends on, or `findBy*` with the right condition) rather than raising the timeout.
+
+---
+
 ## ⚑ DECIDED 2026-10-17: audit decisions, ready for `/batch-run`
 
 The user accepted every recommendation from the three 2026-10-17 audits:
@@ -67,7 +96,7 @@ Suggested order (dependencies first):
    - "My recent sends".
 7. **Postman "Enrich synced endpoints" import**, last, because it writes into the team layer.
 
-**Not for `/batch-run`:** the PMS sender changes (enum `x-enum-varnames`, PHPDoc summaries, param descriptions) live in the PMS repo, which is human-gated. Postboy's side works without them and simply shows more once PMS sends them.
+**Not for `/batch-run`:** the PMS sender changes (enum `x-enum-varnames`, PHPDoc summaries, param descriptions) live in the PMS repo, which is human-gated. Postboy's side works without them and simply shows more once PMS sends them. *(2026-10-19: the full list for the sender's developer, push API changes included, is [`docs/integrations/source-sync-sender-changes.md`](integrations/source-sync-sender-changes.md).)*
 
 ---
 
@@ -115,7 +144,7 @@ Dev, staging and prod are shared and pushed by the deploy pipeline. "Deleted in 
    - **Never deleted:** hand-made (manual) endpoints, folders and Resources (source-sync.md §6.3).
    - **Workflows: hands-off, nothing breaks.** A Workflow step already stores its own method, URL, headers, body, auth and assertions; `scenario_steps.endpoint_id` is `nullOnDelete`. Deleting the endpoint leaves the step as a **custom request** that keeps working exactly as before, just no longer linked. Add a nullable `scenario_steps.detached_from` string (e.g. `DELETE /v1/reasons/{id}`), set when the link is cut by a sync deletion. The step shows a muted, dismissible note: "Its endpoint `DELETE /v1/reasons/{id}` was deleted by sync. This step now sends its own request." Dismissing it clears the column.
    - **Login Token Automation** whose login endpoint gets deleted (`environment_auth_configs.login_endpoint_id` is `nullOnDelete`): the Auth tab shows "Its login endpoint was deleted by sync. Pick another." Automation stays off until someone does.
-   - **Safety net (user-approved):** a push that would delete **more than 25%** of the project's synced endpoints **and more than 5** is refused with 409, unless it sends `allow_mass_delete: true`. `dry_run` always lists what would be deleted and which Workflow steps would be detached, and dry runs are never refused. The same threshold applies to removing a contract on the Integrations tab: a confirm dialog shows the counts.
+   - **Safety net (user-approved):** a push that would delete **more than 25%** of the project's synced endpoints **and more than 10** (raised from 5 by the user on 2026-10-19) is refused with 409, unless it sends `allow_mass_delete: true`. `dry_run` always lists what would be deleted and which Workflow steps would be detached, and dry runs are never refused. The same threshold applies to removing a contract on the Integrations tab: a confirm dialog shows the counts.
    - **Existing "Removed from source" rows** are deleted on that project's next push, or when a contract is removed. No migration deletes data.
    - **Contract:** *(Settled differently in ADR 037 §5: `removed` keeps ADR 031 §4's meaning, and real deletions are reported in `summary.deleted` plus a `deleted` list.)* `removed` in the push response now means "deleted". Additive fields: `summary.deleted`, `detached_steps` (count plus the step list) and `refused` (when the safety net trips). `source.removed_at` stays on `EndpointResource` and `ResourceResource` for Rule 10, and is always `null` going forward.
 
@@ -180,6 +209,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Options:** **A (recommended):** two layers. A read-only *source layer* the sync owns: contract, field descriptions, allowed values, constraints, generated examples. A *team layer* it never touches: saved values, notes, examples, Postman-imported metadata. The Run view merges team value → source example → generated sample. **B:** default `override: false`; edits survive, but the contract drifts from the code.
 **Size:** L. ADR amending 033, schema for team-layer values/notes, UI lock on source fields.
 **Decision (user, 2026-10-17):** **A, two layers.** Only endpoints in a project with an active integration get the read-only source layer; projects without one stay fully editable by hand, exactly as today. Write the ADR alongside ENV-01's F17.
+**Decision (user, 2026-10-19):** name, description and folder join the read-only source layer (*"No point in making anything editable if we're not gonna persist it"*); hand delete is locked too and **Override my edits** is hidden for such a project (ADR 038 §2, §5). F24 writes name, description and folder placement on source-managed rows on every push, whatever `override` says (coordinator, option a).
 **ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
