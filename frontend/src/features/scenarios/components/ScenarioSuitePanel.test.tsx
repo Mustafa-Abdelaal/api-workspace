@@ -22,7 +22,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('renders section header', () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     expect(screen.getByText('Workflows')).toBeInTheDocument()
   })
 
@@ -32,19 +32,19 @@ describe('ScenarioSuitePanel', () => {
         await new Promise(() => { /* never resolves */ })
       }),
     )
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     expect(screen.queryByText('Coupon Race')).not.toBeInTheDocument()
   })
 
   it('renders suite list after fetch, with thread/step summary', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
     expect(screen.getByText('5 threads · 1 step')).toBeInTheDocument()
   })
 
   // The name truncates in a narrow sidebar; the full name stays reachable on hover (UI-07).
   it('gives the truncated suite name its full name as a title', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toHaveAttribute('title', 'Coupon Race'))
   })
 
@@ -52,7 +52,7 @@ describe('ScenarioSuitePanel', () => {
     server.use(
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
     )
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText(/no workflows yet/i)).toBeInTheDocument())
   })
 
@@ -62,21 +62,21 @@ describe('ScenarioSuitePanel', () => {
         HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
       ),
     )
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() =>
       expect(screen.getByText(/failed to load workflows/i)).toBeInTheDocument(),
     )
   })
 
   it('keeps Edit/Delete controls in the accessibility tree without requiring hover (Finding 13)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /edit workflow/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /delete workflow/i })).toBeInTheDocument()
   })
 
   it('renders a Duplicate control alongside Edit/Delete (Finding 17)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
     expect(screen.getByRole('button', { name: /duplicate workflow Coupon Race/i })).toBeInTheDocument()
   })
@@ -88,7 +88,7 @@ describe('ScenarioSuitePanel', () => {
 
   it('+ menu → "Blank workflow" opens a new Workflow tab in edit mode with no pending seed', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     const tabsBefore = useUIStore.getState().openTabs.length
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
@@ -105,7 +105,7 @@ describe('ScenarioSuitePanel', () => {
 
   it('+ menu lists the two starter Workflow templates', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
     expect(await screen.findByText('Race a single endpoint')).toBeInTheDocument()
@@ -114,7 +114,7 @@ describe('ScenarioSuitePanel', () => {
 
   it('+ menu → a starter template opens a new Workflow tab with a matching pending seed', async () => {
     const user = userEvent.setup()
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
     await user.click(await screen.findByText('Race a single endpoint'))
@@ -125,7 +125,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('clicking a suite row opens its tab in Run view', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
 
@@ -138,7 +138,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('edit pencil opens the suite\'s tab in Edit view', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     fireEvent.click(screen.getByRole('button', { name: /edit workflow Coupon Race/i }))
 
@@ -148,7 +148,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('delete button shows inline confirm, cancel restores the row', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
@@ -160,7 +160,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('retires a Run shortcut press that finds no active workflow, so it cannot run one opened later', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     act(() => {
@@ -180,7 +180,7 @@ describe('ScenarioSuitePanel', () => {
         return new HttpResponse(null, { status: 204 })
       }),
     )
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
@@ -204,7 +204,7 @@ describe('ScenarioSuitePanel', () => {
 
     // WF-06 — a deleted workflow's workflow-local values go with it.
     useScenarioRunStore.getState().mergeWorkflowVariables(mockScenarioSuites[0].id, { authToken: 't' })
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     server.use(
@@ -232,7 +232,7 @@ describe('ScenarioSuitePanel', () => {
       }),
     )
 
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
@@ -272,7 +272,7 @@ describe('ScenarioSuitePanel', () => {
       }),
     )
 
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     server.use(
@@ -292,18 +292,19 @@ describe('ScenarioSuitePanel', () => {
     expect(duplicateCallCount).toBe(1)
   })
 
-  it('hides New button and per-row edit/delete/duplicate icons when canEdit is false, but rows stay openable', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit={false} />)
+  it('offers New and every row\'s Edit, Duplicate and Delete to any member: Workflows are member-level (ADR 025)', async () => {
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
-    expect(screen.queryByRole('button', { name: /new workflow/i })).not.toBeInTheDocument()
-    expect(screen.queryAllByRole('button', { name: /delete workflow/i })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: /edit workflow/i })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: /duplicate workflow/i })).toHaveLength(0)
+    expect(screen.getByRole('button', { name: /new workflow/i })).toBeInTheDocument()
+    const rowCount = screen.getAllByTestId('scenario-suite-row').length
+    expect(screen.getAllByRole('button', { name: /delete workflow/i })).toHaveLength(rowCount)
+    expect(screen.getAllByRole('button', { name: /edit workflow/i })).toHaveLength(rowCount)
+    expect(screen.getAllByRole('button', { name: /duplicate workflow/i })).toHaveLength(rowCount)
     expect(screen.getByRole('button', { name: /open workflow Coupon Race/i })).toBeInTheDocument()
   })
 
   it('clicking a suite row sets it as the active workflow (Finding 14)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
     fireEvent.click(screen.getByRole('button', { name: /open workflow Coupon Race/i }))
     expect(useUIStore.getState().activeScenarioSuiteId).toBe(mockScenarioSuites[0].id)
@@ -311,7 +312,7 @@ describe('ScenarioSuitePanel', () => {
 
   it('Ctrl+Shift+S scroll trigger scrolls the panel into view (Finding 14)', async () => {
     const scrollSpy = vi.spyOn(window.HTMLElement.prototype, 'scrollIntoView')
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     useUIStore.getState().triggerScenarioPanel()
@@ -323,7 +324,7 @@ describe('ScenarioSuitePanel', () => {
   // ScenarioSuitePanel itself is responsible for: opening the right tab in Run view.
 
   it('Ctrl+Shift+R run trigger opens the active suite\'s tab in Run view (Finding 14)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     useUIStore.getState().setActiveScenarioSuiteId(mockScenarioSuites[0].id)
@@ -337,7 +338,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('Ctrl+Shift+R run trigger is a no-op when no suite is active (Finding 14)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     const tabsBefore = useUIStore.getState().openTabs.length
@@ -347,7 +348,7 @@ describe('ScenarioSuitePanel', () => {
   })
 
   it('Ctrl+Shift+R run trigger is a no-op when the active suite id belongs to another project (Finding 14)', async () => {
-    renderWithProviders(<ScenarioSuitePanel projectId={projectId} canEdit />)
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => screen.getByText('Coupon Race'))
 
     const tabsBefore = useUIStore.getState().openTabs.length

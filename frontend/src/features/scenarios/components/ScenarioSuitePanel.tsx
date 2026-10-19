@@ -22,10 +22,11 @@ import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
   projectId: string
-  canEdit: boolean
 }
 
-export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelProps) {
+/** Workflows are member-level (ADR 025): every member, edit rights or not, may create,
+ *  edit, duplicate and delete them, so nothing here is gated on `canEditProject`. */
+export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
   const { data: suites, isLoading, isError } = useScenarioSuiteList(projectId)
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
@@ -147,34 +148,32 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
           <Zap size={11} />
           Workflows
         </span>
-        {canEdit && (
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-              aria-label="New workflow"
-              title="New workflow"
-            >
-              <Plus size={13} />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-[220px]">
-              <DropdownMenuItem onClick={() => handleOpenCreate()} className="text-xs gap-2">
-                <FileText size={11} />
-                Blank workflow
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            aria-label="New workflow"
+            title="New workflow"
+          >
+            <Plus size={13} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-[220px]">
+            <DropdownMenuItem onClick={() => handleOpenCreate()} className="text-xs gap-2">
+              <FileText size={11} />
+              Blank workflow
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {SCENARIO_SUITE_TEMPLATES.map((template) => (
+              <DropdownMenuItem
+                key={template.key}
+                onClick={() => handleOpenCreate(template.key)}
+                className="flex-col items-start gap-0.5 text-xs"
+              >
+                <span>{template.label}</span>
+                <span className="text-[10px] text-muted-foreground">{template.description}</span>
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              {SCENARIO_SUITE_TEMPLATES.map((template) => (
-                <DropdownMenuItem
-                  key={template.key}
-                  onClick={() => handleOpenCreate(template.key)}
-                  className="flex-col items-start gap-0.5 text-xs"
-                >
-                  <span>{template.label}</span>
-                  <span className="text-[10px] text-muted-foreground">{template.description}</span>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* List */}
@@ -191,36 +190,32 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
         )}
 
         {!isLoading && !isError && suites?.length === 0 && (
-          canEdit ? (
-            // A first-timer had no reason to know the "+" dropdown above already offers
-            // named starter templates (2026-08-24 launch-readiness audit) — surfacing
-            // them directly in the empty state instead of a bare "No workflows yet."
-            <div className="px-2 py-1.5 space-y-1.5">
-              <p className="text-xs text-muted-foreground">No workflows yet — start from a template:</p>
-              <div className="space-y-0.5">
-                {SCENARIO_SUITE_TEMPLATES.map((template) => (
-                  <button
-                    key={template.key}
-                    type="button"
-                    onClick={() => handleOpenCreate(template.key)}
-                    className="w-full flex flex-col items-start gap-0.5 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-muted"
-                  >
-                    <span>{template.label}</span>
-                    <span className="text-[10px] text-muted-foreground">{template.description}</span>
-                  </button>
-                ))}
+          // A first-timer had no reason to know the "+" dropdown above already offers
+          // named starter templates (2026-08-24 launch-readiness audit) — surfacing
+          // them directly in the empty state instead of a bare "No workflows yet."
+          <div className="px-2 py-1.5 space-y-1.5">
+            <p className="text-xs text-muted-foreground">No workflows yet — start from a template:</p>
+            <div className="space-y-0.5">
+              {SCENARIO_SUITE_TEMPLATES.map((template) => (
                 <button
+                  key={template.key}
                   type="button"
-                  onClick={() => handleOpenCreate()}
-                  className="w-full rounded-sm px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+                  onClick={() => handleOpenCreate(template.key)}
+                  className="w-full flex flex-col items-start gap-0.5 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-muted"
                 >
-                  Or start blank
+                  <span>{template.label}</span>
+                  <span className="text-[10px] text-muted-foreground">{template.description}</span>
                 </button>
-              </div>
+              ))}
+              <button
+                type="button"
+                onClick={() => handleOpenCreate()}
+                className="w-full rounded-sm px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                Or start blank
+              </button>
             </div>
-          ) : (
-            <p className="px-2 py-1 text-xs text-muted-foreground">No workflows yet.</p>
-          )
+          </div>
         )}
 
         {!isLoading &&
@@ -241,7 +236,6 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
               <ScenarioSuiteRow
                 key={suite.id}
                 suite={suite}
-                canEdit={canEdit}
                 onOpen={() => handleOpenRun(suite)}
                 onEdit={() => handleOpenEdit(suite)}
                 onDelete={() => setDeletingId(suite.id)}
@@ -257,13 +251,12 @@ export function ScenarioSuitePanel({ projectId, canEdit }: ScenarioSuitePanelPro
 
 interface ScenarioSuiteRowProps {
   suite: ScenarioSuite
-  canEdit: boolean
   onOpen: () => void
   onEdit: () => void
   onDelete: () => void
 }
 
-function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: ScenarioSuiteRowProps) {
+function ScenarioSuiteRow({ suite, onOpen, onEdit, onDelete }: ScenarioSuiteRowProps) {
   const duplicateSuite = useDuplicateScenarioSuite(suite.project_id)
 
   return (
@@ -285,35 +278,33 @@ function ScenarioSuiteRow({ suite, canEdit, onOpen, onEdit, onDelete }: Scenario
       </span>
       {/* Same tray as EndpointRow: zero width at rest instead of opacity-0, so the hidden
           actions neither squeeze the name nor take clicks while invisible (UI-01). */}
-      {canEdit && (
-        <span className="flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 w-0 transition-[width] duration-150 group-hover:w-20 group-focus-within:w-20">
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onClick={onEdit}
-            aria-label={`Edit workflow ${suite.name}`}
-            title="Edit"
-          >
-            <Pencil size={11} />
-          </button>
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onClick={() => duplicateSuite.mutate(suite.id)}
-            aria-label={`Duplicate workflow ${suite.name}`}
-            title="Duplicate"
-            disabled={duplicateSuite.isPending}
-          >
-            <Copy size={11} />
-          </button>
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-            onClick={onDelete}
-            aria-label={`Delete workflow ${suite.name}`}
-            title="Delete"
-          >
-            <Trash2 size={11} />
-          </button>
-        </span>
-      )}
+      <span className="flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 w-0 transition-[width] duration-150 group-hover:w-20 group-focus-within:w-20">
+        <button
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={onEdit}
+          aria-label={`Edit workflow ${suite.name}`}
+          title="Edit"
+        >
+          <Pencil size={11} />
+        </button>
+        <button
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={() => duplicateSuite.mutate(suite.id)}
+          aria-label={`Duplicate workflow ${suite.name}`}
+          title="Duplicate"
+          disabled={duplicateSuite.isPending}
+        >
+          <Copy size={11} />
+        </button>
+        <button
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          onClick={onDelete}
+          aria-label={`Delete workflow ${suite.name}`}
+          title="Delete"
+        >
+          <Trash2 size={11} />
+        </button>
+      </span>
       <ChevronRight
         size={12}
         className="text-muted-foreground group-hover:text-muted-foreground shrink-0 transition-colors"

@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback, useEffect, useLayoutEffect, forwardRef } from 'react'
+import { useRef, useState, useCallback, useEffect, useId, useLayoutEffect, forwardRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { VariableChipSpan } from './variableChips'
@@ -131,6 +131,18 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
 
     const flatItems = groups.flatMap((g) => g.items)
 
+    // Combobox wiring (A11Y-06), as in EndpointPicker: the input owns focus and points at
+    // the highlighted option with aria-activedescendant, so a screen reader announces it.
+    const listboxId = useId()
+    const optionId = (index: number) => `${listboxId}-option-${index}`
+    const listOpen = dropdownOpen && dropdownRect !== null
+    const activeOptionId = listOpen && flatItems[highlightedIndex] ? optionId(highlightedIndex) : undefined
+
+    // Keep the keyboard-highlighted option visible in the scrollable list.
+    useEffect(() => {
+      if (activeOptionId) document.getElementById(activeOptionId)?.scrollIntoView?.({ block: 'nearest' })
+    }, [activeOptionId])
+
     // ── Input handlers ──────────────────────────────────────────────────────────
 
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -207,9 +219,10 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     // ── Autocomplete dropdown portal ────────────────────────────────────────────
 
     const dropdown =
-      dropdownOpen && dropdownRect
+      listOpen && dropdownRect
         ? createPortal(
             <div
+              id={listboxId}
               role="listbox"
               aria-label="Variable suggestions"
               style={{
@@ -229,8 +242,8 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
                 </div>
               )}
               {groups.map((group) => (
-                <div key={group.scope}>
-                  <div className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground select-none">
+                <div key={group.scope} role="group" aria-labelledby={`${listboxId}-${group.scope}`}>
+                  <div id={`${listboxId}-${group.scope}`} aria-hidden="true" className="px-2 pt-1 pb-0.5 text-[10px] font-medium uppercase tracking-wide text-muted-foreground select-none">
                     {group.label}
                   </div>
                   {group.items.map((item) => {
@@ -239,6 +252,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
                     return (
                       <div
                         key={`${item.scope}:${item.key}`}
+                        id={optionId(flatIdx)}
                         role="option"
                         aria-selected={isHighlighted}
                         className={cn(
@@ -308,8 +322,11 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           placeholder={placeholder}
           autoFocus={autoFocus}
           aria-label={ariaLabel}
+          role="combobox"
           aria-autocomplete="list"
-          aria-expanded={dropdownOpen}
+          aria-expanded={listOpen}
+          aria-controls={listOpen ? listboxId : undefined}
+          aria-activedescendant={activeOptionId}
           spellCheck={false}
           className={cn(
             'flex h-7 w-full min-w-0 rounded-lg border border-input bg-input/30 px-3 py-1 font-mono text-xs text-foreground shadow-xs placeholder:text-muted-foreground outline-none transition-[border-color,box-shadow] focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring',

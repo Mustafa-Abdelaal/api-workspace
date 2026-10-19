@@ -19,9 +19,6 @@ import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
   suite: ScenarioSuite
-  /** Whether the viewer may edit this suite's project — picks the 0-step hint (an Edit
-   * action vs "a project editor adds them"). Defaults closed. */
-  canEdit?: boolean
 }
 
 const OUTCOME_ANNOUNCEMENT: Record<ScenarioRunOutcome, string> = {
@@ -37,7 +34,7 @@ function formatUnresolvedKey(key: string): string {
   return key.startsWith(':') || key.startsWith('{') ? key : `{{${key}}}`
 }
 
-export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps) {
+export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
     useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
@@ -278,19 +275,16 @@ export function ScenarioRunView({ suite, canEdit = false }: ScenarioRunViewProps
         )}
 
         {/* Run is disabled with no steps, so the hint points at where steps come from
-            instead of at the button (2026-10-05 UX audit UX-workflow-empty-run-copy). */}
+            instead of at the button (2026-10-05 UX audit UX-workflow-empty-run-copy). Every
+            member may edit a Workflow (ADR 025), so every member gets the Edit action. */}
         {!run && suite.steps.length === 0 && (
-          canEdit ? (
-            <div className="flex items-center gap-2">
-              <p className="text-xs text-muted-foreground">No steps yet. Add endpoints as steps in Edit.</p>
-              <Button variant="outline" size="xs" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
-                <Pencil />
-                Edit steps
-              </Button>
-            </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">No steps yet — a project editor adds them.</p>
-          )
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-muted-foreground">No steps yet. Add endpoints as steps in Edit.</p>
+            <Button variant="outline" size="xs" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
+              <Pencil />
+              Edit steps
+            </Button>
+          </div>
         )}
 
         {suite.steps.length > 0 &&

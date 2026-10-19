@@ -612,7 +612,7 @@ describe('RequestPanel', () => {
     await waitForEndpointLoaded()
 
     // Make a local, unsaved edit to the URL.
-    const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
+    const urlInput = screen.getByRole('combobox', { name: 'Request URL' })
     await user.type(urlInput, '/mine')
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
 
@@ -847,7 +847,7 @@ describe('RequestPanel', () => {
     await waitForEndpointLoaded()
 
     // Edit the URL (Headers/Params sub-tab is the default) — never visit Body.
-    const urlInput = screen.getByRole('textbox', { name: 'Request URL' })
+    const urlInput = screen.getByRole('combobox', { name: 'Request URL' })
     await user.type(urlInput, '/updated')
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
 
@@ -884,8 +884,8 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
     await user.click(screen.getByRole('button', { name: 'Add Row' }))
-    const keyInputs = screen.getAllByRole('textbox', { name: 'Row key' })
-    const valueInputs = screen.getAllByRole('textbox', { name: 'Row value' })
+    const keyInputs = screen.getAllByRole('combobox', { name: 'Row key' })
+    const valueInputs = screen.getAllByRole('combobox', { name: 'Row value' })
     await user.type(keyInputs[keyInputs.length - 1], 'email')
     await user.type(valueInputs[valueInputs.length - 1], 'ada@example.com')
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
@@ -1047,7 +1047,7 @@ describe('RequestPanel', () => {
 
     await user.click(within(screen.getByRole('tablist', { name: 'Request sections' })).getByRole('tab', { name: 'Auth' }))
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
-    await user.type(screen.getByRole('textbox', { name: 'Bearer token' }), 'draft-token')
+    await user.type(screen.getByRole('combobox', { name: 'Bearer token' }), 'draft-token')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(authorization).toBe('Bearer draft-token'))
@@ -1153,8 +1153,8 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('button', { name: /^Base URL:/ }))
     await user.click(await screen.findByRole('button', { name: 'Turn off for this request' }))
-    await user.clear(screen.getByRole('textbox', { name: 'Request URL' }))
-    await user.type(screen.getByRole('textbox', { name: 'Request URL' }), 'https://other-host.example.com/users')
+    await user.clear(screen.getByRole('combobox', { name: 'Request URL' }))
+    await user.type(screen.getByRole('combobox', { name: 'Request URL' }), 'https://other-host.example.com/users')
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 

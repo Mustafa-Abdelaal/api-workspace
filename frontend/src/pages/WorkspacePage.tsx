@@ -825,7 +825,7 @@ export function WorkspacePage() {
             <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
           )}
           {selectedProjectId && (
-            <ScenarioSuitePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
+            <ScenarioSuitePanel projectId={selectedProjectId} />
           )}
         </div>
       </div>
@@ -960,7 +960,7 @@ export function WorkspacePage() {
                 </div>
               ) : activeTab.type === 'scenario' ? (
                 <LazyLoadBoundary label="this Workflow" onRetry={retryScenarioTabView}>
-                  <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} canEdit={canEditActiveProject} />
+                  <ScenarioTabView tabId={activeTab.id} projectId={activeTab.projectId} />
                 </LazyLoadBoundary>
               ) : activeTab.type === 'example' ? (
                 <>
@@ -1036,7 +1036,7 @@ export function WorkspacePage() {
                     </div>
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
-                    <ContractWorkflowUsage endpoint={activeEndpoint} canEdit={canEditActiveProject} />
+                    <ContractWorkflowUsage endpoint={activeEndpoint} />
                   )}
                 </div>
 

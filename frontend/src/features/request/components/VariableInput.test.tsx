@@ -69,7 +69,7 @@ describe('VariableInput', () => {
 
   it('renders an input with the given value', () => {
     renderInput('https://example.com')
-    expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveValue('https://example.com')
+    expect(screen.getByRole('combobox', { name: 'Test input' })).toHaveValue('https://example.com')
   })
 
   it('renders placeholder when value is empty', () => {
@@ -82,7 +82,7 @@ describe('VariableInput', () => {
   it('shows autocomplete dropdown when user types {{', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
 
@@ -92,7 +92,7 @@ describe('VariableInput', () => {
   it('filters suggestions to match typed query after {{', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{base') // types {{base
 
@@ -104,7 +104,7 @@ describe('VariableInput', () => {
   it('does not show dropdown when no {{ trigger is present', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, 'https://example.com')
 
@@ -114,7 +114,7 @@ describe('VariableInput', () => {
   it('closes dropdown when Escape is pressed', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     expect(screen.getByRole('listbox')).toBeInTheDocument()
@@ -128,7 +128,7 @@ describe('VariableInput', () => {
   it('moves highlight down on ArrowDown', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     await user.keyboard('{ArrowDown}')
@@ -140,7 +140,7 @@ describe('VariableInput', () => {
   it('moves highlight up on ArrowUp', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     await user.keyboard('{ArrowDown}')
@@ -154,7 +154,7 @@ describe('VariableInput', () => {
   it('does not go above index 0 on ArrowUp when already at first item', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     await user.keyboard('{ArrowUp}')
@@ -163,13 +163,37 @@ describe('VariableInput', () => {
     expect(options[0]).toHaveAttribute('aria-selected', 'true')
   })
 
+  it('is a combobox that points at its listbox and the highlighted option (A11Y-06)', async () => {
+    const user = userEvent.setup()
+    renderInput('')
+    const input = screen.getByRole('combobox', { name: 'Test input' })
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toHaveAttribute('aria-controls')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+
+    await user.type(input, '{{{{')
+    const listbox = screen.getByRole('listbox', { name: 'Variable suggestions' })
+    expect(input).toHaveAttribute('aria-expanded', 'true')
+    expect(input).toHaveAttribute('aria-controls', listbox.id)
+    const options = screen.getAllByRole('option')
+    expect(input).toHaveAttribute('aria-activedescendant', options[0].id)
+
+    await user.keyboard('{ArrowDown}')
+    expect(input).toHaveAttribute('aria-activedescendant', options[1].id)
+    expect(screen.getByRole('group', { name: 'Session' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(input).toHaveAttribute('aria-expanded', 'false')
+    expect(input).not.toHaveAttribute('aria-activedescendant')
+  })
+
   // ── Variable insertion ─────────────────────────────────────────────────────
 
   it('inserts {{varName}} on Enter and closes dropdown', async () => {
     const user = userEvent.setup()
     const onChangeSpy = vi.fn()
     renderInput('', onChangeSpy)
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     await user.keyboard('{Enter}')
@@ -183,7 +207,7 @@ describe('VariableInput', () => {
     const user = userEvent.setup()
     const onChangeSpy = vi.fn()
     renderInput('', onChangeSpy)
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{base') // open dropdown filtered to baseUrl
     await user.keyboard('{Enter}')
@@ -197,7 +221,7 @@ describe('VariableInput', () => {
   it('renders scope group headers in the dropdown', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
 
@@ -210,7 +234,7 @@ describe('VariableInput', () => {
   it('shows only matching scope headers when query filters results', async () => {
     const user = userEvent.setup()
     renderInput('')
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{api') // only 'apiKey' matches (global scope)
 
@@ -226,7 +250,7 @@ describe('VariableInput', () => {
     renderWithProviders(
       <ControlledInput suggestions={[]} />,
     )
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
 
@@ -245,7 +269,7 @@ describe('VariableInput', () => {
         <button>Outside</button>
       </div>,
     )
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{')
     expect(screen.getByRole('listbox')).toBeInTheDocument()
@@ -260,7 +284,7 @@ describe('VariableInput', () => {
     const onKeyDown = vi.fn()
     const user = userEvent.setup()
     renderWithProviders(<ControlledInput onKeyDown={onKeyDown} />)
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, 'x{Enter}')
 
@@ -272,7 +296,7 @@ describe('VariableInput', () => {
     const onKeyDown = vi.fn()
     const user = userEvent.setup()
     renderWithProviders(<ControlledInput onKeyDown={onKeyDown} />)
-    const input = screen.getByRole('textbox', { name: 'Test input' })
+    const input = screen.getByRole('combobox', { name: 'Test input' })
 
     await user.type(input, '{{{{base')
     expect(screen.getByRole('listbox')).toBeInTheDocument()
@@ -296,7 +320,7 @@ describe('VariableInput', () => {
       renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips />)
       expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
       // The underlying input keeps the real value even though it's visually hidden.
-      expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveValue('{{baseUrl}}/users')
+      expect(screen.getByRole('combobox', { name: 'Test input' })).toHaveValue('{{baseUrl}}/users')
     })
 
     it('keeps chip formatting live while focused, not just after blur', async () => {
@@ -304,7 +328,7 @@ describe('VariableInput', () => {
       renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips />)
       expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
 
-      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+      await user.click(screen.getByRole('combobox', { name: 'Test input' }))
       expect(screen.getByText('{{baseUrl}}')).toBeInTheDocument()
     })
 
@@ -342,7 +366,7 @@ describe('VariableInput', () => {
         />,
       )
       const pending = screen.getByText('{{authToken}}')
-      expect(pending).toHaveClass('text-emerald-600')
+      expect(pending).toHaveClass('text-green-800')
       await user.hover(pending)
       expect(await screen.findByText('authToken is set by an earlier step of this workflow')).toBeInTheDocument()
       expect(screen.queryByLabelText('Session override for authToken')).not.toBeInTheDocument()
@@ -359,7 +383,7 @@ describe('VariableInput', () => {
       renderWithProviders(
         <ControlledInput initialValue="{{baseUrl}}/users" chips className="text-foreground" />,
       )
-      expect(screen.getByRole('textbox', { name: 'Test input' })).toHaveClass('text-transparent')
+      expect(screen.getByRole('combobox', { name: 'Test input' })).toHaveClass('text-transparent')
     })
   })
 
@@ -436,7 +460,7 @@ describe('VariableInput', () => {
       const user = await openOverrideField('password')
       await user.type(screen.getByLabelText('Your value for password in Staging'), 'typed-then-left')
       // Focus moves to another field (jsdom's hasFocus() is false while only <body> is focused).
-      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+      await user.click(screen.getByRole('combobox', { name: 'Test input' }))
 
       await waitFor(() =>
         expect(mockVariableOverrides.map(({ value, environment_id }) => ({ value, environment_id }))).toEqual([
@@ -474,7 +498,7 @@ describe('VariableInput', () => {
 
       expect(screen.getByLabelText('Your value for password in all environments')).toHaveValue('everywhere-pass')
       // Focus moves to another field (jsdom's hasFocus() is false while only <body> is focused).
-      await user.click(screen.getByRole('textbox', { name: 'Test input' }))
+      await user.click(screen.getByRole('combobox', { name: 'Test input' }))
       await new Promise((resolve) => setTimeout(resolve, 50))
       expect(mockVariableOverrides.map(({ value }) => value)).toEqual(['everywhere-pass', 'staging-pass'])
     })

@@ -13,8 +13,8 @@ const API = 'http://localhost:8000/api'
 const bareEndpoint = mockEndpoints[0]
 const endpointWithDTO = mockEndpoints[1]
 
-function renderUsage(endpoint = bareEndpoint, canEdit = true) {
-  return renderWithProviders(<ContractWorkflowUsage endpoint={endpoint} canEdit={canEdit} />)
+function renderUsage(endpoint = bareEndpoint) {
+  return renderWithProviders(<ContractWorkflowUsage endpoint={endpoint} />)
 }
 
 // Moved from ContractView.test.tsx: the indicator now lives in the endpoint's view row (Contract mode).
@@ -105,14 +105,15 @@ describe('ContractWorkflowUsage', () => {
     expect(pendingScenarioSeed[newTab.id]).toEqual({ initialEndpoint: bareEndpoint })
   })
 
-  it('hides the "Add to Workflow" button when canEdit is false, but still shows the workflow-count indicator', async () => {
+  // Workflows are member-level (ADR 025): the button doesn't depend on the viewer's edit right.
+  it('shows the "Add to Workflow" button beside the workflow-count indicator for any member', async () => {
     server.use(
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
     )
-    renderUsage(bareEndpoint, false)
+    renderUsage(bareEndpoint)
     await waitFor(() =>
       expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument(),
     )
-    expect(screen.queryByRole('button', { name: /add to workflow/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add to workflow/i })).toBeInTheDocument()
   })
 })

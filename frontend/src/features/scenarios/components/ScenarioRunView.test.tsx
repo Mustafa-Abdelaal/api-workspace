@@ -26,13 +26,13 @@ describe('ScenarioRunView', () => {
   it('warns that Run sends the saved version while the Edit view holds unsaved edits (WF-01)', () => {
     const suite = mockScenarioSuites[0]
     useUIStore.getState().seedScenarioDraft(suite.id, defaultForm(suite))
-    const { unmount } = renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    const { unmount } = renderWithProviders(<ScenarioRunView suite={suite} />)
     // A draft that matches the saved workflow is not an unsaved edit.
     expect(screen.queryByText(/unsaved edits/)).not.toBeInTheDocument()
     unmount()
 
     useUIStore.getState().updateScenarioDraft(suite.id, (d) => ({ ...d, form: { ...d.form, thread_count: '9' } }))
-    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    renderWithProviders(<ScenarioRunView suite={suite} />)
     expect(screen.getByText(/This workflow has unsaved edits\. Run sends the saved version/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Open Edit' }))
     expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
@@ -182,23 +182,16 @@ describe('ScenarioRunView', () => {
     expect(screen.getByRole('button', { name: /^run$/i })).toBeDisabled()
   })
 
-  it('points an editor at Edit, not at the disabled Run, when the suite has no steps', () => {
+  // Every member may edit a Workflow (ADR 025), so there is no read-only variant of this hint.
+  it('points the member at Edit, not at the disabled Run, when the suite has no steps', () => {
     const suite = { ...mockScenarioSuites[0], steps: [] }
-    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    renderWithProviders(<ScenarioRunView suite={suite} />)
 
     expect(screen.getByText('No steps yet. Add endpoints as steps in Edit.')).toBeInTheDocument()
     expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit steps' }))
     expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
-  })
-
-  it('tells a read-only member that an editor adds the steps, without an Edit action', () => {
-    renderWithProviders(<ScenarioRunView suite={{ ...mockScenarioSuites[0], steps: [] }} />)
-
-    expect(screen.getByText('No steps yet — a project editor adds them.')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Edit steps' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
   })
 
   it('clicking Run fires one request per thread and reports success results', async () => {
@@ -387,7 +380,7 @@ describe('ScenarioRunView', () => {
         return HttpResponse.json({ ok: true }, { status: 201 })
       }),
     )
-    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} canEdit />)
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
     await waitFor(() => expect(started).toBe(true))
@@ -407,7 +400,7 @@ describe('ScenarioRunView', () => {
     )
     const suite = { ...mockScenarioSuites[0], steps: [] }
 
-    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    renderWithProviders(<ScenarioRunView suite={suite} />)
     act(() => {
       useUIStore.setState({ runScenarioSuiteTargetId: suite.id, runActiveScenarioSuiteTrigger: 1 })
     })
@@ -429,14 +422,14 @@ describe('ScenarioRunView', () => {
     const suite = mockScenarioSuites[0]
 
     // The shortcut on an empty suite: handled, nothing fires.
-    const first = renderWithProviders(<ScenarioRunView suite={{ ...suite, steps: [] }} canEdit />)
+    const first = renderWithProviders(<ScenarioRunView suite={{ ...suite, steps: [] }} />)
     act(() => {
       useUIStore.setState({ runScenarioSuiteTargetId: suite.id, runActiveScenarioSuiteTrigger: 1 })
     })
     first.unmount()
 
     // Steps added in Edit, then back to Run: a fresh mount must not run on the old trigger.
-    renderWithProviders(<ScenarioRunView suite={suite} canEdit />)
+    renderWithProviders(<ScenarioRunView suite={suite} />)
     await new Promise((r) => setTimeout(r, 50))
     expect(callCount).toBe(0)
     expect(screen.getByText(/click run to fire this workflow's steps in order/i)).toBeInTheDocument()

@@ -296,7 +296,7 @@ describe('FormBodyEditor', () => {
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
     await user.click(screen.getByRole('button', { name: 'Add field to address' }))
     expect(screen.getByRole('button', { name: 'Object · 3 fields' })).toBeInTheDocument()
-    const keys = screen.getAllByRole('textbox', { name: 'Row key in address' })
+    const keys = screen.getAllByRole('combobox', { name: 'Row key in address' })
     expect(keys).toHaveLength(3)
     await user.type(keys[2], 'country')
     const address = useUIStore.getState().formRows[TAB_ID][0]
@@ -325,12 +325,12 @@ describe('FormBodyEditor', () => {
       },
     })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[]} />)
-    expect(screen.getByRole('textbox', { name: 'Row value' })).toHaveValue('Main')
-    expect(screen.getByRole('textbox', { name: 'Row value of address › street' })).toHaveValue('Side')
-    expect(screen.getByRole('textbox', { name: 'Row key in address' })).toHaveValue('street')
+    expect(screen.getByRole('combobox', { name: 'Row value' })).toHaveValue('Main')
+    expect(screen.getByRole('combobox', { name: 'Row value of address › street' })).toHaveValue('Side')
+    expect(screen.getByRole('combobox', { name: 'Row key in address' })).toHaveValue('street')
     expect(screen.getByRole('combobox', { name: 'Sent as for address › street' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Remove row address › street' }))
-    expect(screen.queryByRole('textbox', { name: 'Row value of address › street' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Row value of address › street' })).not.toBeInTheDocument()
   })
 
   it('stops growing the indent rails past four levels so the key input keeps its room', () => {
@@ -341,7 +341,7 @@ describe('FormBodyEditor', () => {
     for (let i = 0; i < 8; i++) {
       screen.queryAllByRole('button', { name: /^Expand / }).forEach((b) => fireEvent.click(b))
     }
-    const keys = screen.getAllByRole('textbox', { name: /^Row key in / })
+    const keys = screen.getAllByRole('combobox', { name: /^Row key in / })
     const deepest = keys[keys.length - 1]
     expect(deepest).toHaveAccessibleName(/a › k7 › k6 › k5 › k4 › k3 › k2$/)
     const rails = deepest.closest('div.flex')?.querySelectorAll('span[aria-hidden="true"].border-l')

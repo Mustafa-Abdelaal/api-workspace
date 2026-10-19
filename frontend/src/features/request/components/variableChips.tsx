@@ -127,7 +127,7 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
           'font-mono rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
           !inheritFontSize && 'text-xs',
           isResolved
-            ? 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 decoration-emerald-500/50'
+            ? 'text-green-800 dark:text-green-400 bg-green-500/10 decoration-green-500/50'
             : 'text-red-700 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
         )}
         onMouseEnter={show}

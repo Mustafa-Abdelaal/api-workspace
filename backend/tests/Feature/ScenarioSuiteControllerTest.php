@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Endpoint;
 use App\Models\Project;
+use App\Models\ProjectMember;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
@@ -1099,6 +1100,37 @@ class ScenarioSuiteControllerTest extends TestCase
         $suite = ScenarioSuite::factory()->create();
 
         $this->deleteJson("/api/scenario-suites/{$suite->id}")->assertStatus(401);
+    }
+
+    public function test_a_read_only_qa_member_can_create_update_duplicate_and_delete_workflows(): void
+    {
+        // ADR 025: Workflows are member-level, so a member without edit rights keeps them.
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $qa = User::factory()->create();
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $ownersSuite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $owner->id, 'name' => 'Owner race']);
+
+        $created = $this->actingAs($qa)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", ['name' => 'QA race'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.created_by', $qa->id)
+            ->json('data.id');
+
+        $this->actingAs($qa)
+            ->putJson("/api/scenario-suites/{$ownersSuite->id}", ['name' => 'Owner race, edited by QA'])
+            ->assertStatus(200);
+        $this->assertDatabaseHas('scenario_suites', ['id' => $ownersSuite->id, 'name' => 'Owner race, edited by QA']);
+
+        $this->actingAs($qa)
+            ->postJson("/api/scenario-suites/{$ownersSuite->id}/duplicate")
+            ->assertStatus(201)
+            ->assertJsonPath('data.name', 'Owner race, edited by QA (copy)');
+
+        $this->actingAs($qa)->deleteJson("/api/scenario-suites/{$ownersSuite->id}")->assertStatus(204);
+        $this->actingAs($qa)->deleteJson("/api/scenario-suites/{$created}")->assertStatus(204);
+        $this->assertDatabaseMissing('scenario_suites', ['id' => $ownersSuite->id]);
+        $this->assertDatabaseMissing('scenario_suites', ['id' => $created]);
     }
 
     // -------------------------------------------------------------------------

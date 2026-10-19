@@ -34,7 +34,7 @@ describe('AuthTab — OAuth 2.0 Default Auth', () => {
   it('shows the OAuth 2.0 editor to a member who can edit', () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
-    expect(screen.getByRole('textbox', { name: 'OAuth2 token URL' })).toHaveValue('https://auth.test/token')
+    expect(screen.getByRole('combobox', { name: 'OAuth2 token URL' })).toHaveValue('https://auth.test/token')
     expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()
   })
 
@@ -43,6 +43,6 @@ describe('AuthTab — OAuth 2.0 Default Auth', () => {
 
     expect(screen.getByText('OAuth 2.0')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'OAuth2 token URL' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'OAuth2 token URL' })).not.toBeInTheDocument()
   })
 })

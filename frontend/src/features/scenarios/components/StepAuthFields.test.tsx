@@ -32,7 +32,7 @@ describe('StepAuthFields', () => {
         projectId="proj-1"
       />,
     )
-    expect(screen.getByText('{{authToken}}')).toHaveClass('text-emerald-600')
+    expect(screen.getByText('{{authToken}}')).toHaveClass('text-green-800')
     expect(screen.getByText('{{missing}}')).toHaveClass('text-red-700')
   })
 
@@ -185,7 +185,7 @@ describe('StepAuthFields', () => {
       <StepAuthFields authType="oauth2" authConfig={{ type: 'oauth2' }} onChange={onChange} suggestions={[]} projectId="proj-1" />,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'OAuth2 client ID' }), { target: { value: 'app' } })
+    fireEvent.change(screen.getByRole('combobox', { name: 'OAuth2 client ID' }), { target: { value: 'app' } })
 
     expect(onChange).toHaveBeenLastCalledWith({ authType: 'oauth2', authConfig: { type: 'oauth2', client_id: 'app' } })
     expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()

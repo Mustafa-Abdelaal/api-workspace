@@ -704,7 +704,7 @@ describe('WorkspacePage — Run view header', () => {
     await user.click(screen.getByRole('button', { name: 'No base URL set' }))
     await user.click(await screen.findByRole('button', { name: 'Edit Base URL' }))
 
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Base URL' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Base URL' })).toHaveFocus())
     expect(useUIStore.getState().activeTabId).toBe(projectId)
     expect(useUIStore.getState().activeProjectSettingsSubTab[projectId]).toBe('overview')
     expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBeNull()
@@ -1082,7 +1082,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
 
   it('Ctrl+L focuses the URL bar', async () => {
     renderWithProviders(<WorkspacePage />)
-    const urlInput = await screen.findByRole('textbox', { name: 'Request URL' })
+    const urlInput = await screen.findByRole('combobox', { name: 'Request URL' })
     expect(urlInput).not.toHaveFocus()
 
     fireEvent.keyDown(document, { key: 'l', ctrlKey: true })
@@ -1092,7 +1092,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
 
   it('Ctrl+Shift+F pretty-prints the active tab\'s JSON body', async () => {
     renderWithProviders(<WorkspacePage />)
-    await screen.findByRole('textbox', { name: 'Request URL' })
+    await screen.findByRole('combobox', { name: 'Request URL' })
 
     fireEvent.keyDown(document, { key: 'F', ctrlKey: true, shiftKey: true })
 
@@ -1118,7 +1118,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
       ),
     )
     const { queryClient } = renderWithProviders(<WorkspacePage />)
-    await screen.findByRole('textbox', { name: 'Request URL' })
+    await screen.findByRole('combobox', { name: 'Request URL' })
     // Wait for the environments query to settle before pressing the cycle shortcut —
     // otherwise the keydown handler's closure would still see an empty list and no-op.
     await waitFor(() =>
@@ -1149,7 +1149,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
       }),
     )
     const { queryClient } = renderWithProviders(<WorkspacePage />)
-    await screen.findByRole('textbox', { name: 'Request URL' })
+    await screen.findByRole('combobox', { name: 'Request URL' })
     await waitFor(() =>
       expect(queryClient.getQueryData(['environments', mockProjects[0].id])).toBeDefined(),
     )
@@ -1162,7 +1162,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
 
   it('Ctrl+Shift+E is a no-op when the project has no environments', async () => {
     renderWithProviders(<WorkspacePage />)
-    await screen.findByRole('textbox', { name: 'Request URL' })
+    await screen.findByRole('combobox', { name: 'Request URL' })
 
     fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
 

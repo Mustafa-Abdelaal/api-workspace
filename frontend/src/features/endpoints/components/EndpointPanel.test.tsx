@@ -119,7 +119,7 @@ describe('EndpointPanel', () => {
     await user.click(editButtons[0])
 
     expect(screen.getByText('Edit Endpoint')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Endpoint path' })).toHaveValue(mockEndpoints[0].path)
+    expect(screen.getByRole('combobox', { name: 'Endpoint path' })).toHaveValue(mockEndpoints[0].path)
   })
 
   // ── Create modal ───────────────────────────────────────────────────────────

@@ -311,7 +311,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
     <div ref={wrapperRef} className="flex items-center gap-2 flex-1 min-w-0">
       {/*
        * Outer wrapper is the positioning root for the chip overlay.
-       * VariableInput always in DOM so getByRole('textbox') works in tests.
+       * VariableInput always in DOM so getByRole('combobox') works in tests.
        * text-transparent (not opacity-0 — that would hide the caret too) only
        * applied when the chip overlay is replacing the visual text.
        */}

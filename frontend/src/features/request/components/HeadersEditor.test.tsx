@@ -31,7 +31,7 @@ describe('HeadersEditor', () => {
   it('shows no header rows when the draft has an empty headers array', () => {
     seedDraft()
     renderEditor()
-    expect(screen.queryByRole('textbox', { name: 'Header name' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Header name' })).not.toBeInTheDocument()
   })
 
   it('renders the "Add Header" button', () => {
@@ -50,7 +50,7 @@ describe('HeadersEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers).toHaveLength(1)
-    expect(screen.getByRole('textbox', { name: 'Header name' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Header name' })).toBeInTheDocument()
   })
 
   it('appends multiple rows independently', async () => {
@@ -62,7 +62,7 @@ describe('HeadersEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers).toHaveLength(2)
-    expect(screen.getAllByRole('textbox', { name: 'Header name' })).toHaveLength(2)
+    expect(screen.getAllByRole('combobox', { name: 'Header name' })).toHaveLength(2)
   })
 
   // ── Editing a header row ───────────────────────────────────────────────────
@@ -73,7 +73,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Authorization')
+    await user.type(screen.getByRole('combobox', { name: 'Header name' }), 'Authorization')
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
     expect(header.key).toBe('Authorization')
@@ -85,7 +85,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header value' }), 'Bearer token123')
+    await user.type(screen.getByRole('combobox', { name: 'Header value' }), 'Bearer token123')
 
     const [header] = useUIStore.getState().requestDrafts[TAB_ID].headers
     expect(header.value).toBe('Bearer token123')
@@ -99,12 +99,12 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    expect(screen.getByRole('textbox', { name: 'Header name' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Header name' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Remove header' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers).toHaveLength(0)
-    expect(screen.queryByRole('textbox', { name: 'Header name' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Header name' })).not.toBeInTheDocument()
   })
 
   // ── Enabled toggle ─────────────────────────────────────────────────────────
@@ -159,7 +159,7 @@ describe('HeadersEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
 
-    const nameInputs = screen.getAllByRole('textbox', { name: 'Header name' })
+    const nameInputs = screen.getAllByRole('combobox', { name: 'Header name' })
     await user.type(nameInputs[0], 'First-Header')
     await user.type(nameInputs[1], 'Second-Header')
 
@@ -397,7 +397,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header value' }), 'application/json')
+    await user.type(screen.getByRole('combobox', { name: 'Header value' }), 'application/json')
 
     const copyButton = screen.getByRole('button', { name: 'Copy header value' })
     await user.click(copyButton)
@@ -531,7 +531,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Cookie')
+    await user.type(screen.getByRole('combobox', { name: 'Header name' }), 'Cookie')
 
     expect(screen.getByLabelText('Warning: "Cookie" cannot be set by the browser and may be dropped')).toBeInTheDocument()
   })
@@ -542,7 +542,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'host')
+    await user.type(screen.getByRole('combobox', { name: 'Header name' }), 'host')
 
     expect(screen.getByLabelText('Warning: "host" cannot be set by the browser and may be dropped')).toBeInTheDocument()
   })
@@ -553,7 +553,7 @@ describe('HeadersEditor', () => {
     renderEditor()
 
     await user.click(screen.getByRole('button', { name: 'Add Header' }))
-    await user.type(screen.getByRole('textbox', { name: 'Header name' }), 'Content-Type')
+    await user.type(screen.getByRole('combobox', { name: 'Header name' }), 'Content-Type')
 
     expect(screen.queryByLabelText(/cannot be set by the browser/)).not.toBeInTheDocument()
   })
@@ -643,7 +643,7 @@ describe('HeadersEditor', () => {
     await user.type(screen.getByRole('textbox', { name: 'Bulk edit headers' }), 'X-Test: value')
     await user.click(tablist.getByRole('tab', { name: 'Table' }))
 
-    expect(screen.getByRole('textbox', { name: 'Header name' })).toHaveValue('X-Test')
-    expect(screen.getByRole('textbox', { name: 'Header value' })).toHaveValue('value')
+    expect(screen.getByRole('combobox', { name: 'Header name' })).toHaveValue('X-Test')
+    expect(screen.getByRole('combobox', { name: 'Header value' })).toHaveValue('value')
   })
 })

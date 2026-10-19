@@ -6,14 +6,14 @@ import type { Endpoint } from '@/types/endpoint'
 
 interface ContractWorkflowUsageProps {
   endpoint: Endpoint
-  canEdit: boolean
 }
 
 /**
  * "Used in N workflows" plus the Add-to-workflow shortcut, shown at the end of the endpoint's view
  * row in Contract mode — it used to take a full-width band at the top of the Contract view.
+ * Add to workflow is offered to every member: Workflows are member-level (ADR 025).
  */
-export function ContractWorkflowUsage({ endpoint, canEdit }: ContractWorkflowUsageProps) {
+export function ContractWorkflowUsage({ endpoint }: ContractWorkflowUsageProps) {
   const openTab = useUIStore((s) => s.openTab)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
   const setPendingScenarioSeed = useUIStore((s) => s.setPendingScenarioSeed)
@@ -46,16 +46,14 @@ export function ContractWorkflowUsage({ endpoint, canEdit }: ContractWorkflowUsa
         <Workflow size={12} className="shrink-0" aria-hidden="true" />
         <span className="truncate" title={usageLabel}>{usageLabel}</span>
       </span>
-      {canEdit && (
-        <button
-          type="button"
-          className="shrink-0 h-6 px-2 rounded-md flex items-center gap-1 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
-          onClick={handleAddToWorkflow}
-        >
-          <Plus size={12} aria-hidden="true" />
-          Add to workflow
-        </button>
-      )}
+      <button
+        type="button"
+        className="shrink-0 h-6 px-2 rounded-md flex items-center gap-1 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors"
+        onClick={handleAddToWorkflow}
+      >
+        <Plus size={12} aria-hidden="true" />
+        Add to workflow
+      </button>
     </div>
   )
 }

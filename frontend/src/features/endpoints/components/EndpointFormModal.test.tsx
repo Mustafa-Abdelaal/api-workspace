@@ -68,7 +68,7 @@ describe('EndpointFormModal — create mode', () => {
   it('enables Create button when path has a value', async () => {
     const user = userEvent.setup()
     renderCreateModal()
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/items')
     expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
   })
 
@@ -78,7 +78,7 @@ describe('EndpointFormModal — create mode', () => {
     const onOpenChange = vi.fn()
     renderCreateModal(onSaved, onOpenChange)
 
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/items')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalledWith(
@@ -111,7 +111,7 @@ describe('EndpointFormModal — create mode', () => {
     )
 
     renderCreateModal()
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/items')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/items')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(screen.getByText('Saving…')).toBeInTheDocument()
@@ -133,7 +133,7 @@ describe('EndpointFormModal — create mode', () => {
       ),
     )
     renderCreateModal()
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/bad')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/bad')
     await user.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() =>
@@ -174,7 +174,7 @@ describe('EndpointFormModal — create mode', () => {
     )
 
     // Cause a 422 error
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/bad')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/bad')
     await user.click(screen.getByRole('button', { name: 'Create' }))
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument())
 
@@ -213,7 +213,7 @@ describe('EndpointFormModal — create mode', () => {
     )
     renderCreateModal()
     // Type only whitespace — trimmed path is empty, Create should stay disabled
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '   ')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '   ')
     expect(screen.getByRole('button', { name: 'Create' })).toBeDisabled()
     expect(callCount).toBe(0)
   })
@@ -288,7 +288,7 @@ describe('EndpointFormModal — edit mode', () => {
 
   it('pre-fills the path with the existing endpoint path', () => {
     renderEditModal()
-    expect(screen.getByRole('textbox', { name: 'Endpoint path' })).toHaveValue(mockEndpoints[0].path)
+    expect(screen.getByRole('combobox', { name: 'Endpoint path' })).toHaveValue(mockEndpoints[0].path)
   })
 
   it('pre-fills the description', () => {
@@ -330,7 +330,7 @@ describe('EndpointFormModal — edit mode', () => {
     const onOpenChange = vi.fn()
     renderEditModal(mockEndpoints[0], onSaved, onOpenChange)
 
-    const pathInput = screen.getByRole('textbox', { name: 'Endpoint path' })
+    const pathInput = screen.getByRole('combobox', { name: 'Endpoint path' })
     await user.clear(pathInput)
     await user.type(pathInput, '/users/v2')
     await user.click(screen.getByRole('button', { name: 'Save' }))
@@ -400,7 +400,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     const user = userEvent.setup()
     renderCreateModal()
 
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
 
     expect(screen.getByText(/no base url is configured for this project/i)).toBeInTheDocument()
   })
@@ -410,7 +410,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     renderCreateModal()
 
     await user.type(
-      screen.getByRole('textbox', { name: 'Endpoint path' }),
+      screen.getByRole('combobox', { name: 'Endpoint path' }),
       'https://example.com/users',
     )
 
@@ -428,7 +428,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     )
     renderCreateModal()
 
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
 
     expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument()
   })
@@ -459,7 +459,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     )
     renderCreateModal()
 
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
 
     await waitFor(() =>
       expect(screen.queryByText(/no base url is configured for this project/i)).not.toBeInTheDocument(),
@@ -487,7 +487,7 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     )
     renderCreateModal()
 
-    await user.type(screen.getByRole('textbox', { name: 'Endpoint path' }), '/users')
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
 
     expect(screen.getByText(/no base url is configured for this project/i)).toBeInTheDocument()
   })

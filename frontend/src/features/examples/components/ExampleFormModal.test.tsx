@@ -231,8 +231,8 @@ describe('ExampleFormModal', () => {
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Typed')
     const requestBody = within(screen.getByRole('group', { name: /request body/i }))
     await user.click(requestBody.getByRole('button', { name: /add row/i }))
-    await user.type(requestBody.getByRole('textbox', { name: 'Request Body: row key' }), 'email')
-    await user.type(requestBody.getByRole('textbox', { name: 'Request Body: row value' }), 'ada@example.com')
+    await user.type(requestBody.getByRole('combobox', { name: 'Request Body: row key' }), 'email')
+    await user.type(requestBody.getByRole('combobox', { name: 'Request Body: row value' }), 'ada@example.com')
     await user.click(screen.getByRole('button', { name: 'Create Example' }))
 
     await waitFor(() => expect(posted).not.toBeNull())

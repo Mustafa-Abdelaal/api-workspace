@@ -162,8 +162,8 @@ describe('StepBodyRows', () => {
       ...NESTED,
     ]
     renderWithProviders(<StepBodyRows rows={rows} onChange={vi.fn()} suggestions={[]} />)
-    expect(screen.getByRole('textbox', { name: 'Body row value' })).toHaveValue('Giza')
-    expect(screen.getByRole('textbox', { name: 'Body row value of address › city' })).toHaveValue('Cairo')
-    expect(screen.getByRole('textbox', { name: 'Body row key in address' })).toHaveValue('city')
+    expect(screen.getByRole('combobox', { name: 'Body row value' })).toHaveValue('Giza')
+    expect(screen.getByRole('combobox', { name: 'Body row value of address › city' })).toHaveValue('Cairo')
+    expect(screen.getByRole('combobox', { name: 'Body row key in address' })).toHaveValue('city')
   })
 })

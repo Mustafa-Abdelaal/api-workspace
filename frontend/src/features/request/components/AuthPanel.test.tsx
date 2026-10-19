@@ -49,7 +49,7 @@ describe('AuthPanel', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
-    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
   it('shows the OAuth2 Client Credentials fields and keeps a set secret masked until revealed', async () => {
@@ -62,13 +62,13 @@ describe('AuthPanel', () => {
       />,
     )
 
-    expect(screen.getByRole('textbox', { name: 'OAuth2 token URL' })).toHaveValue('https://auth.test/token')
-    expect(screen.queryByRole('textbox', { name: 'OAuth2 client secret' })).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'OAuth2 token URL' })).toHaveValue('https://auth.test/token')
+    expect(screen.queryByRole('combobox', { name: 'OAuth2 client secret' })).not.toBeInTheDocument()
     expect(screen.queryByText('literal-secret')).not.toBeInTheDocument()
     expect(screen.getByText(/Everyone in this project can read a literal secret/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Show client secret' }))
-    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('literal-secret')
+    expect(screen.getByRole('combobox', { name: 'OAuth2 client secret' })).toHaveValue('literal-secret')
   })
 
   it('shows a variable secret reference unmasked, with no literal-secret hint', () => {
@@ -80,7 +80,7 @@ describe('AuthPanel', () => {
       />,
     )
     expect(screen.queryByText(/Everyone in this project can read a literal secret/)).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('{{client_secret}}')
+    expect(screen.getByRole('combobox', { name: 'OAuth2 client secret' })).toHaveValue('{{client_secret}}')
   })
 
   it('keeps a literal secret visible while it is being typed', async () => {
@@ -89,9 +89,9 @@ describe('AuthPanel', () => {
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'oauth2', auth_config: { type: 'oauth2' } })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
 
-    await user.type(screen.getByRole('textbox', { name: 'OAuth2 client secret' }), 'abc')
+    await user.type(screen.getByRole('combobox', { name: 'OAuth2 client secret' }), 'abc')
 
-    expect(screen.getByRole('textbox', { name: 'OAuth2 client secret' })).toHaveValue('abc')
+    expect(screen.getByRole('combobox', { name: 'OAuth2 client secret' })).toHaveValue('abc')
   })
 
   it('switching to OAuth 2.0 drafts the type and shows where the token is stored', async () => {
@@ -119,16 +119,16 @@ describe('AuthPanel', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'basic' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
-    expect(screen.getByRole('textbox', { name: 'Basic auth username' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Basic auth password' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Basic auth username' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Basic auth password' })).toBeInTheDocument()
   })
 
   it('shows key variable and header name inputs for auth_type api_key', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'api_key' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
     )
-    expect(screen.getByRole('textbox', { name: 'API key variable name' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'API key header name' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'API key variable name' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'API key header name' })).toBeInTheDocument()
   })
 
   // ── Base URL toggle banner ─────────────────────────────────────────────────
@@ -152,7 +152,7 @@ describe('AuthPanel', () => {
     expect(screen.getByText(/no auth will be sent/i)).toBeInTheDocument()
     // The Bearer token fields are still there — the banner only says what's ON THE WIRE,
     // it doesn't block editing the endpoint's persisted Auth config.
-    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
   // ── Auth type selector ─────────────────────────────────────────────────────
@@ -184,7 +184,7 @@ describe('AuthPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
 
-    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toBeInTheDocument()
   })
 
   it('switching to Basic Auth reveals username and password inputs', async () => {
@@ -195,8 +195,8 @@ describe('AuthPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'Basic Auth' }))
 
-    expect(screen.getByRole('textbox', { name: 'Basic auth username' })).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Basic auth password' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Basic auth username' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Basic auth password' })).toBeInTheDocument()
   })
 
   // ── Auth draft reporting ─────────────────────────────────────────────────────
@@ -232,7 +232,7 @@ describe('AuthPanel', () => {
     )
 
     await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
-    await user.type(screen.getByRole('textbox', { name: 'Bearer token' }), 'my-literal-token')
+    await user.type(screen.getByRole('combobox', { name: 'Bearer token' }), 'my-literal-token')
 
     // Simulates switching away from the Auth sub-tab (RequestPanel unmounts it).
     unmount()
@@ -242,6 +242,6 @@ describe('AuthPanel', () => {
     renderWithProviders(<AuthPanel endpoint={endpoint} projectId={PROJECT_ID} tabId={TAB_ID} />)
 
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: 'Bearer token' })).toHaveValue('my-literal-token')
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('my-literal-token')
   })
 })

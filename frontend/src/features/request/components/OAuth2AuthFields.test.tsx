@@ -85,7 +85,7 @@ describe('OAuth2AuthFields — token controls', () => {
     renderFields(true)
 
     expect(await screen.findByRole('button', { name: 'Get new token' })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'OAuth2 token URL' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'OAuth2 token URL' })).not.toBeInTheDocument()
   })
 })
 
@@ -133,7 +133,7 @@ describe('OAuth2AuthFields — grants', () => {
     const onPatch = renderConfig({ type: 'oauth2', token_url: TOKEN_URL })
 
     expect(screen.getByRole('button', { name: 'Client Credentials' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.queryByRole('textbox', { name: 'OAuth2 auth URL' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'OAuth2 auth URL' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Authorization Code (PKCE)' }))
 
     expect(onPatch).toHaveBeenCalledWith({ grant_type: 'authorization_code' })
@@ -143,7 +143,7 @@ describe('OAuth2AuthFields — grants', () => {
     renderConfig(AUTH_CODE)
 
     expect(screen.getByRole('button', { name: 'Authorization Code (PKCE)' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('textbox', { name: 'OAuth2 auth URL' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'OAuth2 auth URL' })).toBeInTheDocument()
     expect(screen.getByLabelText('OAuth2 callback URL')).toHaveTextContent('http://127.0.0.1/oauth2/callback')
     expect(screen.getByRole('button', { name: 'Copy callback URL' })).toBeInTheDocument()
     expect(screen.getByText(/Send opens the provider's sign-in first/)).toBeInTheDocument()

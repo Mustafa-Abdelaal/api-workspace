@@ -31,13 +31,13 @@ describe('URLBar', () => {
   it('shows the draft URL in the input', () => {
     seedDraft('https://my-api.io/items')
     renderBar()
-    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://my-api.io/items')
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveValue('https://my-api.io/items')
   })
 
   it('shows an empty input when no draft exists', () => {
     // No draft seeded
     renderBar()
-    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('')
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveValue('')
   })
 
   // ── Interaction — typing ───────────────────────────────────────────────────
@@ -47,7 +47,7 @@ describe('URLBar', () => {
     seedDraft('')
     renderBar()
 
-    await user.type(screen.getByRole('textbox', { name: 'Request URL' }), 'https://new.com')
+    await user.type(screen.getByRole('combobox', { name: 'Request URL' }), 'https://new.com')
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].url).toBe('https://new.com')
   })
@@ -57,7 +57,7 @@ describe('URLBar', () => {
     seedDraft('https://old.com')
     renderBar()
 
-    await user.clear(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.clear(screen.getByRole('combobox', { name: 'Request URL' }))
 
     expect(useUIStore.getState().requestDrafts[TAB_ID].url).toBe('')
   })
@@ -109,7 +109,7 @@ describe('URLBar', () => {
   it('renders a red chip when the URL contains an unresolved {{varName}}', async () => {
     seedDraft('{{baseUrl}}/v1/users')
     renderBar()
-    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveValue('{{baseUrl}}/v1/users')
     const chip = screen.getByText('{{baseUrl}}')
     expect(chip).toHaveClass('text-red-700')
   })
@@ -119,22 +119,22 @@ describe('URLBar', () => {
     useAuthStore.setState({ token: mockToken, user: mockUser })
     setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
     renderBar()
-    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600'))
+    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-green-800'))
     expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
   })
 
   it('does NOT render chip overlay when the URL has no {{}} tokens', () => {
     seedDraft('https://api.example.com/v1/users')
     renderBar()
-    expect(screen.getByRole('textbox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveValue('https://api.example.com/v1/users')
     expect(document.querySelector('.text-red-700')).not.toBeInTheDocument()
-    expect(document.querySelector('.text-emerald-600')).not.toBeInTheDocument()
+    expect(document.querySelector('.text-green-800')).not.toBeInTheDocument()
   })
 
   it('shows the input normally when the URL is plain (no chip overlay occludes it)', () => {
     seedDraft('/v1/balance')
     renderBar()
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     // Plain URL: input text is NOT hidden — it has no className override applied
     expect(input).not.toHaveClass('text-transparent')
   })
@@ -143,7 +143,7 @@ describe('URLBar', () => {
     seedDraft('{{token}}/resource')
     renderBar()
     // Even with chips showing, the underlying input must be accessible
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     expect(input).toBeInTheDocument()
     expect(input).toHaveValue('{{token}}/resource')
   })
@@ -169,7 +169,7 @@ describe('URLBar', () => {
     useAuthStore.setState({ token: mockToken, user: mockUser })
     setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
     renderBar()
-    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-emerald-600'))
+    await waitFor(() => expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-green-800'))
     expect(screen.getByText('{id}')).toHaveClass('text-red-700')
   })
 
@@ -199,7 +199,7 @@ describe('URLBar', () => {
     expect(chip).not.toHaveClass('shrink-0')
     expect(chip.querySelector('span.truncate')).toHaveTextContent('a-very-long-host-name.staging.example.com/api/v1')
     expect(chip).toHaveAttribute('title', 'https://a-very-long-host-name.staging.example.com/api/v1/')
-    expect(screen.getByRole('textbox', { name: 'Request URL' }).closest('div.flex-1')).toHaveClass('min-w-20')
+    expect(screen.getByRole('combobox', { name: 'Request URL' }).closest('div.flex-1')).toHaveClass('min-w-20')
   })
 
   it('changes the visible host when the resolved base URL changes (e.g. Staging → Production)', () => {
@@ -338,7 +338,7 @@ describe('URLBar', () => {
         baseUrlDisabled
       />,
     )
-    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     expect(screen.queryByText(/^→ /)).not.toBeInTheDocument()
   })
 
@@ -482,7 +482,7 @@ describe('URLBar', () => {
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
     )
     // The real input still holds the full (non-deduped) URL — de-dup is display-only.
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
     expect(input).toHaveClass('text-transparent')
     // The overlay renders only the de-duplicated remainder.
@@ -496,7 +496,7 @@ describe('URLBar', () => {
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
     )
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     await user.click(input)
     expect(input).not.toHaveClass('text-transparent')
     expect(input).toHaveValue('/isupply-development/api/v1/dashboard')
@@ -507,7 +507,7 @@ describe('URLBar', () => {
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api" />,
     )
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     expect(input).not.toHaveClass('text-transparent')
   })
 
@@ -524,7 +524,7 @@ describe('URLBar', () => {
         resolvedBaseUrl="https://rx-dev.isupply.tech/isupply-development/api/"
       />,
     )
-    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     expect(
       await screen.findByText('→ https://rx-dev.isupply.tech/isupply-development/api/v1/dashboard/?start_date=2025-05-01'),
     ).toBeInTheDocument()
@@ -536,7 +536,7 @@ describe('URLBar', () => {
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://rx-dev.isupply.tech/api/" />,
     )
-    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     expect(await screen.findByText('→ https://rx-dev.isupply.tech/api/v1/dashboard')).toBeInTheDocument()
   })
 
@@ -546,7 +546,7 @@ describe('URLBar', () => {
     renderWithProviders(
       <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="{{baseUrl}}" />,
     )
-    await user.click(screen.getByRole('textbox', { name: 'Request URL' }))
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
     expect(await screen.findByText('→ {{baseUrl}}/v1/dashboard')).toBeInTheDocument()
   })
 
@@ -629,7 +629,7 @@ describe('URLBar', () => {
   it('focuses the URL input when urlBarFocusTrigger is bumped', () => {
     seedDraft()
     renderBar()
-    const input = screen.getByRole('textbox', { name: 'Request URL' })
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
     expect(input).not.toHaveFocus()
 
     act(() => {
@@ -642,6 +642,6 @@ describe('URLBar', () => {
   it('does not steal focus on initial mount (trigger still at 0)', () => {
     seedDraft()
     renderBar()
-    expect(screen.getByRole('textbox', { name: 'Request URL' })).not.toHaveFocus()
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).not.toHaveFocus()
   })
 })

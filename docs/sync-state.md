@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 39704b7
+last_synced_commit: 6528339
+<!-- 2026-10-18 (UX audit S4–S6): advanced 39704b7..6528339 — 6528339 (S1–S3) carries its own README and
+     scenario-suite edits. The slices after it (resolved chips green-800/-400, the `{{` field as a combobox, Workflow
+     actions for every member) carry their own README, endpoints, scenario-suite and project-management technical
+     edits; the darker resolved chip is logged for four images in docs/stale-screenshots.md. -->
 <!-- 2026-10-18 (UX audit S1–S3): advanced 8696301..39704b7 — 39704b7 (F23) carries its own Docs: line. The slices
      after it (keyboard reorder of Workflow steps, Headers/Body stacking in a narrow step card, Ctrl/Cmd+Shift+R
      targets the open Workflow tab) carry their own README and scenario-suite edits. The 24px grip button shifts the

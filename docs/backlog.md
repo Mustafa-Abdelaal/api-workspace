@@ -253,7 +253,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** `qa` members can edit and save workflows (server and ADR 025 allow every member) but the sidebar hides New/Duplicate/Delete and an empty workflow says "a project editor adds them".
 **Options:** **A (recommended):** follow ADR 025: actions for every member, copy fixed. **B:** make workflows editor-only on the server (§1a permission change).
-**Size:** S (A). **Decision (user, 2026-10-17):** **A.** Follow ADR 025: show New, Duplicate and Delete to every member, and fix the copy.
+**Size:** S (A). **Decision (user, 2026-10-17):** **A.** Follow ADR 025: show New, Duplicate and Delete to every member, and fix the copy. **Shipped 2026-10-18:** the sidebar's New workflow menu, every row's Edit/Duplicate/Delete (Delete keeps its confirm), the empty Run view's **Edit steps** and the Contract tab's **Add to workflow** show for every member; "a project editor adds them" is gone. The server already allowed every member (now covered by a QA-member feature test).
 
 ## ⚑ Workflows: step body unusable at 1100px with the Variables panel (UX-workflow-editor-narrow-collapse)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
@@ -265,7 +265,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** resolved chips are 3.22:1 in light (`variableChips.tsx:130`, emerald-600); the `{{` autocomplete has no combobox role or active descendant (`VariableInput.tsx:303-312`). Both pattern-wide.
 **Options:** `text-green-700 dark:text-green-400`; copy `EndpointPicker`'s combobox wiring (no direction call).
-**Size:** S each. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+**Size:** S each. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted). **Shipped 2026-10-18:** resolved chips are `text-green-800 dark:text-green-400` (green-700 measured 4.4:1 on the chip's own green tint, so light goes one step darker; ≥5.0:1 on every surface a chip sits on (background, card, popover, muted, sidebar)); the `{{` field is a `role="combobox"` with `aria-controls`, `aria-activedescendant`, option ids and labelled scope groups, like `EndpointPicker`.
 
 ## ⚑ Workflows: Run shortcut runs the wrong workflow (UX-workflow-run-shortcut-target)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
@@ -363,8 +363,8 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-workflow-reorder-keyboard ⚑ | P0 | S | Both | Steps reorder by mouse only (WCAG A); add KeyboardSensor + announcements like the folder tree. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-editor-narrow-collapse ⚑ | P1 | S | Both | At 1100px + Variables panel, step body inputs are 26px; stack Headers/Body with a container query. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-variable-chip-contrast-light ⚑ | P1 | S | Both | Resolved `{{var}}` chips 3.22:1 in light (`variableChips.tsx:130`); use green-700/-400. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-variable-input-combobox-a11y ⚑ | P1 | S | Both | `{{` autocomplete has no combobox role/active descendant (`VariableInput.tsx:303`); copy EndpointPicker. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-variable-chip-contrast-light ⚑ | P1 | S | Both | Resolved `{{var}}` chips 3.22:1 in light (`variableChips.tsx:130`); use green-700/-400. **Shipped 2026-10-18** (green-800/-400). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-variable-input-combobox-a11y ⚑ | P1 | S | Both | `{{` autocomplete has no combobox role/active descendant (`VariableInput.tsx:303`); copy EndpointPicker. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-shortcut-target ⚑ | P1 | S | Power | Ctrl/Cmd+Shift+R runs the last sidebar-picked workflow, not the active tab. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-expected-status-red | P2 | S | Both | Expected 409s red, caught race green; colour threads by rule outcome, lead with the verdict. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
