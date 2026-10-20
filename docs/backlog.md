@@ -26,6 +26,23 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-10-20: two more for the queue
+
+### ⚑ F24-RUN Synced endpoints: try anything in the Run view, save only what the team owns
+**Status:** DECIDED by the user on 2026-10-20: option **(b)**, *"users can try and change things but they don't get saved."* Answers the open question in ADR 038 *Confirmation* (F24b note). Runs after F24c.
+**Problem:** on a source-managed endpoint (project with an integration, ADR 038), the Run view's method selector, URL bar (path) and the Params tab's key cells still save the method, path and query keys, and the next push puts them back, so the edit is silently lost. Project Settings' bulk **Remove a string from endpoints** (`BulkRemoveEndpointString`) rewrites the same fields.
+**Design (recommended):** those controls stay editable and every Send uses what is on screen, but Save never writes method, path or query keys for a source-managed endpoint. Save keeps writing the team layer (values, auth, headers, body). The controls carry a short "Not saved: managed by sync" hint that is visible and screen-reader readable (not title-only, A11Y-07). After a save, a tab whose only changes are to those fields doesn't show as dirty and doesn't prompt; reopening the endpoint shows the source's values. The bulk tool skips source-managed endpoints and says how many it skipped, since a bulk tool has no "try" mode. Update ADR 038's open note to record the decision. Hand-made endpoints and projects without an integration are unchanged.
+**Size:** S–M, frontend only. Tests: method, path and keys edited on a synced endpoint send as edited but aren't in the save payload; the team-layer change in the same save is kept; the bulk tool's skip count; a hand-made endpoint still saves everything. Docs: handbook endpoints and project-management, README.
+
+### ⚑ ENUM-INPUT Enum parameters: pick from the allowed values
+**Status:** proposed by the user on 2026-10-20: *"why not have those parameters literally be a new ENUM type here? where user can pick only from the available values?"* Agent's notes and recommendation below; confirm the strictness when it is promoted.
+**What exists:** the contract already has an `enum` field type (`FieldType::Enum`, `fields.enum_values`; FieldTable, FieldRow and NewFieldRow edit it), and synced request fields keep their enum values. The gap is the request inputs: the Form body rows, the Params tab and path params take free text, so the allowed values show up only in Contract.
+**Design (recommended):** a field typed `enum` renders as a select of its allowed values in the Form, nested rows included. Once UX-sync-enum-labels ships, each option shows *label (value)*. The select has one extra entry, **Variable or custom value…**, which turns the cell into the normal text input (with `{{` autocomplete) and shows an amber "not one of the allowed values" note when the text isn't a variable or an allowed value. The app warns and never blocks, because a pick-only select would break chaining (`{{status}}` from an earlier step) and the deliberate wrong-value sends QA uses to check a 422. Hand-made endpoints get the same select for any field typed `enum` in their DTO. Query and path params get it once UX-run-query-params-no-metadata adds their type and enum. A value saved before the field became an enum opens as a custom value with the note. Form-first (Rule 14) is unchanged.
+**Relation to other entries:** this builds the "enum select" that UX-run-body-no-field-hints (A) already lists. That entry allows free text as a fallback; this one makes the select the default and free text the explicit fallback. It uses the structured labels from UX-sync-enum-labels (A). Comments in descriptions aren't needed: the 2026-10-17 decision already chose `x-enum-varnames`/`x-enum-descriptions` over text comments, and the sender guide (`docs/integrations/source-sync-sender-changes.md`) asks PMS for them.
+**Size:** M, frontend only for body fields (no API change: `enum_values` is already in `FieldResource`). Params depend on UX-run-query-params-no-metadata. Tests: an enum body field renders a select; picking a value sends it; a custom or variable value sends unchanged and shows the note; a hand-made DTO enum field gets the select; a non-enum field is unchanged. Docs: handbook endpoints, README.
+
+---
+
 ## ⚑ DECIDED 2026-10-19: answers to the batch run's open questions, and what runs next
 
 The user answered the questions the 2026-10-18/19 batch run left open:
