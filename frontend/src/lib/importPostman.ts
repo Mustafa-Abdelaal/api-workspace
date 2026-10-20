@@ -485,28 +485,42 @@ function stripBaseUrlFromPath(path: string, baseUrl: string): string {
   return path
 }
 
-// Strips everything through the first standalone `api` path segment, e.g.
-// `{{base_url}}/api/users` -> `/users`. Complements (and runs after) the baseUrl-based
-// stripping above, which needs a *resolvable* common prefix — the collection variable
-// carrying the base URL (`{{base_url}}`, `{{baseUrl}}`, ...) very often has no real
-// value set in the exported collection itself (it's meant to be filled in per-machine),
-// so `detectBaseUrlFromVariables`/`extractBaseUrlFromPaths` find nothing and every path
-// is left as a literal, unresolved `{{base_url}}/api/users` — broken out of the box.
-// This runs independently, per path, so it fires regardless of what (if anything)
-// precedes `api` — a `{{variable}}` token, a literal domain, or nothing at all — which
-// is what lets a project's own Base URL be solidified as `https://domain.com/api` and
-// have every imported path just be the resource path relative to it. The segment can be
-// introduced by a `/` (`.../api/users`), by the closing `}}` of a Postman variable with no
-// separator (`{{baseUrl}}api/users` — Postman itself exports this shape when the variable
-// is typed into the URL bar without a following slash), or by nothing at all (a bare
-// `api/users`). Matches `api` as a whole segment (lookahead requires the next character to
-// be `/` or end-of-string) so it doesn't misfire on `/apiKey` or similar. Returns `null`
-// when no such segment exists, so callers can leave an already-relative path untouched.
-function stripApiSegment(path: string): string | null {
-  const match = /(?:^|[/}])api(?=\/|$)/i.exec(path)
+// The leading `/api` prefix of a path the collection gave no resolvable base URL for, e.g.
+// `{{base_url}}/api/users` -> `/users`. The collection variable carrying the base URL
+// (`{{base_url}}`, `{{host}}`, ...) very often has no real value in the exported collection
+// (it's filled in per machine), so `detectBaseUrlFromVariables`/`extractBaseUrlFromPaths`
+// find nothing and every path would keep a literal, unresolved `{{base_url}}/api/users`.
+// Stripping the prefix lets the project's Base URL be set once as `https://domain.com/api`
+// with every path relative to it — so the stripped prefix is what *becomes* that Base URL.
+// Hence the limits: `api` must be the first segment, introduced by at most one leading
+// `{{variable}}` token (`{{base_url}}/api/x`, `{{baseUrl}}api/x` — Postman's shape when no
+// slash was typed — `/api/x`, `api/x`), never deeper (`/docs/api`, `/v1/reports/api/x`); an
+// absolute URL is never touched, since its host isn't the Base URL's. `api` is matched as a
+// whole segment (`/apiKey` doesn't match). Returns `null` when the path has no such prefix,
+// otherwise the variable token (`''` when none) and the path relative to the prefix.
+function matchApiPrefix(path: string): { token: string; rest: string } | null {
+  if (/^https?:\/\//i.test(path)) return null
+  const match = /^(\{\{([^{}]*)}})?\/?api(?=\/|$)/i.exec(path)
   if (!match) return null
-  const rest = path.slice(match.index + match[0].length)
-  return rest.length > 0 ? rest : '/'
+  const rest = path.slice(match[0].length)
+  return { token: (match[2] ?? '').trim(), rest: rest.length > 0 ? rest : '/' }
+}
+
+// Applies `matchApiPrefix` to every path — only when no base URL was detected (a detected base
+// already owns whatever precedes the path; stripping `/api` behind it would send `/users` to a
+// host that serves `/api/users`), and only when the matched prefixes name one host token: two
+// different `{{hostA}}/api`, `{{hostB}}/api` prefixes can't both become the one Base URL, so
+// both keep their host.
+function stripApiPrefixes(endpoints: ImportPlanEndpoint[], skip: Set<string>): void {
+  const matches = new Map<ImportPlanEndpoint, { token: string; rest: string }>()
+  for (const ep of endpoints) {
+    if (skip.has(ep._id)) continue
+    const match = matchApiPrefix(ep.path)
+    if (match) matches.set(ep, match)
+  }
+  const tokens = new Set([...matches.values()].map((m) => m.token).filter((t) => t !== ''))
+  if (tokens.size > 1) return
+  for (const [ep, match] of matches) ep.path = match.rest
 }
 
 // Strips a leading `{{key}}` token, where `key` is the collection variable the base URL was
@@ -974,15 +988,9 @@ export function buildImportPlan(
     }
   }
 
-  // Independently of whether a common base URL was detected above, also strip the
-  // "everything through /api/ belongs to the base, not the endpoint" convention from
-  // each path — see `stripApiSegment`. A no-op for paths the block above already fully
-  // resolved (no `/api` segment left to find).
-  for (const ep of endpoints) {
-    if (relativeEndpointIds.has(ep._id)) continue
-    const stripped = stripApiSegment(ep.path)
-    if (stripped !== null) ep.path = stripped
-  }
+  // With no base URL detected, the shared `{{host}}/api` prefix becomes the Base URL the user
+  // sets — see `stripApiPrefixes`.
+  if (!baseUrl) stripApiPrefixes(endpoints, relativeEndpointIds)
 
   let environmentName: string | null = null
   let environmentVariables: ImportPlanVariable[] = []

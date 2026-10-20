@@ -173,8 +173,8 @@ per-request override that must never be silently replaced by an inherited auth. 
 
 ### The `/api/` path-stripping quirk
 
-Every imported path also gets the common `{{base_url}}/api/...` prefix stripped down to just the
-resource path — `{{base_url}}/api/v1/users` became `/v1/users` here, and it works even though this demo
+When no Base URL could be detected, an imported path's leading `{{base_url}}/api/...` prefix is
+stripped down to just the resource path — `{{base_url}}/api/v1/users` became `/v1/users` here, and it works even though this demo
 collection's `base_url` variable had **no real value set** (a very common state for an exported
 collection, since the value is meant to be filled in per-machine):
 
@@ -184,11 +184,14 @@ collection, since the value is meant to be filled in per-machine):
 This is two independent mechanisms. First, if a resolvable base URL is found (from a collection
 variable literally named `baseUrl`/`base_url`/`host`/`apiUrl`/etc. with a real value, or — failing
 that — a common prefix shared by two or more absolute-URL paths), it's stripped from every path.
-Second, and completely independently, every path is also run through a stripper that removes
-everything through the first standalone `api` path segment, regardless of what precedes it (a
-`{{variable}}` token, a literal domain, or nothing at all) — this is what makes `/api/` stripping work
-even with an unresolved variable. The two together are why a Project Base URL like
-`https://your-domain.com/api` lines up naturally with paths that are already just the resource path.
+Second, only when no base URL was found, a leading `api` segment is removed together with the one
+`{{variable}}` token before it, if any (`{{base_url}}/api/users`, `{{base_url}}api/users`, `/api/users`)
+— this is what makes `/api/` stripping work even with an unresolved variable, and that prefix is what
+your Project Base URL (like `https://your-domain.com/api`) then stands for. It never touches an
+absolute URL (its host isn't the Base URL's), an `api` segment further down the path (`/docs/api`
+stays as it is), or prefixes behind two different variables (`{{base_url}}/api/…` and
+`{{auth_url}}/api/…` both keep their host). With a base URL found, the rest of the path is kept as
+written, so `https://host/api/users` under a Base URL of `https://host` stays `/api/users`.
 </details>
 
 ### One line on Base URL

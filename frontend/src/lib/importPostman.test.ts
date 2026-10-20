@@ -1199,7 +1199,7 @@ describe('buildImportPlan', () => {
 
   // ── Track E: /api/ segment normalization ──────────────────────────────────────
 
-  it('strips everything through /api/ from a path when the base-url variable has no resolvable value', () => {
+  it('strips a leading {{var}}/api prefix from a path when the base-url variable has no resolvable value', () => {
     const col = makeCollection({
       variable: [{ key: 'base_url', value: '' }],
       item: [
@@ -1262,6 +1262,70 @@ describe('buildImportPlan', () => {
     })
     const plan = buildImportPlan(col, null)
     expect(plan.endpoints[0].path).toBe('/')
+  })
+
+  it('keeps an absolute URL on another host whole, /api segment and all', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://staging.bookstore.example.test/api' }],
+      item: [
+        { name: 'Books', request: { method: 'GET', url: { raw: '{{baseUrl}}/books' } } },
+        { name: 'Legacy summary', request: { method: 'GET', url: { raw: 'https://legacy.bookstore.example.test/v1/reports/api/summary' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['/books', 'https://legacy.bookstore.example.test/v1/reports/api/summary'])
+  })
+
+  it('keeps an absolute URL whole when no base URL was detected', () => {
+    const col = makeCollection({
+      item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: 'https://legacy.example.test/api/summary' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('https://legacy.example.test/api/summary')
+  })
+
+  it('never strips an api segment that is not the first one', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Docs', request: { method: 'GET', url: { raw: '{{base_url}}/docs/api' } } },
+        { name: 'Report', request: { method: 'GET', url: { raw: '/v1/reports/api/summary' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['{{base_url}}/docs/api', '/v1/reports/api/summary'])
+  })
+
+  it('keeps /api on the path when the detected base URL is a bare host', () => {
+    const col = makeCollection({
+      variable: [{ key: 'baseUrl', value: 'https://api.example.com' }],
+      item: [{ name: 'Users', request: { method: 'GET', url: { raw: 'https://api.example.com/api/users' } } }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.baseUrl).toBe('https://api.example.com')
+    expect(plan.endpoints[0].path).toBe('/api/users')
+  })
+
+  it('strips nothing when the /api prefixes sit behind different host variables', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Users', request: { method: 'GET', url: { raw: '{{base_url}}/api/users' } } },
+        { name: 'Login', request: { method: 'POST', url: { raw: '{{auth_url}}/api/login' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['{{base_url}}/api/users', '{{auth_url}}/api/login'])
+  })
+
+  it('strips a shared host variable prefix alongside a bare /api path', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Users', request: { method: 'GET', url: { raw: '{{base_url}}/api/users' } } },
+        { name: 'Orders', request: { method: 'GET', url: { raw: '{{ base_url }}/api/orders' } } },
+        { name: 'Ping', request: { method: 'GET', url: { raw: '/api/ping' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.path)).toEqual(['/users', '/orders', '/ping'])
   })
 
   it('is a no-op when the old baseUrl-detection heuristic already stripped the path fully', () => {
