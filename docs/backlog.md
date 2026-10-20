@@ -229,7 +229,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Size:** L. ADR amending 033, schema for team-layer values/notes, UI lock on source fields.
 **Decision (user, 2026-10-17):** **A, two layers.** Only endpoints in a project with an active integration get the read-only source layer; projects without one stay fully editable by hand, exactly as today. Write the ADR alongside ENV-01's F17.
 **Decision (user, 2026-10-19):** name, description and folder join the read-only source layer (*"No point in making anything editable if we're not gonna persist it"*); hand delete is locked too and **Override my edits** is hidden for such a project (ADR 038 §2, §5). F24 writes name, description and folder placement on source-managed rows on every push, whatever `override` says (coordinator, option a).
-**ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`. **Progress (2026-10-19):** F24a (import semantics, Import dialog without Override for a synced project) shipped; F24b (UI locks) and F24c (notes, seeding, Run-view merge) are next.
+**ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`. **Progress (2026-10-20):** F24a (import semantics, Import dialog without Override for a synced project), F24b (UI locks) and F24c (notes, seeding, Run-view merge) shipped.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.

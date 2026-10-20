@@ -14,6 +14,9 @@ final class EndpointDTO extends BaseDTO
         public readonly ?string $path = null,
         public readonly ?string $name = null,
         public readonly ?string $description = null,
+        public readonly ?string $notes = null,
+        /** @var array<string, string>|null keyed `body:<dotted path>`, `query:<key>`, `header:<key>` (ADR 038 §3) */
+        public readonly ?array $fieldNotes = null,
         public readonly ?string $authType = null,
         public readonly ?array $authConfig = null,
         public readonly mixed $queryParams = null,
@@ -38,6 +41,9 @@ final class EndpointDTO extends BaseDTO
             path: $data['path'] ?? null,
             name: $data['name'] ?? null,
             description: $data['description'] ?? null,
+            notes: $data['notes'] ?? null,
+            // No notes is stored as null, never as an empty list.
+            fieldNotes: ($data['field_notes'] ?? []) === [] ? null : $data['field_notes'],
             authType: $data['auth_type'] ?? null,
             authConfig: $data['auth_config'] ?? null,
             queryParams: $data['query_params'] ?? null,
@@ -63,6 +69,8 @@ final class EndpointDTO extends BaseDTO
             'path' => $this->path,
             'name' => $this->name,
             'description' => $this->description,
+            'notes' => $this->notes,
+            'field_notes' => $this->fieldNotes,
             'auth_type' => $this->authType,
             'auth_config' => $this->authConfig,
             'query_params' => $this->queryParams,
@@ -80,12 +88,32 @@ final class EndpointDTO extends BaseDTO
         ], array_flip($this->provided));
     }
 
+    /** The team's notes (ADR 038 §3): free text, and one note per body field, query param or header,
+     *  keyed `body:<dotted path>`, `query:<key>` or `header:<key>`. */
+    public static function notesRules(): array
+    {
+        return [
+            'notes' => ['sometimes', 'nullable', 'string', 'max:10000'],
+            'field_notes' => ['sometimes', 'nullable', 'array', 'max:500', function (string $attribute, mixed $value, \Closure $fail): void {
+                foreach (array_keys((array) $value) as $key) {
+                    if (! is_string($key) || preg_match('/^(body|query|header):.+$/', $key) !== 1) {
+                        $fail('Each field note is keyed body:<field>, query:<key> or header:<key>.');
+
+                        return;
+                    }
+                }
+            }],
+            'field_notes.*' => ['string', 'max:2000'],
+        ];
+    }
+
     public static function rules(): array
     {
         return [
             'method' => ['sometimes', 'string', Rule::enum(HttpMethod::class)],
             'path' => ['sometimes', 'string', 'max:2048'],
             'description' => ['nullable', 'string'],
+            ...self::notesRules(),
             'auth_type' => ['sometimes', Rule::enum(AuthType::class)],
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'query_params' => ['sometimes', 'nullable', 'array'],

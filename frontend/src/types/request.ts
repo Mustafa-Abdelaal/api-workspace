@@ -49,6 +49,10 @@ export interface FormBodyRow {
    * edited in place. `value` stays the JSON they send and is rewritten on every edit;
    * without `children` they are read from `value` (`formRowChildren`). */
   children?: FormBodyRow[]
+  /** Form rows only: a source-managed endpoint's contract sample (ADR 038 §4) — the field's
+   * example, default or type placeholder, not a value the team saved. Shown muted and sent as
+   * shown, but left out of a Save until someone edits the row, which clears it. */
+  sample?: boolean
 }
 
 // ── Response Result ───────────────────────────────────────────────────────────

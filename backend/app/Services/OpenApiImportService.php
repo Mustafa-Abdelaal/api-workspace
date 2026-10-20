@@ -38,7 +38,8 @@ use Throwable;
  * In a project with an integration every imported row is source-managed (ADR 038): an import
  * writes its source layer as above, and on every endpoint the document has its name, description
  * and folder placement whatever `override` says, but never its team layer after create (auth,
- * headers, body and body mode, path- and query-param values, query rows people added).
+ * headers, body and body mode, path- and query-param values, query rows people added, notes). On
+ * create it seeds body and query values only from a spec example or default.
  */
 class OpenApiImportService
 {
@@ -541,7 +542,9 @@ class OpenApiImportService
                 'description' => $planned->description,
                 'folder_id' => $this->folder($project, $planned->folderPath, $folderIds),
                 'auth_type' => $planned->authNone ? AuthType::None->value : AuthType::Inherit->value,
-                'body' => $planned->body,
+                // In a project with an integration the body holds only values the spec gives (an
+                // example or default); the Run view fills in the rest as samples (ADR 038 §3–§4).
+                'body' => $managed ? $planned->seededBody : $planned->body,
                 'body_mode' => $planned->bodyMode,
             ]), $planned->key, $planned->hash, $localOwner);
         } else {

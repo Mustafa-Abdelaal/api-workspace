@@ -32,6 +32,10 @@ class EndpointResource extends JsonResource
             'path' => $this->path,
             'name' => $this->name,
             'description' => $this->description,
+            // ADR 038 §3: the team's notes, never written by an import. `field_notes` is keyed
+            // `body:<dotted path>`, `query:<key>`, `header:<key>`; both null when none were saved.
+            'notes' => $endpoint->notes,
+            'field_notes' => $endpoint->getAttribute('field_notes'),
             'auth_type' => $this->auth_type->value,
             'auth_config' => $this->auth_config,
             'query_params' => $this->query_params,

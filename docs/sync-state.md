@@ -10,8 +10,16 @@ last_synced_commit: 2de3362
      edits. The Import dialog's Override checkbox only disappears for a project with an integration, and the badge
      popover's copy changes only for one; no visual-guide screenshot shows either for a synced project, so none is
      stale. Interim gaps F24b/F24c close: after create a managed import never writes `body`, so a request field the
-     contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge); and a re-import
-     that only reverts a hand rename reads "Nothing to change" in the Import dialog (F24b locks the rename). -->
+     contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
+     2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
+     (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-20 (Phase 8 F24c): the slice after 3391f86 (endpoints.notes/field_notes, create seeds only examples and
+     defaults in a project with an integration, the Run view's Form merges the contract's samples, Team notes in the
+     summary card and the Edit dialog, field notes under body/query/header rows) carries its own README, user
+     endpoints/project-management, technical project-management, docs/source-sync.md, sender guide, ADR 038,
+     phase-8 and backlog edits. F24a's body gap is closed: a field the contract adds shows in the Form as a sample
+     whatever the saved body holds. No visual-guide screenshot shows a synced endpoint's Run view or Edit dialog,
+     so none is stale. -->
 <!-- 2026-10-20 (Phase 8 F24b): the slice after 4bf9868 (UI locks: Contract view, imported Resources and the Edit
      dialog read-only except auth, same-folder reorder only, Delete explains instead of deleting) carries its own
      README, user endpoints/folders/project-management, technical project-management, ADR 038 and phase-8 edits.

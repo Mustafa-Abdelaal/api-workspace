@@ -379,6 +379,44 @@ describe('EndpointFormModal — source-managed endpoint (ADR 038 §2)', () => {
     expect(payload!.name).toBe('List users')
   })
 
+  it('offers the team notes beside the locked description and saves them', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: imported })
+      }),
+    )
+    renderEditModal({ ...imported, notes: 'Old note' })
+
+    const notes = await screen.findByRole('textbox', { name: /^Notes/ })
+    expect(notes).toHaveValue('Old note')
+    await user.clear(notes)
+    await user.type(notes, 'Call after onboarding.')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload!.notes).toBe('Call after onboarding.')
+  })
+
+  it('offers no notes on a hand-made endpoint without any, and sends none', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+    renderEditModal(mockEndpoints[0])
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(screen.queryByRole('textbox', { name: /^Notes/ })).not.toBeInTheDocument()
+    expect(payload).not.toHaveProperty('notes')
+  })
+
   it('leaves an imported endpoint editable in a project without an integration', async () => {
     const user = userEvent.setup()
     renderEditModal(imported)

@@ -45,6 +45,12 @@ export interface Endpoint {
   path: string
   name: string | null
   description: string | null
+  /** ADR 038 §3: the team's note on the endpoint, which no import writes; `null` when none.
+   *  Optional only so fixtures predating the column still type-check. */
+  notes?: string | null
+  /** ADR 038 §3: the team's notes on body fields, query params and headers, keyed
+   *  `body:<dotted path>`, `query:<key>`, `header:<key>`; `null` when none. Optional like `notes`. */
+  field_notes?: Record<string, string> | null
   auth_type: EndpointAuthType
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
@@ -88,6 +94,8 @@ export interface UpdateEndpointPayload {
   path?: string
   name?: string | null
   description?: string | null
+  notes?: string | null
+  field_notes?: Record<string, string> | null
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null

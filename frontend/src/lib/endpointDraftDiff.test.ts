@@ -172,6 +172,24 @@ describe('endpointDraftDiff', () => {
     expect(diffEndpointFormState(current, saved)).toEqual([])
   })
 
+  // ADR 038 §4: a source-managed endpoint's contract samples are sent, but only the team's
+  // values are saved — so the merged-in samples alone never make the tab unsaved.
+  it('leaves untouched contract samples out of the saved body', () => {
+    const endpoint = makeEndpoint({ body: JSON.stringify({ name: 'Ada' }, null, 2), body_mode: 'form' })
+    const sample = { id: 'r2', key: 'age', value: '0', enabled: true, literal: true, sample: true }
+    const opened = buildCurrentFormState(endpoint, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'name', value: 'Ada', enabled: true }, sample],
+    })
+    expect(diffEndpointFormState(opened, savedFormStateFromEndpoint(endpoint))).toEqual([])
+
+    const edited = buildCurrentFormState(endpoint, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'name', value: 'Ada', enabled: true }, { ...sample, value: '7', sample: undefined }],
+    })
+    expect(JSON.parse(edited.body)).toEqual({ name: 'Ada', age: 7 })
+  })
+
   it('tolerates a null header/query-param key or value instead of crashing', () => {
     const endpoint = makeEndpoint({
       headers: [{ key: null as unknown as string, value: null as unknown as string, enabled: true }],

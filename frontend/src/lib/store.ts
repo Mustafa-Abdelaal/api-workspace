@@ -793,6 +793,9 @@ interface RequestState {
   setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded', dtoFields?: Field[]) => void
 
   addFormRow: (tabId: string) => void
+  /** Appends a source-managed endpoint's contract samples (ADR 038 §4) to a tab's Form rows. */
+  addSampleFormRows: (tabId: string, rows: FormBodyRow[]) => void
+  /** Any edit, switching it on or off included, makes a sample row the team's own value. */
   updateFormRow: (tabId: string, rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) => void
   removeFormRow: (tabId: string, rowId: string) => void
 
@@ -1804,11 +1807,22 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     }))
   },
 
+  addSampleFormRows: (tabId, rows) => {
+    set((s) => ({
+      formRows: { ...s.formRows, [tabId]: [...(s.formRows[tabId] ?? []), ...rows] },
+    }))
+  },
+
   updateFormRow: (tabId, rowId, patch) => {
     set((s) => ({
       formRows: {
         ...s.formRows,
-        [tabId]: (s.formRows[tabId] ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+        [tabId]: (s.formRows[tabId] ?? []).map((r) => {
+          if (r.id !== rowId) return r
+          const next = { ...r, ...patch }
+          if (next.sample) delete next.sample
+          return next
+        }),
       },
     }))
   },

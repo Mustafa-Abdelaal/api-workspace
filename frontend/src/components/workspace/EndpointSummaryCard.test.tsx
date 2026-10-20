@@ -387,3 +387,26 @@ describe('EndpointSummaryCard – responsive pillar truncation', () => {
     expect(btn).toHaveClass('truncate')
   })
 })
+
+describe('EndpointSummaryCard – team notes (ADR 038 §4)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+  })
+
+  it('shows the team notes under the contract pillars, the whole of them on demand, and nothing without them', async () => {
+    const user = userEvent.setup()
+    const { unmount } = renderCard({ ...mockEndpoints[0], notes: 'Call after onboarding.\nNever on Fridays.' })
+    expect(screen.getByText('Team notes')).toBeInTheDocument()
+    const note = screen.getByRole('button', { name: /Call after onboarding\..*\(show all\)/s })
+    expect(note).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText(/Call after onboarding\./)).toHaveClass('line-clamp-3')
+    await user.click(note)
+    expect(note).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/Call after onboarding\./)).not.toHaveClass('line-clamp-3')
+    unmount()
+
+    renderCard({ ...mockEndpoints[0], notes: null })
+    expect(screen.queryByText('Team notes')).not.toBeInTheDocument()
+  })
+})

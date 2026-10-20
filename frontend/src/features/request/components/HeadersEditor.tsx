@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
+import { FieldNote } from '@/components/FieldNote'
+import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { getVisibleProjectDefaultHeaders, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isForbiddenHeaderName } from '@/lib/forbiddenHeaders'
@@ -20,6 +22,8 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 interface HeadersEditorProps {
   tabId: string
   projectId?: string
+  /** The team's notes; a header row shows the one keyed `header:<name>` under it (ADR 038 §3). */
+  fieldNotes?: Record<string, string> | null
   projectDefaultHeaders?: ProjectDefaultHeader[]
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
@@ -109,6 +113,7 @@ function ForbiddenHeaderWarning({ headerKey }: { headerKey: string }) {
 export function HeadersEditor({
   tabId,
   projectId,
+  fieldNotes,
   projectDefaultHeaders,
   authType,
   authConfig,
@@ -359,9 +364,12 @@ export function HeadersEditor({
               <span className="w-7 shrink-0" />
             </div>
           )}
-          {headers.map((header) => (
+          {headers.map((header) => {
+            const note = findFieldNote(fieldNotes, 'header', header.key)
+            const noteId = note ? fieldNoteId(`${tabId}-header`, header.id) : undefined
+            return (
+            <div key={header.id} className="flex flex-col gap-0.5 min-w-0">
             <div
-              key={header.id}
               className={cn(
                 'group flex items-center gap-2 min-w-0 transition-opacity',
                 !header.enabled && 'opacity-50',
@@ -392,6 +400,7 @@ export function HeadersEditor({
                   suggestions={suggestions}
                   placeholder="Value"
                   aria-label="Header value"
+                  aria-describedby={noteId}
                   className="flex-1 min-w-0 bg-transparent border-0 shadow-none focus-visible:ring-0 p-0 h-7 text-xs font-mono text-foreground"
                   chips
                 />
@@ -410,7 +419,10 @@ export function HeadersEditor({
                 <X className="w-3 h-3" />
               </Button>
             </div>
-          ))}
+            {note && noteId && <FieldNote id={noteId} note={note} className="pl-6 pr-9" />}
+            </div>
+            )
+          })}
 
           <Button
             variant="ghost"

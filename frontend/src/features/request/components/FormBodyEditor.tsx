@@ -1,9 +1,11 @@
 import { Fragment, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronRight, Plus, X, FileCode2 } from 'lucide-react'
+import { ChevronRight, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
+import { FieldNote } from '@/components/FieldNote'
+import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -33,6 +35,11 @@ interface FormBodyEditorProps {
   endpointName?: string | null
   projectId?: string
   hasDTO?: boolean
+  /** Source-managed (ADR 038 §4): sample rows read as samples, and a key the request schema
+   *  doesn't have reads "not in the contract". */
+  managed?: boolean
+  /** The team's notes; a row shows the one keyed `body:<dotted path>` under it. */
+  fieldNotes?: Record<string, string> | null
   onNavigateToContract?: () => void
 }
 
@@ -43,6 +50,8 @@ export function FormBodyEditor({
   endpointName,
   projectId,
   hasDTO,
+  managed = false,
+  fieldNotes,
   onNavigateToContract,
 }: FormBodyEditorProps) {
   const rows          = useUIStore((s) => s.formRows[tabId] ?? EMPTY_ROWS)
@@ -118,9 +127,16 @@ export function FormBodyEditor({
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
    * is set for a List item, which has no key and no visible label — its controls are named by its place; `parentPath` is the
-   * names of the rows above it ("address"), so a nested control reads "address › street". */
-  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
+   * names of the rows above it ("address"), so a nested control reads "address › street".
+   * `parentNotePath` is the dotted path of the row above, which its team note is keyed under
+   * (`body:address.street`); null inside a List, whose items have no key and no notes. */
+  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = '', parentNotePath: string | null = ''): ReactNode {
     const meta = depth === 0 ? fieldByName.get(row.key) : undefined
+    const ownNotePath = itemIndex !== undefined || parentNotePath === null ? null : parentNotePath ? `${parentNotePath}.${row.key}` : row.key
+    const note = ownNotePath && row.key ? findFieldNote(fieldNotes, 'body', ownNotePath) : undefined
+    const noteId = note ? fieldNoteId(tabId, row.id) : undefined
+    // A key the request schema doesn't have any more stays in the team's body until removed (ADR 038 §3).
+    const notInContract = managed && hasDTO && depth === 0 && row.key.trim() !== '' && !meta
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
@@ -179,6 +195,22 @@ export function FormBodyEditor({
               </span>
             )}
             {meta && <FieldFlags required={meta.required} nullable={false} side="request" className="shrink-0 self-center" />}
+            {/* At every width: an icon when narrow, the word when there's room (A11Y-07) */}
+            {row.sample && (
+              <span
+                className="self-center shrink-0 inline-flex items-center text-[11px] text-muted-foreground"
+                title="From the contract's example, default or type. Sent as shown when on; edit it to keep your own."
+              >
+                <Sparkles size={11} aria-hidden="true" className="@min-[520px]:hidden" />
+                <span className="sr-only @min-[520px]:not-sr-only">sample</span>
+              </span>
+            )}
+            {notInContract && (
+              <span className="self-center shrink-0 inline-flex items-center text-[11px] text-muted-foreground" title="The request schema no longer has this key">
+                <Unlink size={11} aria-hidden="true" className="@min-[520px]:hidden" />
+                <span className="sr-only @min-[520px]:not-sr-only">not in the contract</span>
+              </span>
+            )}
           </div>
 
           {/* Value — an Object or List shows how many fields or items it has instead of its JSON */}
@@ -194,13 +226,18 @@ export function FormBodyEditor({
               <span className="truncate">{nestedFormRowSummary(kind, children.length)}</span>
             </button>
           ) : (
+            // A sample (ADR 038 §4) reads muted: it is sent as shown, and typing makes it the team's value.
             <VariableInput
               value={row.value}
               onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
               suggestions={variableSuggestions}
               placeholder="value"
-              className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label={depth === 0 ? 'Row value' : `Row value of ${name}`}
+              className={cn(
+                'h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring',
+                row.sample && 'text-muted-foreground',
+              )}
+              aria-label={`${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample from the contract)' : ''}`}
+              aria-describedby={noteId}
               chips
             />
           )}
@@ -226,21 +263,28 @@ export function FormBodyEditor({
             </SelectContent>
           </Select>
 
-          {/* Delete */}
-          <button
-            type="button"
-            onClick={() => handleRemoveFormRow(ancestors, row.id)}
-            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
-            aria-label={`Remove row ${name}`}
-          >
-            <X size={12} />
-          </button>
+          {/* Delete — not on a sample: the contract's field would come straight back */}
+          {row.sample ? (
+            <span aria-hidden="true" />
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleRemoveFormRow(ancestors, row.id)}
+              className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
+              aria-label={`Remove row ${name}`}
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
+        {note && noteId && (
+          <FieldNote id={noteId} note={note} className={cn('pr-2 pb-1', depth === 0 ? 'pl-8' : 'pl-12')} />
+        )}
 
         {open && (
           <>
             {children.map((child, i) =>
-              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name),
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name, kind === 'list' ? null : ownNotePath),
             )}
             <div
               className={cn(

@@ -264,3 +264,21 @@ describe('ParamsEditor', () => {
     expect(screen.getByDisplayValue('status')).toBeInTheDocument()
   })
 })
+
+describe('ParamsEditor — team notes (ADR 038 §3)', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('shows the note keyed by a query param under its row', () => {
+    seedDraft('/users?page=1')
+    const endpoint = { ...baseEndpoint, query_params: [{ key: 'page', value: '1', enabled: true }] }
+    renderWithProviders(
+      <ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} fieldNotes={{ 'query:page': 'Starts at 1', 'header:page': 'Not this' }} />,
+    )
+    expect(screen.getByText('Starts at 1')).toBeInTheDocument()
+    expect(screen.queryByText('Not this')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Parameter value')).toHaveAccessibleDescription('Team note: Starts at 1')
+  })
+})

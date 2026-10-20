@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\DataTransferObjects\EndpointDTO;
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use App\Enums\ResponseShape;
@@ -30,6 +31,7 @@ class StoreEndpointRequest extends FormRequest
             'path' => ['required', 'string', 'max:2048'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            ...EndpointDTO::notesRules(),
             'auth_type' => ['required', Rule::enum(AuthType::class)],
             'auth_config' => ['nullable', 'array'],
             'query_params' => ['nullable', 'array'],

@@ -21,6 +21,12 @@ interface BodyEditorProps {
   endpointId?: string
   endpointName?: string | null
   projectId?: string
+  /** Source-managed (ADR 038): the Form merges the contract's samples in (`useContractSampleMerge`),
+   *  so its rows are never seeded from the DTO as values of the team's own. `null` while that isn't
+   *  known yet (the project's integrations are loading): nothing is seeded until it is. */
+  managed?: boolean | null
+  /** The team's notes, keyed `body:<dotted path>` among others (ADR 038 §3). */
+  fieldNotes?: Record<string, string> | null
   onNavigateToContract?: () => void
 }
 
@@ -41,7 +47,7 @@ interface BodyEditorProps {
  * populates the form without a manual toggle. PUT requests are sent as-is with the
  * correct HTTP verb — no method override.
  */
-export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, onNavigateToContract }: BodyEditorProps) {
+export function BodyEditor({ tabId, method, endpointId, endpointName, projectId, managed = false, fieldNotes, onNavigateToContract }: BodyEditorProps) {
   const body         = useUIStore((s) => s.requestDrafts[tabId]?.body ?? '')
   const setDraftBody = useUIStore((s) => s.setDraftBody)
   const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
@@ -52,6 +58,8 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   const dto = dtoQuery.data
   const fieldsQuery = useFieldListForDTO(dto?.id)
   const dtoFields = fieldsQuery.data ?? []
+  // A source-managed endpoint's missing fields come in as samples instead (ADR 038 §4).
+  const seedFields = managed ? undefined : dtoFields
   const [generateOpen, setGenerateOpen] = useState(false)
 
   // Seed Form-mode rows from the linked DTO on mount (or once the DTO finishes
@@ -63,21 +71,21 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   // seeded with a premature empty array.
   const dtoQueryReady = !endpointId || dtoQuery.isSuccess || dtoQuery.isError
   const fieldsQueryReady = !dto?.id || fieldsQuery.isSuccess || fieldsQuery.isError
-  const readyToSeed = dtoQueryReady && fieldsQueryReady
+  const readyToSeed = dtoQueryReady && fieldsQueryReady && managed !== null
   const seededRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     if (bodyMode !== 'form' || !readyToSeed) return
     const seedKey = `${tabId}:${dto?.id ?? 'none'}`
     if (seededRef.current.has(seedKey)) return
     seededRef.current.add(seedKey)
-    setBodyMode(tabId, 'form', dtoFields)
+    setBodyMode(tabId, 'form', seedFields)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId, bodyMode, dto?.id, readyToSeed])
 
   if (!BODY_METHODS.has(method)) return null
 
   function handleSwitchToForm() {
-    setBodyMode(tabId, 'form', dtoFields)
+    setBodyMode(tabId, 'form', seedFields)
   }
 
   function handleSwitchToUrlencoded() {
@@ -171,6 +179,8 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
           endpointName={endpointName}
           projectId={projectId}
           hasDTO={!!dto}
+          managed={!!managed}
+          fieldNotes={fieldNotes}
           onNavigateToContract={onNavigateToContract}
         />
       )}

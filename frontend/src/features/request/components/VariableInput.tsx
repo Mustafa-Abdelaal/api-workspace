@@ -65,6 +65,8 @@ export interface VariableInputProps {
   /** Fires only when the autocomplete dropdown isn't consuming the keystroke (e.g. Enter-to-submit on a plain row). */
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   'aria-label'?: string
+  /** Ids of the text that describes the field, such as a note under its row. */
+  'aria-describedby'?: string
   /**
    * Opt-in Postman-style display mode: any `{{var}}` token in `value` renders live —
    * while typing, not just once the field blurs — as a distinctly-colored, hoverable
@@ -83,7 +85,7 @@ export interface VariableInputProps {
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, chips = false, onSelectSuggestion },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -322,6 +324,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           placeholder={placeholder}
           autoFocus={autoFocus}
           aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
           role="combobox"
           aria-autocomplete="list"
           aria-expanded={listOpen}

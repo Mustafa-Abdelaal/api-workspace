@@ -109,6 +109,8 @@ class EndpointService extends BaseService
             'path' => $source->path,
             'name' => $source->name.' (copy)',
             'description' => $source->description,
+            'notes' => $source->notes,
+            'field_notes' => $source->field_notes,
             'auth_type' => $source->auth_type,
             'auth_config' => $source->auth_config,
             'query_params' => $source->query_params,

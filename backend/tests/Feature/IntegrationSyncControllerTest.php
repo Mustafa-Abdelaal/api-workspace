@@ -179,7 +179,9 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame($customerResource->id, $store->resource_id);
         $this->assertSame(['single', false], [$store->response_shape->value, $store->response_wrapped]);
         $this->assertSame('form', $store->body_mode);
-        $this->assertSame(['name' => 'Jane', 'age' => 0], json_decode((string) $store->body, true));
+        // Only values the spec gives are seeded (ADR 038 §3): `age` has no example or default, so it
+        // isn't written as a `0` placeholder; the Run view shows it as a sample.
+        $this->assertSame(['name' => 'Jane'], json_decode((string) $store->body, true));
         $dto = RequestDTO::where('endpoint_id', $store->id)->firstOrFail();
         $this->assertTrue($this->fieldOf($dto, 'name')->required);
         $this->assertSame('Jane', $this->fieldOf($dto, 'name')->example);
@@ -632,6 +634,39 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame('applied', $this->integration->fresh()->last_status, 'a dry run keeps nothing, not even the last push');
     }
 
+    public function test_a_body_without_any_example_or_default_is_created_empty(): void
+    {
+        $schemas = $this->schemas();
+        unset($schemas['CreateCustomerRequest']['properties']['name']['example']);
+
+        $this->push(['spec' => $this->spec([], $schemas)])->assertStatus(200);
+
+        // The fields are still the request DTO; the team layer just has no value yet (ADR 038 §3).
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $this->assertSame(['form', null], [$store->body_mode, $store->body]);
+        $this->assertSame(['name', 'age'], $store->requestDTO->fields()->orderBy('created_at')->pluck('name')->all());
+    }
+
+    public function test_the_notes_the_team_wrote_survive_every_push(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $fieldNotes = ['body:name' => 'Legal name', 'header:X-Mine' => 'Ours'];
+        $store->update(['notes' => 'Call after onboarding.', 'field_notes' => $fieldNotes]);
+
+        // A changed contract, an override (the default) and a push without one never write notes.
+        $schemas = $this->schemas();
+        $schemas['CreateCustomerRequest']['properties']['email'] = ['type' => 'string'];
+        $this->push(['spec' => $this->spec([], $schemas)])->assertStatus(200)->assertJsonPath('data.summary.changed', 1);
+        $this->push(['spec' => $this->spec([], $schemas)])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200);
+
+        $store->refresh();
+        $this->assertEquals(['Call after onboarding.', $fieldNotes], [$store->notes, $store->field_notes]);
+        // The body people had is the team layer: the field the contract added isn't written into it.
+        $this->assertSame(['name' => 'Jane'], json_decode((string) $store->body, true));
+    }
+
     public function test_a_multipart_body_imports_as_form_rows(): void
     {
         $paths = ['/api/media' => ['post' => [
@@ -647,7 +682,7 @@ class IntegrationSyncControllerTest extends TestCase
 
         $media = $this->endpoint('POST /api/media');
         $this->assertSame('form', $media->body_mode);
-        $this->assertSame(['file' => '', 'caption' => 'Receipt'], json_decode((string) $media->body, true));
+        $this->assertSame(['caption' => 'Receipt'], json_decode((string) $media->body, true));
         $file = $this->fieldOf(RequestDTO::where('endpoint_id', $media->id)->firstOrFail(), 'file');
         $this->assertSame(['string', 'file', true], [$file->type->value, $file->description, $file->required]);
     }

@@ -15,6 +15,8 @@ import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
+import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
+import { useIsSourceManaged, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -92,6 +94,15 @@ export function RequestPanel({
   const isExampleTab = tab.type === 'example'
   const { data: examples } = useExampleList(isExampleTab ? tab.endpointId : null)
   const example = isExampleTab ? examples?.find((e) => e.id === tab.exampleId) : undefined
+  // A source-managed endpoint's Form shows every request field: the team's saved value, else the
+  // contract's sample (ADR 038 §4). An Example's tab keeps the example's own body.
+  const managed = useIsSourceManaged(isExampleTab ? null : endpoint)
+  useContractSampleMerge(tab.id, tab.endpointId, managed)
+  // Whether `managed` is settled: an imported endpoint's answer waits for the project's
+  // integrations, so the Body editor doesn't seed DTO fields as team values in the meantime.
+  const integrations = useProjectIntegrations(!isExampleTab && endpoint?.source ? tab.projectId : '')
+  const managedKnown = isExampleTab || (endpoint !== undefined && (!endpoint.source || integrations.isSuccess || integrations.isError))
+  const fieldNotes = isExampleTab ? null : endpoint?.field_notes ?? null
 
   const initDraft = useUIStore((s) => s.initDraft)
   const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
@@ -617,9 +628,9 @@ export function RequestPanel({
         </div>}
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
-        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} onNavigateToContract={onNavigateToContract} />}
+        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} onCountChange={setDraftParamCount} />}
+        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}
         {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
       </div>

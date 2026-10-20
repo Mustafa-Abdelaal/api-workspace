@@ -8,6 +8,8 @@ import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
 import { PathParamRows } from './PathParamRows'
+import { FieldNote } from '@/components/FieldNote'
+import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
@@ -19,6 +21,8 @@ interface ParamsEditorProps {
   endpoint: Endpoint | null
   projectId: string
   tabId: string
+  /** The team's notes; a query row shows the one keyed `query:<key>` under it (ADR 038 §3). */
+  fieldNotes?: Record<string, string> | null
   onCountChange?: (count: number) => void
 }
 
@@ -48,7 +52,7 @@ function serializeRows(rows: ParamsEditorRow[]): string {
     .join('&')
 }
 
-export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: ParamsEditorProps) {
+export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountChange }: ParamsEditorProps) {
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setQueryParamDraft = useUIStore((s) => s.setQueryParamDraft)
@@ -235,8 +239,12 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
 
           {/* Rows */}
           <div className="flex flex-col gap-0.5 px-2 py-2">
-            {rows.map((row) => (
-              <div key={row.id} className="flex items-center gap-1">
+            {rows.map((row) => {
+              const note = findFieldNote(fieldNotes, 'query', row.key ?? '')
+              const noteId = note ? fieldNoteId(`${tabId}-query`, row.id) : undefined
+              return (
+              <div key={row.id} className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1">
                 <input
                   type="checkbox"
                   checked={row.enabled}
@@ -264,6 +272,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                   onChange={(v) => updateRow(row.id, { value: v })}
                   suggestions={suggestions}
                   aria-label="Parameter value"
+                  aria-describedby={noteId}
                 />
                 <button
                   className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
@@ -273,7 +282,10 @@ export function ParamsEditor({ endpoint, projectId, tabId, onCountChange }: Para
                   <X size={10} />
                 </button>
               </div>
-            ))}
+              {note && noteId && <FieldNote id={noteId} note={note} className="pl-5 pr-7" />}
+              </div>
+              )
+            })}
 
             <button
               className="self-start flex items-center gap-1 mt-1 h-7 px-1 text-xs text-muted-foreground hover:text-foreground transition-colors"

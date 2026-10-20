@@ -13,6 +13,7 @@ import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { FormBodyRow, RequestDraft } from '@/types/request'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
 import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
+import { teamFormRows } from '@/lib/contractSampleRows'
 
 /**
  * The full set of endpoint-owned fields a manual Save persists in one shot — the
@@ -75,7 +76,8 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
   const body = effectiveMode === 'urlencoded'
     ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
     : effectiveMode === 'form'
-      ? serializeFormRowsToJson(formRows ?? [])
+      // A source-managed endpoint's untouched contract samples are sent, not saved (ADR 038 §4).
+      ? serializeFormRowsToJson(teamFormRows(formRows ?? []))
       : (draft?.body ?? endpoint.body ?? '')
 
   const path = getParamsBasePath(draft?.url ?? endpoint.path)

@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, setMockGlobalVariables, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -1614,5 +1614,86 @@ describe('RequestPanel — production environment confirmation', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
     await waitFor(() => expect(dispatched).toBe(1))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+// ADR 038 §4 (F24c): a synced endpoint's Body Form shows the contract's samples for the request
+// fields the team hasn't saved. `ep2` owns `mockDTO`: `email` (required, example user@example.com)
+// and `role` (optional, example admin).
+describe('RequestPanel — contract samples on a synced endpoint', () => {
+  const SEND_URL = 'https://example.com/users'
+
+  function synced(body: string | null) {
+    return { ...ep2, path: SEND_URL, body, body_mode: 'form' as const, source: { key: 'POST /users', removed_at: null } }
+  }
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  it('shows the samples without an unsaved dot, sends the required one and saves only the team values', async () => {
+    let current = synced('{\n  "role": "user"\n}')
+    let sent: unknown
+    let saved: Record<string, unknown> | undefined
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [current] })),
+      http.post(SEND_URL, async ({ request }) => {
+        sent = await request.json()
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>
+        current = { ...current, body: saved.body as string }
+        return HttpResponse.json({ data: current })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    const sample = await screen.findByRole('combobox', { name: 'Row value (sample from the contract)' })
+    expect(sample).toHaveValue('user@example.com')
+    expect(screen.getByRole('checkbox', { name: 'Enable row email' })).toBeChecked()
+    expect(useUIStore.getState().saveStatus[ep2.id]).not.toBe('unsaved')
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(sent).toEqual({ role: 'user', email: 'user@example.com' }))
+
+    const role = screen.getAllByRole('combobox', { name: 'Row value' })[0]
+    await user.clear(role)
+    await user.type(role, 'admin')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(saved).toBeDefined())
+    expect(JSON.parse(saved!.body as string)).toEqual({ role: 'admin' })
+  })
+
+  it('seeds no DTO values of its own while the project\'s integrations are still loading', async () => {
+    let releaseIntegrations: () => void = () => {}
+    const integrationsReady = new Promise<void>((resolve) => { releaseIntegrations = resolve })
+    server.use(
+      http.get(`${API}/projects/:projectId/integrations`, async ({ params }) => {
+        await integrationsReady
+        return HttpResponse.json({ data: [{
+          id: '01JRTEST000000INTEGRATION1', project_id: params.projectId as string, key: 'pms', token_last_four: 'wxyz',
+          last_synced_at: null, last_status: null, last_summary: null, last_source: null, last_error: null,
+          created_at: '2026-09-28T00:00:00.000000Z',
+        }] })
+      }),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [synced(null)] })),
+    )
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+    // The DTO and its fields load meanwhile; the Body editor must wait for `managed`.
+    await new Promise((r) => setTimeout(r, 200))
+    expect(useUIStore.getState().formRows[ep2.id] ?? []).toEqual([])
+
+    releaseIntegrations()
+    await waitFor(() => expect(useUIStore.getState().formRows[ep2.id]?.map((r) => [r.key, r.sample, r.enabled]))
+      .toEqual([['email', true, true], ['role', true, false]]))
+    expect(useUIStore.getState().saveStatus[ep2.id]).not.toBe('unsaved')
   })
 })

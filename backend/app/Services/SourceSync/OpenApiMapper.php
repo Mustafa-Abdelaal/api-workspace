@@ -245,6 +245,10 @@ final class OpenApiMapper
             authNone: $security === [],
             bodyMode: $requestFields === [] ? null : $bodyMode,
             body: $requestFields === [] ? null : $this->body($typedBody, $requestFields),
+            seededBody: $this->body($typedBody, array_values(array_filter(
+                $requestFields,
+                fn (PlannedField $field) => $field->example !== null || $field->defaultValue !== null,
+            ))),
             requestFields: $requestFields,
             responseResourceKey: $responseResourceKey,
             inlineResponse: $inlineResponse,
@@ -788,9 +792,13 @@ final class OpenApiMapper
         return $mediaType === 'application/json' || str_ends_with($mediaType, '+json');
     }
 
-    /** The Form editor's `{ key: value }` rows on create only: typed values for a JSON body, text for multipart. @param list<PlannedField> $fields */
+    /** The Form editor's `{ key: value }` rows on create only: typed values for a JSON body, text for
+     *  multipart; null without fields. @param list<PlannedField> $fields */
     private function body(bool $typed, array $fields): ?string
     {
+        if ($fields === []) {
+            return null;
+        }
         $values = [];
         foreach ($fields as $field) {
             $values[$field->name] = $typed

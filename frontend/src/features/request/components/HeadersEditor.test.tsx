@@ -647,3 +647,18 @@ describe('HeadersEditor', () => {
     expect(screen.getByRole('combobox', { name: 'Header value' })).toHaveValue('value')
   })
 })
+
+describe('HeadersEditor — team notes (ADR 038 §3)', () => {
+  beforeEach(() => resetUIStore())
+
+  it('shows the note keyed by a header under its row, matching the name in any case', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'GET', url: '/test', headers: [{ id: 'h1', key: 'x-tenant', value: 'acme', enabled: true }], body: '' },
+      },
+    })
+    renderEditor({ fieldNotes: { 'header:X-Tenant': 'The tenant slug' } })
+    expect(screen.getByText('The tenant slug')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Header value' })).toHaveAccessibleDescription('Team note: The tenant slug')
+  })
+})

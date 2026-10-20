@@ -33,5 +33,8 @@ final class PlannedEndpoint
         public readonly bool $responseWrapped = true,
         /** @var list<PlannedField> the keys the endpoint adds to its Resource (ADR 030 §2) */
         public readonly array $responseFields = [],
+        /** The body a project with an integration creates the endpoint with: only the fields with a
+         *  spec example or default, never a type placeholder (ADR 038 §3); null when none has one. */
+        public readonly ?string $seededBody = null,
     ) {}
 }

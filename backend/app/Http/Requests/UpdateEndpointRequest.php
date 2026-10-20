@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\DataTransferObjects\EndpointDTO;
 use App\Enums\AuthType;
 use App\Enums\HttpMethod;
 use App\Enums\ResponseShape;
@@ -30,6 +31,7 @@ class UpdateEndpointRequest extends FormRequest
             'path' => ['sometimes', 'required', 'string', 'max:2048'],
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            ...EndpointDTO::notesRules(),
             'auth_type' => ['sometimes', 'required', Rule::enum(AuthType::class)],
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'query_params' => ['sometimes', 'nullable', 'array'],

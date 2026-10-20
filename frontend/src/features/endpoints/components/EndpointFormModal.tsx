@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import {
   Select,
@@ -93,6 +94,7 @@ interface FormState {
   path: string
   name: string
   description: string
+  notes: string
   auth_type: EndpointAuthType
   credential_variable: string
   resource_id: string
@@ -106,6 +108,7 @@ function defaultForm(endpoint?: Endpoint, defaultFolderId?: string | null): Form
     path: endpoint?.path ?? '',
     name: endpoint?.name || '',
     description: endpoint?.description || '',
+    notes: endpoint?.notes || '',
     auth_type: endpoint?.auth_type ?? 'inherit',
     credential_variable: getCredentialVariable(endpoint),
     resource_id: endpoint?.resource_id || '',
@@ -140,6 +143,9 @@ export function EndpointFormModal({
   const managedNoticeId = useId()
   const lockedProps = managed ? { readOnly: true, 'aria-describedby': managedNoticeId } : {}
   const lockedClass = managed && 'bg-muted/50 text-muted-foreground'
+  // The team's notes sit beside the read-only description (ADR 038 §3): offered on a
+  // source-managed endpoint, and wherever notes were already written.
+  const showNotes = isEditMode && (managed || !!endpoint?.notes)
 
   // Re-sync form and clear stale mutation errors when the modal opens.
   // setForm is intentional here: resetting controlled-form state on open is the
@@ -200,6 +206,7 @@ export function EndpointFormModal({
       path: trimmedPath,
       name: form.name.trim() || null,
       description: form.description.trim() || null,
+      ...(showNotes ? { notes: form.notes.trim() || null } : {}),
       auth_type: form.auth_type,
       ...(ownsAuthConfig
         ? { auth_config: buildAuthConfig(form.auth_type, credentialVariable) }
@@ -223,7 +230,7 @@ export function EndpointFormModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-sm font-medium">
             {isEditMode ? 'Edit Endpoint' : 'New Endpoint'}
@@ -235,7 +242,7 @@ export function EndpointFormModal({
             <ManagedBySyncNotice id={managedNoticeId}>
               Every push writes this endpoint&apos;s name, method, path, description, request schema,
               response Resource and folder from the code, so they&apos;re read-only here. Its
-              authentication is your team&apos;s to set.
+              authentication and notes are your team&apos;s to set.
             </ManagedBySyncNotice>
           )}
           {/* Name */}
@@ -327,6 +334,25 @@ export function EndpointFormModal({
               {...lockedProps}
             />
           </div>
+
+          {/* Team notes — never written by a sync push */}
+          {showNotes && (
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="endpoint-notes" className="text-xs text-muted-foreground">
+                Notes
+                <span className="ml-1 text-muted-foreground">(your team&apos;s, kept on every push)</span>
+              </Label>
+              <Textarea
+                id="endpoint-notes"
+                className="min-h-16 text-xs"
+                placeholder="What should your team know about calling this endpoint?"
+                value={form.notes}
+                onChange={(e) => setForm((s) => ({ ...s, notes: e.target.value }))}
+                disabled={mutation.isPending}
+                maxLength={10000}
+              />
+            </div>
+          )}
 
           {/* Auth type */}
           <div className="flex flex-col gap-1.5">

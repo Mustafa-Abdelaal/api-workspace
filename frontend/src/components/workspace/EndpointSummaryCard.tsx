@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useUIStore } from '@/lib/store'
-import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock } from 'lucide-react'
+import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -255,6 +256,28 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
   )
 }
 
+// ── TeamNotes ──────────────────────────────────────────────────────────────────
+
+/** The team's note on the endpoint (ADR 038 §4): three lines, and the whole of it on click or Enter. */
+function TeamNotes({ notes }: { notes: string }) {
+  const [expanded, setExpanded] = useState(false)
+  return (
+    <div className="flex items-start gap-1.5 min-w-0 text-xs text-muted-foreground">
+      <StickyNote size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="shrink-0 font-medium text-foreground/80">Team notes</span>
+      <button
+        type="button"
+        onClick={() => setExpanded((open) => !open)}
+        aria-expanded={expanded}
+        className="min-w-0 text-left rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring transition-colors"
+      >
+        <span className={cn('whitespace-pre-line break-words', !expanded && 'line-clamp-3')}>{notes}</span>
+        <span className="sr-only">{expanded ? ' (show less)' : ' (show all)'}</span>
+      </button>
+    </div>
+  )
+}
+
 // ── EndpointSummaryCard ────────────────────────────────────────────────────────
 
 export function EndpointSummaryCard({
@@ -296,6 +319,9 @@ export function EndpointSummaryCard({
           />
         </div>
       </div>
+
+      {/* The team's notes, beside the description sync writes (ADR 038 §4) */}
+      {endpoint.notes && <TeamNotes notes={endpoint.notes} />}
 
       {/* Contract health strip — renders nothing when no resource or no response yet */}
       <ContractHealthBadge tabId={tabId} endpoint={endpoint} />

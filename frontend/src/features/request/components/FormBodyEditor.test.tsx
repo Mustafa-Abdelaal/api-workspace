@@ -381,3 +381,73 @@ describe('FormBodyEditor', () => {
     expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
   })
 })
+
+describe('FormBodyEditor — source-managed endpoint (ADR 038 §3–§4)', () => {
+  beforeEach(() => resetUIStore())
+
+  function seedMerged() {
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID]: [
+          { id: 'row-name', key: 'name', value: 'Jane', enabled: true },
+          { id: 'row-legacy', key: 'legacy', value: 'x', enabled: true },
+          { id: 'row-age', key: 'age', value: '0', enabled: true, literal: true, sample: true },
+        ],
+      },
+    })
+  }
+
+  function renderManaged(fieldNotes: Record<string, string> | null = null) {
+    renderWithProviders(
+      <FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD, OPTIONAL_INTEGER_FIELD]} hasDTO managed fieldNotes={fieldNotes} />,
+    )
+  }
+
+  it('shows a sample as one, without a Remove, and a typed value makes it the team value', async () => {
+    const user = userEvent.setup()
+    seedMerged()
+    renderManaged()
+
+    const sample = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    expect(sample).toHaveValue('0')
+    expect(sample).toHaveClass('text-muted-foreground')
+    // A word for screen readers at every width; an icon stands in for it when narrow.
+    expect(screen.getAllByText('sample')).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Remove row age' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove row name' })).toBeInTheDocument()
+
+    await user.type(sample, '7')
+    const age = useUIStore.getState().formRows[TAB_ID].find((r) => r.id === 'row-age')!
+    expect(age).toMatchObject({ value: '07' })
+    expect(age.sample).toBeUndefined()
+  })
+
+  it('makes a sample the team value when it is switched on or off', async () => {
+    const user = userEvent.setup()
+    seedMerged()
+    renderManaged()
+    await user.click(screen.getByRole('checkbox', { name: 'Enable row age' }))
+    const age = useUIStore.getState().formRows[TAB_ID].find((r) => r.id === 'row-age')!
+    expect(age.enabled).toBe(false)
+    expect(age.sample).toBeUndefined()
+  })
+
+  it('marks a key the request schema no longer has, only for a managed endpoint', () => {
+    seedMerged()
+    const { unmount } = renderWithProviders(
+      <FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD, OPTIONAL_INTEGER_FIELD]} hasDTO managed />,
+    )
+    expect(screen.getAllByText('not in the contract')).toHaveLength(1)
+    unmount()
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[REQUIRED_STRING_FIELD, OPTIONAL_INTEGER_FIELD]} hasDTO />)
+    expect(screen.queryByText('not in the contract')).not.toBeInTheDocument()
+  })
+
+  it('shows the team note of a field under its row and reads it with the value', () => {
+    seedMerged()
+    renderManaged({ 'body:name': 'Legal name, as on the ID', 'query:name': 'Not this one' })
+    expect(screen.getByText('Legal name, as on the ID')).toBeInTheDocument()
+    expect(screen.queryByText('Not this one')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('combobox', { name: 'Row value' })[0]).toHaveAccessibleDescription('Team note: Legal name, as on the ID')
+  })
+})
