@@ -200,7 +200,7 @@ Every step defaults to **Endpoint mode** (the picker used so far). Toggling **"U
 instead"** swaps it for a free-typed method + URL — useful for a request you haven't saved as an
 Endpoint yet, or, as here, to point one step at a different host without touching the endpoint itself:
 
-![Step 3 switched to custom mode: a "Pick an existing endpoint instead" link, a Method dropdown reading POST, and a free-text URL field reading "http://localhost:8020/api/concurrency-fixtures/{{fixtureId}}/" with the variable token highlighted](images/workflows/11-step-custom-url-mode.png)
+![Step 3 switched to custom mode: a "Pick an existing endpoint instead" link, a Method dropdown reading POST, and a free-text URL field reading "http://localhost:8020/api/concurrency-fixtures/{{fixtureId}}/claim" (cut off at the field's edge) with the variable token highlighted](images/workflows/11-step-custom-url-mode.png)
 
 Port 8020 here is a second, disposable backend process started specifically for this — same codebase,
 same database, just launched with multiple PHP workers instead of one (see the callout at the bottom of
