@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { BulkRemoveEndpointString } from './BulkRemoveEndpointString'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -22,6 +22,13 @@ function mockList(endpoints: Endpoint[]) {
   server.use(
     http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: endpoints })),
   )
+}
+
+/** The action waits for the project's integrations to load, so it knows which endpoints to skip. */
+async function enabledButton(name: string) {
+  const button = await screen.findByRole('button', { name })
+  await waitFor(() => expect(button).toBeEnabled())
+  return button
 }
 
 beforeEach(() => {
@@ -52,7 +59,7 @@ describe('BulkRemoveEndpointString', () => {
     fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
       target: { value: '{{tenant.url}}' },
     })
-    await user.click(await screen.findByRole('button', { name: 'Remove from 1 endpoint' }))
+    await user.click(await enabledButton('Remove from 1 endpoint'))
 
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /^remove$/i }))
@@ -62,6 +69,77 @@ describe('BulkRemoveEndpointString', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     toastSuccessSpy.mockRestore()
+  })
+
+  // F24-RUN: sync owns a source-managed endpoint's path and query keys, so the tool skips it.
+  it('skips endpoints managed by sync, says how many, and updates only the hand-made ones', async () => {
+    const synced: Endpoint = { ...mockEndpoints[0], path: '{{tenant.url}}login', source: { key: 'GET /login', removed_at: null } }
+    const handMade: Endpoint = { ...mockEndpoints[1], path: '{{tenant.url}}users' }
+    mockList([synced, handMade])
+    const patched: string[] = []
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.patch(`${API}/endpoints/:id`, ({ params }) => {
+        patched.push(params.id as string)
+        return HttpResponse.json({ data: { ...handMade, path: 'users' } })
+      }),
+    )
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    const user = userEvent.setup()
+
+    renderWithProviders(<BulkRemoveEndpointString projectId={projectId} />)
+
+    fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
+      target: { value: '{{tenant.url}}' },
+    })
+    const button = await screen.findByRole('button', { name: 'Remove from 1 endpoint' })
+    await waitFor(() => expect(button).toBeEnabled())
+    expect(button).toHaveAccessibleDescription(
+      'Skips 1 endpoint managed by sync that contains it: sync owns its path and query keys.',
+    )
+    await user.click(button)
+
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('Skips 1 endpoint managed by sync')
+    await user.click(within(dialog).getByRole('button', { name: /^remove$/i }))
+
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Updated 1 endpoint, skipped 1 managed by sync'))
+    expect(patched).toEqual([handMade.id])
+
+    toastSuccessSpy.mockRestore()
+  })
+
+  it('skips every imported endpoint while the project\'s integrations failed to load', async () => {
+    mockList([
+      { ...mockEndpoints[0], path: '{{tenant.url}}login', source: { key: 'GET /login', removed_at: null } },
+      { ...mockEndpoints[1], path: '{{tenant.url}}users' },
+    ])
+    server.use(
+      http.get(`${API}/projects/:projectId/integrations`, () => HttpResponse.json({ message: 'Server error' }, { status: 500 })),
+    )
+
+    renderWithProviders(<BulkRemoveEndpointString projectId={projectId} />)
+
+    fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
+      target: { value: '{{tenant.url}}' },
+    })
+
+    expect(await screen.findByRole('button', { name: 'Remove from 1 endpoint' })).toBeEnabled()
+    expect(screen.getByText(/Skips 1 endpoint managed by sync/)).toBeInTheDocument()
+  })
+
+  it('keeps the action disabled when every match is managed by sync', async () => {
+    mockList([{ ...mockEndpoints[0], path: '{{tenant.url}}login', source: { key: 'GET /login', removed_at: null } }])
+    server.use(syncedProjectIntegrationsHandler())
+
+    renderWithProviders(<BulkRemoveEndpointString projectId={projectId} />)
+
+    fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
+      target: { value: '{{tenant.url}}' },
+    })
+
+    expect(await screen.findByText(/Skips 1 endpoint managed by sync/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Remove from 0 endpoints' })).toBeDisabled()
   })
 
   // ── Error handling ──────────────────────────────────────────────────────
@@ -81,7 +159,7 @@ describe('BulkRemoveEndpointString', () => {
     fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
       target: { value: '{{tenant.url}}' },
     })
-    await user.click(await screen.findByRole('button', { name: 'Remove from 1 endpoint' }))
+    await user.click(await enabledButton('Remove from 1 endpoint'))
 
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /^remove$/i }))
@@ -125,7 +203,7 @@ describe('BulkRemoveEndpointString', () => {
     fireEvent.change(screen.getByLabelText('Remove string from all endpoints'), {
       target: { value: '{{tenant.url}}' },
     })
-    await user.click(await screen.findByRole('button', { name: 'Remove from 1 endpoint' }))
+    await user.click(await enabledButton('Remove from 1 endpoint'))
 
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: /^remove$/i }))

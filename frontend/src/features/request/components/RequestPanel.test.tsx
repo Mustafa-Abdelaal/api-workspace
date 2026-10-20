@@ -940,12 +940,25 @@ describe('RequestPanel', () => {
     await waitFor(() =>
       expect(useUIStore.getState().requestDrafts[ep1.id]).toBeDefined(),
     )
+    act(() => useUIStore.getState().setDraftMethod(ep1.id, 'POST'))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
 
     useUIStore.getState().closeTab(ep1.id)
 
-    // 2026-08-20 UX audit P1-2 — the draft survives closing the tab so it can be
+    // 2026-08-20 UX audit P1-2 — an unsaved draft survives closing the tab so it can be
     // restored if the same endpoint is reopened; only execution/response state clears.
-    expect(useUIStore.getState().requestDrafts[ep1.id]).toBeDefined()
+    expect(useUIStore.getState().requestDrafts[ep1.id]?.method).toBe('POST')
+    expect(useExecutionStore.getState().tabs[ep1.id]).toBeUndefined()
+  })
+
+  it('reseeds a tab with nothing unsaved from the endpoint when it is reopened', async () => {
+    useUIStore.setState({ openTabs: [tab(ep1)], activeTabId: ep1.id })
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+
+    useUIStore.getState().closeTab(ep1.id)
+
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toBeUndefined()
     expect(useExecutionStore.getState().tabs[ep1.id]).toBeUndefined()
   })
 
@@ -1695,5 +1708,143 @@ describe('RequestPanel — contract samples on a synced endpoint', () => {
     await waitFor(() => expect(useUIStore.getState().formRows[ep2.id]?.map((r) => [r.key, r.sample, r.enabled]))
       .toEqual([['email', true, true], ['role', true, false]]))
     expect(useUIStore.getState().saveStatus[ep2.id]).not.toBe('unsaved')
+  })
+})
+
+describe('RequestPanel — trying sync-owned fields on a synced endpoint (F24-RUN)', () => {
+  const SOURCE_URL = 'https://example.com/users'
+
+  function synced(overrides: Partial<typeof ep1> = {}) {
+    return {
+      ...ep1,
+      path: SOURCE_URL,
+      auth_type: 'none' as const,
+      query_params: [{ key: 'status', value: 'open', enabled: true }],
+      source: { key: 'GET /users', removed_at: null },
+      ...overrides,
+    }
+  }
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  it('sends the tried method, path and query key, keeps the tab saved, and saves only the team values', async () => {
+    let current = synced()
+    let sent: { method: string; url: string } | undefined
+    let saved: Record<string, unknown> | undefined
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [current] })),
+      http.post('https://example.com/people', ({ request }) => {
+        sent = { method: request.method, url: request.url }
+        return HttpResponse.json({ ok: true })
+      }),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>
+        current = { ...current, query_params: saved.query_params as typeof current.query_params, updated_at: '2026-01-02T00:00:00.000000Z' }
+        return HttpResponse.json({ data: current })
+      }),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    const method = screen.getByRole('combobox', { name: 'HTTP method' })
+    await waitFor(() => expect(method).toHaveAccessibleDescription(/Not saved: managed by sync\./))
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveAccessibleDescription(/Not saved: managed by sync\./)
+    expect(screen.getAllByRole('textbox', { name: 'Parameter key' })[0]).toHaveAccessibleDescription(/Not saved: managed by sync\./)
+
+    await user.click(method)
+    await user.click(await screen.findByRole('option', { name: 'POST' }))
+    act(() => useUIStore.getState().setDraftUrl(ep1.id, 'https://example.com/people?state=open'))
+
+    // Only sync's fields changed: nothing to save, and the hint names sync's values.
+    await waitFor(() => expect(screen.getByText('GET https://example.com/users')).toBeInTheDocument())
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved')
+    expect(useUIStore.getState().draftChanges[ep1.id]).toEqual([])
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(sent).toEqual({ method: 'POST', url: 'https://example.com/people?state=open' }))
+
+    // A team value (the saved key's value) in the same tab is saved, under sync's key.
+    act(() => useUIStore.getState().setDraftUrl(ep1.id, 'https://example.com/people?status=closed'))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+    await user.keyboard('{Control>}s{/Control}')
+    await waitFor(() => expect(saved).toBeDefined())
+    expect(saved).not.toHaveProperty('method')
+    expect(saved).not.toHaveProperty('path')
+    expect(saved!.query_params).toEqual([{ key: 'status', value: 'closed', enabled: true }])
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved'))
+    // What Send uses stays on screen.
+    expect(screen.getByRole('combobox', { name: 'HTTP method' })).toHaveTextContent('POST')
+  })
+
+  it('reopens a closed tab with sync\'s method and path', async () => {
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [synced()] })),
+    )
+    useUIStore.setState({ openTabs: [tab(ep1)], activeTabId: ep1.id })
+    const { unmount } = renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'HTTP method' })).toHaveAccessibleDescription(/Not saved: managed by sync/))
+
+    act(() => {
+      useUIStore.getState().setDraftMethod(ep1.id, 'DELETE')
+      useUIStore.getState().setDraftUrl(ep1.id, 'https://example.com/elsewhere')
+    })
+    await waitFor(() => expect(screen.getByText('GET https://example.com/users')).toBeInTheDocument())
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved')
+
+    act(() => useUIStore.getState().closeTab(ep1.id))
+    unmount()
+    act(() => useUIStore.getState().openTab(tab(ep1)))
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.getByRole('combobox', { name: 'HTTP method' })).toHaveTextContent('GET')
+    expect(useUIStore.getState().requestDrafts[ep1.id]?.url).toBe(`${SOURCE_URL}?status=open`)
+  })
+
+  it('keeps sync\'s method and path out of a Save while the project\'s integrations failed to load', async () => {
+    let saved: Record<string, unknown> | undefined
+    server.use(
+      http.get(`${API}/projects/:projectId/integrations`, () => HttpResponse.json({ message: 'Server error' }, { status: 500 })),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [synced()] })),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        saved = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: synced({ query_params: saved.query_params as ReturnType<typeof synced>['query_params'] }) })
+      }),
+    )
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    act(() => {
+      useUIStore.getState().setDraftMethod(ep1.id, 'DELETE')
+      useUIStore.getState().setDraftUrl(ep1.id, 'https://example.com/elsewhere?status=closed')
+    })
+    await waitFor(() => expect(useUIStore.getState().draftChanges[ep1.id]?.map((c) => c.field)).toEqual(['queryParams']))
+    await userEvent.setup().keyboard('{Control>}s{/Control}')
+
+    await waitFor(() => expect(saved).toBeDefined())
+    expect(saved).not.toHaveProperty('method')
+    expect(saved).not.toHaveProperty('path')
+    expect(saved!.query_params).toEqual([{ key: 'status', value: 'closed', enabled: true }])
+  })
+
+  it('shows no hint on a hand-made endpoint in a project with an integration', async () => {
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [synced({ source: null })] })),
+    )
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+    await act(() => new Promise((r) => setTimeout(r, 50)))
+
+    expect(screen.queryByText(/Not saved: managed by sync/)).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'HTTP method' })).not.toHaveAttribute('aria-describedby')
   })
 })

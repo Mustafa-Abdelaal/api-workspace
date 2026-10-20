@@ -226,9 +226,11 @@ interface URLBarProps {
    * since neither applies while the URL is sent exactly as typed. */
   baseUrlDisabled?: boolean
   onToggleBaseUrl?: () => void
+  /** Id of a caption describing the URL field (e.g. the "Not saved: managed by sync" hint). */
+  inputDescribedBy?: string
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -335,6 +337,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
           aria-label="Request URL"
+          aria-describedby={inputDescribedBy}
           className={cn(chipModeActive ? 'text-transparent caret-foreground' : undefined, inputClassName)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

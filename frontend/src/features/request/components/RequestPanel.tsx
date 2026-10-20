@@ -16,7 +16,7 @@ import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
-import { useIsSourceManaged, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
+import { useIsSourceManaged, useKeepsSourceFields, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
@@ -24,7 +24,9 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { NotSavedHint } from './NotSavedHint'
 import { pickPathParams } from '@/lib/urlTokens'
+import { getParamsBasePath } from '@/lib/urlUtils'
 import { openingBodyMode } from '@/lib/serializeBody'
 import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from '@/lib/endpointDraftDiff'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -103,6 +105,9 @@ export function RequestPanel({
   const integrations = useProjectIntegrations(!isExampleTab && endpoint?.source ? tab.projectId : '')
   const managedKnown = isExampleTab || (endpoint !== undefined && (!endpoint.source || integrations.isSuccess || integrations.isError))
   const fieldNotes = isExampleTab ? null : endpoint?.field_notes ?? null
+  // The diff follows what Save writes: an imported endpoint keeps sync's method, path and query
+  // keys until its project is known to have no integration (useSaveEndpointDraft does the same).
+  const keepsSourceFields = useKeepsSourceFields(isExampleTab ? null : endpoint)
 
   const initDraft = useUIStore((s) => s.initDraft)
   const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
@@ -170,10 +175,11 @@ export function RequestPanel({
         formRows: formRowsDraft,
         urlencodedRows: urlencodedRowsDraft,
         chainRules: chainRulesDraft,
+        sourceManaged: keepsSourceFields,
       }),
       savedFormStateFromEndpoint(endpoint, bodyModeDraft),
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft, keepsSourceFields])
 
   // Send uses the auth the Auth tab shows, unsaved edits included — like the URL, params
   // and headers. The draft's config may carry a stale `type` after a type switch;
@@ -452,6 +458,11 @@ export function RequestPanel({
   // The stored pick survives a method change; only what's shown falls back to Params while
   // the method can't carry a body, so a POST→GET→POST round trip lands back on Body.
   const shownSubTab = subTab === 'body' && !showBody ? 'params' : subTab
+  // A source-managed endpoint's method and path are sync's: tried here for Send, never saved
+  // (ADR 038 §2, F24-RUN). The hint names sync's values once the tab shows other ones.
+  const sourceHintId = managed ? `${tab.id}-source-not-saved` : undefined
+  const triedPath = getParamsBasePath(draftUrl ?? endpoint.path)
+  const triesSourceFields = activeMethod !== endpoint.method || triedPath !== endpoint.path
 
   return (
     <div ref={containerRef} className="flex flex-col h-full">
@@ -475,11 +486,19 @@ export function RequestPanel({
         {!curlEditMode && (
           <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border shrink-0 bg-muted/[0.03]">
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
-              <MethodSelector tabId={tab.id} />
+              <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} />
             </div>
           </div>
+        )}
+        {!curlEditMode && sourceHintId && (
+          <NotSavedHint id={sourceHintId} className="px-3 py-1 border-b border-border/50 shrink-0">
+            A method or path you change here is used by Send only.
+            {triesSourceFields && (
+              <> Sync&apos;s value: <span className="font-mono">{endpoint.method} {endpoint.path}</span></>
+            )}
+          </NotSavedHint>
         )}
 
         {/* ── Pre-flight refusal banner (2026-08-20 UX audit §19-4) ───────── */}
@@ -628,7 +647,7 @@ export function RequestPanel({
         </div>}
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} onCountChange={setDraftParamCount} />}
+        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
         {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} />}

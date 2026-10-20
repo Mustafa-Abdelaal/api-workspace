@@ -6,6 +6,7 @@ import { createEndpoint, updateEndpoint, deleteEndpoint, duplicateEndpoint, list
 import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
 import { endpointListQueryKey } from './useEndpointList'
 import { useUIStore } from '@/lib/store'
+import { useTreatSourcedAsManaged } from '@/features/projects/queries/useProjectIntegrations'
 import type { CreateEndpointPayload, UpdateEndpointPayload, Endpoint, EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 
@@ -72,19 +73,26 @@ class BulkEndpointUpdateError extends Error {
 
 export function useRemoveStringFromEndpoints(projectId: string) {
   const queryClient = useQueryClient()
+  // A source-managed endpoint (ADR 038 §1) is skipped: sync owns its path and query keys, and a
+  // bulk tool has no "try in Send" mode (F24-RUN). Until the integrations list has loaded, every
+  // imported endpoint counts as managed.
+  const treatSourcedAsManaged = useTreatSourcedAsManaged(projectId)
   return useMutation({
     mutationFn: async (search: string) => {
       const trimmed = search.trim()
-      if (!trimmed) return { affected: 0, skipped: true }
+      if (!trimmed) return { affected: 0, managedSkipped: 0, skipped: true }
 
       const endpoints =
         queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(projectId)) ??
         (await listEndpoints(projectId))
 
       let affected = 0
+      let managedSkipped = 0
       for (const endpoint of endpoints) {
         const payload = stripStringFromEndpoint(endpoint, trimmed)
-        if (payload) {
+        if (payload && treatSourcedAsManaged && endpoint.source) {
+          managedSkipped++
+        } else if (payload) {
           try {
             await updateEndpoint(endpoint.id, payload)
             affected++
@@ -94,19 +102,18 @@ export function useRemoveStringFromEndpoints(projectId: string) {
         }
       }
 
-      return { affected, skipped: false }
+      return { affected, managedSkipped, skipped: false }
     },
-    onSuccess: ({ affected, skipped }) => {
+    onSuccess: ({ affected, managedSkipped, skipped }) => {
       if (skipped) return
 
       void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(projectId) })
-      toast.success(
-        affected === 0
-          ? 'No endpoints contained that string'
-          : affected === 1
-            ? 'Updated 1 endpoint'
-            : `Updated ${affected} endpoints`,
-      )
+      const updated = affected === 0
+        ? managedSkipped > 0 ? 'No endpoints updated' : 'No endpoints contained that string'
+        : affected === 1
+          ? 'Updated 1 endpoint'
+          : `Updated ${affected} endpoints`
+      toast.success(managedSkipped > 0 ? `${updated}, skipped ${managedSkipped} managed by sync` : updated)
     },
     onError: (error) => {
       // A partial failure mid-loop may have already persisted some updates — refresh

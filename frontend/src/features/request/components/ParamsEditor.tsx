@@ -9,6 +9,7 @@ import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
 import { PathParamRows } from './PathParamRows'
 import { FieldNote } from '@/components/FieldNote'
+import { NotSavedHint } from './NotSavedHint'
 import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
@@ -23,6 +24,9 @@ interface ParamsEditorProps {
   tabId: string
   /** The team's notes; a query row shows the one keyed `query:<key>` under it (ADR 038 §3). */
   fieldNotes?: Record<string, string> | null
+  /** A source-managed endpoint (ADR 038 §1): its query keys are sync's, so a key added, renamed
+   *  or removed here is sent but never saved; values and on/off still save (F24-RUN). */
+  sourceManaged?: boolean
   onCountChange?: (count: number) => void
 }
 
@@ -52,7 +56,7 @@ function serializeRows(rows: ParamsEditorRow[]): string {
     .join('&')
 }
 
-export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountChange }: ParamsEditorProps) {
+export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceManaged = false, onCountChange }: ParamsEditorProps) {
   const draftUrl = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setQueryParamDraft = useUIStore((s) => s.setQueryParamDraft)
@@ -157,6 +161,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountCh
   }
 
   const activeCount = rows.filter((r) => r.enabled && (r.key ?? '').trim()).length
+  const keysHintId = sourceManaged ? `${tabId}-query-keys-not-saved` : undefined
 
   useEffect(() => {
     onCountChange?.(activeCount + pathParamKeys.length)
@@ -211,6 +216,11 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountCh
           Bulk Edit
         </button>
       </div>
+      {keysHintId && (
+        <NotSavedHint id={keysHintId} className="px-3 pt-2">
+          A query key you add, rename or remove is used by Send only. Values and on/off still save for the keys already there.
+        </NotSavedHint>
+      )}
 
       {bulkMode ? (
         <div className="flex flex-col gap-1.5 px-3 py-2">
@@ -219,6 +229,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountCh
             onChange={(e) => handleBulkTextChange(e.target.value)}
             placeholder={'status: open\nlimit: 10\n// debug: 1'}
             aria-label="Bulk edit parameters"
+            aria-describedby={keysHintId}
             spellCheck={false}
             className="min-h-[140px] w-full resize-y rounded border border-input bg-input/30 px-2 py-1.5 text-xs font-mono text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors"
           />
@@ -261,6 +272,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, onCountCh
                   value={row.key ?? ''}
                   onChange={(e) => updateRow(row.id, { key: e.target.value })}
                   aria-label="Parameter key"
+                  aria-describedby={keysHintId}
                 />
                 <VariableInput
                   className={cn(

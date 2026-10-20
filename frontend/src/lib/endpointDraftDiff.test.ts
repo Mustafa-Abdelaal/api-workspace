@@ -236,4 +236,77 @@ describe('endpointDraftDiff', () => {
     const [change] = diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint))
     expect(change).toMatchObject({ field: 'chainRules', label: 'Extractions', before: '(none)', after: '$.data.token → token (env)' })
   })
+
+  // F24-RUN: a source-managed endpoint's method, path and query keys are tried in Send, never saved.
+  describe('on a source-managed endpoint', () => {
+    const synced = makeEndpoint({
+      path: '/users/:id',
+      path_params: { id: '7' },
+      query_params: [
+        { key: 'status', value: 'open', enabled: true },
+        { key: 'tag', value: 'a', enabled: true },
+        { key: 'tag', value: 'b', enabled: false },
+      ],
+      source: { key: 'GET /users/{id}', removed_at: null },
+    })
+
+    it('keeps the saved method, path and query keys, and takes values and on/off by key', () => {
+      const current = buildCurrentFormState(synced, {
+        draft: { method: 'DELETE', url: '/users/:id/extra?state=x&tag=c', headers: [], body: '' },
+        pathParamDraft: { id: '8' },
+        queryParamDraft: [
+          { key: 'state', value: 'x', enabled: true }, // `status` renamed: not saved
+          { key: 'tag', value: 'c', enabled: true },
+          { key: 'tag', value: 'd', enabled: true },
+          { key: 'debug', value: '1', enabled: true }, // added: not saved
+        ],
+        sourceManaged: true,
+      })
+
+      expect(current.method).toBe('GET')
+      expect(current.path).toBe('/users/:id')
+      expect(current.pathParams).toEqual({ id: '8' })
+      expect(current.queryParams).toEqual([
+        { key: 'status', value: 'open', enabled: true },
+        { key: 'tag', value: 'c', enabled: true },
+        { key: 'tag', value: 'd', enabled: true },
+      ])
+    })
+
+    it('shows no diff when only the method, path or query keys changed', () => {
+      const current = buildCurrentFormState(synced, {
+        draft: { method: 'POST', url: '/people/:id?status=open&tag=a&extra=1', headers: [], body: '' },
+        queryParamDraft: [
+          { key: 'status', value: 'open', enabled: true },
+          { key: 'tag', value: 'a', enabled: true },
+          { key: 'tag', value: 'b', enabled: false },
+          { key: 'extra', value: '1', enabled: true },
+        ],
+        sourceManaged: true,
+      })
+
+      expect(diffEndpointFormState(current, savedFormStateFromEndpoint(synced))).toEqual([])
+    })
+
+    it('still reports a query value change', () => {
+      const current = buildCurrentFormState(synced, {
+        draft: { method: 'GET', url: '/users/:id?status=closed', headers: [], body: '' },
+        queryParamDraft: [{ key: 'status', value: 'closed', enabled: true }],
+        sourceManaged: true,
+      })
+
+      expect(diffEndpointFormState(current, savedFormStateFromEndpoint(synced)).map((c) => c.field)).toEqual(['queryParams'])
+    })
+
+    it('saves everything as edited on a hand-made endpoint', () => {
+      const current = buildCurrentFormState(synced, {
+        draft: { method: 'POST', url: '/people/:id', headers: [], body: '' },
+        queryParamDraft: [{ key: 'extra', value: '1', enabled: true }],
+      })
+
+      expect(current.method).toBe('POST')
+      expect(current.path).toBe('/people/:id')
+      expect(current.queryParams).toEqual([{ key: 'extra', value: '1', enabled: true }])
+    })
+  })
 })

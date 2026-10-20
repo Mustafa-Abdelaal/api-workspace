@@ -27,3 +27,19 @@ export function useIsSourceManaged(row: { project_id: string; source: unknown } 
   const synced = useProjectHasIntegration(row?.source ? row.project_id : '')
   return !!row?.source && synced
 }
+
+/** Whether a write must treat rows with a source key as source-managed: true unless the project's
+ *  integrations have loaded and there are none. A pending or failed list counts as managed, so a
+ *  Save or a bulk edit never writes sync's fields on a guess (F24-RUN). */
+export function useTreatSourcedAsManaged(projectId: string): boolean {
+  const { data, isSuccess } = useProjectIntegrations(projectId)
+  return !isSuccess || (data?.length ?? 0) > 0
+}
+
+/** Whether Save and the dirty diff keep an endpoint's method, path and query keys as saved
+ *  (ADR 038 §2, F24-RUN): for an imported endpoint, unless its project is known to have no
+ *  integration. Hand-made endpoints always save everything. */
+export function useKeepsSourceFields(row: { project_id: string; source: unknown } | null | undefined): boolean {
+  const treatAsManaged = useTreatSourcedAsManaged(row?.source ? row.project_id : '')
+  return !!row?.source && treatAsManaged
+}

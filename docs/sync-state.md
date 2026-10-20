@@ -13,6 +13,12 @@ last_synced_commit: 2de3362
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
      2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
      (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-20 (Phase 8 F24-RUN): the slice after 38e8f79 (the Run view's method, path and query keys of a
+     source-managed endpoint are sent but never saved, with a "Not saved: managed by sync" hint; a clean tab reopens
+     from the endpoint; the bulk Remove a string tool skips managed endpoints and counts them) carries its own README,
+     user endpoints/project-management, technical project-management, ADR 038, phase-8 (F24 ticked) and backlog
+     edits. No visual-guide screenshot shows a synced endpoint's Run view or the bulk tool in a synced project (its
+     "skipped" sentence shows only there), so none is stale. -->
 <!-- 2026-10-20 (Phase 8 F24c): the slice after 3391f86 (endpoints.notes/field_notes, create seeds only examples and
      defaults in a project with an integration, the Run view's Form merges the contract's samples, Team notes in the
      summary card and the Edit dialog, field notes under body/query/header rows) carries its own README, user

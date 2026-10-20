@@ -6,6 +6,7 @@ import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
 import { buildCurrentFormState } from '@/lib/endpointDraftDiff'
 import { normalizeChainRules } from '@/lib/chainRules'
+import { useKeepsSourceFields } from '@/features/projects/queries/useProjectIntegrations'
 import type { Endpoint } from '@/types/endpoint'
 
 /** `toastApiError` deliberately stays silent on a 422 — every other caller shows
@@ -42,13 +43,17 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const markDraftSeeded = useUIStore((s) => s.markDraftSeeded)
   const updateEndpoint = useUpdateEndpoint(projectId)
+  // A source-managed endpoint's method, path and query keys are sent as shown but never saved
+  // (ADR 038 §2, F24-RUN); the rest of the tab (the team layer) saves as usual. An imported
+  // endpoint counts as managed until its project is known to have no integration.
+  const sourceManaged = useKeepsSourceFields(endpoint)
 
   const save = useCallback((onSettled?: (ok: boolean) => void) => {
     if (!endpoint) return
     // The single source of truth for "what Save submits" — also used by the
     // unsaved-changes diff (lib/endpointDraftDiff.ts) so the two can never disagree.
     const formState = buildCurrentFormState(endpoint, {
-      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules,
+      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged,
     })
 
     setSaveStatus(tabId, 'saving')
@@ -56,8 +61,9 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
       {
         id: endpoint.id,
         payload: {
-          method: formState.method,
-          path: formState.path,
+          // Left out for a source-managed endpoint, so a Save from a tab opened before a push
+          // can't put back the method or path that push replaced.
+          ...(sourceManaged ? {} : { method: formState.method, path: formState.path }),
           path_params: Object.keys(formState.pathParams).length > 0 ? formState.pathParams : null,
           query_params: formState.queryParams,
           headers: formState.headers,
@@ -87,7 +93,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         onError: (error) => { setSaveStatus(tabId, 'unsaved'); notifySaveError(error); onSettled?.(false) },
       },
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
 
   return { save, isSaving: updateEndpoint.isPending }
 }

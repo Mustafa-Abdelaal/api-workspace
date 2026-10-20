@@ -136,6 +136,13 @@ export type FieldColumnWidths = Record<FieldColumnSide, Partial<Record<FieldColu
 
 const FIELD_COLUMN_WIDTHS_KEY = 'postboy:field-column-widths'
 
+/** A copy of a per-tab record without `key`. */
+function _without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const next = { ...record }
+  delete next[key]
+  return next
+}
+
 function _readFieldColumnWidths(): FieldColumnWidths {
   try {
     const parsed = JSON.parse(localStorage.getItem(FIELD_COLUMN_WIDTHS_KEY) ?? '{}') as Partial<FieldColumnWidths>
@@ -1177,7 +1184,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       nextActiveId = successor?.id ?? null
     }
 
-    // Deliberately does NOT clear requestDrafts/chainRules/bodyModes/formRows/
+    // Deliberately does NOT clear an unsaved requestDrafts/chainRules/bodyModes/formRows/
     // disabledProjectHeaders for this tab id (2026-08-20 UX audit P1-2) — an endpoint
     // tab's id is the endpoint's own id (stable across opens), so keeping this
     // in-memory editing state around lets a dirty method/URL/body/header edit survive
@@ -1186,6 +1193,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // state (not an edit the user made) is cleared, matching prior behavior. scenarioDrafts
     // follows the same rule for Workflow tabs (P2-7) — an in-progress edit survives closing
     // and reopening the same Workflow's tab.
+    // An endpoint tab with nothing unsaved reopens from the endpoint: its request draft equals
+    // the saved state, except for what Save never writes, a source-managed endpoint's method,
+    // path and query keys tried in Send (ADR 038 §2, F24-RUN), which reopening resets.
+    const closing = openTabs[idx]
+    const { requestDrafts, queryParamDrafts, pathParamDrafts, saveStatus } = get()
+    const reseed = closing.type === 'endpoint' && saveStatus[id] === 'saved'
+      ? {
+          requestDrafts: _without(requestDrafts, id),
+          queryParamDrafts: _without(queryParamDrafts, id),
+          pathParamDrafts: _without(pathParamDrafts, id),
+        }
+      : {}
     useExecutionStore.getState().clearTab(id)
     _persistTabs(next, nextActiveId)
 
@@ -1193,6 +1212,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       openTabs: next,
       activeTabId: nextActiveId,
       selectedProjectId: _projectIdForTab(next, nextActiveId) || get().selectedProjectId,
+      ...reseed,
     })
   },
 

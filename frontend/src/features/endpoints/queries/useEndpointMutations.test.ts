@@ -150,7 +150,7 @@ describe('useRemoveStringFromEndpoints', () => {
     await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
 
     expect(patchCount).toBe(1)
-    expect(result.current.remove.data).toEqual({ affected: 1, skipped: false })
+    expect(result.current.remove.data).toEqual({ affected: 1, managedSkipped: 0, skipped: false })
     expect(fetchCount).toBeGreaterThan(fetchesBefore)
   })
 
@@ -175,7 +175,7 @@ describe('useRemoveStringFromEndpoints', () => {
     result.current.remove.mutate('{{tenant.url}}')
     await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
 
-    expect(result.current.remove.data).toEqual({ affected: 0, skipped: false })
+    expect(result.current.remove.data).toEqual({ affected: 0, managedSkipped: 0, skipped: false })
     expect(patchCount).toBe(0)
   })
 
@@ -205,7 +205,7 @@ describe('useRemoveStringFromEndpoints', () => {
     result.current.remove.mutate('   ')
     await waitFor(() => expect(result.current.remove.isSuccess).toBe(true))
 
-    expect(result.current.remove.data).toEqual({ affected: 0, skipped: true })
+    expect(result.current.remove.data).toEqual({ affected: 0, managedSkipped: 0, skipped: true })
     expect(patchCount).toBe(0)
     expect(listFetchCount).toBe(listFetchesBefore)
   })

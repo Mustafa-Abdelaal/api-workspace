@@ -282,3 +282,35 @@ describe('ParamsEditor — team notes (ADR 038 §3)', () => {
     expect(screen.getByLabelText('Parameter value')).toHaveAccessibleDescription('Team note: Starts at 1')
   })
 })
+
+describe('ParamsEditor — query keys of a source-managed endpoint (F24-RUN)', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  const endpoint = { ...baseEndpoint, query_params: [{ key: 'page', value: '1', enabled: true }] }
+
+  it('keeps the key cells editable and describes them, and the bulk editor, as not saved', async () => {
+    const user = userEvent.setup()
+    seedDraft('/users?page=1')
+    renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} sourceManaged />)
+
+    const hint = 'Not saved: managed by sync. A query key you add, rename or remove is used by Send only. Values and on/off still save for the keys already there.'
+    const key = screen.getByLabelText('Parameter key')
+    expect(key).toBeEnabled()
+    expect(key).toHaveAccessibleDescription(hint)
+    fireEvent.change(key, { target: { value: 'offset' } })
+    expect(useUIStore.getState().requestDrafts[tabId]?.url).toBe('/users?offset=1')
+
+    await user.click(screen.getByRole('tab', { name: 'Bulk Edit' }))
+    expect(screen.getByLabelText('Bulk edit parameters')).toHaveAccessibleDescription(hint)
+  })
+
+  it('shows no hint for a hand-made endpoint', () => {
+    seedDraft('/users?page=1')
+    renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
+    expect(screen.queryByText(/Not saved: managed by sync/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Parameter key')).not.toHaveAttribute('aria-describedby')
+  })
+})

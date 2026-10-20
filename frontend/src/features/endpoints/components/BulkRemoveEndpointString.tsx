@@ -15,6 +15,7 @@ import {
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useRemoveStringFromEndpoints } from '@/features/endpoints/queries/useEndpointMutations'
 import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
+import { useProjectHasIntegration, useTreatSourcedAsManaged } from '@/features/projects/queries/useProjectIntegrations'
 
 interface BulkRemoveEndpointStringProps {
   projectId: string
@@ -25,12 +26,21 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
   const [showConfirm, setShowConfirm] = useState(false)
   const { data: endpoints } = useEndpointList(projectId)
   const removeString = useRemoveStringFromEndpoints(projectId)
+  // Source-managed endpoints (ADR 038 §1) are skipped and counted (F24-RUN), like the mutation:
+  // until the integrations list has loaded (or when it failed), every imported endpoint is.
+  const treatSourcedAsManaged = useTreatSourcedAsManaged(projectId)
+  const hasIntegration = useProjectHasIntegration(projectId)
 
   const trimmed = search.trim()
-  const affectedCount = useMemo(() => {
-    if (!trimmed || !endpoints) return 0
-    return endpoints.filter((endpoint) => stripStringFromEndpoint(endpoint, trimmed) !== null).length
-  }, [trimmed, endpoints])
+  const { affectedCount, managedCount } = useMemo(() => {
+    if (!trimmed || !endpoints) return { affectedCount: 0, managedCount: 0 }
+    const matching = endpoints.filter((endpoint) => stripStringFromEndpoint(endpoint, trimmed) !== null)
+    const managed = treatSourcedAsManaged ? matching.filter((endpoint) => endpoint.source).length : 0
+    return { affectedCount: matching.length - managed, managedCount: managed }
+  }, [trimmed, endpoints, treatSourcedAsManaged])
+  const skipNote = managedCount > 0
+    ? `Skips ${managedCount} endpoint${managedCount === 1 ? '' : 's'} managed by sync that contain${managedCount === 1 ? 's' : ''} it: sync owns ${managedCount === 1 ? 'its' : 'their'} path and query keys.`
+    : null
 
   function handleConfirm() {
     removeString.mutate(trimmed, {
@@ -57,7 +67,7 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
       <p className="text-[11px] text-muted-foreground">
         Strips this exact text (a literal match, not a pattern) from every endpoint&apos;s path,
         query params, headers, and auth config in this project. Useful for cleaning up junk
-        variable syntax left over from an import.
+        variable syntax left over from an import.{hasIntegration && ' Endpoints managed by sync are skipped.'}
       </p>
       <div>
         <Button
@@ -66,12 +76,18 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
           className="h-7 px-3 text-xs"
           onClick={() => setShowConfirm(true)}
           disabled={!trimmed || affectedCount === 0 || removeString.isPending}
+          aria-describedby={skipNote ? 'bulk-remove-string-skipped' : undefined}
         >
           {trimmed
             ? `Remove from ${affectedCount} endpoint${affectedCount === 1 ? '' : 's'}`
             : 'Remove from endpoints'}
         </Button>
       </div>
+      {skipNote && (
+        <p id="bulk-remove-string-skipped" className="text-[11px] text-muted-foreground">
+          {skipNote}
+        </p>
+      )}
 
       <AlertDialog open={showConfirm} onOpenChange={setShowConfirm}>
         <AlertDialogContent>
@@ -80,7 +96,7 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
             <AlertDialogDescription>
               This will remove every occurrence of <code className="font-mono">{trimmed}</code>{' '}
               from {affectedCount} endpoint{affectedCount === 1 ? '' : 's'} in this project. This
-              cannot be undone.
+              cannot be undone.{skipNote && ` ${skipNote}`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

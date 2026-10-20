@@ -42,6 +42,23 @@ export interface EndpointDraftPieces {
   formRows?: FormBodyRow[]
   urlencodedRows?: FormBodyRow[]
   chainRules?: ChainRule[]
+  /** A source-managed endpoint (ADR 038 §1): its method, path and query keys belong to sync, so
+   *  what the tab shows for them is sent but never saved (F24-RUN). */
+  sourceManaged?: boolean
+}
+
+/** The query rows Save writes for a source-managed endpoint: the saved rows' keys and order,
+ *  with each row's value and on/off taken from the tab's row of the same key (the nth row of a
+ *  key matches the nth saved one). A key the tab added, renamed or removed changes nothing:
+ *  query keys are source layer and are only tried in Send (ADR 038 §2, F24-RUN). */
+function teamQueryParams(saved: QueryParamRow[], draft: QueryParamRow[]): QueryParamRow[] {
+  const pool = [...draft]
+  return saved.map((row) => {
+    const i = pool.findIndex((d) => d.key === row.key)
+    if (i === -1) return row
+    const [match] = pool.splice(i, 1)
+    return { key: row.key, value: match.value, enabled: match.enabled }
+  })
 }
 
 // `none`/`inherit` never carry a config. Otherwise routes through the same
@@ -67,7 +84,7 @@ function normalizeAuthConfig(authType: EndpointAuthType, config: AuthConfig | nu
  * possibly-stale persisted body string) once a draft has been seeded.
  */
 export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftPieces): EndpointFormState {
-  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules } = pieces
+  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged } = pieces
 
   const authType = authDraft?.authType ?? endpoint.auth_type
   const authConfig = normalizeAuthConfig(authType, authDraft?.config ?? endpoint.auth_config)
@@ -80,13 +97,16 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
       ? serializeFormRowsToJson(teamFormRows(formRows ?? []))
       : (draft?.body ?? endpoint.body ?? '')
 
-  const path = getParamsBasePath(draft?.url ?? endpoint.path)
+  // A source-managed endpoint keeps sync's method and path: the tab's own are sent, not saved.
+  const path = sourceManaged ? endpoint.path : getParamsBasePath(draft?.url ?? endpoint.path)
+  const toRow = ({ key, value, enabled }: QueryParamRow) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })
+  const queryParams = (queryParamDraft ?? endpoint.query_params ?? []).map(toRow)
 
   return {
-    method: draft?.method ?? endpoint.method,
+    method: sourceManaged ? endpoint.method : draft?.method ?? endpoint.method,
     path,
     pathParams: pickPathParams(path, pathParamDraft ?? endpoint.path_params) ?? {},
-    queryParams: (queryParamDraft ?? endpoint.query_params ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
+    queryParams: sourceManaged ? teamQueryParams((endpoint.query_params ?? []).map(toRow), queryParams) : queryParams,
     headers: (draft?.headers ?? endpoint.headers ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
     authType,
     authConfig,
