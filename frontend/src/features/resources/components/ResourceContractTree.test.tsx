@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockResources, mockResourceFields } from '@/test/handlers'
+import { mockUser, mockResources, mockResourceFields, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { ResourceContractTree } from './ResourceContractTree'
 import type { Resource } from '@/types/resource'
 import type { Field } from '@/types/field'
@@ -133,6 +133,21 @@ describe('ResourceContractTree', () => {
 
     expect(useUIStore.getState().fieldManagerResourceId).toBe(userResource.id)
     expect(screen.queryByText('email')).not.toBeInTheDocument()
+  })
+
+  it('labels a nested Resource View when it is source-managed or the viewer can\'t edit', async () => {
+    mockNestedFieldEndpoints({ [loginResource.id]: loginFields, [userResource.id]: userFields })
+    server.use(syncedProjectIntegrationsHandler())
+    const managedUser = { ...userResource, source: { key: 'UserResource' } }
+    const { unmount } = renderWithProviders(
+      <ResourceContractTree resourceId={loginResource.id} allResources={[...mockResources, loginResource, managedUser]} />,
+    )
+    expect(await screen.findByRole('button', { name: `View ${userResource.name}` })).toBeInTheDocument()
+    unmount()
+
+    renderWithProviders(<ResourceContractTree resourceId={loginResource.id} allResources={allResources} canEditResources={false} />)
+    expect(await screen.findByRole('button', { name: `View ${userResource.name}` })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: `Edit ${userResource.name}` })).not.toBeInTheDocument()
   })
 
   // ── Required/nullable indicators ──────────────────────────────────────────────

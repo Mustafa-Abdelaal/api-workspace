@@ -94,3 +94,32 @@ export function computeFolderMoveTarget(
   const order = position === 'before' ? targetIndex : targetIndex + 1
   return { parent_id: target.parent_id, order }
 }
+
+/** The sidebar's root drop zone's droppable id (`FolderTreePanel`). */
+export const ROOT_DROP_ID = '__root__'
+
+/** The folder an endpoint dropped on `overId` lands in: the root zone, a folder row, or the
+ *  folder of the endpoint row it's dropped on; anything else keeps `current`. */
+export function endpointDropFolderId(
+  overId: string,
+  current: string | null,
+  folders: Pick<Folder, 'id'>[],
+  endpoints: Pick<Endpoint, 'id' | 'folder_id'>[],
+): string | null {
+  if (overId === ROOT_DROP_ID) return null
+  if (folders.some((f) => f.id === overId)) return overId
+  const overEndpoint = endpoints.find((e) => e.id === overId)
+  return overEndpoint ? overEndpoint.folder_id : current
+}
+
+/** Whether dropping `dragged` on `overId` would move a placement-locked endpoint (source-managed,
+ *  ADR 038 §2) into another folder. Reordering it within its own folder is allowed. */
+export function isLockedEndpointMove(
+  dragged: Pick<Endpoint, 'folder_id'>,
+  overId: string,
+  placementLocked: boolean,
+  folders: Pick<Folder, 'id'>[],
+  endpoints: Pick<Endpoint, 'id' | 'folder_id'>[],
+): boolean {
+  return placementLocked && endpointDropFolderId(overId, dragged.folder_id, folders, endpoints) !== dragged.folder_id
+}

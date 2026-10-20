@@ -12,6 +12,12 @@ last_synced_commit: 2de3362
      stale. Interim gaps F24b/F24c close: after create a managed import never writes `body`, so a request field the
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge); and a re-import
      that only reverts a hand rename reads "Nothing to change" in the Import dialog (F24b locks the rename). -->
+<!-- 2026-10-20 (Phase 8 F24b): the slice after 4bf9868 (UI locks: Contract view, imported Resources and the Edit
+     dialog read-only except auth, same-folder reorder only, Delete explains instead of deleting) carries its own
+     README, user endpoints/folders/project-management, technical project-management, ADR 038 and phase-8 edits.
+     F24a's rename gap is closed in the UI: a hand rename is no longer possible there, so a re-import has none to
+     revert (a rename made through the API is still put back silently, as ADR 038 §2 accepts). No visual-guide
+     screenshot shows a synced project's sidebar, Edit dialog or Contract view, so none is stale. -->
 <!-- 2026-10-19 (WF-ANY-01): advanced 9215cad..c688bd3 — 28b3a3a (safety-net floor) and c688bd3 (ADR 038 decision,
      sender guide; docs only) carry their own Docs: lines. The WF-ANY-01 slice after it (non-editors' write-backs go to
      their own overrides; `· personal` scope and run marks) carries its own README, scenario-suite and

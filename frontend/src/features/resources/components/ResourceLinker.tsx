@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Layers, Link2Off, Pencil, Plus } from 'lucide-react'
+import { Eye, Layers, Link2Off, Pencil, Plus } from 'lucide-react'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import {
   Select,
   SelectContent,
@@ -28,10 +29,14 @@ const CREATE_NEW = '__create_new__'
 interface ResourceLinkerProps {
   endpoint: Endpoint
   resources: Resource[]
+  /** May link, unlink or create a Resource for this endpoint. */
   canEdit: boolean
+  /** The viewer's edit right on the project's Resources; defaults to `canEdit`. Labels the linked
+   *  Resource's open button Edit or View, with the Resource's own source-managed state (ADR 038 §2). */
+  canEditResources?: boolean
 }
 
-export function ResourceLinker({ endpoint, resources, canEdit }: ResourceLinkerProps) {
+export function ResourceLinker({ endpoint, resources, canEdit, canEditResources = canEdit }: ResourceLinkerProps) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showUnlinkAlert, setShowUnlinkAlert] = useState(false)
   const linkResource = useLinkResource(endpoint.project_id)
@@ -40,6 +45,8 @@ export function ResourceLinker({ endpoint, resources, canEdit }: ResourceLinkerP
   const linkedResource = endpoint.resource_id
     ? (resources.find((r) => r.id === endpoint.resource_id) ?? null)
     : null
+  const linkedManaged = useIsSourceManaged(linkedResource)
+  const linkedEditable = canEditResources && !linkedManaged
 
   function handleSelect(value: string) {
     if (value === CREATE_NEW) {
@@ -70,10 +77,10 @@ export function ResourceLinker({ endpoint, resources, canEdit }: ResourceLinkerP
             type="button"
             className="h-6 w-6 shrink-0 flex items-center justify-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
             onClick={() => openResourceFieldManager(linkedResource.id)}
-            aria-label={`Edit ${linkedResource.name}`}
-            title="Edit Resource"
+            aria-label={`${linkedEditable ? 'Edit' : 'View'} ${linkedResource.name}`}
+            title={linkedEditable ? 'Edit Resource' : 'View Resource'}
           >
-            <Pencil size={12} />
+            {linkedEditable ? <Pencil size={12} /> : <Eye size={12} />}
           </button>
           {canEdit && (
             <button

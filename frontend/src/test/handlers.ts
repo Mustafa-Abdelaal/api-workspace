@@ -402,6 +402,27 @@ export const mockFolders: Folder[] = [
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — handlers must match that base.
 const API = 'http://localhost:8000/api'
 
+/** `GET /projects/:id/integrations` with one integration, which makes every imported row of the
+ *  project source-managed (ADR 038 §1). Pass to `server.use()`. */
+export function syncedProjectIntegrationsHandler() {
+  return http.get(`${API}/projects/:projectId/integrations`, ({ params }) =>
+    HttpResponse.json({
+      data: [{
+        id: '01JRTEST000000INTEGRATION1',
+        project_id: params.projectId as string,
+        key: 'pms',
+        token_last_four: 'wxyz',
+        last_synced_at: null,
+        last_status: null,
+        last_summary: null,
+        last_source: null,
+        last_error: null,
+        created_at: '2026-09-28T00:00:00.000000Z',
+      }],
+    }),
+  )
+}
+
 export const handlers = [
   // ── Health ──────────────────────────────────────────────────────────────────
 

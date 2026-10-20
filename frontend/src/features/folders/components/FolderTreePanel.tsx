@@ -28,12 +28,16 @@ import { useCreateFolder, useUpdateFolder } from '@/features/folders/queries/use
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
+import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useUIStore } from '@/lib/store'
 import {
   subtreeHasEndpoint,
   descendantIds,
   resolveDropPosition,
   computeFolderMoveTarget,
+  endpointDropFolderId,
+  isLockedEndpointMove,
+  ROOT_DROP_ID,
   type FolderDropPosition,
 } from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
@@ -45,8 +49,6 @@ import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
-
-const ROOT_DROP_ID = '__root__'
 
 function RootDropZone() {
   const { setNodeRef, isOver } = useDroppable({ id: ROOT_DROP_ID })
@@ -139,6 +141,10 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()
+  // A source-managed endpoint's folder comes from the code (ADR 038 §2): it can be reordered
+  // within its folder, never dropped into another one. Folder rows themselves stay movable.
+  const projectSynced = useProjectHasIntegration(projectId)
+  const isPlacementLocked = (endpoint: Endpoint) => projectSynced && !!endpoint.source
 
   // KeyboardSensor is required, not optional polish: dnd-kit unconditionally announces
   // "to pick up a draggable item, press the space bar" to screen readers via the drag
@@ -189,10 +195,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     () => ({
       onDragStart: ({ active }) =>
         `Picked up ${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])}.`,
-      onDragOver: ({ active, over }) =>
-        over
-          ? `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is over ${describeDragItem(over.id as string, folders ?? [], endpoints ?? [])}.`
-          : `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is no longer over a droppable area.`,
+      onDragOver: ({ active, over }) => {
+        if (!over) return `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is no longer over a droppable area.`
+        // The red overlay's hint, said aloud too (A11Y-07).
+        const dragged = (endpoints ?? []).find((e) => e.id === active.id)
+        const locked = !!dragged && isLockedEndpointMove(dragged, over.id as string, projectSynced && !!dragged.source, folders ?? [], endpoints ?? [])
+        return `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} is over ${describeDragItem(over.id as string, folders ?? [], endpoints ?? [])}.${locked ? ' Can’t move here: its folder is managed by sync.' : ''}`
+      },
       onDragEnd: ({ active, over }) =>
         over
           ? `${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} was dropped on ${describeDragItem(over.id as string, folders ?? [], endpoints ?? [])}.`
@@ -200,7 +209,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       onDragCancel: ({ active }) =>
         `Dragging ${describeDragItem(active.id as string, folders ?? [], endpoints ?? [])} was cancelled.`,
     }),
-    [folders, endpoints],
+    [folders, endpoints, projectSynced],
   )
 
   const isFiltering = filterQuery.trim().length > 0
@@ -458,8 +467,14 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }
 
   function handleDragOver(event: DragMoveEvent | DragOverEvent) {
-    if (!draggedFolderId) { setOverInvalid(false); return }
     const overId = event.over?.id as string | undefined
+    if (!draggedFolderId) {
+      setOverInvalid(
+        !!activeEndpoint && !!overId
+          && isLockedEndpointMove(activeEndpoint, overId, isPlacementLocked(activeEndpoint), folders ?? [], endpoints ?? []),
+      )
+      return
+    }
     const hovered = resolveHoveredFolder(event)
     if (!hovered) {
       setOverInvalid(!!overId && invalidDropIds.has(overId))
@@ -553,17 +568,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
     const allFolderIds = new Set((folders ?? []).map((f) => f.id))
 
-    let newFolderId: string | null = dragged.folder_id
+    const newFolderId = endpointDropFolderId(overId, dragged.folder_id, folders ?? [], endpoints ?? [])
 
-    if (overId === ROOT_DROP_ID) {
-      newFolderId = null
-    } else if (allFolderIds.has(overId)) {
-      newFolderId = overId
-    } else {
-      const overEndpoint = (endpoints ?? []).find((e) => e.id === overId)
-      if (overEndpoint) {
-        newFolderId = overEndpoint.folder_id
-      }
+    if (isLockedEndpointMove(dragged, overId, isPlacementLocked(dragged), folders ?? [], endpoints ?? [])) {
+      toast(`"${dragged.name ?? dragged.path}" stays in its folder`, {
+        description: 'It’s managed by sync: its folder comes from the code, and every push files it there.',
+      })
+      return
     }
 
     const group = (endpoints ?? [])
@@ -837,13 +848,26 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
       <DragOverlay>
         {activeEndpoint && (
-          <div className="h-7 px-1 flex items-center gap-1 rounded-sm bg-accent text-accent-foreground shadow-lg opacity-90 cursor-grabbing">
-            <div className="w-3" />
-            <MethodBadge method={activeEndpoint.method} />
-            {activeEndpoint.name ? (
-              <span className="flex-1 truncate text-xs">{activeEndpoint.name}</span>
-            ) : (
-              <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{activeEndpoint.path}</span>
+          // Hint kept `absolute`, out of the measured rect, as for the folder overlay below.
+          <div className="relative">
+            <div
+              className={cn(
+                'h-7 px-1 flex items-center gap-1 rounded-sm shadow-lg opacity-90 cursor-grabbing',
+                overInvalid ? 'bg-red-500/10 text-red-700 dark:text-red-400' : 'bg-accent text-accent-foreground',
+              )}
+            >
+              <div className="w-3" />
+              <MethodBadge method={activeEndpoint.method} />
+              {activeEndpoint.name ? (
+                <span className="flex-1 truncate text-xs">{activeEndpoint.name}</span>
+              ) : (
+                <span className="flex-1 truncate font-mono text-xs text-muted-foreground">{activeEndpoint.path}</span>
+              )}
+            </div>
+            {overInvalid && (
+              <span className="absolute top-full inset-x-0 mt-1 text-[10px] text-red-700 dark:text-red-400 bg-background/90 rounded-sm px-1.5 py-0.5 shadow-sm">
+                Managed by sync: its folder comes from the code
+              </span>
             )}
           </div>
         )}

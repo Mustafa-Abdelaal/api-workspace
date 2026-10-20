@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react'
 import { FileCode2, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
+import { ManagedBySyncNotice } from '@/components/ManagedBySyncNotice'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { DTOManager } from './DTOManager'
 import { GenerateDTODialog } from './GenerateDTODialog'
 import { QueryParamEnvironments } from './QueryParamEnvironments'
@@ -30,7 +32,10 @@ interface ContractViewProps {
 const RESPONSE_INFO =
   'The shape your API returns. Postboy checks every live response against it and flags drift. One Resource can serve many endpoints; the shape controls say how this endpoint wraps it.'
 
-export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
+export function ContractView({ endpoint, tabId, canEdit: canEditProject }: ContractViewProps) {
+  // A source-managed endpoint's contract is sync's source layer, read-only here (ADR 038 §2).
+  const managed = useIsSourceManaged(endpoint)
+  const canEdit = canEditProject && !managed
   const { data: resources = [] } = useResourceList(endpoint.project_id)
   const { data: dto, isLoading: dtoLoading } = useDTOQuery(endpoint.id)
   const linkedResource = endpoint.resource_id
@@ -59,7 +64,14 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
     // No ambient texture here: this view is data the user reads field by field (DESIGN.md).
     <div className="h-full overflow-y-auto">
       <div className="flex flex-col gap-6 px-5 py-4 max-w-5xl">
-        {!canEdit && <RestrictedAccessNotice resource="contracts" />}
+        {!canEditProject && <RestrictedAccessNotice resource="contracts" />}
+        {canEditProject && managed && (
+          <ManagedBySyncNotice>
+            Every push writes this contract from the code: the request schema and the response
+            Resource and its shape. It&apos;s read-only here; change it in the code and the next push
+            brings it in.
+          </ManagedBySyncNotice>
+        )}
 
         {showGuidedEmptyState && (
           <div className="flex flex-col gap-3">
@@ -146,7 +158,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
             info={RESPONSE_INFO}
             meta={
               <>
-                <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} />
+                <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} canEditResources={canEditProject} />
                 {linkedResource && resourceFields && (
                   <span className="text-xs text-muted-foreground">
                     {resourceFields.length} {linkedResource.parent_id ? 'own ' : ''}field{resourceFields.length === 1 ? '' : 's'}
@@ -173,6 +185,7 @@ export function ContractView({ endpoint, tabId, canEdit }: ContractViewProps) {
                 allResources={resources}
                 environments={environments?.resource}
                 controls
+                canEditResources={canEditProject}
                 envelope={{
                   underData: isUnderData(endpoint),
                   isList: endpoint.response_shape !== 'single',

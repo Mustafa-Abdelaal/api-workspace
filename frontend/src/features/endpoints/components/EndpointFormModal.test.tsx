@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId, setMockGlobalVariables, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { EndpointFormModal } from './EndpointFormModal'
 
 const API = 'http://localhost:8000/api'
@@ -339,6 +339,54 @@ describe('EndpointFormModal — edit mode', () => {
       expect.objectContaining({ path: '/users/v2' }),
     ))
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+})
+
+describe('EndpointFormModal — source-managed endpoint (ADR 038 §2)', () => {
+  const imported = { ...mockEndpoints[0], name: 'List users', source: { key: 'GET /users', removed_at: null } }
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('locks the source layer with a reason, keeps auth editable, and still saves', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: imported })
+      }),
+    )
+    renderEditModal(imported)
+
+    expect(await screen.findByText('From OpenAPI, managed by sync.')).toBeInTheDocument()
+    const name = screen.getByRole('textbox', { name: 'Endpoint name' })
+    expect(name).toHaveAttribute('readonly')
+    expect(name).toHaveAccessibleDescription(/Every push writes this endpoint.s name/)
+    expect(screen.getByRole('textbox', { name: 'Endpoint path' })).toHaveAttribute('readonly')
+    expect(screen.getByRole('textbox', { name: 'Endpoint description' })).toHaveAttribute('readonly')
+    expect(screen.queryByRole('combobox', { name: 'Endpoint path' })).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Response Resource' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Request Schema (DTO)' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: 'Authentication type' })).not.toBeDisabled()
+
+    await user.type(name, ' renamed')
+    expect(name).toHaveValue('List users')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload!.name).toBe('List users')
+  })
+
+  it('leaves an imported endpoint editable in a project without an integration', async () => {
+    const user = userEvent.setup()
+    renderEditModal(imported)
+    const name = screen.getByRole('textbox', { name: 'Endpoint name' })
+    await user.type(name, '!')
+    expect(name).toHaveValue('List users!')
+    expect(screen.getByRole('combobox', { name: 'Endpoint path' })).toBeInTheDocument()
+    expect(screen.queryByText('From OpenAPI, managed by sync.')).not.toBeInTheDocument()
   })
 })
 

@@ -5,6 +5,7 @@ import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useExecutionStore } from '@/stores/executionStore'
 import { describeResponseShape } from '@/lib/responseContract'
@@ -55,8 +56,8 @@ function DTOSummary({
           type="button"
           className="block max-w-full truncate text-xs text-primary font-mono leading-tight text-left hover:underline underline-offset-2"
           onClick={() => onNavigateToContract({ type: 'dto' })}
-          aria-label="Edit request schema"
-          title="Request schema defined — click to edit"
+          aria-label={canEdit ? 'Edit request schema' : 'View request schema'}
+          title={canEdit ? 'Request schema defined — click to edit' : 'Request schema defined — click to view'}
         >
           {dto.description || 'Request DTO'}
           <span className="text-muted-foreground font-sans ml-1">
@@ -108,8 +109,8 @@ function ResourceSummary({
           type="button"
           className="flex flex-col gap-0 min-w-0 text-left"
           onClick={() => onNavigateToContract({ type: 'resource', resourceId: resource.id })}
-          aria-label="Edit response resource"
-          title="Resource linked — click to edit"
+          aria-label={canEdit ? 'Edit response resource' : 'View response resource'}
+          title={canEdit ? 'Resource linked — click to edit' : 'Resource linked — click to view'}
         >
           <span className="block max-w-full truncate text-xs text-primary font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
@@ -262,8 +263,11 @@ export function EndpointSummaryCard({
   onNavigateToContract,
   onNavigateToAuth,
   projectDefaultAuthType,
-  canEdit,
+  canEdit: canEditProject,
 }: EndpointSummaryCardProps) {
+  // No "define/link" calls to action for a source-managed endpoint: its contract is read-only (ADR 038 §2).
+  const managed = useIsSourceManaged(endpoint)
+  const canEdit = canEditProject && !managed
   return (
     <div className="shrink-0 border-b border-border/60 bg-muted/10 px-3 py-1.5 flex flex-col gap-1.5">
       {/* Three pillars row — wraps to a stacked layout, and truncates with an

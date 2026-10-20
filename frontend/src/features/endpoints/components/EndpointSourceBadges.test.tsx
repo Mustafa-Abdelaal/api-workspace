@@ -41,4 +41,13 @@ describe('EndpointSourceBadges', () => {
     expect(await screen.findByText(/no longer\s+included this endpoint/)).toBeInTheDocument()
     expect(screen.getByText(new RegExp(formatExactTime('2026-09-30T12:00:00.000000Z')))).toBeInTheDocument()
   })
+
+  it('says sync deletes a removed endpoint, instead of offering Delete, in a project with an integration', async () => {
+    render(<EndpointSourceBadges source={{ key: 'DELETE /users/{}', removed_at: '2026-09-30T12:00:00.000000Z' }} managed />)
+
+    await userEvent.click(screen.getByRole('button', { name: /removed from source/i }))
+
+    expect(await screen.findByText(/the next push from the project.s code deletes it once no contract has it/)).toBeInTheDocument()
+    expect(screen.queryByText(/Delete it if the route is gone for good/)).not.toBeInTheDocument()
+  })
 })

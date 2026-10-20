@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ManagedBySyncNotice } from '@/components/ManagedBySyncNotice'
 import {
   Select,
   SelectContent,
@@ -48,6 +49,9 @@ interface ResourceFieldManagerProps {
   allResources: Resource[]
   projectId: string
   canEdit: boolean
+  /** Source-managed (ADR 038 §2) and the viewer may edit the project: shows why the editors are
+   *  read-only. Pass `canEdit` false with it; `canEdit || managed` is then the project edit right. */
+  managed?: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   /** Field name to scroll to and highlight on open — set when arriving from a specific
@@ -74,6 +78,7 @@ export function ResourceFieldManager({
   allResources,
   projectId,
   canEdit,
+  managed = false,
   open,
   onOpenChange,
   highlightFieldName,
@@ -161,6 +166,12 @@ export function ResourceFieldManager({
         </DialogHeader>
 
         <div className="flex flex-col gap-5 pt-1">
+          {managed && (
+            <ManagedBySyncNotice>
+              Every push writes this Resource&apos;s name, description, parent and fields from the code,
+              so they&apos;re read-only here. Change them in the code and the next push brings them in.
+            </ManagedBySyncNotice>
+          )}
           {/* ── Meta editor ───────────────────────────────────────────────── */}
           {!canEdit ? (
             <div className="flex flex-col gap-1 text-xs text-muted-foreground">
@@ -275,7 +286,7 @@ export function ResourceFieldManager({
               <p className="text-[10px] text-muted-foreground -mt-1">
                 Fields linked to another resource expand in place to show its own shape.
               </p>
-              <ResourceContractTree resourceId={resource.id} allResources={allResources} />
+              <ResourceContractTree resourceId={resource.id} allResources={allResources} canEditResources={canEdit || managed} />
             </div>
           )}
         </div>

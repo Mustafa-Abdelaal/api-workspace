@@ -7,6 +7,7 @@ import { useDeleteResource } from '@/features/resources/queries/useResourceMutat
 import { ResourceFormModal } from './ResourceFormModal'
 import { ResourceFieldManager } from './ResourceFieldManager'
 import { useUIStore } from '@/lib/store'
+import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import type { Resource } from '@/types/resource'
 
@@ -21,6 +22,10 @@ interface ResourcePanelProps {
 
 export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
   const { data: resources, isLoading, isError } = useResourceList(projectId)
+  // An imported Resource in a project with an integration is source-managed: sync writes its
+  // name, description, parent and fields, so it's read-only here and has no Delete (ADR 038 §2).
+  const projectSynced = useProjectHasIntegration(projectId)
+  const isManaged = (resource: Resource) => projectSynced && !!resource.source
 
   const deleteResource = useDeleteResource(projectId)
 
@@ -147,7 +152,8 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
                 key={resource.id}
                 resource={resource}
                 allResources={resources}
-                canEdit={canEdit}
+                canEdit={canEdit && !isManaged(resource)}
+                managed={isManaged(resource)}
                 onOpen={() => openResourceFieldManager(resource.id)}
                 onDelete={() => setDeletingId(resource.id)}
               />
@@ -170,7 +176,8 @@ export function ResourcePanel({ projectId, canEdit }: ResourcePanelProps) {
           resource={fieldManagerResource}
           allResources={resources ?? []}
           projectId={projectId}
-          canEdit={canEdit}
+          canEdit={canEdit && !isManaged(fieldManagerResource)}
+          managed={canEdit && isManaged(fieldManagerResource)}
           open={!!fieldManagerResource}
           onOpenChange={(open) => { if (!open) closeResourceFieldManager() }}
           highlightFieldName={fieldManagerHighlightFieldName}
@@ -186,11 +193,13 @@ interface ResourceRowProps {
   resource: Resource
   allResources: Resource[]
   canEdit: boolean
+  /** Source-managed (ADR 038 §2): read-only and no Delete; the Open button's name says why. */
+  managed: boolean
   onOpen: () => void
   onDelete: () => void
 }
 
-function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: ResourceRowProps) {
+function ResourceRow({ resource, allResources, canEdit, managed, onOpen, onDelete }: ResourceRowProps) {
   const parent = allResources.find((r) => r.id === resource.parent_id)
 
   return (
@@ -202,8 +211,12 @@ function ResourceRow({ resource, allResources, canEdit, onOpen, onDelete }: Reso
         type="button"
         className="flex-1 min-w-0 flex items-center gap-1 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={onOpen}
-        aria-label={`Open resource ${resource.name}`}
-        title={canEdit ? 'View or edit this resource’s contract' : 'View this resource’s contract'}
+        aria-label={`Open resource ${resource.name}${managed ? ' (managed by sync)' : ''}`}
+        title={
+          managed
+            ? 'View this resource’s contract (managed by sync: every push writes it from the code)'
+            : canEdit ? 'View or edit this resource’s contract' : 'View this resource’s contract'
+        }
       >
         <span className="flex-1 truncate font-mono text-foreground/90">{resource.name}</span>
         {parent && (

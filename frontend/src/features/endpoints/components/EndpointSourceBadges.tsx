@@ -67,8 +67,10 @@ export function EndpointSourceBadges({ source, managed = false }: { source: Endp
               <span className="font-medium text-foreground">Removed from source</span>
               <p className="text-muted-foreground leading-relaxed">
                 A Source Sync push on {formatExactTime(source.removed_at)} no longer
-                included this endpoint. It&rsquo;s kept, with everything saved on it. Delete it if the
-                route is gone for good; an import that includes it again clears this mark.
+                included this endpoint. It&rsquo;s kept, with everything saved on it.{' '}
+                {managed
+                  ? 'It’s managed by sync, so the next push from the project’s code deletes it once no contract has it; an import that includes it again clears this mark.'
+                  : 'Delete it if the route is gone for good; an import that includes it again clears this mark.'}
               </p>
             </div>
           </PopoverContent>

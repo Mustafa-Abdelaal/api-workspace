@@ -2,7 +2,8 @@ import { beforeEach, describe, it, expect } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockEndpoints, mockResources } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
+import { server } from '@/test/server'
 import { useUIStore } from '@/lib/store'
 import { ResourceLinker } from './ResourceLinker'
 import type { Endpoint } from '@/types/endpoint'
@@ -68,6 +69,21 @@ describe('ResourceLinker', () => {
     renderLinker(endpointWithResource)
     fireEvent.click(screen.getByRole('button', { name: 'Edit UserResource' }))
     expect(useUIStore.getState().fieldManagerResourceId).toBe(endpointWithResource.resource_id)
+  })
+
+  it('labels the open button View, not Edit, when canEdit is false', () => {
+    renderLinker(endpointWithResource, false)
+    fireEvent.click(screen.getByRole('button', { name: 'View UserResource' }))
+    expect(screen.queryByRole('button', { name: 'Edit UserResource' })).not.toBeInTheDocument()
+    expect(useUIStore.getState().fieldManagerResourceId).toBe(endpointWithResource.resource_id)
+  })
+
+  it('labels an imported Resource View in a synced project, even where the endpoint can link', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const resources = mockResources.map((r, i) => (i === 0 ? { ...r, source: { key: r.name } } : r))
+    renderWithProviders(<ResourceLinker endpoint={endpointWithResource} resources={resources} canEdit />)
+    expect(await screen.findByRole('button', { name: `View ${mockResources[0].name}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /unlink/i })).toBeInTheDocument()
   })
 
   it('says no Resource is linked, instead of the Select, when canEdit is false and none is', () => {

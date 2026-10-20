@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
 import { useQueries } from '@tanstack/react-query'
-import { Box, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, Search, X } from 'lucide-react'
+import { Box, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Eye, Pencil, Search, X } from 'lucide-react'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { CopyValueButton } from '@/components/CopyValueButton'
@@ -44,9 +45,12 @@ interface TreeView {
   query: string
   isExpanded: (path: string) => boolean
   toggle: (path: string) => void
+  /** Whether the viewer may edit the project's Resources; a nested Resource's open button reads
+   *  Edit only then, and only when that Resource isn't source-managed (ADR 038 §2). */
+  canEditResources: boolean
 }
 
-const TreeViewContext = createContext<TreeView>({ query: '', isExpanded: () => false, toggle: () => {} })
+const TreeViewContext = createContext<TreeView>({ query: '', isExpanded: () => false, toggle: () => {}, canEditResources: true })
 
 /** While filtering, a row is shown when its name matches (`data-match`); a row that only groups
  *  others — a nested shape, an "Inherited from" line, `data` — stays while anything under it matches.
@@ -135,7 +139,7 @@ interface TreeFieldRowProps {
 }
 
 function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote, path }: TreeFieldRowProps) {
-  const { query, isExpanded, toggle } = useContext(TreeViewContext)
+  const { query, isExpanded, toggle, canEditResources } = useContext(TreeViewContext)
   const expanded = isExpanded(path)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const greyed = environmentNote?.greyed
@@ -149,6 +153,8 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote,
       ? allResources.find((r) => r.id === field.resource_id)
       : undefined
   const nestedLabel = nestedResource ? `${nestedResource.name}${field.type === 'array' ? '[]' : ''}` : ''
+  const nestedManaged = useIsSourceManaged(nestedResource)
+  const nestedEditable = canEditResources && !nestedManaged
 
   const { hidden, ...match } = filterProps(query, field.name, !!nestedResource)
 
@@ -209,11 +215,11 @@ function TreeFieldRow({ field, depth, allResources, visitedIds, environmentNote,
             <button
               type="button"
               onClick={() => openResourceFieldManager(nestedResource.id)}
-              aria-label={`Edit ${nestedResource.name}`}
-              title={`Edit ${nestedResource.name}`}
+              aria-label={`${nestedEditable ? 'Edit' : 'View'} ${nestedResource.name}`}
+              title={`${nestedEditable ? 'Edit' : 'View'} ${nestedResource.name}`}
               className="h-6 w-6 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100"
             >
-              <Pencil size={12} />
+              {nestedEditable ? <Pencil size={12} /> : <Eye size={12} />}
             </button>
           )}
         </span>
@@ -344,12 +350,14 @@ interface ResourceContractTreeProps {
   /** Show a filter box (on a Resource with enough fields, or nested shapes, to need one) and
    *  Expand/Collapse all (when a field nests another Resource) above the tree. */
   controls?: boolean
+  /** The viewer's edit right on the project's Resources (labels nested open buttons Edit or View). */
+  canEditResources?: boolean
 }
 
 /** A filter box earns its place from this many fields (own + inherited) up. */
 const FILTER_MIN_FIELDS = 10
 
-export function ResourceContractTree({ resourceId, allResources, environments, envelope, controls }: ResourceContractTreeProps) {
+export function ResourceContractTree({ resourceId, allResources, environments, envelope, controls, canEditResources = true }: ResourceContractTreeProps) {
   const columnStyle = useFieldColumnStyle('response')
   const [filter, setFilter] = useState('')
   const [expansion, setExpansion] = useState<{ all: boolean; overrides: Record<string, boolean> }>({ all: false, overrides: {} })
@@ -388,6 +396,7 @@ export function ResourceContractTree({ resourceId, allResources, environments, e
     isExpanded: (path) => (query ? true : (expansion.overrides[path] ?? expansion.all)),
     toggle: (path) =>
       setExpansion((s) => ({ ...s, overrides: { ...s.overrides, [path]: !(s.overrides[path] ?? s.all) } })),
+    canEditResources,
   }
 
   if (!resource) return null

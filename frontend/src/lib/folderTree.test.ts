@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  endpointDropFolderId,
+  isLockedEndpointMove,
+  ROOT_DROP_ID,
   collectDescendantFolders,
   computeFolderMoveTarget,
   descendantIds,
@@ -145,5 +148,47 @@ describe('computeFolderMoveTarget', () => {
     // Drag a folder currently under some other parent to before Q at the root.
     const result = computeFolderMoveTarget('OTHER', q, 'before', siblings)
     expect(result).toEqual({ parent_id: null, order: 1 })
+  })
+})
+
+describe('endpointDropFolderId', () => {
+  const folders = [{ id: 'f1' }, { id: 'f2' }]
+  const endpoints = [{ id: 'e1', folder_id: 'f1' }, { id: 'e2', folder_id: 'f2' }, { id: 'e3', folder_id: null }]
+
+  it('maps the root zone to null, a folder row to itself and an endpoint row to its folder', () => {
+    expect(endpointDropFolderId(ROOT_DROP_ID, 'f1', folders, endpoints)).toBeNull()
+    expect(endpointDropFolderId('f2', 'f1', folders, endpoints)).toBe('f2')
+    expect(endpointDropFolderId('e2', 'f1', folders, endpoints)).toBe('f2')
+    expect(endpointDropFolderId('e3', 'f1', folders, endpoints)).toBeNull()
+  })
+
+  it('keeps the current folder over anything unknown', () => {
+    expect(endpointDropFolderId('nope', 'f1', folders, endpoints)).toBe('f1')
+  })
+})
+
+describe('isLockedEndpointMove (ADR 038 §2)', () => {
+  const folders = [{ id: 'f1' }, { id: 'f2' }]
+  const endpoints = [{ id: 'e1', folder_id: 'f1' }, { id: 'e2', folder_id: 'f1' }, { id: 'e3', folder_id: 'f2' }]
+  const dragged = { folder_id: 'f1' }
+
+  it('refuses a locked endpoint\'s move into another folder, by folder row, endpoint row or the root zone', () => {
+    expect(isLockedEndpointMove(dragged, 'f2', true, folders, endpoints)).toBe(true)
+    expect(isLockedEndpointMove(dragged, 'e3', true, folders, endpoints)).toBe(true)
+    expect(isLockedEndpointMove(dragged, ROOT_DROP_ID, true, folders, endpoints)).toBe(true)
+  })
+
+  it('allows a locked endpoint to reorder within its own folder', () => {
+    expect(isLockedEndpointMove(dragged, 'e2', true, folders, endpoints)).toBe(false)
+    expect(isLockedEndpointMove(dragged, 'f1', true, folders, endpoints)).toBe(false)
+  })
+
+  it('allows a locked endpoint at the root to reorder at the root', () => {
+    expect(isLockedEndpointMove({ folder_id: null }, ROOT_DROP_ID, true, folders, endpoints)).toBe(false)
+  })
+
+  it('never refuses an unlocked endpoint', () => {
+    expect(isLockedEndpointMove(dragged, 'f2', false, folders, endpoints)).toBe(false)
+    expect(isLockedEndpointMove(dragged, ROOT_DROP_ID, false, folders, endpoints)).toBe(false)
   })
 })

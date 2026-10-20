@@ -6,9 +6,11 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockDTO, mockResources } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockDTO, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
 import { ContractView } from './ContractView'
+import { projectIntegrationsQueryKey } from '@/features/projects/queries/useProjectIntegrations'
+import { listProjectIntegrations } from '@/features/projects/api'
 
 const API = 'http://localhost:8000/api'
 const TAB_ID = 'contract-view-tab'
@@ -235,6 +237,35 @@ function useSyncFixture(endpointContracts: ReturnType<typeof storedContract>[], 
   )
   return { endpointFetches: () => endpointFetches }
 }
+
+describe('ContractView — source-managed endpoint (ADR 038 §2)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ requestDrafts: {} })
+    useExecutionStore.setState({ tabs: {} })
+  })
+
+  it('makes an imported endpoint\'s contract read-only with a managed-by-sync notice', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    renderContractView({ ...bareEndpoint, source: { key: 'GET /users', removed_at: null } })
+    expect(await screen.findByText('From OpenAPI, managed by sync.')).toBeInTheDocument()
+    expect(screen.getByText(/It.s read-only here; change it in the code/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
+    expect(screen.queryByText(/view-only access/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps a hand-made endpoint in a synced project editable', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const { queryClient } = renderContractView()
+    // Settle the project's integrations first, so the assertion can't pass on a not-yet-loaded list.
+    await queryClient.fetchQuery({
+      queryKey: projectIntegrationsQueryKey(bareEndpoint.project_id),
+      queryFn: () => listProjectIntegrations(bareEndpoint.project_id),
+    })
+    expect(await screen.findByRole('button', { name: /generate from body/i })).toBeInTheDocument()
+    expect(screen.queryByText('From OpenAPI, managed by sync.')).not.toBeInTheDocument()
+  })
+})
 
 describe('ContractView — Source Sync environments', () => {
   beforeEach(() => {

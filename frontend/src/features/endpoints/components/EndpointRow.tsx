@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Layers, Link, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
+import { Copy, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -10,6 +10,7 @@ import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
 import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -69,6 +70,9 @@ export function EndpointRow({
   filterQuery,
 }: EndpointRowProps) {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false)
+  // Source-managed (ADR 038 §2): a hand delete wouldn't last (the next push recreates the endpoint
+  // without the team's values), so every Delete entry point explains that instead of deleting.
+  const managed = useIsSourceManaged(endpoint)
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
   const createEndpoint = useCreateEndpoint(endpoint.project_id)
@@ -151,6 +155,22 @@ export function EndpointRow({
     if (await copyToClipboard(url)) toast.success('Link copied')
   }
 
+  const label = endpoint.name ?? endpoint.path
+  const deleteItemClass = managed
+    ? 'text-muted-foreground'
+    : 'text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400'
+  const deleteItemContent = managed ? (
+    <>
+      <Lock size={12} className="shrink-0" />
+      Delete (managed by sync)
+    </>
+  ) : (
+    <>
+      <Trash2 size={12} className="shrink-0" />
+      Delete
+    </>
+  )
+
   return (
     <>
     <ContextMenu>
@@ -180,7 +200,7 @@ export function EndpointRow({
           className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 cursor-grab active:cursor-grabbing"
           {...attributes}
           {...listeners}
-          aria-label={`Drag ${endpoint.name ?? endpoint.path}`}
+          aria-label={managed ? `Reorder ${label} (its folder is managed by sync)` : `Drag ${label}`}
         >
           <GripVertical size={11} />
         </span>
@@ -314,14 +334,28 @@ export function EndpointRow({
             >
               <Copy size={11} />
             </button>
-            <button
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
-              onClick={() => setShowDeleteDialog(true)}
-              aria-label={`Delete ${endpoint.name ?? endpoint.path}`}
-              title="Delete"
-            >
-              <Trash2 size={11} />
-            </button>
+            {managed ? (
+              // Not `disabled`: it stays focusable and opens the explanation (A11Y: a disabled
+              // control keeps its reason).
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+                onClick={() => setShowDeleteDialog(true)}
+                aria-disabled="true"
+                aria-label={`Delete ${label} (managed by sync)`}
+                title="Managed by sync: delete the operation in the code"
+              >
+                <Lock size={11} />
+              </button>
+            ) : (
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
+                onClick={() => setShowDeleteDialog(true)}
+                aria-label={`Delete ${label}`}
+                title="Delete"
+              >
+                <Trash2 size={11} />
+              </button>
+            )}
           </>
         )}
       </span>
@@ -358,12 +392,8 @@ export function EndpointRow({
                 Duplicate
               </DropdownMenuItem>
               <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-                onClick={() => setShowDeleteDialog(true)}
-              >
-                <Trash2 size={12} className="shrink-0" />
-                Delete
+              <DropdownMenuItem className={deleteItemClass} onClick={() => setShowDeleteDialog(true)}>
+                {deleteItemContent}
               </DropdownMenuItem>
             </>
           )}
@@ -392,12 +422,8 @@ export function EndpointRow({
             Duplicate
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem
-            className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-            onClick={() => setShowDeleteDialog(true)}
-          >
-            <Trash2 size={12} className="shrink-0" />
-            Delete
+          <ContextMenuItem className={deleteItemClass} onClick={() => setShowDeleteDialog(true)}>
+            {deleteItemContent}
           </ContextMenuItem>
         </>
       )}
@@ -405,6 +431,24 @@ export function EndpointRow({
     </ContextMenu>
 
     <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+      {managed ? (
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Managed by sync</AlertDialogTitle>
+          <AlertDialogDescription>
+            &ldquo;{label}&rdquo; comes from the code&apos;s OpenAPI contract. Deleting it here
+            wouldn&apos;t last: the next push would create it again, without your team&apos;s values,
+            headers and examples. Remove the operation from the code instead; once no contract has it,
+            the next push deletes it.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={() => setShowDeleteDialog(false)}>
+            Close
+          </AlertDialogCancel>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+      ) : (
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>Delete endpoint</AlertDialogTitle>
@@ -426,6 +470,7 @@ export function EndpointRow({
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
+      )}
     </AlertDialog>
     </>
   )

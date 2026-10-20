@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import {
@@ -24,6 +24,8 @@ import { useDTOList } from '@/features/dtos/queries/useDTOList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
+import { ManagedBySyncNotice } from '@/components/ManagedBySyncNotice'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { VariableInput } from '@/features/request/components/VariableInput'
@@ -132,6 +134,12 @@ export function EndpointFormModal({
 
   const createEndpoint = useCreateEndpoint(projectId)
   const updateEndpoint = useUpdateEndpoint(projectId)
+  // A source-managed endpoint's name, method, path, description, contract links and folder are
+  // sync's source layer: read-only here; only its auth is the team's to change (ADR 038 §2–§3).
+  const managed = useIsSourceManaged(endpoint)
+  const managedNoticeId = useId()
+  const lockedProps = managed ? { readOnly: true, 'aria-describedby': managedNoticeId } : {}
+  const lockedClass = managed && 'bg-muted/50 text-muted-foreground'
 
   // Re-sync form and clear stale mutation errors when the modal opens.
   // setForm is intentional here: resetting controlled-form state on open is the
@@ -223,6 +231,13 @@ export function EndpointFormModal({
         </DialogHeader>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-4 pt-1">
+          {managed && (
+            <ManagedBySyncNotice id={managedNoticeId}>
+              Every push writes this endpoint&apos;s name, method, path, description, request schema,
+              response Resource and folder from the code, so they&apos;re read-only here. Its
+              authentication is your team&apos;s to set.
+            </ManagedBySyncNotice>
+          )}
           {/* Name */}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="endpoint-name" className="text-xs text-muted-foreground">
@@ -231,12 +246,13 @@ export function EndpointFormModal({
             </Label>
             <Input
               id="endpoint-name"
-              className="h-8 text-xs"
+              className={cn('h-8 text-xs', lockedClass)}
               placeholder="e.g. List Users"
               value={form.name}
               onChange={(e) => setForm((s): FormState => ({ ...s, name: e.target.value }))}
               disabled={mutation.isPending}
               aria-label="Endpoint name"
+              {...lockedProps}
             />
           </div>
 
@@ -247,6 +263,7 @@ export function EndpointFormModal({
               <Select
                 value={form.method}
                 onValueChange={(v) => setForm((s) => ({ ...s, method: v as HttpMethod }))}
+                disabled={managed}
               >
                 <SelectTrigger id="endpoint-method" className="h-8 w-28 font-mono text-xs">
                   <SelectValue />
@@ -265,15 +282,25 @@ export function EndpointFormModal({
               <Label htmlFor="endpoint-path" className="text-xs text-muted-foreground">
                 Path
               </Label>
-              <VariableInput
-                value={form.path}
-                onChange={(path) => setForm((s) => ({ ...s, path }))}
-                suggestions={variableSuggestions}
-                className="h-8 font-mono text-xs"
-                placeholder="/users/{{userId}}"
-                aria-label="Endpoint path"
-                chips
-              />
+              {managed ? (
+                <Input
+                  id="endpoint-path"
+                  className={cn('h-8 font-mono text-xs', lockedClass)}
+                  value={form.path}
+                  aria-label="Endpoint path"
+                  {...lockedProps}
+                />
+              ) : (
+                <VariableInput
+                  value={form.path}
+                  onChange={(path) => setForm((s) => ({ ...s, path }))}
+                  suggestions={variableSuggestions}
+                  className="h-8 font-mono text-xs"
+                  placeholder="/users/{{userId}}"
+                  aria-label="Endpoint path"
+                  chips
+                />
+              )}
               {showBaseUrlWarning && (
                 <p className="text-xs text-amber-700 dark:text-amber-400">
                   No Base URL is configured for this project — this relative path won't
@@ -291,12 +318,13 @@ export function EndpointFormModal({
             </Label>
             <Input
               id="endpoint-description"
-              className="h-8 text-xs"
+              className={cn('h-8 text-xs', lockedClass)}
               placeholder="What does this endpoint do?"
               value={form.description}
               onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
               disabled={mutation.isPending}
               aria-label="Endpoint description"
+              {...lockedProps}
             />
           </div>
 
@@ -360,6 +388,7 @@ export function EndpointFormModal({
               onValueChange={(v) =>
                 setForm((s): FormState => ({ ...s, resource_id: v && v !== '__none__' ? v : '' }))
               }
+              disabled={managed}
             >
               <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Response Resource">
                 <SelectValue placeholder="None" />
@@ -388,6 +417,7 @@ export function EndpointFormModal({
               onValueChange={(v) =>
                 setForm((s): FormState => ({ ...s, request_schema_id: v && v !== '__none__' ? v : '' }))
               }
+              disabled={managed}
             >
               <SelectTrigger id="endpoint-request-schema" className="h-8 text-xs" aria-label="Request Schema (DTO)">
                 <SelectValue placeholder="None" />
@@ -427,7 +457,7 @@ export function EndpointFormModal({
               folders={folders ?? []}
               value={form.folder_id}
               onChange={(folderId) => setForm((s): FormState => ({ ...s, folder_id: folderId }))}
-              disabled={mutation.isPending}
+              disabled={mutation.isPending || managed}
             />
           </div>
 

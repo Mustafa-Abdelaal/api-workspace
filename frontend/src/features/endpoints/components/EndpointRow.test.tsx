@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints, mockDuplicatedEndpointId } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockDuplicatedEndpointId, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { sourceEnvironmentsQueryKey } from '@/features/projects/queries/useSourceEnvironments'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { EndpointRow } from './EndpointRow'
@@ -610,6 +610,78 @@ describe('EndpointRow', () => {
     it('shows the favorite star even when canEdit is false', () => {
       renderRow({ canEdit: false })
       expect(screen.getByRole('button', { name: `Add ${endpoint.path} to favorites` })).toBeInTheDocument()
+    })
+  })
+
+  // ── Source-managed (ADR 038 §2, F24b) ─────────────────────────────────────
+
+  describe('source-managed endpoint', () => {
+    const synced = { ...endpoint, source: { key: 'GET /users', removed_at: null } }
+    let deleteCalls = 0
+
+    beforeEach(() => {
+      deleteCalls = 0
+      server.use(
+        syncedProjectIntegrationsHandler(),
+        http.delete(`${API}/endpoints/:id`, () => {
+          deleteCalls++
+          return new HttpResponse(null, { status: 204 })
+        }),
+      )
+    })
+
+    function renderSynced() {
+      return renderWithProviders(
+        <EndpointRow endpoint={synced} isActive={false} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />,
+      )
+    }
+
+    it('offers no Delete: the button says why and opens an explanation instead of deleting', async () => {
+      const user = userEvent.setup()
+      renderSynced()
+      const button = await screen.findByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })
+      expect(button).toHaveAttribute('aria-disabled', 'true')
+      await user.click(button)
+      const dialog = await screen.findByRole('dialog')
+      expect(within(dialog).getByText('Managed by sync')).toBeInTheDocument()
+      expect(within(dialog).getByText(/Remove the operation from the code instead/)).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+      await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(deleteCalls).toBe(0)
+    })
+
+    it('labels the context menu Delete as managed by sync, and it explains instead of deleting', async () => {
+      const user = userEvent.setup()
+      renderSynced()
+      await screen.findByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Delete (managed by sync)' }))
+      expect(await screen.findByText(/Deleting it here\s+wouldn.t last/)).toBeInTheDocument()
+      expect(deleteCalls).toBe(0)
+    })
+
+    it('names the drag handle a reorder, since its folder is managed by sync', async () => {
+      renderSynced()
+      expect(await screen.findByLabelText(`Reorder ${endpoint.path} (its folder is managed by sync)`)).toBeInTheDocument()
+    })
+
+    it('keeps the normal Delete for a hand-made endpoint in the same synced project', async () => {
+      const user = userEvent.setup()
+      // Rendered beside a synced row whose managed label proves the integrations have loaded.
+      const other = { ...synced, id: '01JRTEST000000ENDPSYNCED01', path: '/invoices', name: null }
+      renderWithProviders(
+        <>
+          <EndpointRow endpoint={other} isActive={false} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />
+          <EndpointRow endpoint={endpoint} isActive={false} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />
+        </>,
+      )
+      await screen.findByRole('button', { name: 'Delete /invoices (managed by sync)' })
+      expect(screen.getByLabelText(`Drag ${endpoint.path}`)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: `Delete ${endpoint.path}` }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(within(dialog).getByRole('button', { name: /^delete$/i }))
+      await waitFor(() => expect(deleteCalls).toBe(1))
     })
   })
 })

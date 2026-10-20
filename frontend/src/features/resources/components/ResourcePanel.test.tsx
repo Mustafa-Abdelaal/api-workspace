@@ -5,7 +5,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockResources, mockProjects } from '@/test/handlers'
+import { mockUser, mockResources, mockProjects, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { ResourcePanel, RESOURCES_COLLAPSE_THRESHOLD } from './ResourcePanel'
 import type { Resource } from '@/types/resource'
 
@@ -356,5 +356,29 @@ describe('ResourcePanel', () => {
     expect(header).toHaveAttribute('aria-expanded', 'false')
     act(() => useUIStore.getState().setSidebarFilterQuery(projectId, ''))
     expect(header).toHaveAttribute('aria-expanded', 'false')
+  })
+})
+
+describe('ResourcePanel — source-managed Resources (ADR 038 §2)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('offers no Delete for an imported Resource in a synced project and opens it read-only with the reason', async () => {
+    const imported: Resource = { ...mockResources[0], source: { key: 'UserResource' } }
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/resources`, () => HttpResponse.json({ data: [imported, mockResources[1]] })),
+    )
+    renderWithProviders(<ResourcePanel projectId={projectId} canEdit />)
+    const open = await screen.findByRole('button', { name: 'Open resource UserResource (managed by sync)' })
+    expect(screen.queryByRole('button', { name: 'Delete resource UserResource' })).not.toBeInTheDocument()
+    // The hand-made one keeps its Delete.
+    expect(screen.getByRole('button', { name: 'Delete resource AdminResource' })).toBeInTheDocument()
+
+    fireEvent.click(open)
+    expect(await screen.findByText('From OpenAPI, managed by sync.')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Resource name')).not.toBeInTheDocument()
   })
 })
