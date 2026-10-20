@@ -303,10 +303,7 @@ function EndpointNode({ endpoint, selectedIds, onToggle }: EndpointNodeProps) {
   const checked = selectedIds.has(endpoint._id)
   return (
     <div
-      className={cn(
-        'h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground',
-        !checked && 'opacity-60',
-      )}
+      className="h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground"
     >
       {/* Invisible spacer matching FolderNode's leading chevron button (w-4, same gap-1.5
           rhythm) — without it an endpoint's checkbox lands ~26px left of a sibling folder's

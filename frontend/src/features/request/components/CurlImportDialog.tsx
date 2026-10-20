@@ -379,8 +379,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
 
           {hostMismatch && (
             <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
-              <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-              <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">{hostMismatch}</p>
+              <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
+              <p className="text-xs text-amber-800 dark:text-amber-400 leading-snug">{hostMismatch}</p>
             </div>
           )}
 

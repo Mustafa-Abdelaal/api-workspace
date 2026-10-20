@@ -29,6 +29,7 @@ import { useProjectIntegrations } from '@/features/projects/queries/useProjectIn
 import { useOpenApiImport, useOpenApiImportPreview } from '@/features/projects/queries/useOpenApiImport'
 import { useUIStore } from '@/lib/store'
 import { ApiError } from '@/lib/api'
+import { cn } from '@/lib/utils'
 
 export interface OpenApiImportFile {
   /** Identifies the selected file, so a preview is never reused for another one. */
@@ -374,8 +375,8 @@ function ChangeSummary({ result, resetsEdits, fill = false }: { result: OpenApiI
       </div>
       {reset > 0 && (result.status === 'dry_run' ? (
         <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
-          <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-          <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+          <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
+          <p className="text-xs text-amber-800 dark:text-amber-400 leading-snug">
             Override is on: {resetCount(reset)} the file didn&apos;t change will be reset to it too, discarding any
             edits made in Postboy.
           </p>
@@ -428,9 +429,11 @@ function ChangeRow({ change }: { change: OpenApiImportChange }) {
   )
 }
 
-function ErrorBox({ title, message }: { title: string; message: string | null }) {
+/** The import dialogs' error box: red-700 on its tint passes AA in light (red-500 doesn't), and
+ *  `role="alert"` announces the one sentence that explains the failure. */
+export function ErrorBox({ title, message, className }: { title: string; message: string | null; className?: string }) {
   return (
-    <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
+    <div role="alert" className={cn('flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3', className)}>
       <AlertTriangle size={14} className="text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
       <div className="flex flex-col gap-1 min-w-0">
         <p className="text-xs font-medium text-red-700 dark:text-red-400">{title}</p>

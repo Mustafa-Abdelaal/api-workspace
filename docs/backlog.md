@@ -378,12 +378,14 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** `https://legacy…/v1/reports/api/summary` imported as `/summary` on the project's host (`importPostman.ts:502-507`, `:978-982`).
 **Options:** strip only a prefix equal to the project's Base URL; never touch an absolute URL on another origin (no direction call).
 **Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+- [x] **Done 2026-10-21:** the `/api` prefix is stripped only when no Base URL was detected, only as the first segment after at most one `{{variable}}`, never from an absolute URL, and not at all when the prefixes name different variables (`importPostman.ts` `stripApiPrefixes`).
 
 ## ⚑ Import dialogs: error and warning contrast in light (UX-import-error-contrast-light)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** red-500 error text 3.02:1 and amber-700 warnings 4.25:1 on their tints; unselected tree rows at `opacity-60`.
 **Options:** reuse `OpenApiImportDialog`'s `ErrorBox` (red-700), amber-800, drop the opacity, `role="alert"` (no direction call).
 **Size:** S. **Decision (user, 2026-10-17):** Promoted to the next `/ux-audit fix` (its queue row counts as promoted).
+- [x] **Done 2026-10-21:** the Postman/OpenAPI import dialogs' parse and import errors use the shared `ErrorBox` (red-700, `role="alert"`), tinted warnings in the import, OpenAPI and cURL dialogs use amber-800, and unselected tree rows are no longer dimmed.
 
 ## ⚑ History: find a request across endpoints (UX-postman-history-global)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.

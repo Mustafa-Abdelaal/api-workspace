@@ -448,6 +448,8 @@ describe('parse error state', () => {
     await waitFor(() => {
       expect(screen.getByText(/No Postman Collection v2\.1 or OpenAPI 3\.x file found/i)).toBeInTheDocument()
     })
+    // The refusal is announced, not only shown.
+    expect(screen.getByRole('alert')).toHaveTextContent(/No Postman Collection v2\.1 or OpenAPI 3\.x file found/i)
   })
 })
 
@@ -646,6 +648,11 @@ describe('error state', () => {
   it('displays the error message', async () => {
     await runToError('Server rejected the request')
     expect(screen.getByText('Server rejected the request')).toBeInTheDocument()
+  })
+
+  it('announces the failure as an alert', async () => {
+    await runToError('Server rejected the request')
+    expect(screen.getByRole('alert')).toHaveTextContent('Import failedServer rejected the request')
   })
 
   it('shows a Retry button', async () => {

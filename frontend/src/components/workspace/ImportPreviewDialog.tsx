@@ -30,7 +30,7 @@ import {
 } from '@/lib/importPostman'
 import type { ImportPlan, ImportResult } from '@/lib/importPostman'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
-import { OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
+import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
@@ -232,10 +232,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
         {/* Parse error */}
         {parseError && (
-          <div className="flex min-h-0 gap-2 overflow-y-auto rounded-md bg-red-500/10 border border-red-500/20 p-3">
-            <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
-            <p className="text-xs text-red-500 dark:text-red-400 leading-snug">{parseError}</p>
-          </div>
+          <ErrorBox title="The file can't be imported" message={parseError} className="min-h-0 overflow-y-auto" />
         )}
 
         {/* Preview phase */}
@@ -278,8 +275,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
             {plan.authWarnings.length > 0 && (
               <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
-                <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+                <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800 dark:text-amber-400 leading-snug">
                   {plan.authWarnings.length} request{plan.authWarnings.length === 1 ? '' : 's'} used{' '}
                   {dedupeAuthTypes(plan.authWarnings)} auth, imported as Inherit from Project — set a matching
                   Project Default Auth, or reconfigure these endpoints individually.
@@ -289,8 +286,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
             {plan.flattenedFolderCount > 0 && (
               <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
-                <AlertTriangle size={14} className="text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-700 dark:text-amber-400 leading-snug">
+                <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-800 dark:text-amber-400 leading-snug">
                   {plan.flattenedFolderCount} folder{plan.flattenedFolderCount === 1 ? '' : 's'} nested beyond the
                   20-level limit {plan.flattenedFolderCount === 1 ? 'was' : 'were'} flattened into its deepest allowed
                   parent — its requests import fine, just one level shallower than the original collection.
@@ -504,8 +501,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             )}
             {destinationMode === 'new' && plan?.baseUrl == null && (
               <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
-                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-700 dark:text-amber-400" />
-                <p className="text-xs text-amber-700 dark:text-amber-400">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />
+                <p className="text-xs text-amber-800 dark:text-amber-400">
                   No Base URL was detected in this collection — set one in Project Settings
                   before sending, or requests will need a full URL each time.
                 </p>
@@ -517,15 +514,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         {/* Error phase */}
         {phase === 'error' && (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            <div className="flex gap-2 rounded-md bg-red-500/10 border border-red-500/20 p-3">
-              <AlertTriangle size={14} className="text-red-500 dark:text-red-400 shrink-0 mt-0.5" />
-              <div className="flex flex-col gap-1 min-w-0">
-                <p className="text-xs font-medium text-red-500 dark:text-red-400">Import failed</p>
-                {importError && (
-                  <p className="text-xs text-red-500/80 dark:text-red-400/80 break-words">{importError}</p>
-                )}
-              </div>
-            </div>
+            <ErrorBox title="Import failed" message={importError} />
             <p className="text-[10px] text-muted-foreground leading-snug">
               Resources created before the failure are left in place. You can delete or edit them manually.
             </p>
