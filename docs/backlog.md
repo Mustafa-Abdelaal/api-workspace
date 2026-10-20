@@ -53,7 +53,7 @@ The user answered the questions the 2026-10-18/19 batch run left open:
 
 ### Housekeeping (2026-10-19)
 - [ ] Retake the screenshots listed in `docs/stale-screenshots.md`: workflows `04-step-login-filled.png`, `05-step-create-fixture-filled.png`, `06-step-race-filled.png`, `11-step-custom-url-mode.png` (reorder grip), and the four variable-chip images (`workflows/06-step-race-filled.png`, `workflows/11-step-custom-url-mode.png`, `project-management/11-auth-bearer-filled.png`, `project-management/35-session-override-hover.png`). Use the `visual-guide` skill; empty the rows once committed.
-- [ ] Fix the flaky `waitFor` in `frontend/src/pages/WorkspacePage.test.tsx` that times out under host load (seen in the 2026-10-18/19 batch runs, green when re-run alone). Find what it waits on, make the wait deterministic (await the query it depends on, or `findBy*` with the right condition) rather than raising the timeout.
+- [x] Fix the flaky `waitFor` in `frontend/src/pages/WorkspacePage.test.tsx` that times out under host load (seen in the 2026-10-18/19 batch runs, green when re-run alone). Find what it waits on, make the wait deterministic (await the query it depends on, or `findBy*` with the right condition) rather than raising the timeout. Done 2026-10-20: the waits were paying for the first import of the lazy-loaded Workflow, Project Settings and Variables views; the file now imports them in a `beforeAll`. Same pass: `CopyValueButton` clears its 1.2 s revert timer on unmount, so it no longer fires after a test's environment closes.
 
 ---
 

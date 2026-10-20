@@ -49,6 +49,51 @@ describe('CopyValueButton', () => {
     vi.useRealTimers()
   })
 
+  it('leaves no revert timer behind once it unmounts, so nothing fires after a test environment closes', async () => {
+    vi.useFakeTimers()
+    const { unmount } = render(<CopyValueButton value="x" />)
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Copy header value' }))
+    })
+    expect(vi.getTimerCount()).toBe(1)
+
+    unmount()
+    expect(vi.getTimerCount()).toBe(0)
+
+    vi.useRealTimers()
+  })
+
+  it('restarts the revert timer on a second copy instead of stacking a second one', async () => {
+    vi.useFakeTimers()
+    const { container } = render(<CopyValueButton value="x" />)
+    const button = screen.getByRole('button', { name: 'Copy header value' })
+
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(vi.getTimerCount()).toBe(1)
+
+    // 1200 ms after the first copy the check is still showing: the second copy reset the timer.
+    act(() => {
+      vi.advanceTimersByTime(200)
+    })
+    expect(container.querySelector('.text-emerald-500')).toBeInTheDocument()
+
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    expect(container.querySelector('.text-emerald-500')).not.toBeInTheDocument()
+
+    vi.useRealTimers()
+  })
+
   it('shows no check and says so when the browser refuses the write', async () => {
     writeTextMock.mockRejectedValueOnce(new DOMException('Denied', 'NotAllowedError'))
     const toastError = vi.spyOn(toast, 'error')

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -21,6 +21,19 @@ function SearchParamsProbe() {
   const [params] = useSearchParams()
   return <div data-testid="url-probe">{params.toString()}</div>
 }
+
+// WorkspacePage lazy-loads these three views. Without this, the first test that opens one
+// (the Workflow tab tests, a Project Settings tab, the Variables panel) transforms and imports
+// the view's whole module graph inside its own findBy/waitFor budget, which a loaded host
+// overruns. Imported up front, each lazy boundary resolves from the module cache. The hook gets
+// its own 30 s budget (vitest's hook default is 10 s): if it overran, every test in the file would fail.
+beforeAll(async () => {
+  await Promise.all([
+    import('@/features/projects/components/ProjectSettingsView'),
+    import('@/features/scenarios/components/ScenarioTabView'),
+    import('@/features/variables/components/GlobalVariablesPanel'),
+  ])
+}, 30_000)
 
 describe('WorkspacePage', () => {
   beforeEach(() => {

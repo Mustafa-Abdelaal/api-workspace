@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -15,12 +15,17 @@ interface CopyValueButtonProps {
 /** Hover-reveal copy affordance for a truncated value — mirrors the "copy response body" icon pattern. */
 export function CopyValueButton({ value, className, label = 'header value', iconSize = 10 }: CopyValueButtonProps) {
   const [copied, setCopied] = useState(false)
+  const revertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   async function handleCopy() {
     if (!(await copyToClipboard(value))) return
     setCopied(true)
-    setTimeout(() => setCopied(false), 1200)
+    if (revertTimerRef.current) clearTimeout(revertTimerRef.current)
+    revertTimerRef.current = setTimeout(() => setCopied(false), 1200)
   }
+
+  // A pending revert must not outlive the button: it would fire into an unmounted tree.
+  useEffect(() => () => { if (revertTimerRef.current) clearTimeout(revertTimerRef.current) }, [])
 
   return (
     <button
