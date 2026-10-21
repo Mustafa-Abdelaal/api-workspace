@@ -1043,6 +1043,87 @@ describe('useRunScenarioSuite', () => {
     expect(capturedBody?.environment_name).toBeNull()
   })
 
+  it("records each step's request line for the live view and History (UX-workflow-failed-step-no-response)", async () => {
+    let capturedBody: { steps: Array<{ request?: { method: string; url: string } }> } | undefined
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(suite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(result.current.run?.steps[1].request).toEqual({ method: 'GET', url: STEP_TWO_URL })
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(capturedBody?.steps.map((step) => step.request)).toEqual([
+      { method: 'GET', url: STEP_ONE_URL },
+      { method: 'GET', url: STEP_TWO_URL },
+    ])
+  })
+
+  it('saves a login token masked in History but keeps it for the live run (UX-workflow-secrets-in-run-history)', async () => {
+    const TOKEN = 'pms_live_7f3a9c2e41b8d6'
+    const loginSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [
+        { ...suite.steps[0], label: 'Log in', extract: [{ jsonPath: 'data.token', variableKey: 'session', scope: 'workflow' }] },
+        {
+          ...suite.steps[1],
+          label: 'Echo',
+          auth_type: 'bearer',
+          auth_config: { type: 'bearer', token: '{{session}}' },
+          assertions: { perThread: [{ type: 'field', path: 'echo', operator: 'eq', expected: 'x' }] },
+        },
+      ],
+    }
+    let capturedBody:
+      | {
+          thread_variables: Record<string, string>
+          steps: Array<{ threads: Array<{ responseBody: string | null }>; assertionResults?: { perThread: Array<Array<{ label: string }>> } }>
+        }
+      | undefined
+    let sentAuthorization: string | null = null
+    server.use(
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { token: TOKEN, refresh_token: 'refresh-secret-value' } }, { status: 200 })),
+      http.get(STEP_TWO_URL, ({ request }) => {
+        sentAuthorization = request.headers.get('Authorization')
+        return HttpResponse.json({ echo: `Bearer ${TOKEN}` }, { status: 200 })
+      }),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() => useRunScenarioSuite(loginSuite))
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    // The wire and the live view keep the real value.
+    expect(sentAuthorization).toBe(`Bearer ${TOKEN}`)
+    expect(result.current.run?.threadVariables.session).toBe(TOKEN)
+    // Kept on the live run so the Run view masks what History saves.
+    expect(result.current.run?.sentCredentials).toEqual([`Bearer ${TOKEN}`, TOKEN])
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    // `session` is used as the Bearer token, so it is secret though its name isn't.
+    expect(capturedBody?.thread_variables).toEqual({ session: '[redacted]' })
+    const stored = JSON.stringify(capturedBody?.steps)
+    expect(stored).not.toContain(TOKEN)
+    expect(stored).not.toContain('refresh-secret-value')
+    expect(capturedBody?.steps[0].threads[0].responseBody).toBe('{"data":{"token":"[redacted]","refresh_token":"[redacted]"}}')
+    // The whole `Authorization` value it sent is masked where a response echoes it.
+    expect(capturedBody?.steps[1].threads[0].responseBody).toBe('{"echo":"[redacted]"}')
+    expect(capturedBody?.steps[1].assertionResults?.perThread[0][0].label).toContain('[redacted]')
+  })
+
   it('persists the name of the environment the run used (ADR 037 §6.2)', async () => {
     let capturedBody: Record<string, unknown> | undefined
     server.use(

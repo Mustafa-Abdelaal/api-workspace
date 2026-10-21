@@ -1,0 +1,230 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createRunRedactionCache,
+  isSecretThreadVariable,
+  redactRunForHistory,
+  sentCredentialValues,
+  workflowSecretVariableKeys,
+} from '@/lib/scenarioRunRedaction'
+import type { Project } from '@/types/project'
+import type { ScenarioStep, ScenarioStepRun } from '@/types/scenario'
+
+function step(overrides: Partial<ScenarioStep>): ScenarioStep {
+  return {
+    id: 'step-1',
+    scenario_suite_id: 'suite-1',
+    endpoint_id: null,
+    sort_order: 0,
+    label: 'Step',
+    method: 'GET',
+    url: '/items',
+    headers: null,
+    path_params: null,
+    body: null,
+    assertions: null,
+    extract: null,
+    thread_count: null,
+    delay_ms: null,
+    auth_type: null,
+    auth_config: null,
+    blocking: true,
+    endpoint_private_to: null,
+    detached_from: null,
+    detached_dismissed_by_name: null,
+    detached_dismissed_at: null,
+    created_at: '',
+    updated_at: '',
+    ...overrides,
+  }
+}
+
+function runStep(responseBodies: Array<string | null>, overrides: Partial<ScenarioStepRun> = {}): ScenarioStepRun {
+  return {
+    stepId: 'step-1',
+    label: 'Step',
+    blocking: true,
+    threads: responseBodies.map((responseBody, threadIndex) => ({
+      threadIndex,
+      status: 'success',
+      responseStatus: 200,
+      durationMs: 5,
+      responseBody,
+      firedAtMs: null,
+    })),
+    ...overrides,
+  }
+}
+
+describe('workflowSecretVariableKeys', () => {
+  it('finds the variables a step sends as Bearer, Basic password, API key and Authorization header', () => {
+    const keys = workflowSecretVariableKeys(
+      [
+        step({ auth_type: 'bearer', auth_config: { type: 'bearer', token: '{{ session }}' } }),
+        step({ auth_type: 'basic', auth_config: { type: 'basic', username: '{{user}}', password: '{{pw}}' } }),
+        step({ auth_type: 'api_key', auth_config: { type: 'api_key', keyVariable: '{{partnerKey}}' } }),
+        step({ headers: { authorization: 'Token {{sid}}', 'X-Trace': '{{traceId}}' } }),
+      ],
+      undefined,
+    )
+    expect([...keys].sort()).toEqual(['partnerKey', 'pw', 'session', 'sid'])
+    expect(keys.has('user')).toBe(false)
+    expect(keys.has('traceId')).toBe(false)
+  })
+
+  it("uses the project's default auth for an inheriting step, and flags an extract from a credential path", () => {
+    const project = { default_auth_type: 'bearer', default_auth_config: { type: 'bearer', token: '{{projectToken}}' } } as unknown as Project
+    const keys = workflowSecretVariableKeys(
+      [step({ auth_type: 'inherit', extract: [{ jsonPath: 'data.access_token', variableKey: 'at' }, { jsonPath: 'data.id', variableKey: 'cartId' }] })],
+      project,
+    )
+    expect(keys.has('projectToken')).toBe(true)
+    expect(keys.has('at')).toBe(true)
+    expect(keys.has('cartId')).toBe(false)
+  })
+})
+
+describe('isSecretThreadVariable', () => {
+  it('treats a credential-like name as secret even when no step sends it', () => {
+    expect(isSecretThreadVariable('authToken', new Set())).toBe(true)
+    expect(isSecretThreadVariable('cartId', new Set())).toBe(false)
+    expect(isSecretThreadVariable('cartId', new Set(['cartId']))).toBe(true)
+  })
+})
+
+describe('sentCredentialValues', () => {
+  it("returns the Authorization value with and without its scheme, and an API key's query value", () => {
+    expect(
+      sentCredentialValues(
+        { method: 'GET', url: 'https://api.test/items?api_key=k-123456&page=2', headers: { Authorization: 'Bearer abc.def.ghi' }, body: null },
+        { headers: [], query: ['api_key'] },
+      ),
+    ).toEqual(['Bearer abc.def.ghi', 'abc.def.ghi', 'k-123456'])
+  })
+})
+
+describe('redactRunForHistory', () => {
+  it('stores secret variables as [redacted] and masks their value in bodies, URLs and assertion messages', () => {
+    const token = 'tok/with+slash=='
+    const { steps, threadVariables } = redactRunForHistory(
+      [
+        runStep([`{"data":{"session":"${token.replaceAll('/', '\\/')}"}}`], {
+          request: { method: 'GET', url: `https://api.test/me?t=${token}` },
+          assertionResults: { perThread: [[{ pass: false, label: `Expected data.x to equal 1 — got ${token}` }]], batch: [] },
+        }),
+      ],
+      { session: token, cartId: '01HCART000000' },
+      new Set(['session']),
+      [],
+    )
+    expect(threadVariables).toEqual({ session: '[redacted]', cartId: '01HCART000000' })
+    expect(steps[0].threads[0].responseBody).toBe('{"data":{"session":"[redacted]"}}')
+    expect(steps[0].request?.url).toBe('https://api.test/me?t=[redacted]')
+    expect(steps[0].assertionResults?.perThread[0][0].label).toBe('Expected data.x to equal 1 — got [redacted]')
+  })
+
+  it('masks credential fields of a JSON response that no rule extracts', () => {
+    const { steps } = redactRunForHistory(
+      [runStep(['{"user":{"id":7},"access_token":"aaaaaaaaaa","Password":"hunter22"}', 'plain aaaaaaaaaa text'])],
+      {},
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe('{"user":{"id":7},"access_token":"[redacted]","Password":"[redacted]"}')
+    expect(steps[0].threads[1].responseBody).toBe('plain [redacted] text')
+  })
+
+  it('masks the credentials the steps sent, and leaves short values and bodies without secrets as they were', () => {
+    const body = '{"id":12345678901234567890,"name":"x"}'
+    const { steps, threadVariables } = redactRunForHistory(
+      [runStep([body, null, '{"echo":"Bearer sent-key-123"}'])],
+      { authCode: '42' },
+      new Set(),
+      ['Bearer sent-key-123', 'sent-key-123'],
+    )
+    // A secret shorter than 6 characters is redacted as a variable, never searched for in bodies.
+    expect(threadVariables).toEqual({ authCode: '[redacted]' })
+    expect(steps[0].threads[0].responseBody).toBe(body)
+    expect(steps[0].threads[1].responseBody).toBeNull()
+    expect(steps[0].threads[2].responseBody).toBe('{"echo":"[redacted]"}')
+  })
+
+  it("matches a secret however the server escaped it inside a JSON string, re-encoding only that string", () => {
+    const { steps } = redactRunForHistory(
+      // ASP.NET writes `+` as \u002b; the other literal keeps its own escaping untouched.
+      [runStep(['{"refresh_token":"Ab\\u002bcd\\/ef==","note":"a\\/b"}', '{"echo":"x Ab\\u002bcd/ef== y"}'])],
+      {},
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe('{"refresh_token":"[redacted]","note":"a\\/b"}')
+    expect(steps[0].threads[1].responseBody).toBe('{"echo":"x [redacted] y"}')
+  })
+
+  it('masks camelCase and dashed credential field names too', () => {
+    const { steps } = redactRunForHistory(
+      [runStep(['{"accessToken":"at-value-1","refreshToken":"rt-value-1","clientSecret":"cs-value-1","Api-Key":"ak-value-1","sessionToken":"st-value-1"}'])],
+      {},
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe(
+      '{"accessToken":"[redacted]","refreshToken":"[redacted]","clientSecret":"[redacted]","Api-Key":"[redacted]","sessionToken":"[redacted]"}',
+    )
+  })
+
+  it('never rewrites a bare JSON number, only string literals holding the secret', () => {
+    const { steps } = redactRunForHistory(
+      [runStep(['{"user_key":123456,"code":"123456","id":91234567}'])],
+      { authPin: '123456' },
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe('{"user_key":123456,"code":"[redacted]","id":91234567}')
+  })
+
+  it("masks a secret's percent-encoded spelling in a request URL", () => {
+    const { steps } = redactRunForHistory(
+      [runStep([null], { request: { method: 'GET', url: 'https://api.test/me?sig=Ab%2Bcd%2Fef%3D%3D&page=2' } })],
+      { authSig: 'Ab+cd/ef==' },
+      new Set(),
+      [],
+    )
+    expect(steps[0].request?.url).toBe('https://api.test/me?sig=[redacted]&page=2')
+  })
+
+  it('masks a multi-megabyte string literal without overflowing the stack', () => {
+    const big = 'x'.repeat(4_000_000)
+    const { steps } = redactRunForHistory(
+      [runStep([`{"blob":"${big}","token":"tok-123456"}`])],
+      {},
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe(`{"blob":"${big}","token":"[redacted]"}`)
+  })
+
+  it('masks credential fields in a body JSON.parse rejects (NDJSON, cut off at the size cap)', () => {
+    const { steps } = redactRunForHistory(
+      [runStep(['{"id":1,"refreshToken":"rt-line-one"}\n{"id":2,"note":"ok"}', '{"user":{"id":7},"access_token":"cut-at-cap-123","bio":"lorem ip'])],
+      {},
+      new Set(),
+      [],
+    )
+    expect(steps[0].threads[0].responseBody).toBe('{"id":1,"refreshToken":"[redacted]"}\n{"id":2,"note":"ok"}')
+    expect(steps[0].threads[1].responseBody).toBe('{"user":{"id":7},"access_token":"[redacted]","bio":"lorem ip')
+  })
+
+  it('reuses unchanged steps from a cache and re-masks them when the secrets change', () => {
+    const cache = createRunRedactionCache()
+    const first = runStep(['{"note":"sess-value-1"}'])
+    const second = { ...runStep(['{"ok":true}']), stepId: 'step-2' }
+    const a = redactRunForHistory([first, second], { session: 'sess-value-1' }, new Set(), [], cache)
+    const b = redactRunForHistory([first, second], { session: 'sess-value-1' }, new Set(), [], cache)
+    expect(b.steps[0]).toBe(a.steps[0])
+    expect(a.steps[0].threads[0].responseBody).toBe('{"note":"sess-value-1"}')
+
+    const c = redactRunForHistory([first, second], { session: 'sess-value-1', authToken: 'sess-value-1' }, new Set(), [], cache)
+    expect(c.steps[0]).not.toBe(a.steps[0])
+    expect(c.steps[0].threads[0].responseBody).toBe('{"note":"[redacted]"}')
+  })
+})

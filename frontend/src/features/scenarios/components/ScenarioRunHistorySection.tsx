@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
+import { looksSecretLike } from '@/lib/headerDedupe'
+import { redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { RunComparisonView } from '@/features/scenarios/components/RunComparisonView'
 import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
@@ -84,6 +87,9 @@ function ScenarioRunHistoryRow({
   // itself the `blocked` pre-flight state (that path never reaches `persistRun`), so `false`.
   const outcome = computeRunOutcome(run.steps, false)
   const runLabel = new Date(run.created_at).toLocaleString()
+  // Runs saved since UX-workflow-secrets-in-run-history are stored masked; an older run's
+  // credential fields and credential-like values are masked on screen, revealed per thread.
+  const maskedSteps = useMemo(() => redactRunForHistory(run.steps, run.thread_variables, new Set(), []).steps, [run])
 
   return (
     <div className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
@@ -164,19 +170,15 @@ function ScenarioRunHistoryRow({
           )}
           {Object.keys(run.thread_variables).length > 0 && (
             <div className="flex flex-wrap gap-1.5">
+              {/* Runs saved since UX-workflow-secrets-in-run-history store credentials as
+                  [redacted]; an older run's credential-like value is at least masked on screen. */}
               {Object.entries(run.thread_variables).map(([key, value]) => (
-                <span
-                  key={key}
-                  className="px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono text-foreground/90"
-                  title={value}
-                >
-                  {key}={value}
-                </span>
+                <ThreadVariableChip key={key} name={key} value={value} secret={looksSecretLike(key)} />
               ))}
             </div>
           )}
           {run.steps.map((step, index) => (
-            <ScenarioStepRunView key={step.stepId} step={step} index={index} />
+            <ScenarioStepRunView key={step.stepId} step={step} maskedStep={maskedSteps[index]} index={index} />
           ))}
         </div>
       )}

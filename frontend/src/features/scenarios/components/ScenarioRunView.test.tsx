@@ -314,7 +314,35 @@ describe('ScenarioRunView', () => {
     renderWithProviders(<ScenarioRunView suite={suiteWithExtract} />)
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
-    await waitFor(() => expect(screen.getByText('couponToken=abc123')).toBeInTheDocument())
+    // A credential-like name is masked, with a reveal for that value (UX-workflow-secrets-in-run-history).
+    await waitFor(() => expect(screen.getByText('couponToken=••••••••')).toBeInTheDocument())
+    expect(screen.queryByText('couponToken=abc123')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show couponToken' }))
+    expect(screen.getByText('couponToken=abc123')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Hide couponToken' })).toBeInTheDocument()
+  })
+
+  it('masks a variable a later step sends as its Bearer token, whatever its name', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ data: { id: 'sess-123456' } }, { status: 201 })))
+
+    const suiteWithLogin = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], extract: [{ jsonPath: 'data.id', variableKey: 'session' }] },
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-2',
+          auth_type: 'bearer' as const,
+          auth_config: { type: 'bearer' as const, token: '{{session}}' },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunView suite={suiteWithLogin} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByText('session=••••••••')).toBeInTheDocument())
   })
 
   it("marks an extraction saved as the member's personal value when they can't edit the project (WF-ANY-01)", async () => {
@@ -342,7 +370,9 @@ describe('ScenarioRunView', () => {
     renderWithProviders(<ScenarioRunView suite={suiteWithExtract} />)
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
-    await waitFor(() => expect(screen.getByTitle('abc123 (saved as your personal value)')).toHaveTextContent('couponToken=abc123personal'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Show couponToken' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Show couponToken' }))
+    expect(screen.getByTitle('abc123 (saved as your personal value)')).toHaveTextContent('couponToken=abc123personal')
     // A workflow-scoped value is written nowhere, so it isn't personal either.
     expect(screen.getByTitle('run-1')).toHaveTextContent(/^runId=run-1$/)
   })

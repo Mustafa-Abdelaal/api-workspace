@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -9,6 +9,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
@@ -16,6 +17,7 @@ import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
+import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory, workflowSecretVariableKeys } from '@/lib/scenarioRunRedaction'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -68,6 +70,18 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const personalKeys = useMemo(
     () => personalExtractKeys(suite.steps, !suiteProject || canEditProject(suiteProject), governingEnvironment != null),
     [suite.steps, suiteProject, governingEnvironment],
+  )
+  // Values used as a credential are masked, each with its own reveal (UX-workflow-secrets-in-run-history).
+  const secretKeys = useMemo(() => workflowSecretVariableKeys(suite.steps, suiteProject), [suite.steps, suiteProject])
+  // Bodies, URLs and messages show the same masked copy History saves, revealed per thread. The
+  // cache reuses every step the store didn't replace, so a thread result re-masks only its step.
+  const [redactionCache] = useState(createRunRedactionCache)
+  const maskedSteps = useMemo(
+    () =>
+      run && run.status !== 'blocked'
+        ? redactRunForHistory(run.steps, run.threadVariables, secretKeys, run.sentCredentials ?? [], redactionCache).steps
+        : [],
+    [run, secretKeys, redactionCache],
   )
   // A step's relative URL as this run will send it (UX-workflow-step-host-frozen).
   const urlContext = useWorkflowUrlContext(suite.project_id)
@@ -358,14 +372,13 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             </span>
             <div className="flex flex-wrap gap-1.5">
               {Object.entries(run.threadVariables).map(([key, value]) => (
-                <span
+                <ThreadVariableChip
                   key={key}
-                  className="px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono text-foreground/90"
-                  title={personalKeys.has(key) ? `${value} (saved as your personal value)` : value}
-                >
-                  {key}={value}
-                  {personalKeys.has(key) && <span className="ml-1 font-sans text-muted-foreground">personal</span>}
-                </span>
+                  name={key}
+                  value={value}
+                  secret={isSecretThreadVariable(key, secretKeys)}
+                  personal={personalKeys.has(key)}
+                />
               ))}
             </div>
           </div>
@@ -379,6 +392,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                 <ScenarioStepRunView
                   key={step.stepId}
                   step={step}
+                  maskedStep={maskedSteps[index]}
                   index={index}
                   ruleSummary={
                     suiteStep && (

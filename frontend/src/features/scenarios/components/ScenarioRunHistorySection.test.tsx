@@ -206,7 +206,25 @@ describe('ScenarioRunHistorySection', () => {
     await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
 
     fireEvent.click(screen.getByRole('button', { expanded: false }))
+    // An older run's credential-like value is masked on screen, with a reveal.
+    expect(screen.getByText('couponToken=••••••••')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show couponToken' }))
     expect(screen.getByText('couponToken=abc123')).toBeInTheDocument()
+  })
+
+  it('shows a value History stored redacted as [redacted], with nothing to reveal', async () => {
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({ data: [makeRun({ thread_variables: { authToken: '[redacted]', cartId: 'cart-1' } })] }),
+      ),
+    )
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByText('authToken=[redacted]')).toBeInTheDocument()
+    expect(screen.getByText('cartId=cart-1')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show / })).not.toBeInTheDocument()
   })
 
   // ── Re-run Failed Steps Only (2026-08-21 UX audit) ─────────────────────────

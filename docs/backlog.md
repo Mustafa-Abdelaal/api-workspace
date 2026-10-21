@@ -286,13 +286,13 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** a red step says "Expected 200 — got 401" and nothing else. Response bodies are captured and persisted but never shown; the request sent isn't captured.
 **Options:** **A (recommended):** thread chip → inline detail with the request line and the response body (`JsonBlock`), identical responses grouped; capture URL + method in the client-written snapshot (additive, no schema). **B:** "Replay in a tab".
-**Size:** M. **Decision (user, 2026-10-17):** **A.**
+**Size:** M. **Decision (user, 2026-10-17):** **A.** **Shipped 2026-10-21:** each thread chip is a button that opens the step's request line (`METHOD url`, saved in the run as `steps[].request`), the thread's failed rules and its response body (`JsonBlock`), with identical responses counted ("4 × this response"); live and in History. Headers are not captured.
 
 ## ⚑ Workflows: tokens saved in clear in run history (UX-workflow-secrets-in-run-history)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** `thread_variables` (e.g. `authToken`) and login response bodies are persisted verbatim and returned to every member, including `qa`.
 **Options:** **A (recommended):** redact credential-like and auth-used values before persisting (and inside stored bodies); live view masks with reveal; reviewer required. **B:** stop persisting thread variables and bodies.
-**Size:** M. **Decision (user, 2026-10-17):** **A.** The reviewer is required.
+**Size:** M. **Decision (user, 2026-10-17):** **A.** The reviewer is required. **Shipped 2026-10-21 (forward only):** a run is saved with credential variables as `[redacted]` and their values, the sent credentials and JSON credential fields masked in bodies, URLs and assertion messages (`lib/scenarioRunRedaction.ts`); the live view masks with a per-value reveal and a per-thread **Show credentials**. **Open:** runs saved before this still hold tokens in clear (only masked on screen); scrubbing them is a data-rewriting migration (CLAUDE.md §1a item 2) awaiting the user.
 
 ## ⚑ Workflows: use Login Token Automation in runs (UX-workflow-login-automation-ignored)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.

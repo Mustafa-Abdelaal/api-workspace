@@ -1,0 +1,278 @@
+import { authInjectionKeys, resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { REDACTED_HEADER_VALUE, looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { oauth2TokenVariable } from '@/lib/oauth2'
+import type { ExecutionRequest } from '@/types/execution'
+import type { Project } from '@/types/project'
+import type { ScenarioStep, ScenarioStepRun } from '@/types/scenario'
+
+/** A secret shorter than this is still redacted where it is stored as a variable, but not searched
+ *  for inside bodies, URLs and assertion messages: masking every "42" would wreck them. */
+const MIN_MASKED_VALUE_LENGTH = 6
+
+/** JSON body fields that hold a credential whatever the variable rules say — a login response's
+ *  token is masked in history even when no rule extracts it. Matched by name ignoring case, `_`
+ *  and `-`, so `refresh_token`, `refreshToken` and `Refresh-Token` all match `refreshtoken`. */
+const CREDENTIAL_BODY_FIELDS = new Set([
+  'accesstoken',
+  'refreshtoken',
+  'idtoken',
+  'apikey',
+  'clientsecret',
+  'token',
+  'password',
+  'secret',
+  'authtoken',
+  'sessiontoken',
+])
+
+function isCredentialField(key: string): boolean {
+  return CREDENTIAL_BODY_FIELDS.has(key.toLowerCase().replace(/[_-]/g, ''))
+}
+
+const VARIABLE_REFERENCE_RE = /\{\{([^}]+)}}/g
+
+function referencedKeys(template: string | undefined, into: Set<string>): void {
+  if (!template) return
+  for (const match of template.matchAll(VARIABLE_REFERENCE_RE)) into.add(match[1].trim())
+}
+
+/**
+ * The run variables the Workflow uses as a credential (UX-workflow-secrets-in-run-history): any
+ * `{{key}}` in a step's auth fields (Bearer token, Basic password, API key, OAuth 2.0 client secret
+ * and token variable) or in its `Authorization` / API-key header, and any variable extracted from a
+ * JSON path that looks like a credential (`data.access_token`). A key whose own name looks like a
+ * credential is secret too — see `isSecretThreadVariable`.
+ */
+export function workflowSecretVariableKeys(steps: ScenarioStep[], project: Project | undefined): Set<string> {
+  const keys = new Set<string>()
+  const projectDefaultConfig = project?.default_auth_config as AuthConfig | null | undefined
+  for (const step of steps) {
+    const config = resolveEffectiveAuthConfig(step.auth_type, step.auth_config, project?.default_auth_type, projectDefaultConfig)
+    if (config) {
+      referencedKeys(config.token, keys)
+      referencedKeys(config.password, keys)
+      referencedKeys(config.client_secret, keys)
+      // `keyVariable` may be a bare variable name (legacy) or a `{{template}}`, like the legacy fields.
+      if (config.keyVariable?.includes('{{')) referencedKeys(config.keyVariable, keys)
+      else if (config.type === 'api_key') keys.add((config.keyVariable ?? 'api_key').trim())
+      if (config.tokenVariable) keys.add(config.tokenVariable.trim())
+      if (config.passwordVariable) keys.add(config.passwordVariable.trim())
+      if (config.type === 'oauth2') keys.add(oauth2TokenVariable(config))
+    }
+    const credentialHeaders = new Set(
+      ['authorization', ...authInjectionKeys(step.auth_type, step.auth_config, project?.default_auth_type, projectDefaultConfig).headers].map(
+        normalizeHeaderKey,
+      ),
+    )
+    for (const [name, value] of Object.entries(step.headers ?? {})) {
+      if (credentialHeaders.has(normalizeHeaderKey(name))) referencedKeys(value, keys)
+    }
+    for (const rule of step.extract ?? []) {
+      if (looksSecretLike(rule.jsonPath)) keys.add(rule.variableKey.trim())
+    }
+  }
+  keys.delete('')
+  return keys
+}
+
+/** Whether a run variable is masked in the Run view and stored as `[redacted]` in History. */
+export function isSecretThreadVariable(key: string, workflowSecretKeys: Set<string>): boolean {
+  return looksSecretLike(key) || workflowSecretKeys.has(key)
+}
+
+/** The credential values a dispatched step request carried — its `Authorization` header and the
+ *  effective auth's API-key header or query param — so the same values can be masked wherever a
+ *  response echoes them. A `Bearer xyz` header yields both the full value and `xyz`. */
+export function sentCredentialValues(request: ExecutionRequest, credentialKeys: { headers: string[]; query: string[] }): string[] {
+  const values: string[] = []
+  const headerNames = new Set(['authorization', ...credentialKeys.headers.map(normalizeHeaderKey)])
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (!headerNames.has(normalizeHeaderKey(name)) || !value) continue
+    values.push(value)
+    const afterScheme = value.match(/^\S+\s+(\S.*)$/)?.[1]
+    if (afterScheme) values.push(afterScheme)
+  }
+  if (credentialKeys.query.length > 0) {
+    try {
+      const params = new URL(request.url).searchParams
+      for (const key of credentialKeys.query) {
+        const value = params.get(key)
+        if (value) values.push(value)
+      }
+    } catch {
+      // A relative or malformed URL carries no parseable credential param.
+    }
+  }
+  return values
+}
+
+function maskPlain(text: string, values: string[]): string {
+  let masked = text
+  for (const value of values) masked = masked.split(value).join(REDACTED_HEADER_VALUE)
+  return masked
+}
+
+// Unrolled (`[^"\\]*(?:\\.[^"\\]*)*`) so V8 doesn't recurse once per character: a literal of
+// several MB must not throw.
+const JSON_STRING_LITERAL_RE = /"[^"\\]*(?:\\.[^"\\]*)*"/g
+const CREDENTIAL_FIELD_RE = /"([^"\\]*(?:\\.[^"\\]*)*)"\s*:\s*("[^"\\]*(?:\\.[^"\\]*)*")/g
+
+function decodeLiteral(literal: string): string | null {
+  try {
+    const decoded: unknown = JSON.parse(literal)
+    return typeof decoded === 'string' ? decoded : null
+  } catch {
+    return null
+  }
+}
+
+/** The string values of credential fields (`isCredentialField`) anywhere in a body, found by
+ *  scanning its `"key": "value"` pairs — so a body cut off at the size cap, NDJSON or one with a
+ *  BOM, which `JSON.parse` rejects, is covered too. */
+function credentialFieldValues(body: string): string[] {
+  const values: string[] = []
+  try {
+    for (const match of body.matchAll(CREDENTIAL_FIELD_RE)) {
+      const key = decodeLiteral(`"${match[1]}"`)
+      const value = decodeLiteral(match[2])
+      if (key !== null && value !== null && isCredentialField(key)) values.push(value)
+    }
+  } catch {
+    // A body the scan can't handle contributes no field values; its known secrets are still masked.
+  }
+  return values
+}
+
+function isJson(body: string): boolean {
+  try {
+    JSON.parse(body)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Masks secrets in a body one JSON string literal at a time: each literal is decoded, so any
+ *  escaping the server chose (`\/`, `\u002b`) is matched, and only a literal holding a secret is
+ *  re-encoded. In valid JSON, numbers and every other byte stay as received; any other body (cut
+ *  off, NDJSON, plain text) also gets a plain-text pass. A failure falls back to the plain pass, so
+ *  masking never stops a run from rendering or being saved. */
+function maskBody(body: string, values: string[]): string {
+  try {
+    const scanned = body.replace(JSON_STRING_LITERAL_RE, (literal) => {
+      const decoded = decodeLiteral(literal)
+      if (decoded === null) return literal
+      const masked = maskPlain(decoded, values)
+      return masked === decoded ? literal : JSON.stringify(masked)
+    })
+    return isJson(body) ? scanned : maskPlain(scanned, values)
+  } catch {
+    return maskPlain(body, values)
+  }
+}
+
+/** A URL holds a secret as typed or percent-encoded (`+` as `%2B`). */
+function maskUrl(url: string, values: string[]): string {
+  return maskPlain(url, values.flatMap((value) => [...new Set([value, encodeURIComponent(value)])]))
+}
+
+/**
+ * The copy of a finished run that is saved to History, which every project member can read
+ * (UX-workflow-secrets-in-run-history). A secret run variable (`isSecretThreadVariable`) is stored
+ * as `[redacted]`, and its value — with every credential the steps sent (`sentValues`) and every
+ * credential field found in a JSON response — is masked inside each response body, request URL,
+ * assertion message and other variable. The live Run view shows the same copy; the store keeps the
+ * real values.
+ */
+/** Lets the live Run view rebuild its masked copy cheaply on every store update: steps are reused
+ *  by identity (the run store replaces only the step that changed), and masked steps are dropped
+ *  whenever the set of secrets changes. */
+export interface RunRedactionCache {
+  fieldValues: WeakMap<ScenarioStepRun, string[]>
+  signature: string
+  masked: WeakMap<ScenarioStepRun, ScenarioStepRun>
+}
+
+export function createRunRedactionCache(): RunRedactionCache {
+  return { fieldValues: new WeakMap(), signature: '', masked: new WeakMap() }
+}
+
+function stepCredentialFieldValues(step: ScenarioStepRun): string[] {
+  return step.threads.flatMap((thread) => (thread.responseBody ? credentialFieldValues(thread.responseBody) : []))
+}
+
+function maskStep(step: ScenarioStepRun, values: string[]): ScenarioStepRun {
+  if (values.length === 0) return step
+  return {
+    ...step,
+    ...(step.request ? { request: { ...step.request, url: maskUrl(step.request.url, values) } } : {}),
+    threads: step.threads.map((thread) => ({
+      ...thread,
+      responseBody: thread.responseBody === null ? null : maskBody(thread.responseBody, values),
+    })),
+    ...(step.assertionResults
+      ? {
+          assertionResults: {
+            perThread: step.assertionResults.perThread.map((results) =>
+              results.map((result) => ({ ...result, label: maskPlain(result.label, values) })),
+            ),
+            batch: step.assertionResults.batch.map((result) => ({ ...result, label: maskPlain(result.label, values) })),
+          },
+        }
+      : {}),
+  }
+}
+
+/**
+ * The copy of a finished run that is saved to History, which every project member can read
+ * (UX-workflow-secrets-in-run-history). A secret run variable (`isSecretThreadVariable`) is stored
+ * as `[redacted]`, and its value — with every credential the steps sent (`sentValues`) and every
+ * credential field found in a response — is masked inside each response body, request URL,
+ * assertion message and other variable. The live Run view shows the same copy (passing a `cache`);
+ * the store keeps the real values.
+ */
+export function redactRunForHistory(
+  steps: ScenarioStepRun[],
+  threadVariables: Record<string, string>,
+  workflowSecretKeys: Set<string>,
+  sentValues: Iterable<string>,
+  cache?: RunRedactionCache,
+): { steps: ScenarioStepRun[]; threadVariables: Record<string, string> } {
+  const secrets = new Set<string>(sentValues)
+  for (const [key, value] of Object.entries(threadVariables)) {
+    if (isSecretThreadVariable(key, workflowSecretKeys)) secrets.add(value)
+  }
+  for (const step of steps) {
+    let fieldValues = cache?.fieldValues.get(step)
+    if (!fieldValues) {
+      fieldValues = stepCredentialFieldValues(step)
+      cache?.fieldValues.set(step, fieldValues)
+    }
+    for (const value of fieldValues) secrets.add(value)
+  }
+  // Longest first, so a value that contains a shorter secret is masked whole.
+  const values = [...secrets].filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH).sort((a, b) => b.length - a.length)
+  if (cache) {
+    const signature = values.join('\u0000')
+    if (cache.signature !== signature) {
+      cache.signature = signature
+      cache.masked = new WeakMap()
+    }
+  }
+
+  return {
+    threadVariables: Object.fromEntries(
+      Object.entries(threadVariables).map(([key, value]) => [
+        key,
+        isSecretThreadVariable(key, workflowSecretKeys) ? REDACTED_HEADER_VALUE : maskPlain(value, values),
+      ]),
+    ),
+    steps: steps.map((step) => {
+      const cached = cache?.masked.get(step)
+      if (cached) return cached
+      const masked = maskStep(step, values)
+      cache?.masked.set(step, masked)
+      return masked
+    }),
+  }
+}

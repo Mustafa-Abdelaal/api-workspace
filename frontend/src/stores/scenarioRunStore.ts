@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type {
   AssertionResult,
   ScenarioRunResult,
+  ScenarioStepRequest,
   ScenarioStepRun,
   ScenarioThreadStatus,
 } from '@/types/scenario'
@@ -50,6 +51,10 @@ interface ScenarioRunState {
     perThread: AssertionResult[][],
     batch: AssertionResult[],
   ) => void
+  /** The request line a step sent, shown in its thread detail and saved with the run. */
+  recordStepRequest: (suiteId: string, stepId: string, request: ScenarioStepRequest) => void
+  /** Adds credentials a step sent, so the Run view and History mask the same values. */
+  recordSentCredentials: (suiteId: string, values: string[]) => void
   mergeThreadVariables: (suiteId: string, extracted: Record<string, string>) => void
   finishRun: (suiteId: string) => void
   clearRun: (suiteId: string) => void
@@ -156,6 +161,27 @@ export const useScenarioRunStore = create<ScenarioRunState>((set) => ({
           },
         },
       }
+    }),
+
+  recordStepRequest: (suiteId, stepId, request) =>
+    set((s) => {
+      const run = s.runs[suiteId]
+      if (!run) return s
+      return {
+        runs: {
+          ...s.runs,
+          [suiteId]: { ...run, steps: run.steps.map((step) => (step.stepId !== stepId ? step : { ...step, request })) },
+        },
+      }
+    }),
+
+  recordSentCredentials: (suiteId, values) =>
+    set((s) => {
+      const run = s.runs[suiteId]
+      const known = new Set(run?.sentCredentials ?? [])
+      const added = values.filter((value) => !known.has(value))
+      if (!run || added.length === 0) return s
+      return { runs: { ...s.runs, [suiteId]: { ...run, sentCredentials: [...known, ...added] } } }
     }),
 
   mergeThreadVariables: (suiteId, extracted) =>

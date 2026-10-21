@@ -27,6 +27,11 @@ class StoreScenarioRunRequest extends FormRequest
             'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
             // Client-written: the deleted endpoint the step was detached from when it ran (ADR 037 §6.4).
             'steps.*.detachedFrom' => ['sometimes', 'nullable', 'string', 'max:2100'],
+            // Client-written: the request line the step sent (`METHOD url`), credentials masked, so a
+            // failed step can show what was sent (UX-workflow-failed-step-no-response).
+            'steps.*.request' => ['sometimes', 'nullable', 'array'],
+            'steps.*.request.method' => ['required_with:steps.*.request', 'string', 'max:16'],
+            'steps.*.request.url' => ['required_with:steps.*.request', 'string'],
             'steps.*.threads' => ['required', 'array'],
             'steps.*.threads.*.threadIndex' => ['required', 'integer', 'min:0'],
             'steps.*.threads.*.status' => ['required', 'string', Rule::in(['pending', 'running', 'success', 'error'])],

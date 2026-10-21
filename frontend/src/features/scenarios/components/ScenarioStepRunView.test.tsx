@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ScenarioStepRunView } from './ScenarioStepRunView'
 import type { ScenarioStepRun } from '@/types/scenario'
 
@@ -202,5 +202,102 @@ describe('ScenarioStepRunView', () => {
   it('does not show the serialization disclosure below the minimum thread sample size', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.queryByText(/Responses may be serialized/)).not.toBeInTheDocument()
+  })
+
+  // ── Thread detail (UX-workflow-failed-step-no-response) ────────────────────
+
+  it("opens a thread's request line, failed rules and response body from its chip", () => {
+    const step = makeStep({
+      request: { method: 'POST', url: 'https://api.test/cart/01HCART/invoice' },
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+      ],
+      assertionResults: { perThread: [[{ pass: false, label: 'Expected status to be 200 — got 401' }]], batch: [] },
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+
+    const chip = screen.getByRole('button', { name: /Thread 1: 401 · 15ms/ })
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('https://api.test/cart/01HCART/invoice')).not.toBeInTheDocument()
+
+    fireEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-expanded', 'true')
+    const detail = document.getElementById(chip.getAttribute('aria-controls') ?? '') as HTMLElement
+    expect(within(detail).getByText('POST')).toBeInTheDocument()
+    expect(within(detail).getByText('https://api.test/cart/01HCART/invoice')).toBeInTheDocument()
+    expect(within(detail).getByRole('list', { name: 'Thread 1 failed rules' })).toHaveTextContent('Expected status to be 200 — got 401')
+    // Readable first (Rule 13), the exact JSON one click away.
+    expect(within(detail).getByRole('tab', { name: 'Readable', selected: true })).toBeInTheDocument()
+    expect(within(detail).getByText(/Unauthenticated\./)).toBeInTheDocument()
+
+    fireEvent.click(chip)
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('https://api.test/cart/01HCART/invoice')).not.toBeInTheDocument()
+  })
+
+  it('groups threads that got the identical response', () => {
+    const conflict = '{"message":"This cart has already been invoiced"}'
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 20, responseBody: '{"id":"inv-1"}', firedAtMs: 100 },
+        ...[1, 2, 3, 4].map((threadIndex) => ({
+          threadIndex,
+          status: 'error' as const,
+          responseStatus: 409,
+          durationMs: 18,
+          responseBody: conflict,
+          firedAtMs: 100,
+        })),
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Thread 3: 409/ }))
+    expect(screen.getByText(/4 × this response \(threads 2, 3, 4, 5\)/)).toBeInTheDocument()
+  })
+
+  it('says when a thread got no response or an empty body, and keeps pending threads closed', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 0, durationMs: 3, responseBody: '', firedAtMs: 100 },
+        { threadIndex: 1, status: 'success', responseStatus: 204, durationMs: 3, responseBody: '', firedAtMs: 100 },
+        { threadIndex: 2, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Thread 1: network\/dispatch error/ }))
+    expect(screen.getByText('No response came back, so there is no body to show.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Thread 2: 204/ }))
+    expect(screen.getByText('The response had no body.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Thread 3: pending/ })).toBeDisabled()
+  })
+
+  it('shows the masked copy of a thread first, and its credentials only on Show credentials', () => {
+    const raw = makeStep({
+      threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 9, responseBody: '{"token":"live-token-123"}', firedAtMs: 100 }],
+    })
+    const masked = makeStep({
+      threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 9, responseBody: '{"token":"[redacted]"}', firedAtMs: 100 }],
+    })
+    render(<ScenarioStepRunView step={raw} maskedStep={masked} index={0} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Thread 1: 200/ }))
+    expect(screen.getByText('[redacted]')).toBeInTheDocument()
+    expect(screen.queryByText('live-token-123')).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show credentials' }))
+    expect(screen.getByText('live-token-123')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide credentials' }))
+    expect(screen.queryByText('live-token-123')).not.toBeInTheDocument()
+  })
+
+  it('offers no Show credentials when the masked copy hides nothing', () => {
+    const step = makeStep({
+      threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 9, responseBody: '{"ok":true}', firedAtMs: 100 }],
+    })
+    render(<ScenarioStepRunView step={step} maskedStep={{ ...step, threads: [...step.threads] }} index={0} />)
+    fireEvent.click(screen.getByRole('button', { name: /Thread 1: 200/ }))
+    expect(screen.queryByRole('button', { name: 'Show credentials' })).not.toBeInTheDocument()
   })
 })

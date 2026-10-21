@@ -1,5 +1,9 @@
-import type { ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Zap, XCircle } from 'lucide-react'
+import { useId, useState, type ReactNode } from 'react'
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Zap, XCircle } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { JsonBlock } from '@/components/ReadableJson'
+import { MethodBadge } from '@/components/MethodBadge'
+import { cn } from '@/lib/utils'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
 import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
@@ -52,6 +56,93 @@ function failedPerThreadRules(step: ScenarioStepRun): { label: string; threadCou
   return [...counts].map(([label, threadCount]) => ({ label, threadCount }))
 }
 
+/** The threads that got exactly this thread's response (same status and body), itself included —
+ * a 5-thread race that returned four identical 409s reads as one "4 × 409". */
+function sameResponseThreads(threads: ScenarioThreadResult[], thread: ScenarioThreadResult): ScenarioThreadResult[] {
+  return threads.filter(
+    (other) =>
+      other.status !== 'pending' &&
+      other.status !== 'running' &&
+      other.responseStatus === thread.responseStatus &&
+      other.responseBody === thread.responseBody,
+  )
+}
+
+function threadText(step: ScenarioStepRun, threadIndex: number): string {
+  const thread = step.threads.find((t) => t.threadIndex === threadIndex)
+  const labels = (step.assertionResults?.perThread[threadIndex] ?? []).map((result) => result.label)
+  return JSON.stringify([step.request?.url, thread?.responseBody, labels])
+}
+
+/** One thread's outcome, opened from its chip (UX-workflow-failed-step-no-response): the request
+ * line the step sent, this thread's failed rules, and the response body it got back — with
+ * credentials masked until "Show credentials" (UX-workflow-secrets-in-run-history). */
+function ThreadDetail({
+  id,
+  maskedStep,
+  rawStep,
+  threadIndex,
+}: {
+  id: string
+  maskedStep: ScenarioStepRun
+  rawStep: ScenarioStepRun
+  threadIndex: number
+}) {
+  const [revealed, setRevealed] = useState(false)
+  const hasCredentials = maskedStep !== rawStep && threadText(maskedStep, threadIndex) !== threadText(rawStep, threadIndex)
+  const step = revealed ? rawStep : maskedStep
+  const thread = step.threads.find((t) => t.threadIndex === threadIndex)
+  if (!thread) return null
+  const same = sameResponseThreads(step.threads, thread)
+  const failed = (step.assertionResults?.perThread[thread.threadIndex] ?? []).filter((result) => !result.pass)
+  const noResponse = thread.responseStatus === 0
+
+  return (
+    <div id={id} className="flex flex-col gap-1.5 rounded-sm border border-border bg-muted/10 p-2 max-w-3xl">
+      <div className="flex flex-wrap items-center gap-x-1.5 text-[10px] font-mono text-foreground/90">
+        <span className="font-medium">Thread {thread.threadIndex + 1}</span>
+        <span>· {threadLabel(thread)}</span>
+        {same.length > 1 && (
+          <span className="font-sans text-muted-foreground">
+            · {same.length} × this response (threads {same.map((t) => t.threadIndex + 1).join(', ')})
+          </span>
+        )}
+        {hasCredentials && (
+          <Button variant="ghost" size="xs" className="ml-auto font-sans" onClick={() => setRevealed((r) => !r)}>
+            {revealed ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            {revealed ? 'Hide credentials' : 'Show credentials'}
+          </Button>
+        )}
+      </div>
+      {step.request && (
+        <div className="flex min-w-0 items-start gap-1.5">
+          <MethodBadge method={step.request.method} className="w-12 shrink-0 text-[10px]" />
+          <span className="min-w-0 break-all text-[10px] font-mono text-foreground/90" title="The request this step sent">
+            {step.request.url}
+          </span>
+        </div>
+      )}
+      {failed.length > 0 && (
+        <ul className="flex flex-col gap-0.5" aria-label={`Thread ${thread.threadIndex + 1} failed rules`}>
+          {failed.map((result, index) => (
+            <li key={index} className="flex items-start gap-1 text-[10px] font-mono text-red-700 dark:text-red-400">
+              <XCircle size={11} className="mt-px shrink-0" aria-hidden="true" />
+              <span className="min-w-0 break-words">{result.label}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {noResponse ? (
+        <p className="text-[10px] text-muted-foreground">No response came back, so there is no body to show.</p>
+      ) : thread.responseBody ? (
+        <JsonBlock text={thread.responseBody} label={`Thread ${thread.threadIndex + 1} response body`} maxHeightClassName="max-h-64" />
+      ) : (
+        <p className="text-[10px] text-muted-foreground">The response had no body.</p>
+      )}
+    </div>
+  )
+}
+
 function AssertionBadge({ results }: { results: AssertionResult[] }) {
   if (results.length === 0) return null
   const allPass = results.every((r) => r.pass)
@@ -71,16 +162,25 @@ function AssertionBadge({ results }: { results: AssertionResult[] }) {
 
 interface ScenarioStepRunViewProps {
   step: ScenarioStepRun
+  /** The same step with its credentials masked (`redactRunForHistory`), shown by default; the
+   *  thread detail can reveal `step` itself. Omitted, `step` is shown as it is. */
+  maskedStep?: ScenarioStepRun
   index: number
   /** What the step checks (`StepRuleSummary`), shown under its heading in the live Run view.
    * Omitted for history rows: a persisted run keeps its results, not the rules it ran with. */
   ruleSummary?: ReactNode
 }
 
-export function ScenarioStepRunView({ step, index, ruleSummary }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary }: ScenarioStepRunViewProps) {
+  const step = maskedStep ?? rawStep
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
+  const [openThreadIndex, setOpenThreadIndex] = useState<number | null>(null)
+  const detailId = useId()
+  const openThread = step.threads.find(
+    (thread) => thread.threadIndex === openThreadIndex && thread.status !== 'pending' && thread.status !== 'running',
+  )
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -109,19 +209,39 @@ export function ScenarioStepRunView({ step, index, ruleSummary }: ScenarioStepRu
       <div className="flex flex-wrap gap-1.5">
         {step.threads.map((thread) => {
           const perThreadResults = step.assertionResults?.perThread[thread.threadIndex] ?? []
+          const answered = thread.status !== 'pending' && thread.status !== 'running'
+          const open = openThread?.threadIndex === thread.threadIndex
           return (
-            <div
+            // A thread chip opens what that thread sent and got back (UX-workflow-failed-step-no-response).
+            <button
+              type="button"
               key={thread.threadIndex}
-              className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-muted/20 text-[10px] font-mono"
-              title={`Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}`}
+              className={cn(
+                'flex h-6 items-center gap-1 px-1.5 rounded-sm bg-muted/20 text-[10px] font-mono',
+                'hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'disabled:pointer-events-none',
+                open && 'bg-muted/60 text-foreground',
+              )}
+              title={`Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}${answered ? ' · show its request and response' : ''}`}
+              aria-label={[
+                `Thread ${thread.threadIndex + 1}: ${threadLabel(thread)}`,
+                ...perThreadResults.map((r) => `${r.pass ? 'passed' : 'failed'}: ${r.label}`),
+              ].join('; ')}
+              aria-expanded={answered ? open : undefined}
+              aria-controls={open ? detailId : undefined}
+              disabled={!answered}
+              onClick={() => setOpenThreadIndex(open ? null : thread.threadIndex)}
             >
-              <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} />
+              <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} aria-hidden="true" />
               {threadLabel(thread)}
               <AssertionBadge results={perThreadResults} />
-            </div>
+            </button>
           )
         })}
       </div>
+      {openThread && (
+        <ThreadDetail key={openThread.threadIndex} id={detailId} maskedStep={step} rawStep={rawStep} threadIndex={openThread.threadIndex} />
+      )}
       <ConcurrencyTimeline threads={step.threads} />
       {likelySerialized && (
         <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400" role="status">
@@ -147,7 +267,7 @@ export function ScenarioStepRunView({ step, index, ruleSummary }: ScenarioStepRu
           ))}
           {failedRules.length > MAX_FAILED_RULE_LINES && (
             <div className="pl-3.5 text-[10px] text-muted-foreground">
-              +{failedRules.length - MAX_FAILED_RULE_LINES} more distinct failures — hover a thread's ✗ for its own
+              +{failedRules.length - MAX_FAILED_RULE_LINES} more distinct failures — open a thread for its own
             </div>
           )}
         </div>

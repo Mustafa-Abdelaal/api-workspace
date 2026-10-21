@@ -36,6 +36,7 @@ import {
   useCreateVariableInAllEnvironments,
 } from '@/features/variables/queries/useEnvironments'
 import { ApiError } from '@/lib/api'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import {
   useGlobalVariableList,
@@ -426,13 +427,6 @@ function focusVariableRow(container: HTMLElement | null, key: string) {
   row.querySelector<HTMLElement>('input, button')?.focus()
 }
 
-// Heuristic for "this variable probably holds a secret" (2026-08-20 UX audit
-// P2-11) — an `auth_token` row showed in plain text with no reveal toggle at all,
-// unlike the Headers tab's Authorization row. There's no explicit "is secret"
-// flag on a variable, so this mirrors the same judgment call a developer makes
-// when naming one.
-const SECRET_LIKE_KEY = /token|secret|password|passwd|auth|key|credential/i
-
 /** "expires in 23 hours" for a local environment; "expires soon" in its last minute and once it is
  *  past due but the hourly purge hasn't run yet (ADR 037 §4). */
 function formatExpiry(expiresAt: string, now: number = Date.now()): string {
@@ -445,10 +439,6 @@ function formatExpiry(expiresAt: string, now: number = Date.now()): string {
     return `expires in ${hours} ${hours === 1 ? 'hour' : 'hours'}`
   }
   return `expires ${formatRelativeTime(expiresAt, now)}`
-}
-
-function looksSecretLike(key: string): boolean {
-  return SECRET_LIKE_KEY.test(key)
 }
 
 // ── Reveal-gated value display for restricted (read-only) roles ─────────────

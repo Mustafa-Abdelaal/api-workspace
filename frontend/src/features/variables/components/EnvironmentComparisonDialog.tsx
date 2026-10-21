@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -18,11 +19,6 @@ interface EnvironmentComparisonDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
 }
-
-// Mirrors GlobalVariablesPanel's own secret-like heuristic (2026-08-20 UX audit P2-11) —
-// duplicated rather than imported since it's a two-line regex, and this dialog otherwise
-// has no dependency on that file.
-const SECRET_LIKE_KEY = /token|secret|password|passwd|auth|key|credential/i
 
 function maskValue(value: string): string {
   return value ? '•'.repeat(Math.min(value.length, 16)) : ''
@@ -52,7 +48,7 @@ export function EnvironmentComparisonDialog({ environments, open, onOpenChange }
     byEnv.forEach((vars) => vars.forEach((v) => keys.add(v.key)))
     const sortedKeys = Array.from(keys).sort((a, b) => a.localeCompare(b))
     return sortedKeys.map((key) => {
-      const secretLike = SECRET_LIKE_KEY.test(key)
+      const secretLike = looksSecretLike(key)
       const values = byEnv.map((vars) => vars.find((v) => v.key === key)?.value ?? null)
       const definedValues = values.filter((v): v is string => v !== null)
       const distinctValues = new Set(definedValues)

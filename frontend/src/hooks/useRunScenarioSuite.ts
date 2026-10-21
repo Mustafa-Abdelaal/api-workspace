@@ -12,8 +12,9 @@ import { evaluateBatchAssertions, evaluatePerThreadAssertions, type SchemaContra
 import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
 import { computeRunOutcome, outcomeToLegacyPassed } from '@/lib/scenarioRunOutcome'
 import { mergeThreadVariables, splitExtractedByScope } from '@/lib/scenarioVariables'
-import { resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
-import { normalizeHeaderKey } from '@/lib/headerDedupe'
+import { authInjectionKeys, resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
+import { redactRunForHistory, sentCredentialValues, workflowSecretVariableKeys } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -174,6 +175,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const recordThreadResult = useScenarioRunStore((s) => s.recordThreadResult)
   const recordThreadFired = useScenarioRunStore((s) => s.recordThreadFired)
   const recordAssertionResults = useScenarioRunStore((s) => s.recordAssertionResults)
+  const recordStepRequest = useScenarioRunStore((s) => s.recordStepRequest)
+  const recordSentCredentials = useScenarioRunStore((s) => s.recordSentCredentials)
   const mergeVariables = useScenarioRunStore((s) => s.mergeThreadVariables)
   const mergeWorkflowVariables = useScenarioRunStore((s) => s.mergeWorkflowVariables)
   const finishRun = useScenarioRunStore((s) => s.finishRun)
@@ -319,6 +322,17 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const scopes = [threadScope, sessionOverrides, runOverrideScope, envScope, projectScope, globalScope]
 
       const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
+      // The request line a failed step shows (UX-workflow-failed-step-no-response), with the
+      // credential query param masked like shared History (UX-workflow-secrets-in-run-history).
+      const credentialKeys = authInjectionKeys(
+        step.auth_type,
+        step.auth_config,
+        project?.default_auth_type,
+        project?.default_auth_config as AuthConfig | null,
+      )
+      recordStepRequest(suite.id, step.id, { method: step.method, url: redactSharedRequest(request, credentialKeys).url })
+      // Kept on the run so the Run view and History mask what comes back the same way.
+      recordSentCredentials(suite.id, sentCredentialValues(request, credentialKeys))
 
       threadIndexes.forEach((threadIndex) => setThreadStatus(suite.id, step.id, threadIndex, 'running'))
 
@@ -400,6 +414,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       recordThreadFired,
       recordThreadResult,
       recordAssertionResults,
+      recordStepRequest,
+      recordSentCredentials,
       mergeVariables,
       mergeWorkflowVariables,
       upsertGlobalVariable,
@@ -508,9 +524,16 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         // `blocked` is always false here — that path already returned above before a single
         // dispatch call fired, so this run genuinely completed (Phase 6.2 P1-10).
         const outcome = computeRunOutcome(finishedRun.steps, false)
+        // History is readable by every member: tokens are saved masked (UX-workflow-secrets-in-run-history).
+        const shared = redactRunForHistory(
+          finishedRun.steps,
+          finishedRun.threadVariables,
+          workflowSecretVariableKeys(suite.steps, project),
+          finishedRun.sentCredentials ?? [],
+        )
         persistRun({
-          steps: finishedRun.steps,
-          thread_variables: finishedRun.threadVariables,
+          steps: shared.steps,
+          thread_variables: shared.threadVariables,
           passed: outcomeToLegacyPassed(outcome),
           started_at: startedAt,
           finished_at: new Date().toISOString(),

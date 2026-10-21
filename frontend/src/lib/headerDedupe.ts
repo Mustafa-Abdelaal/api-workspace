@@ -64,6 +64,17 @@ export function setHeader(headers: Record<string, string>, key: string, value: s
  *  placeholder, never something to send (loading history/examples back skips it). */
 export const REDACTED_HEADER_VALUE = '[redacted]'
 
+// Heuristic for "this variable probably holds a secret" (2026-08-20 UX audit P2-11). There's no
+// explicit "is secret" flag on a variable, so this mirrors the same judgment call a developer
+// makes when naming one. Shared by the Variables panel, the environment comparison and the
+// Workflow run's masking (UX-workflow-secrets-in-run-history).
+const SECRET_LIKE_KEY = /token|secret|password|passwd|auth|key|credential/i
+
+/** Whether a variable name (or a JSON path) looks like it holds a credential. */
+export function looksSecretLike(key: string): boolean {
+  return SECRET_LIKE_KEY.test(key)
+}
+
 /** Masks the resolved `Authorization` header value (case/whitespace-insensitive key
  * match, same scope `HeadersEditor.tsx`'s reveal toggle already uses) before a request
  * is written to shared, per-endpoint request history — that history is readable by any

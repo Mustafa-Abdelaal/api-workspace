@@ -186,6 +186,14 @@ export interface StepAssertionResults {
   batch: AssertionResult[]
 }
 
+/** The request line a step sent — every thread of a step sends the same request. The URL is the
+ * shared copy: its credential query params and the run's secret values are masked
+ * (UX-workflow-secrets-in-run-history). Headers and body are not kept. */
+export interface ScenarioStepRequest {
+  method: HttpMethod
+  url: string
+}
+
 export interface ScenarioStepRun {
   stepId: string
   label: string
@@ -195,6 +203,9 @@ export interface ScenarioStepRun {
   /** The deleted endpoint the step was detached from when it ran (ADR 037 §6.4); missing when it
    *  wasn't, and on runs recorded before sync deleted. */
   detachedFrom?: string | null
+  /** What the step sent, set once it fires; missing before that and on runs recorded before
+   *  runs kept it (UX-workflow-failed-step-no-response). */
+  request?: ScenarioStepRequest | null
   threads: ScenarioThreadResult[]
   assertionResults?: StepAssertionResults
 }
@@ -206,6 +217,9 @@ export interface ScenarioRunResult {
   steps: ScenarioStepRun[]
   /** Shared variable pool populated by step `extract` rules, read by later steps' interpolation. */
   threadVariables: Record<string, string>
+  /** The credential values the run's steps sent (`sentCredentialValues`), kept so the Run view masks
+   * them exactly as History saves them (UX-workflow-secrets-in-run-history). Live only, never saved. */
+  sentCredentials?: string[]
   /** Populated only when `status === 'blocked'` — the exact `{{key}}` names that could not be
    * resolved from any scope (env/project/global) or any step's `extract` rules before dispatch. */
   unresolvedVariables?: string[]

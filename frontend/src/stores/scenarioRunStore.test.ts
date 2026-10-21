@@ -143,6 +143,26 @@ describe('scenarioRunStore', () => {
     expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
   })
 
+  it('recordStepRequest attaches the request line to the targeted step', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().recordStepRequest(SUITE, 'step-1', { method: 'POST', url: 'https://api.test/cart' })
+
+    expect(useScenarioRunStore.getState().runs[SUITE].steps[0].request).toEqual({ method: 'POST', url: 'https://api.test/cart' })
+  })
+
+  it('recordSentCredentials keeps each sent credential once', () => {
+    useScenarioRunStore.getState().startRun(SUITE, STEPS)
+    useScenarioRunStore.getState().recordSentCredentials(SUITE, ['Bearer abc123', 'abc123'])
+    useScenarioRunStore.getState().recordSentCredentials(SUITE, ['abc123'])
+
+    expect(useScenarioRunStore.getState().runs[SUITE].sentCredentials).toEqual(['Bearer abc123', 'abc123'])
+  })
+
+  it('recordStepRequest is a no-op when the run does not exist', () => {
+    useScenarioRunStore.getState().recordStepRequest(SUITE, 'step-1', { method: 'GET', url: '/x' })
+    expect(useScenarioRunStore.getState().runs[SUITE]).toBeUndefined()
+  })
+
   // ── mergeThreadVariables ─────────────────────────────────────────────────
 
   it('mergeThreadVariables adds extracted keys into the run variable pool', () => {

@@ -165,6 +165,28 @@ class ScenarioRunControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.detachedFrom']);
     }
 
+    public function test_store_keeps_the_request_line_each_step_sent(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $payload = $this->validRunPayload();
+        $payload['steps'][0]['request'] = ['method' => 'POST', 'url' => 'https://api.example.com/coupons/redeem?api_key=[redacted]'];
+
+        // Client-written, so a failed step can show what was sent (UX-workflow-failed-step-no-response).
+        $runId = $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(201)
+            ->json('data.id');
+        $this->actingAs($user)->getJson("/api/scenario-runs/{$runId}")
+            ->assertJsonPath('data.steps.0.request.method', 'POST')
+            ->assertJsonPath('data.steps.0.request.url', 'https://api.example.com/coupons/redeem?api_key=[redacted]');
+
+        $payload['steps'][0]['request'] = ['method' => 'POST'];
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.request.url']);
+    }
+
     public function test_store_records_the_environment_and_returns_the_runner(): void
     {
         $user = User::factory()->create(['name' => 'Alice']);

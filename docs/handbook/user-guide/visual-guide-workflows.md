@@ -169,7 +169,7 @@ Nothing here mentions the `{{authToken}}`/`{{fixtureId}}` variables as unresolve
 exists yet in any Environment — because they're produced *by this same run*, the pre-flight check
 correctly doesn't block on them. Click **Run**:
 
-![A completed run: green "passed" badge, Shared Thread Variables showing the real extracted authToken and fixtureId, Login (200, 294ms) and Create Fixture (201, 38ms) each as a single green thread bar, and the race step's 50 result dots — one green 201 and forty-nine red 409s, with a "22.20ms spread" note — each step's "Each thread must: … · Whole batch must: …" line sits above its results](images/workflows/09-run-result-passed.png)
+![A completed run: green "passed" badge, Shared Thread Variables showing authToken masked (with an eye button to reveal it) and the extracted fixtureId, Login (200, 294ms) and Create Fixture (201, 38ms) each as a single green thread bar, and the race step's 50 result dots — one green 201 and forty-nine red 409s, with a "22.20ms spread" note — each step's "Each thread must: … · Whole batch must: …" line sits above its results](images/workflows/09-run-result-passed.png)
 
 One `201`, forty-nine `409`s — exactly what the fixture is supposed to guarantee. Scrolling down shows
 the full 50-thread timeline, an amber warning, and the assertion verdicts:
@@ -207,7 +207,7 @@ same database, just launched with multiple PHP workers instead of one (see the c
 this guide for the exact command). Running the identical Workflow again, against that second process,
 tells a very different story:
 
-![A run against the multi-worker backend: the Workflow's description under its name, a red "assertions failed" badge, Shared Thread Variables with a fresh authToken/fixtureId, each step's "Each thread must: … · Whole batch must: …" line above its results, and the race step's 50 result dots showing four red 500s mixed in among one green 201 and the 409s, with a "20.20ms spread" note](images/workflows/12-run-genuine-parallelism.png)
+![A run against the multi-worker backend: the Workflow's description under its name, a red "assertions failed" badge, Shared Thread Variables with a fresh fixtureId and authToken (masked), each step's "Each thread must: … · Whole batch must: …" line above its results, and the race step's 50 result dots showing four red 500s mixed in among one green 201 and the 409s, with a "20.20ms spread" note](images/workflows/12-run-genuine-parallelism.png)
 
 Four threads came back with a genuine `500`, not a clean `409`. Scrolling down confirms exactly what
 failed and why:
