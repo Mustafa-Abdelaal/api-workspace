@@ -50,7 +50,9 @@ export function computeContractHealthRows(
       : null
     const resourceFields = resource ? resourceFieldsByResourceId[resource.id] ?? [] : []
     const extraFields = resource ? extraFieldsByEndpointId[endpoint.id] ?? [] : []
-    const examples = examplesByEndpointId[endpoint.id] ?? []
+    // Generated "From contract" examples (UX-sync-no-examples) are rewritten by every push, so they are
+    // never stale and say nothing about whether anyone documented the endpoint: only saved ones count.
+    const examples = (examplesByEndpointId[endpoint.id] ?? []).filter((example) => !example.generated)
 
     const currentDtoFields = dto ? dtoFields.map((f) => ({ name: f.name, type: f.type })) : null
     const currentResourceFields = resource

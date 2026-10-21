@@ -13,6 +13,11 @@ last_synced_commit: 2de3362
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
      2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
      (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-21 (UX-sync-no-examples): the slice after 19db0d1 (endpoint_examples.generated; every import into a project
+     with an integration writes the "From contract" examples, plus a 422 one with required request fields; the Examples
+     tab lists them first, tagged Generated, with no Edit or Delete while source-managed) carries its own README,
+     user/technical endpoints, docs/source-sync.md, sender guide, ADR 038 and backlog edits. No visual-guide screenshot
+     shows the Examples tab of a synced endpoint, so none is stale. -->
 <!-- 2026-10-21 (UX-run-query-params-no-metadata): the slice after 10aecd0 (endpoints.query_param_docs from every import;
      the Params tab shows each query param's type, required tag, description and placeholder, and an enum param picks
      from EnumValueInput with the off-list note) carries its own README, user/technical endpoints, docs/source-sync.md,

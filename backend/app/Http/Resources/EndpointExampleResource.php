@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Models\EndpointExample;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -9,6 +10,9 @@ class EndpointExampleResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        /** @var EndpointExample $example */
+        $example = $this->resource;
+
         return [
             'id' => $this->id,
             'endpoint_id' => $this->endpoint_id,
@@ -21,6 +25,9 @@ class EndpointExampleResource extends JsonResource
             'response_status_code' => $this->response_status_code,
             'response_body' => $this->response_body,
             'contract_snapshot' => $this->contract_snapshot,
+            // A "From contract" example an import generated (UX-sync-no-examples): read-only in the UI
+            // on a source-managed endpoint, rewritten by every import.
+            'generated' => $example->generated,
             'order' => $this->order,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,

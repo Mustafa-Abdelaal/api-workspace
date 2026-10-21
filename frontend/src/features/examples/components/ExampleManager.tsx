@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, BookOpen, Plus, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, BookOpen, Lock, Plus, Sparkles, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { useUIStore } from '@/lib/store'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { useCreateExample, useDeleteExample } from '@/features/examples/queries/useExampleMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
@@ -39,6 +40,10 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
 
   const { data: endpoints } = useEndpointList(tab.projectId)
   const endpoint = endpoints?.find(e => e.id === tab.endpointId)
+  // A generated "From contract" example is source layer (ADR 038 §2): every push rewrites it, so on
+  // a source-managed endpoint it has no Edit or Delete. Once the project loses its integration it is
+  // an ordinary example again.
+  const managed = useIsSourceManaged(endpoint)
 
   // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
   // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
@@ -61,10 +66,12 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
   const [requestOpen, setRequestOpen] = useState(true)
 
-  const sorted = examples ? [...examples].sort((a, b) => a.order - b.order) : []
+  // Generated examples first, in the order the import lists them; then the team's own.
+  const sorted = examples ? [...examples].sort((a, b) => Number(b.generated) - Number(a.generated) || a.order - b.order) : []
 
   // Derive from live cache so edits to an example immediately reflect in the preview.
   const selectedExample = sorted.find((e) => e.id === selectedExampleId) ?? null
+  const selectedLocked = !!selectedExample?.generated && managed
   const selectedExampleDrift = selectedExample
     ? computeExampleContractDrift(selectedExample.contract_snapshot, currentDtoFields, currentResourceFields, currentResponse)
     : null
@@ -177,6 +184,7 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
           !isError &&
           sorted.map((example) => {
             const method = example.request_method ?? endpoint?.method
+            const locked = example.generated && managed
             const drift = computeExampleContractDrift(example.contract_snapshot, currentDtoFields, currentResourceFields, currentResponse)
             return (
             <div
@@ -200,6 +208,18 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
               <span className="flex-1 truncate text-xs text-foreground" title={example.name}>
                 {example.name}
               </span>
+
+              {example.generated && (
+                <span
+                  className="shrink-0 flex items-center gap-1 text-[10px] text-muted-foreground"
+                  title={locked
+                    ? 'Generated from the contract with sample values on every push. Managed by sync: read-only.'
+                    : 'Generated from the contract with sample values.'}
+                >
+                  {locked ? <Lock size={10} /> : <Sparkles size={10} />}
+                  Generated
+                </span>
+              )}
 
               {/* Timestamp */}
               <span className="shrink-0 text-[10px] text-muted-foreground">
@@ -236,40 +256,44 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
                 >
                   Open
                 </button>
-                <button
-                  className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
-                  onClick={(e) => { e.stopPropagation(); handleEdit(example) }}
-                  aria-label={`Edit ${example.name}`}
-                  title="Edit example"
-                >
-                  <Pencil size={10} />
-                </button>
-                {deletingId === example.id ? (
+                {!locked && (
                   <>
                     <button
-                      className="h-6 px-1.5 text-[10px] text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 border border-red-400/30 rounded transition-colors"
-                      onClick={(e) => { e.stopPropagation(); void handleConfirmDelete(example.id) }}
-                      aria-label="Confirm delete"
-                    >
-                      Confirm
-                    </button>
-                    <button
                       className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
-                      onClick={(e) => { e.stopPropagation(); setDeletingId(null) }}
-                      aria-label="Cancel delete"
+                      onClick={(e) => { e.stopPropagation(); handleEdit(example) }}
+                      aria-label={`Edit ${example.name}`}
+                      title="Edit example"
                     >
-                      <X size={10} />
+                      <Pencil size={10} />
                     </button>
+                    {deletingId === example.id ? (
+                      <>
+                        <button
+                          className="h-6 px-1.5 text-[10px] text-red-700 dark:text-red-400 hover:text-red-800 dark:hover:text-red-300 border border-red-400/30 rounded transition-colors"
+                          onClick={(e) => { e.stopPropagation(); void handleConfirmDelete(example.id) }}
+                          aria-label="Confirm delete"
+                        >
+                          Confirm
+                        </button>
+                        <button
+                          className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
+                          onClick={(e) => { e.stopPropagation(); setDeletingId(null) }}
+                          aria-label="Cancel delete"
+                        >
+                          <X size={10} />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
+                        onClick={(e) => { e.stopPropagation(); setDeletingId(example.id) }}
+                        aria-label={`Delete ${example.name}`}
+                        title="Delete example"
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    )}
                   </>
-                ) : (
-                  <button
-                    className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 border border-border hover:border-red-400/30 rounded transition-colors"
-                    onClick={(e) => { e.stopPropagation(); setDeletingId(example.id) }}
-                    aria-label={`Delete ${example.name}`}
-                    title="Delete example"
-                  >
-                    <Trash2 size={10} />
-                  </button>
                 )}
               </div>
             </div>
@@ -289,6 +313,15 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
                 Contract has changed since this was captured: {selectedExampleDrift.changedFields.join(', ')}
               </span>
             </div>
+          )}
+          {selectedLocked && (
+            <p className="flex items-start gap-1.5 px-1 text-[11px] text-muted-foreground">
+              <Lock size={11} className="shrink-0 mt-0.5" />
+              <span>
+                <span className="font-medium text-foreground">Generated from the contract, managed by sync.</span>{' '}
+                Every push rewrites it with sample values, so it can’t be edited or deleted. Save a real response as an example to keep your own.
+              </span>
+            </p>
           )}
           {/* REQUEST section */}
           <div className="border border-border rounded p-2 flex flex-col gap-1.5">

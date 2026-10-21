@@ -309,6 +309,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 | `description` | operation `description` | soft-owned (§6.2) |
 | `body_mode` | `multipart/form-data` → `form`; JSON → `form` (nothing opens as JSON; Form rows are typed, so a number stays a number) | only on create, or while `body` is still empty |
 | `body` | the Form rows' values built from the DTO fields (examples → defaults → type placeholders, without an integration; with one, only examples/defaults — ADR 038 §3) — typed for a JSON body, text for multipart | **only on create.** User-owned after that. |
+| generated examples (`endpoint_examples.generated`) | **From contract**: the method, path, required query rows, the body's samples (or the request media type's `example` / first `examples` value) and the success response's status with the linked Resource in its envelope (or that response's own `example`); **From contract · validation error** (422) when the request DTO has required fields (UX-sync-no-examples) | source layer, only in a project with an integration: every import rewrites them on each endpoint whose row holds its contract, in place and only where they differ; read-only in the UI. Saved and imported examples are user-owned. |
 | `auth_type` | on create only: `security: []` on the operation → `none`, otherwise `inherit` (project Default Auth) | user-owned after create |
 | `headers` | not mapped. Header parameters are ignored in Phase 1. | user-owned |
 

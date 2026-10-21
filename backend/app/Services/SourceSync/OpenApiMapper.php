@@ -258,6 +258,9 @@ final class OpenApiMapper
             responseShape: $responseShape,
             responseWrapped: $responseWrapped,
             responseFields: $responseFields,
+            successStatus: $this->successStatus($spec),
+            requestExample: $this->mediaExample($this->resolver->deref($spec['requestBody'] ?? null)['content'] ?? null),
+            responseExample: $this->successExample($spec),
         );
     }
 
@@ -807,20 +810,64 @@ final class OpenApiMapper
     /** The first of `200`, `201`, then any other 2xx; its JSON schema, if it has one. */
     private function successSchema(array $operation): ?array
     {
+        $response = $this->successResponse($operation);
+
+        return $response === null ? null : $this->mediaSchema($response['content'] ?? null, fn (string $mediaType) => $this->isJson($mediaType));
+    }
+
+    /** The success response's code (`2XX` reads as 200); 200 when the operation documents none. */
+    private function successStatus(array $operation): int
+    {
+        $code = $this->successCode($operation);
+
+        return $code !== null && ctype_digit($code) ? (int) $code : 200;
+    }
+
+    /** The success response's own JSON `example`, or the value of its first `examples` entry. */
+    private function successExample(array $operation): mixed
+    {
+        return $this->mediaExample($this->successResponse($operation)['content'] ?? null);
+    }
+
+    private function successResponse(array $operation): ?array
+    {
+        $code = $this->successCode($operation);
+
+        return $code === null ? null : $this->resolver->deref($operation['responses'][$code]);
+    }
+
+    private function successCode(array $operation): ?string
+    {
         $responses = is_array($operation['responses'] ?? null) ? $operation['responses'] : [];
         $codes = array_map('strval', array_keys($responses));
-        $code = match (true) {
+
+        return match (true) {
             in_array('200', $codes, true) => '200',
             in_array('201', $codes, true) => '201',
             default => array_values(array_filter($codes, fn (string $code) => preg_match('/^2(\d\d|XX)$/i', $code) === 1))[0] ?? null,
         };
-        if ($code === null) {
+    }
+
+    /** A JSON media type's own `example`, else the `value` of its first `examples` entry; null when
+     *  the document gives neither (a generated sample is used instead). */
+    private function mediaExample(mixed $content): mixed
+    {
+        if (! is_array($content)) {
             return null;
         }
+        foreach ($content as $mediaType => $media) {
+            if ($this->isJson(strtolower(trim(explode(';', (string) $mediaType)[0]))) && is_array($media)) {
+                if (array_key_exists('example', $media)) {
+                    return $media['example'];
+                }
+                $first = is_array($media['examples'] ?? null) ? reset($media['examples']) : null;
+                $first = $this->resolver->deref($first);
 
-        $response = $this->resolver->deref($responses[$code]);
+                return is_array($first) && array_key_exists('value', $first) ? $first['value'] : null;
+            }
+        }
 
-        return $this->mediaSchema($response['content'] ?? null, fn (string $mediaType) => $this->isJson($mediaType));
+        return null;
     }
 
     /**

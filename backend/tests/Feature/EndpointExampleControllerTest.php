@@ -122,6 +122,19 @@ class EndpointExampleControllerTest extends TestCase
         ]);
     }
 
+    public function test_an_example_made_through_the_api_is_never_a_generated_one(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        // Only an import writes `generated` (UX-sync-no-examples); the API ignores it.
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", ['name' => 'Mine', 'generated' => true]);
+
+        $response->assertStatus(201)->assertJsonPath('data.generated', false);
+        $this->assertFalse(EndpointExample::findOrFail($response->json('data.id'))->generated);
+    }
+
     public function test_store_persists_executed_request_snapshot(): void
     {
         $user = User::factory()->create();

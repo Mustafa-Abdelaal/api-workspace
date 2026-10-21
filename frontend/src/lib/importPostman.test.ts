@@ -1718,7 +1718,7 @@ describe('executeImport', () => {
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
       request_headers: null, request_query_params: null, request_body: null, response_status_code: 200,
-      response_body: null, contract_snapshot: null, order: 0, created_at: '', updated_at: '',
+      response_body: null, contract_snapshot: null, generated: false, order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironment).mockResolvedValue({
       id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false, is_local: false, expires_at: null,

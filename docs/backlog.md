@@ -239,6 +239,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`. **Progress (2026-10-20):** F24a (import semantics, Import dialog without Override for a synced project), F24b (UI locks) and F24c (notes, seeding, Run-view merge) shipped.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
+- [x] **Done 2026-10-21** as option A: `endpoint_examples.generated`; every import into a project with an integration writes **From contract** (request samples, success status, the linked Resource in its envelope) and, with required request fields, **From contract · validation error** (Laravel's 422), in place by name and only where they differ; a document's request/response `example` wins. Listed first, tagged **Generated** with a lock, no Edit or Delete while source-managed. **Not done:** per-environment examples (one per endpoint, from the contract the row holds) and plausible sample values (UX-sync-sample-values).
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** 0 examples on all 120 PMS endpoints. The spec has none and sync never creates any.
 **Options:** **A (recommended):** one read-only generated example per synced endpoint, from the DTO (sample values) plus the linked Resource in its envelope, plus a 422 from the DTO. Regenerated each push. Imported and saved examples sit beside it. **B:** examples only from Postman import or Save as Example.

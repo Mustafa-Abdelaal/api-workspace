@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\EndpointExample;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\Field;
@@ -665,6 +666,169 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertEquals(['Call after onboarding.', $fieldNotes], [$store->notes, $store->field_notes]);
         // The body people had is the team layer: the field the contract added isn't written into it.
         $this->assertSame(['name' => 'Jane'], json_decode((string) $store->body, true));
+    }
+
+    /** @return array<string, EndpointExample> the endpoint's generated examples by name */
+    private function generatedExamples(Endpoint $endpoint): array
+    {
+        return EndpointExample::where('endpoint_id', $endpoint->id)->where('generated', true)->get()->keyBy('name')->all();
+    }
+
+    /** A JSON value as plain arrays, so a stored body compares whatever order MySQL keeps its keys in. */
+    private function plain(mixed $value): mixed
+    {
+        return json_decode((string) json_encode($value), true);
+    }
+
+    public function test_a_push_generates_from_contract_examples_on_every_endpoint(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+
+        // POST: the sample body (example → default → placeholder) and the Resource as it is returned,
+        // its links expanded and a self-reference left as its placeholder; plus Laravel's 422.
+        $store = $this->generatedExamples($this->endpoint('POST /{}/api/v1/customers'));
+        $this->assertSame(['From contract', 'From contract · validation error'], array_keys($store));
+        $success = $store['From contract'];
+        $this->assertSame(['POST', '/{{tenant}}/api/v1/customers', null, null, 201, 0], [
+            $success->request_method, $success->request_url, $success->request_headers, $success->request_query_params, $success->response_status_code, $success->order,
+        ]);
+        $this->assertEquals(['name' => 'Jane', 'age' => 0], $this->plain($success->request_body));
+        $this->assertEquals(['id' => 0, 'name' => '', 'born_on' => '', 'address' => ['city' => ''], 'referrer' => []], $this->plain($success->response_body));
+        $this->assertNull($success->contract_snapshot);
+        $validation = $store['From contract · validation error'];
+        $this->assertSame([422, 1, '{}'], [$validation->response_status_code, $validation->order, json_encode($validation->request_body)]);
+        $this->assertEquals(['message' => 'The name field is required.', 'errors' => ['name' => ['The name field is required.']]], $this->plain($validation->response_body));
+
+        // GET: the Resource under `data`; no request body and no 422 without a request DTO.
+        $show = $this->generatedExamples($this->endpoint('GET /{}/api/v1/customers/{}'));
+        $this->assertSame(['From contract'], array_keys($show));
+        $this->assertSame([200, null], [$show['From contract']->response_status_code, $show['From contract']->request_body]);
+        $this->assertSame(['data'], array_keys($this->plain($show['From contract']->response_body)));
+
+        // A response without a body still documents its status.
+        $health = $this->generatedExamples($this->endpoint('GET /api/health'))['From contract'];
+        $this->assertSame([204, null], [$health->response_status_code, $health->response_body]);
+
+        $owner = User::findOrFail($this->project->created_by);
+        $this->actingAs($owner)->getJson("/api/endpoints/{$success->endpoint_id}/examples")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.generated', true);
+    }
+
+    public function test_generated_examples_follow_the_contract_in_place_and_leave_saved_ones_alone(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $saved = EndpointExample::factory()->create(['endpoint_id' => $store->id, 'name' => 'From contract', 'response_status_code' => 500]);
+        $before = $this->generatedExamples($store);
+
+        // An unchanged push, with or without override, rewrites none of them.
+        $this->travel(5)->minutes();
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.status', 'unchanged');
+        foreach ($this->generatedExamples($store) as $name => $example) {
+            $this->assertEquals($before[$name]->updated_at, $example->updated_at, $name);
+        }
+
+        // Two more required fields: the same rows are rewritten, so an open example keeps its id.
+        $schemas = $this->schemas();
+        $schemas['CreateCustomerRequest']['properties']['email'] = ['type' => 'string', 'format' => 'email'];
+        $schemas['CreateCustomerRequest']['properties']['phoneNumber'] = ['type' => 'string'];
+        $schemas['CreateCustomerRequest']['required'] = ['name', 'email', 'phoneNumber'];
+        $this->push(['override' => false, 'spec' => $this->spec([], $schemas)])->assertStatus(200)->assertJsonPath('data.summary.changed', 1);
+        $after = $this->generatedExamples($store);
+        $this->assertSame([$before['From contract']->id, $before['From contract · validation error']->id], [$after['From contract']->id, $after['From contract · validation error']->id]);
+        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => '', 'phoneNumber' => ''], $this->plain($after['From contract']->request_body));
+        $this->assertSame('The name field is required. (and 2 more errors)', $after['From contract · validation error']->response_body->message);
+        $this->assertEquals(['The phone number field is required.'], $after['From contract · validation error']->response_body->errors->phoneNumber);
+
+        // No required field left: the 422 example goes. The saved one with the same name stays as it was.
+        $schemas['CreateCustomerRequest']['required'] = [];
+        $this->push(['spec' => $this->spec([], $schemas)])->assertStatus(200);
+        $this->assertSame(['From contract'], array_keys($this->generatedExamples($store)));
+        $this->assertSame([false, 500], [$saved->fresh()->generated, $saved->fresh()->response_status_code]);
+    }
+
+    public function test_a_generated_example_someone_edited_is_theirs_and_survives_the_next_push(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $generated = $this->generatedExamples($store)['From contract'];
+
+        // Without the integration it is an ordinary example, so it can be edited, and the edit makes it theirs.
+        $this->integration->delete();
+        $owner = User::findOrFail($this->project->created_by);
+        $this->actingAs($owner)->putJson("/api/examples/{$generated->id}", ['name' => 'Our happy path', 'response_status_code' => 200])
+            ->assertStatus(200)
+            ->assertJsonPath('data.generated', false);
+
+        ProjectIntegration::factory()->create([
+            'project_id' => $this->project->id,
+            'key' => 'rx',
+            'token_hash' => hash('sha256', self::TOKEN),
+            'created_by' => $owner->id,
+        ]);
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+
+        $edited = $generated->fresh();
+        $this->assertNotNull($edited);
+        $this->assertSame(['Our happy path', 200, false], [$edited->name, $edited->response_status_code, $edited->generated]);
+        // The push generates a new one beside it.
+        $this->assertNotSame($generated->id, $this->generatedExamples($store)['From contract']->id);
+    }
+
+    public function test_generated_examples_follow_the_contract_the_row_holds_not_another_environments(): void
+    {
+        $withEmail = $this->schemas();
+        $withEmail['CreateCustomerRequest']['properties']['email'] = ['type' => 'string'];
+        $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec(schemas: $withEmail)])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => ''], $this->plain($this->generatedExamples($store)['From contract']->request_body));
+
+        // Staging's contract is unchanged, so the row keeps development's and so do its examples.
+        $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec()])->assertJsonPath('data.status', 'unchanged');
+        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => ''], $this->plain($this->generatedExamples($store)['From contract']->request_body));
+    }
+
+    public function test_a_spec_example_wins_and_a_paginated_response_gets_its_envelope(): void
+    {
+        $paths = ['/api/v1/customers' => [
+            'get' => ['responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+                'type' => 'object',
+                'required' => ['data', 'links', 'meta', 'total_sales'],
+                'properties' => [
+                    'data' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/AddressResource']],
+                    'links' => ['type' => 'object', 'properties' => ['first' => ['type' => 'string']]],
+                    'meta' => ['type' => 'object', 'properties' => ['current_page' => ['type' => 'integer']]],
+                    'total_sales' => ['type' => 'number', 'example' => 10.5],
+                ],
+            ]]]]]],
+            'post' => [
+                'requestBody' => ['content' => ['application/json' => [
+                    'schema' => ['$ref' => '#/components/schemas/CreateCustomerRequest'],
+                    'examples' => ['jane' => ['value' => ['name' => 'Jane Doe', 'age' => 41]]],
+                ]]],
+                'responses' => ['201' => ['description' => '', 'content' => ['application/json' => [
+                    'schema' => ['$ref' => '#/components/schemas/AddressResource'],
+                    'example' => ['city' => 'Cairo'],
+                ]]]],
+            ],
+        ]];
+
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $index = $this->generatedExamples($this->endpoint('GET /api/v1/customers'))['From contract'];
+        $this->assertEquals([
+            'data' => [['city' => '']],
+            'links' => ['first' => null, 'last' => null, 'prev' => null, 'next' => null],
+            'meta' => ['current_page' => 1, 'from' => 1, 'last_page' => 1, 'links' => [], 'path' => '/api/v1/customers', 'per_page' => 15, 'to' => 1, 'total' => 1],
+            'total_sales' => 10.5,
+        ], $this->plain($index->response_body));
+
+        $store = $this->generatedExamples($this->endpoint('POST /api/v1/customers'))['From contract'];
+        $this->assertEquals(['name' => 'Jane Doe', 'age' => 41], $this->plain($store->request_body));
+        $this->assertEquals(['city' => 'Cairo'], $this->plain($store->response_body));
     }
 
     public function test_a_multipart_body_imports_as_form_rows(): void
@@ -1377,6 +1541,24 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['source' => ['app_url' => 'http://localhost:8000'], 'spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
         $this->assertSame(['local' => 'http://localhost:8000', 'staging' => 'https://stg.example.com'], $this->apiHosts());
         $this->assertSame('{{apiHost}}', $this->project->fresh()->base_url);
+    }
+
+    public function test_a_personal_push_never_writes_a_shared_endpoints_generated_examples(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $before = $this->plain($this->generatedExamples($store)['From contract']->request_body);
+        $this->personalCodeFor();
+
+        $schemas = $this->schemas();
+        $schemas['CreateCustomerRequest']['properties']['email'] = ['type' => 'string'];
+        $paths = $this->paths();
+        $paths['/api/v1/branches'] = ['get' => ['responses' => ['204' => ['description' => '']]]];
+        $this->push(['spec' => $this->spec($paths, $schemas)], token: self::PERSONAL)->assertStatus(200);
+
+        $this->assertEquals($before, $this->plain($this->generatedExamples($store)['From contract']->request_body));
+        // The member's own local-only endpoint gets its examples like any synced one.
+        $this->assertSame(['From contract'], array_keys($this->generatedExamples($this->endpoint('GET /api/v1/branches'))));
     }
 
     public function test_a_personal_push_never_writes_shared_rows(): void

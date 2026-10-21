@@ -38,5 +38,11 @@ final class PlannedEndpoint
         public readonly ?string $seededBody = null,
         /** @var list<array<string, mixed>> what the document says about each query param, in `queryParams` order (source layer) */
         public readonly array $queryParamDocs = [],
+        /** The status of the success response the contract reads (the first of 200, 201, then any 2xx). */
+        public readonly int $successStatus = 200,
+        /** The JSON request body's own `example` in the document; null when it gives none. */
+        public readonly mixed $requestExample = null,
+        /** The success response's own JSON `example` in the document; null when it gives none. */
+        public readonly mixed $responseExample = null,
     ) {}
 }

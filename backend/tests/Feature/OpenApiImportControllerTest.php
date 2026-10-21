@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Endpoint;
+use App\Models\EndpointExample;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
 use App\Models\IntegrationContract;
@@ -247,6 +248,22 @@ class OpenApiImportControllerTest extends TestCase
         // An override (the default) doesn't reach them either.
         $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
         $this->assertSame(['Health', 'bearer', $headers], [$health->fresh()->name, $health->fresh()->auth_type->value, $health->fresh()->headers]);
+    }
+
+    public function test_a_file_import_generates_examples_only_in_a_project_with_an_integration(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(0, EndpointExample::count(), 'a project without an integration stays fully hand-made');
+
+        // ADR 038 §2: generated examples are source layer, which every import writes.
+        ProjectIntegration::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec()])->assertStatus(200);
+        $index = EndpointExample::where('generated', true)
+            ->where('endpoint_id', Endpoint::where('source_key', 'GET /{}/api/v1/customers')->value('id'))
+            ->sole();
+        $this->assertSame(['From contract', 200], [$index->name, $index->response_status_code]);
+        $this->assertEquals([['id' => 0, 'name' => '']], json_decode((string) json_encode($index->response_body), true));
     }
 
     public function test_a_file_import_never_touches_an_endpoints_saved_extraction_rules(): void

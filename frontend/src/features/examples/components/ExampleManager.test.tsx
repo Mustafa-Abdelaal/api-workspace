@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockExamples, mockEndpoints, mockResources } from '@/test/handlers'
+import { mockUser, mockExamples, mockEndpoints, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { ExampleManager } from './ExampleManager'
 
 const API = 'http://localhost:8000/api'
@@ -418,5 +418,59 @@ describe('ExampleManager', () => {
     await waitFor(() =>
       expect(screen.getByText('Validation Error')).toBeInTheDocument(),
     )
+  })
+
+  // ── Generated "From contract" examples (UX-sync-no-examples) ────────────────
+
+  describe('generated examples', () => {
+    const generated = {
+      ...mockExamples[0],
+      id: '01JRTEST000000EXMPGEN0001',
+      name: 'From contract',
+      request_method: 'GET',
+      request_url: '/users',
+      request_headers: null,
+      response_body: { data: [{ id: 0, name: '' }] },
+      generated: true,
+      order: 0,
+    }
+
+    function useGeneratedExample(synced: boolean) {
+      server.use(
+        http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [...mockExamples, generated] })),
+        http.get(`${API}/projects/:projectId/endpoints`, () =>
+          HttpResponse.json({ data: [{ ...mockEndpoints[0], source: { key: 'GET /users', removed_at: null } }] })),
+        ...(synced ? [syncedProjectIntegrationsHandler()] : []),
+      )
+    }
+
+    it('lists it first, tagged Generated, with Open but no Edit or Delete on a synced endpoint', async () => {
+      useGeneratedExample(true)
+      const user = userEvent.setup()
+      renderManager()
+      await waitFor(() => expect(screen.getByText('From contract')).toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Edit From contract' })).not.toBeInTheDocument())
+
+      const names = screen.getAllByText(/^(From contract|Happy Path|Unauthenticated)$/).map((el) => el.textContent)
+      expect(names).toEqual(['From contract', 'Happy Path', 'Unauthenticated'])
+      expect(screen.getByText('Generated')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Open From contract' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Delete From contract' })).not.toBeInTheDocument()
+      // The team's own examples keep their actions.
+      expect(screen.getByRole('button', { name: 'Edit Happy Path' })).toBeInTheDocument()
+
+      await user.click(screen.getByText('From contract'))
+      expect(screen.getByText('Generated from the contract, managed by sync.')).toBeInTheDocument()
+    })
+
+    it('is an ordinary example again once the project has no integration', async () => {
+      useGeneratedExample(false)
+      renderManager()
+      await waitFor(() => expect(screen.getByText('From contract')).toBeInTheDocument())
+
+      expect(screen.getByText('Generated')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Edit From contract' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Delete From contract' })).toBeInTheDocument()
+    })
   })
 })

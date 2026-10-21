@@ -14,6 +14,7 @@ use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\SourceSync\ContractExamples;
 use App\Services\SourceSync\ImportPlan;
 use App\Services\SourceSync\ImportResult;
 use App\Services\SourceSync\OpenApiMapper;
@@ -31,7 +32,8 @@ use Throwable;
  * `SourceSync\OpenApiMapper`, then writes each row through its owning service. Endpoints are
  * updated by `source_key` instead of being duplicated, and only `added`/`changed` ones are
  * written; an import where nothing was added, changed or removed writes nothing but the missing
- * server and variable seeds. A push also stores its source's contract (an environment, or the Manual push)
+ * server and variable seeds and, in a project with an integration, generated examples that differ.
+ * A push also stores its source's contract (an environment, or the Manual push)
  * and detects changes against it (ADR 031). With `override` (the default, ADR 033) every endpoint
  * and Resource the document has is also reset to it, so edits people made to them are discarded.
  *
@@ -39,7 +41,8 @@ use Throwable;
  * writes its source layer as above, and on every endpoint the document has its name, description
  * and folder placement whatever `override` says, but never its team layer after create (auth,
  * headers, body and body mode, path- and query-param values, query rows people added, notes). On
- * create it seeds body and query values only from a spec example or default.
+ * create it seeds body and query values only from a spec example or default. Its generated "From
+ * contract" examples are source layer too (`writeContractExamples`).
  */
 class OpenApiImportService
 {
@@ -60,6 +63,7 @@ class OpenApiImportService
         private readonly RequestDTOService $requestDTOService,
         private readonly FieldService $fieldService,
         private readonly SyncDeletionService $syncDeletionService,
+        private readonly EndpointExampleService $endpointExampleService,
     ) {}
 
     /**
@@ -341,6 +345,9 @@ class OpenApiImportService
                 + array_fill_keys(array_keys($contract['resources']), true),
             $localOwner?->id,
         );
+        if ($managed) {
+            $this->writeContractExamples($project, $plan, $localOwner);
+        }
         $summary['deleted'] = count($deletion['deleted']);
         $summary['detached_steps'] = count($deletion['detached_steps']);
         $synced = $all->whereNull('local_owner_id')->count();
@@ -618,6 +625,28 @@ class OpenApiImportService
             }
             $this->fieldService->syncForImport($project, $requestDTO, $this->fieldDTOs($planned->requestFields, $resourceIds));
         }
+    }
+
+    /**
+     * The generated "From contract" examples (UX-sync-no-examples) are source layer (ADR 038 §2): in
+     * a project with an integration every import rewrites them, where they differ, on each endpoint
+     * the document has whose row holds this document's contract (one another source wrote keeps its
+     * own). Like the rest of the source layer, a personal push writes only its member's own
+     * local-only rows (ADR 037 §3). Runs even when nothing else changed, so a project synced before
+     * these examples existed gets them on its next push.
+     */
+    private function writeContractExamples(Project $project, ImportPlan $plan, ?User $localOwner): void
+    {
+        $rows = $this->endpointService->listSourcedForImport($project)->keyBy('source_key');
+        $builder = new ContractExamples($plan);
+        $expected = [];
+        foreach ($plan->endpoints as $endpoint) {
+            $row = $rows->get($endpoint->key);
+            if ($row instanceof Endpoint && $row->source_hash === $endpoint->hash && $this->canWrite($localOwner, $row)) {
+                $expected[$row->id] = $builder->build($endpoint);
+            }
+        }
+        $this->endpointExampleService->syncGeneratedForImport($project, $expected);
     }
 
     /** At the project root although the document files it in a folder. A person who moves it to the

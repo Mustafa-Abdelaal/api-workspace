@@ -96,6 +96,7 @@ function makeExample(overrides: Partial<EndpointExample> = {}): EndpointExample 
     response_status_code: 200,
     response_body: null,
     contract_snapshot: null,
+    generated: false,
     order: 0,
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',
@@ -143,6 +144,18 @@ describe('computeContractHealthRows', () => {
     expect(row.resourceLinked).toBe(true)
     expect(row.resourceName).toBe('User')
     expect(row.resourceFieldCount).toBe(1)
+  })
+
+  it('leaves generated "From contract" examples out of the count, so a synced endpoint nobody documented shows None', () => {
+    const endpoint = makeEndpoint()
+    const generated = makeExample({ id: 'ex-generated', name: 'From contract', generated: true })
+
+    const [none] = computeContractHealthRows([endpoint], [], {}, {}, {}, { [endpoint.id]: [generated] }, {})
+    expect(none.exampleCount).toBe(0)
+
+    const saved = makeExample({ id: 'ex-saved' })
+    const [one] = computeContractHealthRows([endpoint], [], {}, {}, {}, { [endpoint.id]: [generated, saved] }, {})
+    expect(one.exampleCount).toBe(1)
   })
 
   it('counts examples and flags the ones whose contract_snapshot has since diverged', () => {

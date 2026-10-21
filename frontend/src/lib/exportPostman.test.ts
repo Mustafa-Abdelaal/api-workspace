@@ -118,6 +118,7 @@ function example(id: string, overrides: Partial<EndpointExample> = {}): Endpoint
     response_status_code: 200,
     response_body: null,
     contract_snapshot: null,
+    generated: false,
     order: 0,
     created_at: TS,
     updated_at: TS,

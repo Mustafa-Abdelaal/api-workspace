@@ -36,6 +36,9 @@ export interface EndpointExample {
   response_status_code: number | null
   response_body: Record<string, unknown> | null
   contract_snapshot: ExampleContractSnapshot | null
+  /** A "From contract" example an import generated on a synced endpoint (UX-sync-no-examples):
+   *  rewritten by every push, read-only while the endpoint is source-managed. Never sent. */
+  generated: boolean
   order: number
   created_at: string
   updated_at: string

@@ -14,6 +14,7 @@ class EndpointExample extends BaseULIDModel
 
     protected $attributes = [
         'order' => 0,
+        'generated' => false,
     ];
 
     protected $fillable = [
@@ -27,6 +28,7 @@ class EndpointExample extends BaseULIDModel
         'response_status_code',
         'response_body',
         'contract_snapshot',
+        'generated',
         'order',
     ];
 
@@ -39,6 +41,7 @@ class EndpointExample extends BaseULIDModel
             'request_body' => JsonPreservingObjects::class,
             'response_body' => JsonPreservingObjects::class,
             'contract_snapshot' => 'array',
+            'generated' => 'boolean',
         ];
     }
 
