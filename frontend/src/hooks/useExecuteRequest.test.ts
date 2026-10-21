@@ -1642,6 +1642,61 @@ describe('useExecuteRequest', () => {
     expect(requestBodySent).toBe(false)
   })
 
+  it('resolves {{variables}} in urlencoded rows before encoding them', async () => {
+    let capturedBody = ''
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        capturedBody = await request.text()
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      sessionOverrides: { user: 'ann@example.com', field: 'remember' },
+      urlencodedRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'username', value: '{{user}}', enabled: true },
+          { id: 'r2', key: '{{field}}', value: 'yes & no', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    expect(result.current.unresolvedVariables).toEqual([])
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedBody).toBe('username=ann%40example.com&remember=yes%20%26%20no')
+  })
+
+  it('reports a {{variable}} an urlencoded row leaves unresolved, and sends nothing', async () => {
+    let sent = false
+    server.use(
+      http.post(TEST_URL, () => {
+        sent = true
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'urlencoded' },
+      urlencodedRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'username', value: '{{user}}', enabled: true },
+          { id: 'r2', key: 'password', value: '{{pass}}', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    expect(result.current.unresolvedVariables.sort()).toEqual(['pass', 'user'])
+    await act(async () => { await result.current.execute() })
+
+    expect(sent).toBe(false)
+  })
+
   it('sets Content-Type: application/x-www-form-urlencoded when urlencoded mode has enabled rows', async () => {
     let capturedContentType: string | null = null
     server.use(

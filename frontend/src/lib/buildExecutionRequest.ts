@@ -28,6 +28,11 @@ export interface BuildExecutionRequestInput {
    * scenario step's JSON `body` field, or the request builder's form-row-to-JSON
    * conversion) — `null` when the method carries no body or the body is empty. */
   rawBody: string | null
+  /** An x-www-form-urlencoded body's enabled rows, un-interpolated, used instead of `rawBody`
+   * when given. Each key and value is interpolated (and checked for unresolved `{{variables}}`)
+   * before it is percent-encoded — encoding first would turn `{{user}}` into
+   * `%7B%7Buser%7D%7D`, which neither interpolation nor the unresolved check can see. */
+  urlencodedRows?: Array<{ key: string; value: string }> | null
   /** Explicit header rows in authoring order, already filtered to enabled + non-blank
    * keys by the caller. An array rather than a `Record` so two entries differing only
    * in case (e.g. an endpoint's own `Content-Type` and a project default's
@@ -90,6 +95,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     url,
     pathParams,
     rawBody,
+    urlencodedRows,
     explicitHeaders,
     scopes,
     authType,
@@ -131,11 +137,20 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   // precedence (2026-08-17 audit F-A4).
   const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
 
-  const body = rawBody ? interpolate(rawBody, scopes) : null
-  if (body) {
-    collectUnresolvedKeys(body, unresolved)
-    setHeader(headers, 'Content-Type', defaultContentType)
+  let body: string | null
+  if (urlencodedRows && urlencodedRows.length > 0) {
+    body = urlencodedRows.map((row) => {
+      const key = interpolate(row.key, scopes)
+      const value = interpolate(row.value, scopes)
+      collectUnresolvedKeys(key, unresolved)
+      collectUnresolvedKeys(value, unresolved)
+      return `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
+    }).join('&')
+  } else {
+    body = rawBody ? interpolate(rawBody, scopes) : null
+    if (body) collectUnresolvedKeys(body, unresolved)
   }
+  if (body) setHeader(headers, 'Content-Type', defaultContentType)
 
   // Explicit header keys (any state) suppress matching project defaults. Dedup first so
   // a duplicate project-default row (Phase 6.2 P0-2) can't put the same header key on

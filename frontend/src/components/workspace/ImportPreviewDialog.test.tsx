@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -8,7 +8,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockProjects, mockUser, mockCreatedProjectId } from '@/test/handlers'
 import { ImportPreviewDialog } from './ImportPreviewDialog'
-import type { ImportPlan, ImportResult } from '@/lib/importPostman'
+import type { ImportPlan, ImportPlanEndpoint, ImportResult } from '@/lib/importPostman'
 
 const API = 'http://localhost:8000/api'
 
@@ -25,7 +25,7 @@ vi.mock('@/lib/importPostman', async (importOriginal) => {
   }
 })
 
-import { buildImportPlan, executeImport } from '@/lib/importPostman'
+import { authChangeText, buildImportPlan, executeImport, IMPORT_CHANGE_TEXT, methodChangeText } from '@/lib/importPostman'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -51,8 +51,24 @@ const MOCK_PLAN: ImportPlan = {
   collectionAuth: null,
   baseUrlVariableKey: null,
   hostVariable: null,
-  authWarnings: [],
+  changes: [],
   flattenedFolderCount: 0,
+}
+
+function planEndpoint(id: string, name: string, method: ImportPlanEndpoint['method'] = 'GET', path = `/${name.toLowerCase()}`): ImportPlanEndpoint {
+  return { _id: id, name, method, path, authType: 'inherit', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: null, dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null }
+}
+
+const CHANGES_PLAN: ImportPlan = {
+  ...MOCK_PLAN,
+  endpoints: [planEndpoint('e1', 'Login', 'POST'), planEndpoint('e2', 'Health'), planEndpoint('e3', 'Legacy')],
+  changes: [
+    { group: 'dropped', what: "The collection's description isn't imported.", subject: 'Pet Store', endpointId: null, folderId: null },
+    { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject: 'Login', endpointId: 'e1', folderId: null },
+    { group: 'changed', what: methodChangeText('HEAD'), subject: 'Health', endpointId: 'e2', folderId: null },
+    { group: 'changed', what: authChangeText('digest'), subject: 'Legacy', endpointId: 'e3', folderId: null },
+    { group: 'caveat', what: IMPORT_CHANGE_TEXT.folderAuth, subject: 'Login', endpointId: 'e1', folderId: null },
+  ],
 }
 
 const MOCK_RESULT: ImportResult = {
@@ -79,6 +95,7 @@ const MOCK_RESULT: ImportResult = {
   secretOverrideFailedNames: [],
   globalVariableCount: 0,
   globalVariableFailedNames: [],
+  changes: [],
 }
 
 const ENV_PLAN: ImportPlan = {
@@ -222,59 +239,75 @@ describe('preview state', () => {
     expect(screen.queryByText(/flattened into its deepest allowed parent/i)).not.toBeInTheDocument()
   })
 
-  it('shows an auth-downgrade warning banner when the plan has authWarnings', async () => {
-    vi.mocked(buildImportPlan).mockReturnValue({
-      ...MOCK_PLAN,
-      authWarnings: [
-        { endpointName: 'Get Users', originalAuthType: 'basic' },
-        { endpointName: 'Get Orders', originalAuthType: 'apikey' },
-      ],
-    })
+  it('lists what the import drops and changes, grouped, with the requests it happens to', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue(CHANGES_PLAN)
 
     renderDialog()
 
-    await waitFor(() => {
-      expect(screen.getByText(/2 requests used Basic and API-Key auth, imported as Inherit from Project/)).toBeInTheDocument()
-    })
+    const report = await screen.findByRole('region', { name: 'What changes' })
+    expect(within(report).getByRole('list', { name: 'Dropped' })).toHaveTextContent(/Test scripts aren't imported.*Login/)
+    expect(within(report).getByRole('list', { name: 'Changed' })).toHaveTextContent(/HEAD imports as GET.*Health/)
+    expect(within(report).getByRole('list', { name: 'Changed' })).toHaveTextContent(/Digest auth imports as Inherit from Project.*Legacy/)
+    expect(within(report).getByRole('list', { name: 'Kept with a caveat' })).toHaveTextContent(/Folder auth is copied.*Login/)
+    expect(within(report).getByText(/The collection's description isn't imported/)).toBeInTheDocument()
   })
 
-  it('uses an Oxford-comma list for three or more distinct auth types', async () => {
+  it('shows five requests per line and the rest on "and N more"', async () => {
+    const names = ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7']
     vi.mocked(buildImportPlan).mockReturnValue({
       ...MOCK_PLAN,
-      authWarnings: [
-        { endpointName: 'A', originalAuthType: 'basic' },
-        { endpointName: 'B', originalAuthType: 'apikey' },
-        { endpointName: 'C', originalAuthType: 'digest' },
-      ],
+      endpoints: names.map((name) => planEndpoint(name, name)),
+      changes: names.map((name) => ({ group: 'dropped' as const, what: 'Test scripts aren\'t imported.', subject: name, endpointId: name, folderId: null })),
     })
+    const user = userEvent.setup()
 
     renderDialog()
 
-    await waitFor(() => {
-      expect(screen.getByText(/3 requests used Basic, API-Key, and Digest auth, imported as Inherit from Project/)).toBeInTheDocument()
-    })
+    const more = await screen.findByRole('button', { name: 'and 2 more' })
+    expect(screen.getByText(/A1, A2, A3, A4, A5/)).toBeInTheDocument()
+    expect(screen.queryByText(/A6/)).not.toBeInTheDocument()
+    await user.click(more)
+    expect(screen.getByText(/A1, A2, A3, A4, A5, A6, A7/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('uses singular grammar for a single auth-downgrade warning', async () => {
-    vi.mocked(buildImportPlan).mockReturnValue({
-      ...MOCK_PLAN,
-      authWarnings: [{ endpointName: 'Get Users', originalAuthType: 'basic' }],
-    })
+  it('leaves out the changes of a request the user unchecks', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue(CHANGES_PLAN)
+    const user = userEvent.setup()
 
     renderDialog()
 
-    await waitFor(() => {
-      expect(screen.getByText(/1 request used Basic auth, imported as Inherit from Project/)).toBeInTheDocument()
-    })
+    await screen.findByText(/HEAD imports as GET/)
+    await user.click(screen.getByRole('checkbox', { name: 'GET /health' }))
+    expect(screen.queryByText(/HEAD imports as GET/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Test scripts aren't imported/)).toBeInTheDocument()
   })
 
-  it('shows no auth-downgrade warning banner when the plan has no authWarnings', async () => {
+  it('copies the list as plain text, grouped', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue(CHANGES_PLAN)
+    const user = userEvent.setup()
+    // After setup(), which installs its own clipboard stub.
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    renderDialog()
+
+    await user.click(await screen.findByRole('button', { name: 'Copy list' }))
+    const text = writeText.mock.calls[0][0] as string
+    expect(text).toMatch(/^What changes — Pet Store\n\nDropped\n- The collection's description isn't imported\.\n {2}Pet Store\n- Test scripts/)
+    expect(text).toContain('- HEAD imports as GET — Postboy has no HEAD method.\n  Health')
+    expect(text.indexOf('Dropped')).toBeLessThan(text.indexOf('Changed'))
+    expect(text.indexOf('Changed')).toBeLessThan(text.indexOf('Kept with a caveat'))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument()
+  })
+
+  it('shows no report when nothing changes', async () => {
     renderDialog()
 
     await waitFor(() => {
       expect(screen.getByLabelText('Project name')).toBeInTheDocument()
     })
-    expect(screen.queryByText(/imported as Inherit from Project/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'What changes' })).not.toBeInTheDocument()
   })
 
   it('shows the project name input pre-filled with collection name', async () => {
@@ -670,6 +703,29 @@ describe('done state', () => {
   it('shows "Import complete" heading', async () => {
     await runToCompletion()
     expect(screen.getByText('Import complete')).toBeInTheDocument()
+  })
+
+  it("repeats what changed for the requests the import created, from the import's result", async () => {
+    vi.mocked(buildImportPlan).mockReturnValue(CHANGES_PLAN)
+    // `Health` was skipped as a duplicate, so the result's report leaves it out.
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, changes: CHANGES_PLAN.changes.filter((c) => c.endpointId !== 'e2') })
+    await runToCompletion()
+    const report = screen.getByRole('region', { name: 'What changed' })
+    expect(within(report).getByText(/Digest auth imports as Inherit/)).toBeInTheDocument()
+    expect(within(report).queryByText(/HEAD imports as GET/)).not.toBeInTheDocument()
+    expect(within(report).getByRole('button', { name: 'Copy list' })).toBeInTheDocument()
+  })
+
+  it('tells same-named requests in different folders apart', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      folders: [{ _id: 'f1', name: 'Admin', parentId: null, depth: 0 }, { _id: 'f2', name: 'Public', parentId: null, depth: 0 }],
+      endpoints: [{ ...planEndpoint('e1', 'Login'), folderId: 'f1' }, { ...planEndpoint('e2', 'Login'), folderId: 'f2' }],
+    })
+    const changes = ['e1', 'e2'].map((id, i) => ({ group: 'dropped' as const, what: IMPORT_CHANGE_TEXT.testScript, subject: 'Login', endpointId: id, folderId: i === 0 ? 'f1' : 'f2' }))
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, changes })
+    await runToCompletion()
+    expect(within(screen.getByRole('region', { name: 'What changed' })).getByText('Admin / Login, Public / Login')).toBeInTheDocument()
   })
 
   it('displays endpoint and DTO counts from the result', async () => {

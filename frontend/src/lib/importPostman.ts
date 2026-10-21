@@ -40,25 +40,31 @@ const API_HOST_VARIABLE = 'apiHost'
 
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
+type PostmanDescription = string | { content?: string } | null
+
 interface PostmanHeader {
   key: string
   value: string
   disabled?: boolean
+  description?: PostmanDescription
 }
 
 interface PostmanUrlObj {
   raw?: string
   path?: string[]
   /** Values for the url's `:name` path segments (Postman's "Path Variables"). */
-  variable?: Array<{ key?: string; value?: string | null }>
+  variable?: Array<{ key?: string; value?: string | null; description?: PostmanDescription }>
   /** Postman's "Params" tab — when present, `raw` also carries them after a `?`. */
-  query?: Array<{ key?: string | null; value?: string | null; disabled?: boolean }>
+  query?: Array<{ key?: string | null; value?: string | null; disabled?: boolean; description?: PostmanDescription }>
 }
 
 interface PostmanBodyFormRow {
   key: string
   value?: string
   disabled?: boolean
+  /** `'file'` for a form-data file field (its file is in `src`); `'text'` or absent otherwise. */
+  type?: string
+  description?: PostmanDescription
 }
 
 interface PostmanBody {
@@ -66,6 +72,13 @@ interface PostmanBody {
   raw?: string
   formdata?: PostmanBodyFormRow[]
   urlencoded?: PostmanBodyFormRow[]
+}
+
+/** A pre-request (`prerequest`) or test (`test`) script on a request, folder or collection. */
+interface PostmanEvent {
+  listen?: string
+  disabled?: boolean
+  script?: { exec?: string[] | string } | null
 }
 
 interface PostmanAuthValue {
@@ -102,7 +115,7 @@ interface PostmanRequest {
   url?: PostmanUrlObj | string
   body?: PostmanBody | null
   auth?: PostmanAuth | null
-  description?: string | { content?: string } | null
+  description?: PostmanDescription
 }
 
 interface PostmanItem {
@@ -112,6 +125,9 @@ interface PostmanItem {
   response?: PostmanResponse[]
   /** Folder-level (itemGroup) auth — inherited by every descendant request that doesn't set its own. */
   auth?: PostmanAuth | null
+  event?: PostmanEvent[]
+  /** A folder's description (a request's lives on `request.description`). */
+  description?: PostmanDescription
 }
 
 interface PostmanCollectionVar {
@@ -121,11 +137,12 @@ interface PostmanCollectionVar {
 }
 
 interface PostmanCollection {
-  info: { name: string; schema: string }
+  info: { name: string; schema: string; description?: PostmanDescription }
   item: PostmanItem[]
   variable?: PostmanCollectionVar[]
   /** Collection-root auth — the fallback every folder/request inherits when it sets none of its own. */
   auth?: PostmanAuth | null
+  event?: PostmanEvent[]
 }
 
 interface PostmanEnvValue {
@@ -182,7 +199,7 @@ export interface ImportPlanEndpoint {
    *  `{"type":"noauth"}` (the collection author deliberately opted this one request out
    *  of its ancestor's auth) or a Bearer/Basic/API Key block with a value worth
    *  preserving. Anything else we can't map 1:1 (OAuth, Digest, a literal API key, ...)
-   *  also falls back to 'inherit' rather than silently becoming 'none' — see `authWarnings`. */
+   *  also falls back to 'inherit' rather than silently becoming 'none' — see `changes`. */
   authType: 'inherit' | 'bearer' | 'basic' | 'api_key' | 'oauth2' | 'none'
   /** Set whenever `authType` is 'bearer'/'basic'/'api_key' — without it, `authInjector.ts`
    *  falls through to its no-config fallback and sends no credential at all (audit F-A8
@@ -230,9 +247,21 @@ export interface ImportPlanEnvironment {
   variables: ImportPlanVariable[]
 }
 
-export interface ImportPlanAuthWarning {
-  endpointName: string
-  originalAuthType: string
+/** How a "What changes" entry affects what the import keeps (UX-import-silent-changes). */
+export type ImportChangeGroup = 'dropped' | 'changed' | 'caveat'
+
+/** One thing the import leaves out or imports differently from Postman, on one request, folder or
+ *  the collection itself. The report groups entries by `group`, then by `what`. */
+export interface ImportPlanChange {
+  group: ImportChangeGroup
+  /** What happens, worded the same for every request it happens to, e.g. "HEAD imports as GET". */
+  what: string
+  /** The request, folder or collection it happens to, with the fields involved when it names some. */
+  subject: string
+  /** The planned endpoint it belongs to, so the report follows the preview's selection. */
+  endpointId: string | null
+  /** The planned folder it belongs to, for a folder's own scripts or description. */
+  folderId: string | null
 }
 
 export interface ImportPlan {
@@ -256,7 +285,9 @@ export interface ImportPlan {
    *  (`baseUrl` is then `{{<hostVariable>}}…`), e.g. `'apiHost'` for Postman's reserved `baseUrl`.
    *  `null` when the Base URL is the collection's own. */
   hostVariable: string | null
-  authWarnings: ImportPlanAuthWarning[]
+  /** Everything the import drops or changes, per request, folder or collection — the preview's and
+   *  the done screen's "What changes" report. */
+  changes: ImportPlanChange[]
   /** The collection's root auth, when it maps onto an app auth type — becomes a new
    *  project's Default Auth. `null` for no root auth, `noauth`, or an unmappable type. */
   collectionAuth: { authType: 'bearer' | 'basic' | 'api_key' | 'oauth2'; authConfig: AuthConfig } | null
@@ -322,6 +353,9 @@ export interface ImportResult {
   globalVariableCount: number
   /** Global variables the server refused, or all of them when the existing ones couldn't be read. */
   globalVariableFailedNames: string[]
+  /** The "What changed" report for what was imported: the plan's changes, less the endpoints
+   *  skipped as duplicates, plus collection auth copied onto requests in an existing project. */
+  changes: ImportPlanChange[]
 }
 
 export type ImportProgressCallback = (label: string, done: number, total: number) => void
@@ -349,10 +383,12 @@ export function detectFileType(parsed: unknown): 'collection' | 'environment' | 
 
 // ── Plan building ─────────────────────────────────────────────────────────────
 
+const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+
+/** Any other method (HEAD, OPTIONS, …) imports as GET, and the report says so. */
 function normalizeMethod(raw: string | undefined): HttpMethod {
   const m = (raw ?? 'GET').toUpperCase()
-  const valid: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
-  return valid.includes(m as HttpMethod) ? (m as HttpMethod) : 'GET'
+  return HTTP_METHODS.includes(m as HttpMethod) ? (m as HttpMethod) : 'GET'
 }
 
 function extractPath(url: PostmanUrlObj | string | undefined): string {
@@ -690,35 +726,49 @@ function extractDTOFields(body: PostmanBody | null | undefined): ImportPlanField
 
   // A field disabled on one particular Postman example is still part of the request's
   // contract — the DTO schema should include it either way (fixed alongside the
-  // formdata/urlencoded value-loss bug below, 2026-09-14).
+  // formdata/urlencoded value-loss bug below, 2026-09-14). A form-data file field is not:
+  // the body leaves it out, and a DTO field would bring it back as an empty Form row.
   return rows
-    .filter((r) => r.key)
+    .filter((r) => r.key && !isFileRow(r))
     .map((r) => ({ name: r.key, type: 'string' as FieldType }))
 }
 
+function isFileRow(row: PostmanBodyFormRow): boolean {
+  return row.type === 'file'
+}
+
+/** An enabled `Content-Type: multipart/form-data` header on a form-data request, which no longer
+ *  fits its body once that body imports as x-www-form-urlencoded. */
+function isMultipartContentType(header: PostmanHeader, body: PostmanBody | null | undefined): boolean {
+  return body?.mode === 'formdata' && !header.disabled && header.key?.trim().toLowerCase() === 'content-type'
+    && /multipart\/form-data/i.test(header.value ?? '')
+}
+
 // Maps a Postman formdata/urlencoded body into the endpoint's own persisted `body`/
-// `body_mode`, reusing the same row shape and serializers the in-app Form/Urlencoded
-// body editors use — previously nothing populated these at all (see `dtoFields`'
-// doc comment above), so an imported form body always landed empty with zero values.
+// `body_mode`, reusing the same row shape and serializer the in-app Urlencoded body
+// editor uses — previously nothing populated these at all (see `dtoFields`' doc comment
+// above), so an imported form body always landed empty with zero values.
 //
-// `endpoint.body` is a flattened JSON/urlencoded *string* with no per-row `enabled`
-// slot (unlike `headers`, which persists as a structured array) — a disabled row
-// serialized as disabled would simply vanish from the string, not import as
-// "disabled." Importing a disabled Postman row as enabled trades perfect fidelity
-// for not silently losing the user's data; they can disable/remove it by hand
-// post-import if they want to match the original toggle state exactly.
+// Postboy has no multipart body, so a form-data body imports as urlencoded, the closest
+// wire format it can send (as JSON it would reach the server as a different content type
+// entirely), and its file fields are left out: there is no file to send. Both are in the
+// "What changes" report (UX-import-multipart-binary-methods, option B).
+//
+// `endpoint.body` is a flattened urlencoded *string* with no per-row `enabled` slot
+// (unlike `headers`, which persists as a structured array) — a disabled row serialized
+// as disabled would simply vanish from the string, not import as "disabled." Importing a
+// disabled Postman row as enabled trades perfect fidelity for not silently losing the
+// user's data; the report names those rows so they can be removed by hand.
 function extractBody(body: PostmanBody | null | undefined): { body: string | null; bodyMode: EndpointBodyMode | null } {
   if (!body) return { body: null, bodyMode: null }
 
   if (body.mode === 'formdata' || body.mode === 'urlencoded') {
-    const source = body.mode === 'formdata' ? (body.formdata ?? []) : (body.urlencoded ?? [])
+    const source = body.mode === 'formdata' ? (body.formdata ?? []).filter((r) => !isFileRow(r)) : (body.urlencoded ?? [])
     const rows: FormBodyRow[] = source
       .filter((r) => r.key)
       .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value ?? '', enabled: true }))
     if (rows.length === 0) return { body: null, bodyMode: null }
-    return body.mode === 'formdata'
-      ? { body: serializeFormRowsToJson(rows), bodyMode: 'form' }
-      : { body: serializeUrlencodedRowsToBody(rows), bodyMode: 'urlencoded' }
+    return { body: serializeUrlencodedRowsToBody(rows), bodyMode: 'urlencoded' }
   }
 
   if (body.mode === 'raw' && body.raw) {
@@ -756,10 +806,12 @@ function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, 
 // Unlike the flat map, EndpointHeaderRow[] persists a real per-row `enabled` flag —
 // so a header disabled in Postman is kept and imported as disabled, not dropped
 // (previously it vanished entirely rather than importing toggled off).
-function extractHeaderRows(headers: PostmanHeader[] | undefined): EndpointHeaderRow[] | null {
+// A form-data request's `Content-Type: multipart/form-data` header imports turned off: its body
+// imports as x-www-form-urlencoded (see `extractBody`), which that header would mislabel.
+function extractHeaderRows(headers: PostmanHeader[] | undefined, body?: PostmanBody | null): EndpointHeaderRow[] | null {
   const rows = (headers ?? []).filter((h) => h.key)
   if (rows.length === 0) return null
-  return rows.map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled }))
+  return rows.map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled && !isMultipartContentType(h, body) }))
 }
 
 // Postman auth blocks carry their values as `[{ key, value }]` pairs (schema v2.1) or a
@@ -777,7 +829,7 @@ type MappedAuth = NonNullable<ImportPlan['collectionAuth']>
 /** How a Postman auth block maps onto the app: a concrete auth type, `'none'` (an explicit
  *  `noauth`), `'empty'` (a mappable type with no value to preserve, e.g. a "Bearer Token"
  *  selection with nothing typed in — imports as 'inherit' silently), or `'unsupported'`
- *  (imports as 'inherit' with an `authWarnings` entry). */
+ *  (imports as 'inherit' with a `changes` entry). */
 type AuthMapping = MappedAuth | 'none' | 'empty' | 'unsupported'
 
 function mapPostmanAuth(auth: PostmanAuth): AuthMapping {
@@ -863,7 +915,8 @@ function extractExampleRequestBody(body: PostmanBody | null | undefined): Record
   if (body.mode === 'raw') return parseJsonBody(body.raw)
   if (body.mode === 'formdata' || body.mode === 'urlencoded') {
     const rows = (body.mode === 'formdata' ? body.formdata : body.urlencoded) ?? []
-    const enabled = rows.filter((r) => r.key && !r.disabled)
+    // A file field's value isn't the file, so it isn't what was sent either.
+    const enabled = rows.filter((r) => r.key && !r.disabled && !isFileRow(r))
     if (enabled.length === 0) return null
     return Object.fromEntries(enabled.map((r) => [r.key, r.value ?? '']))
   }
@@ -897,6 +950,141 @@ function extractExamples(
       requestBody: extractExampleRequestBody(req?.body),
     }
   })
+}
+
+// ── "What changes" report (UX-import-silent-changes) ──────────────────────────
+
+const AUTH_TYPE_LABELS: Record<string, string> = {
+  basic: 'Basic',
+  apikey: 'API-Key',
+  oauth1: 'OAuth1',
+  oauth2: 'OAuth2',
+  digest: 'Digest',
+  awsv4: 'AWS Signature',
+  ntlm: 'NTLM',
+  hawk: 'Hawk',
+  edgegrid: 'Akamai EdgeGrid',
+  jwt: 'JWT Bearer',
+  asap: 'ASAP',
+}
+
+/** A Postman auth type as Postman's own auth menu names it, e.g. `apikey` → `API-Key`. */
+export function formatPostmanAuthType(rawAuthType: string): string {
+  return AUTH_TYPE_LABELS[rawAuthType] ?? rawAuthType
+}
+
+/** The report's wording, one entry per kind of change — the report groups requests under it. */
+export const IMPORT_CHANGE_TEXT = {
+  testScript: "Test scripts aren't imported — Postboy runs no scripts. To save a value from a response, use the request's Extractions tab.",
+  preRequestScript: "Pre-request scripts aren't imported — Postboy runs no scripts.",
+  graphqlBody: "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
+  binaryBody: "Binary (file) bodies aren't imported — Postboy can't send a file.",
+  fileFields: "Form-data file fields aren't imported — Postboy can't send a file.",
+  descriptions: "Header, param and body field descriptions aren't imported.",
+  folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",
+  collectionDescription: "The collection's description isn't imported.",
+  exampleHeaders: "Example response headers aren't imported.",
+  exampleTextBody: "Example response bodies that aren't a JSON object aren't imported.",
+  formDataBody: 'Form-data bodies import as x-www-form-urlencoded — Postboy has no multipart body.',
+  multipartHeader: 'A Content-Type: multipart/form-data header imports turned off — the body is sent as x-www-form-urlencoded.',
+  collectionAuth: "Collection auth is copied onto each request — the existing project keeps its own Default Auth.",
+  disabledBodyFields: 'Disabled body fields import enabled — a body field has no on/off switch. Remove them if they shouldn\'t be sent.',
+  folderAuth: "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
+} as const
+
+/** `HEAD imports as GET — Postboy has no HEAD method.` */
+export function methodChangeText(method: string): string {
+  return `${method} imports as GET — Postboy has no ${method} method.`
+}
+
+/** `Digest auth imports as Inherit from Project — …` */
+export function authChangeText(rawAuthType: string): string {
+  return `${formatPostmanAuthType(rawAuthType)} auth imports as Inherit from Project — set a matching Project Default Auth, or set auth on each endpoint.`
+}
+
+/** `Leading {{base_url}}/api moves from the path into the Base URL, …` */
+export function apiPrefixChangeText(token: string): string {
+  return `The leading ${token ? `{{${token}}}` : ''}/api moves from the path into the Base URL, which must end in /api.`
+}
+
+function hasDescription(description: PostmanDescription | undefined): boolean {
+  return extractDescription(description) !== null
+}
+
+/** Which kinds of script (`prerequest`, `test`) the events hold, leaving out empty and disabled ones. */
+function scriptKinds(events: PostmanEvent[] | undefined): Set<string> {
+  const kinds = new Set<string>()
+  for (const event of events ?? []) {
+    const exec = event.script?.exec
+    const code = Array.isArray(exec) ? exec.join('\n') : (exec ?? '')
+    if (!event.disabled && event.listen && code.trim()) kinds.add(event.listen)
+  }
+  return kinds
+}
+
+/** The report's entries for the scripts on a request, folder or the collection. */
+function scriptChanges(events: PostmanEvent[] | undefined, subject: string, endpointId: string | null, folderId: string | null): ImportPlanChange[] {
+  const kinds = scriptKinds(events)
+  const changes: ImportPlanChange[] = []
+  if (kinds.has('prerequest')) changes.push({ group: 'dropped', what: IMPORT_CHANGE_TEXT.preRequestScript, subject, endpointId, folderId })
+  if (kinds.has('test')) changes.push({ group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject, endpointId, folderId })
+  return changes
+}
+
+/** The report's entries for a folder's own scripts and description. */
+function folderChanges(item: PostmanItem, name: string, folderId: string | null): ImportPlanChange[] {
+  const changes = scriptChanges(item.event, name, null, folderId)
+  if (hasDescription(item.description)) {
+    changes.push({ group: 'dropped', what: IMPORT_CHANGE_TEXT.folderDescription, subject: name, endpointId: null, folderId })
+  }
+  return changes
+}
+
+/**
+ * The caveat for an import into an existing project: collection-root auth is copied onto each request
+ * that inherited it, since that project keeps its own Default Auth (see `executeImport`). A new
+ * project takes the collection's auth as its Default Auth, so it has none.
+ */
+export function collectionAuthChanges(plan: ImportPlan, destinationMode: ImportDestination['mode']): ImportPlanChange[] {
+  if (destinationMode !== 'existing' || plan.collectionAuth === null) return []
+  return plan.endpoints
+    .filter((ep) => ep.inheritsCollectionAuth)
+    .map((ep): ImportPlanChange => ({ group: 'caveat', what: IMPORT_CHANGE_TEXT.collectionAuth, subject: ep.name, endpointId: ep._id, folderId: ep.folderId }))
+}
+
+/** `Upload cover (cover, back)` — a request with the fields a change involves. */
+function withFields(name: string, keys: string[]): string {
+  const unique = [...new Set(keys)]
+  return unique.length > 0 ? `${name} (${unique.join(', ')})` : name
+}
+
+/** Everything a request's import leaves out or changes, except its auth (see `traverseItems`). */
+function requestChanges(item: PostmanItem, req: PostmanRequest, name: string, endpointId: string, folderId: string | null): ImportPlanChange[] {
+  const changes = scriptChanges(item.event, name, endpointId, folderId)
+  const add = (group: ImportChangeGroup, what: string, subject = name) => changes.push({ group, what, subject, endpointId, folderId })
+
+  const method = (req.method ?? 'GET').toUpperCase()
+  if (!HTTP_METHODS.includes(method as HttpMethod)) add('changed', methodChangeText(method))
+
+  const body = req.body
+  if (body?.mode === 'graphql') add('dropped', IMPORT_CHANGE_TEXT.graphqlBody)
+  if (body?.mode === 'file') add('dropped', IMPORT_CHANGE_TEXT.binaryBody)
+  const formRows = body?.mode === 'formdata' ? (body.formdata ?? []) : body?.mode === 'urlencoded' ? (body.urlencoded ?? []) : []
+  const fileKeys = formRows.filter((r) => r.key && isFileRow(r)).map((r) => r.key)
+  if (fileKeys.length > 0) add('dropped', IMPORT_CHANGE_TEXT.fileFields, withFields(name, fileKeys))
+  if (body?.mode === 'formdata' && formRows.some((r) => r.key && !isFileRow(r))) add('changed', IMPORT_CHANGE_TEXT.formDataBody)
+  if ((req.header ?? []).some((h) => isMultipartContentType(h, body))) add('changed', IMPORT_CHANGE_TEXT.multipartHeader)
+  const disabledKeys = formRows.filter((r) => r.key && r.disabled && !isFileRow(r)).map((r) => r.key)
+  if (disabledKeys.length > 0) add('changed', IMPORT_CHANGE_TEXT.disabledBodyFields, withFields(name, disabledKeys))
+
+  const url = typeof req.url === 'object' ? req.url : undefined
+  const describedRows = [...(req.header ?? []), ...(url?.query ?? []), ...(url?.variable ?? []), ...formRows]
+  if (describedRows.some((row) => hasDescription(row.description))) add('dropped', IMPORT_CHANGE_TEXT.descriptions)
+
+  const responses = item.response ?? []
+  if (responses.some((r) => (r.header ?? []).length > 0)) add('dropped', IMPORT_CHANGE_TEXT.exampleHeaders)
+  if (responses.some((r) => !!r.body?.trim() && parseJsonBody(r.body) === null)) add('dropped', IMPORT_CHANGE_TEXT.exampleTextBody)
+  return changes
 }
 
 // Mirrors ExtractResourceDialog.tsx's `defaultName` naming convention (human-readable
@@ -949,7 +1137,7 @@ function traverseItems(
   depth: number,
   folders: ImportPlanFolder[],
   endpoints: ImportPlanEndpoint[],
-  authWarnings: ImportPlanAuthWarning[],
+  changes: ImportPlanChange[],
   nextId: () => string,
   nextEndpointId: () => string,
   inheritedAuth: InheritedAuth | null,
@@ -961,13 +1149,16 @@ function traverseItems(
       if (!item.name || item.item.length === 0) continue
       const folderAuth = item.auth ? { auth: item.auth, fromCollection: false } : inheritedAuth
       if (depth >= MAX_FOLDER_DEPTH) {
+        // A flattened folder's own scripts and description go with the folder its requests land in.
+        changes.push(...folderChanges(item, item.name, parentFolderId))
         flattenedFolderCounter.count++
-        traverseItems(item.item, parentFolderId, depth, folders, endpoints, authWarnings, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
+        traverseItems(item.item, parentFolderId, depth, folders, endpoints, changes, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
         continue
       }
       const folderId = nextId()
+      changes.push(...folderChanges(item, item.name, folderId))
       folders.push({ _id: folderId, name: item.name, parentId: parentFolderId, depth })
-      traverseItems(item.item, folderId, depth + 1, folders, endpoints, authWarnings, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
+      traverseItems(item.item, folderId, depth + 1, folders, endpoints, changes, nextId, nextEndpointId, folderAuth, flattenedFolderCounter)
     } else if (item.request) {
       const req = item.request
       const name = item.name ?? 'Untitled'
@@ -983,8 +1174,10 @@ function traverseItems(
       // credential, or an explicit "no auth for this one request" choice.
       const authType: ImportPlanEndpoint['authType'] = mapped ? mapped.authType : mapping === 'none' ? 'none' : 'inherit'
       const { body: bodyValue, bodyMode } = extractBody(req.body)
+      const endpointId = nextEndpointId()
+      changes.push(...requestChanges(item, req, name, endpointId, parentFolderId))
       endpoints.push({
-        _id: nextEndpointId(),
+        _id: endpointId,
         name,
         method: normalizeMethod(req.method),
         path: extractEndpointPath(req.url),
@@ -997,7 +1190,7 @@ function traverseItems(
         dtoFields: extractDTOFields(req.body),
         resourceFields: extractResourceFields(examples),
         examples,
-        headers: extractHeaderRows(req.header),
+        headers: extractHeaderRows(req.header, req.body),
         pathParams: extractPathParams(req.url),
         body: bodyValue,
         bodyMode,
@@ -1006,7 +1199,9 @@ function traverseItems(
       // preserving its original config — surface it instead of dropping it with no
       // signal (P1-7).
       if (effective && mapping === 'unsupported') {
-        authWarnings.push({ endpointName: name, originalAuthType: effective.auth.type })
+        changes.push({ group: 'changed', what: authChangeText(effective.auth.type), subject: name, endpointId, folderId: parentFolderId })
+      } else if (effective && !req.auth && !effective.fromCollection && (mapped || mapping === 'none')) {
+        changes.push({ group: 'caveat', what: IMPORT_CHANGE_TEXT.folderAuth, subject: name, endpointId, folderId: parentFolderId })
       }
     }
   }
@@ -1055,7 +1250,7 @@ export function buildImportPlan(
       baseUrl: host?.baseUrl ?? null,
       baseUrlVariableKey: null,
       hostVariable: host?.variable ?? null,
-      authWarnings: [],
+      changes: [],
       collectionAuth: null,
       flattenedFolderCount: 0,
     }
@@ -1077,10 +1272,14 @@ export function buildImportPlan(
   const nextEndpointId = () => `e${++_epCounter}`
   const folders: ImportPlanFolder[] = []
   const endpoints: ImportPlanEndpoint[] = []
-  const authWarnings: ImportPlanAuthWarning[] = []
+  const collectionName = col.info.name
+  const changes: ImportPlanChange[] = scriptChanges(col.event, collectionName, null, null)
+  if (hasDescription(col.info.description)) {
+    changes.push({ group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: collectionName, endpointId: null, folderId: null })
+  }
   const flattenedFolderCounter = { count: 0 }
   traverseItems(
-    col.item ?? [], null, 0, folders, endpoints, authWarnings, nextId, nextEndpointId,
+    col.item ?? [], null, 0, folders, endpoints, changes, nextId, nextEndpointId,
     col.auth ? { auth: col.auth, fromCollection: true } : null, flattenedFolderCounter,
   )
   const rootAuthMapping = col.auth ? mapPostmanAuth(col.auth) : null
@@ -1129,7 +1328,14 @@ export function buildImportPlan(
 
   // With no base URL detected, the shared `{{host}}/api` prefix becomes the Base URL the user
   // sets — see `stripApiPrefixes`.
+  const pathsBeforeApiStrip = new Map(endpoints.map((ep) => [ep, ep.path]))
   const apiPrefixToken = !baseUrl ? stripApiPrefixes(endpoints, relativeEndpointIds) : null
+  if (apiPrefixToken !== null) {
+    for (const ep of endpoints) {
+      if (ep.path === pathsBeforeApiStrip.get(ep)) continue
+      changes.push({ group: 'caveat', what: apiPrefixChangeText(apiPrefixToken), subject: ep.name, endpointId: ep._id, folderId: ep.folderId })
+    }
+  }
 
   // Each environment's host (UX-postman-env-base-url): when the environment files set the variable
   // the requests reach their host through, the Base URL becomes that variable, so Send goes to the
@@ -1157,7 +1363,7 @@ export function buildImportPlan(
   if (host) baseUrl = host.baseUrl
 
   return {
-    collectionName: col.info.name,
+    collectionName,
     folders,
     endpoints,
     collectionVariables,
@@ -1166,7 +1372,7 @@ export function buildImportPlan(
     baseUrl,
     baseUrlVariableKey,
     hostVariable: host?.variable ?? null,
-    authWarnings,
+    changes,
     collectionAuth,
     flattenedFolderCount: flattenedFolderCounter.count,
   }
@@ -1194,8 +1400,11 @@ export function filterImportPlan(plan: ImportPlan, selectedEndpointIds: Set<stri
     }
   }
   const folders = plan.folders.filter((f) => neededFolderIds.has(f._id))
+  // The report follows the selection: a request's changes go with it, a folder's with the folder.
+  const changes = plan.changes.filter((c) =>
+    c.endpointId !== null ? selectedEndpointIds.has(c.endpointId) : c.folderId === null || neededFolderIds.has(c.folderId))
 
-  return { ...plan, folders, endpoints }
+  return { ...plan, folders, endpoints, changes }
 }
 
 export function planCounts(plan: ImportPlan) {
@@ -1598,6 +1807,7 @@ export async function executeImport(
     secretOverrideFailedNames: [],
     globalVariableCount: 0,
     globalVariableFailedNames: [],
+    changes: destination ? [...plan.changes, ...collectionAuthChanges(plan, destination.mode)] : plan.changes,
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)

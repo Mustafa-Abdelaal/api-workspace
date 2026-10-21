@@ -465,7 +465,7 @@ describe('round trip through the Postman importer', () => {
 
   it('imports without auth warnings and recreates the project Base URL and Default Auth', async () => {
     const plan = await roundTrip()
-    expect(plan.authWarnings).toEqual([])
+    expect(plan.changes.filter((c) => c.what.includes(' auth imports as '))).toEqual([])
     expect(createProject).toHaveBeenCalledWith({
       name: 'Shop API',
       base_url: 'https://api.example.com',

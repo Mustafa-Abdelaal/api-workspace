@@ -23,6 +23,7 @@ import {
 import {
   allEndpointIds,
   buildImportPlan,
+  collectionAuthChanges,
   detectFileType,
   executeImport,
   filterImportPlan,
@@ -30,6 +31,7 @@ import {
 } from '@/lib/importPostman'
 import type { ImportPlan, ImportResult } from '@/lib/importPostman'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
+import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
 import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
@@ -128,6 +130,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const needsProject = hasCollection || (plan?.environments.length ?? 0) > 0
   const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
   const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
+  // What the import drops or changes, for the selected requests only (UX-import-silent-changes).
+  const selectedPlan = plan && selectedEndpointIds ? filterImportPlan(plan, selectedEndpointIds) : null
+  const changes = selectedPlan ? [...selectedPlan.changes, ...collectionAuthChanges(selectedPlan, destinationMode)] : []
   const selectedEnvironmentName =
     result?.environments.find((env) => env.id === result.selectedEnvironmentId)?.name ?? null
   const createdEnvironmentNames = result?.environments.filter((env) => env.created).map((env) => env.name) ?? []
@@ -361,15 +366,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {plan.authWarnings.length > 0 && (
-              <div className="flex gap-2 rounded-md bg-amber-500/10 border border-amber-500/20 p-3">
-                <AlertTriangle size={14} className="text-amber-800 dark:text-amber-400 shrink-0 mt-0.5" />
-                <p className="text-xs text-amber-800 dark:text-amber-400 leading-snug">
-                  {plan.authWarnings.length} request{plan.authWarnings.length === 1 ? '' : 's'} used{' '}
-                  {dedupeAuthTypes(plan.authWarnings)} auth, imported as Inherit from Project — set a matching
-                  Project Default Auth, or reconfigure these endpoints individually.
-                </p>
-              </div>
+            {hasCollection && (
+              <ImportChangesReport heading="What changes" collectionName={plan.collectionName ?? ''} changes={changes} folders={plan.folders} />
             )}
 
             {plan.flattenedFolderCount > 0 && (
@@ -662,6 +660,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 {result.placeholderUncheckedNames.join(', ')}.
               </p>
             )}
+            {hasCollection && (
+              <ImportChangesReport heading="What changed" collectionName={plan?.collectionName ?? ''} changes={result.changes} folders={plan?.folders ?? []} />
+            )}
             {hasCollection && destinationMode === 'new' && plan?.baseUrl == null && (
               <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />
@@ -764,31 +765,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   )
 }
 
-const AUTH_TYPE_LABELS: Record<string, string> = {
-  basic: 'Basic',
-  apikey: 'API-Key',
-  oauth1: 'OAuth1',
-  oauth2: 'OAuth2',
-  digest: 'Digest',
-  awsv4: 'AWS Signature',
-  ntlm: 'NTLM',
-  hawk: 'Hawk',
-}
-
 // `depth` is 0-indexed (a root folder is depth 0) — the displayed count is levels, so +1.
 function maxFolderDepth(plan: ImportPlan): number {
   return plan.folders.reduce((max, f) => Math.max(max, f.depth), 0) + 1
-}
-
-function formatAuthType(rawAuthType: string): string {
-  return AUTH_TYPE_LABELS[rawAuthType] ?? rawAuthType
-}
-
-function dedupeAuthTypes(warnings: { originalAuthType: string }[]): string {
-  const unique = Array.from(new Set(warnings.map((w) => formatAuthType(w.originalAuthType))))
-  if (unique.length <= 1) return unique.join('')
-  if (unique.length === 2) return unique.join(' and ')
-  return `${unique.slice(0, -1).join(', ')}, and ${unique[unique.length - 1]}`
 }
 
 function secretCount(variables: ImportPlan['environments'][number]['variables']): number {

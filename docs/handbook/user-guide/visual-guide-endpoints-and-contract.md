@@ -105,9 +105,9 @@ collection, with any of its environment and globals files (or an OpenAPI 3.x doc
 ![The import dialog titled "Import a Collection or OpenAPI File", explaining that Postman collections with any environment and globals files never overwrite existing endpoints or values while OpenAPI 3.x documents update the endpoints an earlier import created, above an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 
 As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
-counts, a full content-selection tree, warnings, and a destination choice:
+counts, a full content-selection tree, a **What changes** list of what the import drops or changes, and a destination choice:
 
-![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a "Select content to import" tree with a search box, showing the Users/Admin/Public folders and their endpoints all checked, and an amber warning that 1 request used Digest auth and was imported as Inherit from Project](images/endpoints-and-contract/09-import-preview-detected.png)
+![The import preview: Detected counts (3 Folders, 4 Endpoints, 1 Example, 1 Variable), a "Select content to import" tree with a search box, showing the Users/Admin/Public folders and their endpoints all checked, and a "What changes" box listing, under Changed, the request whose Digest auth imports as Inherit from Project](images/endpoints-and-contract/09-import-preview-detected.png)
 
 This preview was built from a small demo collection with a bearer token set once at the collection
 root, one request explicitly marked "No Auth," one request using Digest auth, and one saved example
@@ -126,10 +126,10 @@ from any saved example responses (off by default):
 
 ![The same import preview with the "Create resources from example responses" checkbox now checked, everything in the content tree still selected](images/endpoints-and-contract/10-import-preview-final.png)
 
-Click **Import**. When it finishes, a summary shows exactly what got created, plus a warning if no
-Base URL could be detected:
+Click **Import**. When it finishes, a summary shows exactly what got created, a **What changed**
+list repeating what the import dropped or changed, and a warning if no Base URL could be detected:
 
-![The "Import complete" screen: Folders 3, Endpoints 4, DTOs created 1, Resources created 1, Examples 1, Variables 1, a line saying the collection's variables were added to every environment with their values, and an amber "No Base URL was detected" warning with an "Open first endpoint" button](images/endpoints-and-contract/11-import-done.png)
+![The "Import complete" screen: Folders 3, Endpoints 4, DTOs created 1, Resources created 1, Examples 1, Variables 1, a line saying the collection's variables were added to every environment with their values, a "What changed" list naming the Digest request, and an amber "No Base URL was detected" warning with an "Open first endpoint" button](images/endpoints-and-contract/11-import-done.png)
 
 Click **Open first endpoint** so you're not left looking at an empty project.
 
@@ -149,12 +149,12 @@ endpoint's Contract tab:
 
 ![The Contract tab of the imported "Create User" endpoint: a Request body section (4 fields, 0 required) with fields name/email/age/isActive, and a Response section linked to the "Create User" Resource chip, with Object/List/Paginated and "Response is inside a data key" controls above its fields id/name/email/age/isActive/role, each tagged optional](images/endpoints-and-contract/13-imported-dto-and-resource.png)
 
-Auth Postboy *can't* represent also falls back to Inherit, but with a warning naming which requests
-need attention: Digest, OAuth 1.0, an OAuth 2.0 Password or Implicit grant, an API Key typed as
+Auth Postboy *can't* represent also falls back to Inherit, and the preview's **What changes** box names
+those requests under **Changed**: Digest, OAuth 1.0, an OAuth 2.0 Password or Implicit grant, an API Key typed as
 a literal instead of a `{{variable}}`, and so on. A Bearer token, Basic username/password, an API Key read
 from a variable and an OAuth 2.0 Client Credentials or Authorization Code block all import as they are;
-Authorization Code always gets PKCE. The Digest request in this demo is what raised the warning in
-the preview above.
+Authorization Code always gets PKCE. The Digest request in this demo is the one the **What changes**
+box lists in the preview above.
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -165,11 +165,11 @@ with a token, `basic` with a username, `apikey` whose value is a `{{variable}}`,
 `grant_type` `client_credentials`, `authorization_code`, `authorization_code_with_pkce` or none set
 (the last three become Authorization Code with PKCE; values, client secret included, are carried as
 written). An `oauth2` block with no token URL, auth URL or client ID imports as `inherit` silently,
-like an empty `bearer`, unless it holds a pasted token, which warns. It
+like an empty `bearer`, unless it holds a pasted token, which the **What changes** box lists. It
 becomes `none` only for an explicit `{"type":"noauth"}` on that specific request — a deliberate
 per-request override that must never be silently replaced by an inherited auth. Everything else
 (OAuth1, OAuth 2.0 Password/Implicit, Digest, AWS Signature, NTLM, Hawk, a literal API key) falls back to
-`inherit` and is named in a warning rather than silently becoming "no auth."
+`inherit` and is named in the **What changes** box rather than silently becoming "no auth."
 </details>
 
 ### The `/api/` path-stripping quirk

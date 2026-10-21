@@ -7,6 +7,11 @@ import {
   allEndpointIds,
   filterImportPlan,
   planPlaceholderNames,
+  IMPORT_CHANGE_TEXT,
+  apiPrefixChangeText,
+  collectionAuthChanges,
+  authChangeText,
+  methodChangeText,
 } from './importPostman'
 
 // ── API mocks ─────────────────────────────────────────────────────────────────
@@ -81,6 +86,14 @@ import {
   updateVariableOverride,
 } from '@/features/variables/api'
 import type { VariableOverride } from '@/types/variable'
+import type { ImportPlan } from './importPostman'
+
+/** The requests whose auth Postboy can't represent, as `[request name, report line]`. */
+function unsupportedAuth(plan: ImportPlan): string[][] {
+  return plan.changes
+    .filter((c) => c.group === 'changed' && c.what.includes(' auth imports as Inherit from Project'))
+    .map((c) => [c.subject, c.what])
+}
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -207,16 +220,18 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].authType).toBe('inherit')
   })
 
-  it('records an authWarnings entry when an unsupported auth type falls back to inherit', () => {
+  it('reports an unsupported auth type that falls back to inherit as changed', () => {
     const col = makeCollection({
       item: [{ name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'digest' } } }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('inherit')
-    expect(authWarnings).toEqual([{ endpointName: 'Legacy', originalAuthType: 'digest' }])
+    expect(authChanges).toEqual([['Legacy', authChangeText('digest')]])
   })
 
-  it('records one authWarnings entry per unsupported-auth request', () => {
+  it('reports each unsupported-auth request', () => {
     const col = makeCollection({
       item: [
         { name: 'Digest Req', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'digest' } } },
@@ -224,9 +239,9 @@ describe('buildImportPlan', () => {
         { name: 'Bearer Req', request: { method: 'GET', url: { raw: '/c' }, auth: { type: 'bearer' } } },
       ],
     })
-    const { authWarnings } = buildImportPlan(col, null)
-    expect(authWarnings).toHaveLength(2)
-    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Digest Req', 'OAuth Req'])
+    const authChanges = unsupportedAuth(buildImportPlan(col, null))
+    expect(authChanges).toHaveLength(2)
+    expect(authChanges.map(([name]) => name)).toEqual(['Digest Req', 'OAuth Req'])
   })
 
   it('maps an OAuth 2.0 Client Credentials block onto the endpoint, secret kept as written', () => {
@@ -253,13 +268,15 @@ describe('buildImportPlan', () => {
         },
       }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('oauth2')
     expect(endpoints[0].authConfig).toEqual({
       type: 'oauth2', grant_type: 'client_credentials', token_url: '{{auth}}/token', client_id: 'app',
       client_secret: 'literal', scope: 'read', client_auth: 'body', scheme: 'Token', token_variable: 'svc_token',
     })
-    expect(authWarnings).toHaveLength(0)
+    expect(authChanges).toHaveLength(0)
   })
 
   it("defaults an OAuth 2.0 block's client auth to the Basic header and ignores a tokenName that isn't a variable name", () => {
@@ -284,9 +301,11 @@ describe('buildImportPlan', () => {
         { name: 'Bare token', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'client_credentials' }, { key: 'headerPrefix', value: '' }] } } },
       ],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints.map((e) => e.authType)).toEqual(['inherit', 'inherit'])
-    expect(authWarnings.map((w) => w.endpointName)).toEqual(['Query token', 'Bare token'])
+    expect(authChanges.map(([name]) => name)).toEqual(['Query token', 'Bare token'])
   })
 
   it('maps an Authorization Code block, with or without PKCE, onto the PKCE grant', () => {
@@ -308,9 +327,11 @@ describe('buildImportPlan', () => {
         { name: 'Postman default', request: { method: 'GET', url: { raw: '/c' }, auth: block(null) } },
       ],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
 
-    expect(authWarnings).toEqual([])
+    expect(authChanges).toEqual([])
     for (const endpoint of endpoints) {
       expect(endpoint.authType).toBe('oauth2')
       expect(endpoint.authConfig).toEqual({
@@ -322,9 +343,11 @@ describe('buildImportPlan', () => {
 
   it('imports an OAuth 2.0 block with nothing filled in as inherit, silently', () => {
     const col = makeCollection({ item: [{ name: 'Blank', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'oauth2' } } }] })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('inherit')
-    expect(authWarnings).toEqual([])
+    expect(authChanges).toEqual([])
   })
 
   it('warns about an OAuth 2.0 block holding only a pasted token, which has nowhere to go', () => {
@@ -338,18 +361,22 @@ describe('buildImportPlan', () => {
         },
       }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('inherit')
-    expect(authWarnings).toEqual([{ endpointName: 'Pasted token', originalAuthType: 'oauth2' }])
+    expect(authChanges).toEqual([['Pasted token', authChangeText('oauth2')]])
   })
 
   it('imports other OAuth 2.0 grants as inherit with a warning', () => {
     const col = makeCollection({
       item: [{ name: 'Password grant', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'oauth2', oauth2: [{ key: 'grant_type', value: 'password_credentials' }] } } }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('inherit')
-    expect(authWarnings).toEqual([{ endpointName: 'Password grant', originalAuthType: 'oauth2' }])
+    expect(authChanges).toEqual([['Password grant', authChangeText('oauth2')]])
   })
 
   it('maps Basic auth onto the endpoint', () => {
@@ -363,10 +390,12 @@ describe('buildImportPlan', () => {
         },
       }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('basic')
     expect(endpoints[0].authConfig).toEqual({ type: 'basic', username: '{{user}}', password: 's3cret' })
-    expect(authWarnings).toHaveLength(0)
+    expect(authChanges).toHaveLength(0)
   })
 
   it('maps a schema v2.0.0 object-shaped Basic block', () => {
@@ -398,11 +427,13 @@ describe('buildImportPlan', () => {
         },
       ],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('api_key')
     expect(endpoints[0].authConfig).toEqual({ type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'header', keyHeader: 'X-Token' })
     expect(endpoints[1].authConfig).toEqual({ type: 'api_key', keyVariable: '{{apiKey}}', keyLocation: 'query', keyParamName: 'token' })
-    expect(authWarnings).toHaveLength(0)
+    expect(authChanges).toHaveLength(0)
   })
 
   it('warns instead of mapping an API Key with a literal value — the app reads keys from variables', () => {
@@ -412,10 +443,12 @@ describe('buildImportPlan', () => {
         request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'apikey', apikey: [{ key: 'value', value: 'abc123' }] } },
       }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('inherit')
     expect(endpoints[0].authConfig).toBeNull()
-    expect(authWarnings).toEqual([{ endpointName: 'Literal Key', originalAuthType: 'apikey' }])
+    expect(authChanges).toEqual([['Literal Key', authChangeText('apikey')]])
   })
 
   it('imports Basic and API Key blocks with no value as inherit, without a warning (like an empty Bearer)', () => {
@@ -425,12 +458,14 @@ describe('buildImportPlan', () => {
         { name: 'Key', request: { method: 'GET', url: { raw: '/b' }, auth: { type: 'apikey' } } },
       ],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints.map((e) => e.authType)).toEqual(['inherit', 'inherit'])
-    expect(authWarnings).toHaveLength(0)
+    expect(authChanges).toHaveLength(0)
   })
 
-  it('does not record an authWarnings entry for bearer auth, noauth, or absent auth', () => {
+  it('reports no auth change for bearer auth, noauth, or absent auth', () => {
     const col = makeCollection({
       item: [
         { name: 'Bearer', request: { method: 'GET', url: { raw: '/a' }, auth: { type: 'bearer' } } },
@@ -438,8 +473,8 @@ describe('buildImportPlan', () => {
         { name: 'Absent', request: { method: 'GET', url: { raw: '/c' } } },
       ],
     })
-    const { authWarnings } = buildImportPlan(col, null)
-    expect(authWarnings).toHaveLength(0)
+    const authChanges = unsupportedAuth(buildImportPlan(col, null))
+    expect(authChanges).toHaveLength(0)
   })
 
   it('extracts the real bearer token value into authConfig (F-O3)', () => {
@@ -530,10 +565,12 @@ describe('buildImportPlan', () => {
       auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
       item: [{ name: 'Public Health Check', request: { method: 'GET', url: { raw: '/health' }, auth: { type: 'noauth' } } }],
     })
-    const { endpoints, authWarnings } = buildImportPlan(col, null)
+    const plan = buildImportPlan(col, null)
+    const { endpoints } = plan
+    const authChanges = unsupportedAuth(plan)
     expect(endpoints[0].authType).toBe('none')
     expect(endpoints[0].authConfig).toBeNull()
-    expect(authWarnings).toHaveLength(0)
+    expect(authChanges).toHaveLength(0)
   })
 
   it('warns for each request inheriting an unsupported collection auth type', () => {
@@ -544,10 +581,10 @@ describe('buildImportPlan', () => {
         { name: 'B', request: { method: 'GET', url: { raw: '/b' } } },
       ],
     })
-    const { authWarnings } = buildImportPlan(col, null)
-    expect(authWarnings).toEqual([
-      { endpointName: 'A', originalAuthType: 'digest' },
-      { endpointName: 'B', originalAuthType: 'digest' },
+    const authChanges = unsupportedAuth(buildImportPlan(col, null))
+    expect(authChanges).toEqual([
+      ['A', authChangeText('digest')],
+      ['B', authChangeText('digest')],
     ])
   })
 
@@ -901,7 +938,7 @@ describe('buildImportPlan', () => {
     ])
   })
 
-  it('carries formdata values onto the endpoint body, keeping a disabled row enabled so its value is not lost', () => {
+  it('carries formdata values onto an urlencoded endpoint body, keeping a disabled row enabled so its value is not lost', () => {
     const col = makeCollection({
       item: [{
         name: 'Upload', request: {
@@ -918,13 +955,37 @@ describe('buildImportPlan', () => {
       }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0].bodyMode).toBe('form')
-    expect(JSON.parse(endpoints[0].body ?? '{}')).toEqual({
-      user_code: '445',
-      // Later rows win on a duplicate key, matching serializeFormRowsToJson's
-      // Object.fromEntries behavior — same as the in-app Form body editor.
-      pharmacy_id: '01hs8fwtr8gnkaev3b79824k52',
+    // Postboy has no multipart body: urlencoded is the closest wire format it sends.
+    expect(endpoints[0].bodyMode).toBe('urlencoded')
+    expect(endpoints[0].body).toBe('user_code=445&pharmacy_id=01hs5xc3f5z66pzybyyjj39atx&pharmacy_id=01hs8fwtr8gnkaev3b79824k52')
+  })
+
+  it('leaves form-data file fields out of the endpoint body, the example body and the DTO', () => {
+    const formdata = [
+      { key: 'cover', type: 'file', src: '/tmp/cover.png' },
+      { key: 'caption', value: 'First edition', type: 'text' },
+    ]
+    const col = makeCollection({
+      item: [{
+        name: 'Upload cover',
+        request: { method: 'POST', url: { raw: '/books/1/cover' }, body: { mode: 'formdata', formdata } },
+        response: [{ name: 'Uploaded', code: 201, body: '{}' }],
+      }],
     })
+    const { endpoints } = buildImportPlan(col, null)
+    expect(endpoints[0]).toMatchObject({ bodyMode: 'urlencoded', body: 'caption=First%20edition' })
+    expect(endpoints[0].examples[0].requestBody).toEqual({ caption: 'First edition' })
+    expect(endpoints[0].dtoFields.map((f) => f.name)).toEqual(['caption'])
+  })
+
+  it('imports a form-data body holding only file fields with no body', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload', request: { method: 'POST', url: { raw: '/upload' }, body: { mode: 'formdata', formdata: [{ key: 'file', type: 'file', src: 'a.png' }] } },
+      }],
+    })
+    // No DTO field either, so the Form editor has no row to seed and Send posts no body.
+    expect(buildImportPlan(col, null).endpoints[0]).toMatchObject({ body: null, bodyMode: null, dtoFields: [] })
   })
 
   it('carries urlencoded values onto the endpoint body', () => {
@@ -1537,6 +1598,215 @@ describe('buildImportPlan', () => {
   })
 })
 
+// ── "What changes" report (UX-import-silent-changes) ─────────────────────────
+
+describe('buildImportPlan — what changes', () => {
+  const script = (listen: string, exec: string[] | string = ['pm.test("ok", () => {})']) => ({ listen, script: { exec } })
+
+  it('names each request, folder and the collection whose scripts are dropped', () => {
+    const col = makeCollection({
+      info: { name: 'My API', schema: V21_SCHEMA, description: 'All about books' },
+      event: [script('prerequest')],
+      item: [{
+        name: 'Auth',
+        description: 'Login and tokens',
+        event: [script('test')],
+        item: [
+          { name: 'Login', event: [script('test'), script('prerequest', '   ')], request: { method: 'POST', url: { raw: '/login' } } },
+          { name: 'Logout', event: [{ ...script('test'), disabled: true }], request: { method: 'POST', url: { raw: '/logout' } } },
+        ],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    const folderId = plan.folders[0]._id
+    const loginId = plan.endpoints[0]._id
+    expect(plan.changes).toEqual([
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.preRequestScript, subject: 'My API', endpointId: null, folderId: null },
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: 'My API', endpointId: null, folderId: null },
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject: 'Auth', endpointId: null, folderId },
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.folderDescription, subject: 'Auth', endpointId: null, folderId },
+      // A blank pre-request script and a disabled test script are nothing to lose.
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject: 'Login', endpointId: loginId, folderId },
+    ])
+  })
+
+  it('reports HEAD and OPTIONS imported as GET', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Health', request: { method: 'HEAD', url: { raw: '/health' } } },
+        { name: 'CORS preflight', request: { method: 'options', url: { raw: '/books' } } },
+        { name: 'List', request: { method: 'GET', url: { raw: '/books' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints.map((e) => e.method)).toEqual(['GET', 'GET', 'GET'])
+    expect(plan.changes).toEqual([
+      expect.objectContaining({ group: 'changed', what: methodChangeText('HEAD'), subject: 'Health' }),
+      expect.objectContaining({ group: 'changed', what: methodChangeText('OPTIONS'), subject: 'CORS preflight' }),
+    ])
+  })
+
+  it('reports file fields, a form-data body sent urlencoded, and disabled body fields sent enabled', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload cover',
+        request: {
+          method: 'POST', url: { raw: '/cover' },
+          body: { mode: 'formdata', formdata: [
+            { key: 'cover', type: 'file', src: 'c.png' },
+            { key: 'caption', value: 'x' },
+            { key: 'alt', value: 'y', disabled: true },
+          ] },
+        },
+      }, {
+        name: 'Login form',
+        request: { method: 'POST', url: { raw: '/login' }, body: { mode: 'urlencoded', urlencoded: [{ key: 'user', value: 'a' }] } },
+      }],
+    })
+    const changes = buildImportPlan(col, null).changes.map(({ group, what, subject }) => ({ group, what, subject }))
+    expect(changes).toEqual([
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.fileFields, subject: 'Upload cover (cover)' },
+      { group: 'changed', what: IMPORT_CHANGE_TEXT.formDataBody, subject: 'Upload cover' },
+      { group: 'changed', what: IMPORT_CHANGE_TEXT.disabledBodyFields, subject: 'Upload cover (alt)' },
+    ])
+  })
+
+  it('reports GraphQL and binary bodies, field descriptions and example headers and text bodies', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Search', request: { method: 'POST', url: { raw: '/graphql' }, body: { mode: 'graphql', graphql: { query: '{ books { id } }' } } } },
+        { name: 'Import catalog', request: { method: 'POST', url: { raw: '/import' }, body: { mode: 'file', file: { src: 'books.csv' } } } },
+        {
+          name: 'List books',
+          request: { method: 'GET', url: { raw: '/books?page=1', query: [{ key: 'page', value: '1', description: 'Page number' }] } },
+          response: [
+            { name: 'OK', code: 200, body: '[{"id":1}]', header: [{ key: 'Content-Type', value: 'application/json' }] },
+          ],
+        },
+        { name: 'Plain', request: { method: 'GET', url: { raw: '/plain' } }, response: [{ name: 'OK', code: 200, body: '{"ok":true}' }, { name: 'Empty', code: 204, body: '' }] },
+      ],
+    })
+    const changes = buildImportPlan(col, null).changes.map(({ what, subject }) => [what, subject])
+    expect(changes).toEqual([
+      [IMPORT_CHANGE_TEXT.graphqlBody, 'Search'],
+      [IMPORT_CHANGE_TEXT.binaryBody, 'Import catalog'],
+      [IMPORT_CHANGE_TEXT.descriptions, 'List books'],
+      [IMPORT_CHANGE_TEXT.exampleHeaders, 'List books'],
+      [IMPORT_CHANGE_TEXT.exampleTextBody, 'List books'],
+    ])
+  })
+
+  it('reports unsupported auth as changed and folder auth copied onto its requests as a caveat', () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [
+        { name: 'Root', request: { method: 'GET', url: { raw: '/me' } } },
+        {
+          name: 'Admin',
+          auth: { type: 'basic', basic: [{ key: 'username', value: 'admin' }] },
+          item: [
+            { name: 'Stats', request: { method: 'GET', url: { raw: '/stats' } } },
+            { name: 'Own', request: { method: 'GET', url: { raw: '/own' }, auth: { type: 'noauth' } } },
+            { name: 'Legacy', request: { method: 'GET', url: { raw: '/legacy' }, auth: { type: 'digest' } } },
+          ],
+        },
+      ],
+    })
+    const changes = buildImportPlan(col, null).changes.map(({ group, what, subject }) => ({ group, what, subject }))
+    expect(changes).toEqual([
+      { group: 'caveat', what: IMPORT_CHANGE_TEXT.folderAuth, subject: 'Stats' },
+      { group: 'changed', what: authChangeText('digest'), subject: 'Legacy' },
+    ])
+  })
+
+  it('reports a leading /api moved into the Base URL', () => {
+    const col = makeCollection({
+      variable: [{ key: 'base_url', value: '' }],
+      item: [
+        { name: 'Users', request: { method: 'GET', url: { raw: '{{base_url}}/api/users' } } },
+        { name: 'Docs', request: { method: 'GET', url: { raw: '/docs/api' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].path).toBe('/users')
+    expect(plan.changes).toEqual([
+      expect.objectContaining({ group: 'caveat', what: apiPrefixChangeText('base_url'), subject: 'Users' }),
+    ])
+    expect(apiPrefixChangeText('base_url')).toContain('{{base_url}}/api')
+  })
+
+  it('turns off a form-data request\u2019s multipart Content-Type header, and says so', () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Upload',
+        request: {
+          method: 'POST', url: { raw: '/upload' },
+          header: [{ key: 'content-type', value: 'multipart/form-data; boundary=x' }, { key: 'X-Id', value: '1' }],
+          body: { mode: 'formdata', formdata: [{ key: 'caption', value: 'x' }] },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(plan.endpoints[0].headers).toEqual([
+      { key: 'content-type', value: 'multipart/form-data; boundary=x', enabled: false },
+      { key: 'X-Id', value: '1', enabled: true },
+    ])
+    expect(plan.changes.map((c) => c.what)).toEqual([IMPORT_CHANGE_TEXT.formDataBody, IMPORT_CHANGE_TEXT.multipartHeader])
+  })
+
+  it('reports descriptions on headers, path variables and form fields', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Header', request: { method: 'GET', url: { raw: '/a' }, header: [{ key: 'X-Id', value: '1', description: 'Tenant' }] } },
+        { name: 'Path', request: { method: 'GET', url: { raw: '/b/:id', variable: [{ key: 'id', value: '1', description: { content: 'Book id' } }] } } },
+        { name: 'Form', request: { method: 'POST', url: { raw: '/c' }, body: { mode: 'urlencoded', urlencoded: [{ key: 'q', value: '1', description: 'Query' }] } } },
+        { name: 'Blank', request: { method: 'GET', url: { raw: '/d' }, header: [{ key: 'X-Id', value: '1', description: '  ' }] } },
+      ],
+    })
+    const changes = buildImportPlan(col, null).changes
+    expect(changes.map((c) => [c.what, c.subject])).toEqual([
+      [IMPORT_CHANGE_TEXT.descriptions, 'Header'],
+      [IMPORT_CHANGE_TEXT.descriptions, 'Path'],
+      [IMPORT_CHANGE_TEXT.descriptions, 'Form'],
+    ])
+  })
+
+  it('adds the collection-auth caveat only for an existing project, on the requests that inherited it', () => {
+    const col = makeCollection({
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+      item: [
+        { name: 'Me', request: { method: 'GET', url: { raw: '/me' } } },
+        { name: 'Open', request: { method: 'GET', url: { raw: '/open' }, auth: { type: 'noauth' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(collectionAuthChanges(plan, 'new')).toEqual([])
+    expect(collectionAuthChanges(plan, 'existing')).toEqual([
+      { group: 'caveat', what: IMPORT_CHANGE_TEXT.collectionAuth, subject: 'Me', endpointId: plan.endpoints[0]._id, folderId: null },
+    ])
+  })
+
+  it('has no changes for a collection that imports as it is', () => {
+    const col = makeCollection({
+      item: [{ name: 'Create', request: { method: 'POST', url: { raw: '/books' }, header: [{ key: 'X-Id', value: '1', disabled: true }], body: { mode: 'raw', raw: '{"a":1}' } } }],
+    })
+    expect(buildImportPlan(col, null).changes).toEqual([])
+  })
+
+  it('keeps only the selected requests’ changes, and a folder’s while one of its requests is selected', () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Health', request: { method: 'HEAD', url: { raw: '/health' } } },
+        { name: 'Auth', event: [script('test')], item: [{ name: 'Login', request: { method: 'OPTIONS', url: { raw: '/login' } } }] },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const [health, login] = plan.endpoints
+    expect(filterImportPlan(plan, new Set([health._id])).changes.map((c) => c.subject)).toEqual(['Health'])
+    expect(filterImportPlan(plan, new Set([login._id])).changes.map((c) => c.subject)).toEqual(['Auth', 'Login'])
+  })
+})
+
 // ── planCounts ────────────────────────────────────────────────────────────────
 
 describe('planCounts', () => {
@@ -1903,6 +2173,23 @@ describe('executeImport', () => {
       expect(last[1]).toBe(last[2])
     })
 
+    it("leaves a skipped duplicate's changes out of the result's report", async () => {
+      vi.mocked(listEndpoints).mockResolvedValue([existingEndpoint('ex-1', 'Health', null)])
+      const plan = buildImportPlan(makeCollection({
+        item: [
+          { name: 'Health', request: { method: 'HEAD', url: { raw: '/health' } } },
+          { name: 'Preflight', request: { method: 'OPTIONS', url: { raw: '/books' } } },
+        ],
+      }), null)
+      const result = await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      expect(result.changes.map((c) => c.subject)).toEqual(['Preflight'])
+    })
+
     it('matches names ignoring surrounding whitespace, like the backend stores them', async () => {
       vi.mocked(listEndpoints).mockResolvedValue([existingEndpoint('ex-1', 'Status', null)])
       const plan = buildImportPlan(makeCollection({
@@ -2156,8 +2443,8 @@ describe('executeImport', () => {
     const plan = buildImportPlan(col, null)
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
     expect(createEndpoint).toHaveBeenCalledWith(PROJ_ID, expect.objectContaining({
-      body_mode: 'form',
-      body: JSON.stringify({ label: 'photo' }, null, 2),
+      body_mode: 'urlencoded',
+      body: 'label=photo',
     }))
   })
 

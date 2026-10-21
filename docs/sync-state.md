@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 2de3362
+last_synced_commit: f5afff0
 <!-- 2026-10-19 (Phase 8 F24a): advanced c688bd3..2de3362 — 2de3362 (WF-ANY-01) carries its own Docs: line. The F24a
      slice after it (two layers: no import writes the team layer after create in a project with an integration; name,
      description and folder on every import; the Import dialog hides Override my edits for such a project) carries
@@ -218,3 +218,7 @@ last_synced_commit: 2de3362
      squash that updates DEPLOYMENT.md itself, outside the Feature Guide and handbook). The J1 slice after
      e431945 (Postman import adds undeclared {{placeholders}} as empty environment variables) carries its own README,
      endpoints user-guide and ADR 032 amendment edits. -->
+<!-- 2026-10-21 (UX-import-silent-changes + UX-import-multipart-binary-methods B): the slice after f5afff0 (the Postman
+     import's What changes / What changed report; form-data imports as x-www-form-urlencoded without file fields)
+     carries its own README, user-guide endpoints, visual-guide caption, stale-screenshots and backlog edits. No
+     technical-handbook page describes the Postman importer's warnings, so none changes. -->

@@ -205,13 +205,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (Object.keys(object).length === 0) return null
         return JSON.stringify(object)
       }
-      if (bodyMode === 'urlencoded') {
-        const enabled = urlencodedRows.filter((r) => r.enabled && r.key.trim())
-        if (enabled.length === 0) return null
-        return enabled.map((r) => `${encodeURIComponent(r.key)}=${encodeURIComponent(r.value)}`).join('&')
-      }
+      if (bodyMode === 'urlencoded') return null
       return draft.body.trim() ? draft.body : null
     })()
+    // Urlencoded rows go to the builder unencoded: it interpolates each one before encoding it.
+    const urlencodedBodyRows = BODY_METHODS.has(draft.method) && bodyMode === 'urlencoded'
+      ? urlencodedRows.filter((r) => r.enabled && r.key.trim()).map((r) => ({ key: r.key, value: r.value }))
+      : null
     // Matches the Content-Type `setBodyMode` already corrects any leftover explicit
     // header to when the user picks this encoder (`lib/store.ts`) — this is the
     // invisible default applied when no explicit header is present at all.
@@ -236,6 +236,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       url: draft.url,
       pathParams,
       rawBody,
+      urlencodedRows: urlencodedBodyRows,
       explicitHeaders,
       scopes,
       // A different (or absent) Base URL makes this project's configured/inherited auth

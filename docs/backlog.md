@@ -368,12 +368,14 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** only auth and flattening are warned about. Scripts, file fields, GraphQL/binary bodies, HEAD/OPTIONS → GET, disabled rows → enabled, descriptions, example headers/text bodies and folder auth copying all happen silently.
 **Options:** **A (recommended):** plan warnings rendered as a "What changes" section in the preview and on the done screen (Dropped · Changed · Kept with a caveat, per request, copyable). **B:** a static note linking to a handbook page.
 **Size:** M. **Decision (user, 2026-10-17):** **A.**
+- [x] **Done 2026-10-21:** a **What changes** section in the import preview and (as **What changed**) on the done screen: Dropped · Changed · Kept with a caveat, one line per kind of change naming its requests, folders or the collection (five, then *and N more*), following the tree's selection, with **Copy list**. Covers scripts (pointing to Extractions), GraphQL/binary bodies, form-data file fields, field/folder/collection descriptions, example response headers and non-object bodies, HEAD/OPTIONS → GET, form-data → urlencoded, disabled body fields → enabled, unsupported auth (replacing the old amber auth banner), folder auth copied per request and a leading `/api` moved into the Base URL.
 
 ## ⚑ Postman import: multipart/file, binary, HEAD/OPTIONS (UX-import-multipart-binary-methods)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** no multipart or binary body and no HEAD/OPTIONS. Form-data is sent as JSON with files empty; HEAD/OPTIONS become GET.
 **Options:** **B (recommended now, S):** text-only form-data → urlencoded, file rows as disabled "(file)" rows, warnings. **A (scope call, L):** additive `multipart` body mode with file rows, a binary body, and HEAD/OPTIONS methods.
 **Size:** L (A) · S (B). **Decision (user, 2026-10-17):** **B now.** A (multipart/file and binary bodies, HEAD/OPTIONS) stays a deferred scope call and is not promoted.
+- [x] **B done 2026-10-21:** form-data imports as x-www-form-urlencoded; file fields are left out of the body (the stored body has no per-row disabled flag, so a disabled "(file)" row can't be kept) and from the request DTO, and named in the What changes report, as are HEAD/OPTIONS → GET; a `Content-Type: multipart/form-data` header imports turned off. Send now interpolates each urlencoded row before encoding it, so `{{variables}}` in an imported form body resolve (and block Send when unresolved). A stays deferred.
 
 ## ⚑ Postman import: keep the login token habit (UX-import-token-script)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
@@ -460,7 +462,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-workflow-polish-nits | P3 | S | Both | "proj", red-600 errors, bare `token`, pulse w/o reduced motion, no title, no retry, casing. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-import-api-strip-host ⚑ | P1 | S | Both | An absolute URL on another host with `/api/` imports as `/summary` on the project host; strip only the Base URL prefix. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-export-roundtrip ⚑ | P1 | M | Both | The export doesn't run in Postman: env-held values empty, no environment file, form-data → raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
