@@ -23,6 +23,7 @@ class Field extends BaseULIDModel
         'example',
         'description',
         'enum_values',
+        'enum_labels',
         'resource_id',
     ];
 
@@ -33,6 +34,7 @@ class Field extends BaseULIDModel
             'required' => 'boolean',
             'nullable' => 'boolean',
             'enum_values' => 'array',
+            'enum_labels' => 'array',
         ];
     }
 

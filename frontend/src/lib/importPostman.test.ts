@@ -1537,7 +1537,7 @@ describe('executeImport', () => {
     vi.mocked(createFieldForDTO).mockResolvedValue({
       id: 'field-1', fieldable_id: DTO_ID, fieldable_type: 'dto', name: 'email',
       type: 'string', required: false, nullable: false, default_value: null,
-      example: null, description: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
+      example: null, description: null, enum_values: null, enum_labels: null, resource_id: null, created_at: '', updated_at: '',
     })
     vi.mocked(createResource).mockResolvedValue({
       id: RESOURCE_ID, project_id: PROJ_ID, parent_id: null, name: 'GetItemsResource',
@@ -1546,7 +1546,7 @@ describe('executeImport', () => {
     vi.mocked(createBatchFieldsForResource).mockResolvedValue([{
       id: 'field-2', fieldable_id: RESOURCE_ID, fieldable_type: 'resource', name: 'id',
       type: 'integer', required: false, nullable: false, default_value: null,
-      example: null, description: null, enum_values: null, resource_id: null, created_at: '', updated_at: '',
+      example: null, description: null, enum_values: null, enum_labels: null, resource_id: null, created_at: '', updated_at: '',
     }])
     vi.mocked(updateEndpoint).mockResolvedValue({
       id: EP_ID, project_id: PROJ_ID, folder_id: null, resource_id: RESOURCE_ID, response_shape: 'single' as const, response_wrapped: false, request_schema_id: null,

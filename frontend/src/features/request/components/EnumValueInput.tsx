@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ListChecks } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { enumValueLabel } from '@/lib/enumValue'
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -13,6 +14,8 @@ interface EnumValueInputProps {
   onChange: (value: string) => void
   /** The field's allowed values, in the contract's order. */
   allowed: string[]
+  /** One label or null per allowed value; a labelled option reads `Paid (2)`. */
+  labels?: (string | null)[] | null
   suggestions: VariableSuggestion[]
   /** The value cell's accessible name, the same in both modes ("Row value of status"). */
   label: string
@@ -29,7 +32,7 @@ interface EnumValueInputProps {
  * that isn't one of the allowed values opens as a custom value; the row warns about it below and
  * still sends it, so a `{{variable}}` from an earlier step and a deliberate wrong value both work.
  */
-export function EnumValueInput({ value, onChange, allowed, suggestions, label, name, 'aria-describedby': describedBy, sample = false }: EnumValueInputProps) {
+export function EnumValueInput({ value, onChange, allowed, labels = null, suggestions, label, name, 'aria-describedby': describedBy, sample = false }: EnumValueInputProps) {
   const [chosenCustom, setChosenCustom] = useState(false)
   const custom = chosenCustom || (value !== '' && !allowed.includes(value))
   const inputRef = useRef<HTMLInputElement>(null)
@@ -109,7 +112,7 @@ export function EnumValueInput({ value, onChange, allowed, suggestions, label, n
       <SelectContent>
         {allowed.map((option) => (
           <SelectItem key={option} value={option} className="text-xs font-mono">
-            {option}
+            {enumValueLabel(option, allowed, labels)}
           </SelectItem>
         ))}
         <SelectSeparator />

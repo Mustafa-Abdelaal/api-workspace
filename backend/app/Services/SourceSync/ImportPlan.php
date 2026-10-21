@@ -101,6 +101,7 @@ final class ImportPlan
             'default_value' => $field->defaultValue,
             'example' => $field->example,
             'enum_values' => $field->enumValues,
+            'enum_labels' => $field->enumLabels,
             'resource' => $field->resourceKey,
             'description' => $field->description,
         ];

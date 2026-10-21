@@ -295,14 +295,14 @@ final class OpenApiMapper
         }
 
         $enumValues = null;
+        $enumLabels = null;
         $enum = $this->list($facts['enum'] ?? null);
         if ($enum !== [] && $resourceKey === null && $type !== FieldType::ArrayType->value) {
             $type = FieldType::Enum->value;
             $nullable = $nullable || in_array(null, $enum, true);
-            $enumValues = array_values(array_map(
-                fn (mixed $value) => (string) self::stringify($value),
-                array_filter($enum, fn (mixed $value) => $value !== null),
-            ));
+            $kept = array_filter($enum, fn (mixed $value) => $value !== null);
+            $enumValues = array_values(array_map(fn (mixed $value) => (string) self::stringify($value), $kept));
+            $enumLabels = $this->enumLabels($facts, array_keys($kept));
         }
 
         $isFile = ($facts['format'] ?? null) === 'binary' || isset($facts['contentMediaType']);
@@ -332,7 +332,34 @@ final class OpenApiMapper
             resourceKey: $resourceKey,
             description: $this->describe($description, $facts, $isFile, $alternatives, $notes),
             sample: $example ?? $default ?? $this->placeholder($type, $enumValues),
+            enumLabels: $enumLabels,
         );
+    }
+
+    /**
+     * The labels of the `enum` entries at `$indexes`, in that order: `x-enum-descriptions` (a
+     * `label()` or `#[Description]`), else `x-enum-varnames` (the backed enum's case names), else
+     * NSwag's `x-enumNames`. Null when the document labels none of them.
+     *
+     * @param  list<int>  $indexes
+     * @return list<string|null>|null
+     */
+    private function enumLabels(array $facts, array $indexes): ?array
+    {
+        $sources = array_map(fn (string $key) => $this->list($facts[$key] ?? null), SpecResolver::ENUM_LABEL_KEYS);
+        $labels = [];
+        foreach ($indexes as $index) {
+            $label = null;
+            foreach ($sources as $source) {
+                if (is_string($source[$index] ?? null) && trim($source[$index]) !== '') {
+                    $label = $this->limit(trim($source[$index]));
+                    break;
+                }
+            }
+            $labels[] = $label;
+        }
+
+        return array_filter($labels, fn (?string $label) => $label !== null) === [] ? null : $labels;
     }
 
     /** A field may not link to the Resource that contains it (FieldService rejects that). */

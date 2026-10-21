@@ -7,7 +7,7 @@ function field(name: string, type: FieldType, extra: Partial<Field> = {}): Field
   return {
     id: `f-${name}`, fieldable_id: 'dto-1', fieldable_type: 'dto', name, type,
     required: false, nullable: false, default_value: null, example: null, description: null,
-    enum_values: null, resource_id: null, created_at: '', updated_at: '', ...extra,
+    enum_values: null, enum_labels: null, resource_id: null, created_at: '', updated_at: '', ...extra,
   }
 }
 

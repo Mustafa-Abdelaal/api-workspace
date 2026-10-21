@@ -713,6 +713,7 @@ class OpenApiImportService
             'default_value' => $field->defaultValue,
             'example' => $field->example,
             'enum_values' => $field->enumValues,
+            'enum_labels' => $field->enumLabels,
             'resource_id' => $field->resourceKey !== null ? ($resourceIds[$field->resourceKey] ?? null) : null,
             'description' => $field->description,
         ]), $fields);

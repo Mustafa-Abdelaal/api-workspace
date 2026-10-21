@@ -39,7 +39,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ### ⚑ ENUM-INPUT Enum parameters: pick from the allowed values
 
-- [x] **Done 2026-10-21 for body fields** as designed below: `EnumValueInput` in the Form (nested rows and F24c samples included) with **Variable or custom value…** and the amber note (`lib/enumValue.ts`). **Strictness settled by the batch-run coordinator on 2026-10-21: warn, never block.** Labels wait for UX-sync-enum-labels; query and path params wait for UX-run-query-params-no-metadata, which should reuse `EnumValueInput`.
+- [x] **Done 2026-10-21 for body fields** as designed below: `EnumValueInput` in the Form (nested rows and F24c samples included) with **Variable or custom value…** and the amber note (`lib/enumValue.ts`). **Strictness settled by the batch-run coordinator on 2026-10-21: warn, never block.** Labels shipped with UX-sync-enum-labels (2026-10-21); query and path params wait for UX-run-query-params-no-metadata, which should reuse `EnumValueInput`.
 
 **Status:** proposed by the user on 2026-10-20: *"why not have those parameters literally be a new ENUM type here? where user can pick only from the available values?"* Agent's notes and recommendation below; confirm the strictness when it is promoted.
 **What exists:** the contract already has an `enum` field type (`FieldType::Enum`, `fields.enum_values`; FieldTable, FieldRow and NewFieldRow edit it), and synced request fields keep their enum values. The gap is the request inputs: the Form body rows, the Params tab and path params take free text, so the allowed values show up only in Contract.
@@ -260,6 +260,9 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Size:** M, frontend only, no dependency. **Decision (user, 2026-10-17):** **A.** It ships before the two-layer ADR.
 
 ## ⚑ Sync: enum labels end to end (UX-sync-enum-labels)
+
+- [x] **Postboy side done 2026-10-21** as option A: the mapper reads `x-enum-descriptions`, else `x-enum-varnames`, else `x-enumNames` into an additive, nullable `fields.enum_labels` (one label or null per `enum_values` entry, source layer, never set through the field API). Contract shows `one of Unpaid (1) | Paid (2)` (default and example labelled too), and the Form's enum select, its contract samples and the off-list note show `Paid (2)`. **Open:** the PMS sender emitting the extensions (sender guide 2.3, human-gated PMS repo); until then nothing changes on screen.
+
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** allowed values show as "one of 1 | 2". PMS sends `enum` with no labels, and Postboy stores values only.
 **Options:** **A (recommended):** the PMS command adds `x-enum-varnames`/`x-enum-descriptions` from the PHP backed enum (case names, plus `#[Description]` or `label()`). The Postboy mapper stores an additive `fields.enum_labels` (read-only source layer), shown in Contract, the Run select and generated examples. **B:** the PMS command writes the allowed values into the field's description as text only.

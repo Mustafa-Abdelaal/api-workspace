@@ -8,6 +8,10 @@ final class SpecResolver
 {
     private const SCHEMA_PREFIX = '#/components/schemas/';
 
+    /** The `x-*` keys the mapper reads (enum value labels, in the order it prefers them), so the only
+     *  ones a hash keeps: a label change is a contract change. Every other `x-*` key is stripped. */
+    public const ENUM_LABEL_KEYS = ['x-enum-descriptions', 'x-enum-varnames', 'x-enumNames'];
+
     /** @var array<string, array{0: mixed, 1: list<string>}> canonical form and direct `$ref`s, per `$ref` */
     private array $components = [];
 
@@ -122,7 +126,7 @@ final class SpecResolver
 
         $canonical = [];
         foreach ($node as $key => $value) {
-            if (is_string($key) && str_starts_with($key, 'x-')) {
+            if (is_string($key) && str_starts_with($key, 'x-') && ! in_array($key, self::ENUM_LABEL_KEYS, true)) {
                 continue;
             }
             $canonical[$key] = $this->canonical($value);

@@ -13,6 +13,10 @@ last_synced_commit: 2de3362
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
      2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
      (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-21 (UX-sync-enum-labels): the slice after 84b75d5 (an OpenAPI import reads x-enum-descriptions /
+     x-enum-varnames / x-enumNames into fields.enum_labels; Contract, the Form's enum select and the off-list note show
+     `Paid (2)`) carries its own README, user/technical endpoints, docs/source-sync.md, sender guide and backlog edits.
+     No visual-guide screenshot shows a labelled enum (labels appear only once a sender sends them), so none is stale. -->
 <!-- 2026-10-21 (UX-workflow-login-automation-ignored + UX-workflow-postman-runner-parity skip/export): the slice after
      30f6e89 (a run logs in once with Login Token Automation in its pre-flight, Refresh token after an all-401 step;
      Skip in runs per step; Export JSON / Export JUnit on an expanded History run, both masked) carries its own README,

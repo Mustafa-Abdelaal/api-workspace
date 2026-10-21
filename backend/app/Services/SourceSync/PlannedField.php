@@ -19,5 +19,7 @@ final class PlannedField
         public readonly ?string $description,
         /** The value a generated JSON body uses for this field (example → default → type placeholder). */
         public readonly mixed $sample,
+        /** @var list<string|null>|null One label per `enumValues` entry; null when the document labels none. */
+        public readonly ?array $enumLabels = null,
     ) {}
 }

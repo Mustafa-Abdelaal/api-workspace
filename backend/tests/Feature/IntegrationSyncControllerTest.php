@@ -698,6 +698,50 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame([['', 'active'], false, ''], [$status->enum_values, $status->nullable, $status->example]);
     }
 
+    public function test_enum_labels_come_from_the_enum_extensions(): void
+    {
+        $schemas = $this->schemas();
+        $schemas['PaymentStatus'] = [
+            'type' => 'integer',
+            'enum' => [1, 2, null, 3],
+            'x-enum-varnames' => ['Unpaid', 'Paid', 'None', 'Refunded'],
+            'x-enum-descriptions' => ['', 'Paid in full', '', null],
+        ];
+        $schemas['CustomerResource']['properties']['payment'] = ['$ref' => '#/components/schemas/PaymentStatus'];
+        $schemas['CustomerResource']['properties']['kind'] = ['type' => 'string', 'enum' => ['a', 'b']];
+
+        $this->push(['spec' => $this->spec(schemas: $schemas)])->assertStatus(200);
+
+        $resource = $this->resource('schema:CustomerResource');
+        $payment = $this->fieldOf($resource, 'payment');
+        // A description wins over the case name; the `null` entry is dropped with its label.
+        $this->assertSame([['1', '2', '3'], ['Unpaid', 'Paid in full', 'Refunded'], true], [$payment->enum_values, $payment->enum_labels, $payment->nullable]);
+        $this->assertNull($this->fieldOf($resource, 'kind')->enum_labels);
+
+        // The labels are source layer: a push without them clears them.
+        unset($schemas['PaymentStatus']['x-enum-varnames'], $schemas['PaymentStatus']['x-enum-descriptions']);
+        $this->push(['spec' => $this->spec(schemas: $schemas)])->assertStatus(200);
+        $this->assertNull($payment->fresh()->enum_labels);
+    }
+
+    public function test_enum_labels_reach_request_fields_when_only_the_labels_change(): void
+    {
+        $schemas = $this->schemas();
+        $schemas['CreateCustomerRequest']['properties']['payment'] = ['type' => 'integer', 'enum' => [1, 2]];
+        $this->push(['spec' => $this->spec([], $schemas)])->assertStatus(200);
+        $payment = fn () => $this->fieldOf(RequestDTO::where('endpoint_id', $this->endpoint('POST /{}/api/v1/customers')->id)->firstOrFail(), 'payment');
+        $this->assertNull($payment()->enum_labels);
+
+        // Without override an unchanged endpoint is skipped (ADR 031 §4), so labels must count as a change.
+        $schemas['CreateCustomerRequest']['properties']['payment']['x-enum-varnames'] = ['Unpaid', 'Paid'];
+        $this->push(['override' => false, 'spec' => $this->spec([], $schemas)])->assertStatus(200);
+        $this->assertSame(['Unpaid', 'Paid'], $payment()->enum_labels);
+
+        unset($schemas['CreateCustomerRequest']['properties']['payment']['x-enum-varnames']);
+        $this->push(['override' => false, 'spec' => $this->spec([], $schemas)])->assertStatus(200);
+        $this->assertNull($payment()->enum_labels);
+    }
+
     public function test_an_absolute_server_url_seeds_an_empty_base_url_only(): void
     {
         $servers = ['servers' => [['url' => 'https://{tenant}.example.com/api/', 'variables' => ['tenant' => ['default' => 'acme']]]]];

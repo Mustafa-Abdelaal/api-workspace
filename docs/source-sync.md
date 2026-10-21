@@ -284,6 +284,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 |---|---|
 | `type: string/integer/number/boolean` | same `FieldType` |
 | `enum: […]` | `type = enum`, `enum_values` |
+| `x-enum-descriptions` / `x-enum-varnames` / `x-enumNames` (same order as `enum`) | `enum_labels`: one label per value, the first non-empty of description, case name, NSwag name; `null` when none is labelled. Source layer: every push rewrites it, and the field API never sets it (a hand edit of `enum_values` keeps each label with its value) |
 | `type: [X, "null"]` or `nullable: true` | `nullable = true`, type X |
 | property listed in the parent's `required` | `required = true` |
 | `default` / `example` / `examples[0]` | `default_value` / `example` |
@@ -500,7 +501,7 @@ The sender includes `source.app_url` (and `spec.servers[0].url` with server vari
 
 - **Folders** nest via `folders.parent_id` and have `order`. **Endpoints** have `folder_id`, `order`, `resource_id`, `request_schema_id`, `query_params` (`{key, value, enabled}[]`), `headers` (same shape), `path_params` (`Record<string,string>` for `:name` segments), `body`, `body_mode` (`form|urlencoded|raw`), `auth_type` (incl. `inherit`).
 - **RequestDTO:** one owned per endpoint (`request_dtos.endpoint_id`), plus an optional reused one via `endpoints.request_schema_id` (ADR 009). The sync writes the **owned** DTO. Read-path precedence is `request_schema_id` first (ADR 009 addendum), so if a user sets `request_schema_id` on a synced endpoint it shadows the synced DTO. The ADR should decide whether synced endpoints lock `request_schema_id`.
-- **Field** is polymorphic (`fieldable`: RequestDTO | Resource), with `type` (`string|integer|number|boolean|array|object|enum`), `required`, `nullable`, `default_value`, `example`, `enum_values`, `resource_id` (nested reference, ADR 014). `FieldService::assertValidResourceReference` only validates `resource_id` for Resource-owned fields; confirm DTO-owned fields may carry one. `docs/rules/architecture.md` → *Field Topology* ("flat fields only") predates ADR 014 and is stale.
+- **Field** is polymorphic (`fieldable`: RequestDTO | Resource), with `type` (`string|integer|number|boolean|array|object|enum`), `required`, `nullable`, `default_value`, `example`, `enum_values`, `enum_labels` (import-only labels parallel to `enum_values`), `resource_id` (nested reference, ADR 014). `FieldService::assertValidResourceReference` only validates `resource_id` for Resource-owned fields; confirm DTO-owned fields may carry one. `docs/rules/architecture.md` → *Field Topology* ("flat fields only") predates ADR 014 and is stale.
 - **Resource.parent_id** is whole-resource inheritance (ADR 014), not nesting. The sync doesn't use it.
 - **Environments:** the active environment is each member's own selection (`environment_selections`, ADR 037 §1; `environments.is_active` was dropped). New projects get `development` + `production` (`EnvironmentService::seedDefaults`).
 - **Edit rights:** `ProjectMemberService::assertCanEdit` in every edit-gated service (ADR 025). The sync path has no user (§5.3).

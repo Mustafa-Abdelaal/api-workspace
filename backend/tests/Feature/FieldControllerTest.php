@@ -1284,4 +1284,54 @@ class FieldControllerTest extends TestCase
 
         $this->assertDatabaseCount('fields', 0);
     }
+
+    public function test_enum_labels_are_returned_but_the_api_never_sets_them(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $dto = RequestDTO::factory()->create(['endpoint_id' => $endpoint->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/dtos/{$dto->id}/fields", [
+            'name' => 'status',
+            'type' => 'enum',
+            'enum_values' => ['1', '2'],
+            'enum_labels' => ['Unpaid', 'Paid'],
+        ]);
+
+        $response->assertStatus(201)->assertJsonPath('data.enum_labels', null);
+        $field = Field::findOrFail($response->json('data.id'));
+        $this->assertNull($field->enum_labels);
+
+        $field->update(['enum_labels' => ['Unpaid', 'Paid']]);
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['enum_labels' => ['Hacked', 'Hacked']])
+            ->assertStatus(200)
+            ->assertJsonPath('data.enum_labels', ['Unpaid', 'Paid']);
+    }
+
+    public function test_editing_enum_values_keeps_each_label_with_its_value(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $resource = Resource::factory()->create(['project_id' => $project->id]);
+        $field = Field::factory()->create([
+            'fieldable_id' => $resource->id,
+            'fieldable_type' => Resource::class,
+            'name' => 'status',
+            'type' => FieldType::Enum->value,
+            'enum_values' => ['1', '2', '3'],
+            'enum_labels' => ['Unpaid', 'Paid', null],
+        ]);
+
+        // Reordered, one dropped, one added: Paid stays with 2, the new value has no label.
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['enum_values' => ['2', '3', '4']])
+            ->assertStatus(200)
+            ->assertJsonPath('data.enum_labels', ['Paid', null, null]);
+
+        // No labelled value left → no labels.
+        $this->actingAs($user)->putJson("/api/fields/{$field->id}", ['enum_values' => ['3', '4']])
+            ->assertStatus(200)
+            ->assertJsonPath('data.enum_labels', null);
+        $this->assertNull($field->fresh()->enum_labels);
+    }
 }

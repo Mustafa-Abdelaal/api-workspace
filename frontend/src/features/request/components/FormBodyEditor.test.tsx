@@ -26,6 +26,7 @@ const REQUIRED_STRING_FIELD: Field = {
   example: null,
   description: null,
   enum_values: null,
+  enum_labels: null,
   resource_id: null,
   created_at: '',
   updated_at: '',
@@ -43,6 +44,7 @@ const OPTIONAL_INTEGER_FIELD: Field = {
   example: null,
   description: null,
   enum_values: null,
+  enum_labels: null,
   resource_id: null,
   created_at: '',
   updated_at: '',
@@ -633,6 +635,23 @@ describe('FormBodyEditor — enum fields (ENUM-INPUT)', () => {
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'pcs' }))
     expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual([{ unit: 'pcs' }])
+  })
+
+  it('shows labelled values as "label (value)" and sends the value (UX-sync-enum-labels)', async () => {
+    const user = userEvent.setup()
+    const payment = field({ id: 'f-status', name: 'status', type: 'enum', enum_values: ['1', '2', '3'], enum_labels: ['Unpaid', 'Paid', null] })
+    seedStatus('2', { sample: true })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[payment]} hasDTO managed />)
+    const select = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    expect(select).toHaveTextContent('Paid (2)')
+    await user.click(select)
+    expect(await screen.findByRole('option', { name: 'Unpaid (1)' })).toBeInTheDocument()
+    // A value without a label reads as itself.
+    await user.click(screen.getByRole('option', { name: '3' }))
+    expect(statusRow()).toMatchObject({ value: '3' })
+
+    seedStatus('9')
+    expect(await screen.findByText(/Not one of the allowed values \(Unpaid \(1\), Paid \(2\), 3\)/)).toBeInTheDocument()
   })
 
   it('leaves a field that is not an enum as a text input', () => {

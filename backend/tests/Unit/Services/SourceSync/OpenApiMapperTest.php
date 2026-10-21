@@ -389,6 +389,8 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame($base, $hash($operation(['parameters' => array_reverse($operation()['parameters'])])), 'reordering parameters');
         $this->assertSame($base, $hash($operation(['parameters' => array_slice($operation()['parameters'], 0, 2)])), 'header parameters are ignored');
         $this->assertSame($base, $hash($operation(), [...$item, 'x-internal' => true]), 'x-* keys are stripped');
+        $enum = ['type' => 'object', 'properties' => ['id' => ['type' => 'integer', 'enum' => [1, 2]]]];
+        $this->assertNotSame($hash($operation(), $enum), $hash($operation(), ['type' => 'object', 'properties' => ['id' => [...$enum['properties']['id'], 'x-enum-varnames' => ['Unpaid', 'Paid']]]]), 'enum labels are contract');
         $this->assertNotSame($base, $hash($operation(), ['type' => 'object', 'properties' => ['id' => ['type' => 'string']]]), 'a changed component');
         $this->assertNotSame($base, $hash($operation(['parameters' => [['name' => 'id', 'in' => 'path', 'required' => true]]])), 'a removed query param');
     }

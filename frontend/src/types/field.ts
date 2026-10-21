@@ -21,6 +21,9 @@ export interface Field {
    *  constraints (`format: date · max 255`). */
   description: string | null
   enum_values: string[] | null
+  /** One label or null per `enum_values` entry, same order (`Paid` for `2`). Read-only: an OpenAPI
+   *  import reads them from `x-enum-descriptions`/`x-enum-varnames`; the field API never sets them. */
+  enum_labels: (string | null)[] | null
   resource_id: string | null
   created_at: string
   updated_at: string

@@ -191,9 +191,36 @@ class FieldService extends BaseService
             $this->assertResourceInProject($field->fieldable->project_id, $dto->resourceId);
         }
 
-        $field->update($dto->toArray());
+        $attributes = $dto->toArray();
+        /** @var list<string|null>|null $labels the `array` cast (Larastan types the json column as a string) */
+        $labels = $field->enum_labels;
+        if (array_key_exists('enum_values', $attributes) && $labels !== null) {
+            $attributes['enum_labels'] = self::relabel($field->enum_values ?? [], $labels, $attributes['enum_values'] ?? []);
+        }
+        $field->update($attributes);
 
         return $field;
+    }
+
+    /**
+     * An import's value labels follow their values through a hand edit of `enum_values`: a kept
+     * value keeps its label wherever it moves, a new value has none, and no label is left once
+     * none of the labelled values remains.
+     *
+     * @param  list<string>  $values
+     * @param  list<string|null>  $labels
+     * @param  list<string>  $newValues
+     * @return list<string|null>|null
+     */
+    private static function relabel(array $values, array $labels, array $newValues): ?array
+    {
+        $byValue = [];
+        foreach ($values as $index => $value) {
+            $byValue[$value] ??= $labels[$index] ?? null;
+        }
+        $relabelled = array_map(fn (string $value) => $byValue[$value] ?? null, $newValues);
+
+        return array_filter($relabelled, fn (?string $label) => $label !== null) === [] ? null : $relabelled;
     }
 
     public function delete(Field $field, User $user): void

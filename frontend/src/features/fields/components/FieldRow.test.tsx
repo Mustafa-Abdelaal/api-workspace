@@ -16,6 +16,7 @@ const mockField: Field = {
   example: 'user@example.com',
   description: null,
   enum_values: null,
+  enum_labels: null,
   resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
@@ -30,6 +31,7 @@ const mockEnumField: Field = {
   nullable: true,
   default_value: 'user',
   enum_values: ['admin', 'user'],
+  enum_labels: null,
 }
 
 describe('FieldRow — view mode', () => {
@@ -75,6 +77,14 @@ describe('FieldRow — view mode', () => {
     expect(screen.getByTitle('Default: user')).toBeInTheDocument()
     expect(screen.getByText('admin | user')).toBeInTheDocument()
     expect(screen.getByTitle('Example: admin')).toBeInTheDocument()
+  })
+
+  it('labels allowed values, default and example as "label (value)" when the contract has labels', () => {
+    const enumField: Field = { ...mockField, type: 'enum', default_value: '1', enum_values: ['1', '2'], enum_labels: ['Unpaid', 'Paid'], example: '2' }
+    render(<FieldRow side="request" field={enumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
+    expect(screen.getByText('Unpaid (1) | Paid (2)')).toBeInTheDocument()
+    expect(screen.getByTitle('Default: Unpaid (1)')).toBeInTheDocument()
+    expect(screen.getByTitle('Example: Paid (2)')).toBeInTheDocument()
   })
 
   it('does not render a "required" tag for an optional request field', () => {

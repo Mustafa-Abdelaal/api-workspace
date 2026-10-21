@@ -20,6 +20,8 @@ final class FieldDTO extends BaseDTO
         public readonly ?array $enumValues = null,
         public readonly ?string $resourceId = null,
         public readonly ?string $description = null,
+        /** Import only (one label or null per `enum_values` entry); `rules()` leaves it out, so the API can't set it. */
+        public readonly ?array $enumLabels = null,
         private readonly array $provided = [],
     ) {}
 
@@ -35,6 +37,7 @@ final class FieldDTO extends BaseDTO
             enumValues: $data['enum_values'] ?? null,
             resourceId: $data['resource_id'] ?? null,
             description: $data['description'] ?? null,
+            enumLabels: $data['enum_labels'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -51,6 +54,7 @@ final class FieldDTO extends BaseDTO
             'enum_values' => $this->enumValues,
             'resource_id' => $this->resourceId,
             'description' => $this->description,
+            'enum_labels' => $this->enumLabels,
         ], array_flip($this->provided));
     }
 

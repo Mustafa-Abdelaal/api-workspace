@@ -10,7 +10,7 @@ import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFro
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { EnumValueInput } from '@/features/request/components/EnumValueInput'
 import { useNestedResourceFields } from '@/features/fields/queries/useFieldList'
-import { isOffEnumValue } from '@/lib/enumValue'
+import { enumValueLabel, isOffEnumValue } from '@/lib/enumValue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
@@ -154,6 +154,7 @@ export function FormBodyEditor({
     const childScope = itemIndex !== undefined ? itemScope : meta?.resource_id ? nestedFields.get(meta.resource_id) : undefined
     const allowed = !nested && kind !== 'null' && meta?.type === 'enum' && meta.enum_values?.length ? meta.enum_values : null
     const offEnum = allowed !== null && isOffEnumValue(row.value, allowed)
+    const shownAllowed = offEnum ? allowed.map((value) => enumValueLabel(value, allowed, meta?.enum_labels ?? null)) : []
     const description = meta?.description?.trim() || null
     const hintId = description ? `${fieldNoteId(tabId, row.id)}-hint` : undefined
     const enumNoteId = offEnum ? `${fieldNoteId(tabId, row.id)}-enum` : undefined
@@ -249,6 +250,7 @@ export function FormBodyEditor({
               value={row.value}
               onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
               allowed={allowed}
+              labels={meta?.enum_labels ?? null}
               suggestions={variableSuggestions}
               label={valueLabel}
               name={name}
@@ -314,11 +316,11 @@ export function FormBodyEditor({
             <span className="min-w-0 break-words">{description}</span>
           </p>
         )}
-        {offEnum && enumNoteId && allowed && (
+        {offEnum && enumNoteId && (
           <p id={enumNoteId} className={cn('flex items-start gap-1 pr-2 pb-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400', hintIndent)}>
             <AlertTriangle size={11} aria-hidden="true" className="mt-px shrink-0" />
             <span className="min-w-0 break-words">
-              Not one of the allowed values ({allowed.length > 6 ? `${allowed.slice(0, 6).join(', ')} and ${allowed.length - 6} more` : allowed.join(', ')}). It is sent as typed.
+              Not one of the allowed values ({shownAllowed.length > 6 ? `${shownAllowed.slice(0, 6).join(', ')} and ${shownAllowed.length - 6} more` : shownAllowed.join(', ')}). It is sent as typed.
             </span>
           </p>
         )}

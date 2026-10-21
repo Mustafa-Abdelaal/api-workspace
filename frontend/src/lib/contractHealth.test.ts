@@ -75,6 +75,7 @@ function makeField(overrides: Partial<Field> = {}): Field {
     example: null,
     description: null,
     enum_values: null,
+    enum_labels: null,
     resource_id: null,
     created_at: '2026-01-01T00:00:00.000000Z',
     updated_at: '2026-01-01T00:00:00.000000Z',

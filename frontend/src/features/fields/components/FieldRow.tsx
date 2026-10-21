@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { Trash2, Layers, Pencil } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { enumValueLabel } from '@/lib/enumValue'
 import { Button } from '@/components/ui/button'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { Input } from '@/components/ui/input'
@@ -342,13 +343,16 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
  *  example, environment differences and the description. It wraps (the description clamps at two
  *  lines) and moves under the row in a narrow table. Empty values render nothing. */
 export function FieldDetails({ field, environmentNote, className }: { field: Field; environmentNote?: FieldEnvironmentNote; className?: string }) {
-  const enumValues = field.type === 'enum' && field.enum_values?.length ? field.enum_values.join(' | ') : null
+  const allowed = field.type === 'enum' && field.enum_values?.length ? field.enum_values : null
+  // An enum's allowed values, default and example read `Paid (2)` when the contract labels them.
+  const shown = (value: string) => (allowed ? enumValueLabel(value, allowed, field.enum_labels) : value)
+  const enumValues = allowed ? allowed.map(shown).join(' | ') : null
 
   return (
     <span role="cell" className={cn(FIELD_DETAILS_CELL, 'flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1 text-muted-foreground', className)}>
       {field.default_value && (
-        <span className="min-w-0 max-w-40 truncate" title={`Default: ${field.default_value}`}>
-          default <span className="font-mono text-foreground">{field.default_value}</span>
+        <span className="min-w-0 max-w-40 truncate" title={`Default: ${shown(field.default_value)}`}>
+          default <span className="font-mono text-foreground">{shown(field.default_value)}</span>
         </span>
       )}
       {enumValues && (
@@ -358,8 +362,8 @@ export function FieldDetails({ field, environmentNote, className }: { field: Fie
         </span>
       )}
       {field.example && (
-        <span className="min-w-0 max-w-40 truncate" title={`Example: ${field.example}`}>
-          e.g. <span className="font-mono text-foreground">{field.example}</span>
+        <span className="min-w-0 max-w-40 truncate" title={`Example: ${shown(field.example)}`}>
+          e.g. <span className="font-mono text-foreground">{shown(field.example)}</span>
         </span>
       )}
       {environmentNote && <FieldEnvironmentNoteChips note={environmentNote} />}
