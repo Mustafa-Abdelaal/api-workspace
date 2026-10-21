@@ -382,6 +382,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** the `pm.environment.set('accessToken', pm.response.json().token)` test script is dropped; every bearer request then sends an empty token, and nothing points to Extractions.
 **Options:** **A (recommended):** recognise that narrow `…set('<name>', pm.response.json().<path>)` pattern and import it as a saved extraction rule (ADR 034); no code runs (consistent with the script-engine "won't do"). **B:** list scripts only.
 **Size:** M. **Decision (user, 2026-10-17):** **A.**
+- [x] **Done 2026-10-22:** a request's test-script line `pm.environment|collectionVariables|variables|globals.set('<name>', <json>.<path>)` (and `postman.setEnvironmentVariable`/`setGlobalVariable`), where `<json>` is `pm.response.json()`, `JSON.parse(responseBody)` or a `var` holding either, imports as a saved Extractions rule on the new endpoint (`lib/postmanScriptRules.ts`); `globals` → Global, the rest → the active environment. The What changes report lists it under Changed, and any other code in the script under Dropped. Folder and collection scripts stay dropped. ADR 034 amended.
 
 ## ⚑ Postman export: a collection that runs (UX-export-roundtrip)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
@@ -464,7 +465,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. *(Done 2026-10-22.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-export-roundtrip ⚑ | P1 | M | Both | The export doesn't run in Postman: env-held values empty, no environment file, form-data → raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-preview-names | P2 | S | Power | The import tree shows method+path, not request names; tree roles without treeitems; 16px chevron. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-env-not-selected | P2 | S | Both | After import, "No Environment" is selected beside two empty default environments; select the imported one. *(Done 2026-10-21 with UX-postman-env-import.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |

@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: f5afff0
+last_synced_commit: 63315d7
 <!-- 2026-10-19 (Phase 8 F24a): advanced c688bd3..2de3362 — 2de3362 (WF-ANY-01) carries its own Docs: line. The F24a
      slice after it (two layers: no import writes the team layer after create in a project with an integration; name,
      description and folder on every import; the Import dialog hides Override my edits for such a project) carries
@@ -222,3 +222,8 @@ last_synced_commit: f5afff0
      import's What changes / What changed report; form-data imports as x-www-form-urlencoded without file fields)
      carries its own README, user-guide endpoints, visual-guide caption, stale-screenshots and backlog edits. No
      technical-handbook page describes the Postman importer's warnings, so none changes. -->
+<!-- 2026-10-22 (UX-import-token-script): advanced f5afff0..63315d7 — 63315d7 (UX-import-silent-changes) carries its own
+     Docs: line. The slice after it (a request's test-script line that saves a response value imports as a saved
+     Extractions rule) carries its own README, user endpoints, ADR 034 amendment and backlog edits. The What changes
+     box's new Changed line appears only for a collection with such a script; visual-guide image 09/11 is already
+     logged stale, so no new entry. -->

@@ -1630,6 +1630,33 @@ describe('buildImportPlan — what changes', () => {
     ])
   })
 
+  it('imports a test script that saves a response value as Extractions rules (UX-import-token-script)', () => {
+    const col = makeCollection({
+      event: [script('test', "pm.environment.set('accessToken', pm.response.json().token);")],
+      item: [
+        { name: 'Login', event: [script('test', "pm.environment.set('accessToken', pm.response.json().token);")], request: { method: 'POST', url: { raw: '/login' } } },
+        {
+          name: 'Refresh',
+          event: [script('test', ['var jsonData = pm.response.json();', "pm.globals.set('refresh', jsonData.refresh_token);", 'pm.test("ok", () => {});'])],
+          request: { method: 'POST', url: { raw: '/refresh' } },
+        },
+        { name: 'Ping', event: [{ ...script('test', "pm.environment.set('x', pm.response.json().x);"), disabled: true }], request: { method: 'GET', url: { raw: '/ping' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    const [login, refresh, ping] = plan.endpoints
+    expect(login.chainRules).toEqual([{ json_path: 'token', variable_key: 'accessToken', scope: 'env' }])
+    expect(refresh.chainRules).toEqual([{ json_path: 'refresh_token', variable_key: 'refresh', scope: 'global' }])
+    expect(ping.chainRules).toBeUndefined()
+    expect(plan.changes).toEqual([
+      // The collection's own scripts run around every request in Postman; they stay dropped.
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject: 'My API', endpointId: null, folderId: null },
+      { group: 'changed', what: IMPORT_CHANGE_TEXT.testScriptRules, subject: 'Login (accessToken)', endpointId: login._id, folderId: null },
+      { group: 'changed', what: IMPORT_CHANGE_TEXT.testScriptRules, subject: 'Refresh (refresh)', endpointId: refresh._id, folderId: null },
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScriptRest, subject: 'Refresh', endpointId: refresh._id, folderId: null },
+    ])
+  })
+
   it('reports HEAD and OPTIONS imported as GET', () => {
     const col = makeCollection({
       item: [
@@ -2075,6 +2102,19 @@ describe('executeImport', () => {
     const plan = buildImportPlan(col, null)
     await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
     expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: 'https://api.example.com/api' })
+  })
+
+  it("saves a test script's Extractions rules on the endpoint it created (UX-import-token-script)", async () => {
+    const col = makeCollection({
+      item: [
+        { name: 'Login', event: [{ listen: 'test', script: { exec: ["pm.environment.set('accessToken', pm.response.json().token);"] } }], request: { method: 'POST', url: { raw: '/login' } } },
+        { name: 'Ping', request: { method: 'GET', url: { raw: '/ping' } } },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'P' }, () => {})
+    expect(updateEndpoint).toHaveBeenCalledTimes(1)
+    expect(updateEndpoint).toHaveBeenCalledWith(EP_ID, { chain_rules: [{ json_path: 'token', variable_key: 'accessToken', scope: 'env' }] })
   })
 
   it('skips createProject in existing mode and uses provided projectId', async () => {

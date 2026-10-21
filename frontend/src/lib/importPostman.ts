@@ -26,6 +26,8 @@ import { parseVariableChips } from '@/features/request/components/variableChipPa
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
+import type { EndpointChainRule } from '@/types/chain'
+import { rulesFromPostmanScript } from '@/lib/postmanScriptRules'
 import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import type { FormBodyRow } from '@/types/request'
@@ -231,6 +233,9 @@ export interface ImportPlanEndpoint {
    *  the request has no formdata/urlencoded/raw body. */
   body: string | null
   bodyMode: EndpointBodyMode | null
+  /** Extractions rules (ADR 034) from the request's test script, when it saves a response value into a
+   *  variable (`rulesFromPostmanScript`). Absent or empty when it has none. */
+  chainRules?: EndpointChainRule[]
 }
 
 export interface ImportPlanVariable {
@@ -976,6 +981,8 @@ export function formatPostmanAuthType(rawAuthType: string): string {
 /** The report's wording, one entry per kind of change — the report groups requests under it. */
 export const IMPORT_CHANGE_TEXT = {
   testScript: "Test scripts aren't imported — Postboy runs no scripts. To save a value from a response, use the request's Extractions tab.",
+  testScriptRules: "Test scripts that save a response value into a variable import as Extractions rules — the value is saved after each Send, and no script runs.",
+  testScriptRest: "The rest of the test script isn't imported — only lines that save a response value become Extractions rules, and Postboy runs no scripts.",
   preRequestScript: "Pre-request scripts aren't imported — Postboy runs no scripts.",
   graphqlBody: "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
   binaryBody: "Binary (file) bodies aren't imported — Postboy can't send a file.",
@@ -1011,15 +1018,24 @@ function hasDescription(description: PostmanDescription | undefined): boolean {
   return extractDescription(description) !== null
 }
 
+function scriptCode(event: PostmanEvent): string {
+  const exec = event.script?.exec
+  return Array.isArray(exec) ? exec.join('\n') : (exec ?? '')
+}
+
 /** Which kinds of script (`prerequest`, `test`) the events hold, leaving out empty and disabled ones. */
 function scriptKinds(events: PostmanEvent[] | undefined): Set<string> {
   const kinds = new Set<string>()
   for (const event of events ?? []) {
-    const exec = event.script?.exec
-    const code = Array.isArray(exec) ? exec.join('\n') : (exec ?? '')
-    if (!event.disabled && event.listen && code.trim()) kinds.add(event.listen)
+    if (!event.disabled && event.listen && scriptCode(event).trim()) kinds.add(event.listen)
   }
   return kinds
+}
+
+/** The Extractions rules a request's enabled test scripts stand for (UX-import-token-script). */
+function requestScriptRules(events: PostmanEvent[] | undefined): ReturnType<typeof rulesFromPostmanScript> {
+  const code = (events ?? []).filter((e) => !e.disabled && e.listen === 'test').map(scriptCode).join('\n')
+  return rulesFromPostmanScript(code)
 }
 
 /** The report's entries for the scripts on a request, folder or the collection. */
@@ -1058,10 +1074,27 @@ function withFields(name: string, keys: string[]): string {
   return unique.length > 0 ? `${name} (${unique.join(', ')})` : name
 }
 
-/** Everything a request's import leaves out or changes, except its auth (see `traverseItems`). */
-function requestChanges(item: PostmanItem, req: PostmanRequest, name: string, endpointId: string, folderId: string | null): ImportPlanChange[] {
-  const changes = scriptChanges(item.event, name, endpointId, folderId)
+/** Everything a request's import leaves out or changes, except its auth (see `traverseItems`). A test
+ *  script that saves response values becomes `chainRules`; only the rest of it is dropped. */
+function requestChanges(
+  item: PostmanItem,
+  req: PostmanRequest,
+  name: string,
+  endpointId: string,
+  folderId: string | null,
+  chainRules: EndpointChainRule[],
+  scriptHasOtherCode: boolean,
+): ImportPlanChange[] {
+  const changes: ImportPlanChange[] = []
   const add = (group: ImportChangeGroup, what: string, subject = name) => changes.push({ group, what, subject, endpointId, folderId })
+  const kinds = scriptKinds(item.event)
+  if (kinds.has('prerequest')) add('dropped', IMPORT_CHANGE_TEXT.preRequestScript)
+  if (chainRules.length > 0) {
+    add('changed', IMPORT_CHANGE_TEXT.testScriptRules, withFields(name, chainRules.map((r) => r.variable_key)))
+    if (scriptHasOtherCode) add('dropped', IMPORT_CHANGE_TEXT.testScriptRest)
+  } else if (kinds.has('test')) {
+    add('dropped', IMPORT_CHANGE_TEXT.testScript)
+  }
 
   const method = (req.method ?? 'GET').toUpperCase()
   if (!HTTP_METHODS.includes(method as HttpMethod)) add('changed', methodChangeText(method))
@@ -1175,7 +1208,8 @@ function traverseItems(
       const authType: ImportPlanEndpoint['authType'] = mapped ? mapped.authType : mapping === 'none' ? 'none' : 'inherit'
       const { body: bodyValue, bodyMode } = extractBody(req.body)
       const endpointId = nextEndpointId()
-      changes.push(...requestChanges(item, req, name, endpointId, parentFolderId))
+      const scriptRules = requestScriptRules(item.event)
+      changes.push(...requestChanges(item, req, name, endpointId, parentFolderId, scriptRules.rules, scriptRules.hasOtherCode))
       endpoints.push({
         _id: endpointId,
         name,
@@ -1194,6 +1228,7 @@ function traverseItems(
         pathParams: extractPathParams(req.url),
         body: bodyValue,
         bodyMode,
+        ...(scriptRules.rules.length > 0 && { chainRules: scriptRules.rules }),
       })
       // An auth type the app can't represent falls back to 'inherit' above without
       // preserving its original config — surface it instead of dropping it with no
@@ -1827,6 +1862,7 @@ export async function executeImport(
     plan.endpoints.length +
     endpointsWithDTO.length +
     endpointsWithResource.length +
+    plan.endpoints.filter((e) => (e.chainRules?.length ?? 0) > 0).length +
     totalExamples +
     (hasCollVars ? 1 : 0) +
     plan.environments.length +
@@ -1940,6 +1976,12 @@ export async function executeImport(
     result.endpointCount++
     if (result.firstEndpointId === null) result.firstEndpointId = created.id
     step(`Created endpoint "${ep.name}"`)
+
+    // Creation takes no rules (ADR 034 §3), so a test script's Extractions rules follow in a save.
+    if (ep.chainRules && ep.chainRules.length > 0) {
+      await updateEndpoint(created.id, { chain_rules: ep.chainRules })
+      step(`Saved Extractions for "${ep.name}"`)
+    }
 
     if (ep.dtoFields.length > 0) {
       const dto = await createDTO(created.id, {})
