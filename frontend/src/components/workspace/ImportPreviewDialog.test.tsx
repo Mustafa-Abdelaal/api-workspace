@@ -45,8 +45,8 @@ const MOCK_PLAN: ImportPlan = {
   folders: [],
   endpoints: [],
   collectionVariables: [],
-  environmentName: null,
-  environmentVariables: [],
+  environments: [],
+  globalVariables: [],
   baseUrl: null,
   collectionAuth: null,
   baseUrlVariableKey: null,
@@ -70,6 +70,19 @@ const MOCK_RESULT: ImportResult = {
   placeholderVariableTarget: null,
   placeholderFailedNames: [],
   placeholderUncheckedNames: [],
+  environments: [],
+  selectedEnvironmentId: null,
+  globalVariableCount: 0,
+  globalVariableFailedNames: [],
+}
+
+const ENV_PLAN: ImportPlan = {
+  ...MOCK_PLAN,
+  collectionName: null,
+  environments: [
+    { name: 'Staging', variables: [{ key: 'host', value: 'x' }] },
+    { name: 'Production', variables: [{ key: 'host', value: 'y' }, { key: 'token', value: 't' }] },
+  ],
 }
 
 function makeFileList(name = 'collection.json', content = VALID_COLLECTION_CONTENT): File[] {
@@ -440,16 +453,94 @@ describe('parse error state', () => {
     })
   })
 
-  it('shows error when no collection file is detected (environment-only input)', async () => {
-    // Passing an environment file with no collection: detectFileType → 'environment',
-    // so collectionJson stays null and the component sets the error message directly.
-    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+  it('shows an error when no file is a Postman or OpenAPI file', async () => {
+    renderDialog(true, makeFileList('other.json', JSON.stringify({ foo: 'bar' })))
 
     await waitFor(() => {
-      expect(screen.getByText(/No Postman Collection v2\.1 or OpenAPI 3\.x file found/i)).toBeInTheDocument()
+      expect(screen.getByText(/No Postman Collection v2\.1, environment, globals or OpenAPI 3\.x file found/i)).toBeInTheDocument()
     })
     // The refusal is announced, not only shown.
-    expect(screen.getByRole('alert')).toHaveTextContent(/No Postman Collection v2\.1 or OpenAPI 3\.x file found/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/No Postman Collection v2\.1, environment, globals or OpenAPI 3\.x file found/i)
+    expect(buildImportPlan).not.toHaveBeenCalled()
+  })
+})
+
+// ── Environment and globals files ─────────────────────────────────────────────
+
+describe('environment and globals files', () => {
+  const GLOBALS_CONTENT = JSON.stringify({ _postman_variable_scope: 'globals', values: [{ key: 'g', value: 'v' }] })
+
+  it('passes every environment and globals file to the plan, beside the collection', async () => {
+    renderDialog(true, [
+      ...makeFileList(),
+      ...makeFileList('staging.json', ENV_ONLY_CONTENT),
+      ...makeFileList('prod.json', JSON.stringify({ name: 'Prod', values: [] })),
+      ...makeFileList('globals.json', GLOBALS_CONTENT),
+    ])
+
+    await waitFor(() => expect(buildImportPlan).toHaveBeenCalled())
+    const [collection, variableFiles] = vi.mocked(buildImportPlan).mock.calls[0]
+    expect(collection).toEqual(JSON.parse(VALID_COLLECTION_CONTENT))
+    expect(variableFiles).toEqual([JSON.parse(ENV_ONLY_CONTENT), { name: 'Prod', values: [] }, JSON.parse(GLOBALS_CONTENT)])
+  })
+
+  it('accepts environment files alone, listing each one, into the selected project by default', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    vi.mocked(buildImportPlan).mockReturnValue(ENV_PLAN)
+    const user = userEvent.setup()
+    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+
+    await waitFor(() => expect(screen.getByText('Import Postman Environments')).toBeInTheDocument())
+    expect(vi.mocked(buildImportPlan).mock.calls[0][0]).toBeNull()
+    const list = screen.getByRole('list', { name: 'Environment and globals files' })
+    expect(list).toHaveTextContent('Staging1 variable')
+    expect(list).toHaveTextContent('Production2 variables')
+    expect(screen.queryByText('Detected')).not.toBeInTheDocument()
+    expect(screen.queryByText('Create resources from example responses')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(executeImport).toHaveBeenCalled())
+    expect(vi.mocked(executeImport).mock.calls[0][1]).toEqual({ mode: 'existing', projectId: mockProjects[0].id })
+  })
+
+  it('imports a globals file alone with no destination', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({ ...MOCK_PLAN, collectionName: null, globalVariables: [{ key: 'g', value: 'v' }] })
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, projectId: null, firstEndpointId: null, globalVariableCount: 1 })
+    const user = userEvent.setup()
+    renderDialog(true, makeFileList('globals.json', GLOBALS_CONTENT))
+
+    await waitFor(() => expect(screen.getByText('Import Postman Globals')).toBeInTheDocument())
+    expect(screen.queryByRole('combobox', { name: 'Destination' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
+    expect(vi.mocked(executeImport).mock.calls[0][1]).toBeNull()
+    expect(screen.getByText(/added to your Global variables/i)).toBeInTheDocument()
+    expect(screen.queryByText(/The project has been selected/i)).not.toBeInTheDocument()
+  })
+
+  it('selects the imported environment and says which environments were created or filled', async () => {
+    vi.mocked(executeImport).mockResolvedValue({
+      ...MOCK_RESULT,
+      environments: [
+        { id: 'env-staging', name: 'Staging', created: true },
+        { id: 'env-prod', name: 'Production', created: false },
+      ],
+      selectedEnvironmentId: 'env-staging',
+    })
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
+    expect(useUIStore.getState().activeEnvironmentId).toBe('env-staging')
+    expect(screen.getByText(/Created environment Staging\./)).toBeInTheDocument()
+    expect(screen.getByText(/The project already had Production/)).toBeInTheDocument()
+    expect(screen.getByText(/Selected environment:/)).toHaveTextContent('Selected environment: Staging.')
   })
 })
 

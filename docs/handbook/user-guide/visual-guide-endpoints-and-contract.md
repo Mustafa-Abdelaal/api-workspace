@@ -99,9 +99,10 @@ trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 ## 3. Importing a Postman collection — every option and quirk
 
 The upload icon in the top bar opens an import menu; **Import Postman / OpenAPI** imports a whole Postman
-collection (or an OpenAPI 3.x document). Drop a `.json` file (or click **Browse files**):
+collection, with any of its environment and globals files (or an OpenAPI 3.x document). Drop the
+`.json` files (or click **Browse files**):
 
-![The import dialog titled "Import a Collection or OpenAPI File", explaining that Postman collections never overwrite existing endpoints while OpenAPI 3.x documents update the endpoints an earlier import created, above an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
+![The import dialog titled "Import a Collection or OpenAPI File", explaining that Postman collections with any environment and globals files never overwrite existing endpoints or values while OpenAPI 3.x documents update the endpoints an earlier import created, above an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 
 As soon as a file is dropped, Postboy parses it and shows a **preview before touching anything** —
 counts, a full content-selection tree, warnings, and a destination choice:

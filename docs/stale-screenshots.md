@@ -6,6 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/endpoints-and-contract/08-import-dropzone.png` | `visual-guide-endpoints-and-contract.md` | the description now names environment and globals files: "Supports Postman Collection v2.0 and v2.1 with any environment and globals files, which never overwrite existing endpoints or values, …" (UX-postman-env-import) | UX-postman-env-import (2026-10-21) |
 | `images/workflows/09-run-result-passed.png` | `visual-guide-workflows.md` | `authToken` now shows masked (`••••••••` + eye); thread chips are buttons opening a request/response detail (UX-workflow-secrets-in-run-history, UX-workflow-failed-step-no-response) | UX-workflow-failed-step-no-response, UX-workflow-secrets-in-run-history (2026-10-21) |
 | `images/workflows/12-run-genuine-parallelism.png` | `visual-guide-workflows.md` | `authToken` masked in Shared Thread Variables | UX-workflow-failed-step-no-response, UX-workflow-secrets-in-run-history (2026-10-21) |
 | `images/workflows/17-history-rerun-disabled.png` | `visual-guide-workflows.md` | History run variables: `authToken` masked (new runs store `[redacted]`) | UX-workflow-failed-step-no-response, UX-workflow-secrets-in-run-history (2026-10-21) |

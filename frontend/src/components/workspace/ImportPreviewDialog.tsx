@@ -35,7 +35,8 @@ import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { useUIStore } from '@/lib/store'
+import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
 
 type Phase = 'preview' | 'progress' | 'done' | 'error'
 
@@ -48,6 +49,7 @@ interface ImportPreviewDialogProps {
 export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: ImportPreviewDialogProps) {
   const queryClient = useQueryClient()
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
+  const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const openTab = useUIStore((s) => s.openTab)
   const { data: projects = [] } = useProjectList()
 
@@ -90,23 +92,29 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
           return
         }
         let collectionJson: unknown = null
-        let environmentJson: unknown | null = null
+        // Environment and globals files, any number of them, alone or with a collection.
+        const variableFiles: unknown[] = []
 
         for (const p of parsed) {
           const kind = detectFileType(p)
           if (kind === 'collection') collectionJson = p
-          else if (kind === 'environment') environmentJson = p
+          else if (kind === 'environment' || kind === 'globals') variableFiles.push(p)
         }
 
-        if (!collectionJson) {
-          setParseError('No Postman Collection v2.1 or OpenAPI 3.x file found. Export your collection as v2.1, or choose an OpenAPI 3.x JSON document.')
+        if (!collectionJson && variableFiles.length === 0) {
+          setParseError('No Postman Collection v2.1, environment, globals or OpenAPI 3.x file found. Export your collection as v2.1, or choose an OpenAPI 3.x JSON document.')
           return
         }
 
-        const built = buildImportPlan(collectionJson, environmentJson)
+        const built = buildImportPlan(collectionJson, variableFiles)
         setPlan(built)
         setSelectedEndpointIds(allEndpointIds(built))
-        setProjectName(built.collectionName)
+        setProjectName(built.collectionName ?? '')
+        // Environment files on their own most likely belong to a project the user already has.
+        if (built.collectionName === null) {
+          setDestinationMode('existing')
+          setExistingProjectId(useUIStore.getState().selectedProjectId ?? '')
+        }
       })
       .catch((err: unknown) => {
         const msg = err instanceof Error ? err.message : 'Failed to parse the selected file(s)'
@@ -114,11 +122,22 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       })
   }, [open, initialFiles])
 
+  const counts = plan ? planCounts(plan) : null
+  const hasCollection = plan?.collectionName != null
+  // Only Global variables belong to no project.
+  const needsProject = hasCollection || (plan?.environments.length ?? 0) > 0
+  const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
+  const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
+  const selectedEnvironmentName =
+    result?.environments.find((env) => env.id === result.selectedEnvironmentId)?.name ?? null
+  const createdEnvironmentNames = result?.environments.filter((env) => env.created).map((env) => env.name) ?? []
+  const matchedEnvironmentNames = result?.environments.filter((env) => !env.created).map((env) => env.name) ?? []
+
   // Ends the import on something opened instead of a selected-but-empty project
   // (2026-08-20 UX audit §19-5) — reuses the same `openTab` call every other endpoint
   // entry point already goes through (e.g. FolderTreePanel's global-search select).
   function handleOpenFirstEndpoint() {
-    if (!result?.firstEndpointId) return
+    if (!result?.firstEndpointId || result.projectId === null) return
     openTab({
       type: 'endpoint',
       id: result.firstEndpointId,
@@ -155,9 +174,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
     setProgressLines([])
     setImportError(null)
 
-    const destination =
-      destinationMode === 'new'
-        ? { mode: 'new' as const, name: projectName.trim() || plan.collectionName }
+    const destination = !needsProject
+      ? null
+      : destinationMode === 'new'
+        ? { mode: 'new' as const, name: projectName.trim() || plan.collectionName || '' }
         : { mode: 'existing' as const, projectId: existingProjectId }
 
     try {
@@ -180,23 +200,39 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       )
 
       await queryClient.invalidateQueries({ queryKey: projectsQueryKey })
-      // The import adds variables (collection variables, environments, empty {{placeholder}} keys)
-      // that a Variables panel already open on this project would otherwise not show.
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(importResult.projectId) }),
-        queryClient.invalidateQueries({ queryKey: environmentListQueryKey(importResult.projectId) }),
-        queryClient.invalidateQueries({ queryKey: ['environment-variables'] }),
-      ])
-      setSelectedProject(importResult.projectId)
+      await queryClient.invalidateQueries({ queryKey: globalVariableQueryKey })
+      const importedProjectId = importResult.projectId
+      if (importedProjectId !== null) {
+        // The import adds variables (collection variables, environments, empty {{placeholder}} keys)
+        // that a Variables panel already open on this project would otherwise not show.
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(importedProjectId) }),
+          // Refetched even when nothing shows it: the top bar drops a selected environment its
+          // cached list doesn't have, and the import selects one it may have just created.
+          queryClient.invalidateQueries({ queryKey: environmentListQueryKey(importedProjectId), refetchType: 'all' }),
+          queryClient.invalidateQueries({ queryKey: ['environment-variables'] }),
+          queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(importedProjectId) }),
+        ])
+        setSelectedProject(importedProjectId)
+        if (importResult.selectedEnvironmentId !== null) {
+          setChosenNoEnvironment(importedProjectId, false)
+          setActiveEnvironment(importResult.selectedEnvironmentId)
+        }
+      }
       setResult(importResult)
       setPhase('done')
       const projectDisplayName = destinationMode === 'new'
         ? (projectName.trim() || plan.collectionName)
         : (projects.find(p => p.id === existingProjectId)?.name ?? 'project')
       const skipped = importResult.skippedEndpointCount
+      const environmentCount = importResult.environments.length
       toast.success(
-        `Imported ${importResult.endpointCount} endpoints into "${projectDisplayName}"` +
-          (skipped > 0 ? ` — skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}` : ''),
+        plan.collectionName !== null
+          ? `Imported ${importResult.endpointCount} endpoints into "${projectDisplayName}"` +
+              (skipped > 0 ? ` — skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}` : '')
+          : environmentCount > 0
+            ? `Imported ${environmentCount} environment${environmentCount === 1 ? '' : 's'} into "${projectDisplayName}"`
+            : 'Imported your Global variables',
       )
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Import failed'
@@ -209,9 +245,6 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
     return <OpenApiImportDialog key={openApiFile.key} open={open} onOpenChange={() => handleClose()} file={openApiFile} />
   }
 
-  const counts = plan ? planCounts(plan) : null
-  const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
-  const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
@@ -227,7 +260,15 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         maximizable
       >
         <DialogHeader>
-          <DialogTitle className="text-sm font-medium">{plan ? 'Import Postman Collection' : 'Import'}</DialogTitle>
+          <DialogTitle className="text-sm font-medium">
+            {!plan
+              ? 'Import'
+              : hasCollection
+                ? 'Import Postman Collection'
+                : plan.environments.length > 0
+                  ? 'Import Postman Environments'
+                  : 'Import Postman Globals'}
+          </DialogTitle>
         </DialogHeader>
 
         {/* Parse error */}
@@ -242,6 +283,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
           // overflow-y-auto` so the footer stays reachable in a dialog dragged small. `-mx-1 px-1` keeps edge controls' focus rings inside the
           // scroll container's clip box.
           <div className="-mx-1 px-1 flex flex-auto min-h-0 flex-col gap-4 overflow-y-auto">
+            {hasCollection && (
             <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
               <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Detected</p>
               <div className="grid grid-cols-4 gap-2">
@@ -259,6 +301,36 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 </p>
               )}
             </div>
+            )}
+
+            {(plan.environments.length > 0 || plan.globalVariables.length > 0) && (
+              <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                  {plan.environments.length === 0 ? 'Globals' : plan.globalVariables.length === 0 ? 'Environments' : 'Environments and globals'}
+                </p>
+                <ul className="flex flex-col gap-1" aria-label="Environment and globals files">
+                  {plan.environments.map((env, i) => (
+                    <li key={i} className="flex items-center justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate text-foreground">{env.name}</span>
+                      <span className="shrink-0 text-muted-foreground">{pluralize(env.variables.length, 'variable')}</span>
+                    </li>
+                  ))}
+                  {plan.globalVariables.length > 0 && (
+                    <li className="flex items-center justify-between gap-2 text-xs">
+                      <span className="min-w-0 truncate text-foreground">Globals</span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {pluralize(plan.globalVariables.length, 'variable')} → your Global variables
+                      </span>
+                    </li>
+                  )}
+                </ul>
+                <p className="text-[10px] text-muted-foreground leading-snug">
+                  {plan.environments.length > 0
+                    ? `An environment the project already has with the same name is updated: only variables with no value are filled in, nothing is overwritten. ${plan.environments.length === 1 ? 'It is' : 'The first one is'} selected for you after the import.`
+                    : 'Only Global variables with no value are filled in, nothing is overwritten.'}
+                </p>
+              </div>
+            )}
 
             {hasSelectableContent && selectedEndpointIds && (
               <div className="flex flex-auto min-h-40 flex-col gap-1.5">
@@ -295,6 +367,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
+            {needsProject && (
             <div className="flex flex-col gap-1.5">
               <Label className="text-xs text-muted-foreground">Destination</Label>
               <Select
@@ -310,8 +383,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 </SelectContent>
               </Select>
             </div>
+            )}
 
-            {destinationMode === 'new' && (
+            {needsProject && destinationMode === 'new' && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="import-project-name" className="text-xs text-muted-foreground">
                   Project name
@@ -325,7 +399,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {destinationMode === 'existing' && (
+            {needsProject && destinationMode === 'existing' && (
               <div className="flex flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">Project</Label>
                 <Select
@@ -349,7 +423,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {destinationMode === 'existing' && (
+            {hasCollection && destinationMode === 'existing' && (
               <div className="flex items-start gap-2">
                 <Checkbox
                   aria-labelledby="import-skip-duplicates-label"
@@ -374,6 +448,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
+            {hasCollection && (
             <div className="flex items-start gap-2">
               <Checkbox
                 aria-labelledby="import-create-resources-label"
@@ -395,6 +470,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 </p>
               </div>
             </div>
+            )}
 
             {nothingSelected && (
               <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-snug">
@@ -402,11 +478,13 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </p>
             )}
 
-            <p className="text-[10px] text-muted-foreground leading-snug">
-              {destinationMode === 'existing' && skipDuplicateEndpoints
-                ? 'Import never overwrites existing endpoints — duplicates are left as they are.'
-                : 'Import never overwrites existing endpoints — everything is created new.'}
-            </p>
+            {hasCollection && (
+              <p className="text-[10px] text-muted-foreground leading-snug">
+                {destinationMode === 'existing' && skipDuplicateEndpoints
+                  ? 'Import never overwrites existing endpoints — duplicates are left as they are.'
+                  : 'Import never overwrites existing endpoints — everything is created new.'}
+              </p>
+            )}
           </div>
         )}
 
@@ -438,12 +516,22 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <span className="text-sm font-medium">Import complete</span>
             </div>
             <div className="rounded-md border border-border bg-muted/20 p-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
-              <StatRow label="Folders" value={result.folderCount} />
-              <StatRow label="Endpoints" value={result.endpointCount} />
-              <StatRow label="DTOs created" value={result.dtoCount} />
-              <StatRow label="Resources created" value={result.resourceCount} />
-              <StatRow label="Examples" value={result.exampleCount} />
-              <StatRow label="Variables" value={result.variableCount} />
+              {hasCollection && (
+                <>
+                  <StatRow label="Folders" value={result.folderCount} />
+                  <StatRow label="Endpoints" value={result.endpointCount} />
+                  <StatRow label="DTOs created" value={result.dtoCount} />
+                  <StatRow label="Resources created" value={result.resourceCount} />
+                  <StatRow label="Examples" value={result.exampleCount} />
+                </>
+              )}
+              {needsProject && <StatRow label="Variables" value={result.variableCount} />}
+              {result.environments.length > 0 && (
+                <StatRow label="Environments" value={result.environments.length} />
+              )}
+              {plan?.globalVariables.length ? (
+                <StatRow label="Global variables" value={result.globalVariableCount} />
+              ) : null}
               {result.placeholderVariableCount > 0 && (
                 <StatRow label="Variables to fill in" value={result.placeholderVariableCount} />
               )}
@@ -451,9 +539,40 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 <StatRow label="Duplicates skipped" value={result.skippedEndpointCount} />
               )}
             </div>
-            <p className="text-xs text-muted-foreground">
-              The project has been selected in the sidebar.
-            </p>
+            {result.projectId !== null && (
+              <p className="text-xs text-muted-foreground">
+                The project has been selected in the sidebar.
+              </p>
+            )}
+            {createdEnvironmentNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Created {createdEnvironmentNames.length === 1 ? 'environment' : 'environments'}{' '}
+                {createdEnvironmentNames.join(', ')}.
+              </p>
+            )}
+            {matchedEnvironmentNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                The project already had {matchedEnvironmentNames.join(', ')} — only variables with no
+                value were filled in, nothing was overwritten.
+              </p>
+            )}
+            {selectedEnvironmentName !== null && (
+              <p className="text-xs text-muted-foreground">
+                Selected environment: <span className="font-medium text-foreground">{selectedEnvironmentName}</span>.
+              </p>
+            )}
+            {result.globalVariableCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                The globals file was added to your Global variables (the Variables panel's Global
+                tab) — only ones with no value were filled in.
+              </p>
+            )}
+            {result.globalVariableFailedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                These Global variables couldn't be saved — add them on the Variables panel's Global
+                tab: {result.globalVariableFailedNames.join(', ')}.
+              </p>
+            )}
             {result.collectionVariableTarget === 'environments' && (
               <p className="text-xs text-muted-foreground">
                 The collection's variables were added to every environment with their values —
@@ -499,7 +618,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 {result.placeholderUncheckedNames.join(', ')}.
               </p>
             )}
-            {destinationMode === 'new' && plan?.baseUrl == null && (
+            {hasCollection && destinationMode === 'new' && plan?.baseUrl == null && (
               <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
                 <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />
                 <p className="text-xs text-amber-800 dark:text-amber-400">
@@ -540,8 +659,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 disabled={
                   !plan ||
                   nothingSelected ||
-                  (destinationMode === 'new' && !projectName.trim()) ||
-                  (destinationMode === 'existing' && !existingProjectId)
+                  (needsProject && destinationMode === 'new' && !projectName.trim()) ||
+                  (needsProject && destinationMode === 'existing' && !existingProjectId)
                 }
                 onClick={() => void handleImport()}
               >
@@ -626,6 +745,10 @@ function dedupeAuthTypes(warnings: { originalAuthType: string }[]): string {
   if (unique.length <= 1) return unique.join('')
   if (unique.length === 2) return unique.join(' and ')
   return `${unique.slice(0, -1).join(', ')}, and ${unique[unique.length - 1]}`
+}
+
+function pluralize(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? '' : 's'}`
 }
 
 function CountChip({ label, value }: { label: string; value: number }) {

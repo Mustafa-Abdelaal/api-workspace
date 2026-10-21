@@ -7,12 +7,16 @@ import { createResource } from '@/features/resources/api'
 import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
+  activateEnvironment,
   createEnvironment,
   createEnvironmentVariable,
+  createGlobalVariable,
+  deleteEnvironment,
   listEnvironments,
   listEnvironmentVariables,
   listGlobalVariables,
   updateEnvironmentVariable,
+  updateGlobalVariable,
 } from '@/features/variables/api'
 import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
 import { parseVariableChips } from '@/features/request/components/variableChipParsing'
@@ -123,9 +127,12 @@ interface PostmanEnvValue {
   enabled?: boolean
 }
 
+/** An environment export, or a globals export (`_postman_variable_scope: 'globals'`), which has
+ *  the same `values` array. */
 interface PostmanEnvironment {
   name?: string
   values?: PostmanEnvValue[]
+  _postman_variable_scope?: string
 }
 
 // ── ImportPlan intermediate representation ────────────────────────────────────
@@ -205,18 +212,28 @@ export interface ImportPlanVariable {
   value: string | null
 }
 
+/** One Postman environment file, in the order the files were chosen. */
+export interface ImportPlanEnvironment {
+  name: string
+  variables: ImportPlanVariable[]
+}
+
 export interface ImportPlanAuthWarning {
   endpointName: string
   originalAuthType: string
 }
 
 export interface ImportPlan {
-  collectionName: string
+  /** `null` when only environment or globals files were chosen — the plan then has no folders,
+   *  endpoints or collection variables. */
+  collectionName: string | null
   folders: ImportPlanFolder[]
   endpoints: ImportPlanEndpoint[]
   collectionVariables: ImportPlanVariable[]
-  environmentName: string | null
-  environmentVariables: ImportPlanVariable[]
+  /** Every environment file, matched by name in the destination project (ADR 032, Postman environments). */
+  environments: ImportPlanEnvironment[]
+  /** A globals file's variables — they go to the importing user's Global variables. */
+  globalVariables: ImportPlanVariable[]
   baseUrl: string | null
   /** The collection-variable key `baseUrl` was detected from, e.g. `'baseUrl'` or `'base_url'` — `null` when
    *  derived from endpoint paths instead. Paths starting with `{{<key>}}` are imported relative to the base. The
@@ -235,7 +252,8 @@ export interface ImportPlan {
 }
 
 export interface ImportResult {
-  projectId: string
+  /** `null` for an import of Global variables only, which belong to no project. */
+  projectId: string | null
   folderCount: number
   endpointCount: number
   dtoCount: number
@@ -269,6 +287,14 @@ export interface ImportResult {
   /** Every placeholder name, when the project's existing variables couldn't be read back — the
    *  import can't tell which of them already exist, so it declares none. Empty otherwise. */
   placeholderUncheckedNames: string[]
+  /** Each environment file's environment, in file order: created, or an existing one matched by name. */
+  environments: Array<{ id: string; name: string; created: boolean }>
+  /** The first environment file's environment, selected for the importer. `null` without one. */
+  selectedEnvironmentId: string | null
+  /** Global variables a globals file added or filled in. */
+  globalVariableCount: number
+  /** Global variables the server refused, or all of them when the existing ones couldn't be read. */
+  globalVariableFailedNames: string[]
 }
 
 export type ImportProgressCallback = (label: string, done: number, total: number) => void
@@ -279,7 +305,7 @@ export type ImportDestination =
 
 // ── File-type detection ───────────────────────────────────────────────────────
 
-export function detectFileType(parsed: unknown): 'collection' | 'environment' | 'unknown' {
+export function detectFileType(parsed: unknown): 'collection' | 'environment' | 'globals' | 'unknown' {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 'unknown'
   const obj = parsed as Record<string, unknown>
   // Accept any object with an `info` field and an `item` array — the two invariants
@@ -289,7 +315,8 @@ export function detectFileType(parsed: unknown): 'collection' | 'environment' | 
   if (obj.info && typeof (obj.info as Record<string, unknown>).schema === 'string') {
     return 'collection'
   }
-  if (Array.isArray(obj.values)) return 'environment'
+  // A globals export has the same `values` array as an environment; only its scope tells them apart.
+  if (Array.isArray(obj.values)) return obj._postman_variable_scope === 'globals' ? 'globals' : 'environment'
   return 'unknown'
 }
 
@@ -918,10 +945,49 @@ function traverseItems(
   }
 }
 
+/** A Postman variable row the import keeps: enabled, with a key. */
+function enabledPostmanVariables(values: PostmanEnvValue[] | undefined): ImportPlanVariable[] {
+  return (values ?? [])
+    .filter((v) => v.enabled !== false && v.key)
+    .map((v) => ({ key: v.key, value: v.value ?? null }))
+}
+
+/**
+ * Builds the plan from a Postman collection (or `null` when only variable files were chosen) and
+ * any number of environment and globals files (`variableFiles`, sorted by `detectFileType`; any
+ * other file is ignored). Environments keep the order they were chosen in.
+ */
 export function buildImportPlan(
-  collectionJson: unknown,
-  environmentJson: unknown | null,
+  collectionJson: unknown | null,
+  variableFiles: unknown[] | null = null,
 ): ImportPlan {
+  const environments: ImportPlanEnvironment[] = []
+  const globalVariables: ImportPlanVariable[] = []
+  for (const file of variableFiles ?? []) {
+    const kind = detectFileType(file)
+    const values = (file as PostmanEnvironment).values
+    if (kind === 'globals') globalVariables.push(...enabledPostmanVariables(values))
+    else if (kind === 'environment') {
+      environments.push({ name: (file as PostmanEnvironment).name?.trim() || 'Imported Environment', variables: enabledPostmanVariables(values) })
+    }
+  }
+
+  if (collectionJson === null) {
+    return {
+      collectionName: null,
+      folders: [],
+      endpoints: [],
+      collectionVariables: [],
+      environments,
+      globalVariables,
+      baseUrl: null,
+      baseUrlVariableKey: null,
+      authWarnings: [],
+      collectionAuth: null,
+      flattenedFolderCount: 0,
+    }
+  }
+
   const col = collectionJson as PostmanCollection
   const schema = col?.info?.schema ?? ''
   if (!schema.includes('v2.1') && !schema.includes('v2.0')) {
@@ -992,24 +1058,13 @@ export function buildImportPlan(
   // sets — see `stripApiPrefixes`.
   if (!baseUrl) stripApiPrefixes(endpoints, relativeEndpointIds)
 
-  let environmentName: string | null = null
-  let environmentVariables: ImportPlanVariable[] = []
-
-  if (environmentJson) {
-    const env = environmentJson as PostmanEnvironment
-    environmentName = env.name ?? 'Imported Environment'
-    environmentVariables = (env.values ?? [])
-      .filter((v) => v.enabled !== false && v.key)
-      .map((v) => ({ key: v.key, value: v.value ?? null }))
-  }
-
   return {
     collectionName: col.info.name,
     folders,
     endpoints,
     collectionVariables,
-    environmentName,
-    environmentVariables,
+    environments,
+    globalVariables,
     baseUrl,
     baseUrlVariableKey,
     authWarnings,
@@ -1049,7 +1104,10 @@ export function planCounts(plan: ImportPlan) {
     folders: plan.folders.length,
     endpoints: plan.endpoints.length,
     examples: plan.endpoints.reduce((n, e) => n + e.examples.length, 0),
-    variables: plan.collectionVariables.length + plan.environmentVariables.length,
+    variables:
+      plan.collectionVariables.length +
+      plan.environments.reduce((n, env) => n + env.variables.length, 0) +
+      plan.globalVariables.length,
   }
 }
 
@@ -1161,13 +1219,58 @@ async function placeholderSeedTargets(projectId: string, names: string[]): Promi
   return targets
 }
 
+/** The name an environment file's environment gets: `local` is reserved for each member's private
+ *  local environment (ADR 037 §3; the server matches it exactly, after trimming), so a Postman
+ *  environment called `local` becomes `local (imported)`. */
+function environmentNameFor(fileName: string): string {
+  return fileName === RESERVED_ENVIRONMENT_NAME ? `${RESERVED_ENVIRONMENT_NAME} (imported)` : fileName
+}
+
+interface GlobalVariableImport {
+  created: number
+  failedNames: string[]
+}
+
+/**
+ * Writes a Postman globals file into the importing user's Global variables, filling only what has
+ * no value: a Global that has one keeps it, one with no value takes the file's, and a missing one
+ * is created. Keys compare case-insensitively, like the server's unique key. `baseUrl` is left out:
+ * a Global `baseUrl` would replace every project's Base URL. Best effort: a refused name is
+ * returned in `failedNames`.
+ */
+async function importGlobalVariables(variables: ImportPlanVariable[]): Promise<GlobalVariableImport> {
+  const outcome: GlobalVariableImport = { created: 0, failedNames: [] }
+  let rows: Map<string, Awaited<ReturnType<typeof listGlobalVariables>>[number]>
+  try {
+    rows = new Map((await listGlobalVariables()).map((row) => [row.key.trim().toLowerCase(), row]))
+  } catch {
+    outcome.failedNames = variables.map((v) => v.key.trim())
+    return outcome
+  }
+  for (const v of variables) {
+    const key = v.key.trim()
+    const lower = key.toLowerCase()
+    if (!key || isReservedBaseUrlKey(key)) continue
+    const row = rows.get(lower)
+    try {
+      if (!row) {
+        rows.set(lower, await createGlobalVariable({ key, value: v.value }))
+        outcome.created++
+      } else if (v.value && !row.value) {
+        rows.set(lower, await updateGlobalVariable(row.id, { value: v.value }))
+        outcome.created++
+      }
+    } catch {
+      outcome.failedNames.push(key)
+    }
+  }
+  return outcome
+}
+
 interface CollectionVariableImport {
   created: number
   target: 'environments' | 'project' | null
   failedNames: string[]
-  /** lower-cased key → value, for each collection variable added with a value — what an
-   *  environment created later in the import starts with (see Step 5). */
-  values: Map<string, string>
 }
 
 /**
@@ -1183,7 +1286,7 @@ interface CollectionVariableImport {
  * a name the server refuses is skipped and returned in `failedNames`.
  */
 async function importCollectionVariables(projectId: string, variables: ImportPlanVariable[]): Promise<CollectionVariableImport> {
-  const outcome: CollectionVariableImport = { created: 0, target: null, failedNames: [], values: new Map() }
+  const outcome: CollectionVariableImport = { created: 0, target: null, failedNames: [] }
   let projectKeys: Set<string>
   let globalKeys: Set<string>
   let environments: Awaited<ReturnType<typeof listEnvironments>>
@@ -1234,7 +1337,6 @@ async function importCollectionVariables(projectId: string, variables: ImportPla
       outcome.created++
       outcome.target = 'environments'
       if (v.value) {
-        outcome.values.set(lower, v.value)
         for (const i of lacking.slice(1)) pendingValues[i].set(lower, { key: spelling, value: v.value })
       }
     } catch {
@@ -1349,22 +1451,32 @@ async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<D
   }
 }
 
+/** An environment file's environment in the destination project, matched or created by this import. */
+interface ResolvedEnvironment {
+  id: string
+  name: string
+  created: boolean
+  /** Lower-cased keys that held a value before this import — the values it never overwrites. */
+  valued: Set<string>
+}
+
+/** `destination` is `null` only for a plan with nothing but Global variables, which belong to no project. */
 export async function executeImport(
   fullPlan: ImportPlan,
-  destination: ImportDestination,
+  destination: ImportDestination | null,
   onStep: ImportProgressCallback,
   options: ImportOptions = { createResources: false },
 ): Promise<ImportResult> {
   // A new project has nothing to duplicate, so the option only applies to an existing one.
   const duplicates =
-    destination.mode === 'existing' && options.skipDuplicateEndpoints
+    destination?.mode === 'existing' && options.skipDuplicateEndpoints
       ? await scanForDuplicates(fullPlan, destination.projectId)
       : null
   const plan = duplicates?.plan ?? fullPlan
   const existingFolderIds = duplicates?.existingFolderIds ?? new Map<string, string>()
 
   const result: ImportResult = {
-    projectId: '',
+    projectId: null,
     folderCount: 0,
     endpointCount: 0,
     dtoCount: 0,
@@ -1379,6 +1491,10 @@ export async function executeImport(
     placeholderVariableTarget: null,
     placeholderFailedNames: [],
     placeholderUncheckedNames: [],
+    environments: [],
+    selectedEnvironmentId: null,
+    globalVariableCount: 0,
+    globalVariableFailedNames: [],
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
@@ -1386,13 +1502,13 @@ export async function executeImport(
     ? plan.endpoints.filter((e) => e.resourceFields.length > 0)
     : []
   const totalExamples = plan.endpoints.reduce((n, e) => n + e.examples.length, 0)
-  const hasEnv = plan.environmentName != null && plan.environmentVariables.length > 0
   const hasCollVars = plan.collectionVariables.length > 0
-  const placeholderNames = planPlaceholderNames(plan, destination.mode === 'new')
+  const placeholderNames = planPlaceholderNames(plan, destination?.mode === 'new')
 
   let done = 0
   const total =
-    (destination.mode === 'new' ? 1 : 0) +
+    (plan.globalVariables.length > 0 ? 1 : 0) +
+    (destination?.mode === 'new' ? 1 : 0) +
     (result.skippedEndpointCount > 0 ? 1 : 0) +
     (plan.folders.length - existingFolderIds.size) +
     plan.endpoints.length +
@@ -1400,13 +1516,33 @@ export async function executeImport(
     endpointsWithResource.length +
     totalExamples +
     (hasCollVars ? 1 : 0) +
-    (hasEnv ? 1 : 0) +
+    plan.environments.length +
     (placeholderNames.length > 0 ? 1 : 0)
 
   function step(label: string) {
     done++
     onStep(label, done, total)
   }
+
+  // ── Step 0: Globals file → the user's Global variables ─────────────────
+  // First, so the variable steps below see them: a collection variable with no value, or a
+  // placeholder, that is one of the user's Globals is left out (an empty value would blank it out).
+  async function importGlobalVariablesStep() {
+    const imported = await importGlobalVariables(plan.globalVariables)
+    result.globalVariableCount = imported.created
+    result.globalVariableFailedNames = imported.failedNames
+    const failedNote = imported.failedNames.length > 0 ? ` — ${imported.failedNames.length} couldn't be saved` : ''
+    step(
+      imported.created > 0
+        ? `Added ${imported.created} Global variable${imported.created === 1 ? '' : 's'}${failedNote}`
+        : imported.failedNames.length > 0
+          ? `${imported.failedNames.length} Global variable${imported.failedNames.length === 1 ? '' : 's'} couldn't be saved`
+          : 'Your Global variables already had every value',
+    )
+  }
+  if (plan.globalVariables.length > 0) await importGlobalVariablesStep()
+
+  if (destination === null) return result
 
   // ── Step 1: Project ──────────────────────────────────────────────────────
   let projectId: string
@@ -1536,11 +1672,46 @@ export async function executeImport(
     }
   }
 
-  // ── Step 4: Collection variables → every environment ─────────────────────
-  let collectionValues = new Map<string, string>()
-  async function importCollectionVariablesStep() {
+  // ── Step 4: Environment files → matched or created environments ─────────
+  // Resolved before the collection variables, so those land in them too (also in a project that
+  // had no environment). Each file is matched by its exact name among the shared environments, the
+  // way a push names its environment (ADR 031 §1), else created; files sharing a name share one.
+  const resolvedEnvironments = new Map<string, ResolvedEnvironment>()
+  if (plan.environments.length > 0) {
+    const existing = (await listEnvironments(projectId)).filter((env) => !env.is_local)
+    const names = [...new Set(plan.environments.map((file) => environmentNameFor(file.name)))]
+    for (const name of names) {
+      const match = existing.find((env) => env.name.trim() === name)
+      if (!match) continue
+      const rows = await listEnvironmentVariables(match.id)
+      resolvedEnvironments.set(name, {
+        id: match.id,
+        name,
+        // A default this import's own project started with counts as created by it.
+        created: destination.mode === 'new',
+        valued: new Set(rows.filter((row) => row.value).map((row) => row.key.trim().toLowerCase())),
+      })
+    }
+    // A project this import created starts with empty `development` and `production`
+    // (`EnvironmentService::createDefaults`); with environment files, it keeps only theirs.
+    if (destination.mode === 'new') {
+      const matchedIds = new Set([...resolvedEnvironments.values()].map((env) => env.id))
+      for (const env of existing) if (!matchedIds.has(env.id)) await deleteEnvironment(env.id)
+    }
+    for (const name of names) {
+      if (resolvedEnvironments.has(name)) continue
+      const env = await createEnvironment(projectId, { name })
+      resolvedEnvironments.set(name, { id: env.id, name, created: true, valued: new Set() })
+    }
+    result.environments = names.map((name) => {
+      const { id, created } = resolvedEnvironments.get(name)!
+      return { id, name, created }
+    })
+  }
+
+  // ── Step 5: Collection variables → every environment ─────────────────────
+  if (hasCollVars) {
     const imported = await importCollectionVariables(projectId, plan.collectionVariables)
-    collectionValues = imported.values
     result.variableCount += imported.created
     result.collectionVariableTarget = imported.target
     result.collectionVariableFailedNames = imported.failedNames
@@ -1556,51 +1727,56 @@ export async function executeImport(
     )
   }
 
-  // ── Step 5: Environment + variables ──────────────────────────────────────
-  async function importEnvironmentFileStep(fileEnvironmentName: string) {
-    // `local` is reserved for each member's private local environment (ADR 037 §3; the server
-    // matches it exactly, after trimming), so a Postman environment called `local` gets another name.
-    const reserved = fileEnvironmentName.trim() === RESERVED_ENVIRONMENT_NAME
-    const environmentName = reserved ? `${RESERVED_ENVIRONMENT_NAME} (imported)` : fileEnvironmentName
-    const env = await createEnvironment(projectId, { name: environmentName })
-    // A new environment starts with every key its siblings have, with no value — the collection
-    // variables just added among them. A key the file sets is filled in rather than created a
-    // second time (the server rejects a repeated key), and a collection variable the file
-    // doesn't set starts with the collection's value, as it would in Postman.
+  // ── Step 6: Each environment file's values ───────────────────────────────
+  // Fills only what had no value before this import: a value the environment already had is
+  // never overwritten, while one this import just wrote (a collection value) gives way to the
+  // file's, as an environment value beats a collection value in Postman. A key the environment
+  // lacks is created, and the server copies it with no value into every sibling lacking it (ADR 032).
+  /** lower-cased key → the collection's value, for a created environment's keys the file doesn't set. */
+  const collectionValues = new Map(
+    plan.collectionVariables.flatMap((v) => (v.value ? [[v.key.trim().toLowerCase(), v.value] as const] : [])),
+  )
+  for (const file of plan.environments) {
+    const env = resolvedEnvironments.get(environmentNameFor(file.name))!
     const rows = new Map((await listEnvironmentVariables(env.id)).map((row) => [row.key.trim().toLowerCase(), row]))
-    const fileKeys = new Set(plan.environmentVariables.map((v) => v.key.trim().toLowerCase()))
-    for (const [lower, row] of rows) {
-      const value = collectionValues.get(lower)
-      if (value && !fileKeys.has(lower)) await updateEnvironmentVariable(row.id, { value })
-    }
-    for (const v of plan.environmentVariables) {
-      const row = rows.get(v.key.trim().toLowerCase())
-      if (row) {
-        if (v.value) await updateEnvironmentVariable(row.id, { value: v.value })
-      } else {
-        rows.set(v.key.trim().toLowerCase(), await createEnvironmentVariable(env.id, { key: v.key, value: v.value }))
+    const fileKeys = new Set(file.variables.map((v) => v.key.trim().toLowerCase()))
+    let written = 0
+    for (const v of file.variables) {
+      const key = v.key.trim()
+      const lower = key.toLowerCase()
+      // `baseUrl` is reserved for the project's Base URL, which no environment variable can hold.
+      if (!key || isReservedBaseUrlKey(key)) continue
+      const row = rows.get(lower)
+      if (!row) {
+        rows.set(lower, await createEnvironmentVariable(env.id, { key, value: v.value }))
+        written++
+      } else if (v.value && row.value !== v.value && !env.valued.has(lower)) {
+        rows.set(lower, await updateEnvironmentVariable(row.id, { value: v.value }))
+        written++
       }
-      result.variableCount++
     }
+    // A created environment starts with its siblings' keys and no values; a collection variable
+    // the file doesn't set takes the collection's value, as it would in Postman.
+    if (env.created) {
+      for (const [lower, row] of rows) {
+        const value = collectionValues.get(lower)
+        if (value && !row.value && !fileKeys.has(lower)) await updateEnvironmentVariable(row.id, { value })
+      }
+    }
+    result.variableCount += written
+    const renamedNote = file.name === RESERVED_ENVIRONMENT_NAME
+      ? ` ("${RESERVED_ENVIRONMENT_NAME}" is reserved for your private local environment)`
+      : ''
     step(
-      reserved
-        ? `Created environment "${environmentName}" ("${RESERVED_ENVIRONMENT_NAME}" is reserved for your private local environment)`
-        : `Created environment "${environmentName}"`,
+      env.created
+        ? `Created environment "${env.name}"${renamedNote}`
+        : written > 0
+          ? `Filled ${written} variable${written === 1 ? '' : 's'} in environment "${env.name}"${renamedNote}`
+          : `Environment "${env.name}" already had every value${renamedNote}`,
     )
   }
 
-  // An existing project with no environment gets one from the file first, so the collection
-  // variables land in it instead of in project variables the Variables panel doesn't list —
-  // the file's own values then win, since a name the environment already has is skipped.
-  // A failed check keeps the usual order (a new project always starts with environments).
-  const environmentFirst =
-    hasEnv && hasCollVars && destination.mode === 'existing' &&
-    await listEnvironments(projectId).then((envs) => envs.length === 0, () => false)
-  if (environmentFirst) await importEnvironmentFileStep(plan.environmentName!)
-  if (hasCollVars) await importCollectionVariablesStep()
-  if (hasEnv && !environmentFirst) await importEnvironmentFileStep(plan.environmentName!)
-
-  // ── Step 6: Undeclared {{placeholders}} → empty variables in every environment ──
+  // ── Step 7: Undeclared {{placeholders}} → empty variables in every environment ──
   // Runs last, so the collection and environment variables just created count as declared.
   // Best effort: everything above is already written, so a failure here (the read-back, or a
   // key the server refuses) skips the names it affects instead of failing the whole import —
@@ -1637,6 +1813,15 @@ export async function executeImport(
             ? `${failed} {{placeholder}} variable${failed === 1 ? '' : 's'} couldn't be added`
             : 'Every {{placeholder}} the requests use already has a variable',
     )
+  }
+
+  // ── Step 8: Select the first environment file's environment for the importer ──
+  // The selection is per account (ADR 037 §1); the caller also selects it in this browser. Saving
+  // it is best effort — everything is imported by now.
+  if (plan.environments.length > 0) {
+    const first = resolvedEnvironments.get(environmentNameFor(plan.environments[0].name))!
+    result.selectedEnvironmentId = first.id
+    await activateEnvironment(first.id).catch(() => undefined)
   }
 
   return result

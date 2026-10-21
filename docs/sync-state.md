@@ -27,6 +27,12 @@ last_synced_commit: 2de3362
      reveal and saved [redacted] in History) carries its own README, user/technical scenario-suite, visual-guide
      captions and backlog edits. Stale images 09, 12 and 17 of visual-guide-workflows are logged in
      docs/stale-screenshots.md. -->
+<!-- 2026-10-21 (UX-postman-env-import, environments and globals): the slice after 4907755 (any number of Postman
+     environment files, alone or with a collection, matched by name and filled; a globals file to Global variables; a
+     new project keeps only the files' environments; the first one selected) carries its own README, endpoints user
+     guide, visual-guide caption, docs/rules/frontend.md, ADR 032 amendment and backlog edits. No visual-guide screenshot
+     shows the Postman import dialog's environment list or done screen; image 08 of visual-guide-endpoints-and-contract (the import
+     menu's description, which now names environment and globals files) is logged in docs/stale-screenshots.md. -->
 <!-- 2026-10-21 (UX-sync-no-base-url): the slice after a8c7ae8 (a push with an environment and source.app_url sets an
      empty Base URL to {{apiHost}} and fills that environment's apiHost once; a personal push fills only local) carries
      its own README, user and technical project-management, docs/source-sync.md §10.4, sender guide and backlog edits.

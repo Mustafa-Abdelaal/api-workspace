@@ -37,14 +37,18 @@ vi.mock('@/features/examples/api', () => ({
   createExample: vi.fn(),
 }))
 vi.mock('@/features/variables/api', () => ({
+  activateEnvironment: vi.fn(async () => ({})),
   createEnvironment: vi.fn(),
   createEnvironmentVariable: vi.fn(),
+  createGlobalVariable: vi.fn(),
   createProjectVariable: vi.fn(),
+  deleteEnvironment: vi.fn(async () => undefined),
   listProjectVariables: vi.fn(),
   listEnvironments: vi.fn(),
   listEnvironmentVariables: vi.fn(),
   listGlobalVariables: vi.fn(),
   updateEnvironmentVariable: vi.fn(),
+  updateGlobalVariable: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
@@ -55,14 +59,18 @@ import { createResource } from '@/features/resources/api'
 import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
+  activateEnvironment,
   createEnvironment,
   createEnvironmentVariable,
+  createGlobalVariable,
   createProjectVariable,
+  deleteEnvironment,
   listProjectVariables,
   listEnvironments,
   listEnvironmentVariables,
   listGlobalVariables,
   updateEnvironmentVariable,
+  updateGlobalVariable,
 } from '@/features/variables/api'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -97,6 +105,11 @@ describe('detectFileType', () => {
 
   it('returns "environment" when values is an array', () => {
     expect(detectFileType({ values: [] })).toBe('environment')
+    expect(detectFileType({ values: [], _postman_variable_scope: 'environment' })).toBe('environment')
+  })
+
+  it('returns "globals" for a globals export, which has the same values array', () => {
+    expect(detectFileType({ values: [], _postman_variable_scope: 'globals' })).toBe('globals')
   })
 
   it('returns "unknown" for plain objects with no recognised shape', () => {
@@ -1043,15 +1056,41 @@ describe('buildImportPlan', () => {
       { key: 'host', value: 'https://api.example.com', enabled: true },
       { key: 'disabled', value: 'x', enabled: false },
     ])
-    const { environmentName, environmentVariables } = buildImportPlan(makeCollection(), env)
-    expect(environmentName).toBe('Production')
-    expect(environmentVariables).toEqual([{ key: 'host', value: 'https://api.example.com' }])
+    const { environments } = buildImportPlan(makeCollection(), [env])
+    expect(environments).toEqual([{ name: 'Production', variables: [{ key: 'host', value: 'https://api.example.com' }] }])
   })
 
-  it('sets environmentName to null when no environment file is given', () => {
-    const { environmentName, environmentVariables } = buildImportPlan(makeCollection(), null)
-    expect(environmentName).toBeNull()
-    expect(environmentVariables).toHaveLength(0)
+  it('has no environments when no environment file is given', () => {
+    const { environments, globalVariables } = buildImportPlan(makeCollection(), null)
+    expect(environments).toEqual([])
+    expect(globalVariables).toEqual([])
+  })
+
+  it('keeps every environment file, in the order chosen', () => {
+    const plan = buildImportPlan(makeCollection(), [
+      makeEnvFile('Staging', [{ key: 'host', value: 'https://staging.example.com' }]),
+      makeEnvFile('Production', [{ key: 'host', value: 'https://api.example.com' }]),
+    ])
+    expect(plan.environments.map((env) => env.name)).toEqual(['Staging', 'Production'])
+    expect(plan.environments[1].variables).toEqual([{ key: 'host', value: 'https://api.example.com' }])
+  })
+
+  it('reads a globals file into globalVariables, not an environment', () => {
+    const globals = { name: 'My Workspace Globals', _postman_variable_scope: 'globals', values: [
+      { key: 'token', value: 'abc', enabled: true },
+      { key: 'off', value: 'x', enabled: false },
+    ] }
+    const plan = buildImportPlan(makeCollection(), [globals])
+    expect(plan.environments).toEqual([])
+    expect(plan.globalVariables).toEqual([{ key: 'token', value: 'abc' }])
+  })
+
+  it('plans environment files without a collection', () => {
+    const plan = buildImportPlan(null, [makeEnvFile(' Staging ', [{ key: 'host', value: 'x' }])])
+    expect(plan.collectionName).toBeNull()
+    expect(plan.endpoints).toEqual([])
+    expect(plan.folders).toEqual([])
+    expect(plan.environments).toEqual([{ name: 'Staging', variables: [{ key: 'host', value: 'x' }] }])
   })
 
   it('uses url.raw as path', () => {
@@ -1384,11 +1423,12 @@ describe('planCounts', () => {
     expect(planCounts(plan)).toEqual({ folders: 0, endpoints: 0, examples: 0, variables: 0 })
   })
 
-  it('counts collection + environment variables together', () => {
+  it('counts collection, environment and globals variables together', () => {
     const col = makeCollection({ variable: [{ key: 'k', value: 'v' }] })
     const env = makeEnvFile('Env', [{ key: 'host', value: 'x' }])
-    const plan = buildImportPlan(col, env)
-    expect(planCounts(plan).variables).toBe(2)
+    const globals = { _postman_variable_scope: 'globals', values: [{ key: 'g', value: 'v' }] }
+    const plan = buildImportPlan(col, [env, makeEnvFile('Other', [{ key: 'host', value: 'y' }]), globals])
+    expect(planCounts(plan).variables).toBe(4)
   })
 
   it('sums examples across all endpoints', () => {
@@ -2158,7 +2198,7 @@ describe('executeImport', () => {
 
   it('creates environment and env variables when environment file is given', async () => {
     const env = makeEnvFile('Prod', [{ key: 'host', value: 'https://example.com' }])
-    const plan = buildImportPlan(makeCollection(), env)
+    const plan = buildImportPlan(makeCollection(), [env])
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
     expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'Prod' })
     expect(createEnvironmentVariable).toHaveBeenCalledWith(ENV_ID, { key: 'host', value: 'https://example.com' })
@@ -2167,17 +2207,59 @@ describe('executeImport', () => {
   it('imports an environment file named "local" as "local (imported)", since "local" is reserved (ADR 037 §3)', async () => {
     const env = makeEnvFile('local', [{ key: 'host', value: 'http://localhost:8000' }])
     const steps: string[] = []
-    await executeImport(buildImportPlan(makeCollection(), env), { mode: 'new', name: 'Test' }, (label) => steps.push(label))
+    await executeImport(buildImportPlan(makeCollection(), [env]), { mode: 'new', name: 'Test' }, (label) => steps.push(label))
     expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'local (imported)' })
     expect(createEnvironment).not.toHaveBeenCalledWith(PROJ_ID, { name: 'local' })
     expect(createEnvironmentVariable).toHaveBeenCalledWith(ENV_ID, { key: 'host', value: 'http://localhost:8000' })
     expect(steps).toContain('Created environment "local (imported)" ("local" is reserved for your private local environment)')
   })
 
-  it('skips environment creation when no env variables are present', async () => {
+  it('creates no environment when no environment file is given', async () => {
     const plan = buildImportPlan(makeCollection(), null)
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
     expect(createEnvironment).not.toHaveBeenCalled()
+  })
+
+  it("keeps only the environment files' environments in a project it creates, reusing a default of the same name", async () => {
+    const defaultEnvironment = (id: string, name: string) => ({
+      id, project_id: PROJ_ID, name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '',
+    })
+    vi.mocked(listEnvironments).mockResolvedValue([defaultEnvironment('env-development', 'development'), defaultEnvironment('env-production', 'production')])
+    const plan = buildImportPlan(makeCollection(), [
+      makeEnvFile('production', [{ key: 'host', value: 'p' }]),
+      makeEnvFile('Staging', [{ key: 'host', value: 's' }]),
+    ])
+
+    const result = await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+
+    expect(deleteEnvironment).toHaveBeenCalledTimes(1)
+    expect(deleteEnvironment).toHaveBeenCalledWith('env-development')
+    expect(createEnvironment).toHaveBeenCalledTimes(1)
+    expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'Staging' })
+    expect(result.environments).toEqual([
+      { id: 'env-production', name: 'production', created: true },
+      { id: ENV_ID, name: 'Staging', created: true },
+    ])
+    expect(result.selectedEnvironmentId).toBe('env-production')
+  })
+
+  it('keeps the default environments of an existing project', async () => {
+    vi.mocked(listEnvironments).mockResolvedValue([{
+      id: 'env-development', project_id: PROJ_ID, name: 'development', is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '',
+    }])
+
+    await executeImport(buildImportPlan(makeCollection(), [makeEnvFile('Staging', [])]), { mode: 'existing', projectId: PROJ_ID }, () => {})
+
+    expect(deleteEnvironment).not.toHaveBeenCalled()
+    expect(createEnvironment).toHaveBeenCalledWith(PROJ_ID, { name: 'Staging' })
+  })
+
+  it('still finishes when the selection cannot be saved', async () => {
+    vi.mocked(activateEnvironment).mockRejectedValueOnce(new Error('Network error'))
+
+    const result = await executeImport(buildImportPlan(makeCollection(), [makeEnvFile('Prod', [])]), { mode: 'new', name: 'Test' }, () => {})
+
+    expect(result.selectedEnvironmentId).toBe(ENV_ID)
   })
 
   it('emits progress steps via onStep callback', async () => {
@@ -2203,7 +2285,7 @@ describe('executeImport', () => {
       variable: [{ key: 'base', value: 'x' }],
     })
     const env = makeEnvFile('Prod', [{ key: 'host', value: 'y' }])
-    const plan = buildImportPlan(col, env)
+    const plan = buildImportPlan(col, [env])
     const result = await executeImport(plan, { mode: 'new', name: 'Test' }, () => {}, { createResources: true })
     expect(result.projectId).toBe(PROJ_ID)
     expect(result.endpointCount).toBe(1)
@@ -2364,11 +2446,14 @@ describe('executeImport — placeholder variables', () => {
       row.value = payload.value ?? null
       return row
     })
+    let createdEnvironments = 0
     vi.mocked(createEnvironment).mockImplementation(async (_projectId, payload) => {
       const keys = new Map([...store.values()].flat().map((row) => [row.key.toLowerCase(), row.key]))
-      environments.push(environment(ENV_ID, payload.name))
-      store.set(ENV_ID, [...keys.values()].map((key) => envVariable(ENV_ID, key, null)))
-      return environment(ENV_ID, payload.name)
+      // The first one gets ENV_ID, so a single created environment is easy to name.
+      const id = ++createdEnvironments === 1 ? ENV_ID : `${ENV_ID}-${createdEnvironments}`
+      environments.push(environment(id, payload.name))
+      store.set(id, [...keys.values()].map((key) => envVariable(id, key, null)))
+      return environment(id, payload.name)
     })
     vi.mocked(listProjectVariables).mockImplementation(async () => [...projectVariables])
     vi.mocked(createProjectVariable).mockImplementation(async (_projectId, payload) => {
@@ -2443,10 +2528,10 @@ describe('executeImport — placeholder variables', () => {
 
   it('leaves out names the imported environment file defines', async () => {
     givenEnvironments({})
-    const plan = buildImportPlan(makeCollection({ item: collection.item }), makeEnvFile('Postman', [
+    const plan = buildImportPlan(makeCollection({ item: collection.item }), [makeEnvFile('Postman', [
       { key: 'tenant', value: 'acme' },
       { key: 'token', value: 'secret' },
-    ]))
+    ])])
 
     const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
 
@@ -2590,7 +2675,7 @@ describe('executeImport — placeholder variables', () => {
       givenEnvironments({})
       const plan = buildImportPlan(
         withVariables([{ key: 'tenant', value: 'acme' }, { key: 'region', value: 'eu' }]),
-        makeEnvFile('Postman', [{ key: 'region', value: 'us' }]),
+        [makeEnvFile('Postman', [{ key: 'region', value: 'us' }])],
       )
 
       const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
@@ -2599,7 +2684,8 @@ describe('executeImport — placeholder variables', () => {
       // The file's own value wins; the collection fills in what the file doesn't set.
       expect(valuesIn(ENV_ID)).toEqual({ region: 'us', tenant: 'acme' })
       expect(result.collectionVariableTarget).toBe('environments')
-      expect(result.variableCount).toBe(2)
+      // Two collection variables created, then the file's `region` replacing the collection's value.
+      expect(result.variableCount).toBe(3)
     })
 
     it('skips the reserved baseUrl key, which is the Base URL', async () => {
@@ -2668,7 +2754,7 @@ describe('executeImport — placeholder variables', () => {
     it('starts an imported environment with the collection values, the file\'s own values winning', async () => {
       const plan = buildImportPlan(
         withVariables([{ key: 'tenant', value: 'acme' }, { key: 'region', value: 'eu' }]),
-        makeEnvFile('Postman', [{ key: 'region', value: 'us' }, { key: 'host', value: 'h' }]),
+        [makeEnvFile('Postman', [{ key: 'region', value: 'us' }, { key: 'host', value: 'h' }])],
       )
 
       const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
@@ -2679,6 +2765,185 @@ describe('executeImport — placeholder variables', () => {
       // `region` was already in the new environment, so it was filled in, not created twice.
       expect(seeded().filter(([envId]) => envId === ENV_ID)).toEqual([[ENV_ID, 'host', 'h']])
       expect(result.variableCount).toBe(4)
+    })
+  })
+
+  describe('environment and globals files (ADR 032, Postman environments)', () => {
+    const noEndpoints = () => makeCollection()
+
+    it('imports every environment file, each with its own values, and selects the first', async () => {
+      givenEnvironments({})
+      const plan = buildImportPlan(noEndpoints(), [
+        makeEnvFile('Staging', [{ key: 'host', value: 'https://staging.example.com' }, { key: 'pageSize', value: '20' }]),
+        makeEnvFile('Production', [{ key: 'host', value: 'https://api.example.com' }]),
+      ])
+
+      const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+      expect(createEnvironment).toHaveBeenCalledTimes(2)
+      expect(valuesIn(ENV_ID)).toEqual({ host: 'https://staging.example.com', pageSize: '20' })
+      // A key only Staging sets is mirrored into Production with no value (ADR 032).
+      expect(valuesIn(`${ENV_ID}-2`)).toEqual({ host: 'https://api.example.com', pageSize: null })
+      expect(result.environments).toEqual([
+        { id: ENV_ID, name: 'Staging', created: true },
+        { id: `${ENV_ID}-2`, name: 'Production', created: true },
+      ])
+      expect(result.selectedEnvironmentId).toBe(ENV_ID)
+      expect(activateEnvironment).toHaveBeenCalledWith(ENV_ID)
+    })
+
+    it('fills an environment of the same name instead of creating a second, never overwriting a value', async () => {
+      givenEnvironments({ 'env-dev': [], Staging: [['host', null], ['token', 'kept']] })
+      const steps: string[] = []
+      const plan = buildImportPlan(noEndpoints(), [makeEnvFile('Staging', [
+        { key: 'host', value: 'https://staging.example.com' },
+        { key: 'token', value: 'from-file' },
+        { key: 'extra', value: 'x' },
+      ])])
+
+      const result = await executeImport(plan, { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+      expect(createEnvironment).not.toHaveBeenCalled()
+      expect(valuesIn('Staging')).toEqual({ host: 'https://staging.example.com', token: 'kept', extra: 'x' })
+      expect(result.environments).toEqual([{ id: 'Staging', name: 'Staging', created: false }])
+      expect(result.selectedEnvironmentId).toBe('Staging')
+      expect(steps).toContain('Filled 2 variables in environment "Staging"')
+    })
+
+    it('matches by exact name only, and never the viewer\'s private local environment', async () => {
+      givenEnvironments({ staging: [], 'env-local': [] })
+      environments[1] = { ...environments[1], name: 'Staging', is_local: true }
+
+      await executeImport(buildImportPlan(noEndpoints(), [makeEnvFile('Staging', [])]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+      expect(createEnvironment).toHaveBeenCalledWith(PROJECT, { name: 'Staging' })
+    })
+
+    it('changes nothing when the same environment file is imported again', async () => {
+      givenEnvironments({ 'env-dev': [] })
+      const plan = () => buildImportPlan(noEndpoints(), [makeEnvFile('Staging', [{ key: 'host', value: 'h' }])])
+      await executeImport(plan(), { mode: 'existing', projectId: PROJECT }, () => {})
+      vi.mocked(createEnvironment).mockClear()
+      vi.mocked(createEnvironmentVariable).mockClear()
+      vi.mocked(updateEnvironmentVariable).mockClear()
+      const steps: string[] = []
+
+      const result = await executeImport(plan(), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+      expect(createEnvironment).not.toHaveBeenCalled()
+      expect(createEnvironmentVariable).not.toHaveBeenCalled()
+      expect(updateEnvironmentVariable).not.toHaveBeenCalled()
+      expect(result.variableCount).toBe(0)
+      expect(steps).toContain('Environment "Staging" already had every value')
+    })
+
+    it('lets the file\'s value replace a collection value this import just added to a matched environment', async () => {
+      givenEnvironments({ Staging: [] })
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'region', value: 'eu' }] }),
+        [makeEnvFile('Staging', [{ key: 'region', value: 'us' }])],
+      )
+
+      await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+      expect(valuesIn('Staging')).toEqual({ region: 'us' })
+    })
+
+    it('gives a created environment the collection\'s value for a key it was seeded with empty', async () => {
+      // `region` already exists (a past import), so the collection step adds nothing; the new
+      // environment is seeded with it empty and takes the collection's value.
+      givenEnvironments({ 'env-dev': [['region', 'dev-region']] })
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'region', value: 'eu' }] }),
+        [makeEnvFile('Staging', [{ key: 'host', value: 'h' }])],
+      )
+
+      await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+      expect(valuesIn(ENV_ID)).toEqual({ region: 'eu', host: 'h' })
+      expect(valuesIn('env-dev')).toEqual({ region: 'dev-region', host: null })
+    })
+
+    it('imports environment files without a collection', async () => {
+      givenEnvironments({ 'env-dev': [] })
+
+      const result = await executeImport(
+        buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'host', value: 'h' }])]),
+        { mode: 'existing', projectId: PROJECT },
+        () => {},
+      )
+
+      expect(createEndpoint).not.toHaveBeenCalled()
+      expect(valuesIn(ENV_ID)).toEqual({ host: 'h' })
+      expect(result.projectId).toBe(PROJECT)
+    })
+
+    it('leaves out the reserved baseUrl key, which no environment variable can hold', async () => {
+      givenEnvironments({})
+
+      await executeImport(
+        buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'baseUrl', value: 'https://x' }, { key: 'host', value: 'h' }])]),
+        { mode: 'existing', projectId: PROJECT },
+        () => {},
+      )
+
+      expect(valuesIn(ENV_ID)).toEqual({ host: 'h' })
+    })
+
+    describe('globals', () => {
+      const globalsFile = (values: Array<{ key: string; value: string }>) => ({ _postman_variable_scope: 'globals', values })
+      let globals: Array<{ id: string; key: string; value: string | null; created_at: string; updated_at: string }>
+      beforeEach(() => {
+        globals = [
+          { id: 'gv-token', key: 'Token', value: 'mine', created_at: '', updated_at: '' },
+          { id: 'gv-empty', key: 'locale', value: null, created_at: '', updated_at: '' },
+        ]
+        vi.mocked(listGlobalVariables).mockImplementation(async () => [...globals])
+        vi.mocked(createGlobalVariable).mockImplementation(async (payload) => {
+          const row = { id: `gv-${payload.key}`, ...payload, created_at: '', updated_at: '' }
+          globals.push(row)
+          return row
+        })
+        vi.mocked(updateGlobalVariable).mockImplementation(async (id, payload) => {
+          const row = globals.find((g) => g.id === id)!
+          row.value = payload.value ?? null
+          return row
+        })
+      })
+
+      it('adds a globals file to the user\'s Global variables, filling only what has no value, with no project', async () => {
+        const plan = buildImportPlan(null, [globalsFile([
+          { key: 'token', value: 'theirs' },
+          { key: 'locale', value: 'en' },
+          { key: 'apiKey', value: 'k' },
+          { key: 'baseUrl', value: 'https://x' },
+        ])])
+        const steps: string[] = []
+
+        const result = await executeImport(plan, null, (label) => steps.push(label))
+
+        expect(globals.map((g) => [g.key, g.value])).toEqual([['Token', 'mine'], ['locale', 'en'], ['apiKey', 'k']])
+        expect(result.globalVariableCount).toBe(2)
+        expect(result.projectId).toBeNull()
+        expect(createProject).not.toHaveBeenCalled()
+        expect(steps).toEqual(['Added 2 Global variables'])
+      })
+
+      it('imports them before the variable steps, so an empty placeholder never blanks one out', async () => {
+        const plan = buildImportPlan(makeCollection({ item: collection.item }), [globalsFile([{ key: 'userId', value: 'u-1' }])])
+
+        await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(seeded().map(([, key]) => key)).not.toContain('userId')
+      })
+
+      it('names the ones the server refuses and still finishes', async () => {
+        vi.mocked(createGlobalVariable).mockRejectedValue(new Error('The key has already been taken.'))
+
+        const result = await executeImport(buildImportPlan(null, [globalsFile([{ key: 'apiKey', value: 'k' }])]), null, () => {})
+
+        expect(result.globalVariableFailedNames).toEqual(['apiKey'])
+      })
     })
   })
 })

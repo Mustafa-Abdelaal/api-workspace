@@ -137,9 +137,9 @@ Read-only fields render the current value as muted text (not a disabled input). 
 
 The importer (`src/lib/importPostman.ts`) is a pure TypeScript module with no React dependencies.
 
-- Accepts a Postman Collection v2.1 JSON (and optionally an Environment JSON) — identified by `info.schema` vs. `values` shape.
+- Accepts a Postman Collection v2.1 JSON plus any number of Environment JSONs and a Globals JSON, or the variable files alone — identified by `info.schema` vs. `values` shape, and `_postman_variable_scope: "globals"` for globals. Environment files are matched by name and only fill values (ADR 032, Postman environment and globals files).
 - Parses the file into an `ImportPlan` intermediate representation before making any API calls.
-- Drives existing CRUD endpoints sequentially in dependency order (project → folders → endpoints → DTOs → examples → variables). No new backend endpoints required.
+- Drives existing CRUD endpoints sequentially in dependency order (globals → project → folders → endpoints → DTOs → examples → environments → variables → selection). No new backend endpoints required.
 - Emits progress via an `onStep(label, done, total)` callback — the React component (`ImportPreviewDialog`) subscribes to render a live step log in the modal.
 - Returns an `ImportResult` summary. Never rolls back partially-created resources on failure.
 - URL template variables (`{{varName}}`) are preserved as literal strings in endpoint URLs.
