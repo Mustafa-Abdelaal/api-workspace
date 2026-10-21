@@ -332,6 +332,13 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                     ? `An environment the project already has with the same name is updated: only variables with no value are filled in, nothing is overwritten. ${plan.environments.length === 1 ? 'It is' : 'The first one is'} selected for you after the import.`
                     : 'Only Global variables with no value are filled in, nothing is overwritten.'}
                 </p>
+                {plan.hostVariable !== null && (
+                  <p className="text-[10px] text-muted-foreground leading-snug">
+                    Each environment's host goes into <span className="font-mono">{`{{${plan.hostVariable}}}`}</span>, and the
+                    Base URL becomes <span className="font-mono">{plan.baseUrl}</span> — so Send uses the selected
+                    environment's host{destinationMode === 'existing' ? " (an existing project's Base URL changes only while it's empty)" : ''}.
+                  </p>
+                )}
                 {plan.environments.some((env) => secretCount(env.variables) > 0) && (
                   <p className="text-[10px] text-muted-foreground leading-snug">
                     Secret values become your personal overrides for their environment — your
@@ -563,6 +570,21 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               <p className="text-xs text-muted-foreground">
                 The project already had {matchedEnvironmentNames.join(', ')} — only variables with no
                 value were filled in, nothing was overwritten.
+              </p>
+            )}
+            {result.baseUrlFollows !== null && (
+              <p className="text-xs text-muted-foreground">
+                The Base URL is <span className="font-mono text-foreground">{result.baseUrlFollows}</span>, so Send uses
+                the selected environment's own host.
+              </p>
+            )}
+            {result.baseUrlKept !== null && (
+              <p className="text-xs text-muted-foreground">
+                {result.baseUrlKept
+                  ? <>The project's Base URL stays <span className="font-mono text-foreground">{result.baseUrlKept}</span>, so every environment sends there — </>
+                  : "Couldn't set the project's Base URL — "}
+                set it to <span className="font-mono text-foreground">{plan?.baseUrl}</span> in Project Settings to
+                use each environment's own host.
               </p>
             )}
             {result.secretOverrideCount > 0 && (

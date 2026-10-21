@@ -13,6 +13,8 @@ import {
 
 vi.mock('@/features/projects/api', () => ({
   createProject: vi.fn(),
+  listProjects: vi.fn(async () => []),
+  updateProject: vi.fn(async () => ({})),
 }))
 vi.mock('@/features/folders/api', () => ({
   createFolder: vi.fn(),
@@ -54,7 +56,7 @@ vi.mock('@/features/variables/api', () => ({
   updateVariableOverride: vi.fn(),
 }))
 
-import { createProject } from '@/features/projects/api'
+import { createProject, listProjects, updateProject } from '@/features/projects/api'
 import { createFolder, listFolders } from '@/features/folders/api'
 import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
@@ -1101,6 +1103,108 @@ describe('buildImportPlan', () => {
       { key: 'password', value: 'p', secret: true },
       { key: 'host', value: 'h' },
     ])
+  })
+
+  describe("each environment's host (UX-postman-env-base-url)", () => {
+    const usersAt = (raw: string) => [{ name: 'Users', request: { method: 'GET', url: { raw } } }]
+
+    it("moves an environment file's reserved baseUrl to apiHost, unless the file sets apiHost too", () => {
+      const plan = buildImportPlan(null, [
+        makeEnvFile('Staging', [{ key: 'baseUrl', value: 'https://staging.example.com' }]),
+        makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://x' }, { key: 'apiHost', value: 'https://api.example.com' }]),
+      ])
+      expect(plan.environments[0].variables).toEqual([{ key: 'apiHost', value: 'https://staging.example.com' }])
+      expect(plan.environments[1].variables).toEqual([{ key: 'apiHost', value: 'https://api.example.com' }])
+      // Without a collection, the Base URL follows apiHost too.
+      expect(plan.baseUrl).toBe('{{apiHost}}')
+      expect(plan.hostVariable).toBe('apiHost')
+    })
+
+    it("moves baseUrl over an empty apiHost row in the same file", () => {
+      const plan = buildImportPlan(null, [makeEnvFile('Production', [
+        { key: 'baseUrl', value: 'https://api.example.com' },
+        { key: 'apiHost', value: '' },
+      ])])
+      expect(plan.environments[0].variables).toEqual([{ key: 'apiHost', value: 'https://api.example.com' }])
+    })
+
+    it('makes a reserved baseUrl the {{apiHost}} Base URL when environment files set it, the collection value filling the rest', () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'baseUrl', value: 'https://staging.example.com' }], item: usersAt('{{baseUrl}}/users') }),
+        [makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://api.example.com' }])],
+      )
+      expect(plan.baseUrl).toBe('{{apiHost}}')
+      expect(plan.hostVariable).toBe('apiHost')
+      expect(plan.endpoints[0].path).toBe('/users')
+      expect(plan.collectionVariables).toEqual([{ key: 'apiHost', value: 'https://staging.example.com' }])
+    })
+
+    it("keeps the collection's own Base URL when no environment file sets the host", () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'baseUrl', value: 'https://staging.example.com' }], item: usersAt('{{baseUrl}}/users') }),
+        [makeEnvFile('Production', [{ key: 'token', value: 't' }])],
+      )
+      expect(plan.baseUrl).toBe('https://staging.example.com')
+      expect(plan.hostVariable).toBeNull()
+      expect(plan.collectionVariables).toEqual([])
+    })
+
+    it('keeps a non-reserved host variable under its own name', () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'base_url', value: 'https://staging.example.com' }], item: usersAt('{{base_url}}/users') }),
+        [makeEnvFile('Production', [{ key: 'base_url', value: 'https://api.example.com' }])],
+      )
+      expect(plan.baseUrl).toBe('{{base_url}}')
+      expect(plan.hostVariable).toBe('base_url')
+      expect(plan.collectionVariables).toEqual([{ key: 'base_url', value: 'https://staging.example.com' }])
+    })
+
+    it('keeps the stripped /api in a Base URL that follows {{host}}', () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'host', value: '' }], item: usersAt('{{host}}/api/users') }),
+        [makeEnvFile('Production', [{ key: 'host', value: 'https://api.example.com' }])],
+      )
+      expect(plan.endpoints[0].path).toBe('/users')
+      expect(plan.baseUrl).toBe('{{host}}/api')
+      expect(plan.hostVariable).toBe('host')
+    })
+
+    it('makes {{baseUrl}} paths with no collection value relative to an {{apiHost}} Base URL', () => {
+      const plan = buildImportPlan(
+        makeCollection({ item: usersAt('{{baseUrl}}/users') }),
+        [makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://api.example.com' }])],
+      )
+      expect(plan.endpoints[0].path).toBe('/users')
+      expect(plan.baseUrl).toBe('{{apiHost}}')
+    })
+
+    it("doesn't take an apiHost a file sets of its own for the collection's baseUrl", () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'baseUrl', value: 'https://{{apiHost}}/v1' }], item: usersAt('{{baseUrl}}/users') }),
+        [makeEnvFile('Production', [{ key: 'apiHost', value: 'api.example.com' }])],
+      )
+      expect(plan.baseUrl).toBe('https://{{apiHost}}/v1')
+      expect(plan.hostVariable).toBeNull()
+      expect(plan.collectionVariables).toEqual([])
+    })
+
+    it('keeps a templated collection baseUrl, whose {{variable}} already follows the environment', () => {
+      const plan = buildImportPlan(
+        makeCollection({ variable: [{ key: 'baseUrl', value: 'https://{{host}}/api' }], item: usersAt('{{baseUrl}}/users') }),
+        [makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://api.example.com' }])],
+      )
+      expect(plan.baseUrl).toBe('https://{{host}}/api')
+      expect(plan.hostVariable).toBeNull()
+      // An `apiHost` holding `{{host}}` would never resolve — nothing is seeded.
+      expect(plan.collectionVariables).toEqual([])
+    })
+
+    it('leaves {{baseUrl}} paths alone without an environment file that sets the host', () => {
+      const plan = buildImportPlan(makeCollection({ item: usersAt('{{baseUrl}}/users') }), null)
+      expect(plan.endpoints[0].path).toBe('{{baseUrl}}/users')
+      expect(plan.baseUrl).toBeNull()
+      expect(plan.hostVariable).toBeNull()
+    })
   })
 
   it('plans environment files without a collection', () => {
@@ -2261,6 +2365,19 @@ describe('executeImport', () => {
     expect(result.selectedEnvironmentId).toBe('env-production')
   })
 
+  it('creates a new project with a Base URL that follows the environment files\' host', async () => {
+    const plan = buildImportPlan(
+      makeCollection({ variable: [{ key: 'baseUrl', value: 'https://staging.example.com' }], item: [{ name: 'Users', request: { method: 'GET', url: { raw: '{{baseUrl}}/users' } } }] }),
+      [makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://api.example.com' }])],
+    )
+
+    const result = await executeImport(plan, { mode: 'new', name: 'Shop' }, () => {})
+
+    expect(createProject).toHaveBeenCalledWith({ name: 'Shop', base_url: '{{apiHost}}' })
+    expect(result.baseUrlFollows).toBe('{{apiHost}}')
+    expect(listProjects).not.toHaveBeenCalled()
+  })
+
   it('keeps the default environments of an existing project', async () => {
     vi.mocked(listEnvironments).mockResolvedValue([{
       id: 'env-development', project_id: PROJ_ID, name: 'development', is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '',
@@ -2896,7 +3013,7 @@ describe('executeImport — placeholder variables', () => {
       expect(result.projectId).toBe(PROJECT)
     })
 
-    it('leaves out the reserved baseUrl key, which no environment variable can hold', async () => {
+    it("puts an environment file's reserved baseUrl in its apiHost", async () => {
       givenEnvironments({})
 
       await executeImport(
@@ -2905,7 +3022,103 @@ describe('executeImport — placeholder variables', () => {
         () => {},
       )
 
-      expect(valuesIn(ENV_ID)).toEqual({ host: 'h' })
+      expect(valuesIn(ENV_ID)).toEqual({ apiHost: 'https://x', host: 'h' })
+    })
+
+    describe("an existing project's Base URL", () => {
+      const project = (baseUrl: string | null) => ({ id: PROJECT, base_url: baseUrl }) as Awaited<ReturnType<typeof listProjects>>[number]
+      const hostPlan = () => buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'baseUrl', value: 'https://staging.example.com' }])])
+
+      it('becomes {{apiHost}} while it is empty', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockResolvedValueOnce([project(null)])
+        const steps: string[] = []
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+        expect(updateProject).toHaveBeenCalledWith(PROJECT, { base_url: '{{apiHost}}' })
+        expect(result.baseUrlFollows).toBe('{{apiHost}}')
+        expect(result.baseUrlKept).toBeNull()
+        expect(steps).toContain("The Base URL follows each environment's {{apiHost}}")
+      })
+
+      it('is left alone when it is set, and reported', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockResolvedValueOnce([project('https://staging.example.com')])
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(updateProject).not.toHaveBeenCalled()
+        expect(result.baseUrlKept).toBe('https://staging.example.com')
+        expect(result.baseUrlFollows).toBeNull()
+      })
+
+      it('needs no change when it already uses the variable', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockResolvedValueOnce([project('{{apiHost}}/v2')])
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(updateProject).not.toHaveBeenCalled()
+        // The done screen shows the Base URL the project really has.
+        expect(result.baseUrlFollows).toBe('{{apiHost}}/v2')
+      })
+
+      it('is never written when the project is missing from the list', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockResolvedValueOnce([])
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(updateProject).not.toHaveBeenCalled()
+        expect(result.baseUrlKept).toBe('')
+      })
+
+      it('says so when the write is refused, and still finishes', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockResolvedValueOnce([project(null)])
+        vi.mocked(updateProject).mockRejectedValueOnce(new Error('This action is unauthorized.'))
+        const steps: string[] = []
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+        expect(result.baseUrlKept).toBe('')
+        expect(result.baseUrlFollows).toBeNull()
+        expect(result.selectedEnvironmentId).toBe(ENV_ID)
+        expect(steps).toContain("Couldn't set the project's Base URL")
+      })
+
+      it('is never overwritten when the project cannot be read', async () => {
+        givenEnvironments({})
+        vi.mocked(listProjects).mockRejectedValueOnce(new Error('Network error'))
+
+        const result = await executeImport(hostPlan(), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(updateProject).not.toHaveBeenCalled()
+        expect(result.baseUrlKept).toBe('')
+        expect(result.selectedEnvironmentId).toBe(ENV_ID)
+      })
+    })
+
+    it("gives each environment its own host, the collection's for one whose file sets none", async () => {
+      givenEnvironments({})
+      vi.mocked(listProjects).mockResolvedValueOnce([{ id: PROJECT, base_url: null } as Awaited<ReturnType<typeof listProjects>>[number]])
+      const plan = buildImportPlan(
+        makeCollection({
+          variable: [{ key: 'baseUrl', value: 'https://staging.example.com' }],
+          item: [{ name: 'Users', request: { method: 'GET', url: { raw: '{{baseUrl}}/users' } } }],
+        }),
+        [
+          makeEnvFile('Production', [{ key: 'baseUrl', value: 'https://api.example.com' }]),
+          makeEnvFile('QA', [{ key: 'token', value: 't' }]),
+        ],
+      )
+
+      await executeImport(plan, { mode: 'existing', projectId: PROJECT }, () => {})
+
+      expect(valuesIn(ENV_ID)).toEqual({ apiHost: 'https://api.example.com', token: null })
+      expect(valuesIn(`${ENV_ID}-2`)).toEqual({ apiHost: 'https://staging.example.com', token: 't' })
+      expect(updateProject).toHaveBeenCalledWith(PROJECT, { base_url: '{{apiHost}}' })
     })
 
     describe('secret values', () => {

@@ -50,6 +50,7 @@ const MOCK_PLAN: ImportPlan = {
   baseUrl: null,
   collectionAuth: null,
   baseUrlVariableKey: null,
+  hostVariable: null,
   authWarnings: [],
   flattenedFolderCount: 0,
 }
@@ -72,6 +73,8 @@ const MOCK_RESULT: ImportResult = {
   placeholderUncheckedNames: [],
   environments: [],
   selectedEnvironmentId: null,
+  baseUrlFollows: null,
+  baseUrlKept: null,
   secretOverrideCount: 0,
   secretOverrideFailedNames: [],
   globalVariableCount: 0,
@@ -540,6 +543,37 @@ describe('environment and globals files', () => {
 
     await waitFor(() => expect(screen.getByText(/1 secret value was saved as your personal override for their environment/)).toBeInTheDocument())
     expect(screen.getByText(/couldn't be saved as your overrides/)).toHaveTextContent('apiKey')
+  })
+
+  it("says the Base URL follows each environment's host", async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({ ...ENV_PLAN, baseUrl: '{{apiHost}}', hostVariable: 'apiHost' })
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, baseUrlFollows: '{{apiHost}}' })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    const user = userEvent.setup()
+    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+
+    await waitFor(() => expect(screen.getByText(/Each environment's host goes into/)).toHaveTextContent(
+      "Each environment's host goes into {{apiHost}}, and the Base URL becomes {{apiHost}} — so Send uses the selected environment's host (an existing project's Base URL changes only while it's empty).",
+    ))
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(screen.getByText(/so Send uses the selected environment's own host/)).toHaveTextContent('The Base URL is {{apiHost}}'))
+  })
+
+  it("says how to follow the environment when an existing project's Base URL was kept", async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({ ...ENV_PLAN, baseUrl: '{{apiHost}}', hostVariable: 'apiHost' })
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, baseUrlKept: 'https://staging.example.com' })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    const user = userEvent.setup()
+    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(screen.getByText(/so every environment sends there/)).toHaveTextContent(
+      "The project's Base URL stays https://staging.example.com, so every environment sends there — set it to {{apiHost}} in Project Settings to use each environment's own host.",
+    ))
   })
 
   it('selects the imported environment and says which environments were created or filled', async () => {

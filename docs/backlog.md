@@ -115,7 +115,7 @@ Suggested order (dependencies first):
 6. **Postman import/export:**
    - the "What changes" report;
    - token-script → extraction rule;
-   - environment-aware import with `{{apiHost}}`;
+   - environment-aware import with `{{apiHost}}` *(done 2026-10-21)*;
    - environment-file export;
    - example text bodies and headers;
    - form-data → urlencoded;
@@ -352,13 +352,14 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** a Postman environment's `baseUrl` is stored but ignored (`baseUrl` is reserved; one project Base URL, 2026-09-12). With *Production* selected, Send still went to the staging host.
 **Options:** **B (recommended):** on import, write per-environment hosts into a normal variable (e.g. `apiHost`) and set the project Base URL to `{{apiHost}}`; works today, keeps the one-Base-URL decision. **A:** let an environment override the Base URL (reverses 2026-09-12). The same answer settles `UX-sync-no-base-url`.
 **Size:** M (B) · L (A). **Decision (user, 2026-10-17):** **B.** `{{apiHost}}` template, the same mechanism as UX-sync-no-base-url.
+- [x] **Done 2026-10-21** with UX-postman-env-import (ADR 032 amendment §9): an environment's `baseUrl` becomes its `apiHost`; when the requests' host variable is set by an environment file, the Base URL becomes that variable (`{{apiHost}}` for the reserved `baseUrl`); a new project gets it, an existing one only while its Base URL is empty (otherwise the done screen says how to switch).
 
 ## ⚑ Postman: environment-aware import (UX-postman-env-import)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
 **Problem:** only the last environment file is kept; an environment file alone is refused; a globals file becomes an environment; re-import duplicates environments by name; a later environment gets blank copies of earlier keys; `secret` values become plain shared values; the imported environment isn't selected.
 **Options:** **A (recommended):** any number of environment files (alone or with a collection), matched by name and filled (never overwritten), collection values copied into new environments, `secret` values to the importer's personal per-environment overrides (ADR 036), globals to Global variables, first one selected. Amend ADR 032. **B:** one environment per import; warn about ignored files and pre-select.
 **Size:** L. **Decision (user, 2026-10-17):** **A**, with the ADR 032 amendment.
-- [x] **Environments and globals done 2026-10-21** (ADR 032, Postman environment and globals files): any number of environment files, alone or with a collection; matched by exact name and filled, never overwritten; collection values in created environments; a globals file to Global variables; a new project keeps only the files' environments; the first one selected. `secret` values to the importer's per-environment overrides done 2026-10-21 too (ADR 032 amendment §8). Still open: each environment's host (`UX-postman-env-base-url`).
+- [x] **Environments and globals done 2026-10-21** (ADR 032, Postman environment and globals files): any number of environment files, alone or with a collection; matched by exact name and filled, never overwritten; collection values in created environments; a globals file to Global variables; a new project keeps only the files' environments; the first one selected. `secret` values to the importer's per-environment overrides done 2026-10-21 too (ADR 032 amendment §8), and each environment's host (`UX-postman-env-base-url`, §9). Fully done.
 
 ## ⚑ Postman import: say what changed and what was dropped (UX-import-silent-changes)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
@@ -458,7 +459,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-import-api-strip-host ⚑ | P1 | S | Both | An absolute URL on another host with `/api/` imports as `/summary` on the project host; strip only the Base URL prefix. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-export-roundtrip ⚑ | P1 | M | Both | The export doesn't run in Postman: env-held values empty, no environment file, form-data → raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-preview-names | P2 | S | Power | The import tree shows method+path, not request names; tree roles without treeitems; 16px chevron. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |

@@ -1,4 +1,4 @@
-import { createProject } from '@/features/projects/api'
+import { createProject, listProjects, updateProject } from '@/features/projects/api'
 import { createFolder, listFolders } from '@/features/folders/api'
 import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { pickPathParams } from '@/lib/urlTokens'
@@ -33,6 +33,10 @@ import { defaultBodyMode, parseJsonBodyToFormRows, serializeFormRowsToJson, seri
 
 /** The name of each member's private local environment, which no other environment may take (ADR 037 §3). */
 const RESERVED_ENVIRONMENT_NAME = 'local'
+
+/** Where an environment's host goes when Postman keeps it in `baseUrl`, which is reserved for the
+ *  project's Base URL — the variable a Source Sync push fills too (UX-sync-no-base-url). */
+const API_HOST_VARIABLE = 'apiHost'
 
 // ── Postman raw shapes (parsed from unknown JSON) ─────────────────────────────
 
@@ -245,8 +249,13 @@ export interface ImportPlan {
   baseUrl: string | null
   /** The collection-variable key `baseUrl` was detected from, e.g. `'baseUrl'` or `'base_url'` — `null` when
    *  derived from endpoint paths instead. Paths starting with `{{<key>}}` are imported relative to the base. The
-   *  reserved `'baseUrl'` key is dropped from `collectionVariables`: its value becomes the literal `base_url`. */
+   *  reserved `'baseUrl'` key is dropped from `collectionVariables`: its value becomes the literal `base_url`, or
+   *  `apiHost`'s collection value when environment files set the host (see `hostVariable`). */
   baseUrlVariableKey: string | null
+  /** The variable the Base URL follows when environment files set each environment's host
+   *  (`baseUrl` is then `{{<hostVariable>}}…`), e.g. `'apiHost'` for Postman's reserved `baseUrl`.
+   *  `null` when the Base URL is the collection's own. */
+  hostVariable: string | null
   authWarnings: ImportPlanAuthWarning[]
   /** The collection's root auth, when it maps onto an app auth type — becomes a new
    *  project's Default Auth. `null` for no root auth, `noauth`, or an unmappable type. */
@@ -299,6 +308,12 @@ export interface ImportResult {
   environments: Array<{ id: string; name: string; created: boolean }>
   /** The first environment file's environment, selected for the importer. `null` without one. */
   selectedEnvironmentId: string | null
+  /** The project's Base URL when it follows the environment files' host variable (`plan.hostVariable`),
+   *  so each environment sends to its own host. `null` when the import didn't make it follow one. */
+  baseUrlFollows: string | null
+  /** An existing project's Base URL the import left alone although the environment files set their
+   *  hosts (`''` when it was empty but couldn't be saved). `null` otherwise. */
+  baseUrlKept: string | null
   /** Postman `secret` values saved as the importer's own per-environment overrides (ADR 036). */
   secretOverrideCount: number
   /** Secret values that couldn't be saved as overrides — each environment still has the key. */
@@ -550,7 +565,8 @@ function matchApiPrefix(path: string): { token: string; rest: string } | null {
 // host that serves `/api/users`), and only when the matched prefixes name one host token: two
 // different `{{hostA}}/api`, `{{hostB}}/api` prefixes can't both become the one Base URL, so
 // both keep their host.
-function stripApiPrefixes(endpoints: ImportPlanEndpoint[], skip: Set<string>): void {
+// Returns the host token it stripped (`''` when the prefix had none), or `null` when it stripped nothing.
+function stripApiPrefixes(endpoints: ImportPlanEndpoint[], skip: Set<string>): string | null {
   const matches = new Map<ImportPlanEndpoint, { token: string; rest: string }>()
   for (const ep of endpoints) {
     if (skip.has(ep._id)) continue
@@ -558,8 +574,47 @@ function stripApiPrefixes(endpoints: ImportPlanEndpoint[], skip: Set<string>): v
     if (match) matches.set(ep, match)
   }
   const tokens = new Set([...matches.values()].map((m) => m.token).filter((t) => t !== ''))
-  if (tokens.size > 1) return
+  if (tokens.size > 1 || matches.size === 0) return null
   for (const [ep, match] of matches) ep.path = match.rest
+  return [...tokens][0] ?? ''
+}
+
+/**
+ * An environment file's variables, with `baseUrl` — reserved for the project's Base URL — moved to
+ * `apiHost`, where the environment's own host can live. Left out when the file gives `apiHost` a
+ * value of its own; an empty `apiHost` row gives way to it.
+ */
+function environmentFileVariables(values: PostmanEnvValue[] | undefined): ImportPlanVariable[] {
+  const variables = enabledPostmanVariables(values)
+  const isApiHost = (v: ImportPlanVariable) => v.key.trim() === API_HOST_VARIABLE
+  const apiHostValued = variables.some((v) => isApiHost(v) && v.value)
+  const hasBaseUrl = variables.some((v) => isReservedBaseUrlKey(v.key))
+  return variables.flatMap((v) => {
+    if (isReservedBaseUrlKey(v.key)) return apiHostValued ? [] : [{ ...v, key: API_HOST_VARIABLE }]
+    return isApiHost(v) && !v.value && hasBaseUrl ? [] : [v]
+  })
+}
+
+/**
+ * The Base URL that follows the selected environment, when the requests reach their host through a
+ * variable an environment file sets: `{{base_url}}` stays `{{base_url}}`, a reserved `{{baseUrl}}`
+ * becomes `{{apiHost}}` (see `environmentFileVariables`), and `suffix` is what followed it (`/api`).
+ * For `baseUrl`, only a file that set `baseUrl` itself counts (`setsBaseUrl`) — an `apiHost` a file
+ * sets of its own may mean something else. `null` when no file sets the variable — the Base URL
+ * then stays as detected.
+ */
+function environmentHostBaseUrl(
+  hostKey: string,
+  suffix: string,
+  environments: ImportPlanEnvironment[],
+  setsBaseUrl: boolean,
+): { baseUrl: string; variable: string } | null {
+  const reserved = isReservedBaseUrlKey(hostKey)
+  const variable = reserved ? API_HOST_VARIABLE : hostKey.trim()
+  const setsHost = reserved
+    ? setsBaseUrl
+    : environments.some((env) => env.variables.some((v) => v.key.trim() === variable && v.value))
+  return setsHost ? { baseUrl: `{{${variable}}}${suffix}`, variable } : null
 }
 
 // Strips a leading `{{key}}` token, where `key` is the collection variable the base URL was
@@ -975,16 +1030,21 @@ export function buildImportPlan(
 ): ImportPlan {
   const environments: ImportPlanEnvironment[] = []
   const globalVariables: ImportPlanVariable[] = []
+  /** Whether an environment file sets a `baseUrl` of its own — before it is moved to `apiHost`. */
+  let setsBaseUrl = false
   for (const file of variableFiles ?? []) {
     const kind = detectFileType(file)
     const values = (file as PostmanEnvironment).values
     if (kind === 'globals') globalVariables.push(...enabledPostmanVariables(values))
     else if (kind === 'environment') {
-      environments.push({ name: (file as PostmanEnvironment).name?.trim() || 'Imported Environment', variables: enabledPostmanVariables(values) })
+      setsBaseUrl ||= enabledPostmanVariables(values).some((v) => isReservedBaseUrlKey(v.key) && !!v.value)
+      environments.push({ name: (file as PostmanEnvironment).name?.trim() || 'Imported Environment', variables: environmentFileVariables(values) })
     }
   }
 
   if (collectionJson === null) {
+    // Without a collection, only an environment's `baseUrl` (now `apiHost`) tells where its host is.
+    const host = environmentHostBaseUrl('baseUrl', '', environments, setsBaseUrl)
     return {
       collectionName: null,
       folders: [],
@@ -992,8 +1052,9 @@ export function buildImportPlan(
       collectionVariables: [],
       environments,
       globalVariables,
-      baseUrl: null,
+      baseUrl: host?.baseUrl ?? null,
       baseUrlVariableKey: null,
+      hostVariable: host?.variable ?? null,
       authWarnings: [],
       collectionAuth: null,
       flattenedFolderCount: 0,
@@ -1068,7 +1129,32 @@ export function buildImportPlan(
 
   // With no base URL detected, the shared `{{host}}/api` prefix becomes the Base URL the user
   // sets — see `stripApiPrefixes`.
-  if (!baseUrl) stripApiPrefixes(endpoints, relativeEndpointIds)
+  const apiPrefixToken = !baseUrl ? stripApiPrefixes(endpoints, relativeEndpointIds) : null
+
+  // Each environment's host (UX-postman-env-base-url): when the environment files set the variable
+  // the requests reach their host through, the Base URL becomes that variable, so Send goes to the
+  // selected environment's host instead of the collection's.
+  let host: ReturnType<typeof environmentHostBaseUrl> = null
+  // A templated `baseUrl` (`https://{{host}}/api`) keeps the Base URL as it is: its `{{host}}` already
+  // follows the environment, and as an `apiHost` value it would never resolve (one pass, `interpolate`).
+  if (baseUrlVariableKey !== null && !(isReservedBaseUrlKey(baseUrlVariableKey) && baseUrl?.includes('{{'))) {
+    host = environmentHostBaseUrl(baseUrlVariableKey, '', environments, setsBaseUrl)
+    // The collection's own host stays the value for an environment that sets none, as in Postman.
+    const hasApiHost = collectionVariables.some((v) => v.key.trim().toLowerCase() === API_HOST_VARIABLE.toLowerCase())
+    if (host && isReservedBaseUrlKey(baseUrlVariableKey) && baseUrl && !hasApiHost) {
+      collectionVariables.push({ key: API_HOST_VARIABLE, value: baseUrl })
+    }
+  } else if (apiPrefixToken) {
+    host = environmentHostBaseUrl(apiPrefixToken, '/api', environments, setsBaseUrl)
+  } else if (!baseUrl && endpoints.some((ep) => stripBaseUrlVariablePrefix(ep.path, 'baseUrl') !== null)) {
+    // `{{baseUrl}}/users` with no usable collection value: the reserved variable can't resolve, so
+    // the paths only work once they're relative to an `{{apiHost}}` Base URL.
+    host = environmentHostBaseUrl('baseUrl', '', environments, setsBaseUrl)
+    if (host) {
+      for (const ep of endpoints) ep.path = stripBaseUrlVariablePrefix(ep.path, 'baseUrl') ?? ep.path
+    }
+  }
+  if (host) baseUrl = host.baseUrl
 
   return {
     collectionName: col.info.name,
@@ -1079,6 +1165,7 @@ export function buildImportPlan(
     globalVariables,
     baseUrl,
     baseUrlVariableKey,
+    hostVariable: host?.variable ?? null,
     authWarnings,
     collectionAuth,
     flattenedFolderCount: flattenedFolderCounter.count,
@@ -1505,6 +1592,8 @@ export async function executeImport(
     placeholderUncheckedNames: [],
     environments: [],
     selectedEnvironmentId: null,
+    baseUrlFollows: null,
+    baseUrlKept: null,
     secretOverrideCount: 0,
     secretOverrideFailedNames: [],
     globalVariableCount: 0,
@@ -1531,6 +1620,7 @@ export async function executeImport(
     totalExamples +
     (hasCollVars ? 1 : 0) +
     plan.environments.length +
+    (destination?.mode === 'existing' && plan.hostVariable !== null ? 1 : 0) +
     (placeholderNames.length > 0 ? 1 : 0)
 
   function step(label: string) {
@@ -1721,6 +1811,40 @@ export async function executeImport(
       const { id, created } = resolvedEnvironments.get(name)!
       return { id, name, created }
     })
+  }
+
+  // ── Step 4b: an existing project's Base URL follows the environment ─────
+  // A new project is created with the template. An existing one gets it only while its Base URL is
+  // empty — one already set is the team's and stays, and the done screen says how to follow the
+  // environment instead (the same rule a push follows, UX-sync-no-base-url).
+  if (plan.hostVariable !== null) {
+    const template = plan.baseUrl ?? ''
+    if (destination.mode === 'new') {
+      result.baseUrlFollows = template
+    } else {
+      // Unread (or not found), the Base URL is left alone rather than taken for empty and overwritten.
+      const projects = await listProjects().catch(() => null)
+      const project = projects?.find((p) => p.id === projectId)
+      const current = project === undefined ? undefined : (project.base_url?.trim() ?? '')
+      if (current === undefined) {
+        result.baseUrlKept = ''
+      } else if (current === '') {
+        const saved = await updateProject(projectId, { base_url: template }).then(() => true, () => false)
+        if (saved) result.baseUrlFollows = template
+        else result.baseUrlKept = ''
+      } else if (current.includes(`{{${plan.hostVariable}}}`)) {
+        result.baseUrlFollows = current
+      } else {
+        result.baseUrlKept = current
+      }
+      step(
+        result.baseUrlFollows !== null
+          ? `The Base URL follows each environment's {{${plan.hostVariable}}}`
+          : result.baseUrlKept
+            ? `Kept the project's Base URL ${result.baseUrlKept}`
+            : "Couldn't set the project's Base URL",
+      )
+    }
   }
 
   // ── Step 5: Collection variables → every environment ─────────────────────

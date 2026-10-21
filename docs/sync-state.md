@@ -27,6 +27,10 @@ last_synced_commit: 2de3362
      reveal and saved [redacted] in History) carries its own README, user/technical scenario-suite, visual-guide
      captions and backlog edits. Stale images 09, 12 and 17 of visual-guide-workflows are logged in
      docs/stale-screenshots.md. -->
+<!-- 2026-10-21 (UX-postman-env-import, hosts / UX-postman-env-base-url): the slice after ecc9c24 (an environment's
+     baseUrl becomes its apiHost; the Base URL follows the host variable the environment files set; an existing
+     project's only while empty) carries its own README, endpoints and project-management user guides, ADR 032
+     amendment §9 and backlog edits. No visual-guide screenshot shows it. -->
 <!-- 2026-10-21 (UX-postman-env-import, secrets): the slice after 8c4dd2e (a Postman secret value becomes the
      importer's per-environment override; the environment declares the key with no value) carries its own README,
      endpoints user guide, ADR 032 amendment §8 and backlog edits. No visual-guide screenshot shows it. -->
