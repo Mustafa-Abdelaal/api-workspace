@@ -312,7 +312,10 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                   {plan.environments.map((env, i) => (
                     <li key={i} className="flex items-center justify-between gap-2 text-xs">
                       <span className="min-w-0 truncate text-foreground">{env.name}</span>
-                      <span className="shrink-0 text-muted-foreground">{pluralize(env.variables.length, 'variable')}</span>
+                      <span className="shrink-0 text-muted-foreground">
+                        {pluralize(env.variables.length, 'variable')}
+                        {secretCount(env.variables) > 0 && ` · ${secretCount(env.variables)} secret`}
+                      </span>
                     </li>
                   ))}
                   {plan.globalVariables.length > 0 && (
@@ -329,6 +332,12 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                     ? `An environment the project already has with the same name is updated: only variables with no value are filled in, nothing is overwritten. ${plan.environments.length === 1 ? 'It is' : 'The first one is'} selected for you after the import.`
                     : 'Only Global variables with no value are filled in, nothing is overwritten.'}
                 </p>
+                {plan.environments.some((env) => secretCount(env.variables) > 0) && (
+                  <p className="text-[10px] text-muted-foreground leading-snug">
+                    Secret values become your personal overrides for their environment — your
+                    teammates get the variable, not your value.
+                  </p>
+                )}
               </div>
             )}
 
@@ -556,6 +565,19 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 value were filled in, nothing was overwritten.
               </p>
             )}
+            {result.secretOverrideCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {result.secretOverrideCount === 1 ? '1 secret value was' : `${result.secretOverrideCount} secret values were`}{' '}
+                saved as your personal {result.secretOverrideCount === 1 ? 'override' : 'overrides'} for their environment (the Variables panel's Global
+                tab → Your overrides) — your teammates see the variable, not your value.
+              </p>
+            )}
+            {result.secretOverrideFailedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                These secret values couldn't be saved as your overrides — add them on the Variables
+                panel's Global tab → Your overrides: {result.secretOverrideFailedNames.join(', ')}.
+              </p>
+            )}
             {selectedEnvironmentName !== null && (
               <p className="text-xs text-muted-foreground">
                 Selected environment: <span className="font-medium text-foreground">{selectedEnvironmentName}</span>.
@@ -745,6 +767,10 @@ function dedupeAuthTypes(warnings: { originalAuthType: string }[]): string {
   if (unique.length <= 1) return unique.join('')
   if (unique.length === 2) return unique.join(' and ')
   return `${unique.slice(0, -1).join(', ')}, and ${unique[unique.length - 1]}`
+}
+
+function secretCount(variables: ImportPlan['environments'][number]['variables']): number {
+  return variables.filter((v) => v.secret).length
 }
 
 function pluralize(count: number, noun: string): string {

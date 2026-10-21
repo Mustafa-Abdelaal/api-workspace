@@ -42,13 +42,16 @@ vi.mock('@/features/variables/api', () => ({
   createEnvironmentVariable: vi.fn(),
   createGlobalVariable: vi.fn(),
   createProjectVariable: vi.fn(),
+  createVariableOverride: vi.fn(),
   deleteEnvironment: vi.fn(async () => undefined),
   listProjectVariables: vi.fn(),
   listEnvironments: vi.fn(),
   listEnvironmentVariables: vi.fn(),
   listGlobalVariables: vi.fn(),
+  listVariableOverrides: vi.fn(async () => []),
   updateEnvironmentVariable: vi.fn(),
   updateGlobalVariable: vi.fn(),
+  updateVariableOverride: vi.fn(),
 }))
 
 import { createProject } from '@/features/projects/api'
@@ -64,14 +67,18 @@ import {
   createEnvironmentVariable,
   createGlobalVariable,
   createProjectVariable,
+  createVariableOverride,
   deleteEnvironment,
   listProjectVariables,
   listEnvironments,
   listEnvironmentVariables,
   listGlobalVariables,
+  listVariableOverrides,
   updateEnvironmentVariable,
   updateGlobalVariable,
+  updateVariableOverride,
 } from '@/features/variables/api'
+import type { VariableOverride } from '@/types/variable'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -85,7 +92,7 @@ function makeCollection(overrides: Record<string, unknown> = {}) {
   }
 }
 
-function makeEnvFile(name: string, values: Array<{ key: string; value: string; enabled?: boolean }>) {
+function makeEnvFile(name: string, values: Array<{ key: string; value: string; enabled?: boolean; type?: string }>) {
   return { name, values }
 }
 
@@ -1083,6 +1090,17 @@ describe('buildImportPlan', () => {
     const plan = buildImportPlan(makeCollection(), [globals])
     expect(plan.environments).toEqual([])
     expect(plan.globalVariables).toEqual([{ key: 'token', value: 'abc' }])
+  })
+
+  it('marks a Postman secret value as secret', () => {
+    const plan = buildImportPlan(makeCollection(), [makeEnvFile('Staging', [
+      { key: 'password', value: 'p', type: 'secret' },
+      { key: 'host', value: 'h', type: 'default' },
+    ])])
+    expect(plan.environments[0].variables).toEqual([
+      { key: 'password', value: 'p', secret: true },
+      { key: 'host', value: 'h' },
+    ])
   })
 
   it('plans environment files without a collection', () => {
@@ -2888,6 +2906,120 @@ describe('executeImport — placeholder variables', () => {
       )
 
       expect(valuesIn(ENV_ID)).toEqual({ host: 'h' })
+    })
+
+    describe('secret values', () => {
+      let overrides: VariableOverride[]
+      const override = (environmentId: string | null, key: string, value: string | null): VariableOverride => ({
+        id: `vo-${environmentId}-${key}`, project_id: PROJECT, environment_id: environmentId, key, value, created_at: '', updated_at: '',
+      })
+      beforeEach(() => {
+        overrides = []
+        vi.mocked(listVariableOverrides).mockImplementation(async () => [...overrides])
+        vi.mocked(createVariableOverride).mockImplementation(async (_projectId, payload) => {
+          const row = override(payload.environment_id ?? null, payload.key, payload.value)
+          overrides.push(row)
+          return row
+        })
+        vi.mocked(updateVariableOverride).mockImplementation(async (id, payload) => {
+          const row = overrides.find((o) => o.id === id)!
+          row.value = payload.value ?? null
+          return row
+        })
+      })
+      const secretFile = (name: string) => makeEnvFile(name, [
+        { key: 'password', value: 's3cret', type: 'secret' },
+        { key: 'host', value: 'h' },
+      ])
+
+      it('saves a secret as the importer\'s override for its environment, declaring the key with no shared value', async () => {
+        givenEnvironments({})
+        const steps: string[] = []
+
+        const result = await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+        expect(valuesIn(ENV_ID)).toEqual({ password: null, host: 'h' })
+        expect(overrides.map((o) => [o.environment_id, o.key, o.value])).toEqual([[ENV_ID, 'password', 's3cret']])
+        expect(result.secretOverrideCount).toBe(1)
+        expect(result.secretOverrideFailedNames).toEqual([])
+      })
+
+      it('keeps an override the user already has, and fills an empty one', async () => {
+        givenEnvironments({ Staging: [['password', null], ['token', null]] })
+        overrides = [override('Staging', 'password', 'mine'), override('Staging', 'token', null)]
+        const file = makeEnvFile('Staging', [
+          { key: 'password', value: 'theirs', type: 'secret' },
+          { key: 'token', value: 't', type: 'secret' },
+        ])
+
+        const result = await executeImport(buildImportPlan(null, [file]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(overrides.map((o) => [o.key, o.value])).toEqual([['password', 'mine'], ['token', 't']])
+        expect(createVariableOverride).not.toHaveBeenCalled()
+        expect(result.secretOverrideCount).toBe(1)
+      })
+
+      it('saves no override that would shadow the user\'s all-environments one', async () => {
+        givenEnvironments({ Staging: [['password', null]] })
+        overrides = [override(null, 'password', 'mine')]
+
+        const result = await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(createVariableOverride).not.toHaveBeenCalled()
+        expect(result.secretOverrideCount).toBe(0)
+      })
+
+      it('names a secret the server refuses and still finishes', async () => {
+        givenEnvironments({ Staging: [] })
+        vi.mocked(createVariableOverride).mockRejectedValue(new Error('The key has already been taken.'))
+        const steps: string[] = []
+
+        const result = await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+        expect(result.secretOverrideFailedNames).toEqual(['password'])
+        expect(result.secretOverrideCount).toBe(0)
+        expect(result.selectedEnvironmentId).toBe('Staging')
+        expect(valuesIn('Staging')).toEqual({ password: null, host: 'h' })
+        expect(steps).toContain('Filled 1 variable in environment "Staging"')
+      })
+
+      it('says in the progress line how many secrets it saved as overrides', async () => {
+        givenEnvironments({ Staging: [] })
+        const steps: string[] = []
+
+        await executeImport(buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'password', value: 's', type: 'secret' }])]), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
+
+        expect(steps).toContain('Environment "Staging" · 1 secret value saved as your override')
+      })
+
+      it('saves no override where the environment already has a shared value', async () => {
+        givenEnvironments({ Staging: [['password', 'team-value']] })
+
+        const result = await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(valuesIn('Staging')).toEqual({ password: 'team-value', host: 'h' })
+        expect(createVariableOverride).not.toHaveBeenCalled()
+        expect(result.secretOverrideCount).toBe(0)
+      })
+
+      it('names the secrets it couldn\'t save when the overrides can\'t be read, still declaring the keys', async () => {
+        givenEnvironments({})
+        vi.mocked(listVariableOverrides).mockRejectedValue(new Error('Network error'))
+
+        const result = await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(valuesIn(ENV_ID)).toEqual({ password: null, host: 'h' })
+        expect(createVariableOverride).not.toHaveBeenCalled()
+        expect(result.secretOverrideFailedNames).toEqual(['password'])
+      })
+
+      it('reads the overrides only when a file has a secret', async () => {
+        givenEnvironments({})
+
+        await executeImport(buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'host', value: 'h' }])]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(listVariableOverrides).not.toHaveBeenCalled()
+      })
     })
 
     describe('globals', () => {

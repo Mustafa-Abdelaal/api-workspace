@@ -15,8 +15,11 @@ import {
   listEnvironments,
   listEnvironmentVariables,
   listGlobalVariables,
+  listVariableOverrides,
+  createVariableOverride,
   updateEnvironmentVariable,
   updateGlobalVariable,
+  updateVariableOverride,
 } from '@/features/variables/api'
 import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
 import { parseVariableChips } from '@/features/request/components/variableChipParsing'
@@ -125,6 +128,8 @@ interface PostmanEnvValue {
   key: string
   value?: string
   enabled?: boolean
+  /** `'secret'` for a value Postman masks; `'default'` (or absent) otherwise. */
+  type?: string
 }
 
 /** An environment export, or a globals export (`_postman_variable_scope: 'globals'`), which has
@@ -210,6 +215,9 @@ export interface ImportPlanEndpoint {
 export interface ImportPlanVariable {
   key: string
   value: string | null
+  /** An environment file's Postman `secret` value — it becomes the importer's personal override
+   *  for that environment (ADR 036), never a value the whole team reads. */
+  secret?: boolean
 }
 
 /** One Postman environment file, in the order the files were chosen. */
@@ -291,6 +299,10 @@ export interface ImportResult {
   environments: Array<{ id: string; name: string; created: boolean }>
   /** The first environment file's environment, selected for the importer. `null` without one. */
   selectedEnvironmentId: string | null
+  /** Postman `secret` values saved as the importer's own per-environment overrides (ADR 036). */
+  secretOverrideCount: number
+  /** Secret values that couldn't be saved as overrides — each environment still has the key. */
+  secretOverrideFailedNames: string[]
   /** Global variables a globals file added or filled in. */
   globalVariableCount: number
   /** Global variables the server refused, or all of them when the existing ones couldn't be read. */
@@ -949,7 +961,7 @@ function traverseItems(
 function enabledPostmanVariables(values: PostmanEnvValue[] | undefined): ImportPlanVariable[] {
   return (values ?? [])
     .filter((v) => v.enabled !== false && v.key)
-    .map((v) => ({ key: v.key, value: v.value ?? null }))
+    .map((v) => ({ key: v.key, value: v.value ?? null, ...(v.type === 'secret' && { secret: true }) }))
 }
 
 /**
@@ -1493,6 +1505,8 @@ export async function executeImport(
     placeholderUncheckedNames: [],
     environments: [],
     selectedEnvironmentId: null,
+    secretOverrideCount: 0,
+    secretOverrideFailedNames: [],
     globalVariableCount: 0,
     globalVariableFailedNames: [],
   }
@@ -1736,17 +1750,42 @@ export async function executeImport(
   const collectionValues = new Map(
     plan.collectionVariables.flatMap((v) => (v.value ? [[v.key.trim().toLowerCase(), v.value] as const] : [])),
   )
+  // A Postman `secret` value becomes the importer's own override for that environment (ADR 036):
+  // the shared environment only declares the key, with no value, for teammates to fill in with
+  // theirs. Read once, only when a file has one; unreadable, every secret is named as not saved.
+  const hasSecrets = plan.environments.some((file) => file.variables.some((v) => v.secret))
+  const overrides = hasSecrets ? await listVariableOverrides(projectId).catch(() => null) : []
   for (const file of plan.environments) {
     const env = resolvedEnvironments.get(environmentNameFor(file.name))!
     const rows = new Map((await listEnvironmentVariables(env.id)).map((row) => [row.key.trim().toLowerCase(), row]))
     const fileKeys = new Set(file.variables.map((v) => v.key.trim().toLowerCase()))
     let written = 0
+    let savedSecrets = 0
     for (const v of file.variables) {
       const key = v.key.trim()
       const lower = key.toLowerCase()
       // `baseUrl` is reserved for the project's Base URL, which no environment variable can hold.
       if (!key || isReservedBaseUrlKey(key)) continue
       const row = rows.get(lower)
+      if (v.secret) {
+        if (!row) rows.set(lower, await createEnvironmentVariable(env.id, { key, value: null }))
+        // Fill only: not when the environment already had a shared value, or this user an override
+        // with a value — this environment's own, or an all-environments one it would shadow (ADR 036 §3).
+        if (!v.value || env.valued.has(lower)) continue
+        const sameKey = (o: { key: string }) => o.key.trim().toLowerCase() === lower
+        const existing = overrides?.find((o) => o.environment_id === env.id && sameKey(o))
+        if (existing?.value || overrides?.some((o) => o.environment_id === null && sameKey(o) && o.value)) continue
+        try {
+          if (overrides === null) throw new Error('Your overrides could not be read')
+          if (existing) await updateVariableOverride(existing.id, { value: v.value })
+          else overrides.push(await createVariableOverride(projectId, { key: row?.key.trim() ?? key, value: v.value, environment_id: env.id }))
+          result.secretOverrideCount++
+          savedSecrets++
+        } catch {
+          result.secretOverrideFailedNames.push(key)
+        }
+        continue
+      }
       if (!row) {
         rows.set(lower, await createEnvironmentVariable(env.id, { key, value: v.value }))
         written++
@@ -1767,12 +1806,17 @@ export async function executeImport(
     const renamedNote = file.name === RESERVED_ENVIRONMENT_NAME
       ? ` ("${RESERVED_ENVIRONMENT_NAME}" is reserved for your private local environment)`
       : ''
+    const secretsNote = savedSecrets > 0
+      ? ` · ${savedSecrets} secret value${savedSecrets === 1 ? '' : 's'} saved as your override${savedSecrets === 1 ? '' : 's'}`
+      : ''
     step(
-      env.created
+      (env.created
         ? `Created environment "${env.name}"${renamedNote}`
         : written > 0
           ? `Filled ${written} variable${written === 1 ? '' : 's'} in environment "${env.name}"${renamedNote}`
-          : `Environment "${env.name}" already had every value${renamedNote}`,
+          : savedSecrets > 0
+            ? `Environment "${env.name}"${renamedNote}`
+            : `Environment "${env.name}" already had every value${renamedNote}`) + secretsNote,
     )
   }
 

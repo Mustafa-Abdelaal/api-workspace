@@ -72,6 +72,8 @@ const MOCK_RESULT: ImportResult = {
   placeholderUncheckedNames: [],
   environments: [],
   selectedEnvironmentId: null,
+  secretOverrideCount: 0,
+  secretOverrideFailedNames: [],
   globalVariableCount: 0,
   globalVariableFailedNames: [],
 }
@@ -519,6 +521,25 @@ describe('environment and globals files', () => {
     expect(vi.mocked(executeImport).mock.calls[0][1]).toBeNull()
     expect(screen.getByText(/added to your Global variables/i)).toBeInTheDocument()
     expect(screen.queryByText(/The project has been selected/i)).not.toBeInTheDocument()
+  })
+
+  it('counts secret values per environment and says they become personal overrides', async () => {
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...ENV_PLAN,
+      environments: [{ name: 'Staging', variables: [{ key: 'password', value: 'p', secret: true }, { key: 'host', value: 'h' }] }],
+    })
+    vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, secretOverrideCount: 1, secretOverrideFailedNames: ['apiKey'] })
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
+
+    await waitFor(() => expect(screen.getByRole('list', { name: 'Environment and globals files' })).toHaveTextContent('Staging2 variables · 1 secret'))
+    expect(screen.getByText(/Secret values become your personal overrides/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(screen.getByText(/1 secret value was saved as your personal override for their environment/)).toBeInTheDocument())
+    expect(screen.getByText(/couldn't be saved as your overrides/)).toHaveTextContent('apiKey')
   })
 
   it('selects the imported environment and says which environments were created or filled', async () => {
