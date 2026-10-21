@@ -742,6 +742,90 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertNull($payment()->enum_labels);
     }
 
+    private function filteredListPaths(): array
+    {
+        return ['/api/orders' => ['get' => [
+            'parameters' => [
+                ['name' => 'status', 'in' => 'query', 'required' => true, 'description' => 'Order status', 'schema' => [
+                    'type' => 'string', 'enum' => ['pending', 'paid', 'cancelled'], 'x-enum-varnames' => ['Pending', 'Paid', 'Cancelled'],
+                ]],
+                ['name' => 'item_types[]', 'in' => 'query', 'schema' => ['type' => 'array', 'items' => ['type' => 'integer', 'enum' => [1, 2]]]],
+                ['name' => 'per_page', 'in' => 'query', 'schema' => ['type' => 'integer', 'default' => 15]],
+            ],
+            'responses' => ['204' => ['description' => '']],
+        ]]];
+    }
+
+    public function test_query_params_carry_what_the_document_says_about_them(): void
+    {
+        $this->push(['spec' => $this->spec($this->filteredListPaths())])->assertStatus(200);
+
+        $orders = $this->endpoint('GET /api/orders');
+        $docs = [
+            ['key' => 'status', 'description' => 'Order status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid', 'cancelled'], 'enum_labels' => ['Pending', 'Paid', 'Cancelled'], 'example' => null, 'default_value' => null],
+            ['key' => 'item_types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => null, 'example' => null, 'default_value' => null],
+            ['key' => 'per_page', 'description' => null, 'type' => 'integer', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => '15'],
+        ];
+        $owner = User::findOrFail($this->project->created_by);
+        $this->actingAs($owner)->getJson("/api/endpoints/{$orders->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_param_docs', $docs)
+            // The rows themselves are unchanged: the team layer keeps only key, value and on/off.
+            ->assertJsonPath('data.query_params', [
+                ['key' => 'status', 'value' => '', 'enabled' => true],
+                ['key' => 'item_types[]', 'value' => '', 'enabled' => false],
+                ['key' => 'per_page', 'value' => '15', 'enabled' => false],
+            ]);
+
+        // Source layer: the endpoint API never sets them, and a hand-made endpoint has none.
+        $this->actingAs($owner)->putJson("/api/endpoints/{$orders->id}", ['query_param_docs' => [['key' => 'hacked']]])
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_param_docs', $docs);
+        $handMade = Endpoint::factory()->create(['project_id' => $this->project->id]);
+        $this->actingAs($owner)->getJson("/api/endpoints/{$handMade->id}")->assertJsonPath('data.query_param_docs', null);
+
+        // A push that drops a description clears it.
+        $paths = $this->filteredListPaths();
+        unset($paths['/api/orders']['get']['parameters'][0]['description']);
+        $this->push(['override' => false, 'spec' => $this->spec($paths)])->assertStatus(200);
+        $this->assertNull($orders->fresh()->query_param_docs[0]['description']);
+    }
+
+    public function test_query_param_docs_fill_in_on_a_push_whose_contract_did_not_change(): void
+    {
+        $this->push(['spec' => $this->spec($this->filteredListPaths())])->assertStatus(200);
+        $orders = $this->endpoint('GET /api/orders');
+        // A row imported before the docs were stored.
+        $orders->update(['query_param_docs' => null]);
+
+        $this->push(['override' => false, 'spec' => $this->spec($this->filteredListPaths())])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.unchanged', 1)
+            ->assertJsonPath('data.changes', []);
+
+        $this->assertSame(['status', 'item_types[]', 'per_page'], array_column($orders->fresh()->query_param_docs, 'key'));
+        // Once they're current, the same document writes nothing again.
+        $this->push(['override' => false, 'spec' => $this->spec($this->filteredListPaths())])->assertJsonPath('data.status', 'unchanged');
+    }
+
+    public function test_an_unchanged_push_leaves_a_row_another_environment_wrote_alone(): void
+    {
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->filteredListPaths())])->assertStatus(200);
+        // Staging's `status` has one more value, and staging pushes last, so the row holds staging's.
+        $staging = $this->filteredListPaths();
+        $staging['/api/orders']['get']['parameters'][0]['schema']['enum'][] = 'refunded';
+        $staging['/api/orders']['get']['parameters'][0]['schema']['x-enum-varnames'][] = 'Refunded';
+        $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec($staging)])->assertStatus(200);
+        $orders = $this->endpoint('GET /api/orders');
+        $this->assertContains('refunded', $orders->fresh()->query_param_docs[0]['enum_values']);
+
+        // Production redeploys unchanged: its docs differ from the row's, but the row is staging's.
+        $this->push(['override' => false, 'environment' => 'production', 'spec' => $this->spec($this->filteredListPaths())])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged');
+        $this->assertContains('refunded', $orders->fresh()->query_param_docs[0]['enum_values']);
+    }
+
     public function test_an_absolute_server_url_seeds_an_empty_base_url_only(): void
     {
         $servers = ['servers' => [['url' => 'https://{tenant}.example.com/api/', 'variables' => ['tenant' => ['default' => 'acme']]]]];

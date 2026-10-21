@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
-import { Plus, X } from 'lucide-react'
+import { AlertTriangle, Info, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { extractPathParamKeys } from '@/lib/urlTokens'
@@ -9,6 +9,9 @@ import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
 import { PathParamRows } from './PathParamRows'
 import { FieldNote } from '@/components/FieldNote'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
+import { EnumValueInput } from './EnumValueInput'
+import { isOffEnumValue, offEnumMessage } from '@/lib/enumValue'
 import { NotSavedHint } from './NotSavedHint'
 import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
@@ -160,6 +163,12 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
     applyRows(parseBulkKeyValue(text).map((row) => ({ ...row, id: crypto.randomUUID() })))
   }
 
+  // What the document says about each key (UX-run-query-params-no-metadata); a key it lacks has none.
+  const docsByKey = useMemo(
+    () => new Map((endpoint?.query_param_docs ?? []).map((doc) => [doc.key, doc])),
+    [endpoint?.query_param_docs],
+  )
+
   const activeCount = rows.filter((r) => r.enabled && (r.key ?? '').trim()).length
   const keysHintId = sourceManaged ? `${tabId}-query-keys-not-saved` : undefined
 
@@ -253,6 +262,15 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
             {rows.map((row) => {
               const note = findFieldNote(fieldNotes, 'query', row.key ?? '')
               const noteId = note ? fieldNoteId(`${tabId}-query`, row.id) : undefined
+              const doc = docsByKey.get(row.key ?? '')
+              const allowed = doc?.enum_values?.length ? doc.enum_values : null
+              const offEnum = allowed !== null && isOffEnumValue(row.value ?? '', allowed)
+              const description = doc?.description?.trim() || null
+              const hintId = description ? `${fieldNoteId(`${tabId}-query`, row.id)}-hint` : undefined
+              const enumNoteId = offEnum ? `${fieldNoteId(`${tabId}-query`, row.id)}-enum` : undefined
+              const describedBy = [hintId, enumNoteId, noteId].filter(Boolean).join(' ') || undefined
+              // The document's example, else its default, shows in an empty value.
+              const placeholder = doc?.example ? `e.g. ${doc.example}` : doc?.default_value ? `default: ${doc.default_value}` : 'value'
               return (
               <div key={row.id} className="flex flex-col gap-0.5">
               <div className="flex items-center gap-1">
@@ -263,29 +281,46 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                   className="w-3 h-3 shrink-0 accent-primary cursor-pointer"
                   aria-label="Enable parameter"
                 />
-                <input
-                  className={cn(
-                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors',
-                    !row.enabled && 'opacity-50',
+                <div className={cn('flex-1 min-w-0 flex items-center gap-1', !row.enabled && 'opacity-50')}>
+                  <input
+                    className="flex-1 min-w-0 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring transition-colors"
+                    placeholder="key"
+                    value={row.key ?? ''}
+                    onChange={(e) => updateRow(row.id, { key: e.target.value })}
+                    aria-label="Parameter key"
+                    aria-describedby={keysHintId}
+                  />
+                  {doc?.type && (
+                    <span className="shrink-0 text-[11px] font-mono text-muted-foreground">{doc.type}</span>
                   )}
-                  placeholder="key"
-                  value={row.key ?? ''}
-                  onChange={(e) => updateRow(row.id, { key: e.target.value })}
-                  aria-label="Parameter key"
-                  aria-describedby={keysHintId}
-                />
-                <VariableInput
-                  className={cn(
-                    'flex-1 h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 transition-colors shadow-none',
-                    !row.enabled && 'opacity-50',
-                  )}
-                  placeholder="value"
-                  value={row.value ?? ''}
-                  onChange={(v) => updateRow(row.id, { value: v })}
-                  suggestions={suggestions}
-                  aria-label="Parameter value"
-                  aria-describedby={noteId}
-                />
+                  {doc && <FieldFlags required={doc.required} nullable={false} side="request" className="shrink-0" />}
+                </div>
+                {allowed ? (
+                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50')}>
+                    <EnumValueInput
+                      value={row.value ?? ''}
+                      onChange={(v) => updateRow(row.id, { value: v })}
+                      allowed={allowed}
+                      labels={doc?.enum_labels ?? null}
+                      suggestions={suggestions}
+                      label="Parameter value"
+                      name={row.key ?? ''}
+                      aria-describedby={describedBy}
+                    />
+                  </div>
+                ) : (
+                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50')}>
+                    <VariableInput
+                      className="h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 transition-colors shadow-none"
+                      placeholder={placeholder}
+                      value={row.value ?? ''}
+                      onChange={(v) => updateRow(row.id, { value: v })}
+                      suggestions={suggestions}
+                      aria-label="Parameter value"
+                      aria-describedby={describedBy}
+                    />
+                  </div>
+                )}
                 <button
                   className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
                   onClick={() => removeRow(row.id)}
@@ -294,6 +329,19 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                   <X size={10} />
                 </button>
               </div>
+              {/* The document's description of the param, then a warning, then the team's note */}
+              {description && hintId && (
+                <p id={hintId} className="flex items-start gap-1 pl-5 pr-7 text-[11px] leading-snug text-muted-foreground">
+                  <Info size={11} aria-hidden="true" className="mt-px shrink-0" />
+                  <span className="min-w-0 break-words">{description}</span>
+                </p>
+              )}
+              {offEnum && enumNoteId && (
+                <p id={enumNoteId} className="flex items-start gap-1 pl-5 pr-7 text-[11px] leading-snug text-amber-700 dark:text-amber-400">
+                  <AlertTriangle size={11} aria-hidden="true" className="mt-px shrink-0" />
+                  <span className="min-w-0 break-words">{offEnumMessage(allowed, doc?.enum_labels ?? null)}</span>
+                </p>
+              )}
               {note && noteId && <FieldNote id={noteId} note={note} className="pl-5 pr-7" />}
               </div>
               )

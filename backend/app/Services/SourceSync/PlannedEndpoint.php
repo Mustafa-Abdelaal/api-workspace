@@ -36,5 +36,7 @@ final class PlannedEndpoint
         /** The body a project with an integration creates the endpoint with: only the fields with a
          *  spec example or default, never a type placeholder (ADR 038 §3); null when none has one. */
         public readonly ?string $seededBody = null,
+        /** @var list<array<string, mixed>> what the document says about each query param, in `queryParams` order (source layer) */
+        public readonly array $queryParamDocs = [],
     ) {}
 }

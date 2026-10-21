@@ -39,7 +39,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ### ⚑ ENUM-INPUT Enum parameters: pick from the allowed values
 
-- [x] **Done 2026-10-21 for body fields** as designed below: `EnumValueInput` in the Form (nested rows and F24c samples included) with **Variable or custom value…** and the amber note (`lib/enumValue.ts`). **Strictness settled by the batch-run coordinator on 2026-10-21: warn, never block.** Labels shipped with UX-sync-enum-labels (2026-10-21); query and path params wait for UX-run-query-params-no-metadata, which should reuse `EnumValueInput`.
+- [x] **Done 2026-10-21 for body fields** as designed below: `EnumValueInput` in the Form (nested rows and F24c samples included) with **Variable or custom value…** and the amber note (`lib/enumValue.ts`). **Strictness settled by the batch-run coordinator on 2026-10-21: warn, never block.** Labels shipped with UX-sync-enum-labels (2026-10-21); query params got it with UX-run-query-params-no-metadata (2026-10-21); path params stay text.
 
 **Status:** proposed by the user on 2026-10-20: *"why not have those parameters literally be a new ENUM type here? where user can pick only from the available values?"* Agent's notes and recommendation below; confirm the strictness when it is promoted.
 **What exists:** the contract already has an `enum` field type (`FieldType::Enum`, `fields.enum_values`; FieldTable, FieldRow and NewFieldRow edit it), and synced request fields keep their enum values. The gap is the request inputs: the Form body rows, the Params tab and path params take free text, so the allowed values show up only in Contract.
@@ -269,6 +269,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Size:** L (schema + mapper + UI; sender change in PMS). **Decision (user, 2026-10-17):** **A, structured labels.** No plain-text comments in descriptions.
 
 ## ⚑ Sync: query-param metadata (UX-run-query-params-no-metadata)
+- [x] **Done 2026-10-21** as option A: an additive, source-layer `endpoints.query_param_docs` (description, type, required, enum values and labels, example, default) written by every import, on `EndpointResource`; the Params tab shows the type, a **required** tag, the description and the example/default placeholder, and an enum param (or a list with enum items) uses `EnumValueInput` with the off-list note, warn never block. **Not done:** the boolean true/false toggle (a boolean param shows its type and stays text, so `1`/`0` still work) and the Run-view sample merge for query params (F24c's note).
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** query-param rows are `{key, value, enabled}`. The mapper drops the param's description, type, enum and required (PMS: 0 of 27 described).
 **Options:** **A (recommended):** additive source-layer `description`/`type`/`required`/`enum` on synced param rows, a Description column, type badges and a boolean toggle. **B:** show the spec's param info only in Contract.

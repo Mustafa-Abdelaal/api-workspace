@@ -259,6 +259,8 @@ class OpenApiImportService
                 // A shared import always writes a local-only row its document has, which makes it shared.
                 if ($writable && ($dto->override
                     || ($localOwner === null && $row?->local_owner_id !== null)
+                    // Docs a row written before they were stored lacks; only on the row this contract wrote.
+                    || ($row !== null && $row->source_hash === $endpoint->hash && $this->hasStaleQueryParamDocs($row, $endpoint))
                     || ($managed && $row !== null && $this->isRelabelled($project, $row, $endpoint, $folderIds)))) {
                     $writes[] = [$endpoint, $row];
                 }
@@ -488,23 +490,31 @@ class OpenApiImportService
             if ($row->source_removed_at !== null) {
                 $this->endpointService->clearRemovedForImport($project, $row);
             }
+            // What the document says about the query params, for a row written before they were
+            // stored; any change to them changes the hash too.
+            $docs = $this->hasStaleQueryParamDocs($row, $planned) ? ['query_param_docs' => $this->queryParamDocs($planned)] : [];
             if ($managed) {
                 // Source layer, whatever `override` says (ADR 038 §2), and a query key this source
                 // dropped that another source kept on the row until now (§3).
-                $labels = ['name' => $planned->name, 'description' => $planned->description];
+                $labels = ['name' => $planned->name, 'description' => $planned->description, ...$docs];
                 $queryParams = $this->managedQueryParams($row, $planned, $previousQueryKeys ?? []);
                 if ($queryParams !== null) {
                     $labels['query_params'] = $queryParams === [] ? null : $queryParams;
                 }
-                if ($row->name !== $planned->name || $row->description !== $planned->description || $queryParams !== null) {
+                if ($row->name !== $planned->name || $row->description !== $planned->description || $queryParams !== null || $docs !== []) {
                     $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($labels), $planned->hash);
                 }
                 $folderId = $this->folder($project, $planned->folderPath, $folderIds);
                 if ($row->folder_id !== $folderId) {
                     $this->endpointService->placeInFolderForImport($project, $row, $folderId);
                 }
-            } elseif ($this->isMisplaced($row, $planned)) {
-                $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
+            } else {
+                if ($docs !== []) {
+                    $this->endpointService->updateContractForImport($project, $row, EndpointDTO::fromArray($docs), $planned->hash);
+                }
+                if ($this->isMisplaced($row, $planned)) {
+                    $this->endpointService->placeInFolderForImport($project, $row, $this->folder($project, $planned->folderPath, $folderIds));
+                }
             }
 
             return;
@@ -534,6 +544,7 @@ class OpenApiImportService
             'method' => $planned->method,
             'path' => $planned->path,
             'path_params' => $pathParams === [] ? null : $pathParams,
+            'query_param_docs' => $this->queryParamDocs($planned),
             'resource_id' => $resourceId,
             'response_shape' => $planned->responseShape,
             'response_wrapped' => $planned->responseWrapped,
@@ -623,6 +634,19 @@ class OpenApiImportService
         return $row->name !== $planned->name
             || $row->description !== $planned->description
             || $row->folder_id !== $this->folder($project, $planned->folderPath, $folderIds);
+    }
+
+    /** What the document says about the query params, null when it has none. @return list<array<string, mixed>>|null */
+    private function queryParamDocs(PlannedEndpoint $planned): ?array
+    {
+        return $planned->queryParamDocs === [] ? null : $planned->queryParamDocs;
+    }
+
+    /** The stored query-param docs differ from the document's (MySQL's JSON re-sorts object keys, so
+     *  the comparison ignores key order). */
+    private function hasStaleQueryParamDocs(Endpoint $row, PlannedEndpoint $planned): bool
+    {
+        return $row->getAttribute('query_param_docs') != $this->queryParamDocs($planned);
     }
 
     /**

@@ -13,6 +13,21 @@ export interface QueryParamRow {
   enabled: boolean
 }
 
+/** What the OpenAPI document says about one query param (UX-run-query-params-no-metadata): source
+ *  layer, written by imports only. `type` is a field type (`enum` for a scalar with allowed values;
+ *  an `array` keeps its items' allowed values in `enum_values`). `enum_labels` has one label or
+ *  null per `enum_values` entry. */
+export interface QueryParamDoc {
+  key: string
+  description: string | null
+  type: string | null
+  required: boolean
+  enum_values: string[] | null
+  enum_labels: (string | null)[] | null
+  example: string | null
+  default_value: string | null
+}
+
 export interface EndpointHeaderRow {
   key: string
   value: string
@@ -54,6 +69,8 @@ export interface Endpoint {
   auth_type: EndpointAuthType
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
+  /** What the document says about each query param; `null` on hand-made endpoints. Optional like `notes`. */
+  query_param_docs?: QueryParamDoc[] | null
   headers: EndpointHeaderRow[] | null
   /** Values for the path's Postman-style `:name` segments, keyed by name (without the `:`). */
   path_params: Record<string, string> | null

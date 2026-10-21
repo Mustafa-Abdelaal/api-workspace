@@ -167,6 +167,7 @@ final class OpenApiMapper
         }, $operation['path']);
 
         $queryParams = [];
+        $queryParamDocs = [];
         foreach ($operation['parameters'] as $parameter) {
             if ($parameter['in'] !== 'query') {
                 continue;
@@ -177,6 +178,7 @@ final class OpenApiMapper
                 'value' => self::stringify($parameter['example'] ?? $schema['example'] ?? $schema['default'] ?? null) ?? '',
                 'enabled' => ($parameter['required'] ?? false) === true,
             ];
+            $queryParamDocs[] = $this->queryParamDoc($parameter, $schema);
         }
 
         [$bodyMode, $requestSchema, $typedBody] = $this->requestBody($spec);
@@ -239,6 +241,7 @@ final class OpenApiMapper
             path: $path,
             pathParamKeys: array_values(array_unique($pathParamKeys)),
             queryParams: $queryParams,
+            queryParamDocs: $queryParamDocs,
             name: $name,
             description: is_string($spec['description'] ?? null) && trim($spec['description']) !== '' ? $spec['description'] : null,
             folderPath: $folderPath,
@@ -735,6 +738,46 @@ final class OpenApiMapper
         $type = is_array($branch) ? ($branch['type'] ?? 'object') : 'object';
 
         return is_array($type) ? implode('/', array_filter($type, 'is_string')) : (string) $type;
+    }
+
+    /**
+     * What the document says about a query parameter, read like a request field: the parameter's own
+     * description and example win over its schema's. A list's allowed values are its items' enum, so
+     * each `status[]` row picks from them.
+     *
+     * @return array{key: string, description: ?string, type: string, required: bool, enum_values: list<string>|null, enum_labels: list<string|null>|null, example: ?string, default_value: ?string}
+     */
+    private function queryParamDoc(array $parameter, array $schema): array
+    {
+        $property = $schema;
+        if (is_string($parameter['description'] ?? null) && trim($parameter['description']) !== '') {
+            $property['description'] = $parameter['description'];
+        }
+        if (array_key_exists('example', $parameter)) {
+            $property['example'] = $parameter['example'];
+        }
+        $field = $this->field($parameter['name'], $property, ($parameter['required'] ?? false) === true, null);
+        $enumValues = $field->enumValues;
+        $enumLabels = $field->enumLabels;
+        if ($field->type === FieldType::ArrayType->value) {
+            $items = $this->resolve($this->resolve($schema)['schema']['items'] ?? null)['schema'];
+            $enum = array_filter($this->list($items['enum'] ?? null), fn (mixed $value) => $value !== null);
+            if ($enum !== []) {
+                $enumValues = array_values(array_map(fn (mixed $value) => (string) self::stringify($value), $enum));
+                $enumLabels = $this->enumLabels($items, array_keys($enum));
+            }
+        }
+
+        return [
+            'key' => $parameter['name'],
+            'description' => $field->description,
+            'type' => $field->type,
+            'required' => $field->required,
+            'enum_values' => $enumValues,
+            'enum_labels' => $enumLabels,
+            'example' => $field->example,
+            'default_value' => $field->defaultValue,
+        ];
     }
 
     /** Operation and path-item parameters merged (the operation's win), `$ref`s followed. @return list<array> */

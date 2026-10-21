@@ -17,6 +17,8 @@ class EndpointResource extends JsonResource
         $shape = $endpoint->getAttribute('response_shape');
         /** @var list<array{json_path: string, variable_key: string, scope: string}>|null $chainRules the model's array cast */
         $chainRules = $endpoint->getAttribute('chain_rules');
+        /** @var list<array<string, mixed>>|null $queryParamDocs the model's array cast */
+        $queryParamDocs = $endpoint->getAttribute('query_param_docs');
 
         return [
             'id' => $this->id,
@@ -39,6 +41,18 @@ class EndpointResource extends JsonResource
             'auth_type' => $this->auth_type->value,
             'auth_config' => $this->auth_config,
             'query_params' => $this->query_params,
+            // What the OpenAPI document says about each query param (source layer, written by imports
+            // only); null on hand-made rows. Rebuilt in contract order, as MySQL re-sorts object keys.
+            'query_param_docs' => $queryParamDocs === null ? null : array_map(fn (array $doc): array => [
+                'key' => $doc['key'],
+                'description' => $doc['description'] ?? null,
+                'type' => $doc['type'] ?? null,
+                'required' => (bool) ($doc['required'] ?? false),
+                'enum_values' => $doc['enum_values'] ?? null,
+                'enum_labels' => $doc['enum_labels'] ?? null,
+                'example' => $doc['example'] ?? null,
+                'default_value' => $doc['default_value'] ?? null,
+            ], $queryParamDocs),
             'headers' => $this->headers,
             'path_params' => $this->path_params,
             'body' => $this->body,

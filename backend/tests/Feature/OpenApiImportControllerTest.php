@@ -153,6 +153,35 @@ class OpenApiImportControllerTest extends TestCase
             ->assertJsonPath('data.status', 'applied');
     }
 
+    public function test_a_file_import_stores_query_param_docs_and_fills_them_in_on_an_unchanged_import(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $paths = $this->spec()['paths'];
+        $paths['/{tenant}/api/v1/customers']['get']['parameters'] = [
+            ['name' => 'status', 'in' => 'query', 'description' => 'Customer status', 'schema' => ['type' => 'string', 'enum' => ['active', 'blocked']]],
+        ];
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $index = Endpoint::where('source_key', 'GET /{}/api/v1/customers')->firstOrFail();
+        // MySQL's JSON re-sorts the stored keys; the Resource rebuilds them in contract order.
+        $this->assertEquals(
+            [['key' => 'status', 'description' => 'Customer status', 'type' => 'enum', 'required' => false, 'enum_values' => ['active', 'blocked'], 'enum_labels' => null, 'example' => null, 'default_value' => null]],
+            $index->query_param_docs,
+        );
+
+        // A row imported before the docs were stored, which was also moved to the root: an unchanged
+        // import without override fills the docs in and still puts the endpoint back in its folder.
+        $folderId = $index->folder_id;
+        $index->update(['query_param_docs' => null, 'folder_id' => null]);
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.summary.changed', 1);
+
+        $index->refresh();
+        $this->assertSame('Customer status', $index->query_param_docs[0]['description']);
+        $this->assertSame($folderId, $index->folder_id);
+    }
+
     public function test_importing_again_updates_instead_of_duplicating_and_never_marks_removals(): void
     {
         $url = "/api/projects/{$this->project->id}/openapi-import";

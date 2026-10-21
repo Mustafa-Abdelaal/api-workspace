@@ -314,3 +314,81 @@ describe('ParamsEditor — query keys of a source-managed endpoint (F24-RUN)', (
     expect(screen.getByLabelText('Parameter key')).not.toHaveAttribute('aria-describedby')
   })
 })
+
+describe('ParamsEditor — what the document says about each param (UX-run-query-params-no-metadata)', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  const doc = { description: null, type: 'string', required: false, enum_values: null, enum_labels: null, example: null, default_value: null }
+  const synced: Endpoint = {
+    ...baseEndpoint,
+    path: '/orders',
+    source: { key: 'GET /orders', removed_at: null },
+    query_params: [
+      { key: 'status', value: '', enabled: true },
+      { key: 'per_page', value: '', enabled: false },
+    ],
+    query_param_docs: [
+      { ...doc, key: 'status', type: 'enum', required: true, description: 'Order status', enum_values: ['pending', 'paid', 'cancelled'], enum_labels: [null, 'Paid in full', null] },
+      { ...doc, key: 'per_page', type: 'integer', default_value: '15' },
+    ],
+  }
+
+  function statusValue() {
+    return useUIStore.getState().queryParamDrafts[tabId]?.find((row) => row.key === 'status')?.value
+  }
+
+  it('shows each param’s type, required flag and description, and its default as the placeholder', () => {
+    seedDraft('/orders?status=')
+    renderWithProviders(<ParamsEditor endpoint={synced} projectId={projectId} tabId={tabId} />)
+    expect(screen.getByText('enum')).toBeInTheDocument()
+    expect(screen.getByText('integer')).toBeInTheDocument()
+    expect(screen.getAllByText('required')).toHaveLength(1)
+    expect(screen.getByText('Order status')).toBeInTheDocument()
+    expect(screen.getAllByRole('combobox', { name: 'Parameter value' })[0]).toHaveAccessibleDescription('Order status')
+    expect(screen.getByPlaceholderText('default: 15')).toBeInTheDocument()
+  })
+
+  it('picks an enum param’s value from its allowed values, labelled', async () => {
+    const user = userEvent.setup()
+    seedDraft('/orders?status=')
+    renderWithProviders(<ParamsEditor endpoint={synced} projectId={projectId} tabId={tabId} />)
+    const select = screen.getAllByRole('combobox', { name: 'Parameter value' })[0]
+    expect(select).toHaveTextContent('Pick a value')
+    await user.click(select)
+    expect(await screen.findByRole('option', { name: 'pending' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Variable or custom value…' })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'Paid in full (paid)' }))
+    expect(statusValue()).toBe('paid')
+    expect(useUIStore.getState().requestDrafts[tabId]?.url).toBe('/orders?status=paid')
+  })
+
+  it('warns about a value off the list but still sends it, and takes a variable without a warning', () => {
+    seedDraft('/orders?status=refunded')
+    const endpoint = { ...synced, query_params: [{ key: 'status', value: 'refunded', enabled: true }] }
+    renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
+    const input = screen.getByDisplayValue('refunded')
+    expect(screen.getByText('Not one of the allowed values (pending, Paid in full (paid), cancelled). It is sent as typed.')).toBeInTheDocument()
+    expect(input).toHaveAccessibleDescription(/Not one of the allowed values/)
+    expect(useUIStore.getState().requestDrafts[tabId]?.url).toBe('/orders?status=refunded')
+
+    fireEvent.change(input, { target: { value: '{{orderStatus}}' } })
+    expect(statusValue()).toBe('{{orderStatus}}')
+    expect(screen.queryByText(/Not one of the allowed values/)).not.toBeInTheDocument()
+  })
+
+  it('leaves a key the document lacks, and a hand-made endpoint, as plain text rows', () => {
+    seedDraft('/orders?debug=1')
+    const endpoint = { ...synced, query_params: [{ key: 'debug', value: '1', enabled: true }] }
+    const { unmount } = renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Parameter value')).toHaveValue('1')
+    expect(screen.getByLabelText('Parameter value')).not.toHaveAttribute('aria-describedby')
+    unmount()
+
+    renderWithProviders(<ParamsEditor endpoint={endpointWithParams} projectId={projectId} tabId={tabId} />)
+    expect(screen.getAllByPlaceholderText('value')).toHaveLength(2)
+  })
+})

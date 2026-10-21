@@ -614,4 +614,27 @@ class OpenApiMapperTest extends TestCase
             ['key' => 'q', 'value' => '', 'enabled' => false],
         ], $plan->endpoints[0]->queryParams);
     }
+
+    public function test_query_params_keep_their_description_type_required_flag_and_allowed_values(): void
+    {
+        $plan = $this->map(['/items' => ['get' => [
+            'parameters' => [
+                ['name' => 'status', 'in' => 'query', 'required' => true, 'description' => 'Filter by status', 'example' => 'paid', 'schema' => [
+                    'type' => 'string', 'enum' => ['pending', 'paid'], 'x-enum-descriptions' => ['Waiting', 'Paid in full'],
+                ]],
+                ['name' => 'types[]', 'in' => 'query', 'schema' => ['type' => 'array', 'items' => ['$ref' => '#/components/schemas/Kind']]],
+                ['name' => 'since', 'in' => 'query', 'schema' => ['type' => 'string', 'format' => 'date']],
+                ['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer']],
+            ],
+            'responses' => [],
+        ]]], ['Kind' => ['type' => 'integer', 'enum' => [1, null, 2], 'x-enum-varnames' => ['Drug', 'None', 'Device']]]);
+
+        $this->assertSame([
+            ['key' => 'status', 'description' => 'Filter by status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid'], 'enum_labels' => ['Waiting', 'Paid in full'], 'example' => 'paid', 'default_value' => null],
+            // A list picks from its items' allowed values; a `null` entry is dropped with its label.
+            ['key' => 'types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => ['Drug', 'Device'], 'example' => null, 'default_value' => null],
+            // Constraints with no column of their own read as the description, like a request field's.
+            ['key' => 'since', 'description' => 'format: date', 'type' => 'string', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => null],
+        ], $plan->endpoints[0]->queryParamDocs);
+    }
 }

@@ -11,6 +11,14 @@ export function isOffEnumValue(value: string, allowed: string[]): boolean {
   return value !== '' && !allowed.includes(value) && !holdsVariable(value)
 }
 
+/** The warning under a value outside the allowed values: the first six of them, labelled, and that
+ *  the value is still sent. */
+export function offEnumMessage(values: string[], labels: (string | null)[] | null): string {
+  const shown = values.map((value) => enumValueLabel(value, values, labels))
+  const list = shown.length > 6 ? `${shown.slice(0, 6).join(', ')} and ${shown.length - 6} more` : shown.join(', ')
+  return `Not one of the allowed values (${list}). It is sent as typed.`
+}
+
 /** An allowed value as people read it: `Paid (2)` when the contract labels it, else the value. */
 export function enumValueLabel(value: string, values: string[] | null, labels: (string | null)[] | null): string {
   const label = labels?.[values?.indexOf(value) ?? -1]
