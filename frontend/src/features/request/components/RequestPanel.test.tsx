@@ -1675,9 +1675,11 @@ describe('RequestPanel — contract samples on a synced endpoint', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
     await waitFor(() => expect(sent).toEqual({ role: 'user', email: 'user@example.com' }))
 
+    // `role` is an enum field, so its value is picked from the allowed values (ENUM-INPUT).
     const role = screen.getAllByRole('combobox', { name: 'Row value' })[0]
-    await user.clear(role)
-    await user.type(role, 'admin')
+    expect(role).toHaveTextContent('user')
+    await user.click(role)
+    await user.click(await screen.findByRole('option', { name: 'admin' }))
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
     await user.keyboard('{Control>}s{/Control}')
     await waitFor(() => expect(saved).toBeDefined())

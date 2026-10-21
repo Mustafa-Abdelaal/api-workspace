@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query'
 import { listFieldsForDTO, listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/api'
 import { useAuthStore } from '@/lib/authStore'
 import { useHasHydrated } from '@/hooks/useHasHydrated'
 import { FIELD_STALE_TIME_MS } from '@/lib/constants'
+import type { Field } from '@/types/field'
 
 export function fieldListForDTOQueryKey(dtoId: string) {
   return ['fields', 'dto', dtoId] as const
@@ -51,4 +52,42 @@ export function useFieldListForEndpoint(endpointId: string | null | undefined) {
     enabled: hasHydrated && !!token && !!endpointId,
     staleTime: FIELD_STALE_TIME_MS,
   })
+}
+
+/** The fields of every Resource the given fields link to (an Object, or a List of objects),
+ *  nested ones included, keyed by Resource id — so a nested Form row can find its own field.
+ *  A level appears once the level above it has loaded; a Resource that links back to one
+ *  already seen is fetched once. */
+export function useNestedResourceFields(fields: Field[]): Map<string, Field[]> {
+  const token = useAuthStore((s) => s.token)
+  const hasHydrated = useHasHydrated()
+  const queryClient = useQueryClient()
+
+  const ids: string[] = []
+  const seen = new Set<string>()
+  const pending = [...fields]
+  while (pending.length > 0) {
+    const field = pending.shift()!
+    const id = field.resource_id
+    if (!id || seen.has(id) || (field.type !== 'object' && field.type !== 'array')) continue
+    seen.add(id)
+    ids.push(id)
+    pending.push(...(queryClient.getQueryData<Field[]>(fieldListForResourceQueryKey(id)) ?? []))
+  }
+
+  const results = useQueries({
+    queries: ids.map((id) => ({
+      queryKey: fieldListForResourceQueryKey(id),
+      queryFn: () => listFieldsForResource(id),
+      enabled: hasHydrated && !!token,
+      staleTime: FIELD_STALE_TIME_MS,
+    })),
+  })
+
+  const byId = new Map<string, Field[]>()
+  ids.forEach((id, i) => {
+    const data = results[i]?.data
+    if (data) byId.set(id, data)
+  })
+  return byId
 }

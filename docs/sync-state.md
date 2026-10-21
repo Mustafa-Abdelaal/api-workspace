@@ -13,6 +13,11 @@ last_synced_commit: 2de3362
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
      2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
      (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-21 (UX-run-body-no-field-hints + ENUM-INPUT): the slice after 0248d07 (Form rows show the field's
+     description, example/default placeholder, type and required on nested rows; an enum field picks from a select
+     with Variable or custom value… and an amber off-list note) carries its own README, user and technical endpoints
+     and backlog edits. No visual-guide screenshot shows the Run view's Form rows of an endpoint whose request schema
+     has descriptions, examples or enum fields, so none is stale. -->
 <!-- 2026-10-20 (Phase 8 F24-RUN): the slice after 38e8f79 (the Run view's method, path and query keys of a
      source-managed endpoint are sent but never saved, with a "Not saved: managed by sync" hint; a clean tab reopens
      from the endpoint; the bulk Remove a string tool skips managed endpoints and counts them) carries its own README,

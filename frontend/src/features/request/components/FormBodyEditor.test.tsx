@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -449,5 +451,195 @@ describe('FormBodyEditor — source-managed endpoint (ADR 038 §3–§4)', () =>
     expect(screen.getByText('Legal name, as on the ID')).toBeInTheDocument()
     expect(screen.queryByText('Not this one')).not.toBeInTheDocument()
     expect(screen.getAllByRole('combobox', { name: 'Row value' })[0]).toHaveAccessibleDescription('Team note: Legal name, as on the ID')
+  })
+})
+
+// ── Field hints and enum values (UX-run-body-no-field-hints, ENUM-INPUT) ────────
+
+function field(overrides: Partial<Field> & Pick<Field, 'id' | 'name' | 'type'>): Field {
+  return { ...REQUIRED_STRING_FIELD, required: false, ...overrides }
+}
+
+const STATUS_FIELD = field({ id: 'f-status', name: 'status', type: 'enum', required: true, enum_values: ['draft', 'active', 'archived'], description: 'Where the order is in its life' })
+
+describe('FormBodyEditor — field hints', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+  })
+
+  it('shows a field\'s description under its row and reads it with the value', () => {
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-1', key: 'name', value: '', enabled: true }] } })
+    const described = { ...REQUIRED_STRING_FIELD, description: 'Legal name · max 255' }
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[described]} />)
+    expect(screen.getByText('Legal name · max 255')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Row value' })).toHaveAccessibleDescription('Legal name · max 255')
+  })
+
+  it('shows the example, else the default, in an empty value', () => {
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID]: [
+          { id: 'row-1', key: 'email', value: '', enabled: true },
+          { id: 'row-2', key: 'locale', value: '', enabled: true },
+          { id: 'row-3', key: 'note', value: '', enabled: true },
+        ],
+      },
+    })
+    renderWithProviders(
+      <FormBodyEditor
+        tabId={TAB_ID}
+        dtoFields={[
+          field({ id: 'f-email', name: 'email', type: 'string', example: 'jane@example.com', default_value: 'x@example.com' }),
+          field({ id: 'f-locale', name: 'locale', type: 'string', default_value: 'en' }),
+          field({ id: 'f-note', name: 'note', type: 'string' }),
+        ]}
+      />,
+    )
+    const [email, locale, note] = screen.getAllByRole('combobox', { name: 'Row value' })
+    expect(email).toHaveAttribute('placeholder', 'e.g. jane@example.com')
+    expect(locale).toHaveAttribute('placeholder', 'default: en')
+    expect(note).toHaveAttribute('placeholder', 'value')
+  })
+
+  it('shows a nested field\'s type, required tag and description from its linked Resource', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get('*/resources/res-address/fields', () =>
+        HttpResponse.json({ data: [field({ id: 'f-city', name: 'city', type: 'string', required: true, fieldable_id: 'res-address', fieldable_type: 'resource', description: 'City name' })] }),
+      ),
+    )
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-1', key: 'address', value: '{"city":"Cairo"}', enabled: true, literal: true }] } })
+    renderWithProviders(
+      <FormBodyEditor tabId={TAB_ID} dtoFields={[field({ id: 'f-address', name: 'address', type: 'object', resource_id: 'res-address' })]} />,
+    )
+    expect(await screen.findByText('City name')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Row value of address › city' })).toHaveAccessibleDescription('City name')
+    expect(screen.getAllByText('required')).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Collapse address' }))
+    expect(screen.queryByText('City name')).not.toBeInTheDocument()
+  })
+})
+
+describe('FormBodyEditor — enum fields (ENUM-INPUT)', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+  })
+
+  function seedStatus(value: string, extra: Partial<{ sample: true }> = {}) {
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-status', key: 'status', value, enabled: true, ...extra }] } })
+  }
+
+  function statusRow() {
+    return useUIStore.getState().formRows[TAB_ID].find((r) => r.id === 'row-status')!
+  }
+
+  it('picks the value from a select of the allowed values', async () => {
+    const user = userEvent.setup()
+    seedStatus('')
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} />)
+    const select = screen.getByRole('combobox', { name: 'Row value' })
+    expect(select).toHaveTextContent('Pick a value')
+    expect(select).toHaveAccessibleDescription('Where the order is in its life')
+    await user.click(select)
+    expect(await screen.findByRole('option', { name: 'draft' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'archived' })).toBeInTheDocument()
+    expect(screen.getByRole('option', { name: 'Variable or custom value…' })).toBeInTheDocument()
+    await user.click(screen.getByRole('option', { name: 'active' }))
+    expect(statusRow()).toMatchObject({ value: 'active' })
+    expect(screen.getByRole('combobox', { name: 'Row value' })).toHaveTextContent('active')
+  })
+
+  it('takes a variable or a custom value, warns about one off the list and still keeps it', async () => {
+    const user = userEvent.setup()
+    seedStatus('draft')
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} />)
+    await user.click(screen.getByRole('combobox', { name: 'Row value' }))
+    await user.click(await screen.findByRole('option', { name: 'Variable or custom value…' }))
+
+    const input = await screen.findByDisplayValue('draft')
+    await waitFor(() => expect(input).toHaveFocus())
+    expect(screen.queryByText(/Not one of the allowed values/)).not.toBeInTheDocument()
+
+    await user.clear(input)
+    await user.type(input, 'deleted')
+    expect(statusRow()).toMatchObject({ value: 'deleted' })
+    expect(screen.getByText(/Not one of the allowed values \(draft, active, archived\)/)).toBeInTheDocument()
+    expect(input).toHaveAccessibleDescription(/Not one of the allowed values/)
+
+    fireEvent.change(input, { target: { value: '{{orderStatus}}' } })
+    expect(statusRow()).toMatchObject({ value: '{{orderStatus}}' })
+    expect(screen.queryByText(/Not one of the allowed values/)).not.toBeInTheDocument()
+  })
+
+  it('opens a saved value that is not allowed as a custom value, and goes back to the list', async () => {
+    const user = userEvent.setup()
+    seedStatus('legacy')
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} />)
+    expect(screen.getByDisplayValue('legacy')).toBeInTheDocument()
+    expect(screen.getByText(/Not one of the allowed values/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Pick an allowed value for status' }))
+    const select = screen.getByRole('combobox', { name: 'Row value' })
+    expect(select).toHaveTextContent('Pick a value')
+    await waitFor(() => expect(select).toHaveFocus())
+    expect(statusRow()).toMatchObject({ value: '' })
+    expect(screen.queryByText(/Not one of the allowed values/)).not.toBeInTheDocument()
+  })
+
+  it('keeps a value opened as custom a text input while it is cleared or made an allowed value', async () => {
+    const user = userEvent.setup()
+    seedStatus('legacy')
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} />)
+    const input = screen.getByDisplayValue('legacy')
+    await user.clear(input)
+    expect(input).toBeInTheDocument()
+    expect(input).toHaveFocus()
+    await user.type(input, 'active')
+    expect(statusRow()).toMatchObject({ value: 'active' })
+    expect(input).toBeInTheDocument()
+    expect(input).toHaveFocus()
+    expect(screen.queryByText(/Not one of the allowed values/)).not.toBeInTheDocument()
+  })
+
+  it('shows a sample enum value in the select, and a pick makes it the team value', async () => {
+    const user = userEvent.setup()
+    seedStatus('draft', { sample: true })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} hasDTO managed />)
+    const select = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    expect(select).toHaveTextContent('draft')
+    expect(select).toHaveClass('text-muted-foreground')
+    await user.click(select)
+    await user.click(await screen.findByRole('option', { name: 'archived' }))
+    expect(statusRow()).toMatchObject({ value: 'archived' })
+    expect(statusRow().sample).toBeUndefined()
+  })
+
+  it('gives a nested enum field the select too', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get('*/resources/res-line/fields', () =>
+        HttpResponse.json({ data: [field({ id: 'f-unit', name: 'unit', type: 'enum', enum_values: ['kg', 'pcs'], fieldable_id: 'res-line', fieldable_type: 'resource' })] }),
+      ),
+    )
+    useUIStore.setState({ formRows: { [TAB_ID]: [{ id: 'row-lines', key: 'lines', value: '[{"unit":"kg"}]', enabled: true, literal: true }] } })
+    renderWithProviders(
+      <FormBodyEditor tabId={TAB_ID} dtoFields={[field({ id: 'f-lines', name: 'lines', type: 'array', resource_id: 'res-line' })]} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Expand lines › item 1' }))
+    const select = await screen.findByRole('combobox', { name: 'Row value of lines › item 1 › unit' })
+    expect(select).toHaveTextContent('kg')
+    await user.click(select)
+    await user.click(await screen.findByRole('option', { name: 'pcs' }))
+    expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual([{ unit: 'pcs' }])
+  })
+
+  it('leaves a field that is not an enum as a text input', () => {
+    seedStatus('draft')
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[field({ id: 'f-status', name: 'status', type: 'string' })]} />)
+    expect(screen.getByDisplayValue('draft')).toBeInTheDocument()
+    expect(screen.queryByText('Pick a value')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Pick an allowed value for status' })).not.toBeInTheDocument()
   })
 })

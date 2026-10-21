@@ -1,6 +1,6 @@
 import { Fragment, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronRight, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Info, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
@@ -8,6 +8,9 @@ import { FieldNote } from '@/components/FieldNote'
 import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import { CreateDTOFromBodyDialog } from '@/features/dtos/components/CreateDTOFromBodyDialog'
 import { VariableInput } from '@/features/request/components/VariableInput'
+import { EnumValueInput } from '@/features/request/components/EnumValueInput'
+import { useNestedResourceFields } from '@/features/fields/queries/useFieldList'
+import { isOffEnumValue } from '@/lib/enumValue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
@@ -63,6 +66,8 @@ export function FormBodyEditor({
   const [dialogOpen, setDialogOpen] = useState(false)
 
   const fieldByName = new Map<string, Field>(dtoFields.map((f) => [f.name, f]))
+  // The fields of the Resources an Object or List field links to, so a nested row finds its own.
+  const nestedFields = useNestedResourceFields(dtoFields)
   const filledRows = rows.filter((r) => r.enabled && r.key.trim() !== '')
   const showSaveButton = filledRows.length > 0 && !hasDTO && !!endpointId && !!projectId
 
@@ -129,9 +134,11 @@ export function FormBodyEditor({
    * is set for a List item, which has no key and no visible label — its controls are named by its place; `parentPath` is the
    * names of the rows above it ("address"), so a nested control reads "address › street".
    * `parentNotePath` is the dotted path of the row above, which its team note is keyed under
-   * (`body:address.street`); null inside a List, whose items have no key and no notes. */
-  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = '', parentNotePath: string | null = ''): ReactNode {
-    const meta = depth === 0 ? fieldByName.get(row.key) : undefined
+   * (`body:address.street`); null inside a List, whose items have no key and no notes.
+   * `scope` is the contract's fields at this level (a keyed row finds its own there); a List
+   * item has none of its own, and its fields are looked up in `itemScope`, its element's fields. */
+  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = '', parentNotePath: string | null = '', scope?: Field[], itemScope?: Field[]): ReactNode {
+    const meta = itemIndex !== undefined ? undefined : depth === 0 ? fieldByName.get(row.key) : scope?.find((f) => f.name === row.key)
     const ownNotePath = itemIndex !== undefined || parentNotePath === null ? null : parentNotePath ? `${parentNotePath}.${row.key}` : row.key
     const note = ownNotePath && row.key ? findFieldNote(fieldNotes, 'body', ownNotePath) : undefined
     const noteId = note ? fieldNoteId(tabId, row.id) : undefined
@@ -143,6 +150,18 @@ export function FormBodyEditor({
     const name = formRowPath(parentPath, itemIndex !== undefined ? formItemName(itemIndex) : row.key || 'unnamed')
     const children = nested ? formRowChildren(row) : []
     const childDimmed = dimmed || !row.enabled
+    // An Object's fields, or a List's element's fields; a List item's are its own element's.
+    const childScope = itemIndex !== undefined ? itemScope : meta?.resource_id ? nestedFields.get(meta.resource_id) : undefined
+    const allowed = !nested && kind !== 'null' && meta?.type === 'enum' && meta.enum_values?.length ? meta.enum_values : null
+    const offEnum = allowed !== null && isOffEnumValue(row.value, allowed)
+    const description = meta?.description?.trim() || null
+    const hintId = description ? `${fieldNoteId(tabId, row.id)}-hint` : undefined
+    const enumNoteId = offEnum ? `${fieldNoteId(tabId, row.id)}-enum` : undefined
+    const describedBy = [hintId, enumNoteId, noteId].filter(Boolean).join(' ') || undefined
+    const valueLabel = `${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample from the contract)' : ''}`
+    // The contract's example, else its default, shows in an empty value.
+    const placeholder = meta?.example ? `e.g. ${meta.example}` : meta?.default_value ? `default: ${meta.default_value}` : 'value'
+    const hintIndent = depth === 0 ? 'pl-8' : 'pl-12'
     return (
       <Fragment key={row.id}>
         <div
@@ -225,19 +244,30 @@ export function FormBodyEditor({
             >
               <span className="truncate">{nestedFormRowSummary(kind, children.length)}</span>
             </button>
+          ) : allowed ? (
+            <EnumValueInput
+              value={row.value}
+              onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
+              allowed={allowed}
+              suggestions={variableSuggestions}
+              label={valueLabel}
+              name={name}
+              aria-describedby={describedBy}
+              sample={row.sample}
+            />
           ) : (
             // A sample (ADR 038 §4) reads muted: it is sent as shown, and typing makes it the team's value.
             <VariableInput
               value={row.value}
               onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
               suggestions={variableSuggestions}
-              placeholder="value"
+              placeholder={placeholder}
               className={cn(
                 'h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring',
                 row.sample && 'text-muted-foreground',
               )}
-              aria-label={`${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample from the contract)' : ''}`}
-              aria-describedby={noteId}
+              aria-label={valueLabel}
+              aria-describedby={describedBy}
               chips
             />
           )}
@@ -277,14 +307,31 @@ export function FormBodyEditor({
             </button>
           )}
         </div>
+        {/* The contract's description of the field, then a warning, then the team's note */}
+        {description && hintId && (
+          <p id={hintId} className={cn('flex items-start gap-1 pr-2 pb-1 text-[11px] leading-snug text-muted-foreground', hintIndent)}>
+            <Info size={11} aria-hidden="true" className="mt-px shrink-0" />
+            <span className="min-w-0 break-words">{description}</span>
+          </p>
+        )}
+        {offEnum && enumNoteId && allowed && (
+          <p id={enumNoteId} className={cn('flex items-start gap-1 pr-2 pb-1 text-[11px] leading-snug text-amber-700 dark:text-amber-400', hintIndent)}>
+            <AlertTriangle size={11} aria-hidden="true" className="mt-px shrink-0" />
+            <span className="min-w-0 break-words">
+              Not one of the allowed values ({allowed.length > 6 ? `${allowed.slice(0, 6).join(', ')} and ${allowed.length - 6} more` : allowed.join(', ')}). It is sent as typed.
+            </span>
+          </p>
+        )}
         {note && noteId && (
-          <FieldNote id={noteId} note={note} className={cn('pr-2 pb-1', depth === 0 ? 'pl-8' : 'pl-12')} />
+          <FieldNote id={noteId} note={note} className={cn('pr-2 pb-1', hintIndent)} />
         )}
 
         {open && (
           <>
             {children.map((child, i) =>
-              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name, kind === 'list' ? null : ownNotePath),
+              kind === 'list'
+                ? renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, i, name, null, undefined, childScope)
+                : renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, undefined, name, ownNotePath, childScope),
             )}
             <div
               className={cn(

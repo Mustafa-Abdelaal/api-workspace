@@ -38,6 +38,9 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Size:** S–M, frontend only. Tests: method, path and keys edited on a synced endpoint send as edited but aren't in the save payload; the team-layer change in the same save is kept; the bulk tool's skip count; a hand-made endpoint still saves everything. Docs: handbook endpoints and project-management, README.
 
 ### ⚑ ENUM-INPUT Enum parameters: pick from the allowed values
+
+- [x] **Done 2026-10-21 for body fields** as designed below: `EnumValueInput` in the Form (nested rows and F24c samples included) with **Variable or custom value…** and the amber note (`lib/enumValue.ts`). **Strictness settled by the batch-run coordinator on 2026-10-21: warn, never block.** Labels wait for UX-sync-enum-labels; query and path params wait for UX-run-query-params-no-metadata, which should reuse `EnumValueInput`.
+
 **Status:** proposed by the user on 2026-10-20: *"why not have those parameters literally be a new ENUM type here? where user can pick only from the available values?"* Agent's notes and recommendation below; confirm the strictness when it is promoted.
 **What exists:** the contract already has an `enum` field type (`FieldType::Enum`, `fields.enum_values`; FieldTable, FieldRow and NewFieldRow edit it), and synced request fields keep their enum values. The gap is the request inputs: the Form body rows, the Params tab and path params take free text, so the allowed values show up only in Contract.
 **Design (recommended):** a field typed `enum` renders as a select of its allowed values in the Form, nested rows included. Once UX-sync-enum-labels ships, each option shows *label (value)*. The select has one extra entry, **Variable or custom value…**, which turns the cell into the normal text input (with `{{` autocomplete) and shows an amber "not one of the allowed values" note when the text isn't a variable or an allowed value. The app warns and never blocks, because a pick-only select would break chaining (`{{status}}` from an earlier step) and the deliberate wrong-value sends QA uses to check a 422. Hand-made endpoints get the same select for any field typed `enum` in their DTO. Query and path params get it once UX-run-query-params-no-metadata adds their type and enum. A value saved before the field became an enum opens as a custom value with the note. Form-first (Rule 14) is unchanged.
@@ -97,7 +100,7 @@ Suggested order (dependencies first):
    - `/api` host strip;
    - import error contrast;
    - QA role wall.
-3. **Run-view field hints** (frontend only).
+3. **Run-view field hints** (frontend only). *(Done 2026-10-21, with ENUM-INPUT for body fields.)*
 4. **Workflows:**
    - failed-step response/request;
    - secrets redaction;
@@ -248,6 +251,8 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **ADR:** `docs/decisions/038-source-sync-two-layers.md` §6 settles how it writes the team layer; it runs after F24.
 
 ## ⚑ Run view: show each body field's description, allowed values and example (UX-run-body-no-field-hints)
+- [x] **Done 2026-10-21** as option A: the description as helper text under the row (not a tooltip, so it is visible and read with the value), example → default as the empty value's placeholder, type and **required** on nested rows too (fields of the linked Resource, `useNestedResourceFields`), and the enum select built as ENUM-INPUT.
+
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** Form body rows show type + required only (`FormBodyEditor.tsx:176–181`, top level only). Descriptions, enums, examples and defaults are only visible in Contract.
 **Options:** **A (recommended):** helper text or an info tooltip per row, an enum select (free text still allowed for variables), example/default as the placeholder, nested rows included. **B:** a "Docs" side panel listing fields for the open endpoint.
@@ -263,7 +268,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** query-param rows are `{key, value, enabled}`. The mapper drops the param's description, type, enum and required (PMS: 0 of 27 described).
 **Options:** **A (recommended):** additive source-layer `description`/`type`/`required`/`enum` on synced param rows, a Description column, type badges and a boolean toggle. **B:** show the spec's param info only in Contract.
-**Size:** L (additive `EndpointResource` fields). **Decision (user, 2026-10-17):** **A.**
+**Size:** L (additive `EndpointResource` fields). **Decision (user, 2026-10-17):** **A.** An enum param uses ENUM-INPUT's `EnumValueInput` (select, **Variable or custom value…**, warn never block), shipped for body fields on 2026-10-21.
 
 ## ⚑ Sync: seed each environment's base URL (UX-sync-no-base-url)
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
