@@ -42,6 +42,7 @@ const ENV_ONLY_CONTENT = JSON.stringify({ values: [{ key: 'host', value: 'x', en
 
 const MOCK_PLAN: ImportPlan = {
   collectionName: 'Pet Store',
+  collectionDescription: null,
   folders: [],
   endpoints: [],
   collectionVariables: [],

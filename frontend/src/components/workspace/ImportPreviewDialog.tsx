@@ -24,6 +24,7 @@ import {
   allEndpointIds,
   buildImportPlan,
   collectionAuthChanges,
+  collectionDescriptionChanges,
   detectFileType,
   executeImport,
   filterImportPlan,
@@ -132,7 +133,9 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
   // What the import drops or changes, for the selected requests only (UX-import-silent-changes).
   const selectedPlan = plan && selectedEndpointIds ? filterImportPlan(plan, selectedEndpointIds) : null
-  const changes = selectedPlan ? [...selectedPlan.changes, ...collectionAuthChanges(selectedPlan, destinationMode)] : []
+  const changes = selectedPlan
+    ? [...selectedPlan.changes, ...collectionAuthChanges(selectedPlan, destinationMode), ...collectionDescriptionChanges(selectedPlan, destinationMode)]
+    : []
   const selectedEnvironmentName =
     result?.environments.find((env) => env.id === result.selectedEnvironmentId)?.name ?? null
   const createdEnvironmentNames = result?.environments.filter((env) => env.created).map((env) => env.name) ?? []

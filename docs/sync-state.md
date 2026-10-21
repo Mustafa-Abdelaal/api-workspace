@@ -2,7 +2,7 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 63315d7
+last_synced_commit: c5a79ab
 <!-- 2026-10-19 (Phase 8 F24a): advanced c688bd3..2de3362 — 2de3362 (WF-ANY-01) carries its own Docs: line. The F24a
      slice after it (two layers: no import writes the team layer after create in a project with an integration; name,
      description and folder on every import; the Import dialog hides Override my edits for such a project) carries
@@ -227,3 +227,10 @@ last_synced_commit: 63315d7
      Extractions rule) carries its own README, user endpoints, ADR 034 amendment and backlog edits. The What changes
      box's new Changed line appears only for a collection with such a script; visual-guide image 09/11 is already
      logged stale, so no new entry. -->
+<!-- 2026-10-22 (UX-export-roundtrip): advanced 63315d7..c5a79ab — c5a79ab (UX-import-token-script) carries its own
+     Docs: line. The slice after it (the Postman export adds one environment file per shared environment, credential
+     opt-in, shared values as collection values, imported form-data back out as formdata; the import gives a new
+     project the collection description) carries its own README, user project-management and endpoints, ADR 032
+     amendment, phase-8 B1 note, backlog and stale-screenshots edits. Visual-guide image 05 of project-management
+     shows the old Export section and is logged stale. The technical rule page docs/rules/frontend.md "Postman Export"
+     gains the environment-file and value/formdata bullets; no docs/handbook/technical page covers the export. -->

@@ -5,16 +5,18 @@ import { listEnvironmentVariables, listEnvironments, listProjectVariables } from
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
-import { extractPathParamKeys } from '@/lib/urlTokens'
+import { extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
 import type { Folder } from '@/types/folder'
 import type { Project } from '@/types/project'
-import type { ProjectVariable } from '@/types/variable'
+import type { Environment, EnvironmentVariable, ProjectVariable } from '@/types/variable'
 
-// Builds a Postman Collection v2.1 file from a project, entirely client-side — the
-// counterpart to `importPostman.ts`, which reads this output back into the same tree.
+// Builds a Postman Collection v2.1 file, and one Postman environment file per environment,
+// from a project, entirely client-side — the counterpart to `importPostman.ts`, which reads
+// these files back into the same tree and environments.
 
 export const POSTMAN_V21_SCHEMA = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
 
@@ -51,6 +53,7 @@ interface PostmanUrl {
 type PostmanBody =
   | { mode: 'raw'; raw: string; options: { raw: { language: 'json' } } }
   | { mode: 'urlencoded'; urlencoded: PostmanKeyValue[] }
+  | { mode: 'formdata'; formdata: Array<PostmanKeyValue & { type: 'text' }> }
 
 interface PostmanRequest {
   method: string
@@ -90,6 +93,13 @@ export interface PostmanCollection {
   variable: Array<{ key: string; value: string }>
 }
 
+/** A Postman environment export (`<name>.postman_environment.json`). */
+export interface PostmanEnvironmentFile {
+  name: string
+  values: Array<{ key: string; value: string; type: 'default' | 'secret'; enabled: true }>
+  _postman_variable_scope: 'environment'
+}
+
 // ── Input ─────────────────────────────────────────────────────────────────────
 
 export interface PostmanExportSource {
@@ -99,16 +109,24 @@ export interface PostmanExportSource {
   /** Keyed by endpoint id; an endpoint with no entry has no examples. */
   examplesByEndpoint: Record<string, EndpointExample[]>
   variables: ProjectVariable[]
-  /** Every environment variable key in the project, each once — exported by name only. */
-  environmentVariableKeys: string[]
+  /** The project's shared environments with their shared values — never the viewer's private
+   *  `local` environment, and never anyone's personal overrides. */
+  environments: PostmanExportEnvironment[]
+}
+
+export interface PostmanExportEnvironment {
+  name: string
+  variables: Array<{ key: string; value: string | null }>
 }
 
 export interface PostmanExportOptions {
-  /** Off by default: variables carry no secret flag, so their values stay out of the file
-   *  unless the user opts in. Applies to project variables only — environment variables are
-   *  always written without values (which environment's would it be?). The project's Base URL
-   *  is always written — it is project configuration, not a variable. */
+  /** Off by default: variables carry no secret flag, so their values stay out of the files
+   *  unless the user opts in. Covers project and environment variables alike. The project's
+   *  Base URL is always written — it is project configuration, not a variable. */
   includeVariableValues: boolean
+  /** Off by default, and only with `includeVariableValues`: a variable whose name looks like a
+   *  credential (`looksSecretLike`) is still written empty unless this is on too. */
+  includeCredentialValues?: boolean
 }
 
 /** Fetches everything `buildPostmanCollection` needs for one project. */
@@ -121,11 +139,40 @@ export async function loadPostmanExportSource(project: Project): Promise<Postman
   ])
   const [examples, environmentVariables] = await Promise.all([
     Promise.all(endpoints.map((e) => listExamples(e.id))),
-    Promise.all(environments.map((env) => listEnvironmentVariables(env.id))),
+    Promise.all(environments.map((env) => (env.is_local ? Promise.resolve([]) : listEnvironmentVariables(env.id)))),
   ])
   const examplesByEndpoint = Object.fromEntries(endpoints.map((e, i) => [e.id, examples[i]]))
-  const environmentVariableKeys = [...new Set(environmentVariables.flat().map((v) => v.key))]
-  return { project, folders, endpoints, examplesByEndpoint, variables, environmentVariableKeys }
+  return { project, folders, endpoints, examplesByEndpoint, variables, environments: exportedEnvironments(environments, environmentVariables) }
+}
+
+/** The shared environments only: the viewer's `local` one is private to them (ADR 037 §3). */
+function exportedEnvironments(environments: Environment[], variables: EnvironmentVariable[][]): PostmanExportEnvironment[] {
+  return environments.flatMap((env, i) => env.is_local
+    ? []
+    : [{ name: env.name, variables: variables[i].map((v) => ({ key: v.key, value: v.value })) }])
+}
+
+// ── Variable values ───────────────────────────────────────────────────────────
+
+/** Returns what a variable's value is written as: empty unless values were asked for, and
+ *  empty for a credential-looking name unless those were asked for too. A variable the Base URL
+ *  template names (`{{apiHost}}`) is written like the Base URL itself — always, unless its name
+ *  looks like a credential — so each environment file still says where its requests go. Unless
+ *  credentials were asked for, such a host loses any `user:password@` it carries. */
+function valueWriter(project: Project, options: PostmanExportOptions): (key: string, value: string | null) => string {
+  const hostKeys = new Set(extractUrlTokens(project.base_url ?? '').vars.map((key) => key.toLowerCase()))
+  const withCredentials = options.includeVariableValues && options.includeCredentialValues === true
+  return (key, value) => {
+    if (looksSecretLike(key)) return withCredentials ? (value ?? '') : ''
+    const isHost = hostKeys.has(key.toLowerCase())
+    if (!options.includeVariableValues && !isHost) return ''
+    return isHost && !withCredentials ? stripUserinfo(value ?? '') : (value ?? '')
+  }
+}
+
+/** `https://user:pass@host/api` → `https://host/api`. */
+function stripUserinfo(url: string): string {
+  return url.replace(/^((?:[a-z][a-z0-9+.-]*:)?\/\/)?[^/?#@\s]+@/i, '$1')
 }
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
@@ -238,14 +285,26 @@ function buildHeaders(endpoint: Endpoint): PostmanKeyValue[] {
     .map((h) => ({ key: h.key, value: h.value, ...(h.enabled ? {} : { disabled: true }) }))
 }
 
+/** A turned-off `Content-Type: multipart/form-data` header: the Postman import's mark on a
+ *  form-data body it brought in as x-www-form-urlencoded (`importPostman.ts` `extractHeaderRows`). */
+function hasImportedMultipartHeader(endpoint: Endpoint): boolean {
+  return (endpoint.headers ?? []).some((h) =>
+    !h.enabled && h.key.trim().toLowerCase() === 'content-type' && /multipart\/form-data/i.test(h.value))
+}
+
 // The app sends Form rows as a JSON object and Raw as-is, both as `application/json`
 // unless a header says otherwise (`useExecuteRequest.ts`) — so both export as a raw JSON
-// body, which Postman sends the same way. URL-encoded rows keep their own mode.
+// body, which Postman sends the same way. URL-encoded rows keep their own mode, except
+// rows the import brought in from a Postman form-data body, which go back out as form-data
+// so the request reaches its server the way it did from Postman.
 function buildBody(endpoint: Endpoint): PostmanBody | undefined {
   if (!BODY_METHODS.has(endpoint.method) || !endpoint.body?.trim()) return undefined
   if (endpoint.body_mode === 'urlencoded') {
-    const rows = new URLSearchParams(endpoint.body)
-    return { mode: 'urlencoded', urlencoded: [...rows].map(([key, value]) => ({ key, value })) }
+    const rows = [...new URLSearchParams(endpoint.body)]
+    if (hasImportedMultipartHeader(endpoint)) {
+      return { mode: 'formdata', formdata: rows.map(([key, value]) => ({ key, value, type: 'text' as const })) }
+    }
+    return { mode: 'urlencoded', urlencoded: rows.map(([key, value]) => ({ key, value })) }
   }
   return { mode: 'raw', raw: endpoint.body, options: { raw: { language: 'json' } } }
 }
@@ -300,7 +359,7 @@ function buildRequestItem(endpoint: Endpoint, examples: EndpointExample[], hasBa
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order
 
 export function buildPostmanCollection(source: PostmanExportSource, options: PostmanExportOptions): PostmanCollection {
-  const { project, folders, endpoints, examplesByEndpoint, variables, environmentVariableKeys } = source
+  const { project, folders, endpoints, examplesByEndpoint, variables, environments } = source
   const baseUrl = project.base_url?.trim() ?? ''
   const hasBaseUrl = baseUrl !== ''
 
@@ -321,12 +380,14 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
   }
 
   // Environment variables are where an import puts a collection's variables (ADR 032), so
-  // their names go back out as collection variables — always empty: values differ per
-  // environment and may be secrets. A name a project variable already exports (any case)
-  // isn't repeated.
+  // their names go back out as collection variables. A name a project variable already
+  // exports (any case) isn't repeated. Each environment's values go in its own environment
+  // file; the collection carries a value only when every environment holds the same one and
+  // the name doesn't look like a credential (ADR 032, export amendment 2026-10-22).
+  const exportedValue = valueWriter(project, options)
   const projectVariables = variables.filter((v) => !isReservedBaseUrlKey(v.key))
   const exportedKeys = new Set(projectVariables.map((v) => v.key.toLowerCase()))
-  const environmentOnlyKeys = environmentVariableKeys.filter((key) => {
+  const environmentOnlyKeys = environments.flatMap((env) => env.variables.map((v) => v.key)).filter((key) => {
     const lower = key.toLowerCase()
     if (isReservedBaseUrlKey(key) || exportedKeys.has(lower)) return false
     exportedKeys.add(lower)
@@ -347,14 +408,52 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
     ...(projectAuth && { auth: projectAuth }),
     variable: [
       ...(hasBaseUrl ? [{ key: 'baseUrl', value: baseUrl }] : []),
-      ...projectVariables.map((v) => ({ key: v.key, value: options.includeVariableValues ? (v.value ?? '') : '' })),
-      ...environmentOnlyKeys.map((key) => ({ key, value: '' })),
+      ...projectVariables.map((v) => ({ key: v.key, value: exportedValue(v.key, v.value) })),
+      ...environmentOnlyKeys.map((key) => ({ key, value: exportedValue(key, sharedEnvironmentValue(key, environments)) })),
     ],
   }
 }
 
+/** The value every environment holds for `key` (any case), when they all hold the same,
+ *  non-empty one and the name doesn't look like a credential; `null` otherwise. */
+function sharedEnvironmentValue(key: string, environments: PostmanExportEnvironment[]): string | null {
+  if (looksSecretLike(key)) return null
+  const lower = key.toLowerCase()
+  const values = environments.map((env) => env.variables.find((v) => v.key.toLowerCase() === lower)?.value ?? '')
+  return values.length > 0 && values[0] !== '' && values.every((v) => v === values[0]) ? values[0] : null
+}
+
+// ── Environments ──────────────────────────────────────────────────────────────
+
+/** One Postman environment file per shared environment, holding its own values under the same
+ *  rules as the collection's (`valueWriter`). A credential-looking name is typed `secret`, so
+ *  Postman masks it and Postboy's import keeps its value private to whoever imports it. */
+export function buildPostmanEnvironments(source: PostmanExportSource, options: PostmanExportOptions): PostmanEnvironmentFile[] {
+  const exportedValue = valueWriter(source.project, options)
+  return source.environments.map((env) => ({
+    name: env.name,
+    values: env.variables
+      .filter((v) => v.key.trim() && !isReservedBaseUrlKey(v.key))
+      .map((v) => ({
+        key: v.key,
+        value: exportedValue(v.key, v.value),
+        type: looksSecretLike(v.key) ? 'secret' as const : 'default' as const,
+        enabled: true as const,
+      })),
+    _postman_variable_scope: 'environment',
+  }))
+}
+
+function safeFileName(name: string, fallback: string): string {
+  return name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || fallback
+}
+
 /** `My API` → `My API.postman_collection.json`, Postman's own export naming. */
 export function postmanCollectionFileName(projectName: string): string {
-  const safe = projectName.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'collection'
-  return `${safe}.postman_collection.json`
+  return `${safeFileName(projectName, 'collection')}.postman_collection.json`
+}
+
+/** `Staging` → `Staging.postman_environment.json`, Postman's own export naming. */
+export function postmanEnvironmentFileName(environmentName: string): string {
+  return `${safeFileName(environmentName, 'environment')}.postman_environment.json`
 }

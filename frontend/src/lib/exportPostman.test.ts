@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   buildPostmanCollection,
+  buildPostmanEnvironments,
   postmanCollectionFileName,
+  postmanEnvironmentFileName,
   toPostmanAuth,
   POSTMAN_V21_SCHEMA,
+  type PostmanExportEnvironment,
   type PostmanExportSource,
   type PostmanFolderItem,
   type PostmanRequestItem,
@@ -131,7 +134,11 @@ function variable(key: string, value: string | null): ProjectVariable {
 }
 
 function source(overrides: Partial<PostmanExportSource> = {}): PostmanExportSource {
-  return { project: project(), folders: [], endpoints: [], examplesByEndpoint: {}, variables: [], environmentVariableKeys: [], ...overrides }
+  return { project: project(), folders: [], endpoints: [], examplesByEndpoint: {}, variables: [], environments: [], ...overrides }
+}
+
+function environment(name: string, values: Record<string, string | null>): PostmanExportEnvironment {
+  return { name, variables: Object.entries(values).map(([key, value]) => ({ key, value })) }
 }
 
 const NO_VALUES = { includeVariableValues: false }
@@ -185,10 +192,11 @@ describe('buildPostmanCollection', () => {
     expect(url.variable).toEqual([{ key: 'id', value: '42' }])
   })
 
-  it('exports variable values only when asked to, and never the reserved baseUrl row', () => {
+  it('exports variable values only when asked to, credential-looking ones only when asked for too, and never the reserved baseUrl row', () => {
     const vars = [variable('tenant', 'acme'), variable('secret', 's3cret'), variable('baseUrl', 'https://stale')]
     const without = buildPostmanCollection(source({ variables: vars }), NO_VALUES)
     const withValues = buildPostmanCollection(source({ variables: vars }), { includeVariableValues: true })
+    const withCredentials = buildPostmanCollection(source({ variables: vars }), { includeVariableValues: true, includeCredentialValues: true })
     expect(without.variable).toEqual([
       { key: 'baseUrl', value: 'https://api.example.com' },
       { key: 'tenant', value: '' },
@@ -197,14 +205,18 @@ describe('buildPostmanCollection', () => {
     expect(withValues.variable).toEqual([
       { key: 'baseUrl', value: 'https://api.example.com' },
       { key: 'tenant', value: 'acme' },
-      { key: 'secret', value: 's3cret' },
+      { key: 'secret', value: '' },
     ])
+    expect(withCredentials.variable).toContainEqual({ key: 'secret', value: 's3cret' })
+    // Credentials need values on as well.
+    expect(buildPostmanCollection(source({ variables: vars }), { includeVariableValues: false, includeCredentialValues: true }).variable)
+      .toContainEqual({ key: 'secret', value: '' })
   })
 
-  it('exports environment variable names, always empty and once each, after the project variables', () => {
+  it('exports environment variable names once each, after the project variables', () => {
     const col = buildPostmanCollection(source({
       variables: [variable('tenant', 'acme')],
-      environmentVariableKeys: ['token', 'Tenant', 'baseUrl', 'region', 'TOKEN'],
+      environments: [environment('dev', { token: 't', Tenant: 'x', baseUrl: 'https://stale', region: 'eu' }), environment('prod', { TOKEN: 't', region: 'us' })],
     }), { includeVariableValues: true })
     expect(col.variable).toEqual([
       { key: 'baseUrl', value: 'https://api.example.com' },
@@ -212,6 +224,27 @@ describe('buildPostmanCollection', () => {
       { key: 'token', value: '' },
       { key: 'region', value: '' },
     ])
+  })
+
+  it('gives a collection variable the value every environment shares, unless it looks like a credential (UX-export-roundtrip)', () => {
+    const environments = [
+      environment('dev', { apiVersion: 'v2', pageSize: '20', apiHost: 'https://dev.example.com', token: 'same', note: '' }),
+      environment('prod', { apiVersion: 'v2', pageSize: '50', apiHost: 'https://example.com', token: 'same', note: '' }),
+    ]
+    const withValues = buildPostmanCollection(source({ environments }), { includeVariableValues: true, includeCredentialValues: true })
+    expect(withValues.variable).toEqual([
+      { key: 'baseUrl', value: 'https://api.example.com' },
+      { key: 'apiVersion', value: 'v2' },
+      { key: 'pageSize', value: '' },
+      { key: 'apiHost', value: '' },
+      { key: 'token', value: '' },
+      { key: 'note', value: '' },
+    ])
+    // A key missing from one environment isn't shared, and values stay out unless asked for.
+    const partial = [environment('dev', { apiVersion: 'v2' }), environment('prod', {})]
+    expect(buildPostmanCollection(source({ environments: partial }), { includeVariableValues: true }).variable)
+      .toContainEqual({ key: 'apiVersion', value: '' })
+    expect(buildPostmanCollection(source({ environments }), NO_VALUES).variable).toContainEqual({ key: 'apiVersion', value: '' })
   })
 
   it('nests folders in order, subfolders before requests', () => {
@@ -233,6 +266,24 @@ describe('buildPostmanCollection', () => {
   it('places an endpoint whose folder is missing at the root instead of dropping it', () => {
     const col = buildPostmanCollection(source({ endpoints: [endpoint('orphan', { folder_id: 'gone' })] }), NO_VALUES)
     expect(col.item.map((i) => i.name)).toEqual(['orphan'])
+  })
+
+  it('exports a URL-encoded body the import brought in from form-data back as form-data', () => {
+    const multipart = { key: 'Content-Type', value: 'multipart/form-data', enabled: false }
+    const col = buildPostmanCollection(source({
+      endpoints: [
+        endpoint('upload', { method: 'POST', body_mode: 'urlencoded', body: 'title=Cover&alt=%7B%7Balt%7D%7D', headers: [multipart] }),
+        endpoint('sent', { method: 'POST', body_mode: 'urlencoded', body: 'a=1', headers: [{ ...multipart, enabled: true }] }),
+      ],
+    }), NO_VALUES)
+    const [upload, sent] = col.item.map((i) => requestItem(i).request)
+    expect(upload.body).toEqual({
+      mode: 'formdata',
+      formdata: [{ key: 'title', value: 'Cover', type: 'text' }, { key: 'alt', value: '{{alt}}', type: 'text' }],
+    })
+    expect(upload.header).toEqual([{ key: 'Content-Type', value: 'multipart/form-data', disabled: true }])
+    // Only the import's turned-off header marks it; a header someone turned on is sent as it is.
+    expect(sent.body).toEqual({ mode: 'urlencoded', urlencoded: [{ key: 'a', value: '1' }] })
   })
 
   it('exports Form and Raw bodies as raw JSON and URL-encoded bodies as urlencoded rows', () => {
@@ -373,6 +424,66 @@ describe('toPostmanAuth — oauth2 Authorization Code', () => {
   })
 })
 
+describe('buildPostmanEnvironments', () => {
+  const environments = [
+    environment('Staging', { apiHost: 'https://staging.example.com', accessToken: 'tok', baseUrl: 'https://stale', empty: null }),
+    environment('Production', {}),
+  ]
+
+  it('writes one environment file per environment, credential-looking keys typed secret and blank unless asked for', () => {
+    const files = buildPostmanEnvironments(source({ environments }), { includeVariableValues: true })
+    expect(files).toEqual([
+      {
+        name: 'Staging',
+        values: [
+          { key: 'apiHost', value: 'https://staging.example.com', type: 'default', enabled: true },
+          { key: 'accessToken', value: '', type: 'secret', enabled: true },
+          { key: 'empty', value: '', type: 'default', enabled: true },
+        ],
+        _postman_variable_scope: 'environment',
+      },
+      { name: 'Production', values: [], _postman_variable_scope: 'environment' },
+    ])
+    const withCredentials = buildPostmanEnvironments(source({ environments }), { includeVariableValues: true, includeCredentialValues: true })
+    expect(withCredentials[0].values[1]).toEqual({ key: 'accessToken', value: 'tok', type: 'secret', enabled: true })
+  })
+
+  it('writes every value empty by default', () => {
+    const [staging] = buildPostmanEnvironments(source({ environments }), NO_VALUES)
+    expect(staging.values.map((v) => v.value)).toEqual(['', '', ''])
+  })
+
+  it("always writes the host a {{apiHost}} Base URL needs, unless its name looks like a credential", () => {
+    const hosted = source({
+      project: project({ base_url: 'https://{{apiHost}}/{{authKey}}' }),
+      environments: [environment('Staging', { apiHost: 'staging.example.com', authKey: 'k', other: 'x' })],
+    })
+    const [staging] = buildPostmanEnvironments(hosted, NO_VALUES)
+    expect(staging.values.map((v) => [v.key, v.value])).toEqual([['apiHost', 'staging.example.com'], ['authKey', ''], ['other', '']])
+    // The collection gets it too when every environment shares it.
+    expect(buildPostmanCollection(hosted, NO_VALUES).variable).toContainEqual({ key: 'apiHost', value: 'staging.example.com' })
+  })
+
+  it('drops user:password@ from a Base URL variable unless credentials are included', () => {
+    const hosted = source({
+      project: project({ base_url: '{{apiHost}}' }),
+      environments: [environment('Staging', { apiHost: 'https://ann:s3cret@staging.example.com/api' })],
+    })
+    const host = (options: { includeVariableValues: boolean; includeCredentialValues?: boolean }) =>
+      buildPostmanEnvironments(hosted, options)[0].values[0].value
+    expect(host(NO_VALUES)).toBe('https://staging.example.com/api')
+    expect(host({ includeVariableValues: true })).toBe('https://staging.example.com/api')
+    expect(buildPostmanCollection(hosted, NO_VALUES).variable).toContainEqual({ key: 'apiHost', value: 'https://staging.example.com/api' })
+    expect(host({ includeVariableValues: true, includeCredentialValues: true })).toBe('https://ann:s3cret@staging.example.com/api')
+  })
+
+  it("names the file the way Postman does", () => {
+    expect(postmanEnvironmentFileName('Staging')).toBe('Staging.postman_environment.json')
+    expect(postmanEnvironmentFileName('a/b')).toBe('a b.postman_environment.json')
+    expect(postmanEnvironmentFileName(' ? ')).toBe('environment.postman_environment.json')
+  })
+})
+
 describe('postmanCollectionFileName', () => {
   it("uses Postman's naming and strips characters a file name can't hold", () => {
     expect(postmanCollectionFileName('Shop API')).toBe('Shop API.postman_collection.json')
@@ -435,6 +546,7 @@ describe('round trip through the Postman importer', () => {
     },
     variables: [variable('tenant', 'acme'), variable('apiKey', 'k-123')],
   })
+  const withCredentials = { includeVariableValues: true, includeCredentialValues: true }
 
   let folderSeq = 0
   beforeEach(() => {
@@ -455,7 +567,7 @@ describe('round trip through the Postman importer', () => {
     vi.mocked(listGlobalVariables).mockResolvedValue([])
   })
 
-  async function roundTrip(options = { includeVariableValues: true }) {
+  async function roundTrip(options: { includeVariableValues: boolean; includeCredentialValues?: boolean } = withCredentials) {
     // Through JSON text, exactly as a downloaded file would be read back.
     const file = JSON.parse(JSON.stringify(buildPostmanCollection(rich, options))) as unknown
     const plan = buildImportPlan(file, null)
@@ -468,6 +580,7 @@ describe('round trip through the Postman importer', () => {
     expect(plan.changes.filter((c) => c.what.includes(' auth imports as '))).toEqual([])
     expect(createProject).toHaveBeenCalledWith({
       name: 'Shop API',
+      description: 'Storefront endpoints',
       base_url: 'https://api.example.com',
       default_auth_type: 'bearer',
       default_auth_config: { type: 'bearer', token: '{{token}}' },
@@ -536,7 +649,7 @@ describe('round trip through the Postman importer', () => {
   })
 
   it('recreates the collection variables in the new project\'s environment, with or without their values', async () => {
-    await roundTrip({ includeVariableValues: true })
+    await roundTrip(withCredentials)
     expect(createProjectVariable).not.toHaveBeenCalled()
     expect(vi.mocked(createEnvironmentVariable).mock.calls.slice(0, 2)).toEqual([
       ['env-dev', { key: 'tenant', value: 'acme' }],
@@ -553,7 +666,7 @@ describe('round trip through the Postman importer', () => {
 
   it('brings environment variable names back as variables of every environment', async () => {
     const file = JSON.parse(JSON.stringify(buildPostmanCollection(
-      source({ variables: [variable('tenant', 'acme')], environmentVariableKeys: ['token'] }),
+      source({ variables: [variable('tenant', 'acme')], environments: [environment('dev', { token: 't0k3n' })] }),
       { includeVariableValues: true },
     ))) as unknown
     await executeImport(buildImportPlan(file, null), { mode: 'new', name: 'Shop API' }, () => {})
@@ -562,6 +675,59 @@ describe('round trip through the Postman importer', () => {
       ['env-dev', { key: 'tenant', value: 'acme' }],
       ['env-dev', { key: 'token', value: '' }],
     ])
+  })
+
+  it('brings each environment back from its environment file, credentials as secrets, the host following it (UX-export-roundtrip)', () => {
+    const exported = source({
+      project: project({ base_url: '{{apiHost}}' }),
+      endpoints: [endpoint('books', { path: '/{{apiVersion}}/books' })],
+      environments: [
+        environment('Staging', { apiHost: 'https://staging.example.com', apiVersion: 'v2', accessToken: 'tok' }),
+        environment('Production', { apiHost: 'https://example.com', apiVersion: 'v2', accessToken: null }),
+      ],
+    })
+    const options = { includeVariableValues: true, includeCredentialValues: true }
+    const files = JSON.parse(JSON.stringify([buildPostmanCollection(exported, options), ...buildPostmanEnvironments(exported, options)])) as unknown[]
+    const plan = buildImportPlan(files[0], files.slice(1))
+    expect(plan.baseUrl).toBe('{{apiHost}}')
+    expect(plan.endpoints[0].path).toBe('/{{apiVersion}}/books')
+    expect(plan.collectionVariables).toContainEqual({ key: 'apiVersion', value: 'v2' })
+    expect(plan.environments).toEqual([
+      { name: 'Staging', variables: [{ key: 'apiHost', value: 'https://staging.example.com' }, { key: 'apiVersion', value: 'v2' }, { key: 'accessToken', value: 'tok', secret: true }] },
+      { name: 'Production', variables: [{ key: 'apiHost', value: 'https://example.com' }, { key: 'apiVersion', value: 'v2' }, { key: 'accessToken', value: '', secret: true }] },
+    ])
+  })
+
+  it('brings a form-data body back as form-data, and the collection description back as the Description', () => {
+    const exported = source({
+      endpoints: [endpoint('upload', {
+        name: 'Upload cover', method: 'POST', body_mode: 'urlencoded', body: 'title=Cover',
+        headers: [{ key: 'Content-Type', value: 'multipart/form-data', enabled: false }],
+      })],
+    })
+    const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(exported, NO_VALUES))), null)
+    expect(plan.collectionDescription).toBe('Storefront endpoints')
+    expect(plan.endpoints[0]).toMatchObject({
+      body: 'title=Cover',
+      bodyMode: 'urlencoded',
+      headers: [{ key: 'Content-Type', value: 'multipart/form-data', enabled: false }],
+    })
+  })
+
+  it('sends a Postman form-data body with no Content-Type header back out as form-data (UX-export-roundtrip)', () => {
+    const postman = {
+      info: { name: 'Books', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      item: [{
+        name: 'Upload cover',
+        request: { method: 'POST', url: { raw: '/books/1/cover' }, body: { mode: 'formdata', formdata: [{ key: 'caption', value: 'First edition', type: 'text' }] } },
+      }],
+    }
+    const imported = buildImportPlan(postman, null).endpoints[0]
+    expect(imported.headers).toEqual([{ key: 'Content-Type', value: 'multipart/form-data', enabled: false }])
+    const exported = buildPostmanCollection(source({
+      endpoints: [endpoint('upload', { method: 'POST', path: imported.path, body: imported.body, body_mode: imported.bodyMode, headers: imported.headers })],
+    }), NO_VALUES)
+    expect(requestItem(exported.item[0]).request.body).toEqual({ mode: 'formdata', formdata: [{ key: 'caption', value: 'First edition', type: 'text' }] })
   })
 
   it('keeps a templated Base URL', async () => {

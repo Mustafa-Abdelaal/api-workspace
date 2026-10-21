@@ -47,13 +47,18 @@ function useProjectData({ failEndpoints = false, slow = false } = {}) {
       HttpResponse.json({ data: [{ id: 'v1', project_id: PROJECT_ID, key: 'secret', value: 's3cret', created_at: TS, updated_at: TS }] }),
     ),
     http.get(`${API}/projects/:projectId/environments`, () =>
-      HttpResponse.json({ data: ['dev', 'prod'].map((id) => ({ id, project_id: PROJECT_ID, name: id, is_active: id === 'dev', created_at: TS, updated_at: TS })) }),
+      HttpResponse.json({
+        data: ['dev', 'prod', 'local'].map((id) => ({
+          id, project_id: PROJECT_ID, name: id, is_active: id === 'dev', is_local: id === 'local', expires_at: null, created_at: TS, updated_at: TS,
+        })),
+      }),
     ),
     http.get(`${API}/environments/:envId/variables`, ({ params }) =>
       HttpResponse.json({
         data: [
           { id: `${String(params.envId)}-token`, environment_id: params.envId, key: 'token', value: `${String(params.envId)}-t0k3n`, created_at: TS, updated_at: TS },
           { id: `${String(params.envId)}-secret`, environment_id: params.envId, key: 'Secret', value: 'env-value', created_at: TS, updated_at: TS },
+          { id: `${String(params.envId)}-version`, environment_id: params.envId, key: 'apiVersion', value: 'v2', created_at: TS, updated_at: TS },
         ],
       }),
     ),
@@ -64,9 +69,20 @@ function useProjectData({ failEndpoints = false, slow = false } = {}) {
 let savedBlobs: Blob[] = []
 let clickedDownloads: string[] = []
 
-async function savedCollection() {
-  expect(savedBlobs).toHaveLength(1)
-  return JSON.parse(await savedBlobs[0].text()) as { item: Array<{ name: string }>; variable: Array<{ key: string; value: string }> }
+const DOWNLOADED_FILES = ['Shop API.postman_collection.json', 'dev.postman_environment.json', 'prod.postman_environment.json']
+
+interface SavedEnvironment {
+  name: string
+  values: Array<{ key: string; value: string; type: string }>
+}
+
+async function savedFiles() {
+  expect(savedBlobs).toHaveLength(3)
+  const [collection, ...environments] = await Promise.all(savedBlobs.map(async (blob) => JSON.parse(await blob.text()) as unknown))
+  return {
+    collection: collection as { item: Array<{ name: string }>; variable: Array<{ key: string; value: string }> },
+    environments: environments as SavedEnvironment[],
+  }
 }
 
 describe('ExportPostmanSection', () => {
@@ -86,26 +102,37 @@ describe('ExportPostmanSection', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
-  it('downloads the collection without variable values by default, for a member who cannot edit', async () => {
+  it('downloads the collection and a file per shared environment without values by default, for a member who cannot edit', async () => {
     useProjectData()
     renderWithProviders(<ExportPostmanSection project={project} />)
 
     expect(screen.getByRole('checkbox', { name: 'Include variable values' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('checkbox', { name: 'Include credentials too' })).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
-    expect(await screen.findByRole('status')).toHaveTextContent('Downloaded Shop API.postman_collection.json (1 endpoint).')
-    expect(clickedDownloads).toEqual(['Shop API.postman_collection.json'])
-    const collection = await savedCollection()
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Downloaded Shop API.postman_collection.json (1 endpoint) and 2 environment files (dev, prod). Your browser may ask to allow several downloads, and the desktop app may ask where to save each file.',
+    )
+    // The viewer's private local environment stays out.
+    expect(clickedDownloads).toEqual(DOWNLOADED_FILES)
+    const { collection, environments } = await savedFiles()
     expect(collection.item.map((i) => i.name)).toEqual(['List users'])
-    // Environment variables go out by name only, once each; `Secret` is already exported as a project variable.
+    // Environment variables go out by name, once each; `Secret` is already exported as a project variable.
     expect(collection.variable).toEqual([
       { key: 'baseUrl', value: 'https://api.example.com' },
       { key: 'secret', value: '' },
       { key: 'token', value: '' },
+      { key: 'apiVersion', value: '' },
+    ])
+    expect(environments.map((e) => e.name)).toEqual(['dev', 'prod'])
+    expect(environments[0].values).toEqual([
+      { key: 'token', value: '', type: 'secret', enabled: true },
+      { key: 'Secret', value: '', type: 'secret', enabled: true },
+      { key: 'apiVersion', value: '', type: 'default', enabled: true },
     ])
   })
 
-  it('includes variable values when the box is ticked (via its label)', async () => {
+  it('includes values when the box is ticked (via its label), credentials only with the second box', async () => {
     useProjectData()
     renderWithProviders(<ExportPostmanSection project={project} />)
 
@@ -114,10 +141,37 @@ describe('ExportPostmanSection', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
     await screen.findByRole('status')
-    const { variable } = await savedCollection()
-    expect(variable).toContainEqual({ key: 'secret', value: 's3cret' })
-    // Environment values never leave, even with the box ticked.
-    expect(variable).toContainEqual({ key: 'token', value: '' })
+    const first = await savedFiles()
+    expect(first.collection.variable).toContainEqual({ key: 'secret', value: '' })
+    // The same value in every environment goes in the collection too.
+    expect(first.collection.variable).toContainEqual({ key: 'apiVersion', value: 'v2' })
+    expect(first.environments[1].values.map((v) => v.value)).toEqual(['', '', 'v2'])
+
+    savedBlobs = []
+    await userEvent.click(screen.getByText('Include credentials too'))
+    expect(screen.getByRole('checkbox', { name: 'Include credentials too' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
+
+    await waitFor(() => expect(savedBlobs).toHaveLength(3))
+    const second = await savedFiles()
+    expect(second.collection.variable).toContainEqual({ key: 'secret', value: 's3cret' })
+    // A credential's value differs per environment, so it stays in the environment files.
+    expect(second.collection.variable).toContainEqual({ key: 'token', value: '' })
+    expect(second.environments[1].values.map((v) => v.value)).toEqual(['prod-t0k3n', 'env-value', 'v2'])
+  })
+
+  it('clears Include credentials too when values are turned off, so ticking values again leaves credentials out', async () => {
+    renderWithProviders(<ExportPostmanSection project={project} />)
+    const credentials = () => screen.getByRole('checkbox', { name: 'Include credentials too' })
+    expect(credentials()).toHaveAccessibleDescription(/^Needs Include variable values\./)
+
+    await userEvent.click(screen.getByText('Include variable values'))
+    await userEvent.click(screen.getByText('Include credentials too'))
+    expect(credentials()).toHaveAttribute('aria-checked', 'true')
+
+    await userEvent.click(screen.getByText('Include variable values'))
+    await userEvent.click(screen.getByText('Include variable values'))
+    expect(credentials()).toHaveAttribute('aria-checked', 'false')
   })
 
   it('shows the pending state while the project loads', async () => {

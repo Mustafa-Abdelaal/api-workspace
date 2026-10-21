@@ -273,6 +273,8 @@ export interface ImportPlan {
   /** `null` when only environment or globals files were chosen — the plan then has no folders,
    *  endpoints or collection variables. */
   collectionName: string | null
+  /** The collection's `info.description` — a new project's Description. */
+  collectionDescription: string | null
   folders: ImportPlanFolder[]
   endpoints: ImportPlanEndpoint[]
   collectionVariables: ImportPlanVariable[]
@@ -813,10 +815,23 @@ function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, 
 // (previously it vanished entirely rather than importing toggled off).
 // A form-data request's `Content-Type: multipart/form-data` header imports turned off: its body
 // imports as x-www-form-urlencoded (see `extractBody`), which that header would mislabel.
+// Postman doesn't save the multipart header it generates, so a form-data request with no
+// Content-Type of its own gets one, turned off: the mark the export reads to send the body as
+// form-data again (`exportPostman.ts` `hasImportedMultipartHeader`).
 function extractHeaderRows(headers: PostmanHeader[] | undefined, body?: PostmanBody | null): EndpointHeaderRow[] | null {
-  const rows = (headers ?? []).filter((h) => h.key)
-  if (rows.length === 0) return null
-  return rows.map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled && !isMultipartContentType(h, body) }))
+  const rows: EndpointHeaderRow[] = (headers ?? [])
+    .filter((h) => h.key)
+    .map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled && !isMultipartContentType(h, body) }))
+  const hasContentType = rows.some((h) => h.key.trim().toLowerCase() === 'content-type')
+  if (body?.mode === 'formdata' && hasFormDataText(body) && !hasContentType) {
+    rows.push({ key: 'Content-Type', value: 'multipart/form-data', enabled: false })
+  }
+  return rows.length > 0 ? rows : null
+}
+
+/** Whether a form-data body has a text field, so it imports as a urlencoded body (`extractBody`). */
+function hasFormDataText(body: PostmanBody): boolean {
+  return (body.formdata ?? []).some((r) => r.key && !isFileRow(r))
 }
 
 // Postman auth blocks carry their values as `[{ key, value }]` pairs (schema v2.1) or a
@@ -989,10 +1004,10 @@ export const IMPORT_CHANGE_TEXT = {
   fileFields: "Form-data file fields aren't imported — Postboy can't send a file.",
   descriptions: "Header, param and body field descriptions aren't imported.",
   folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",
-  collectionDescription: "The collection's description isn't imported.",
+  collectionDescription: "The collection's description isn't imported into an existing project.",
   exampleHeaders: "Example response headers aren't imported.",
   exampleTextBody: "Example response bodies that aren't a JSON object aren't imported.",
-  formDataBody: 'Form-data bodies import as x-www-form-urlencoded — Postboy has no multipart body.',
+  formDataBody: 'Form-data bodies import as x-www-form-urlencoded — Postboy has no multipart body. A turned-off Content-Type: multipart/form-data header marks them, so an export sends them as form-data again.',
   multipartHeader: 'A Content-Type: multipart/form-data header imports turned off — the body is sent as x-www-form-urlencoded.',
   collectionAuth: "Collection auth is copied onto each request — the existing project keeps its own Default Auth.",
   disabledBodyFields: 'Disabled body fields import enabled — a body field has no on/off switch. Remove them if they shouldn\'t be sent.',
@@ -1068,6 +1083,12 @@ export function collectionAuthChanges(plan: ImportPlan, destinationMode: ImportD
     .map((ep): ImportPlanChange => ({ group: 'caveat', what: IMPORT_CHANGE_TEXT.collectionAuth, subject: ep.name, endpointId: ep._id, folderId: ep.folderId }))
 }
 
+/** A new project takes the collection's description as its own; an existing project keeps its own. */
+export function collectionDescriptionChanges(plan: ImportPlan, destinationMode: ImportDestination['mode']): ImportPlanChange[] {
+  if (destinationMode !== 'existing' || plan.collectionDescription === null || plan.collectionName === null) return []
+  return [{ group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: plan.collectionName, endpointId: null, folderId: null }]
+}
+
 /** `Upload cover (cover, back)` — a request with the fields a change involves. */
 function withFields(name: string, keys: string[]): string {
   const unique = [...new Set(keys)]
@@ -1105,7 +1126,7 @@ function requestChanges(
   const formRows = body?.mode === 'formdata' ? (body.formdata ?? []) : body?.mode === 'urlencoded' ? (body.urlencoded ?? []) : []
   const fileKeys = formRows.filter((r) => r.key && isFileRow(r)).map((r) => r.key)
   if (fileKeys.length > 0) add('dropped', IMPORT_CHANGE_TEXT.fileFields, withFields(name, fileKeys))
-  if (body?.mode === 'formdata' && formRows.some((r) => r.key && !isFileRow(r))) add('changed', IMPORT_CHANGE_TEXT.formDataBody)
+  if (body?.mode === 'formdata' && hasFormDataText(body)) add('changed', IMPORT_CHANGE_TEXT.formDataBody)
   if ((req.header ?? []).some((h) => isMultipartContentType(h, body))) add('changed', IMPORT_CHANGE_TEXT.multipartHeader)
   const disabledKeys = formRows.filter((r) => r.key && r.disabled && !isFileRow(r)).map((r) => r.key)
   if (disabledKeys.length > 0) add('changed', IMPORT_CHANGE_TEXT.disabledBodyFields, withFields(name, disabledKeys))
@@ -1277,6 +1298,7 @@ export function buildImportPlan(
     const host = environmentHostBaseUrl('baseUrl', '', environments, setsBaseUrl)
     return {
       collectionName: null,
+      collectionDescription: null,
       folders: [],
       endpoints: [],
       collectionVariables: [],
@@ -1309,9 +1331,6 @@ export function buildImportPlan(
   const endpoints: ImportPlanEndpoint[] = []
   const collectionName = col.info.name
   const changes: ImportPlanChange[] = scriptChanges(col.event, collectionName, null, null)
-  if (hasDescription(col.info.description)) {
-    changes.push({ group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: collectionName, endpointId: null, folderId: null })
-  }
   const flattenedFolderCounter = { count: 0 }
   traverseItems(
     col.item ?? [], null, 0, folders, endpoints, changes, nextId, nextEndpointId,
@@ -1399,6 +1418,7 @@ export function buildImportPlan(
 
   return {
     collectionName,
+    collectionDescription: extractDescription(col.info.description),
     folders,
     endpoints,
     collectionVariables,
@@ -1842,7 +1862,9 @@ export async function executeImport(
     secretOverrideFailedNames: [],
     globalVariableCount: 0,
     globalVariableFailedNames: [],
-    changes: destination ? [...plan.changes, ...collectionAuthChanges(plan, destination.mode)] : plan.changes,
+    changes: destination
+      ? [...plan.changes, ...collectionAuthChanges(plan, destination.mode), ...collectionDescriptionChanges(plan, destination.mode)]
+      : plan.changes,
   }
 
   const endpointsWithDTO = plan.endpoints.filter((e) => e.dtoFields.length > 0)
@@ -1903,6 +1925,7 @@ export async function executeImport(
   if (destination.mode === 'new') {
     const project = await createProject({
       name: destination.name,
+      ...(plan.collectionDescription && { description: plan.collectionDescription }),
       base_url: plan.baseUrl,
       ...(plan.collectionAuth && {
         default_auth_type: plan.collectionAuth.authType,

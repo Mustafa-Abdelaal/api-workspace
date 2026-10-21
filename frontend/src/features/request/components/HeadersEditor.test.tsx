@@ -429,6 +429,20 @@ describe('HeadersEditor', () => {
     expect(screen.getAllByTitle('Content-Type')).toHaveLength(1)
   })
 
+  it('keeps showing a project default header that only a disabled row of the same key shadows, as Send still sends it', () => {
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: { method: 'POST', url: '/test', headers: [{ id: 'h1', key: 'Content-Type', value: 'multipart/form-data', enabled: false }], body: '' },
+      },
+    })
+    const defaults: ProjectDefaultHeader[] = [
+      { id: 'dh-1', project_id: 'proj-1', key: 'Content-Type', value: 'application/json', order: 0, created_at: '', updated_at: '' },
+    ]
+    renderEditor({ projectDefaultHeaders: defaults })
+
+    expect(screen.getByTitle('application/json')).toBeInTheDocument()
+  })
+
   // ── Query-param API key never previews as a header (audit F-A3/new) ────────
   // `keyLocation: 'query'` sends the credential in the URL, not a header — the earlier
   // fix for a bare-name-vs-{{var}} api_key preview (F-A2) didn't account for this, and

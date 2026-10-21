@@ -178,7 +178,9 @@ export function HeadersEditor({
   // Shared with `ScenarioStepCard.tsx` — dedupes duplicate project-default rows
   // and suppresses any whose key an endpoint-specific header already overrides
   // (Phase 6.2 P0-2/P1-3).
-  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], headers)
+  // Only an enabled row replaces a default on the wire (`buildExecutionRequest.ts`), so only an
+  // enabled row hides it here — e.g. the Postman import's turned-off multipart Content-Type.
+  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], headers.filter((h) => h.enabled))
 
   // Dispatch drops the derived auth header entirely when the user has typed their own
   // enabled `Authorization` row (`useExecuteRequest.ts`'s `hasAuthHeader`), so previewing

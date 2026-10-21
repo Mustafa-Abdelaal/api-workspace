@@ -153,6 +153,8 @@ The exporter (`src/lib/exportPostman.ts`) is the importer's counterpart and foll
 - Export and import round-trip: a change to either side keeps `exportPostman.test.ts`'s round-trip suite green (every auth type, body mode, folder nesting, examples, variables).
 - Variable values are written only when the user opts in (`includeVariableValues`); the reserved `baseUrl` row is never exported as a variable — the project's `base_url` is written as the `baseUrl` collection variable instead.
 - Bodies follow what Send dispatches (`BODY_METHODS`, Form rows as JSON), and auth follows what `authInjector.ts` sends, legacy variable-name fields included.
+- `buildPostmanEnvironments()` writes one `.postman_environment.json` per shared environment (never the viewer's `local` one, never personal overrides), and the section downloads them after the collection. The round trip through the importer's environment-file path stays covered in `exportPostman.test.ts` (ADR 032, export amendment 2026-10-22).
+- Every value goes through `valueWriter()`: empty unless `includeVariableValues`; a `looksSecretLike` name also needs `includeCredentialValues` and is typed `secret` in environment files; a variable the Base URL template names is always written, like the Base URL. A urlencoded body with a turned-off `Content-Type: multipart/form-data` header (the importer's form-data mark, added when the request had no Content-Type) exports as `formdata`.
 
 ---
 

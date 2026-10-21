@@ -10,6 +10,7 @@ import {
   IMPORT_CHANGE_TEXT,
   apiPrefixChangeText,
   collectionAuthChanges,
+  collectionDescriptionChanges,
   authChangeText,
   methodChangeText,
 } from './importPostman'
@@ -1622,7 +1623,6 @@ describe('buildImportPlan — what changes', () => {
     const loginId = plan.endpoints[0]._id
     expect(plan.changes).toEqual([
       { group: 'dropped', what: IMPORT_CHANGE_TEXT.preRequestScript, subject: 'My API', endpointId: null, folderId: null },
-      { group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: 'My API', endpointId: null, folderId: null },
       { group: 'dropped', what: IMPORT_CHANGE_TEXT.testScript, subject: 'Auth', endpointId: null, folderId },
       { group: 'dropped', what: IMPORT_CHANGE_TEXT.folderDescription, subject: 'Auth', endpointId: null, folderId },
       // A blank pre-request script and a disabled test script are nothing to lose.
@@ -1811,6 +1811,17 @@ describe('buildImportPlan — what changes', () => {
     expect(collectionAuthChanges(plan, 'existing')).toEqual([
       { group: 'caveat', what: IMPORT_CHANGE_TEXT.collectionAuth, subject: 'Me', endpointId: plan.endpoints[0]._id, folderId: null },
     ])
+  })
+
+  it("keeps the collection description for a new project's Description, and reports it dropped only for an existing project", () => {
+    const plan = buildImportPlan(makeCollection({ info: { name: 'My API', schema: V21_SCHEMA, description: { content: 'All about books' } } }), null)
+    expect(plan.collectionDescription).toBe('All about books')
+    expect(plan.changes).toEqual([])
+    expect(collectionDescriptionChanges(plan, 'new')).toEqual([])
+    expect(collectionDescriptionChanges(plan, 'existing')).toEqual([
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: 'My API', endpointId: null, folderId: null },
+    ])
+    expect(buildImportPlan(makeCollection({ info: { name: 'Bare', schema: V21_SCHEMA, description: '  ' } }), null).collectionDescription).toBeNull()
   })
 
   it('has no changes for a collection that imports as it is', () => {
@@ -2039,6 +2050,18 @@ describe('executeImport', () => {
     const plan = buildImportPlan(makeCollection(), null)
     await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
     expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', base_url: null })
+  })
+
+  it("gives a new project the collection's description, and leaves an existing project's alone", async () => {
+    const plan = buildImportPlan(makeCollection({ info: { name: 'My API', schema: V21_SCHEMA, description: 'All about books' } }), null)
+    await executeImport(plan, { mode: 'new', name: 'Renamed' }, () => {})
+    expect(createProject).toHaveBeenCalledWith({ name: 'Renamed', description: 'All about books', base_url: null })
+
+    const result = await executeImport(plan, { mode: 'existing', projectId: PROJ_ID }, () => {})
+    expect(updateProject).not.toHaveBeenCalled()
+    expect(result.changes).toContainEqual(
+      { group: 'dropped', what: IMPORT_CHANGE_TEXT.collectionDescription, subject: 'My API', endpointId: null, folderId: null },
+    )
   })
 
   it('writes a baseUrl collection variable to project.base_url, not to a project variable (baseUrl is reserved)', async () => {
