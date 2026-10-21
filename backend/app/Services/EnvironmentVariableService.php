@@ -106,6 +106,19 @@ class EnvironmentVariableService extends BaseService
         }
     }
 
+    /** Import path (UX-sync-no-base-url): sets `$key` in `$environment` to `$value` while the
+     *  variable is missing or empty; a value someone set is never overwritten. */
+    public function fillIfEmptyForImport(Environment $environment, string $key, string $value): void
+    {
+        /** @var EnvironmentVariable|null $variable */
+        $variable = $this->getQuery()->where('environment_id', $environment->id)->where('key', $key)->first();
+        if ($variable === null) {
+            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value]);
+        } elseif ($variable->value === null || $variable->value === '') {
+            $variable->update(['value' => $value]);
+        }
+    }
+
     /** The environments whose key set mirrors `$environment`'s: every other environment of the
      *  project for a shared one (local environments mirror the shared keys too), none for a member's
      *  local one, whose own keys stay private (ADR 037 §3). @return \Illuminate\Support\Collection<int, string> */

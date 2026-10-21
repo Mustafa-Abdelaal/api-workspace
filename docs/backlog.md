@@ -111,7 +111,7 @@ Suggested order (dependencies first):
    - generated examples;
    - enum labels;
    - query-param metadata;
-   - the `{{apiHost}}` seed.
+   - the `{{apiHost}}` seed. *(Done 2026-10-21.)*
 6. **Postman import/export:**
    - the "What changes" report;
    - token-script → extraction rule;
@@ -279,6 +279,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** every synced environment starts with "No base URL". The sender's `source.app_url` is ignored.
 **Options:** **A (recommended):** on a push into an environment whose `baseUrl` variable is empty, seed it from `source.app_url` (seed-once, ADR 032 style). **B:** the sender puts `app.url` in `servers`, giving one project-level base URL, which is wrong for dev/stg/prod.
 **Size:** M. **Decision (user, 2026-10-17):** **A host per environment via a template variable**, not a reserved `baseUrl`. This keeps the 2026-09-12 one-Base-URL decision, so it fits CLAUDE.md §1. On a push, if the project Base URL is empty, set it to `{{apiHost}}`. Seed the pushed environment's `apiHost` from `source.app_url` only while that variable is empty; never overwrite it. A personal (ENV-01) push seeds the pusher's local environment the same way. If the project Base URL is already set, leave it alone. It is the same mechanism as UX-postman-env-base-url (B).
+- [x] **Done 2026-10-21** as decided: `OpenApiImportService::seedApiHost` after the server seed (an absolute `servers[0].url` still fills an empty Base URL first). Only a push that names an environment and sends a non-blank `app_url` seeds anything; the manual push and the file import don't. The key is mirrored, empty, into every environment; a project variable `apiHost` stops the environment writes. A personal push fills only the member's `local` and never the shared Base URL (ADR 037 §3).
 
 ## ⚑ Workflows: keyboard reorder of steps (UX-workflow-reorder-keyboard)
 **Found:** 2026-10-17 by `/ux-audit deep workflows` ([report](audits/2026-10-17-ux-audit-workflows/README.md)).

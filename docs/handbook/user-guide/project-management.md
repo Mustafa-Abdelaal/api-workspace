@@ -326,7 +326,12 @@ The resources a push creates follow the contract too: whenever a resource change
 - the endpoints hold every environment's operations. When two environments describe one differently, by default (Override on) each push resets the endpoint to its own version, so the last environment to push wins; with `"override": false` the endpoint keeps the version from the last push that changed it, so production's deploy doesn't undo development's on every release. Its name, description and folder are the exception: every push writes them, so if the environments word them differently, the last push wins;
 - an endpoint is deleted only when no environment's contract has it any more. When development drops an endpoint production still has, development's push reports it removed but it isn't deleted. Your own `local` contract doesn't count: it never keeps a shared endpoint, and a personal push only ever deletes your own local-only endpoints that your contract dropped.
 
-The project keeps one Base URL; an environment's push doesn't set a separate address for it.
+The project keeps one Base URL, and each environment gets its own host through a variable. A push that names an environment and sends its app's address (`source.app_url`):
+
+- sets an empty project Base URL to `{{apiHost}}` (an absolute server address in the contract goes first; a Base URL you already set is never changed);
+- adds `apiHost` to every environment, and fills that environment's `apiHost` from the app's address while it is empty. A value you set is never changed, so to point an environment elsewhere, just edit its `apiHost`. If the project already has a project variable `apiHost`, no environment value is added, since it would hide yours.
+
+So once development and production have each pushed, Send goes to the right host for the environment you pick. A personal push fills `apiHost` in your private `local` environment the same way, but never sets the shared Base URL, so your `local` host is used once the Base URL is `{{apiHost}}` (after the first push from a shared environment, or set it by hand). A push without an app address, the manual push and the file import set no host.
 
 **Pushes by environment.** Once a push has arrived, the integration's row lists what Postboy keeps for each source, most recently pushed first: the environment's name (or *Manual push*), how long ago it last pushed (hover for the exact time), how many endpoints that push added, changed, reported removed, left unchanged and deleted, and the **sha**, **branch** and **app URL** it sent. Every member sees the list.
 

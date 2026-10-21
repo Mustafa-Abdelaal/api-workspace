@@ -829,9 +829,10 @@ class IntegrationSyncControllerTest extends TestCase
 
         $created = $this->environmentsNamed('production')->sole();
         $this->assertFalse($created->selections()->exists(), 'a created environment is selected by no one');
-        // Its siblings' `token`, empty; then the server variable `tenant`, mirrored into every environment (ADR 032).
-        $this->assertSame([['tenant', 'acme'], ['token', null]], $created->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
-        $this->assertSame([['tenant', 'acme'], ['token', 'secret']], $capitalized->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
+        // Its siblings' `token`, empty; then the server variable `tenant`, mirrored into every environment
+        // (ADR 032); and `apiHost`, filled from the push's app URL in the pushed environment only.
+        $this->assertSame([['apiHost', 'https://rx.example.com'], ['tenant', 'acme'], ['token', null]], $created->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
+        $this->assertSame([['apiHost', null], ['tenant', 'acme'], ['token', 'secret']], $capitalized->variables()->orderBy('key')->get()->map(fn ($variable) => [$variable->key, $variable->value])->all());
         $this->assertSame(1, $this->environmentsNamed('Production')->count(), 'Production is a different environment');
 
         $contract = $this->contractOf('production');
@@ -859,6 +860,64 @@ class IntegrationSyncControllerTest extends TestCase
 
         $this->assertSame(0, Environment::count());
         $this->assertSame(0, IntegrationContract::count());
+    }
+
+    /** @return array<string, string|null> environment name => its `apiHost` */
+    private function apiHosts(): array
+    {
+        return Environment::where('project_id', $this->project->id)->get()
+            ->mapWithKeys(fn (Environment $environment) => [$environment->name => $environment->variables()->where('key', 'apiHost')->value('value')])
+            ->all();
+    }
+
+    public function test_a_push_with_an_app_url_makes_it_its_environments_host_once(): void
+    {
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => 'https://stg.example.com/'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame('{{apiHost}}', $this->project->fresh()->base_url);
+        $this->assertSame(['staging' => 'https://stg.example.com'], $this->apiHosts());
+
+        // Another environment gets its own host; the key is mirrored, so it exists everywhere.
+        $this->push(['environment' => 'production', 'source' => ['app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(['staging' => 'https://stg.example.com', 'production' => 'https://rx.example.com'], $this->apiHosts());
+
+        // A value someone set is never overwritten; one they emptied is filled again.
+        EnvironmentVariable::whereIn('environment_id', $this->environmentsNamed('staging')->pluck('id'))->where('key', 'apiHost')->update(['value' => 'http://localhost:8000']);
+        EnvironmentVariable::whereIn('environment_id', $this->environmentsNamed('production')->pluck('id'))->where('key', 'apiHost')->update(['value' => '']);
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => 'https://stg2.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['environment' => 'production', 'source' => ['app_url' => 'https://rx2.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(['staging' => 'http://localhost:8000', 'production' => 'https://rx2.example.com'], $this->apiHosts());
+        $this->assertSame('{{apiHost}}', $this->project->fresh()->base_url);
+    }
+
+    public function test_the_api_host_seed_leaves_a_set_base_url_and_a_project_variable_alone(): void
+    {
+        $this->project->update(['base_url' => 'https://gateway.example.com']);
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => 'https://stg.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame('https://gateway.example.com', $this->project->fresh()->base_url);
+        $this->assertSame(['staging' => 'https://stg.example.com'], $this->apiHosts());
+
+        // A project variable `apiHost` would be shadowed by an environment value, so none is filled
+        // (the new environment still has its siblings' keys, empty).
+        ProjectVariable::factory()->create(['project_id' => $this->project->id, 'key' => 'apiHost', 'value' => 'https://mine.example.com']);
+        $this->push(['environment' => 'production', 'source' => ['app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(['staging' => 'https://stg.example.com', 'production' => null], $this->apiHosts());
+    }
+
+    public function test_an_absolute_server_url_wins_and_a_push_without_an_app_url_or_environment_seeds_no_host(): void
+    {
+        $this->push(['environment' => 'staging', 'source' => ['sha' => 'abc123'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->push(['source' => ['app_url' => 'https://rx.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertNull($this->project->fresh()->base_url);
+        $this->assertSame(['staging' => null], $this->apiHosts());
+
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => ' / '], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertNull($this->project->fresh()->base_url, 'a blank app URL seeds nothing');
+        $this->assertSame(['staging' => null], $this->apiHosts());
+
+        $servers = ['servers' => [['url' => 'https://api.example.com']]];
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => 'https://stg.example.com'], 'spec' => $this->spec(extra: $servers)])->assertStatus(200);
+        $this->assertSame('https://api.example.com', $this->project->fresh()->base_url);
+        $this->assertSame(['staging' => 'https://stg.example.com'], $this->apiHosts());
     }
 
     public function test_each_environment_compares_with_its_own_contract_and_removal_needs_every_source(): void
@@ -1208,6 +1267,32 @@ class IntegrationSyncControllerTest extends TestCase
         // The second push finds the same environment.
         $this->push(['spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
         $this->assertSame(1, Environment::where('project_id', $this->project->id)->count());
+    }
+
+    public function test_a_personal_push_makes_its_app_url_the_members_local_host_only(): void
+    {
+        $this->push(['environment' => 'staging', 'spec' => $this->spec()])->assertStatus(200);
+        $this->personalCodeFor();
+
+        $this->push(['source' => ['app_url' => 'http://localhost:8000'], 'spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $this->assertNull($this->project->fresh()->base_url, 'the shared base URL is never written by a personal push');
+        $this->assertSame(['staging' => null, 'local' => 'http://localhost:8000'], $this->apiHosts());
+        $this->assertFalse($this->environmentsNamed('staging')->sole()->variables()->where('key', 'apiHost')->exists(), 'a local key stays private');
+
+        $this->push(['source' => ['app_url' => 'http://localhost:9000'], 'spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $this->assertSame('http://localhost:8000', $this->apiHosts()['local'], 'never overwritten');
+    }
+
+    public function test_a_personal_push_fills_the_empty_api_host_a_shared_push_mirrored_into_local(): void
+    {
+        $this->personalCodeFor();
+        $this->push(['spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $this->push(['environment' => 'staging', 'source' => ['app_url' => 'https://stg.example.com'], 'spec' => $this->spec()])->assertStatus(200);
+        $this->assertSame(['local' => null, 'staging' => 'https://stg.example.com'], $this->apiHosts());
+
+        $this->push(['source' => ['app_url' => 'http://localhost:8000'], 'spec' => $this->spec()], token: self::PERSONAL)->assertStatus(200);
+        $this->assertSame(['local' => 'http://localhost:8000', 'staging' => 'https://stg.example.com'], $this->apiHosts());
+        $this->assertSame('{{apiHost}}', $this->project->fresh()->base_url);
     }
 
     public function test_a_personal_push_never_writes_shared_rows(): void

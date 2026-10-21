@@ -43,6 +43,9 @@ use Throwable;
  */
 class OpenApiImportService
 {
+    /** The variable that holds each environment's host; a push's empty base URL becomes `{{apiHost}}`. */
+    public const API_HOST_VARIABLE = 'apiHost';
+
     public function __construct(
         private readonly OpenApiMapper $openApiMapper,
         private readonly ProjectService $projectService,
@@ -300,6 +303,9 @@ class OpenApiImportService
         }
 
         $this->seedServers($project, $plan, $localOwner !== null ? $environment : null);
+        if ($environment !== null) {
+            $this->seedApiHost($project, $environment, $dto->source['app_url'] ?? null, $localOwner !== null);
+        }
 
         // A personal push whose changes are all to shared rows writes no row, but its contract changed.
         $unchanged = $writes === [] && $reported === [] && $deleteIds === [] && ($localOwner === null || $changes === []);
@@ -384,6 +390,32 @@ class OpenApiImportService
                 $this->projectVariableService->createIfMissingForImport($project, $name, $default);
             }
         }
+    }
+
+    /** A push into an environment that carries its sender's `source.app_url` makes that the
+     *  environment's host (UX-sync-no-base-url): an empty project base URL becomes `{{apiHost}}`, and
+     *  the pushed environment's `apiHost` is filled from the app URL while it is empty, so a value
+     *  someone set is never overwritten. Runs after `seedServers`, so an absolute server URL keeps
+     *  seeding the base URL first. A shared push mirrors the key into every environment, empty; a
+     *  personal push (`$local`) writes only its member's environment and never the shared base URL
+     *  (ADR 037 §3). A project variable `apiHost` is left alone, since an environment value would
+     *  shadow it. */
+    private function seedApiHost(Project $project, Environment $environment, ?string $appUrl, bool $local): void
+    {
+        $host = rtrim(trim($appUrl ?? ''), '/');
+        if ($host === '') {
+            return;
+        }
+        if (! $local) {
+            $this->projectService->seedBaseUrlForImport($project, '{{'.self::API_HOST_VARIABLE.'}}');
+        }
+        if ($this->projectVariableService->existsForImport($project, self::API_HOST_VARIABLE)) {
+            return;
+        }
+        if (! $local) {
+            $this->environmentVariableService->createInEveryEnvironmentForImport($project, self::API_HOST_VARIABLE, null);
+        }
+        $this->environmentVariableService->fillIfEmptyForImport($environment, self::API_HOST_VARIABLE, $host);
     }
 
     /**

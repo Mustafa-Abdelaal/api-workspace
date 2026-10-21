@@ -27,6 +27,10 @@ last_synced_commit: 2de3362
      reveal and saved [redacted] in History) carries its own README, user/technical scenario-suite, visual-guide
      captions and backlog edits. Stale images 09, 12 and 17 of visual-guide-workflows are logged in
      docs/stale-screenshots.md. -->
+<!-- 2026-10-21 (UX-sync-no-base-url): the slice after a8c7ae8 (a push with an environment and source.app_url sets an
+     empty Base URL to {{apiHost}} and fills that environment's apiHost once; a personal push fills only local) carries
+     its own README, user and technical project-management, docs/source-sync.md §10.4, sender guide and backlog edits.
+     No visual-guide screenshot shows a synced project's Base URL or environment variables, so none is stale. -->
 <!-- 2026-10-21 (UX-run-body-no-field-hints + ENUM-INPUT): the slice after 0248d07 (Form rows show the field's
      description, example/default placeholder, type and required on nested rows; an enum field picks from a select
      with Variable or custom value… and an amber off-list note) carries its own README, user and technical endpoints
