@@ -14,6 +14,8 @@ import { upsertVariableOverrideIn } from '@/features/variables/queries/usePerson
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
+export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
+
 interface UseRefreshAuthTokenOptions {
   projectId: string | null
   environmentId: string | null
@@ -65,18 +67,17 @@ export function useRefreshAuthToken({
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId ?? '')
   const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId, projectId)
 
-  // Returns whether the refresh actually landed a fresh token — lets a caller like
-  // useExecuteRequest's auto-refresh-and-retry compose this programmatically instead
+  // Resolves with whether the refresh actually landed a fresh token, and why not — lets a
+  // caller like useExecuteRequest's auto-refresh-and-retry, or a Workflow run's pre-flight
+  // (which names the reason in its blocked banner), compose this programmatically instead
   // of only polling `error`/`isPending` from a button click.
-  const refresh = useCallback(async (): Promise<boolean> => {
-    if (!authConfig?.login_endpoint_id || !loginEndpoint) {
-      setError('Select a login endpoint first')
-      return false
+  const refreshWithResult = useCallback(async (): Promise<RefreshAuthTokenResult> => {
+    const fail = (message: string): RefreshAuthTokenResult => {
+      setError(message)
+      return { ok: false, error: message }
     }
-    if (!authConfig.token_path?.trim()) {
-      setError('Set a response token path first')
-      return false
-    }
+    if (!authConfig?.login_endpoint_id || !loginEndpoint) return fail('Select a login endpoint first')
+    if (!authConfig.token_path?.trim()) return fail('Set a response token path first')
 
     setIsPending(true)
     setError(null)
@@ -110,23 +111,18 @@ export function useRefreshAuthToken({
       const result = await dispatch({ method, url: resolvedUrl, headers, body })
 
       if (result.response.status === 0 || result.response.status >= 400) {
-        setError(`Login request failed (${result.response.status || 'network error'})`)
-        return false
+        return fail(`Login request failed (${result.response.status || 'network error'})`)
       }
 
       let parsedBody: unknown = null
       try {
         parsedBody = JSON.parse(result.response.body)
       } catch {
-        setError('Login response is not valid JSON')
-        return false
+        return fail('Login response is not valid JSON')
       }
 
       const token = resolveJsonPath(parsedBody, authConfig.token_path)
-      if (token === null) {
-        setError(`Path "${authConfig.token_path}" not found in response`)
-        return false
-      }
+      if (token === null) return fail(`Path "${authConfig.token_path}" not found in response`)
 
       // `token_variable_key` is a variable *name*, but its editor is a `VariableInput` with
       // suggestions, so an already-saved config may hold `{{token}}` (audit F-A2/F-A5).
@@ -141,10 +137,9 @@ export function useRefreshAuthToken({
         // key itself, or may not edit the project — see useUpsertEnvironmentVariable.
         await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
       }
-      return true
+      return { ok: true }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Token refresh failed')
-      return false
+      return fail(err instanceof Error ? err.message : 'Token refresh failed')
     } finally {
       setIsPending(false)
     }
@@ -164,5 +159,7 @@ export function useRefreshAuthToken({
     upsertEnvVariable,
   ])
 
-  return { refresh, isPending, error }
+  const refresh = useCallback(async (): Promise<boolean> => (await refreshWithResult()).ok, [refreshWithResult])
+
+  return { refresh, refreshWithResult, isPending, error }
 }

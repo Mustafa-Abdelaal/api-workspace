@@ -565,6 +565,27 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
   })
 })
 
+describe('ScenarioStepCard — Skip in runs (UX-workflow-postman-runner-parity)', () => {
+  it('is off for a step that runs, and turning it on skips the step', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    const checkbox = screen.getByRole('checkbox', { name: /skip in runs/i })
+    expect(checkbox).not.toBeChecked()
+    await user.click(checkbox)
+    expect(onUpdate).toHaveBeenCalledWith({ enabled: false })
+  })
+
+  it('shows a skipped step as checked, and as skipped in its collapsed header', () => {
+    const { unmount } = renderCard({ step: { enabled: false } })
+    expect(screen.getByRole('checkbox', { name: /skip in runs/i })).toBeChecked()
+    unmount()
+
+    renderCard({ isCollapsed: true, step: { enabled: false } })
+    expect(screen.getByText('skipped')).toBeInTheDocument()
+  })
+})
+
 describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)', () => {
   // A bare Resource at the response root.
   const resourceLinkedEndpoint = { ...mockEndpoints[0], resource_id: mockResources[0].id, response_wrapped: false }

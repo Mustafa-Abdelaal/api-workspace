@@ -34,6 +34,7 @@ class ScenarioStep extends BaseULIDModel
         'auth_type',
         'auth_config',
         'blocking',
+        'enabled',
     ];
 
     protected $casts = [
@@ -50,6 +51,7 @@ class ScenarioStep extends BaseULIDModel
         'auth_type' => AuthType::class,
         'auth_config' => 'array',
         'blocking' => 'boolean',
+        'enabled' => 'boolean',
         'detached_dismissed_at' => 'datetime',
     ];
 

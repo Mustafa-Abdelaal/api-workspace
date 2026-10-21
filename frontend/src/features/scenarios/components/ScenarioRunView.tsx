@@ -9,6 +9,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -17,7 +18,7 @@ import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
-import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory, workflowSecretVariableKeys } from '@/lib/scenarioRunRedaction'
+import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -40,8 +41,21 @@ function formatUnresolvedKey(key: string): string {
 }
 
 export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
-  const { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables } =
-    useRunScenarioSuite(suite)
+  const {
+    execute,
+    cancel,
+    executeFailedSteps,
+    unresolvedForSteps,
+    hasExtractRules,
+    reset,
+    run,
+    isRunning,
+    unresolvedVariables,
+    enabledSteps,
+    skippedExtractors,
+    secretKeys,
+    loginToken,
+  } = useRunScenarioSuite(suite)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
   // WF-01 — Run fires the saved workflow, so edits still sitting in the Edit view would
@@ -71,8 +85,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     () => personalExtractKeys(suite.steps, !suiteProject || canEditProject(suiteProject), governingEnvironment != null),
     [suite.steps, suiteProject, governingEnvironment],
   )
-  // Values used as a credential are masked, each with its own reveal (UX-workflow-secrets-in-run-history).
-  const secretKeys = useMemo(() => workflowSecretVariableKeys(suite.steps, suiteProject), [suite.steps, suiteProject])
+  // Values used as a credential (`secretKeys`) are masked, each with its own reveal
+  // (UX-workflow-secrets-in-run-history).
   // Bodies, URLs and messages show the same masked copy History saves, revealed per thread. The
   // cache reuses every step the store didn't replace, so a thread result re-masks only its step.
   const [redactionCache] = useState(createRunRedactionCache)
@@ -98,6 +112,10 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     guardProductionRun({ kind: 'run' }, () => void execute())
   }
   function reRunFailedSteps(stepIds: string[]) {
+    // Only steps that still run: a failed step since set to Skip in runs is left out, and with
+    // none left there is nothing to send or to confirm.
+    const enabledIds = new Set(enabledSteps.map((step) => step.id))
+    if (!stepIds.some((id) => enabledIds.has(id))) return
     if (unresolvedForSteps(stepIds).length > 0) {
       void executeFailedSteps(stepIds)
       return
@@ -111,11 +129,48 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const resourceNames = useMemo(() => new Map((resources ?? []).map((r) => [r.id, r.name])), [resources])
   const resourceName = (resourceId: string) => resourceNames.get(resourceId)
   const suiteStepsById = useMemo(() => new Map(suite.steps.map((step) => [step.id, step])), [suite.steps])
+  // The first step whose every thread got a 401 while it sent Login Token Automation's token gets
+  // the Refresh token prompt (UX-workflow-login-automation-ignored) — once, not under every step.
+  const tokenRejectedStepId = useMemo(
+    () =>
+      run && run.status !== 'blocked'
+        ? run.steps.find(
+            (step) =>
+              loginToken.stepIds.has(step.stepId) &&
+              step.threads.length > 0 &&
+              step.threads.every((thread) => thread.responseStatus === 401),
+          )?.stepId
+        : undefined,
+    [run, loginToken.stepIds],
+  )
 
   // Totals across every step's *effective* concurrency — the suite-level thread count alone
   // understated a run whose racing step overrides it (e.g. "1 thread" for a 50-thread race).
-  const totalRequests = suite.steps.reduce((sum, step) => sum + (step.thread_count ?? suite.thread_count), 0)
-  const peakThreads = suite.steps.reduce((peak, step) => Math.max(peak, step.thread_count ?? suite.thread_count), 0)
+  // A skipped step sends nothing, so it isn't counted (UX-workflow-postman-runner-parity).
+  const totalRequests = enabledSteps.reduce((sum, step) => sum + (step.thread_count ?? suite.thread_count), 0)
+  const peakThreads = enabledSteps.reduce((peak, step) => Math.max(peak, step.thread_count ?? suite.thread_count), 0)
+  const skippedCount = suite.steps.length - enabledSteps.length
+  const skippedStepIds = useMemo(
+    () => new Set(suite.steps.filter((step) => step.enabled === false).map((step) => step.id)),
+    [suite.steps],
+  )
+  // Unresolved because the only step that would set it is skipped: say so, so turning the step
+  // back on is the obvious fix (UX-workflow-postman-runner-parity).
+  const skippedSources = unresolvedVariables.flatMap((key) => {
+    const source = skippedExtractors.get(key)
+    return source ? [{ key, ...source }] : []
+  })
+  const skippedSourceNote = skippedSources.length > 0 && (
+    <p className="text-xs text-amber-700 dark:text-amber-400">
+      {skippedSources.map(({ key, index, label }, i) => (
+        <span key={key}>
+          {i > 0 && ' '}
+          <span className="font-mono">{formatUnresolvedKey(key)}</span> is set only by skipped step {index + 1} ({label}).
+        </span>
+      ))}{' '}
+      Turn it back on in Edit to run it.
+    </p>
+  )
 
   // Ctrl/Cmd+Shift+R "run active suite" shortcut — ScenarioSuitePanel bumps this counter and
   // opens/activates this suite's tab in Run view; this view auto-runs once per distinct
@@ -132,8 +187,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     const { handledRunActiveScenarioSuiteTrigger, markRunActiveScenarioSuiteTriggerHandled } = useUIStore.getState()
     if (runActiveScenarioSuiteTrigger === 0 || runActiveScenarioSuiteTrigger === handledRunActiveScenarioSuiteTrigger) return
     markRunActiveScenarioSuiteTriggerHandled(runActiveScenarioSuiteTrigger)
-    // Same guard as the disabled Run button: a suite with no steps has nothing to fire.
-    if (suite.steps.length === 0) return
+    // Same guard as the disabled Run button: a suite with no steps (or only skipped ones) has nothing to fire.
+    if (enabledSteps.length === 0) return
     runAll()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runAll intentionally excluded: only the trigger/active-suite pair should re-fire this
   }, [runActiveScenarioSuiteTrigger, runScenarioSuiteTargetId, suite.id])
@@ -174,6 +229,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         <div className="flex items-center justify-between">
           <span className="text-xs text-muted-foreground flex items-center gap-1.5">
             {suite.steps.length} step{suite.steps.length === 1 ? '' : 's'}
+            {skippedCount > 0 && <> · {skippedCount} skipped</>}
             {suite.steps.length > 0 && (
               <>
                 {' '}· {totalRequests} request{totalRequests === 1 ? '' : 's'} · peak {peakThreads} thread
@@ -204,7 +260,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                 size="sm"
                 className="h-7 px-3 text-xs"
                 onClick={runAll}
-                disabled={suite.steps.length === 0}
+                disabled={enabledSteps.length === 0}
               >
                 <Play size={11} className="mr-1" />
                 Run
@@ -223,12 +279,27 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
               const threads = step.thread_count ?? suite.thread_count
               const delay = step.delay_ms ?? suite.delay_ms
               const stepUrl = resolvedStepUrl(step.url, urlContext)
+              // Greyed and labelled, not removed, so the plan still reads in the workflow's order.
+              const skipped = step.enabled === false
               return (
                 <li key={step.id} className="flex flex-col pb-1">
                   <div className="h-6 flex items-center gap-2 min-w-0">
                     <span className="w-4 shrink-0 text-right text-[10px] font-mono text-muted-foreground">{index + 1}</span>
                     <MethodBadge method={step.method} className="w-12 text-[10px]" />
-                    <span className="min-w-0 truncate text-xs text-foreground/90" title={step.label}>{step.label}</span>
+                    <span
+                      className={cn('min-w-0 truncate text-xs', skipped ? 'text-muted-foreground line-through' : 'text-foreground/90')}
+                      title={step.label}
+                    >
+                      {step.label}
+                    </span>
+                    {skipped && (
+                      <span
+                        className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
+                        title="Skip in runs is on: Run leaves this step out and sends nothing for it."
+                      >
+                        skipped
+                      </span>
+                    )}
                     {step.detached_from && (
                       <span
                         className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
@@ -298,6 +369,17 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             </span>
           </p>
         )}
+        {!run && skippedSourceNote}
+
+        {!run && suite.steps.length > 0 && enabledSteps.length === 0 && (
+          <div className="flex items-center gap-2">
+            <p className="text-xs text-muted-foreground">Every step is skipped, so Run has nothing to send. Turn a step back on in Edit.</p>
+            <Button variant="outline" size="xs" onClick={() => setScenarioTabViewMode(suite.id, 'edit')}>
+              <Pencil />
+              Edit steps
+            </Button>
+          </div>
+        )}
 
         {/* Run is disabled with no steps, so the hint points at where steps come from
             instead of at the button (2026-10-05 UX audit UX-workflow-empty-run-copy). Every
@@ -312,7 +394,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           </div>
         )}
 
-        {suite.steps.length > 0 &&
+        {enabledSteps.length > 0 &&
           ((!run && unresolvedVariables.length === 0) || (run?.status === 'blocked' && !run.blockReason && unresolvedVariables.length === 0)) && (
           <p className="text-xs text-muted-foreground">
             Click Run to fire this workflow's steps in order.
@@ -364,6 +446,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             </p>
           </div>
         )}
+        {run?.status === 'blocked' && !run.blockReason && skippedSourceNote}
 
         {run && run.status !== 'blocked' && Object.keys(run.threadVariables).length > 0 && (
           <div className="flex flex-col gap-1">
@@ -403,6 +486,14 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                       />
                     )
                   }
+                  notice={
+                    step.stepId === tokenRejectedStepId ? (
+                      <LoginTokenRejectedNotice
+                        onRefresh={loginToken.refresh}
+                        isRefreshing={loginToken.isRefreshing}
+                      />
+                    ) : undefined
+                  }
                 />
               )
             })}
@@ -411,6 +502,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
 
         <ScenarioRunHistorySection
           suiteId={suite.id}
+          suiteName={suite.name}
+          skippedStepIds={skippedStepIds}
           canReRunFailedSteps={!hasExtractRules}
           isRunning={isRunning}
           onReRunFailedSteps={reRunFailedSteps}

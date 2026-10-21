@@ -13,6 +13,11 @@ last_synced_commit: 2de3362
      contract adds shows in the Form only once the saved body is empty (F24c's Run-view merge — CLOSED by F24c,
      2026-10-20); and a re-import that only reverts a hand rename reads "Nothing to change" in the Import dialog
      (F24b locks the rename — CLOSED by F24b). -->
+<!-- 2026-10-21 (UX-workflow-login-automation-ignored + UX-workflow-postman-runner-parity skip/export): the slice after
+     30f6e89 (a run logs in once with Login Token Automation in its pre-flight, Refresh token after an all-401 step;
+     Skip in runs per step; Export JSON / Export JUnit on an expanded History run, both masked) carries its own README,
+     user/technical scenario-suite, user/technical project-management and backlog edits. Stale images 04, 05, 06, 11
+     and 17 of visual-guide-workflows are logged in docs/stale-screenshots.md. -->
 <!-- 2026-10-21 (UX-workflow-failed-step-no-response + UX-workflow-secrets-in-run-history): the slice after 1174db9
      (thread chips open the step's request line, failed rules and response body; run credentials masked live with a
      reveal and saved [redacted] in History) carries its own README, user/technical scenario-suite, visual-guide

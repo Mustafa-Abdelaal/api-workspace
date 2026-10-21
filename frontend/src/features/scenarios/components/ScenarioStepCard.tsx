@@ -283,6 +283,9 @@ export function ScenarioStepCard({
             <span className="flex-1 truncate text-xs" title={step.label || step.url}>
               {step.label || '(untitled step)'}
             </span>
+            {!step.enabled && (
+              <span className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground">skipped</span>
+            )}
             {step.url && (
               <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]">
                 {requestUrl}
@@ -575,6 +578,23 @@ export function ScenarioStepCard({
               onClick={() => onUpdate({ blocking: !step.blocking })}
             >
               Continue on failure — don't fail the run if this step fails
+            </Label>
+          </div>
+          {/* UX-workflow-postman-runner-parity — like unticking a request in Postman's Runner. */}
+          <div className="flex gap-2 items-center">
+            <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+            <Checkbox
+              aria-labelledby={`step-${step.key}-skip-label`}
+              checked={!step.enabled}
+              onCheckedChange={(v) => onUpdate({ enabled: !(v as boolean) })}
+              disabled={isPending}
+            />
+            <Label
+              id={`step-${step.key}-skip-label`}
+              className="text-[10px] text-muted-foreground cursor-pointer"
+              onClick={() => onUpdate({ enabled: !step.enabled })}
+            >
+              Skip in runs — Run leaves this step out and sends nothing for it
             </Label>
           </div>
           {noExampleHint && (

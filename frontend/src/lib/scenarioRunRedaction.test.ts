@@ -28,6 +28,7 @@ function step(overrides: Partial<ScenarioStep>): ScenarioStep {
     auth_type: null,
     auth_config: null,
     blocking: true,
+    enabled: true,
     endpoint_private_to: null,
     detached_from: null,
     detached_dismissed_by_name: null,

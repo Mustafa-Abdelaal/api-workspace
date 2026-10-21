@@ -31,6 +31,8 @@ class ScenarioStepResource extends JsonResource
             'auth_type' => $this->auth_type,
             'auth_config' => $this->auth_config,
             'blocking' => $this->blocking,
+            // `false`: runs skip this step (UX-workflow-postman-runner-parity).
+            'enabled' => $step->enabled,
             // Bound to a member's local-only endpoint (ADR 037 §6.3): their name, shown to everyone,
             // including members who can't open the endpoint. Null for a shared or no endpoint.
             'endpoint_private_to' => $step->endpoint?->localOwner?->name,

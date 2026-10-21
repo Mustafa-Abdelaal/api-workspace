@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -194,6 +194,79 @@ describe('ScenarioRunHistorySection', () => {
 
     fireEvent.click(screen.getByRole('button', { expanded: false }))
     expect(screen.getByText(/1\. Redeem Coupon/)).toBeInTheDocument()
+  })
+
+  it('re-runs only failed steps that still run, and says when every failed step is now skipped', async () => {
+    const failed = (stepId: string, label: string) => ({
+      stepId,
+      label,
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'error' as const, responseStatus: 500, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+      assertionResults: { perThread: [[{ pass: false, label: 'status eq 200' }]], batch: [] },
+    })
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({ data: [makeRun({ passed: false, steps: [failed('step-1', 'Seed'), failed('step-2', 'Pay')] })] }),
+      ),
+    )
+    const reRuns: string[][] = []
+    const { unmount } = renderWithProviders(
+      <ScenarioRunHistorySection suiteId={suiteId} skippedStepIds={new Set(['step-1'])} onReRunFailedSteps={(ids) => reRuns.push(ids)} />,
+    )
+    await waitFor(() => expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const button = screen.getByRole('button', { name: /Re-run failed step$/ })
+    expect(button).toHaveAttribute('title', 'Re-run 1 failed step as a new run')
+    expect(screen.getByText('1 skipped failed step is left out.')).toBeInTheDocument()
+    fireEvent.click(button)
+    expect(reRuns).toEqual([['step-2']])
+    unmount()
+
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} skippedStepIds={new Set(['step-1', 'step-2'])} />)
+    await waitFor(() => expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByRole('button', { name: /Re-run failed steps/ })).toBeDisabled()
+    expect(screen.getByText('Every failed step is now skipped in runs. Turn one back on in Edit to re-run it.')).toBeInTheDocument()
+  })
+
+  describe('export (UX-workflow-postman-runner-parity)', () => {
+    let saved: Array<{ name: string; text: Promise<string> }> = []
+    beforeEach(() => {
+      saved = []
+      let pending: Blob | null = null
+      vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+        pending = blob as Blob
+        return 'blob:run'
+      })
+      vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        if (pending) saved.push({ name: this.download, text: pending.text() })
+      })
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it('downloads an expanded run as masked JSON and as a JUnit report', async () => {
+      server.use(
+        http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+          HttpResponse.json({ data: [makeRun({ thread_variables: { authToken: 'secret-token-value-1' } })] }),
+        ),
+      )
+      renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} suiteName="Coupon Race" />)
+      await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { expanded: false }))
+
+      fireEvent.click(screen.getByRole('button', { name: 'Export JSON' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Export JUnit' }))
+
+      expect(saved.map((file) => file.name)).toEqual([
+        'coupon-race-run-2026-08-04T10-00-00.json',
+        'coupon-race-run-2026-08-04T10-00-00.xml',
+      ])
+      const json = await saved[0].text
+      expect(json).not.toContain('secret-token-value-1')
+      expect(JSON.parse(json).thread_variables).toEqual({ authToken: '[redacted]' })
+      expect(await saved[1].text).toContain('<testcase name="1. Redeem Coupon" classname="Coupon Race"')
+    })
   })
 
   it('shows the shared thread variable pool for an expanded run that has one', async () => {

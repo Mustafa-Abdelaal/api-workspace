@@ -106,6 +106,7 @@ Suggested order (dependencies first):
    - secrets redaction;
    - Login Token Automation in runs;
    - skip-step and run export.
+   *(Done 2026-10-21: all four.)*
 5. **Sync source layer:**
    - generated examples;
    - enum labels;
@@ -298,7 +299,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** runs ignore the automation: an empty token blocks the run without mentioning it; an expired one turns every step 401 with no hint (`useExecuteRequest.ts:125-131`).
 **Options:** **A (recommended):** one login in the run pre-flight (like Client Credentials), and a **Refresh token** prompt after an all-401 step; never auto-retry threads. **B:** messaging only.
-**Size:** M. **Decision (user, 2026-10-17):** **A.**
+**Size:** M. **Decision (user, 2026-10-17):** **A.** **Shipped 2026-10-21:** a run whose step sends the environment's Login Token Automation token, while that token is empty, logs in once in its pre-flight before any thread fires (no step of the run extracting the token itself); a failed login blocks the run naming the automation. After a step whose every thread got a `401` with the token, the Run view offers **Refresh token**, which logs in again and re-runs nothing. The token is masked in the run and in History however a step sends it.
 
 ## ⚑ Workflows: steps freeze the environment's host (UX-workflow-step-host-frozen)
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
@@ -340,7 +341,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Found:** 2026-10-17 by `/ux-audit deep workflows`.
 **Problem:** no way to skip a step, export a run, or run iterations from a data file.
 **Options:** **A (recommended):** skip step (additive `scenario_steps.enabled`, M) + export run as JSON/JUnit (S–M) now; iterations/data file (L) deferred. **B:** all three. **C:** none.
-**Size:** L overall. **Decision (user, 2026-10-17):** **A.** Skip-step and run export are promoted. Iterations and data files stay deferred.
+**Size:** L overall. **Decision (user, 2026-10-17):** **A.** Skip-step and run export are promoted. Iterations and data files stay deferred. **Shipped 2026-10-21 (skip step + export):** additive `scenario_steps.enabled` (default `true`) with **Skip in runs** on the step card; runs, their pre-flight, re-runs and the plan's totals leave skipped steps out, the plan shows them struck through with a **skipped** tag, and a variable only a skipped step extracts blocks the run naming that step. An expanded History run has **Export JSON** and **Export JUnit**, both masked like History. Iterations and data files remain deferred.
 
 ## ⚑ Postman: environments' Base URL (UX-postman-env-base-url)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch` ([report](audits/2026-10-17-ux-audit-postman-switch/README.md)).

@@ -6,7 +6,7 @@ import { listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/
 import { fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { listEndpoints } from '@/features/endpoints/api'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
-import { buildOverrideMap, buildVariableMap } from '@/lib/interpolation'
+import { buildOverrideMap, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
 import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions, type SchemaContract, type SchemaContractsByResourceId } from '@/lib/scenarioAssertions'
 import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
@@ -17,7 +17,12 @@ import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
 import { redactRunForHistory, sentCredentialValues, workflowSecretVariableKeys } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
-import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
+import {
+  environmentVariableQueryKey,
+  useEnvironmentAuthConfig,
+  useEnvironmentVariableList,
+  useUpsertEnvironmentVariable,
+} from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -25,12 +30,13 @@ import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
+import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { scenarioRunControllers, scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { Endpoint } from '@/types/endpoint'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
-import type { VariableOverride } from '@/types/variable'
+import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -104,6 +110,26 @@ function simulateUnresolvedVariables(
   }
 
   return Array.from(allUnresolved)
+}
+
+/** Stands in for a variable's value to see whether a step's request carries it — through its URL,
+ * headers, body or auth, its own or the project's default — without needing the value itself. */
+const VARIABLE_PROBE = 'postboyLoginTokenProbe7f3a'
+
+/** The steps whose request sends `key` (Login Token Automation's token variable). */
+function stepIdsSendingVariable(
+  steps: ScenarioStep[],
+  key: string,
+  project: Project | undefined,
+  projectDefaultHeaders: ProjectDefaultHeader[],
+): Set<string> {
+  const ids = new Set<string>()
+  for (const step of steps) {
+    const { request } = buildStepRequest(step, [{ [key]: VARIABLE_PROBE }], project, projectDefaultHeaders)
+    const sent = [request.url, request.body ?? '', ...Object.values(request.headers)]
+    if (sent.some((part) => part.includes(VARIABLE_PROBE))) ids.add(step.id)
+  }
+  return ids
 }
 
 /** The OAuth 2.0 configs `steps` will send with whose token variable is empty in every
@@ -189,8 +215,35 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     endpointId: null,
   })
 
+  // Login Token Automation (UX-workflow-login-automation-ignored): a run whose steps send the
+  // automation's token variable logs in once in its pre-flight when that token is empty, like the
+  // Client Credentials fetch below — never once per thread, and never as an automatic retry.
+  const { data: envAuthConfig } = useEnvironmentAuthConfig(governingEnvironmentId)
+  const loginTokenKey =
+    envAuthConfig?.login_endpoint_id && envAuthConfig.token_path?.trim()
+      ? unwrapVariableKey(envAuthConfig.token_variable_key).trim() || null
+      : null
+  const { refreshWithResult: refreshLoginToken, isPending: isRefreshingLoginToken } = useRefreshAuthToken({
+    projectId: suite.project_id,
+    environmentId: governingEnvironmentId,
+    projectBaseUrl: project?.base_url ?? '',
+    authConfig: envAuthConfig,
+  })
+  const loginTokenStepIds = useMemo(
+    () => (loginTokenKey ? stepIdsSendingVariable(suite.steps, loginTokenKey, project, projectDefaultHeaders) : new Set<string>()),
+    [loginTokenKey, suite.steps, project, projectDefaultHeaders],
+  )
+
+  // Masked in the Run view and in History (UX-workflow-secrets-in-run-history); the automation's
+  // token variable counts as a credential however a step sends it.
+  const secretKeys = useMemo(() => {
+    const keys = workflowSecretVariableKeys(suite.steps, project)
+    if (loginTokenKey) keys.add(loginTokenKey)
+    return keys
+  }, [suite.steps, project, loginTokenKey])
+
   // A pre-flight token fetch counts as running: the Run button shows it, and it can't be re-clicked.
-  const isRunning = run?.status === 'running' || isFetchingOAuth2Token
+  const isRunning = run?.status === 'running' || isFetchingOAuth2Token || isRefreshingLoginToken
 
   // Built once per render and reused by both the live pre-flight check below and the real
   // dispatch loop — neither the active environment nor project/global variables can change
@@ -206,10 +259,51 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     [projectVarRows],
   )
 
-  const unresolvedVariables = useMemo(
-    () => simulateUnresolvedVariables(suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders),
-    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+  /** Whether the run will log in for `steps` before it fires: some step sends the automation's
+   * token variable and no step in the run extracts it itself (the workflow then has its own login). */
+  const willLogInFor = useCallback(
+    (steps: ScenarioStep[]) =>
+      loginTokenKey !== null &&
+      steps.some((step) => loginTokenStepIds.has(step.id)) &&
+      !steps.some((step) => (step.extract ?? []).some((rule) => rule.variableKey.trim() === loginTokenKey)),
+    [loginTokenKey, loginTokenStepIds],
   )
+
+  /** What would block a run of `steps` now. The automation's token variable isn't counted when
+   * the run will log in for it. */
+  const unresolvedFor = useCallback(
+    (steps: ScenarioStep[]) => {
+      const unresolved = simulateUnresolvedVariables(
+        { ...suite, steps },
+        sessionOverrides,
+        overrideScope,
+        envScope,
+        projectScope,
+        globalScope,
+        project,
+        projectDefaultHeaders,
+      )
+      return willLogInFor(steps) ? unresolved.filter((key) => key !== loginTokenKey) : unresolved
+    },
+    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders, willLogInFor, loginTokenKey],
+  )
+
+  // Skipped steps (UX-workflow-postman-runner-parity) are left out of every run and its pre-flight.
+  const enabledSteps = useMemo(() => suite.steps.filter((step) => step.enabled !== false), [suite.steps])
+  const unresolvedVariables = useMemo(() => unresolvedFor(enabledSteps), [unresolvedFor, enabledSteps])
+  /** The variables a skipped step extracts, with that step — so the Run view can say a value is
+   * unresolved because the only step that sets it is skipped. */
+  const skippedExtractors = useMemo(() => {
+    const extractors = new Map<string, { index: number; label: string }>()
+    suite.steps.forEach((step, index) => {
+      if (step.enabled !== false) return
+      for (const rule of step.extract ?? []) {
+        const key = rule.variableKey.trim()
+        if (key && !extractors.has(key)) extractors.set(key, { index, label: step.label })
+      }
+    })
+    return extractors
+  }, [suite.steps])
 
   /** Pre-fetches (via the shared TanStack cache) the contract for every distinct `schema`
    * assertion's `resourceId` on this step, so `evaluatePerThreadAssertions` stays a pure,
@@ -297,7 +391,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       stepIndex: number,
       startedAt: string,
       runOriginPerfMs: number,
-      runOverrideScope: Record<string, string>,
+      runScopes: { override: Record<string, string>; env: Record<string, string> },
       signal?: AbortSignal,
     ): Promise<void> => {
       const threadIndexes = Array.from(
@@ -319,7 +413,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // Session overrides sit directly under the run-local thread pool, matching the
       // session -> your overrides -> environment -> project -> global chain
       // useExecuteRequest.ts dispatches on.
-      const scopes = [threadScope, sessionOverrides, runOverrideScope, envScope, projectScope, globalScope]
+      const scopes = [threadScope, sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope]
 
       const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
       // The request line a failed step shows (UX-workflow-failed-step-no-response), with the
@@ -407,7 +501,6 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       project,
       projectDefaultHeaders,
       sessionOverrides,
-      envScope,
       projectScope,
       globalScope,
       setThreadStatus,
@@ -427,31 +520,69 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
 
   /** Shared by `execute()` (the full suite) and `executeFailedSteps()` (an arbitrary
    * subset) — starts a fresh run containing exactly `steps`, dispatches each in order via
-   * `runOneStep`, then finishes and persists it as its own new history entry. `steps` is
-   * assumed already pre-flight-checked by the caller (`unresolvedForBatch` is what gets
-   * reported if it isn't empty). */
+   * `runOneStep`, then finishes and persists it as its own new history entry. The pre-flight
+   * below blocks it, with nothing sent, if anything it needs can't be resolved. */
   const runSteps = useCallback(
-    async (steps: ScenarioStep[], unresolvedForBatch: string[]) => {
-      if (isRunning) return
+    async (steps: ScenarioStep[]) => {
+      // Nothing to run (every step, or every failed step re-run, is skipped): no run is started or saved.
+      if (isRunning || steps.length === 0) return
 
       // Pre-flight (Phase 6.2 P0-5): block the run entirely — zero dispatch calls, including for
       // concurrent/many-thread steps — if any step would send an unresolved `{{key}}` token.
       // Previously this fired every thread anyway with the literal template string, which the
       // backend rejected identically to a real bug; see the Scenario Workflow Audit §7a/§11.1
       // for the live repro this closes.
+      const unresolvedForBatch = unresolvedFor(steps)
       if (unresolvedForBatch.length > 0) {
         blockRun(suite.id, unresolvedForBatch)
         return
+      }
+
+      // Scopes the run reads from: a pre-flight login or token fetch below writes its token into
+      // the environment or the user's own override, so both are re-read from the cache after one.
+      const readRunScopes = () => ({
+        override: buildOverrideMap(
+          queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(suite.project_id)) ?? [],
+          governingEnvironmentId,
+        ),
+        env: governingEnvironmentId
+          ? buildVariableMap(
+              (queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(governingEnvironmentId)) ?? envVarRows).map(
+                (v) => ({ key: v.key, value: v.value ?? '' }),
+              ),
+            )
+          : envScope,
+      })
+      let runScopes = { override: overrideScope, env: envScope }
+
+      // Login Token Automation (UX-workflow-login-automation-ignored): log in once, before any
+      // thread fans out, when a step sends the automation's token and it is empty. A failed login
+      // blocks the run like an unresolved variable, naming the automation.
+      if (loginTokenKey && willLogInFor(steps)) {
+        const stored = [sessionOverrides, overrideScope, envScope, projectScope, globalScope].find((scope) => loginTokenKey in scope)?.[
+          loginTokenKey
+        ]
+        if (!stored?.trim()) {
+          const loggedIn = await refreshLoginToken()
+          if (!loggedIn.ok) {
+            blockRun(suite.id, [], `Login Token Automation couldn't get a token for {{${loginTokenKey}}}: ${loggedIn.error}`)
+            return
+          }
+          runScopes = readRunScopes()
+          if (!runScopes.override[loginTokenKey]?.trim() && !runScopes.env[loginTokenKey]?.trim()) {
+            blockRun(suite.id, [], `Login Token Automation logged in, but {{${loginTokenKey}}} is still empty`)
+            return
+          }
+        }
       }
 
       // OAuth 2.0 (ADR 026 §3): a missing Client Credentials token is fetched once here, so a
       // many-thread step can't set off one token request per thread. A failed fetch blocks the
       // run the same way an unresolved variable does, and so does a missing Authorization Code
       // token — the user signs in from a step's Auth first. Runs never refetch on a 401.
-      let runOverrideScope = overrideScope
       const missingTokens = missingOAuth2Tokens(
         steps,
-        [sessionOverrides, overrideScope, envScope, projectScope, globalScope],
+        [sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope],
         project,
       )
       const needsSignIn = missingTokens.find(isAuthorizationCode)
@@ -471,10 +602,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
             return
           }
         }
-        runOverrideScope = buildOverrideMap(
-          queryClient.getQueryData<VariableOverride[]>(variableOverrideQueryKey(suite.project_id)) ?? [],
-          governingEnvironmentId,
-        )
+        runScopes = readRunScopes()
       }
 
       const startedAt = new Date().toISOString()
@@ -507,6 +635,14 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         }
       })
       startRun(suite.id, initialSteps)
+      // The automation's token is a credential wherever it appears in what comes back, even when a
+      // step sends it in a header the masking wouldn't otherwise treat as one.
+      if (loginTokenKey) {
+        const token = [sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope].find(
+          (scope) => loginTokenKey in scope,
+        )?.[loginTokenKey]
+        if (token?.trim()) recordSentCredentials(suite.id, [token])
+      }
 
       // Stop aborts the threads in flight (they come back as "Request cancelled") and the
       // steps after them never start; the run still finishes and is recorded as a failed run.
@@ -514,7 +650,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       scenarioRunControllers.set(suite.id, controller)
       for (const [index, step] of steps.entries()) {
         if (controller.signal.aborted) break
-        await runOneStep(step, index, startedAt, runOriginPerfMs, runOverrideScope, controller.signal)
+        await runOneStep(step, index, startedAt, runOriginPerfMs, runScopes, controller.signal)
       }
 
       finishRun(suite.id)
@@ -528,7 +664,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         const shared = redactRunForHistory(
           finishedRun.steps,
           finishedRun.threadVariables,
-          workflowSecretVariableKeys(suite.steps, project),
+          secretKeys,
           finishedRun.sentCredentials ?? [],
         )
         persistRun({
@@ -555,17 +691,29 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       overrideScope,
       governingEnvironmentId,
       governingEnvironment,
+      envVarRows,
       envScope,
       projectScope,
       globalScope,
       fetchOAuth2Token,
       queryClient,
+      unresolvedFor,
+      loginTokenKey,
+      willLogInFor,
+      refreshLoginToken,
+      recordSentCredentials,
+      secretKeys,
     ],
   )
 
-  const execute = useCallback(
-    () => runSteps(suite.steps, unresolvedVariables),
-    [runSteps, suite.steps, unresolvedVariables],
+  const execute = useCallback(() => runSteps(enabledSteps), [runSteps, enabledSteps])
+
+  /** The unresolved values that would block a re-run of just `stepIds` — what
+   * `executeFailedSteps` checks, exposed so a caller can tell a re-run that sends nothing
+   * from one that sends (the production confirmation skips the former). */
+  const unresolvedForSteps = useCallback(
+    (stepIds: string[]) => unresolvedFor(enabledSteps.filter((step) => stepIds.includes(step.id))),
+    [unresolvedFor, enabledSteps],
   )
 
   /** Re-runs only the given step ids as a fresh, standalone run — persisted as its own new
@@ -573,34 +721,35 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
    * a `ScenarioRun`, and none is needed: a smaller run that's clearly newer in History already
    * tells the story). Restricted by the caller to suites with no `extract` rules anywhere
    * (`hasExtractRules`) — see that field's own comment for why. */
-  /** The unresolved values that would block a re-run of just `stepIds` — what
-   * `executeFailedSteps` checks, exposed so a caller can tell a re-run that sends nothing
-   * from one that sends (the production confirmation skips the former). */
-  const unresolvedForSteps = useCallback(
-    (stepIds: string[]) =>
-      simulateUnresolvedVariables(
-        { ...suite, steps: suite.steps.filter((step) => stepIds.includes(step.id)) },
-        sessionOverrides,
-        overrideScope,
-        envScope,
-        projectScope,
-        globalScope,
-        project,
-        projectDefaultHeaders,
-      ),
-    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders],
+  const executeFailedSteps = useCallback(
+    (stepIds: string[]) => runSteps(enabledSteps.filter((step) => stepIds.includes(step.id))),
+    [runSteps, enabledSteps],
   )
 
-  const executeFailedSteps = useCallback(
-    (stepIds: string[]) => {
-      const steps = suite.steps.filter((step) => stepIds.includes(step.id))
-      return runSteps(steps, unresolvedForSteps(stepIds))
-    },
-    [runSteps, suite, unresolvedForSteps],
-  )
+  /** Logs in again with Login Token Automation after its token was rejected — offered by the Run
+   * view under a step whose every thread got a 401. The run itself is never retried. */
+  const refreshLoginTokenNow = useCallback(() => refreshLoginToken(), [refreshLoginToken])
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
   const cancel = useCallback(() => scenarioRunControllers.get(suite.id)?.abort(), [suite.id])
 
-  return { execute, cancel, executeFailedSteps, unresolvedForSteps, hasExtractRules, reset, run, isRunning, unresolvedVariables }
+  return {
+    execute,
+    cancel,
+    executeFailedSteps,
+    unresolvedForSteps,
+    hasExtractRules,
+    reset,
+    run,
+    isRunning,
+    unresolvedVariables,
+    enabledSteps,
+    skippedExtractors,
+    secretKeys,
+    loginToken: {
+      stepIds: loginTokenStepIds,
+      refresh: refreshLoginTokenNow,
+      isRefreshing: isRefreshingLoginToken,
+    },
+  }
 }

@@ -46,6 +46,7 @@ const suite: ScenarioSuite = {
       auth_type: null,
       auth_config: null,
       blocking: true,
+      enabled: true,
       endpoint_private_to: null,
       detached_from: null,
       detached_dismissed_by_name: null,
@@ -71,6 +72,7 @@ const suite: ScenarioSuite = {
       auth_type: null,
       auth_config: null,
       blocking: true,
+      enabled: true,
       endpoint_private_to: null,
       detached_from: null,
       detached_dismissed_by_name: null,
@@ -556,6 +558,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        enabled: true,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -740,6 +743,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        enabled: true,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -765,6 +769,7 @@ describe('useRunScenarioSuite', () => {
         auth_type: null,
         auth_config: null,
         blocking: true,
+        enabled: true,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -1955,6 +1960,257 @@ describe('useRunScenarioSuite', () => {
 
       expect(tokenCalls).toBe(0)
       expect(result.current.run?.status).toBe('done')
+    })
+  })
+
+  describe('a skipped step (UX-workflow-postman-runner-parity)', () => {
+    it('is never sent and is left out of the run', async () => {
+      let stepOneCalls = 0
+      let stepTwoCalls = 0
+      server.use(
+        http.get(STEP_ONE_URL, () => { stepOneCalls++; return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, () => { stepTwoCalls++; return HttpResponse.json({ ok: true }) }),
+      )
+      const skipSuite: ScenarioSuite = { ...suite, steps: [{ ...suite.steps[0], enabled: false }, suite.steps[1]] }
+
+      const { result } = renderHookWithProviders(() => useRunScenarioSuite(skipSuite))
+      await act(async () => { await result.current.execute() })
+
+      expect(stepOneCalls).toBe(0)
+      expect(stepTwoCalls).toBe(2)
+      expect(result.current.run?.steps.map((step) => step.stepId)).toEqual(['step-2'])
+    })
+
+    it('blocks the run on a variable only the skipped step extracts, and names that step', async () => {
+      let calls = 0
+      server.use(http.get(`${STEP_TWO_URL}*`, () => { calls++; return HttpResponse.json({ ok: true }) }))
+      const skipSuite: ScenarioSuite = {
+        ...suite,
+        steps: [
+          { ...suite.steps[0], enabled: false, extract: [{ jsonPath: 'data.id', variableKey: 'cartId', scope: 'workflow' }] },
+          { ...suite.steps[1], url: `${STEP_TWO_URL}?cart={{cartId}}` },
+        ],
+      }
+
+      const { result } = renderHookWithProviders(() => useRunScenarioSuite(skipSuite))
+      expect(result.current.unresolvedVariables).toEqual(['cartId'])
+      expect(result.current.skippedExtractors.get('cartId')).toEqual({ index: 0, label: 'Step One' })
+      await act(async () => { await result.current.execute() })
+
+      expect(calls).toBe(0)
+      expect(result.current.run?.status).toBe('blocked')
+    })
+  })
+
+  describe('Login Token Automation pre-flight (UX-workflow-login-automation-ignored)', () => {
+    const LOGIN_URL = 'https://api.example.com/login'
+    const FRESH_TOKEN = 'fresh-login-token-91c2'
+    const tokenSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 3,
+      steps: suite.steps.map((step) => ({
+        ...step,
+        auth_type: 'bearer' as const,
+        auth_config: { type: 'bearer' as const, token: '{{access_token}}' },
+      })),
+    }
+
+    function mockLoginAutomation(options: { envToken?: string; loginStatus?: number } = {}) {
+      let loginCalls = 0
+      let stored = options.envToken
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'Env 1', is_active: true, created_at: '', updated_at: '' }] }),
+        ),
+        http.get(`${API}/projects/proj-1/endpoints`, () =>
+          HttpResponse.json({
+            data: [{
+              id: 'endpoint-login', project_id: 'proj-1', folder_id: null, order: 0, resource_id: null, request_schema_id: null,
+              method: 'POST', path: LOGIN_URL, name: 'Login', description: null, auth_type: 'none', auth_config: null,
+              query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
+            }],
+          }),
+        ),
+        http.get(`${API}/environments/env-1/auth-config`, () =>
+          HttpResponse.json({
+            data: {
+              id: 'auth-cfg-1', environment_id: 'env-1', login_endpoint_id: 'endpoint-login', login_endpoint_detached_from: null,
+              token_path: 'token', username: 'alice', password: 'secret', username_field: 'username', password_field: 'password',
+              token_variable_key: 'access_token', created_at: '', updated_at: '',
+            },
+          }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({
+            data: stored === undefined ? [] : [{ id: 'ev-token', environment_id: 'env-1', key: 'access_token', value: stored, created_at: '', updated_at: '' }],
+          }),
+        ),
+        http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+          const body = (await request.json()) as { key: string; value: string }
+          stored = body.value
+          return HttpResponse.json(
+            { data: { id: 'ev-token', environment_id: 'env-1', key: body.key, value: body.value, created_at: '', updated_at: '' } },
+            { status: 201 },
+          )
+        }),
+        http.post(LOGIN_URL, () => {
+          loginCalls++
+          return options.loginStatus
+            ? HttpResponse.json({ message: 'bad credentials' }, { status: options.loginStatus })
+            : HttpResponse.json({ token: FRESH_TOKEN })
+        }),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      return { loginCalls: () => loginCalls }
+    }
+
+    beforeEach(() => {
+      setMockVariableOverrides('proj-1', [])
+    })
+
+    async function renderReady(target: ScenarioSuite = tokenSuite) {
+      const rendered = renderHookWithProviders(() => useRunScenarioSuite(target))
+      await waitFor(() => expect(rendered.result.current.loginToken.stepIds.size).toBeGreaterThan(0))
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      return rendered
+    }
+
+    it('logs in once for the whole run, before any thread fires, and sends every thread with the new token', async () => {
+      const login = mockLoginAutomation()
+      const seenAuth: Array<string | null> = []
+      server.use(
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+      )
+
+      const { result } = await renderReady()
+      // The token the run will log in for doesn't block it up front.
+      expect(result.current.unresolvedVariables).toEqual([])
+      await act(async () => { await result.current.execute() })
+
+      expect(login.loginCalls()).toBe(1)
+      expect(seenAuth).toEqual(Array(6).fill(`Bearer ${FRESH_TOKEN}`))
+      expect(result.current.run?.status).toBe('done')
+    })
+
+    it('does not log in when the token already has a value, and never retries a 401', async () => {
+      const login = mockLoginAutomation({ envToken: 'expired-token-value' })
+      let stepCalls = 0
+      server.use(
+        http.get(STEP_ONE_URL, () => { stepCalls++; return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 }) }),
+        http.get(STEP_TWO_URL, () => { stepCalls++; return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 }) }),
+      )
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(login.loginCalls()).toBe(0)
+      expect(stepCalls).toBe(6)
+      expect(result.current.run?.status).toBe('done')
+      expect([...result.current.loginToken.stepIds]).toEqual(['step-1', 'step-2'])
+    })
+
+    it('blocks the run, naming the automation and with nothing sent, when the login fails', async () => {
+      mockLoginAutomation({ loginStatus: 422 })
+      let stepCalls = 0
+      server.use(http.get(STEP_ONE_URL, () => { stepCalls++; return HttpResponse.json({ ok: true }) }))
+
+      const { result } = await renderReady()
+      await act(async () => { await result.current.execute() })
+
+      expect(stepCalls).toBe(0)
+      expect(result.current.run).toMatchObject({
+        status: 'blocked',
+        blockReason: "Login Token Automation couldn't get a token for {{access_token}}: Login request failed (422)",
+      })
+    })
+
+    it('leaves the login to a workflow whose own step extracts the token', async () => {
+      const login = mockLoginAutomation()
+      const ownLoginSuite: ScenarioSuite = {
+        ...tokenSuite,
+        thread_count: 1,
+        steps: [
+          { ...suite.steps[0], extract: [{ jsonPath: 'token', variableKey: 'access_token', scope: 'workflow' }] },
+          tokenSuite.steps[1],
+        ],
+      }
+      let seenAuth: string | null = null
+      server.use(
+        http.get(STEP_ONE_URL, () => HttpResponse.json({ token: 'own-login-token-55' })),
+        http.get(STEP_TWO_URL, ({ request }) => { seenAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+
+      const { result } = await renderReady(ownLoginSuite)
+      await act(async () => { await result.current.execute() })
+
+      expect(login.loginCalls()).toBe(0)
+      expect(seenAuth).toBe('Bearer own-login-token-55')
+    })
+
+    it("logs a member who can't edit the project in to their own override, writing no shared variable", async () => {
+      mockLoginAutomation()
+      const sharedWrites: string[] = []
+      const seenAuth: Array<string | null> = []
+      server.use(
+        http.get(`${API}/projects`, () =>
+          HttpResponse.json({ data: [{ ...mockProjects[0], id: 'proj-1', my_role: 'qa', my_can_edit: false }] }),
+        ),
+        http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+          sharedWrites.push(JSON.stringify(await request.json()))
+          return HttpResponse.json({ message: 'Forbidden' }, { status: 403 })
+        }),
+        http.get(STEP_ONE_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, ({ request }) => { seenAuth.push(request.headers.get('Authorization')); return HttpResponse.json({ ok: true }) }),
+      )
+
+      const { result, queryClient } = await renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+      await act(async () => { await result.current.execute() })
+
+      expect(sharedWrites).toEqual([])
+      expect(mockVariableOverrides.find((o) => o.key === 'access_token')).toMatchObject({ value: FRESH_TOKEN, environment_id: 'env-1' })
+      expect(seenAuth).toEqual(Array(6).fill(`Bearer ${FRESH_TOKEN}`))
+    })
+
+    it('starts no run and saves nothing when every failed step to re-run is now skipped', async () => {
+      mockLoginAutomation({ envToken: 'kept-token-value' })
+      let saved = 0
+      server.use(
+        http.post(`${API}/scenario-suites/:suiteId/runs`, () => { saved++; return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 }) }),
+      )
+      const skipSuite: ScenarioSuite = { ...tokenSuite, steps: [{ ...tokenSuite.steps[0], enabled: false }, tokenSuite.steps[1]] }
+
+      const { result } = await renderReady(skipSuite)
+      await act(async () => { await result.current.executeFailedSteps(['step-1']) })
+
+      expect(result.current.run).toBeUndefined()
+      expect(saved).toBe(0)
+    })
+
+    it('masks the token wherever a response echoes it in History, even under a field name that is not a credential', async () => {
+      mockLoginAutomation()
+      let stored: string | undefined
+      const headerSuite: ScenarioSuite = {
+        ...suite,
+        thread_count: 1,
+        steps: [{ ...suite.steps[0], headers: { 'X-Session': '{{access_token}}' } }],
+      }
+      server.use(
+        http.get(STEP_ONE_URL, ({ request }) => HttpResponse.json({ echo: request.headers.get('X-Session') })),
+        http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+          stored = JSON.stringify(await request.json())
+          return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+        }),
+      )
+
+      const { result } = await renderReady(headerSuite)
+      await act(async () => { await result.current.execute() })
+
+      expect(result.current.run?.steps[0].threads[0].responseBody).toContain(FRESH_TOKEN)
+      await waitFor(() => expect(stored).toBeDefined())
+      expect(stored).not.toContain(FRESH_TOKEN)
+      expect(stored).toContain('{\\"echo\\":\\"[redacted]\\"}')
     })
   })
 })

@@ -28,6 +28,8 @@ trait HasScenarioStepRules
             'steps.*.auth_type' => ['sometimes', 'nullable', Rule::enum(AuthType::class)],
             'steps.*.auth_config' => ['sometimes', 'nullable', 'array'],
             'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
+            // `false` skips the step in runs (UX-workflow-postman-runner-parity).
+            'steps.*.enabled' => ['sometimes', 'boolean'],
             ...static::scenarioStepAssertionRules(),
             ...static::scenarioStepExtractRules(),
         ];

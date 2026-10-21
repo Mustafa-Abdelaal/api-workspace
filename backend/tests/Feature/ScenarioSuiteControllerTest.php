@@ -689,6 +689,46 @@ class ScenarioSuiteControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.blocking']);
     }
 
+    public function test_store_creates_suite_with_a_skipped_step_and_enables_steps_by_default(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Checkout',
+            'steps' => [
+                ['label' => 'Seed cart', 'method' => 'POST', 'url' => 'https://api.example.com/cart', 'enabled' => false],
+                ['label' => 'Checkout', 'method' => 'POST', 'url' => 'https://api.example.com/checkout'],
+            ],
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.steps.0.enabled', false)
+            ->assertJsonPath('data.steps.1.enabled', true);
+
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $response->json('data.id'),
+            'label' => 'Seed cart',
+            'enabled' => false,
+        ]);
+    }
+
+    public function test_store_rejects_step_enabled_with_non_boolean(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/scenario-suites", [
+                'name' => 'Bad Enabled Value',
+                'steps' => [
+                    ['label' => 'Step', 'method' => 'GET', 'url' => 'https://example.com', 'enabled' => 'sometimes'],
+                ],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.enabled']);
+    }
+
     public function test_store_creates_suite_with_step_path_params(): void
     {
         $user = User::factory()->create();
@@ -905,6 +945,26 @@ class ScenarioSuiteControllerTest extends TestCase
             'scenario_suite_id' => $suite->id,
             'label' => 'Register',
             'blocking' => false,
+        ]);
+    }
+
+    public function test_update_syncs_step_enabled(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'label' => 'Register']);
+
+        $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [
+                ['label' => 'Register', 'method' => 'POST', 'url' => 'https://api.example.com/register', 'enabled' => false],
+            ],
+        ])->assertStatus(200)->assertJsonPath('data.steps.0.enabled', false);
+
+        $this->assertDatabaseHas('scenario_steps', [
+            'scenario_suite_id' => $suite->id,
+            'label' => 'Register',
+            'enabled' => false,
         ]);
     }
 
@@ -1185,6 +1245,7 @@ class ScenarioSuiteControllerTest extends TestCase
             'delay_ms' => 0,
             'auth_type' => 'bearer',
             'auth_config' => ['token' => '{{authToken}}'],
+            'enabled' => false,
         ]);
 
         $response = $this->actingAs($user)
@@ -1206,6 +1267,7 @@ class ScenarioSuiteControllerTest extends TestCase
         $this->assertSame(0, $copiedStep['delay_ms']);
         $this->assertSame('bearer', $copiedStep['auth_type']);
         $this->assertSame(['token' => '{{authToken}}'], $copiedStep['auth_config']);
+        $this->assertFalse($copiedStep['enabled']);
 
         $this->assertDatabaseCount('scenario_steps', 2);
     }

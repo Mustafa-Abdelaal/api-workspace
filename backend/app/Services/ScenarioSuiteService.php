@@ -128,6 +128,7 @@ class ScenarioSuiteService extends BaseService
                 'auth_type' => $step->auth_type,
                 'auth_config' => $step->auth_config,
                 'blocking' => $step->blocking,
+                'enabled' => $step->enabled,
             ]);
         }
 
@@ -178,6 +179,7 @@ class ScenarioSuiteService extends BaseService
                 'auth_type' => $stepData['auth_type'] ?? null,
                 'auth_config' => $stepData['auth_config'] ?? null,
                 'blocking' => $stepData['blocking'] ?? true,
+                'enabled' => $stepData['enabled'] ?? true,
             ]);
         }
     }

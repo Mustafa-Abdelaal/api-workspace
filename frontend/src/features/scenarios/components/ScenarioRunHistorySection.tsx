@@ -1,5 +1,5 @@
 import { useId, useMemo, useState } from 'react'
-import { AlertTriangle, ChevronRight, GitCompare, History, RotateCcw } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Download, GitCompare, History, RotateCcw } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Button } from '@/components/ui/button'
@@ -9,6 +9,7 @@ import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioSte
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { looksSecretLike } from '@/lib/headerDedupe'
 import { redactRunForHistory } from '@/lib/scenarioRunRedaction'
+import { saveTextFile, scenarioRunExportJson, scenarioRunFileName, scenarioRunJUnitXml } from '@/lib/scenarioRunExport'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
 import { RunComparisonView } from '@/features/scenarios/components/RunComparisonView'
 import { computeRunOutcome, countStepsWithFailedAssertions } from '@/lib/scenarioRunOutcome'
@@ -17,6 +18,10 @@ import type { ScenarioRun, ScenarioStepRun } from '@/types/scenario'
 
 interface ScenarioRunHistorySectionProps {
   suiteId: string
+  /** Names exported run files and the JUnit report's suite. */
+  suiteName?: string
+  /** Steps now set to Skip in runs: a re-run of failed steps leaves them out (UX-workflow-postman-runner-parity). */
+  skippedStepIds?: ReadonlySet<string>
   /** `false` when the suite has any `extract` rule anywhere — re-running an arbitrary failed
    * subset can't safely reproduce the Shared Thread Variables pool a later step's extraction
    * might depend on, so the affordance stays visible-but-disabled with a reason rather than
@@ -57,8 +62,12 @@ function isStepFailed(step: ScenarioStepRun): boolean {
   return stepPassed(step) === false
 }
 
+const NO_SKIPPED_STEPS: ReadonlySet<string> = new Set()
+
 interface ScenarioRunHistoryRowProps {
   run: ScenarioRun
+  suiteName: string
+  skippedStepIds: ReadonlySet<string>
   selected: boolean
   /** Why this row can't be picked right now, or `null` when it can — shown as the checkbox's
    * hover title; the same reason is always on screen in the section header's compare hint. */
@@ -71,6 +80,8 @@ interface ScenarioRunHistoryRowProps {
 
 function ScenarioRunHistoryRow({
   run,
+  suiteName,
+  skippedStepIds,
   selected,
   selectionDisabledReason,
   onToggleSelect,
@@ -81,6 +92,9 @@ function ScenarioRunHistoryRow({
   const [expanded, setExpanded] = useState(false)
   const fraction = stepPassFraction(run.steps)
   const failedStepIds = run.steps.filter(isStepFailed).map((step) => step.stepId)
+  // A failed step since set to Skip in runs isn't re-run, so it isn't counted either.
+  const reRunStepIds = failedStepIds.filter((id) => !skippedStepIds.has(id))
+  const allFailedSkipped = failedStepIds.length > 0 && reRunStepIds.length === 0
   // Recomputed live from the persisted `steps` snapshot rather than trusting the legacy
   // `run.passed` boolean — makes the three-state distinction available for every historical
   // row regardless of when it was persisted (Phase 6.2 P1-10). A persisted run is never
@@ -148,26 +162,59 @@ function ScenarioRunHistoryRow({
 
       {expanded && (
         <div className="flex flex-col gap-3 pl-4 pb-2">
-          {failedStepIds.length > 0 && (
-            <div className="flex items-center">
+          <div className="flex flex-wrap items-center gap-2">
+            {failedStepIds.length > 0 && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 className="h-6 px-2 text-[10px]"
-                disabled={!canReRunFailedSteps || isRunning}
+                disabled={!canReRunFailedSteps || isRunning || allFailedSkipped}
                 title={
                   canReRunFailedSteps
-                    ? `Re-run ${failedStepIds.length} failed step${failedStepIds.length === 1 ? '' : 's'} as a new run`
+                    ? `Re-run ${reRunStepIds.length} failed step${reRunStepIds.length === 1 ? '' : 's'} as a new run`
                     : 'Unavailable — this suite extracts variables between steps, so a partial re-run could read a stale or missing value'
                 }
-                onClick={() => onReRunFailedSteps(failedStepIds)}
+                onClick={() => onReRunFailedSteps(reRunStepIds)}
               >
                 <RotateCcw size={11} className="mr-1" />
-                Re-run failed step{failedStepIds.length === 1 ? '' : 's'}
+                Re-run failed step{(allFailedSkipped ? failedStepIds : reRunStepIds).length === 1 ? '' : 's'}
               </Button>
-            </div>
-          )}
+            )}
+            {allFailedSkipped && (
+              <span className="text-[10px] text-muted-foreground">
+                Every failed step is now skipped in runs. Turn one back on in Edit to re-run it.
+              </span>
+            )}
+            {!allFailedSkipped && reRunStepIds.length < failedStepIds.length && (
+              <span className="text-[10px] text-muted-foreground">
+                {failedStepIds.length - reRunStepIds.length} skipped failed step{failedStepIds.length - reRunStepIds.length === 1 ? ' is' : 's are'} left out.
+              </span>
+            )}
+            {/* UX-workflow-postman-runner-parity — the masked run, as History shows it. */}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-[10px]"
+              title="Download this run as JSON, with credentials masked"
+              onClick={() => saveTextFile(scenarioRunFileName(suiteName, run, 'json'), scenarioRunExportJson(run, suiteName), 'application/json')}
+            >
+              <Download size={11} className="mr-1" />
+              Export JSON
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-[10px]"
+              title="Download this run as a JUnit XML report for CI, with credentials masked"
+              onClick={() => saveTextFile(scenarioRunFileName(suiteName, run, 'xml'), scenarioRunJUnitXml(run, suiteName), 'application/xml')}
+            >
+              <Download size={11} className="mr-1" />
+              Export JUnit
+            </Button>
+          </div>
           {Object.keys(run.thread_variables).length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {/* Runs saved since UX-workflow-secrets-in-run-history store credentials as
@@ -226,6 +273,8 @@ function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
 
 export function ScenarioRunHistorySection({
   suiteId,
+  suiteName = 'workflow',
+  skippedStepIds = NO_SKIPPED_STEPS,
   canReRunFailedSteps = true,
   isRunning = false,
   onReRunFailedSteps = () => {},
@@ -315,6 +364,8 @@ export function ScenarioRunHistorySection({
               <ScenarioRunHistoryRow
                 key={run.id}
                 run={run}
+                suiteName={suiteName}
+                skippedStepIds={skippedStepIds}
                 selected={selectedRunIds.includes(run.id)}
                 selectionDisabledReason={selectionDisabledReason(run.id)}
                 onToggleSelect={() => toggleSelect(run.id)}

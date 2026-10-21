@@ -534,6 +534,8 @@ export interface StepDraft {
   /** When `false`, this step's failure doesn't fail the run or block downstream steps
    * (Phase 6.2 P1-11). Defaults to `true`. */
   blocking: boolean
+  /** `false` skips this step in runs (UX-workflow-postman-runner-parity). Defaults to `true`. */
+  enabled: boolean
   /** Snapshot of the selected Endpoint's own auth at pick-time (or a manual override) —
    * `'none'` sends no auth headers. Re-picking an Endpoint refreshes this, same as
    * headers/body. Defaults to `'none'` for brand-new steps and custom-mode steps. */
@@ -592,6 +594,7 @@ export function newStepDraft(): StepDraft {
     threadCountOverride: '',
     delayMsOverride: '',
     blocking: true,
+    enabled: true,
     authType: 'none',
     authConfig: null,
   }
@@ -629,6 +632,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       threadCountOverride: step.thread_count != null ? String(step.thread_count) : '',
       delayMsOverride: step.delay_ms != null ? String(step.delay_ms) : '',
       blocking: step.blocking,
+      enabled: step.enabled ?? true,
       authType: step.auth_type ?? 'none',
       authConfig: step.auth_config ?? null,
     })),
@@ -792,6 +796,7 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
       thread_count: step.threadCountOverride.trim() ? Number(step.threadCountOverride) : null,
       delay_ms: step.delayMsOverride.trim() ? Number(step.delayMsOverride) : null,
       blocking: step.blocking,
+      enabled: step.enabled,
       auth_type: step.authType,
       auth_config:
         step.authType === 'none' || step.authType === 'inherit'

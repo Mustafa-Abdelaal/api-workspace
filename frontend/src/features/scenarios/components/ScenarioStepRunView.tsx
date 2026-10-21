@@ -169,9 +169,12 @@ interface ScenarioStepRunViewProps {
   /** What the step checks (`StepRuleSummary`), shown under its heading in the live Run view.
    * Omitted for history rows: a persisted run keeps its results, not the rules it ran with. */
   ruleSummary?: ReactNode
+  /** A prompt about this step's outcome, shown under its results (the live Run view's Refresh
+   * token prompt after a rejected Login Token Automation token). */
+  notice?: ReactNode
 }
 
-export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
@@ -287,6 +290,7 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
           ))}
         </div>
       )}
+      {notice}
     </div>
   )
 }

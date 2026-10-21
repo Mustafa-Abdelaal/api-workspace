@@ -82,6 +82,10 @@ describe('newStepDraft', () => {
     const draft = newStepDraft()
     expect(draft.blocking).toBe(true)
   })
+
+  it('runs a new step by default (UX-workflow-postman-runner-parity)', () => {
+    expect(newStepDraft().enabled).toBe(true)
+  })
 })
 
 describe('bodyTextToRows', () => {
@@ -189,6 +193,7 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
           auth_type: null,
           auth_config: null,
           blocking: true,
+          enabled: true,
           endpoint_private_to: null,
           detached_from: null,
           detached_dismissed_by_name: null,
@@ -808,6 +813,24 @@ describe('hasUnsavedSuiteChanges', () => {
   it('treats a new workflow as unsaved once it has any content, and as clean while empty', () => {
     expect(hasUnsavedSuiteChanges(defaultForm(undefined), undefined)).toBe(false)
     expect(hasUnsavedSuiteChanges({ ...defaultForm(undefined), name: 'New' }, undefined)).toBe(true)
+  })
+
+  it('keeps a skipped step skipped through the form and back into the payload (UX-workflow-postman-runner-parity)', () => {
+    const saved: ScenarioSuite = {
+      id: 'suite-skip', project_id: 'proj-1', created_by: 'user-1', name: 'Skip', description: null, thread_count: 1, delay_ms: 0,
+      created_at: '', updated_at: '',
+      steps: [{
+        id: 'step-1', scenario_suite_id: 'suite-skip', endpoint_id: null, sort_order: 0, label: 'Seed', method: 'GET',
+        url: 'https://api.example.com/seed', headers: null, path_params: null, body: null, assertions: null, extract: null,
+        thread_count: null, delay_ms: null, auth_type: null, auth_config: null, blocking: true, enabled: false,
+        endpoint_private_to: null, detached_from: null, detached_dismissed_by_name: null, detached_dismissed_at: null,
+        created_at: '', updated_at: '',
+      }],
+    }
+    const form = defaultForm(saved)
+    expect(form.steps[0].enabled).toBe(false)
+    const built = buildSuitePayload(form)
+    expect('payload' in built && built.payload.steps?.[0].enabled).toBe(false)
   })
 
   it('buildSuitePayload explains an invalid Raw body instead of producing a payload', () => {

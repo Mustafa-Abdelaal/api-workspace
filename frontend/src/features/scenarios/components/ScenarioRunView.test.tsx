@@ -8,7 +8,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockProjects, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
-import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
+import { environmentAuthConfigQueryKey, environmentListQueryKey, environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
 import { defaultForm } from '@/lib/stepDraft'
 import { ScenarioRunView } from './ScenarioRunView'
 
@@ -742,6 +742,145 @@ describe('ScenarioRunView', () => {
 
     expect(screen.getByText('Run blocked — the OAuth 2.0 token request failed: Token request failed (401). No requests were sent.')).toBeInTheDocument()
     expect(screen.queryByText(/Click Run to fire/)).not.toBeInTheDocument()
+  })
+
+  // ── Skip a step (UX-workflow-postman-runner-parity) ───────────
+
+  it('greys a skipped step in the plan, leaves it out of the totals and never sends it', async () => {
+    let calls = 0
+    server.use(http.post(STEP_URL, () => { calls++; return HttpResponse.json({ ok: true }, { status: 201 }) }))
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Seed cart', enabled: false, thread_count: 1 },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Checkout', thread_count: 2 },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    expect(screen.getByText('2 steps · 1 skipped · 2 requests · peak 2 threads')).toBeInTheDocument()
+    const plan = screen.getByRole('list', { name: 'Step plan' })
+    expect(within(plan).getByText('Seed cart')).toHaveClass('line-through')
+    expect(within(plan).getByText('skipped')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(2))
+    expect(calls).toBe(2)
+    expect(screen.queryByText(/Seed cart/)).not.toBeInTheDocument()
+  })
+
+  it('disables Run and points at Edit when every step is skipped', () => {
+    const suite = { ...mockScenarioSuites[0], steps: [{ ...mockScenarioSuites[0].steps[0], enabled: false }] }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    expect(screen.getByRole('button', { name: /^run$/i })).toBeDisabled()
+    expect(screen.getByText('Every step is skipped, so Run has nothing to send. Turn a step back on in Edit.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Edit steps' }))
+    expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
+  })
+
+  it('says when a value is unresolved because the only step that sets it is skipped', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Create cart', enabled: false, extract: [{ jsonPath: 'data.id', variableKey: 'cartId' }] },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Checkout', url: `${STEP_URL}?cart={{cartId}}` },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    expect(screen.getByText(/is set only by skipped step 1 \(Create cart\)\./)).toBeInTheDocument()
+  })
+
+  // ── Login Token Automation (UX-workflow-login-automation-ignored) ───────────
+
+  describe('when every thread of a step gets a 401', () => {
+    const LOGIN_URL = 'https://api.example.com/login'
+    const tokenSuite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], auth_type: 'bearer' as const, auth_config: { type: 'bearer' as const, token: '{{access_token}}' } },
+      ],
+    }
+
+    function mockEnvironment(withAutomation: boolean) {
+      let loginCalls = 0
+      server.use(
+        http.get(`${API}/projects/${SUITE_PROJECT_ID}/environments`, () =>
+          HttpResponse.json({ data: [{ id: 'env-1', project_id: SUITE_PROJECT_ID, name: 'Staging', is_active: true, created_at: '', updated_at: '' }] }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({ data: [{ id: 'ev-token', environment_id: 'env-1', key: 'access_token', value: 'expired-token-1', created_at: '', updated_at: '' }] }),
+        ),
+        http.put(`${API}/environment-variables/:id`, async ({ request }) => {
+          const body = (await request.json()) as { value: string }
+          return HttpResponse.json({ data: { id: 'ev-token', environment_id: 'env-1', key: 'access_token', value: body.value, created_at: '', updated_at: '' } })
+        }),
+        http.get(`${API}/projects/${SUITE_PROJECT_ID}/endpoints`, () =>
+          HttpResponse.json({
+            data: [{
+              id: 'endpoint-login', project_id: SUITE_PROJECT_ID, folder_id: null, order: 0, resource_id: null, request_schema_id: null,
+              method: 'POST', path: LOGIN_URL, name: 'Login', description: null, auth_type: 'none', auth_config: null,
+              query_params: null, headers: null, body: null, body_mode: null, path_params: null, created_at: '', updated_at: '',
+            }],
+          }),
+        ),
+        http.get(`${API}/environments/env-1/auth-config`, () =>
+          HttpResponse.json({
+            data: {
+              id: 'auth-cfg-1', environment_id: 'env-1', login_endpoint_id: withAutomation ? 'endpoint-login' : null,
+              login_endpoint_detached_from: null, token_path: withAutomation ? 'token' : null, username: 'alice', password: 'secret',
+              username_field: 'username', password_field: 'password', token_variable_key: 'access_token', created_at: '', updated_at: '',
+            },
+          }),
+        ),
+        http.post(LOGIN_URL, () => { loginCalls++; return HttpResponse.json({ token: 'new-token-123' }) }),
+        http.get(`${API}/projects/${SUITE_PROJECT_ID}/default-headers`, () => HttpResponse.json({ data: [] })),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      return { loginCalls: () => loginCalls }
+    }
+
+    it('offers Refresh token with Login Token Automation, and refreshing re-runs nothing', async () => {
+      const login = mockEnvironment(true)
+      let stepCalls = 0
+      server.use(http.post(STEP_URL, () => { stepCalls++; return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 }) }))
+
+      const { queryClient } = renderWithProviders(<ScenarioRunView suite={tokenSuite} />)
+      await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-1'))).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(environmentAuthConfigQueryKey('env-1'))).toBeDefined())
+      await screen.findByText(/Click Run to fire/)
+      fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+      await screen.findAllByText('The token was rejected. Refresh it with Login Token Automation, then run again.')
+      // The live region is filled after it mounts, so screen readers announce it (A11Y-07).
+      await waitFor(() =>
+        expect(screen.getAllByRole('status').some((el) => el.textContent?.startsWith('The token was rejected.'))).toBe(true),
+      )
+      expect(stepCalls).toBe(5)
+      fireEvent.click(screen.getByRole('button', { name: 'Refresh token' }))
+
+      await waitFor(() =>
+        expect(screen.getAllByRole('status').some((el) => el.textContent === 'Token refreshed. Run again to use it.')).toBe(true),
+      )
+      expect(screen.getAllByText('Token refreshed. Run again to use it.')).toHaveLength(2)
+      expect(login.loginCalls()).toBe(1)
+      expect(stepCalls).toBe(5)
+    })
+
+    it('offers nothing to refresh without Login Token Automation', async () => {
+      mockEnvironment(false)
+      server.use(http.post(STEP_URL, () => HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })))
+
+      const { queryClient } = renderWithProviders(<ScenarioRunView suite={tokenSuite} />)
+      await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-1'))).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(environmentAuthConfigQueryKey('env-1'))).toBeDefined())
+      await screen.findByText(/Click Run to fire/)
+      fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+      await waitFor(() => expect(screen.getAllByText(/^401 ·/)).toHaveLength(5))
+      expect(screen.queryByRole('button', { name: 'Refresh token' })).not.toBeInTheDocument()
+    })
   })
 
   // ── Production environment confirmation (UX-env-prod-send-unguarded) ───────────
