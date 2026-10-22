@@ -32,6 +32,7 @@ description: Keep user-facing and technical docs in sync with code (CLAUDE.md Ru
 | `docs/stale-screenshots.md` | A visual-guide screenshot no longer matches the app — add a row (image, guide, what changed, commit) instead of retaking it in the slice. Recaptured as one batch with the `visual-guide` skill before a release tag and at phase close; remove the rows it clears. A slice whose whole purpose is a guide (e.g. `/visual-guide`) retakes its own images directly |
 | `docs/handbook/technical/*.md`    | Same module's underlying mechanism changed (what's enforced server- vs. client-side, state ownership, a documented algorithm/decision rule) — including correcting a doc whose claim the change falsifies |
 | `docs/handbook/README.md`         | A module gains/loses handbook coverage, or its one-line summary goes stale |
+| `docs/product/features.md`, `feedback.md`, `priorities.md` | A user-visible capability shipped (a `features.md` line), something the owner asked for shipped (its `feedback.md` outcome), or a ranked item shipped or was added (`priorities.md`); see the `product-owner` skill |
 | `docs/handbook/changelog/*.md` + `docs/handbook/changelog/README.md` | A new tag is cut — first clear `docs/stale-screenshots.md` (batch recapture), then add a new `vX.Y.Z.md` patch-notes doc (What's New / Fixes & Improvements, `⚙ Technical note` where warranted, Previous/Next footer nav) and a row in the index table |
 
 ## ADR Detection — Create `docs/decisions/` entry when:

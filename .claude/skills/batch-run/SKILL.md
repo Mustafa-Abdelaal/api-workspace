@@ -27,6 +27,7 @@ Subagents cannot launch subagents, so a worker can't run its own review. That is
    - 1–3 items per batch (`--batch=N` caps it). Group items that touch the same module or files.
    - A large item (new domain, migration, multi-layer feature) is a batch of its own.
    - Put items that others depend on first.
+   - "High priority first" means the order of `docs/product/priorities.md`, then the backlog's severity, among the items the user's request actually covers. A *proposed* row is never in scope until the user promotes it; an item the file doesn't rank goes after the ranked ones.
 5. Write the ledger to `$(git rev-parse --git-dir)/batch-run.md`, outside the repo tree so it is never committed. It holds the items, the batches, a status per item (`queued | running | done <hash> | parked | failed`), the known pre-existing failures and the *Needs you* list. Update it after every step. If your context is compacted or the session restarts, re-read the ledger and carry on from it.
 6. Run `env-check` steps 1–5 only. Docker down → start it. Skip its step 6: the full suite runs once, at the end (§4). A step that stays broken (NOT READY) → stop and report, because nothing can be verified. Start the pre-existing-failures list as "none known". When a worker reports a failure in code it didn't touch as pre-existing (feature-development §4), add it to the ledger and to every later worker prompt.
 
@@ -51,7 +52,8 @@ You are a worker for the batch-run coordinator in /home/mustafa/Projects/api-wor
 Read CLAUDE.md and .claude/skills/feature-development/SKILL.md, and follow that loop for
 each item below, one slice per commit, with these changes:
 
-- Skip §6 (review). The coordinator runs the reviewer. You can't launch subagents anyway.
+- Skip §6 (review). The coordinator runs the reviewer and the product review. You can't
+  launch subagents anyway.
 - Do §1–§5 and §7 (docs-sync) for every item, then STOP BEFORE COMMITTING and report.
   Leave the tree green: run scripts/verify.sh last, after your final edit.
 - More than one item: implement and verify all of them, uncommitted, and say which files
@@ -93,10 +95,10 @@ Report back in at most 15 lines, and nothing else (no diffs, no test output):
 Do these steps in order when a report arrives:
 
 1. **Set FAILED items aside first.** If any item is FAILED, or is PARKED with files left in the tree, have the worker stash it (§3), re-run `scripts/verify.sh`, and confirm green before anything is reviewed. Otherwise the reviewer reviews broken code, and pre-commit fails the good items. If a FAILED item shares a file with a DONE item, stash both and mark both `failed`. Never commit an item whose file went into the stash. Still red after the stash → stash the whole batch, mark every item `failed`, and move on.
-2. **Decide on review.** Apply feature-development §6 to the DONE items. Use the worker's answer, but you decide. When in doubt, review. No review needed → skip to step 5 with `review: n/a — <reason>`.
-3. **Review.** Launch the `reviewer` subagent with the item statements as the user gave them and the changed files. One review covers the whole batch.
-4. **Fix, uncommitted.** Send the reviewer's Critical and Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. If the fixes were non-trivial, run the reviewer again (at most 2 rounds in total, as in feature-development §6). Findings still open after that go into the commit report and onto *Needs you*.
-5. **Commit.** Tell the worker to commit, one commit per item (items sharing a file share one commit), with the §4a.10 report. Give it the final review outcome to state, and the exact trailer line from this session's attribution reminder, e.g. `Co-Authored-By: Claude <model> <noreply@anthropic.com>`. `.githooks/commit-msg` only enforces the report when that trailer is present. The worker replies with the hashes.
+2. **Decide on review.** Apply feature-development §6 to the DONE items, for the code review and the product review separately. Use the worker's answer, but you decide. When in doubt, review. No code review needed → `review: n/a — <reason>`; no item a user would notice → `product: n/a — <reason>`. Neither needed → skip to step 5.
+3. **Review.** Launch the `reviewer` subagent with the item statements as the user gave them and the changed files. One review covers the whole batch. When any item changes what a user sees or can do, launch the `product-owner` subagent too, in the same message and with the same inputs (alone, if the code review is skipped). Handle its findings as feature-development §6 says: a question it leaves for the owner goes on *Needs you*, and an item with a RETHINK verdict becomes PARKED and is stashed (§3), not committed.
+4. **Fix, uncommitted.** Send the reviewer's Critical and Important findings and the product review's Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply and the product review's *Record* notes to write into `docs/product/`. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. If the fixes were non-trivial, run the reviewer again (at most 2 rounds in total, as in feature-development §6). Findings still open after that go into the commit report and onto *Needs you*.
+5. **Commit.** Tell the worker to commit, one commit per item (items sharing a file share one commit), with the §4a.10 report. Give it the final review and product review outcomes to state, and the exact trailer line from this session's attribution reminder, e.g. `Co-Authored-By: Claude <model> <noreply@anthropic.com>`. `.githooks/commit-msg` only enforces the report when that trailer is present. The worker replies with the hashes.
 
 Keep only what the ledger needs: item → hash, review verdict and findings fixed, decisions, parked questions. Don't copy reviewer output or worker detail into later messages.
 
@@ -116,6 +118,7 @@ After the last batch:
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.
 5. Final reply, per CLAUDE.md §4a.10:
    - What shipped, per item, in user terms, with hashes.
-   - Verification (the full suite) and the review outcome per batch.
+   - Verification (the full suite) and the review outcome per batch, product review included.
    - Decisions made without asking.
-   - **Needs you:** every parked question with options and a recommendation, failed items with their stash names and any dev-DB migrations, and open review findings.
+   - **Needs you:** every parked question with options and a recommendation, the product reviews' questions for the owner, failed items with their stash names and any dev-DB migrations, and open review findings.
+   - **Product:** backlog proposals the product reviews made this run, one line each (workers wrote them into `docs/backlog.md` and `docs/product/priorities.md` as *proposed*).

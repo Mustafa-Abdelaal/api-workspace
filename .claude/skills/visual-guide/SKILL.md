@@ -63,7 +63,9 @@ literal placeholders like "test test" or "asdf". Create accounts you need direct
 `docker compose exec app php artisan tinker --execute="..."` (e.g. `App\Models\User::firstOrCreate(...)`
 with `Hash::make(...)` — do **not** pass an `id`, the model auto-generates its own ULID) when a flow needs
 a *pre-existing* second account (e.g. "invite an existing user" needs someone to already exist before you
-demo the search-and-pick path). Flows that create their own state through the UI (register, create
+demo the search-and-pick path). To sign in as an account that already exists, run `scripts/dev-login.sh <email>` from the repo root
+(`--project "<name>"` lists a project's members) and paste its `token_tab_login` value into the login
+screen's **Token** tab; sign out when done, and don't mint tokens with tinker. Flows that create their own state through the UI (register, create
 project, invite-by-email) should be driven through the UI itself, live — that's what makes the
 screenshots authentic, not staged.
 

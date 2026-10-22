@@ -1,0 +1,56 @@
+# Shipped Features
+
+What a user can do in Postboy today, in user terms, with the job each feature serves. One line per capability; the handbook (`docs/handbook/user-guide/`) and README Feature Guide hold the detail. Add a line when a slice ships a user-visible capability, and mark a line when a later change alters it.
+
+## Accounts and projects
+- **Invite-only accounts, password or raw-token login, long sessions** — get a team in without public sign-up. (auth-accounts)
+- **Projects → folders (20 levels) → endpoints**, drag to reorder and re-nest, favorites, copy link, duplicate, delete with Undo — organize an API the way the backend is organized. (folders, endpoints)
+- **Members and roles; edit right per member** (ADR 025) — everyone reads and runs; editing is the one gate. (project-management)
+- **Admin: users and projects, Verified badge** — run an install. (admin)
+- **Search everywhere** (Shift twice): endpoints, Resources, Workflows, variables, environments, projects, commands in one ranked list. (README Workspace)
+
+## Requests
+- **Run view**: Params, Headers, Body (Form first, Raw on request), Auth, Extractions; Send direct from the client, never proxied. (endpoints)
+- **Field hints in Form and Params**: type, required, description, example placeholder; enums as menus with labels like `Paid (2)`. (ENUM-INPUT, UX-run-query-params-no-metadata, a8c7ae8)
+- **Base URL chip** per request, with per-tab off switch. (endpoints)
+- **cURL**: edit as cURL, copy as cURL, import from cURL. (endpoints)
+- **Readable responses**: JSON tree, non-JSON shown as-is with its type, response search. (endpoints)
+- **Unsaved/Saved indicator**, tabs with dirty dots and close-tab focus kept. (endpoints)
+
+## Auth
+- **Project Default Auth** (Bearer, Basic, API key, OAuth 2.0 Client Credentials and Authorization Code with PKCE) inherited by endpoints; bulk reassign. (project-management §3a)
+- **Login Token Automation** per environment: log in, pull the token, store it; auto on first need and once on a 401; personal logins write to your own override. (project-management §3b)
+- *Not yet:* several named logins at once or switching roles (AUTH-PROFILES, proposed).
+
+## Contracts
+- **Request DTO and Response Resource** per endpoint, single-level Resource inheritance, Object/List/Paginated shapes. (endpoints)
+- **Drift check** on every response, Contract Health on the summary card and per project. (endpoints)
+- **Examples**: Save as Example with headers and text bodies, credentials in request and response headers masked (response bodies not yet: HIST-MASK); stale flag when the contract changes; generated "From contract" examples on synced endpoints. (endpoints, f5afff0, 8643ff5)
+- **History**: every send per endpoint, server-side, visible to members, credentials in requests masked (responses not yet: HIST-MASK). (history)
+
+## Environments and variables
+- **Shared environments with synced keys, compare view, PROD guard** (confirm once per login before writes). (project-management)
+- **Selected environment per person**, remembered across devices (F18). (project-management)
+- **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's. (VAR-01, ADR 036)
+- **Inline `{{variable}}` chips**, resolved/unresolved, combobox autocomplete. (endpoints)
+
+## Workflows (concurrency QA)
+- **Endpoint-backed steps with per-step threads and delay**; setup-then-race pattern; per-thread and batch assertions (structured rows). (scenario-suite)
+- **Extraction chains** shared deterministically across threads; workflow-scoped variables (WF-06). (scenario-suite)
+- **Run history with timelines, compare, flaky banner; failed step's request and response; tokens masked**. (UX-workflow-failed-step-no-response, UX-workflow-secrets-in-run-history)
+- **Usable by every member**, personal values for those without edit rights (WF-ANY-01).
+- **Login Token Automation in runs, skip steps, export runs as JSON/JUnit** (UX-workflow-login-automation-ignored, UX-workflow-postman-runner-parity).
+- **Keyboard step reorder, narrow-width layout, Run shortcut on the active workflow**.
+
+## Source Sync
+- **Integration push** of an OpenAPI contract from the backend, per environment, with a host per environment (`{{apiHost}}`). (project-management Integrations)
+- **Personal sync codes and private `local` environments** that expire 24 h after the last push (F19–F23).
+- **Real deletion** of endpoints removed from every contract, behind a mass-delete net of 10 (F22).
+- **Two layers on synced endpoints**: sync owns contract, name, description, folder (locked with a reason); the team owns values, notes, auth, examples; try sync's fields in the Run view without saving (ADR 038, F24a–c, F24-RUN).
+- **Manual OpenAPI file import**, same importer as the push.
+
+## Postman interop
+- **Import collections** with a What changes report (dropped/changed), form-data as urlencoded, HEAD/OPTIONS as GET, `{{variables}}` declared. (63315d7)
+- **Import environments and globals**, secrets as your own overrides, each environment's own host. (UX-postman-env-import)
+- **Token scripts become Extractions rules.** (c5a79ab)
+- **Export collection plus one environment file per shared environment**; credentials only when asked. (887ce4f)

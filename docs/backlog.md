@@ -26,6 +26,34 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## Proposed 2026-10-22 (not promoted)
+
+Ranked in `docs/product/priorities.md`.
+
+### AUTH-PROFILES Auth profiles: several named logins per project, switch role in one action
+**Status:** proposed by the user on 2026-10-22. Design pending, the switcher's placement especially. Needs an ADR and the user's confirmation before it's built (it changes auth semantics and adds tables, CLAUDE.md §1a).
+**The user's words:** *"currently it's static where it's either on/off for the selected endpoints"* … *"now to use landlord endpoints I have to manually store the access token from landlord login endpoint in variable and manually set each landlord endpoint to use it"* … *"seller/buyer/admin can all use the same login endpoint but the system they see/interact with is totally different, so now to switch between them I have to constantly change the project auth"* … *"changing the profile automatically calls the logic with this creds and gains the new auth profile token (and flag an error if that fails) so now I can immediately and freely switch between different application experiences on the fly!"*
+**Problem:** one Project Default Auth plus one Login Token Automation per environment serve exactly one login. (1) A multi-tenant API has two login worlds at once: tenant routes and landlord routes. (2) One login endpoint serving several roles needs a different account per role, one at a time.
+**Recommended shape (product owner, 2026-10-22):**
+- An **auth profile** has a name, a login (Login Token Automation's fields: login endpoint, username and password or `{{variables}}`, token path), its own token variable, and **what it applies to: folders, plus single endpoints**. Folders, so new endpoints a sync push adds to a folder are covered without anyone setting them.
+- Keep two ideas apart. Profiles that apply to **different** endpoints (Tenant, Landlord) are all active at once, each on its own endpoints; that fixes case 1 with no switching. Profiles that apply to the **same** endpoints form a **group** (Tenant user: Seller, Buyer, Admin) with one active at a time; that's case 2.
+- **The active profile is per person**, like the selected environment (F18): switching to Buyer never changes a teammate's. Its token goes to the switcher's own override for the active environment, like a personal login today.
+- **Switching logs in right away** with that profile's credentials. If the login fails, stay on the previous profile and say why (the login response's status and message). Each profile keeps its own token, so switching back to Seller is instant while its token is still valid.
+- **Per-environment credentials** come from variables: a profile's username `{{sellerEmail}}` resolves per environment and from personal overrides, so no new per-environment storage.
+- **Migration:** today's Project Default Auth and Login Token Automation become one profile named "Default" that applies to every endpoint inheriting project auth. Nothing changes for a project that adds no profiles.
+- History rows and Workflow runs record which profile sent the request.
+**Follow-up (high value for QA):** a Workflow step can name its profile ("as Buyer"), so one run can play several actors (seller lists, buyer buys, admin approves) and race across them.
+**Open, for the design pass:** the switcher's place (top bar beside the environment selector, a shortcut, palette commands like "Switch to Buyer"; the user suggested the Variables panel or somewhere new); how an endpoint inside a profile's folder opts out (its own auth or No Auth wins, as today).
+**Size:** L (new tables, migration of existing auth config, Auth tab redesign, switcher, dispatch changes). Workflow per-step profile: M.
+
+### HIST-MASK Endpoint History saves response secrets in clear
+**Found:** 2026-10-22 during EXTXT (8643ff5), pre-existing.
+**Problem:** History (shared with every member of the project, ADR 022) masks the request's `Authorization` and API-key credentials, but saves the **response** as received (`useExecuteRequest.ts`, `response_headers` and `response_body`). A login endpoint's history therefore holds the access token in its body, and any response's `Set-Cookie` or refreshed `Authorization` header is readable by every member. **Save as Example has the body half of the same gap:** it masks response headers (`SaveAsExampleModal.tsx`, `redactSharedResponseHeaders`) but saves the response body as received, so an example of a login keeps its token, and the Postman export writes it out. Workflow run history masks bodies (`scenarioRunRedaction.ts`) and stores no response headers.
+**Options:** **A (recommended, S):** in History, mask response headers with `redactSharedResponseHeaders` (8643ff5); in History and Save as Example, mask token values in the response body the same way Workflow run history does (WSEC); new rows only. **B:** A plus a one-off migration masking History rows and examples already stored (destructive data change, needs the user's OK, like the WSEC backfill).
+**Size:** S (A) · S+ (B).
+
+---
+
 ## ⚑ DECIDED 2026-10-20: two more for the queue
 
 ### ⚑ F24-RUN Synced endpoints: try anything in the Run view, save only what the team owns
@@ -423,6 +451,8 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
+
+**Promoted 2026-10-17 by the user** ("our entire backlog", handed to `/batch-run`): every row open on that date except UX-sync-folder-fragmentation (direction call) and UX-sync-dev-copy-stale (an action on the sender).
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|

@@ -21,6 +21,7 @@ This repo runs as a mostly autonomous AI workflow. The user owns the product out
 - **Decide, don't ask.** Routine technical choices (naming, structure, library-internal approach, test design, which of two valid fixes) are yours — make them, and record the non-obvious ones in the commit's `Decisions:` section.
 - **Gates are enforced, not optional.** A Stop hook runs `scripts/verify.sh` on your changes before every turn ends; `.githooks/pre-commit` runs it again on every commit (reusing a green run only when the commit is exactly the tree it checked); `.githooks/commit-msg` requires the session report on agent commits; `.claude/hooks/guard.sh` blocks bypasses. Work *with* them — fix the cause of a failure, never route around it.
 - **Independent review before every commit that changes behavior.** The `reviewer` subagent reviews the diff; the author never self-certifies. Only docs-only, test-only and small layout/copy slices may skip it — never when they touch auth/permissions, tenancy, the proxy, credentials/masking, migrations, public contracts, accessibility-bearing markup, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI) or a constraint document (`CLAUDE.md` files, `docs/rules/`, phase docs). Full rule: `feature-development` §6.
+- **Product owner in the loop.** `docs/product/` is the product memory: users, the owner's preferences, a feedback log, shipped features, and the ranked priorities. The `product-owner` subagent reviews every slice that changes what a user sees or can do, alongside the `reviewer` (`feature-development` §6); the `product-owner` skill turns ideas into backlog entries, ranks the backlog and suggests what to build next. Whenever the user states a product opinion, complaint or wish, record it in `docs/product/feedback.md` (their words, dated) in that session, committed with the session's next commit (or a docs-only one at session end). Ranking in `docs/product/priorities.md` never promotes a backlog item.
 - **Default loop:** the `feature-development` skill, one slice → one commit.
 - **Stop what you start.** Any agent or subagent may start what its work needs: Docker containers, `npm run dev`, a Playwright browser, watchers, tinker or queue processes. When your task is complete, stop everything *you* started, whether the task succeeded or failed. "Complete" means the task, not each turn end, and for a coordinator it means after its last worker has finished. Check what is already running before you start anything, and leave that as you found it. Two timings:
   - Close the Playwright browser and stop dev servers and watchers **before** `verify.sh` or a commit, so they don't compete with test workers.
@@ -78,6 +79,7 @@ Stop and ask the user **only** for these. Everything else: proceed.
 | Any implementation slice (feature, fix, finding) | `feature-development` skill (the default loop) |
 | A queue of more than ~3 slices | `batch-run` skill (coordinator + fresh worker per batch) |
 | Reviewing a diff / gating a change | `docs/rules/review-checklist.md` · `reviewer` subagent · `quality-gate` skill |
+| What to build next, a feature idea, backlog priority, product fit | `product-owner` skill · `docs/product/` |
 
 ---
 
@@ -91,8 +93,8 @@ PLAN         → State affected files, order, risks and decisions in your reply.
 IMPLEMENT    → Bottom-up: migration → model → service → controller → resource → types → hooks → UI → tests.
 VERIFY       → scripts/verify.sh until green (the Stop hook enforces it). New migration → also migrate the dev DB.
 UI CHECK     → User-visible change → walk it in the live app via Playwright; light + dark only when styling/theme changed.
-REVIEW       → `reviewer` subagent on the diff (skip rules: feature-development §6); fix Critical/Important findings.
-DOCS         → docs-sync (Rule 11) — README / docs/handbook / DOD checkboxes / ADR; advance docs/sync-state.md.
+REVIEW       → `reviewer` subagent on the diff (skip rules: feature-development §6), plus the `product-owner` subagent in parallel when users see a change; fix Critical/Important findings.
+DOCS         → docs-sync (Rule 11) — README / docs/handbook / DOD checkboxes / ADR / docs/product; advance docs/sync-state.md.
 COMMIT       → One commit per slice with the §4a.10 report; the pre-commit + commit-msg hooks enforce it.
 ```
 
@@ -115,7 +117,7 @@ Full detail: the `feature-development` skill.
 Every agent commit carries the session report in its message (enforced by `.githooks/commit-msg` when the Claude co-author trailer is present), so `git log` alone tells the user what happened:
 
 ```
-Verification: verify.sh ✓ (<checks that ran>); live UI: <flows, themes> | n/a; review: <verdict, N findings fixed> | n/a — <skip reason>
+Verification: verify.sh ✓ (<checks that ran>); live UI: <flows, themes> | n/a; review: <verdict, N findings fixed> | n/a — <skip reason>; product: <verdict, N changes> | n/a — <no user-visible change>
 Decisions:
 - <each non-obvious choice made without asking, with the reason>   (or "- none")
 Docs: <files updated> | none — <reason>
@@ -157,6 +159,7 @@ Never sacrifice a higher priority to improve a lower one.
 | `docs/rules/postman-ui.md` | Layout principles · density sizing (h-6…h-9 per element) · color semantics (GET→blue, POST→green…) · icon system (lucide-react) · EndpointSummaryCard content · tab dots · Form-First input |
 | `DESIGN.md` | Visual system: Wanderer/Duelist palettes · typography · elevation · shapes/radius · component styling · layout band order |
 | `docs/rules/naming.md` | Class names · DTO names · abbreviation casing (DTO/API/URL uppercase) · injected variable naming |
+| `docs/product/` | Product memory owned by the `product-owner` skill: users, owner preferences, feedback log, shipped features, ranked priorities |
 | `docs/rules/review-checklist.md` | Stable review rule IDs (BE/SEC/CON/FE/UI/A11Y/TST/DOC) mined from real audit findings — used by the `reviewer` subagent; never renumber |
 | `frontend/CLAUDE.md` · `backend/CLAUDE.md` | Side-specific tooling quirks and test gotchas — auto-loaded when working in that directory |
 | `scripts/verify.sh` | The one mechanical verification entry point (Pint · Larastan · PHPUnit · ESLint · tsc · vitest · e2e tsc) used by hooks, skills and CI |

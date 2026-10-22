@@ -1,0 +1,33 @@
+# Owner Preferences
+
+The owner's product taste, written as rules an agent can apply without asking. Each rule names where it came from. A product review that blocks a slice must cite one of these, a [feedback](feedback.md) entry, `PRODUCT.md` or a CLAUDE.md rule; anything else is a suggestion.
+
+Add a rule when the owner decides something that will come up again. Keep the source. If the owner reverses one, rewrite it and say when.
+
+## Experience
+
+1. **Form first, JSON only on request; JSON is never the only view.** Bodies open as typed rows, read-only JSON gets a readable view. (CLAUDE.md Rules 13–14.)
+2. **Don't show as editable what won't be kept.** If a value is overwritten by the next sync or never saved, lock it with a reason, or let the user try it without saving and say so. ("No point in making anything editable if we're not gonna persist it", 2026-10-19; "users can try and change things but they don't get saved", 2026-10-20.)
+3. **Pick, don't type, when the allowed values are known.** Enums and known values are menus, with an escape for a variable or custom value. (2026-10-20, ENUM-INPUT.)
+4. **Postman is the yardstick, not the template.** A Postman user should lose nothing they relied on: import, export, environments, token scripts, Runner habits. Postboy still reads as a contract-first workspace, never "a Postman clone". (2026-10-17 audit decisions; PRODUCT.md Brand Commitments.)
+5. **Clean, dense, IDE-like.** No hover-icon clutter on every row; inline editing (double-click to rename) over modals where possible. (Observed preferences, user profile.)
+6. **Keyboard shortcuts are identical on web and desktop**, using keys browsers don't reserve. (2026-10-09.)
+7. **Switching context should be one action.** Selected environment per person, palette commands, shortcuts; the 2026-10-22 auth-profile request asks for the same for roles.
+
+## Sharing and safety
+
+8. **Personal never leaks into shared.** My selected environment, overrides, local pushes, personal tokens and test values affect only me; teammates' views never change because of my actions. (ENV-01, VAR-01, ADR 036–037.)
+9. **Everyone can use everything; editing is the only gate.** Members without edit rights still run Workflows, extract values and use auth, writing to their own overrides. Permission grain stays "may edit this project". ("I want to make workflows usable to anyone", 2026-10-19; ADR 025.)
+10. **Secrets are masked wherever others can read them** (history, examples, run history, exports default to leaving credentials out). (UX-workflow-secrets-in-run-history, UX-examples-text-headers, UX-export-roundtrip.)
+11. **Guard destructive and production actions without nagging.** Confirm once per login before writing to production; safety nets for mass deletes. ("Let's increase the safety tolerance to 10 instead of 5", 2026-10-19; UX-env-prod-send-unguarded, 2026-10-15.)
+
+## Sync
+
+12. **Code is the source of truth for synced endpoints; the team layer survives.** The contract, name, description and folder come from the backend; values, notes, auth and examples the team adds are never overwritten. (ADR 038, 2026-10-19.)
+13. **Deleted in git means deleted on deploy.** A synced integration resets what it owns, including removing endpoints, behind a mass-delete net. ("Keep it this way where a sync from an integrated project resets everything", 2026-10-19; ENV-01.)
+
+## Scope and process
+
+14. **Build what real projects need.** Scope cuts follow the owner's actual projects (OAuth 2.0 was deferred until a need appeared). Non-goals in `PRODUCT.md` stand: no script engine, no Postman two-way sync, no AI features, no assertion DSL. (2026-10-15 Won't-do list.)
+15. **Decide design calls from precedent; demo only true taste calls.** Don't park UX questions the big apps have answered; build a clickable demo when there is genuinely no right answer. (2026-10-09.)
+16. **Hands-off development.** The owner reviews outcomes, not steps; anything that removes a manual step from the loop is welcome. ("I want the implementation to be more hands-off", 2026-10-22.)

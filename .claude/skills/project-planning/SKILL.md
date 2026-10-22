@@ -20,6 +20,7 @@ Performs phase validation inline — replaces running phase-gate before every fe
 2. Open phase file → scan DOD checklist.
 3. Find first uncompleted item with no broken dependencies.
 4. Extract smallest atomic slice. Proceed to phase validation.
+5. No open DOD item → take the highest-ranked item in `docs/product/priorities.md` whose *Status* is `promoted`. Nothing promoted → run the `product-owner` skill's `suggest` mode and stop for the user.
 
 ## Phase Validation (run even when a task IS specified)
 Check against these gates. Output REJECTED if any fail — do not produce a blueprint.

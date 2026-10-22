@@ -19,7 +19,7 @@ Work in slices: one coherent, independently shippable change → one commit. For
 
 1. `graphify query "<the feature or flow>"` to find the affected modules and an **analogue** — the closest existing feature of the same shape (CRUD entity, panel with a list, run-result view, settings tab…). Match its structure, naming, hook layout and test layout. Consistency beats novelty (CLAUDE.md §4a.3).
 2. Read the files you will change and their direct consumers. Load rule files per CLAUDE.md §3.
-3. If the change is user-visible, read the relevant `docs/handbook/user-guide/` page and `DESIGN.md` so the result matches what users were told and the visual system.
+3. If the change is user-visible, read the relevant `docs/handbook/user-guide/` page and `DESIGN.md` so the result matches what users were told and the visual system, and `docs/product/owner-preferences.md` so it matches what the owner wants.
 
 ## 2. Plan (stated, not asked)
 
@@ -51,6 +51,7 @@ scripts/verify.sh            # lint, types and tests for everything you changed
 Tests prove behavior; they don't prove it looks and feels right, which is what the user actually judges.
 
 1. Make sure the app is running (`docker compose ps`; frontend `cd frontend && npm run dev` in the background if needed).
+   Sign in as an existing dev user with `scripts/dev-login.sh`, run from the repo root: `--project "<name>"` lists a project's members with their role and edit right, and `scripts/dev-login.sh <email>` prints `token_tab_login=…` for the login screen's **Token** tab and `api_bearer=…` for `curl`. Pick the role the change is about (owner, a member without edit rights…), and sign out at the end of the walk. Don't mint tokens or reset passwords with tinker; use the script.
 2. With the Playwright MCP: walk the changed flow as a user would, including the empty, error and loading states you built. Check `browser_console_messages` for errors.
 3. Screenshot the changed surface and look at it — overflow, clipped text, density per `docs/rules/postman-ui.md`. Cover **both light and dark** only when the diff touches colors, theme tokens, contrast-bearing classes or a new/redesigned surface (check contrast: `-700`, not `-600`, for small status text on light); a behavior-only change needs one theme. Add a narrow width (≈1100px) only if layout changed.
 4. For a new or redesigned surface, run the `impeccable` skill's critique on it and fix what it flags that is in scope.
@@ -63,6 +64,13 @@ When the walk is done, close the Playwright browser and stop the `npm run dev` b
 
 Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: the task statement as the user gave it, the slice's scope, and the list of changed files.
 
+**Product review.** When the slice changes what a user sees or can do (bug fixes and copy changes included), launch the `product-owner` subagent in the **same message** as the reviewer, with the same inputs, so they run in parallel. It runs even when the code review is skipped below; only a slice with no user-visible change skips it (`product: n/a — <reason>`). Its findings:
+- **Important**: fix inside the slice, like the reviewer's.
+- **Suggestion**: apply if cheap and inside the slice; otherwise list it under Decisions.
+- **Question for the owner**: decide it yourself from precedent (owner preference 15) and record the decision, unless the answer would be costly to reverse (Escalate #1). Only then hold back the part it affects, ship the rest, and report the question.
+- **RETHINK**: the slice is not committed. Report the verdict and the product owner's question to the user (in `batch-run`, the item is PARKED and stashed).
+- **Record** notes go into `docs/product/` in this commit (§7). A backlog proposal gets a *Proposed <date>* entry in `docs/backlog.md` and a `proposed` row in `docs/product/priorities.md`.
+
 **Skip the review** (commit says `review: n/a — <reason>`) only when the slice is one of:
 - docs/screenshots only, with no new behavioral claim (recaptures, typo/caption fixes);
 - test-only, adding or repairing tests without deleting, skipping or loosening an existing assertion;
@@ -71,13 +79,13 @@ Launch the `reviewer` subagent (Agent tool, `subagent_type: "reviewer"`) with: t
 Always review anything touching auth, permissions, tenancy, the proxy/dispatch path, credentials or masking, migrations, a public Resource/DTO, the workflow itself (`.claude/`, `scripts/`, `.githooks/`, CI), or a constraint document agents load (`CLAUDE.md`, `*/CLAUDE.md`, `docs/rules/`, `docs/phase-*.md`) — however small. When in doubt, review. After the review:
 
 - Fix every **Critical** and **Important** finding, re-run `scripts/verify.sh`.
-- Re-launch the reviewer only if the fixes were non-trivial — at most 2 rounds; anything still open after that goes in the report as an open issue.
+- Re-launch the reviewer (and the product owner, for its Important findings) only if the fixes were non-trivial — at most 2 rounds; anything still open after that goes in the report as an open issue.
 - Apply cheap Suggestions; list the rest under Decisions ("did not do X because…").
 - A finding you disagree with: verify it against the code; if it's wrong, note why in Decisions — don't silently ignore it.
 
 ## 7. Docs
 
-Run the `docs-sync` skill (CLAUDE.md Rule 11): README Feature Guide, `docs/handbook/`, phase DOD checkboxes, ADR if triggered. If nothing user-visible changed, the commit says `Docs: none — <reason>`.
+Run the `docs-sync` skill (CLAUDE.md Rule 11): README Feature Guide, `docs/handbook/`, phase DOD checkboxes, ADR if triggered, and `docs/product/` (a `features.md` line for a new capability, the `feedback.md` outcome for something the owner asked for, the product review's *Record* notes). If nothing user-visible changed, the commit says `Docs: none — <reason>`.
 
 Prose is fixed in the slice; **visual-guide screenshots are not** — a now-stale screenshot is logged in `docs/stale-screenshots.md` and recaptured in one batch later (see `docs-sync`). Fix the caption/alt text in the slice if it has become false.
 
@@ -90,7 +98,7 @@ One commit per slice. Stage whole files. Message format (enforced by `.githooks/
 
 <what changed and why, 1–4 lines>
 
-Verification: verify.sh ✓ (<checks that ran>); live UI: <flows checked, themes> | n/a; review: <reviewer verdict, N findings fixed> | n/a — <skip reason per §6>
+Verification: verify.sh ✓ (<checks that ran>); live UI: <flows checked, themes> | n/a; review: <reviewer verdict, N findings fixed> | n/a — <skip reason per §6>; product: <verdict, N changes made> | n/a — <no user-visible change>
 Decisions:
 - <each non-obvious choice you made without asking, with the reason>  (or "- none")
 Docs: <files updated> | none — <reason>
