@@ -31,3 +31,7 @@ Add a rule when the owner decides something that will come up again. Keep the so
 14. **Build what real projects need.** Scope cuts follow the owner's actual projects (OAuth 2.0 was deferred until a need appeared). Non-goals in `PRODUCT.md` stand: no script engine, no Postman two-way sync, no AI features, no assertion DSL. (2026-10-15 Won't-do list.)
 15. **Decide design calls from precedent; demo only true taste calls.** Don't park UX questions the big apps have answered; build a clickable demo when there is genuinely no right answer. (2026-10-09.)
 16. **Hands-off development.** The owner reviews outcomes, not steps; anything that removes a manual step from the loop is welcome. ("I want the implementation to be more hands-off", 2026-10-22.)
+
+## Discoverability
+
+17. **Every capability has a visible way in where users look for it.** Hover, typed syntax (`{{` in a name field), double-click, right-click and shortcuts are accelerators, never the only path; a section that lists things has an add control. (The override feature was reachable only by hovering a variable or typing `{{`: *"there's no add buttons or anything"*, 2026-10-22, VAR-OVERRIDE-ADD.)

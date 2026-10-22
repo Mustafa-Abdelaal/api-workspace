@@ -10,20 +10,21 @@ Last ranked: 2026-10-22. IDs are the backlog's own. **Status:** `promoted` = dec
 |--:|:--|:--|:--|:--|:--|
 | 1 | HIST-MASK | P0 | S | proposed | Login responses (access tokens) and `Set-Cookie` / refreshed `Authorization` headers are saved in clear in History, and Save as Example keeps a login response's token in its body: every member reads them, and the Postman export carries example bodies out. |
 | 2 | UX-variable-empty-resolves-green | P0 | S | promoted | An empty variable shows green and sends `/api//books`: the wrong request goes out with no warning. |
-| 3 | AUTH-PROFILES | P1 | L | proposed (design pending) | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin). Builds on Login Token Automation and per-person selection; unlocks multi-actor Workflows. Needs a design pass and an ADR. |
-| 4 | UX-sync-postman-enrich-import | P1 | M | promoted (⚑ A) | Brings Postman's examples and values onto synced endpoints; closes the main Postman-to-sync gap. |
-| 5 | UX-sync-sample-values | P1 | M | promoted | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
-| 6 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | promoted (Postboy side) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
-| 7 | UX-workflow-run-view-scan, UX-workflow-expected-status-red | P2 | M | promoted | QA can't see a run's verdict at a glance; expected 409s show red. Core to the concurrency pillar. |
-| 8 | UX-workflow-dryrun-chain, UX-workflow-step-required-markers | P2 | M | promoted | Building a chain needs guesswork today. |
-| 9 | UX-workflow-rerun-failed-chains, UX-workflow-compare-shallow | P2 | M | promoted | Extracting workflows can't re-run a failed step. |
-| 10 | UX-postman-history-global (B) | P2 | M | promoted (⚑ B) | Postman's "what did I send" habit; findability across endpoints. |
-| 11 | UX-import-preview-names, UX-import-folder-order, UX-import-existing-project-defaults, UX-import-feedback-gaps, UX-import-descriptions, UX-openapi-import-preview-paths, UX-curl-import-form-file, UX-import-dto-field-writes | P2 | S–M | promoted | The import flow is the first thing a Postman switcher meets. |
-| 12 | UX-postman-first-run-import, UX-export-findability, UX-postman-terminology-map | P2 | S | promoted | First-week Postman switchers. |
-| 13 | UX-workflow-delay-copy-wrong, UX-workflow-custom-url-baseurl, UX-workflow-helper-prose-repeated, UX-workflow-editor-scale, UX-workflow-step-duplicate, UX-workflow-picker-search, UX-workflow-synced-generic-labels, UX-workflow-divergence-no-action, UX-workflow-add-to-existing, UX-workflow-no-deep-link | P2 | S–M | promoted | Workflow authoring friction: copy, scale, picker, reuse, links. |
-| 14 | UX-sidebar-filter-enter-collapses, UX-tabs-active-offscreen, UX-tabs-postman-gestures, UX-response-tools-gap | P2 | S–M | promoted | Power-user parity with Postman. |
-| 15 | UX-workflow-a11y-focus-names, UX-workflow-flaky-banner, UX-workflow-run-render-cost, UX-workflow-history-step-count, UX-workflow-delete-history-undo, UX-workflow-sidebar-meta, UX-workflow-sidebar-reach, UX-workflow-polish-nits | P2–P3 | S–M | promoted | Accessibility, performance and polish debts in Workflows. |
-| 16 | UX-sync-docs-ownership-contradiction, UX-urlbar-no-base-url-contrast, UX-summary-resource-zero-fields-flash, UX-search-word-order, UX-postman-shortcut-map, UX-postman-code-snippets, UX-postman-polish-nits | P3 | S | promoted | Small fixes and nits. |
+| 3 | VAR-OVERRIDE-ADD | P1 | S–M | proposed | The owner couldn't find how to use their own credentials on dev (2026-10-22); overrides are the personal-vs-shared answer (theme 4) and the only way a member without edit rights uses their own values. Small, frontend only; AUTH-PROFILES leans on it. |
+| 4 | AUTH-PROFILES | P1 | L | proposed (design pending) | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin). Builds on Login Token Automation and per-person selection; unlocks multi-actor Workflows. Needs a design pass and an ADR. |
+| 5 | UX-sync-postman-enrich-import | P1 | M | promoted (⚑ A) | Brings Postman's examples and values onto synced endpoints; closes the main Postman-to-sync gap. |
+| 6 | UX-sync-sample-values | P1 | M | promoted | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
+| 7 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | promoted (Postboy side) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
+| 8 | UX-workflow-run-view-scan, UX-workflow-expected-status-red | P2 | M | promoted | QA can't see a run's verdict at a glance; expected 409s show red. Core to the concurrency pillar. |
+| 9 | UX-workflow-dryrun-chain, UX-workflow-step-required-markers | P2 | M | promoted | Building a chain needs guesswork today. |
+| 10 | UX-workflow-rerun-failed-chains, UX-workflow-compare-shallow | P2 | M | promoted | Extracting workflows can't re-run a failed step. |
+| 11 | UX-postman-history-global (B) | P2 | M | promoted (⚑ B) | Postman's "what did I send" habit; findability across endpoints. |
+| 12 | UX-import-preview-names, UX-import-folder-order, UX-import-existing-project-defaults, UX-import-feedback-gaps, UX-import-descriptions, UX-openapi-import-preview-paths, UX-curl-import-form-file, UX-import-dto-field-writes | P2 | S–M | promoted | The import flow is the first thing a Postman switcher meets. |
+| 13 | UX-postman-first-run-import, UX-export-findability, UX-postman-terminology-map | P2 | S | promoted | First-week Postman switchers. |
+| 14 | UX-workflow-delay-copy-wrong, UX-workflow-custom-url-baseurl, UX-workflow-helper-prose-repeated, UX-workflow-editor-scale, UX-workflow-step-duplicate, UX-workflow-picker-search, UX-workflow-synced-generic-labels, UX-workflow-divergence-no-action, UX-workflow-add-to-existing, UX-workflow-no-deep-link | P2 | S–M | promoted | Workflow authoring friction: copy, scale, picker, reuse, links. |
+| 15 | UX-sidebar-filter-enter-collapses, UX-tabs-active-offscreen, UX-tabs-postman-gestures, UX-response-tools-gap | P2 | S–M | promoted | Power-user parity with Postman. |
+| 16 | UX-workflow-a11y-focus-names, UX-workflow-flaky-banner, UX-workflow-run-render-cost, UX-workflow-history-step-count, UX-workflow-delete-history-undo, UX-workflow-sidebar-meta, UX-workflow-sidebar-reach, UX-workflow-polish-nits | P2–P3 | S–M | promoted | Accessibility, performance and polish debts in Workflows. |
+| 17 | UX-sync-docs-ownership-contradiction, UX-urlbar-no-base-url-contrast, UX-summary-resource-zero-fields-flash, UX-search-word-order, UX-postman-shortcut-map, UX-postman-code-snippets, UX-postman-polish-nits | P3 | S | promoted | Small fixes and nits. |
 
 ## Waiting on the owner
 

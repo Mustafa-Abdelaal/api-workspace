@@ -46,6 +46,33 @@ Ranked in `docs/product/priorities.md`.
 **Open, for the design pass:** the switcher's place (top bar beside the environment selector, a shortcut, palette commands like "Switch to Buyer"; the user suggested the Variables panel or somewhere new); how an endpoint inside a profile's folder opts out (its own auth or No Auth wins, as today).
 **Size:** L (new tables, migration of existing auth config, Auth tab redesign, switcher, dispatch changes). Workflow per-step profile: M.
 
+### ⚑ UX-AUDIT-TASKS Cold task test: can people do their jobs without knowing the product?
+**Status:** decided by the user on 2026-10-22 (workflow tooling, not a product feature). Next session builds it.
+**The user's words:** *"I don't think our product is accessible/intuitive enough"*, after not finding how to add a personal override (VAR-OVERRIDE-ADD).
+**Why:** about 20 UX audits since August each had a beginner lens, but the auditor read the handbook and source first, so hidden-only paths (hover a chip, type `{{` in a name) looked fine to it. Audits judged screens, not jobs.
+**Decisions (user, 2026-10-22):**
+- **Whole product** in the first round (~30 tasks across every module), not just core jobs.
+- **A permanent `/ux-audit tasks` mode**, so later features are re-tested the same way. The task bank is committed, and each run reports tasks done unaided against the previous run.
+- **A real teammate session later:** a 4-task script and a note sheet for the owner to run with a PMS teammate; results go to `feedback.md` as observed evidence.
+**Shape:**
+1. **Task bank:** jobs in user terms with no UI words, drawn from `users.md` and `features.md`, each with a success check verifiable in the DB or API. The owner reviews the list before the first run.
+2. **Blind testers:** fresh subagents with browser tools only (no repo, handbook or prior audits) as a Postman switcher, a first-time developer and a QA member without edit rights. They think aloud, give up after a fixed action budget, and record where they looked first. One keyboard-only pass of the same tasks.
+3. **Hidden-only inventory:** every `features.md` capability with its visible entry points; any reachable only by hover, right-click, double-click, shortcut or typed syntax is a finding (owner preference 17).
+4. **Diagnosis:** the existing `/ux-audit` lenses map each failed task to its cause in source, size it and cluster patterns. S rows go to the UX Audit Queue, taste calls to the owner as demos (preference 15).
+**Size:** M (skill mode, task bank, runner prompts). Changes `.claude/skills/ux-audit/`, so the reviewer checks it (feature-development §6).
+
+### VAR-OVERRIDE-ADD Personal overrides have no visible way to add one
+**Status:** proposed by the user on 2026-10-22. Design settled from precedent (owner preference 15); waits for promotion.
+**The user's words:** *"I've tried using the variable override feature (variables global tab override a variable on dev env with my own creds) but I as a user kept thinking on how to use it and couldn't figure it out (I know it's accessible by hovering over the variable and entering a different value then it's added) but as a user opening variables tab I couldn't figure it out as there's no add buttons or anything"*
+**Problem:** the Global tab's **Your overrides in <project>** section has no add control. Its empty state (`GlobalVariablesPanel.tsx` ~352-356) names the only two ways in, both hidden gestures: type `{{` at the start of a *new global variable's name*, or hover a `{{variable}}` chip in a request and type a value there. The Environment and Project tabs mark a row **Overridden by you** (`OverriddenByYouMarker`, ~668) but offer no way to create one. Overrides are how a member uses their own credentials without touching the team's (VAR-01, ADR 036), and the only way a member without edit rights can use their own values at all (owner preferences 8 and 9); the person who built the feature couldn't find it. The `{{`-picker path also always creates an **all-environments** override, while the job here was "my creds on dev".
+**Recommended shape (product owner, 2026-10-22):**
+- **Override a shared variable** button in the overrides section, always shown when a project is selected (no hover). It opens a searchable picker of the project's shared variables (environment and project keys, each with its current shared value, credential-like ones masked) and adds the override row with its value field focused. **Applies in** defaults to the environment you have selected (falls back to All environments), so "my password on dev" is one pick and one value.
+- **Use my own value** on each row of the Environment and Project tabs, visible in the row like the other row actions. It creates the override for that tab's scope (that environment, or all environments for a project variable) and jumps to it. For a member who can't edit the shared row, it is the row's only action. A row that already has one shows **Overridden by you** as a link to it.
+- The empty state and the section's info text say what an override is in one line and point at the button; the `{{` and hover paths stay as shortcuts.
+**Alternative:** Postman's two-column table (shared *Initial value* beside your *Current value*) in the Environment and Project tabs. Closest to Postman habit, but it crowds the narrow panel and doubles every row; the row action gives the same reach for less.
+**Unblocks:** AUTH-PROFILES expects per-person credentials like `{{sellerEmail}}` to come from personal overrides.
+**Size:** S–M (frontend only; the override API already exists). Tests: add from the button with the selected environment as default; **Use my own value** for a member without edit rights. Docs: handbook Variables, README.
+
 ### HIST-MASK Endpoint History saves response secrets in clear
 **Found:** 2026-10-22 during EXTXT (8643ff5), pre-existing.
 **Problem:** History (shared with every member of the project, ADR 022) masks the request's `Authorization` and API-key credentials, but saves the **response** as received (`useExecuteRequest.ts`, `response_headers` and `response_body`). A login endpoint's history therefore holds the access token in its body, and any response's `Set-Cookie` or refreshed `Authorization` header is readable by every member. **Save as Example has the body half of the same gap:** it masks response headers (`SaveAsExampleModal.tsx`, `redactSharedResponseHeaders`) but saves the response body as received, so an example of a login keeps its token, and the Postman export writes it out. Workflow run history masks bodies (`scenarioRunRedaction.ts`) and stores no response headers.
