@@ -19,7 +19,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Auth
 - **Project Default Auth** (Bearer, Basic, API key, OAuth 2.0 Client Credentials and Authorization Code with PKCE) inherited by endpoints; bulk reassign. (project-management §3a)
-- **Login Token Automation** per environment: log in, pull the token, store it; auto on first need and once on a 401; personal logins write to your own override. (project-management §3b)
+- **Login Token Automation** per environment: log in, pull the token, store it; auto on first need and once on a 401; personal logins write to your own override; says so under its heading, confirms a Refresh with a toast (saying when the token went to your own override), and an Extractions token rule points to it (UX-token-automation-silent). (project-management §3b)
 - *Not yet:* several named logins at once or switching roles (AUTH-PROFILES, proposed).
 
 ## Contracts

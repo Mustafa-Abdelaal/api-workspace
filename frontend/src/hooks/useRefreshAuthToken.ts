@@ -10,11 +10,12 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
-import { upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
+import { canWriteSharedVariables, findCachedOverride, upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import type { EnvironmentAuthConfig } from '@/types/variable'
 
-export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
+/** `personal`: the token went to the user's own override, not the shared environment variable. */
+export type RefreshAuthTokenResult = { ok: true; personal: boolean } | { ok: false; error: string }
 
 interface UseRefreshAuthTokenOptions {
   projectId: string | null
@@ -132,12 +133,16 @@ export function useRefreshAuthToken({
       if (loggedInWithOwnCredentials && projectId) {
         // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
         await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
-      } else {
-        // Still lands in the user's override if they've already overridden the token
-        // key itself, or may not edit the project — see useUpsertEnvironmentVariable.
-        await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
+        return { ok: true, personal: true }
       }
-      return { ok: true }
+      // Still lands in the user's override if they've already overridden the token
+      // key itself, or may not edit the project — the same rules useUpsertEnvironmentVariable applies.
+      const personal = !!projectId && (
+        !!findCachedOverride(queryClient, projectId, tokenKey, environmentId) ||
+        !canWriteSharedVariables(queryClient, projectId)
+      )
+      await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
+      return { ok: true, personal }
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Token refresh failed')
     } finally {

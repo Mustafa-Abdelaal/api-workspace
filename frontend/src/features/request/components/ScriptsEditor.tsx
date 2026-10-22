@@ -21,6 +21,8 @@ import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { JsonPathInput } from './JsonPathInput'
 
 const EMPTY_RULES: ChainRule[] = []
+// Narrower than `looksSecretLike`: `cacheKey` or `authorId` aren't login tokens.
+const LOGIN_TOKEN_KEY = /token|jwt|bearer|session/i
 
 interface ScriptsEditorProps {
   tabId: string
@@ -42,6 +44,20 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
   const addChainRuleFromTemplate = useUIStore((s) => s.addChainRuleFromTemplate)
   const updateChainRule = useUIStore((s) => s.updateChainRule)
   const removeChainRule = useUIStore((s) => s.removeChainRule)
+  const openTab = useUIStore((s) => s.openTab)
+  const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
+
+  // A rule that captures a login token can't log in again once the token expires; Login Token
+  // Automation can (UX-token-automation-silent). Pointed at once such a rule exists (the token
+  // template makes one), not on every empty tab.
+  const projectId = endpoint?.project_id
+  const showLoginPointer = !!projectId && rules.some((r) => LOGIN_TOKEN_KEY.test(r.variableKey))
+
+  function openLoginTokenAutomation() {
+    if (!projectId) return
+    setProjectSettingsSubTab(projectId, 'auth')
+    openTab({ type: 'project', id: projectId, endpointId: '', projectId })
+  }
 
   return (
     <div className="flex flex-col gap-2 p-3">
@@ -91,6 +107,20 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
           </button>
         </div>
       </div>
+
+      {showLoginPointer && (
+        <p className="text-[11px] text-muted-foreground">
+          Capturing a login token? To have Postboy log in again by itself when it&apos;s empty or rejected, use{' '}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            onClick={openLoginTokenAutomation}
+          >
+            Login Token Automation
+          </button>{' '}
+          in Project Settings → Auth.
+        </p>
+      )}
 
       {rules.length === 0 ? (
         <p className="py-4 text-center text-xs text-muted-foreground">

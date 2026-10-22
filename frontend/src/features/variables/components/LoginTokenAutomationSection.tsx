@@ -3,6 +3,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { AlertTriangle, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -49,12 +50,28 @@ function formFromConfig(config: {
   }
 }
 
+/** What the section does, under its heading: nothing else on screen says it runs by itself
+ *  (UX-token-automation-silent). Mirrors `useExecuteRequest` (any Send while the token is empty,
+ *  one retry after a 401) and `useRunScenarioSuite` (before threads fire, only for runs that use
+ *  it; no retry). */
+function AutomationSummary({ tokenKey, configured, canRefresh }: { tokenKey: string; configured: boolean; canRefresh: boolean }) {
+  return (
+    <p className="text-[11px] text-muted-foreground">
+      {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} and saves the token
+      in <code className="font-mono">{`{{${tokenKey}}}`}</code>: while it&apos;s empty, before you send a request or
+      run a Workflow that uses it, and again when a sent request gets a 401 (a Workflow run offers Refresh token
+      instead).
+      {canRefresh && <>{' '}<span className="font-medium">Refresh Token</span> logs in now.</>}
+    </p>
+  )
+}
+
 export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAutomationSectionProps) {
   // Resolved against this section's own `project`, not the raw global
   // `activeEnvironmentId` — otherwise opening Project Settings for Project B while
   // Project A's environment is globally active would read/write Project A's auth
   // config under Project B's UI (F-V3).
-  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(project.id)
+  const { environmentId: activeEnvironmentId, environment } = useGoverningEnvironment(project.id)
   const suggestions = useAllVariableSuggestions()
 
   const { data: config, isLoading: isConfigLoading } = useEnvironmentAuthConfig(activeEnvironmentId)
@@ -73,7 +90,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
 
   const selectedEndpoint = endpoints?.find((e) => e.id === form.login_endpoint_id) ?? null
 
-  const { refresh, isPending: isRefreshing, error: refreshError } = useRefreshAuthToken({
+  const { refreshWithResult, isPending: isRefreshing, error: refreshError } = useRefreshAuthToken({
     projectId: project.id,
     environmentId: activeEnvironmentId,
     projectBaseUrl: project.base_url ?? '',
@@ -107,6 +124,21 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     })
   }
 
+  const savedTokenKey = unwrapVariableKey(config?.token_variable_key ?? '') || 'token'
+
+  async function handleRefresh() {
+    // Errors render below the form (`refreshError`); success had no signal at all, and the token
+    // can land in the user's own override, so the Project tab alone doesn't show it either.
+    const result = await refreshWithResult()
+    if (!result.ok) return
+    const envName = environment?.name ?? 'this environment'
+    toast.success(
+      result.personal
+        ? `Logged in. Your own {{${savedTokenKey}}} for ${envName} has a new token (only you use it).`
+        : `Logged in. {{${savedTokenKey}}} for ${envName} has a new token.`,
+    )
+  }
+
   // Sync deleted the login endpoint (ADR 037 §5): automation is off until someone picks another.
   const deletedLoginEndpoint = config?.login_endpoint_detached_from ?? null
   const deletedNote = deletedLoginEndpoint && !form.login_endpoint_id && (
@@ -123,6 +155,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     return (
       <div className="flex flex-col gap-1 pt-2 border-t border-border">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
+        {selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
         {deletedNote || (
           <p className="text-sm text-muted-foreground">
             {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
@@ -134,7 +167,14 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
 
   return (
     <div className="flex flex-col gap-4 pt-2 border-t border-border">
-      <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
+      <div className="flex flex-col gap-1">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
+        <AutomationSummary
+          tokenKey={unwrapVariableKey(form.token_variable_key) || 'token'}
+          configured={!!form.login_endpoint_id}
+          canRefresh
+        />
+      </div>
 
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Login Endpoint</Label>
@@ -183,7 +223,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
               className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
-              placeholder="Independent of the login endpoint's own body/params"
+              placeholder="e.g. {{email}}"
               value={form.username}
               onChange={(v) => patch({ username: v })}
               suggestions={suggestions}
@@ -204,7 +244,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
               className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
-              placeholder="Independent of the login endpoint's own body/params"
+              placeholder="e.g. {{password}}"
               value={form.password}
               onChange={(v) => patch({ password: v })}
               suggestions={suggestions}
@@ -220,7 +260,8 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
             />
           </div>
           <p className="text-[11px] text-muted-foreground">
-            The field names on the right are the JSON body keys sent to the login endpoint — override
+            Sent instead of the login endpoint&apos;s own body. The field names on the right are the JSON body
+            keys sent to the login endpoint — override
             them when it expects something other than <code className="font-mono">username</code>/
             <code className="font-mono">password</code> (e.g. <code className="font-mono">email</code>,{' '}
             <code className="font-mono">identifier</code>).
@@ -237,7 +278,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
             aria-label="Token variable key"
           />
           <p className="text-[11px] text-muted-foreground">
-            Environment variable that Refresh Token writes into — reference it as{' '}
+            Environment variable each login saves the token in — reference it as{' '}
             <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || 'token'}}}`}</code>.
           </p>
         </div>
@@ -260,7 +301,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           size="sm"
           variant="outline"
           className="h-7 px-3 text-xs"
-          onClick={() => void refresh()}
+          onClick={() => void handleRefresh()}
           disabled={isDirty || isRefreshing || !config?.login_endpoint_id}
         >
           {isRefreshing ? 'Refreshing…' : 'Refresh Token'}

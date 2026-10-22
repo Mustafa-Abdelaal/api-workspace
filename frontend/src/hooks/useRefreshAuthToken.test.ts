@@ -4,6 +4,9 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
+import { useAuthStore } from '@/lib/authStore'
+import { mockUser, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
 import type { EnvironmentAuthConfig, EnvironmentVariable } from '@/types/variable'
@@ -241,9 +244,32 @@ describe('useRefreshAuthToken', () => {
       makeAuthConfig({ token_path: 'data.user.token.access_token', token_variable_key: 'my_token' }),
     )
 
-    await act(async () => { await result.current.refresh() })
+    let outcome: unknown = null
+    await act(async () => { outcome = await result.current.refreshWithResult() })
 
     await waitFor(() => expect(capturedUpsert).toEqual({ key: 'my_token', value: 'nested-token' }))
+    // Written to the shared row, so the caller's toast doesn't call it "your own".
+    expect(outcome).toEqual({ ok: true, personal: false })
+  })
+
+  it('says the token is personal when the login used your own override, and saves it there', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    setMockVariableOverrides('proj-1', [{ key: 'email', value: 'me@example.com' }])
+    server.use(http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: 'mine' } })))
+
+    const rendered = await renderReadyHook(makeAuthConfig({ username: '{{email}}' }))
+    await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+
+    let outcome: unknown = null
+    await act(async () => { outcome = await rendered.result.current.refreshWithResult() })
+
+    expect(outcome).toEqual({ ok: true, personal: true })
+    await waitFor(() =>
+      expect(mockVariableOverrides.find((o) => o.project_id === 'proj-1' && o.key === 'token')).toMatchObject({
+        value: 'mine',
+        environment_id: 'env-1',
+      }),
+    )
   })
 
   it('unwraps a `{{var}}`-form token_variable_key before upserting (audit F-A2/F-A5)', async () => {

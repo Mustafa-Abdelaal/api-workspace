@@ -45,6 +45,31 @@ describe('ScriptsEditor', () => {
     resetUIStore()
   })
 
+  // ── Pointer to Login Token Automation (UX-token-automation-silent) ─────────
+
+  it('points a token rule at Login Token Automation, which opens Project Settings on Auth', async () => {
+    const user = userEvent.setup()
+    seedRules([makeRule({ jsonPath: 'data.token', variableKey: 'token' })])
+    render()
+    await user.click(screen.getByRole('button', { name: 'Login Token Automation' }))
+
+    const projectId = mockEndpoints[0].project_id
+    expect(useUIStore.getState().activeProjectSettingsSubTab[projectId]).toBe('auth')
+    expect(useUIStore.getState().openTabs).toEqual([expect.objectContaining({ type: 'project', id: projectId })])
+  })
+
+  it('shows no pointer on an empty tab, or for a rule that captures something other than a login token', () => {
+    render()
+    expect(screen.queryByRole('button', { name: 'Login Token Automation' })).not.toBeInTheDocument()
+    seedRules([makeRule({ jsonPath: 'data.cacheKey', variableKey: 'cacheKey' })])
+    expect(screen.queryByRole('button', { name: 'Login Token Automation' })).not.toBeInTheDocument()
+  })
+
+  it('shows no pointer without an endpoint (a Scratchpad has no project settings)', () => {
+    renderWithProviders(<ScriptsEditor tabId={TAB_ID} endpoint={null} />)
+    expect(screen.queryByRole('button', { name: 'Login Token Automation' })).not.toBeInTheDocument()
+  })
+
   // ── Empty state ────────────────────────────────────────────────────────────
 
   it('shows the empty state message when no rules exist', () => {

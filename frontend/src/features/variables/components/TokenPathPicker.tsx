@@ -62,7 +62,7 @@ export function TokenPathPicker({ projectId, endpoint, value, onChange, disabled
       )}
       <Input
         className="h-8 text-xs font-mono"
-        placeholder="data.user.token.access_token"
+        placeholder="e.g. data.token"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
