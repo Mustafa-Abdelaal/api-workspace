@@ -27,6 +27,8 @@ function makeExample(overrides: Partial<EndpointExample> = {}): EndpointExample 
     request_body: null,
     response_status_code: 200,
     response_body: null,
+    response_headers: null,
+    response_body_text: null,
     contract_snapshot: null,
     generated: false,
     order: 0,

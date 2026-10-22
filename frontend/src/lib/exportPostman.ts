@@ -68,7 +68,7 @@ interface PostmanResponse {
   name: string
   originalRequest: Omit<PostmanRequest, 'auth' | 'description'>
   code: number
-  _postman_previewlanguage?: 'json'
+  _postman_previewlanguage?: PreviewLanguage
   header: PostmanKeyValue[]
   body: string
 }
@@ -309,6 +309,17 @@ function buildBody(endpoint: Endpoint): PostmanBody | undefined {
   return { mode: 'raw', raw: endpoint.body, options: { raw: { language: 'json' } } }
 }
 
+type PreviewLanguage = 'json' | 'html' | 'xml' | 'text'
+
+/** Postman's body preview for a text example, from its saved `Content-Type` (UX-examples-text-headers). */
+function textPreviewLanguage(headers: Record<string, string> | null): PreviewLanguage {
+  const contentType = Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === 'content-type')?.[1]?.toLowerCase() ?? ''
+  if (contentType.includes('json')) return 'json'
+  if (contentType.includes('html')) return 'html'
+  if (contentType.includes('xml')) return 'xml'
+  return 'text'
+}
+
 function buildExample(example: EndpointExample, fallback: PostmanRequest): PostmanResponse {
   const queryRows = Object.entries(example.request_query_params ?? {}).map(([key, value]) => ({ key, value }))
   const recordedUrl = example.request_url
@@ -319,7 +330,14 @@ function buildExample(example: EndpointExample, fallback: PostmanRequest): Postm
   const body: PostmanBody | undefined = example.request_body
     ? { mode: 'raw', raw: JSON.stringify(example.request_body, null, 2), options: { raw: { language: 'json' } } }
     : undefined
-  const hasResponseBody = example.response_body !== null
+  const hasJsonBody = example.response_body !== null
+  const textBody = hasJsonBody ? null : example.response_body_text
+  // Saved headers are written as saved; an example from before they were kept gets the JSON
+  // Content-Type its body implies.
+  const responseHeader = example.response_headers
+    ? Object.entries(example.response_headers).map(([key, value]) => ({ key, value: value ?? '' }))
+    : hasJsonBody ? [{ key: 'Content-Type', value: 'application/json' }] : []
+  const previewLanguage = hasJsonBody ? 'json' : textBody ? textPreviewLanguage(example.response_headers) : null
 
   return {
     name: example.name,
@@ -330,9 +348,9 @@ function buildExample(example: EndpointExample, fallback: PostmanRequest): Postm
       ...(body && { body }),
     },
     code: example.response_status_code ?? 200,
-    ...(hasResponseBody && { _postman_previewlanguage: 'json' as const }),
-    header: hasResponseBody ? [{ key: 'Content-Type', value: 'application/json' }] : [],
-    body: hasResponseBody ? JSON.stringify(example.response_body, null, 2) : '',
+    ...(previewLanguage && { _postman_previewlanguage: previewLanguage }),
+    header: responseHeader,
+    body: hasJsonBody ? JSON.stringify(example.response_body, null, 2) : (textBody ?? ''),
   }
 }
 

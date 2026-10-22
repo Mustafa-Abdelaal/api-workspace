@@ -298,6 +298,33 @@ describe('ExampleManager', () => {
     )
   })
 
+  it('previews a text response body as written, with the saved response headers (UX-examples-text-headers)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({
+          data: [{
+            ...mockExamples[0],
+            response_status_code: 429,
+            response_body: null,
+            response_body_text: 'Too many requests',
+            response_headers: { 'Retry-After': '30' },
+          }],
+        }),
+      ),
+    )
+    renderManager()
+    await waitForExamples()
+
+    await user.click(screen.getByText('Happy Path'))
+
+    expect(await screen.findByText('Too many requests')).toBeInTheDocument()
+    const headers = screen.getByRole('table', { name: 'Response headers' })
+    expect(within(headers).getByText('Retry-After')).toBeInTheDocument()
+    expect(within(headers).getByText('30')).toBeInTheDocument()
+    expect(screen.queryByText('No response body saved.')).not.toBeInTheDocument()
+  })
+
   it('collapses the preview when the same row is clicked again', async () => {
     const user = userEvent.setup()
     renderManager()

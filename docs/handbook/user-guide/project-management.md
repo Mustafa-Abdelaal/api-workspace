@@ -48,7 +48,7 @@ The file holds:
 
 - the folder tree, nested as it is in the sidebar;
 - every endpoint's method, path, Path Params, Query Params (disabled ones stay disabled), headers, body, auth and description. When the project has a Base URL, paths are written as `{{baseUrl}}/users`, with the Base URL as a `baseUrl` collection variable, so the collection works in Postman as-is (with no Base URL, paths are written exactly as they are);
-- each endpoint's examples, as Postman saved responses;
+- each endpoint's examples, as Postman saved responses, with their response headers and a text body as written;
 - the Project Default Auth as the collection's auth. An endpoint on "Inherit from Project" inherits it in Postman too, and one on "No Auth" opts out the same way;
 - the project's variables, as collection variables: project variables first, then the name of every environment variable that no project variable already covers — so a collection imported into Postboy (whose variables land in the environments) exports them again;
 - the project's description, as the collection's description, which an import into a new project brings back as its Description.

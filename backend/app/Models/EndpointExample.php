@@ -27,6 +27,8 @@ class EndpointExample extends BaseULIDModel
         'request_body',
         'response_status_code',
         'response_body',
+        'response_headers',
+        'response_body_text',
         'contract_snapshot',
         'generated',
         'order',
@@ -40,6 +42,7 @@ class EndpointExample extends BaseULIDModel
             // Not `array`: that cast turns a saved `{}` (or `{"a":{}}`) into `[]`.
             'request_body' => JsonPreservingObjects::class,
             'response_body' => JsonPreservingObjects::class,
+            'response_headers' => 'array',
             'contract_snapshot' => 'array',
             'generated' => 'boolean',
         ];

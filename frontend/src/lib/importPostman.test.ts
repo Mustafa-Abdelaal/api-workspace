@@ -1088,15 +1088,25 @@ describe('buildImportPlan', () => {
     expect(endpoints[0].examples[0].requestBody).toBeNull()
   })
 
-  it('treats non-JSON response body as null', () => {
+  it('keeps a response body that is not a JSON object as text, and the response headers (UX-examples-text-headers)', () => {
     const col = makeCollection({
       item: [{
         name: 'Ep', request: { method: 'GET', url: { raw: '/x' } },
-        response: [{ name: 'HTML', code: 200, body: '<html/>' }],
+        response: [
+          { name: 'HTML', code: 200, body: '<html/>', header: [{ key: 'Content-Type', value: 'text/html' }] },
+          { name: 'List', code: 200, body: '[{"id":1}]' },
+          { name: 'JSON', code: 200, body: '{"id":1}', header: 'legacy string header' },
+          { name: 'Empty', code: 204, body: '' },
+        ],
       }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0].examples[0].responseBody).toBeNull()
+    expect(endpoints[0].examples.map(({ responseBody, responseBodyText, responseHeaders }) => ({ responseBody, responseBodyText, responseHeaders }))).toEqual([
+      { responseBody: null, responseBodyText: '<html/>', responseHeaders: { 'Content-Type': 'text/html' } },
+      { responseBody: null, responseBodyText: '[{"id":1}]', responseHeaders: null },
+      { responseBody: { id: 1 }, responseBodyText: null, responseHeaders: null },
+      { responseBody: null, responseBodyText: null, responseHeaders: null },
+    ])
   })
 
   it('extracts collection variables, excluding disabled ones', () => {
@@ -1698,7 +1708,7 @@ describe('buildImportPlan — what changes', () => {
     ])
   })
 
-  it('reports GraphQL and binary bodies, field descriptions and example headers and text bodies', () => {
+  it('reports GraphQL and binary bodies, field descriptions and repeated example response headers', () => {
     const col = makeCollection({
       item: [
         { name: 'Search', request: { method: 'POST', url: { raw: '/graphql' }, body: { mode: 'graphql', graphql: { query: '{ books { id } }' } } } },
@@ -1708,6 +1718,7 @@ describe('buildImportPlan — what changes', () => {
           request: { method: 'GET', url: { raw: '/books?page=1', query: [{ key: 'page', value: '1', description: 'Page number' }] } },
           response: [
             { name: 'OK', code: 200, body: '[{"id":1}]', header: [{ key: 'Content-Type', value: 'application/json' }] },
+            { name: 'Login', code: 200, body: 'ok', header: [{ key: 'Set-Cookie', value: 'a=1' }, { key: 'Set-Cookie', value: 'b=2' }] },
           ],
         },
         { name: 'Plain', request: { method: 'GET', url: { raw: '/plain' } }, response: [{ name: 'OK', code: 200, body: '{"ok":true}' }, { name: 'Empty', code: 204, body: '' }] },
@@ -1718,8 +1729,7 @@ describe('buildImportPlan — what changes', () => {
       [IMPORT_CHANGE_TEXT.graphqlBody, 'Search'],
       [IMPORT_CHANGE_TEXT.binaryBody, 'Import catalog'],
       [IMPORT_CHANGE_TEXT.descriptions, 'List books'],
-      [IMPORT_CHANGE_TEXT.exampleHeaders, 'List books'],
-      [IMPORT_CHANGE_TEXT.exampleTextBody, 'List books'],
+      [IMPORT_CHANGE_TEXT.exampleRepeatedHeaders, 'List books (Set-Cookie)'],
     ])
   })
 
@@ -2026,7 +2036,7 @@ describe('executeImport', () => {
     vi.mocked(createExample).mockResolvedValue({
       id: 'ex-1', endpoint_id: EP_ID, name: 'Success', request_method: null, request_url: null,
       request_headers: null, request_query_params: null, request_body: null, response_status_code: 200,
-      response_body: null, contract_snapshot: null, generated: false, order: 0, created_at: '', updated_at: '',
+      response_body: null, response_headers: null, response_body_text: null, contract_snapshot: null, generated: false, order: 0, created_at: '', updated_at: '',
     })
     vi.mocked(createEnvironment).mockResolvedValue({
       id: ENV_ID, project_id: PROJ_ID, name: 'Prod', is_active: false, is_local: false, expires_at: null,
@@ -2594,6 +2604,26 @@ describe('executeImport', () => {
       request_url: '/items',
       request_headers: { 'X-Trace-Id': 'abc123' },
       request_body: { name: 'widget' },
+    }))
+  })
+
+  it('writes each example with its response headers, text body and collection order', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'List', request: { method: 'GET', url: { raw: '/items' } },
+        response: [
+          { name: 'OK', code: 200, body: '{"id":1}' },
+          { name: 'Rate limited', code: 429, body: 'Slow down', header: [{ key: 'Retry-After', value: '30' }] },
+        ],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createExample).toHaveBeenNthCalledWith(1, EP_ID, expect.objectContaining({
+      name: 'OK', response_body: { id: 1 }, response_body_text: null, response_headers: null, order: 0,
+    }))
+    expect(createExample).toHaveBeenNthCalledWith(2, EP_ID, expect.objectContaining({
+      name: 'Rate limited', response_body: null, response_body_text: 'Slow down', response_headers: { 'Retry-After': '30' }, order: 1,
     }))
   })
 

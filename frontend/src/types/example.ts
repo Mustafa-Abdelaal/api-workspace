@@ -35,6 +35,11 @@ export interface EndpointExample {
   request_body: Record<string, unknown> | null
   response_status_code: number | null
   response_body: Record<string, unknown> | null
+  /** The response headers the example documents (UX-examples-text-headers); `null` on examples
+   *  saved before they were kept. */
+  response_headers: Record<string, string> | null
+  /** A response body that isn't JSON (text, CSV, HTML). Set only when `response_body` is `null`. */
+  response_body_text: string | null
   contract_snapshot: ExampleContractSnapshot | null
   /** A "From contract" example an import generated on a synced endpoint (UX-sync-no-examples):
    *  rewritten by every push, read-only while the endpoint is source-managed. Never sent. */
@@ -53,6 +58,8 @@ export interface CreateExamplePayload {
   request_body?: Record<string, unknown> | null
   response_status_code?: number | null
   response_body?: Record<string, unknown> | null
+  response_headers?: Record<string, string> | null
+  response_body_text?: string | null
   contract_snapshot?: ExampleContractSnapshot | null
   order?: number
 }
@@ -66,6 +73,8 @@ export interface UpdateExamplePayload {
   request_body?: Record<string, unknown> | null
   response_status_code?: number | null
   response_body?: Record<string, unknown> | null
+  response_headers?: Record<string, string> | null
+  response_body_text?: string | null
   contract_snapshot?: ExampleContractSnapshot | null
   order?: number
 }

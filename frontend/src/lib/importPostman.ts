@@ -107,8 +107,13 @@ interface PostmanResponse {
   name?: string
   code?: number
   body?: string | null
-  header?: PostmanHeader[]
+  /** The v2.1 schema also allows a string here (older exports), which carries no headers. */
+  header?: PostmanHeader[] | string | null
   originalRequest?: PostmanRequest
+}
+
+function responseHeaders(response: PostmanResponse): PostmanHeader[] {
+  return Array.isArray(response.header) ? response.header : []
 }
 
 interface PostmanRequest {
@@ -181,6 +186,10 @@ export interface ImportPlanExample {
   name: string
   statusCode: number
   responseBody: Record<string, unknown> | null
+  /** The response's headers (UX-examples-text-headers); a repeated name keeps its last value. */
+  responseHeaders: Record<string, string> | null
+  /** A body that isn't a JSON object (text, CSV, HTML, a top-level list), kept as written. */
+  responseBodyText: string | null
   requestMethod: HttpMethod | null
   requestUrl: string | null
   requestHeaders: Record<string, string> | null
@@ -959,10 +968,13 @@ function extractExamples(
   if (!responses) return []
   return responses.map((r) => {
     const req = r.originalRequest ?? fallbackRequest
+    const responseBody = parseJsonBody(r.body)
     return {
       name: r.name ?? 'Example',
       statusCode: r.code ?? 200,
-      responseBody: parseJsonBody(r.body),
+      responseBody,
+      responseHeaders: extractHeaderMap(responseHeaders(r)),
+      responseBodyText: responseBody === null && r.body?.trim() ? r.body : null,
       requestMethod: req?.method ? normalizeMethod(req.method) : null,
       requestUrl: req?.url ? extractPath(req.url) : null,
       requestHeaders: extractHeaderMap(req?.header),
@@ -1005,8 +1017,7 @@ export const IMPORT_CHANGE_TEXT = {
   descriptions: "Header, param and body field descriptions aren't imported.",
   folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",
   collectionDescription: "The collection's description isn't imported into an existing project.",
-  exampleHeaders: "Example response headers aren't imported.",
-  exampleTextBody: "Example response bodies that aren't a JSON object aren't imported.",
+  exampleRepeatedHeaders: 'An example response header that appears more than once keeps only its last value.',
   formDataBody: 'Form-data bodies import as x-www-form-urlencoded — Postboy has no multipart body. A turned-off Content-Type: multipart/form-data header marks them, so an export sends them as form-data again.',
   multipartHeader: 'A Content-Type: multipart/form-data header imports turned off — the body is sent as x-www-form-urlencoded.',
   collectionAuth: "Collection auth is copied onto each request — the existing project keeps its own Default Auth.",
@@ -1136,8 +1147,12 @@ function requestChanges(
   if (describedRows.some((row) => hasDescription(row.description))) add('dropped', IMPORT_CHANGE_TEXT.descriptions)
 
   const responses = item.response ?? []
-  if (responses.some((r) => (r.header ?? []).length > 0)) add('dropped', IMPORT_CHANGE_TEXT.exampleHeaders)
-  if (responses.some((r) => !!r.body?.trim() && parseJsonBody(r.body) === null)) add('dropped', IMPORT_CHANGE_TEXT.exampleTextBody)
+  // `extractHeaderMap` keeps one value per name, so a repeated one (often `Set-Cookie`) loses the rest.
+  const repeatedHeaders = responses.flatMap((r) => {
+    const keys = responseHeaders(r).filter((h) => !h.disabled && h.key).map((h) => h.key)
+    return keys.filter((key, i) => keys.indexOf(key) !== i)
+  })
+  if (repeatedHeaders.length > 0) add('changed', IMPORT_CHANGE_TEXT.exampleRepeatedHeaders, withFields(name, repeatedHeaders))
   return changes
 }
 
@@ -2035,11 +2050,15 @@ export async function executeImport(
       step(`Created resource for "${ep.name}"`)
     }
 
-    for (const ex of ep.examples) {
+    for (const [order, ex] of ep.examples.entries()) {
       await createExample(created.id, {
         name: ex.name,
         response_status_code: ex.statusCode,
         response_body: ex.responseBody,
+        response_headers: ex.responseHeaders,
+        response_body_text: ex.responseBodyText,
+        // The collection's order, so the Examples list and a later export keep it.
+        order,
         request_method: ex.requestMethod,
         request_url: ex.requestUrl,
         request_headers: ex.requestHeaders,

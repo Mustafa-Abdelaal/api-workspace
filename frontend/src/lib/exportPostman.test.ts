@@ -120,6 +120,8 @@ function example(id: string, overrides: Partial<EndpointExample> = {}): Endpoint
     request_body: null,
     response_status_code: 200,
     response_body: null,
+    response_headers: null,
+    response_body_text: null,
     contract_snapshot: null,
     generated: false,
     order: 0,
@@ -349,6 +351,23 @@ describe('buildPostmanCollection', () => {
         body: { mode: 'raw', raw: JSON.stringify({ name: 'Ann' }, null, 2), options: { raw: { language: 'json' } } },
       },
     })
+  })
+
+  it('exports saved response headers as written and a text body with a matching preview (UX-examples-text-headers)', () => {
+    const col = buildPostmanCollection(source({
+      endpoints: [endpoint('e1')],
+      examplesByEndpoint: {
+        e1: [
+          example('Rate limited', { response_status_code: 429, response_headers: { 'Retry-After': '30' }, response_body_text: 'Slow down' }),
+          example('Page', { order: 1, response_headers: { 'Content-Type': 'text/html; charset=utf-8' }, response_body_text: '<p>Hi</p>' }),
+          example('JSON', { order: 2, response_headers: { 'X-Total-Count': '3' }, response_body: { id: 1 } }),
+        ],
+      },
+    }), NO_VALUES)
+    const [limited, page, json] = requestItem(col.item[0]).response
+    expect(limited).toMatchObject({ code: 429, _postman_previewlanguage: 'text', header: [{ key: 'Retry-After', value: '30' }], body: 'Slow down' })
+    expect(page).toMatchObject({ _postman_previewlanguage: 'html', body: '<p>Hi</p>' })
+    expect(json).toMatchObject({ _postman_previewlanguage: 'json', header: [{ key: 'X-Total-Count', value: '3' }], body: JSON.stringify({ id: 1 }, null, 2) })
   })
 })
 
@@ -645,6 +664,22 @@ describe('round trip through the Postman importer', () => {
       request_headers: { 'X-Tenant': 'acme' },
       request_query_params: { notify: '1' },
       request_body: { name: 'Ann' },
+      response_headers: { 'Content-Type': 'application/json' },
+      response_body_text: null,
+      order: 0,
+    })
+  })
+
+  it('brings a text example back with its response headers', async () => {
+    const textSource = source({
+      endpoints: [endpoint('csv', { name: 'Export' })],
+      examplesByEndpoint: { csv: [example('CSV', { response_headers: { 'Content-Type': 'text/csv' }, response_body_text: 'id,name\n1,Ann' })] },
+    })
+    const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(textSource, NO_VALUES))), null)
+    expect(plan.endpoints[0].examples[0]).toMatchObject({
+      responseBody: null,
+      responseBodyText: 'id,name\n1,Ann',
+      responseHeaders: { 'Content-Type': 'text/csv' },
     })
   })
 

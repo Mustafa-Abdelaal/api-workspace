@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { redactSharedRequest } from '@/lib/headerDedupe'
+import { redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 
@@ -68,15 +68,22 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
       }
     }
 
+    // A JSON body is kept as JSON; any other body (text, CSV, HTML) as text (UX-examples-text-headers).
     let responseBody: Record<string, unknown> | null = null
+    let responseBodyText: string | null = null
     const responseSource = prefill?.response.body ?? result?.body
     if (responseSource?.trim()) {
       try {
-        responseBody = JSON.parse(responseSource) as Record<string, unknown>
+        const parsed: unknown = JSON.parse(responseSource)
+        if (parsed !== null && typeof parsed === 'object') responseBody = parsed as Record<string, unknown>
       } catch {
-        responseBody = null
+        // Not JSON — saved as text below.
       }
+      if (responseBody === null) responseBodyText = responseSource
     }
+    // Credentials in the response (a refreshed token, a session cookie, an echoed API key) are
+    // masked like the request's: every project member can read the example, and an export writes it.
+    const responseHeaders = redactSharedResponseHeaders(prefill?.response.headers ?? result?.headers ?? {}, maskKeys.headers)
 
     const responseStatus = prefill
       ? (prefill.response.status > 0 ? prefill.response.status : null)
@@ -92,6 +99,8 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
         request_body: requestBody,
         response_status_code: responseStatus,
         response_body: responseBody,
+        response_headers: Object.keys(responseHeaders).length ? responseHeaders : null,
+        response_body_text: responseBodyText,
         contract_snapshot: contractSnapshot ?? null,
       },
       {

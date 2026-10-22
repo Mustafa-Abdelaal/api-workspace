@@ -31,6 +31,23 @@ function statusCodeColor(code: number): string {
   return 'text-green-700 dark:text-green-400'
 }
 
+/** A saved header map as name/value rows. */
+function HeaderTable({ headers, label }: { headers: Record<string, string> | null; label: string }) {
+  if (!headers || Object.keys(headers).length === 0) return null
+  return (
+    <table className="w-full text-xs font-mono" aria-label={label}>
+      <tbody>
+        {Object.entries(headers).map(([k, v]) => (
+          <tr key={k} className="leading-5">
+            <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{k}</td>
+            <td className="text-foreground break-all">{v}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
 export function ExampleManager({ tab }: ExampleManagerProps) {
   const { data: examples, isLoading, isError } = useExampleList(tab.endpointId)
   const openTab = useUIStore((s) => s.openTab)
@@ -127,6 +144,8 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
               request_body: example.request_body,
               response_status_code: example.response_status_code,
               response_body: example.response_body,
+              response_headers: example.response_headers,
+              response_body_text: example.response_body_text,
               contract_snapshot: example.contract_snapshot,
               order: example.order,
             }),
@@ -345,18 +364,7 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
                     <span className="text-foreground/80 break-all">{endpoint.path}</span>
                   </div>
                 )}
-                {selectedExample.request_headers != null && Object.keys(selectedExample.request_headers).length > 0 && (
-                  <table className="w-full text-xs font-mono">
-                    <tbody>
-                      {Object.entries(selectedExample.request_headers).map(([k, v]) => (
-                        <tr key={k} className="leading-5">
-                          <td className="pr-3 text-muted-foreground whitespace-nowrap align-top">{k}</td>
-                          <td className="text-foreground break-all">{v}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                <HeaderTable headers={selectedExample.request_headers} label="Request headers" />
                 {selectedExample.request_body != null ? (
                   <JsonBlock key={selectedExample.id} text={JSON.stringify(selectedExample.request_body, null, 2)} label="Request body" />
                 ) : (
@@ -378,8 +386,12 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
                 </span>
               )}
             </div>
+            <HeaderTable headers={selectedExample.response_headers} label="Response headers" />
+            {/* A text body (UX-examples-text-headers) shows as written; JsonBlock still offers Readable if it is JSON. */}
             {selectedExample.response_body != null ? (
               <JsonBlock key={selectedExample.id} text={JSON.stringify(selectedExample.response_body, null, 2)} label="Response body" maxHeightClassName="max-h-40" />
+            ) : selectedExample.response_body_text ? (
+              <JsonBlock key={selectedExample.id} text={selectedExample.response_body_text} label="Response body" maxHeightClassName="max-h-40" />
             ) : (
               <p className="text-xs text-muted-foreground italic">No response body saved.</p>
             )}

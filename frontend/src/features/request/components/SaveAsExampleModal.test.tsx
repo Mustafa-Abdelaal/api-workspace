@@ -19,6 +19,7 @@ function seedState(opts: {
   body?: string
   responseStatus?: number
   responseBody?: string
+  responseHeaders?: Record<string, string>
   lastExecutedRequest?: { method: string; url: string; headers: Record<string, string>; body: string | null } | null
 }) {
   useUIStore.setState({
@@ -38,7 +39,7 @@ function seedState(opts: {
         response: {
           status: opts.responseStatus ?? 200,
           statusText: 'OK',
-          headers: {},
+          headers: opts.responseHeaders ?? {},
           body: opts.responseBody ?? '{"data":[]}',
           durationMs: 55,
         },
@@ -120,6 +121,59 @@ describe('SaveAsExampleModal', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
     expect(capturedBody).toMatchObject({ name: 'Happy Path' })
+  })
+
+  it('keeps a text response body as text and saves the response headers, masking Set-Cookie (UX-examples-text-headers)', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { id: mockCreatedExampleId } }, { status: 201 })
+      }),
+    )
+
+    seedState({ responseStatus: 429, responseBody: 'Too many requests', responseHeaders: { 'Retry-After': '30', 'Content-Type': 'text/plain', 'Set-Cookie': 'session=live-secret' } })
+    const { onClose } = renderModal()
+
+    await user.type(screen.getByLabelText('Example name'), 'Rate limited')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({
+      response_status_code: 429,
+      response_body: null,
+      response_body_text: 'Too many requests',
+      response_headers: { 'Retry-After': '30', 'Content-Type': 'text/plain', 'Set-Cookie': '[redacted]' },
+    })
+    expect(JSON.stringify(capturedBody)).not.toContain('live-secret')
+  })
+
+  it('masks credentials in the saved response headers: a returned token, an echoed API key, a token-named header', async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { id: mockCreatedExampleId } }, { status: 201 })
+      }),
+    )
+    seedState({
+      responseHeaders: { Authorization: 'Bearer refreshed-jwt', 'X-Key': 'echoed-key', 'X-Auth-Token': 'named-token', 'WWW-Authenticate': 'Bearer realm="api"' },
+    })
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SaveAsExampleModal open onClose={onClose} endpointId={ENDPOINT.id} tabId={TAB_ID} credentialKeys={{ headers: ['X-Key'], query: [] }} />,
+    )
+
+    await user.type(screen.getByLabelText('Example name'), 'Refreshed')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({
+      response_headers: { Authorization: '[redacted]', 'X-Key': '[redacted]', 'X-Auth-Token': '[redacted]', 'WWW-Authenticate': 'Bearer realm="api"' },
+    })
+    expect(JSON.stringify(capturedBody)).not.toMatch(/refreshed-jwt|echoed-key|named-token/)
   })
 
   it('maps the executed request\'s headers into request_headers, masking Authorization (Examples are shared with the project)', async () => {

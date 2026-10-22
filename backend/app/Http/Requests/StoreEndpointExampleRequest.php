@@ -27,6 +27,11 @@ class StoreEndpointExampleRequest extends FormRequest
             'request_body' => ['nullable', 'array'],
             'response_status_code' => ['nullable', 'integer', 'min:100', 'max:599'],
             'response_body' => ['nullable', 'array'],
+            // A map of name => value, like `request_headers` (UX-examples-text-headers).
+            'response_headers' => ['nullable', 'array'],
+            'response_headers.*' => ['nullable', 'string'],
+            // A body that isn't a JSON object or list (text, CSV, HTML): an example has one body or the other.
+            'response_body_text' => ['nullable', 'string', 'prohibits:response_body'],
             'contract_snapshot' => ['nullable', 'array'],
             'contract_snapshot.dto' => ['nullable', 'array'],
             'contract_snapshot.dto.*.name' => ['required_with:contract_snapshot.dto', 'string'],

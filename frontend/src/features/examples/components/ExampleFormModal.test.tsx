@@ -81,7 +81,7 @@ describe('ExampleFormModal', () => {
     await user.type(screen.getByRole('textbox', { name: /request body/i }), 'not-valid-json')
     await user.click(screen.getByRole('button', { name: 'Create Example' }))
 
-    expect(screen.getByText('A Raw body isn’t valid JSON — fix it before saving.')).toBeInTheDocument()
+    expect(screen.getByText('The Request Body isn’t valid JSON — fix it before saving.')).toBeInTheDocument()
   })
 
   // ── Request Headers / Query Params as key-value rows ─────────────────────────
@@ -204,11 +204,115 @@ describe('ExampleFormModal', () => {
     const user = userEvent.setup()
     renderModal()
 
-    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Raw' }))
-    await user.type(screen.getByRole('textbox', { name: /response body/i }), 'nope')
-    await user.click(within(screen.getByRole('tablist', { name: 'Response Body view' })).getByRole('tab', { name: 'Readable' }))
+    await user.click(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Raw' }))
+    await user.type(screen.getByRole('textbox', { name: /request body/i }), 'nope')
+    await user.click(within(screen.getByRole('tablist', { name: 'Request Body view' })).getByRole('tab', { name: 'Readable' }))
 
     expect(screen.getByText(/isn’t valid JSON yet/)).toBeInTheDocument()
+  })
+
+  // ── Response headers and a text response body (UX-examples-text-headers) ─────
+
+  it('saves a response body that isn’t JSON as text, with the response headers', async () => {
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...payload } }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    renderModal({ onSaved })
+
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Rate limited')
+    await user.click(screen.getByRole('button', { name: 'Add response header' }))
+    await user.type(screen.getByRole('textbox', { name: 'Response Headers: response header name' }), 'Retry-After')
+    await user.type(screen.getByRole('textbox', { name: 'Response Headers: response header value' }), '30')
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Raw' }))
+    await user.type(screen.getByRole('textbox', { name: /response body/i }), 'Too many requests')
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body view' })).getByRole('tab', { name: 'Readable' }))
+    expect(screen.getByText(/saved as text/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create Example' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+    expect(payload).toMatchObject({
+      response_headers: { 'Retry-After': '30' },
+      response_body: null,
+      response_body_text: 'Too many requests',
+    })
+  })
+
+  it('keeps a saved text body when Form is opened and the example is saved without editing a row', async () => {
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.put(`${API}/examples/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...payload } })
+      }),
+    )
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    renderModal({ example: { ...mockExamples[0], response_body: null, response_body_text: 'Too many requests' }, onSaved })
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Form' }))
+    expect(screen.getByText(/can’t be shown as rows, so it’s kept/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+    expect(payload).toMatchObject({ response_body: null, response_body_text: 'Too many requests' })
+  })
+
+  it('keeps a saved text body when a blank Form row is added and the example is saved', async () => {
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.put(`${API}/examples/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...payload } })
+      }),
+    )
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    renderModal({ example: { ...mockExamples[0], response_body: null, response_body_text: 'Too many requests' }, onSaved })
+
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Form' }))
+    const responseBody = screen.getByRole('group', { name: /Response Body/ })
+    await user.click(within(responseBody).getByRole('button', { name: 'Add Row' }))
+    expect(screen.getByText(/can’t be shown as rows, so it’s kept/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+    expect(payload).toMatchObject({ response_body: null, response_body_text: 'Too many requests' })
+  })
+
+  it('opens a saved text body in Raw and its response headers as rows', async () => {
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.put(`${API}/examples/:id`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockExamples[0], ...payload } })
+      }),
+    )
+    const textExample = {
+      ...mockExamples[0],
+      response_body: null,
+      response_body_text: 'id,title\n1,Dune',
+      response_headers: { 'Content-Type': 'text/csv' },
+    }
+    const user = userEvent.setup()
+    const onSaved = vi.fn()
+    renderModal({ example: textExample, onSaved })
+
+    expect(screen.getByRole('textbox', { name: /response body/i })).toHaveValue('id,title\n1,Dune')
+    expect(screen.getByRole('textbox', { name: 'Response Headers: response header value' })).toHaveValue('text/csv')
+
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledOnce())
+    expect(payload).toMatchObject({
+      response_headers: { 'Content-Type': 'text/csv' },
+      response_body: null,
+      response_body_text: 'id,title\n1,Dune',
+    })
   })
 
   // ── Bodies open in Form (Rule 14) ────────────────────────────────────────────

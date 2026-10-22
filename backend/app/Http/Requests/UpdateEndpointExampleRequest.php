@@ -27,6 +27,11 @@ class UpdateEndpointExampleRequest extends FormRequest
             'request_body' => ['sometimes', 'nullable', 'array'],
             'response_status_code' => ['sometimes', 'nullable', 'integer', 'min:100', 'max:599'],
             'response_body' => ['sometimes', 'nullable', 'array'],
+            // A map of name => value, like `request_headers` (UX-examples-text-headers).
+            'response_headers' => ['sometimes', 'nullable', 'array'],
+            'response_headers.*' => ['nullable', 'string'],
+            // A body that isn't a JSON object or list (text, CSV, HTML): an example has one body or the other.
+            'response_body_text' => ['sometimes', 'nullable', 'string', 'prohibits:response_body'],
             'contract_snapshot' => ['sometimes', 'nullable', 'array'],
             'contract_snapshot.dto' => ['sometimes', 'nullable', 'array'],
             'contract_snapshot.dto.*.name' => ['required_with:contract_snapshot.dto', 'string'],

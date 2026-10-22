@@ -40,6 +40,7 @@ interface FormState {
   request_query_params: HeaderRowDraft[]
   request_body: string
   response_status_code: string
+  response_headers: HeaderRowDraft[]
   response_body: string
   order: string
 }
@@ -48,6 +49,19 @@ function jsonOrNull(raw: string): Record<string, unknown> | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
   return JSON.parse(trimmed) as Record<string, unknown>
+}
+
+/** The response body as the API stores it: a JSON object or list as JSON, anything else (text,
+ *  CSV, HTML) as text, kept as typed (UX-examples-text-headers). */
+function responseBodyFields(raw: string): { response_body: Record<string, unknown> | null; response_body_text: string | null } {
+  if (!raw.trim()) return { response_body: null, response_body_text: null }
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (parsed !== null && typeof parsed === 'object') return { response_body: parsed as Record<string, unknown>, response_body_text: null }
+  } catch {
+    // Not JSON — saved as text.
+  }
+  return { response_body: null, response_body_text: raw }
 }
 
 function defaultForm(example?: EndpointExample): FormState {
@@ -59,7 +73,10 @@ function defaultForm(example?: EndpointExample): FormState {
     response_status_code: example?.response_status_code != null
       ? String(example.response_status_code)
       : '',
-    response_body: example?.response_body ? JSON.stringify(example.response_body, null, 2) : '',
+    response_headers: recordToRows(example?.response_headers),
+    response_body: example?.response_body
+      ? JSON.stringify(example.response_body, null, 2)
+      : (example?.response_body_text ?? ''),
     order: example?.order != null ? String(example.order) : '0',
   }
 }
@@ -163,12 +180,14 @@ interface BodyFieldProps {
   value: string
   onChange: (value: string) => void
   placeholder: string
+  /** Raw text that isn't JSON is saved as text, not refused (the response body). */
+  textAllowed?: boolean
 }
 
 /** A body typed as Form rows (each with its Sent-as type), with Raw JSON one switch away for a
  *  body the rows can't hold. Raw keeps the Readable preview (docs/rules/frontend.md "JSON Is
  *  Never the Only View"). The JSON text stays the field's value either way. */
-function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) {
+function BodyField({ id, label, value, onChange, placeholder, textAllowed = false }: BodyFieldProps) {
   const labelId = useId()
   const [mode, setMode] = useState<'form' | 'raw'>(() => defaultBodyMode(value))
   const [rows, setRows] = useState<StepBodyRowDraft[]>(() => bodyTextToRows(value))
@@ -178,15 +197,20 @@ function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) 
   const [rowsEdited, setRowsEdited] = useState(false)
   const [viewMode, setViewMode] = useState<JsonViewMode>('json')
   const parsed = useMemo(() => parseJsonContainer(value), [value])
+  const rawParsed = useMemo(() => parseJsonContainer(rawText), [rawText])
+  // A Raw body the rows can't show (text, a list): it stays what saves until a row holds a value.
+  const rawOutsideRows = !!rawText.trim() && !(rawParsed.ok && !Array.isArray(rawParsed.value))
+  const keptRaw = mode === 'form' && rawOutsideRows && (!rowsEdited || !bodyRowsToText(rows))
 
   function switchTo(next: 'form' | 'raw') {
     if (next === mode) return
     if (next === 'form') {
-      // In Form the rows are the body.
+      // The rows become the body once one is edited; until then the Raw text stays the value, so
+      // a body the rows can't hold (text, a list) isn't emptied by a look at Form and a save.
       const nextRows = bodyRowsForForm('raw', rawText, rows)
       setRows(nextRows)
       setRowsEdited(false)
-      onChange(bodyRowsToText(nextRows))
+      onChange(rawText)
     } else {
       const text = rowsEdited ? bodyRowsToText(rows) || rawText : rawText
       setRawText(text)
@@ -198,7 +222,8 @@ function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) 
   function updateRows(next: StepBodyRowDraft[]) {
     setRows(next)
     setRowsEdited(true)
-    onChange(bodyRowsToText(next))
+    // A blank row added over a kept Raw body doesn't replace it yet.
+    onChange(bodyRowsToText(next) || (rawOutsideRows ? rawText : ''))
   }
 
   function updateRawText(next: string) {
@@ -235,7 +260,14 @@ function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) 
         </div>
       </div>
       {mode === 'form' ? (
-        <StepBodyRows rows={rows} onChange={updateRows} suggestions={NO_SUGGESTIONS} label={label} />
+        <>
+          {keptRaw && (
+            <p className="text-[11px] text-muted-foreground">
+              This body can’t be shown as rows, so it’s kept as it is. Switch to Raw to edit it, or add a row to replace it.
+            </p>
+          )}
+          <StepBodyRows rows={rows} onChange={updateRows} suggestions={NO_SUGGESTIONS} label={label} />
+        </>
       ) : (
         <>
           {/* Kept mounted (hidden) in Readable mode so the Label still targets a real control. */}
@@ -252,7 +284,11 @@ function BodyField({ id, label, value, onChange, placeholder }: BodyFieldProps) 
             <ReadableJson value={parsed.value} className="rounded-md border border-input bg-muted/30 px-3 py-2 max-h-48 overflow-auto" />
           ) : (
             <p className="rounded-md border border-input px-3 py-2 text-xs text-muted-foreground">
-              {value.trim() ? 'This isn’t valid JSON yet — switch to JSON to fix it.' : 'Nothing entered yet.'}
+              {!value.trim()
+                ? 'Nothing entered yet.'
+                : textAllowed
+                  ? 'This body isn’t JSON, so it’s saved as text — switch to JSON to see it.'
+                  : 'This isn’t valid JSON yet — switch to JSON to fix it.'}
             </p>
           ))}
         </>
@@ -290,7 +326,11 @@ export function ExampleFormModal({
       return
     }
 
-    for (const [label, rows] of [['Request Headers', form.request_headers], ['Query Params', form.request_query_params]] as const) {
+    for (const [label, rows] of [
+      ['Request Headers', form.request_headers],
+      ['Query Params', form.request_query_params],
+      ['Response Headers', form.response_headers],
+    ] as const) {
       const duplicate = duplicateKey(rows)
       if (duplicate) {
         setFieldError(`${label} lists "${duplicate}" more than once.`)
@@ -304,7 +344,8 @@ export function ExampleFormModal({
           request_headers: rowsToRecord(form.request_headers, example?.request_headers),
           request_query_params: rowsToRecord(form.request_query_params, example?.request_query_params),
           request_body: jsonOrNull(form.request_body),
-          response_body: jsonOrNull(form.response_body),
+          response_headers: rowsToRecord(form.response_headers, example?.response_headers),
+          ...responseBodyFields(form.response_body),
         }
       } catch {
         return null
@@ -312,7 +353,7 @@ export function ExampleFormModal({
     })()
 
     if (!parsed) {
-      setFieldError('A Raw body isn’t valid JSON — fix it before saving.')
+      setFieldError('The Request Body isn’t valid JSON — fix it before saving.')
       return
     }
 
@@ -415,12 +456,22 @@ export function ExampleFormModal({
             />
           </div>
 
+          <KeyValueField
+            label="Response Headers"
+            noun="response header"
+            rows={form.response_headers}
+            onChange={(rows) => patch('response_headers', rows)}
+            keyPlaceholder="Retry-After"
+            valuePlaceholder="30"
+          />
+
           <BodyField
             id="example-res-body"
             label="Response Body"
             value={form.response_body}
             onChange={(v) => patch('response_body', v)}
             placeholder={'{\n  "id": "01J..."\n}'}
+            textAllowed
           />
 
           {fieldError && (

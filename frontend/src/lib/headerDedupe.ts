@@ -126,6 +126,34 @@ export function redactSharedRequest<T extends { url: string; headers: Record<str
   }
 }
 
+// Headers whose names contain `auth` or `credential` but hold no secret — an auth challenge
+// (`Bearer realm="api"`), a CORS flag, granted/accepted OAuth scopes — kept as received.
+const NON_SECRET_RESPONSE_HEADERS = new Set([
+  'www-authenticate',
+  'proxy-authenticate',
+  'access-control-allow-credentials',
+  'x-oauth-scopes',
+  'x-accepted-oauth-scopes',
+])
+
+/**
+ * The copy of a response's headers that may be shown to other project members — a saved Example,
+ * which a Postman export also writes into the collection file (UX-examples-text-headers). Masks
+ * `Authorization` (a refreshed token some APIs return), `Set-Cookie`, the credential headers the
+ * request's auth injected (an echoed API key) and any header whose name looks like a credential
+ * (`X-Auth-Token`, `access-token`), except `NON_SECRET_RESPONSE_HEADERS`.
+ */
+export function redactSharedResponseHeaders(
+  headers: Record<string, string>,
+  credentialHeaders: string[],
+): Record<string, string> {
+  const masked = redactAuthorizationHeader(headers, [...credentialHeaders, 'set-cookie'])
+  return Object.fromEntries(Object.entries(masked).map(([key, value]) => [
+    key,
+    looksSecretLike(key) && !NON_SECRET_RESPONSE_HEADERS.has(normalizeHeaderKey(key)) ? REDACTED_HEADER_VALUE : value,
+  ]))
+}
+
 const TOKEN_REQUEST_SECRET_FIELDS = ['client_secret', 'code', 'code_verifier', 'refresh_token']
 const TOKEN_RESPONSE_SECRET_FIELDS = ['access_token', 'refresh_token', 'id_token']
 

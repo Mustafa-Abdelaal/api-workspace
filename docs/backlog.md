@@ -117,7 +117,7 @@ Suggested order (dependencies first):
    - token-script → extraction rule;
    - environment-aware import with `{{apiHost}}` *(done 2026-10-21)*;
    - environment-file export;
-   - example text bodies and headers;
+   - example text bodies and headers *(done 2026-10-22)*;
    - form-data → urlencoded;
    - "My recent sends".
 7. **Postman "Enrich synced endpoints" import**, last, because it writes into the team layer.
@@ -416,6 +416,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** `response_body` must be a JSON object and there are no response headers, so imported 429/CSV examples show "No response body saved" and lose `Retry-After`/`Location`.
 **Options:** **A (recommended):** additive `response_headers` and a text body field, used by import, export and Save as Example. **B:** report the loss only.
 **Size:** L. **Decision (user, 2026-10-17):** **A.**
+- [x] **Done 2026-10-22:** examples keep a response's headers (`response_headers`) and a body that isn't JSON (`response_body_text`), written by Save as Example, the New/Edit Example form (**Response Headers** rows; a Raw body that isn't JSON saves as text), the Postman import (in the collection's order) and the export (saved headers as written, a text body with a matching preview language). The preview lists the headers and shows a text body as written. **What changes** no longer reports example headers or text bodies as dropped; it reports a response header listed twice (only its last value kept).
 
 ---
 

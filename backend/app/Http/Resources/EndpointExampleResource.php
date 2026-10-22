@@ -24,6 +24,9 @@ class EndpointExampleResource extends JsonResource
             'request_body' => $this->request_body,
             'response_status_code' => $this->response_status_code,
             'response_body' => $this->response_body,
+            // UX-examples-text-headers: the documented response headers, and a body that isn't JSON.
+            'response_headers' => $example->response_headers,
+            'response_body_text' => $example->response_body_text,
             'contract_snapshot' => $this->contract_snapshot,
             // A "From contract" example an import generated (UX-sync-no-examples): read-only in the UI
             // on a source-managed endpoint, rewritten by every import.

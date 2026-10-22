@@ -38,7 +38,7 @@ class EndpointExampleControllerTest extends TestCase
                     'id', 'endpoint_id', 'name',
                     'request_method', 'request_url',
                     'request_headers', 'request_query_params', 'request_body',
-                    'response_status_code', 'response_body', 'order',
+                    'response_status_code', 'response_body', 'response_headers', 'response_body_text', 'order',
                     'created_at', 'updated_at',
                 ]],
             ]);
@@ -428,6 +428,67 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonValidationErrors(['request_headers', 'request_body']);
     }
 
+    public function test_store_persists_response_headers_and_a_text_body(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Rate limited',
+            'response_status_code' => 429,
+            'response_headers' => ['Retry-After' => '30', 'Content-Type' => 'text/plain'],
+            'response_body_text' => 'Too many requests, slow down.',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.response_headers', ['Retry-After' => '30', 'Content-Type' => 'text/plain'])
+            ->assertJsonPath('data.response_body_text', 'Too many requests, slow down.')
+            ->assertJsonPath('data.response_body', null);
+
+        $example = EndpointExample::findOrFail($response->json('data.id'));
+        $this->assertSame(['Retry-After' => '30', 'Content-Type' => 'text/plain'], $example->response_headers);
+        $this->assertSame('Too many requests, slow down.', $example->response_body_text);
+    }
+
+    public function test_store_rejects_a_text_body_beside_a_json_body_and_non_string_header_values(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/endpoints/{$endpoint->id}/examples", [
+                'name' => 'Both bodies',
+                'response_body' => ['id' => 1],
+                'response_body_text' => 'id=1',
+                'response_headers' => ['X-Nested' => ['a' => 'b']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['response_body_text', 'response_headers.X-Nested']);
+
+        $this->assertDatabaseCount('endpoint_examples', 0);
+    }
+
+    public function test_store_keeps_only_the_text_body_beside_an_empty_json_body(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        // `prohibits` treats `[]` as absent, so the service keeps the example to one body.
+        $response = $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/examples", [
+            'name' => 'Text',
+            'response_body' => [],
+            'response_body_text' => 'plain',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJsonPath('data.response_body', null)
+            ->assertJsonPath('data.response_body_text', 'plain');
+        $this->assertNull(EndpointExample::findOrFail($response->json('data.id'))->response_body);
+    }
+
     public function test_store_defaults_order_to_zero_when_omitted(): void
     {
         $user = User::factory()->create();
@@ -520,6 +581,51 @@ class EndpointExampleControllerTest extends TestCase
             ->assertJsonPath('data.response_status_code', 422);
 
         $this->assertDatabaseHas('endpoint_examples', ['id' => $example->id, 'response_status_code' => 422]);
+    }
+
+    public function test_update_writing_one_kind_of_response_body_clears_the_other(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create([
+            'endpoint_id' => $endpoint->id,
+            'response_body' => ['id' => 1],
+        ]);
+
+        $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['response_body_text' => 'id,name'])
+            ->assertStatus(200)
+            ->assertJsonPath('data.response_body_text', 'id,name')
+            ->assertJsonPath('data.response_body', null);
+        $this->assertNull($example->fresh()?->response_body);
+
+        $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", ['response_body' => ['id' => 2]])
+            ->assertStatus(200)
+            ->assertJsonPath('data.response_body', ['id' => 2])
+            ->assertJsonPath('data.response_body_text', null);
+        $this->assertNull($example->fresh()?->response_body_text);
+    }
+
+    public function test_update_rejects_a_text_body_beside_a_json_body_and_non_string_header_values(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $endpoint->id, 'response_body' => ['id' => 1]]);
+
+        $this->actingAs($user)
+            ->putJson("/api/examples/{$example->id}", [
+                'response_body' => ['id' => 2],
+                'response_body_text' => 'id=2',
+                'response_headers' => ['X-Nested' => ['a' => 'b']],
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['response_body_text', 'response_headers.X-Nested']);
+
+        $this->assertEquals((object) ['id' => 1], $example->fresh()?->response_body);
+        $this->assertNull($example->fresh()?->response_body_text);
     }
 
     public function test_store_keeps_empty_and_nested_json_objects_as_objects(): void

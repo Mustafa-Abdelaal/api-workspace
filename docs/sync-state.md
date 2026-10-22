@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: c5a79ab
+last_synced_commit: 887ce4f
+<!-- 2026-10-22 (UX-examples-text-headers): the slice after 887ce4f (endpoint_examples.response_headers and
+     response_body_text; Save as Example, the New/Edit Example form, the Postman import and export keep a response's
+     headers and a body that isn't JSON; the import's What changes report drops the two "dropped" lines and adds a
+     repeated example response header) carries its own README, user/technical endpoints, user project-management and
+     backlog edits. No visual-guide screenshot shows the Example form or an example's response preview, so none is stale. -->
 <!-- 2026-10-19 (Phase 8 F24a): advanced c688bd3..2de3362 — 2de3362 (WF-ANY-01) carries its own Docs: line. The F24a
      slice after it (two layers: no import writes the team layer after create in a project with an integration; name,
      description and folder on every import; the Import dialog hides Override my edits for such a project) carries

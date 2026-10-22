@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   redactSharedRequest,
+  redactSharedResponseHeaders,
   redactTokenExchange,
   dedupeProjectDefaultHeaders,
   getVisibleProjectDefaultHeaders,
@@ -132,6 +133,36 @@ describe('redactSharedRequest', () => {
 
   it('leaves a URL with no query untouched', () => {
     expect(redactSharedRequest({ url: 'https://h/users', headers: {} }, { headers: [], query: ['key'] }).url).toBe('https://h/users')
+  })
+})
+
+describe('redactSharedResponseHeaders', () => {
+  it('masks Authorization, Set-Cookie, the auth\'s own headers and credential-named headers, keeping non-secret ones', () => {
+    expect(redactSharedResponseHeaders({
+      Authorization: 'Bearer refreshed',
+      'Set-Cookie': 'session=abc',
+      'X-Shop-Id': 'echoed',
+      'X-Auth-Token': 'tok',
+      'access-token': 'tok2',
+      'WWW-Authenticate': 'Bearer realm="api"',
+      'Proxy-Authenticate': 'Basic',
+      'Access-Control-Allow-Credentials': 'true',
+      'X-OAuth-Scopes': 'repo, user',
+      'X-Accepted-OAuth-Scopes': 'repo',
+      'Retry-After': '30',
+    }, ['X-Shop-Id'])).toEqual({
+      Authorization: '[redacted]',
+      'Set-Cookie': '[redacted]',
+      'X-Shop-Id': '[redacted]',
+      'X-Auth-Token': '[redacted]',
+      'access-token': '[redacted]',
+      'WWW-Authenticate': 'Bearer realm="api"',
+      'Proxy-Authenticate': 'Basic',
+      'Access-Control-Allow-Credentials': 'true',
+      'X-OAuth-Scopes': 'repo, user',
+      'X-Accepted-OAuth-Scopes': 'repo',
+      'Retry-After': '30',
+    })
   })
 })
 

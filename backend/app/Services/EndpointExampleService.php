@@ -29,7 +29,7 @@ class EndpointExampleService extends BaseService
 
     public function create(Endpoint $endpoint, EndpointExampleDTO $dto): EndpointExample
     {
-        return $endpoint->examples()->create($dto->toArray());
+        return $endpoint->examples()->create(self::oneResponseBody($dto->toArray()));
     }
 
     public function findForUser(User $user, string $id): EndpointExample
@@ -45,9 +45,24 @@ class EndpointExampleService extends BaseService
      *  import never rewrites or deletes it (UX-sync-no-examples). */
     public function update(EndpointExample $example, EndpointExampleDTO $dto): EndpointExample
     {
-        $example->update([...$dto->toArray(), 'generated' => false]);
+        $example->update([...self::oneResponseBody($dto->toArray()), 'generated' => false]);
 
         return $example;
+    }
+
+    /** An example has one response body, JSON or text (UX-examples-text-headers): writing one clears
+     *  the other, so a partial update, or a `[]` body that `prohibits` treats as absent, never leaves both.
+     *
+     *  @param array<string, mixed> $attributes @return array<string, mixed> */
+    private static function oneResponseBody(array $attributes): array
+    {
+        if (($attributes['response_body_text'] ?? null) !== null) {
+            $attributes['response_body'] = null;
+        } elseif (($attributes['response_body'] ?? null) !== null) {
+            $attributes['response_body_text'] = null;
+        }
+
+        return $attributes;
     }
 
     public function delete(EndpointExample $example): void
