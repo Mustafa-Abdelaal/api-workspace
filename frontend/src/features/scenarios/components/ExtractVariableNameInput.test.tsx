@@ -38,6 +38,14 @@ describe('ExtractVariableNameInput', () => {
     expect(within(list).getAllByRole('option').every((o) => o.getAttribute('aria-selected') === 'false')).toBe(true)
   })
 
+  it('masks the value of a secret-like variable and shows the others (UX-variable-chip-secret-shown)', () => {
+    const { input } = renderInput()
+    fireEvent.focus(input)
+    expect(screen.getByRole('option', { name: /authToken/ })).toHaveTextContent('authToken••••••••')
+    expect(screen.queryByText('abc')).not.toBeInTheDocument()
+    expect(screen.getByRole('option', { name: /tenant/ })).toHaveTextContent('tenantacme')
+  })
+
   it('moves the highlight with ArrowDown/ArrowUp, wrapping up from the top, and points aria-activedescendant at it', () => {
     const { input } = renderInput()
     fireEvent.focus(input)

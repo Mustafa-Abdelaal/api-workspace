@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import type { VariableExtractionScope } from '@/types/scenario'
 
 /** A variable an extract rule can write to: a name this workflow already extracts, or an
@@ -148,7 +149,11 @@ export function ExtractVariableNameInput({
                     onPointerEnter={() => setHighlightedIndex(index)}
                   >
                     <span className="font-mono shrink-0">{item.key}</span>
-                    {item.value && <span className="text-muted-foreground truncate text-[10px]">{item.value}</span>}
+                    {item.value && (
+                      <span className="text-muted-foreground truncate text-[10px]">
+                        {looksSecretLike(item.key) ? '••••••••' : item.value}
+                      </span>
+                    )}
                   </div>
                 )
               })}

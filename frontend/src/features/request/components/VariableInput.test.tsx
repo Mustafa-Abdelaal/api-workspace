@@ -89,6 +89,16 @@ describe('VariableInput', () => {
     expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
   })
 
+  it('masks the value of a secret-like variable in the suggestions (UX-variable-chip-secret-shown)', async () => {
+    const user = userEvent.setup()
+    renderInput('')
+    await user.type(screen.getByRole('combobox', { name: 'Test input' }), '{{{{')
+
+    expect(screen.getByRole('option', { name: /apiKey/ })).toHaveTextContent('apiKey••••••••')
+    expect(screen.queryByText('secret-key')).not.toBeInTheDocument()
+    expect(screen.getByText('https://api.example.com')).toBeInTheDocument()
+  })
+
   it('filters suggestions to match typed query after {{', async () => {
     const user = userEvent.setup()
     renderInput('')
@@ -339,6 +349,64 @@ describe('VariableInput', () => {
       expect(await screen.findByText('baseUrl = https://api.example.com')).toBeInTheDocument()
     })
 
+    it('masks a secret-like value in the hover tooltip until the user reveals it (UX-variable-chip-secret-shown)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{apiKey}}" chips />)
+      await user.hover(screen.getByText('{{apiKey}}'))
+
+      expect(await screen.findByText('apiKey = ••••••••••')).toBeInTheDocument()
+      expect(screen.queryByText('apiKey = secret-key')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Session override for apiKey')).toHaveAttribute('type', 'password')
+
+      await user.click(screen.getByRole('button', { name: 'Show the value of apiKey' }))
+      expect(screen.getByText('apiKey = secret-key')).toBeInTheDocument()
+      expect(screen.getByLabelText('Session override for apiKey')).toHaveAttribute('type', 'text')
+
+      await user.click(screen.getByRole('button', { name: 'Hide the value of apiKey' }))
+      expect(screen.getByText('apiKey = ••••••••••')).toBeInTheDocument()
+    })
+
+    it('masks the value again once the popover closes', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{apiKey}}" chips />)
+      const chip = screen.getByText('{{apiKey}}')
+      await user.hover(chip)
+      await user.click(await screen.findByRole('button', { name: 'Show the value of apiKey' }))
+      expect(screen.getByText('apiKey = secret-key')).toBeInTheDocument()
+
+      await user.unhover(chip)
+      await waitFor(() => expect(screen.queryByText('apiKey = secret-key')).not.toBeInTheDocument())
+      await user.hover(chip)
+      expect(await screen.findByText('apiKey = ••••••••••')).toBeInTheDocument()
+    })
+
+    it('closes when keyboard focus leaves the reveal button', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <>
+          <ControlledInput initialValue="{{apiKey}}" chips />
+          <button type="button">Elsewhere</button>
+        </>,
+      )
+      await user.hover(screen.getByText('{{apiKey}}'))
+      const eye = await screen.findByRole('button', { name: 'Show the value of apiKey' })
+      eye.focus()
+      await user.keyboard('{Enter}')
+      expect(screen.getByText('apiKey = secret-key')).toBeInTheDocument()
+
+      screen.getByRole('button', { name: 'Elsewhere' }).focus()
+      await waitFor(() => expect(screen.queryByText('apiKey = secret-key')).not.toBeInTheDocument())
+    })
+
+    it('offers no reveal toggle for a variable whose name is not secret-like', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{baseUrl}}" chips />)
+      await user.hover(screen.getByText('{{baseUrl}}'))
+      await screen.findByText('baseUrl = https://api.example.com')
+      expect(screen.queryByRole('button', { name: /value of baseUrl/ })).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Session override for baseUrl')).toHaveAttribute('type', 'text')
+    })
+
     it('marks an unresolvable variable in red and, with no project, offers a session override input', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ControlledInput initialValue="{{missingVar}}" chips />)
@@ -423,6 +491,21 @@ describe('VariableInput', () => {
         ]),
       )
       expect(useUIStore.getState().sessionOverrides).toEqual({})
+    })
+
+    it('reveals a half-typed secret without saving it, even before the variable has a value', async () => {
+      const user = await openOverrideField('password')
+      const field = screen.getByLabelText('Your value for password in Staging')
+      expect(field).toHaveAttribute('type', 'password')
+
+      await user.type(field, 'half')
+      await user.click(screen.getByRole('button', { name: 'Show the value of password' }))
+
+      expect(field).toHaveAttribute('type', 'text')
+      expect(field).toHaveFocus()
+      expect(field).toHaveValue('half')
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(mockVariableOverrides).toEqual([])
     })
 
     it('saves an all-environments override when the user picks All environments', async () => {

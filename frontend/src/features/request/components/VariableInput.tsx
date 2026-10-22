@@ -1,6 +1,7 @@
 import { useRef, useState, useCallback, useEffect, useId, useLayoutEffect, forwardRef } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import { VariableChipSpan } from './variableChips'
 import { parseVariableChips } from './variableChipParsing'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -272,7 +273,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
                         <span className="font-mono shrink-0">{item.key}</span>
                         {item.value && (
                           <span className="text-muted-foreground truncate text-[10px]">
-                            {item.value}
+                            {looksSecretLike(item.key) ? '••••••••' : item.value}
                           </span>
                         )}
                       </div>

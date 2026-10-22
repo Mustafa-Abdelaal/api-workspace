@@ -32,7 +32,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Shared environments with synced keys, compare view, PROD guard** (confirm once per login before writes). (project-management)
 - **Selected environment per person**, remembered across devices (F18). (project-management)
 - **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's. (VAR-01, ADR 036)
-- **Inline `{{variable}}` chips**, resolved/unresolved, combobox autocomplete. (endpoints)
+- **Inline `{{variable}}` chips**, resolved/unresolved, combobox autocomplete; secret-like values masked in the hover popover, override field and suggestions, with click-to-reveal. (endpoints, UX-variable-chip-secret-shown)
 
 ## Workflows (concurrency QA)
 - **Endpoint-backed steps with per-step threads and delay**; setup-then-race pattern; per-thread and batch assertions (structured rows). (scenario-suite)

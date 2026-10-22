@@ -1,8 +1,9 @@
 import { useRef, useState, useEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { X } from 'lucide-react'
+import { Eye, EyeOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
+import { looksSecretLike } from '@/lib/headerDedupe'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import {
@@ -44,6 +45,11 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [open, setOpen] = useState(false)
+  // A credential-looking name is masked until the user asks, like the Variables panel
+  // (owner preference 10): hovering is how people find the override field, often mid-screen-share.
+  const secretLike = looksSecretLike(varKey)
+  const [revealed, setRevealed] = useState(false)
+  const concealed = secretLike && !revealed
 
   const hasSessionValue = varKey in sessionOverrides
   const suggestion = suggestions.find((s) => s.key === varKey)
@@ -68,12 +74,14 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
       // must not throw the typed value away.
       if (popoverRef.current?.contains(document.activeElement)) return
       setOpen(false)
+      setRevealed(false)
     }, 150)
   }, [])
 
   const close = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
     setOpen(false)
+    setRevealed(false)
   }, [])
 
   const cancelHide = useCallback(() => {
@@ -92,10 +100,12 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
             onMouseEnter={cancelHide}
             onMouseLeave={scheduleHide}
           >
-            <div className="text-[10px] text-muted-foreground font-mono truncate">
+            <div className="flex items-center gap-1 min-w-0 text-[10px] text-muted-foreground font-mono">
               {resolvedLabel !== null && resolvedLabel !== ''
-                ? `${varKey} = ${resolvedLabel}`
-                : <span className="italic">
+                ? <span className="truncate">
+                    {`${varKey} = ${concealed ? maskValue(resolvedLabel) : resolvedLabel}`}
+                  </span>
+                : <span className="truncate italic">
                     {isWorkflowValue
                       ? `${varKey} is set by an earlier step of this workflow`
                       : activeEnvironmentId
@@ -103,9 +113,33 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
                         : 'No environment selected'}
                   </span>
               }
+              {secretLike && (!isWorkflowValue || !!resolvedLabel) && (
+                <button
+                  type="button"
+                  className="ml-auto h-6 w-6 shrink-0 flex items-center justify-center rounded text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  // Keeps focus in the own-value field: a blur there saves it, and a half-typed
+                  // value must not be saved just because the user checked what they typed.
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => setRevealed((r) => !r)}
+                  onFocus={cancelHide}
+                  // Keyboard focus leaving the popover closes it like a mouse-out would, so a
+                  // revealed value never stays on screen.
+                  onBlur={(e) => { if (!popoverRef.current?.contains(e.relatedTarget as Node | null)) scheduleHide() }}
+                  aria-label={revealed ? `Hide the value of ${varKey}` : `Show the value of ${varKey}`}
+                  title={revealed ? 'Hide value' : 'Show value'}
+                >
+                  {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
+                </button>
+              )}
             </div>
             {!isWorkflowValue && (
-              <OverrideField varKey={varKey} onFocus={cancelHide} onDone={close} onLeave={scheduleHide} />
+              <OverrideField
+                varKey={varKey}
+                concealed={concealed}
+                onFocus={cancelHide}
+                onDone={close}
+                onLeave={scheduleHide}
+              />
             )}
           </div>,
           document.body,
@@ -142,8 +176,15 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
   )
 }
 
+/** Bullets in place of a secret-like value — capped, like the Variables panel's mask. */
+function maskValue(value: string): string {
+  return '•'.repeat(Math.min(value.length, 24))
+}
+
 interface OverrideFieldProps {
   varKey: string
+  /** The value is a credential the user hasn't revealed: type it into a password field. */
+  concealed: boolean
   onFocus: () => void
   /** Saved or cancelled from the keyboard — close the popover. */
   onDone: () => void
@@ -159,7 +200,7 @@ function OverrideField(props: OverrideFieldProps) {
   return projectId ? <PersonalOverrideField {...props} projectId={projectId} /> : <SessionValueField {...props} />
 }
 
-function PersonalOverrideField({ varKey, projectId, onFocus, onDone, onLeave }: OverrideFieldProps & { projectId: string }) {
+function PersonalOverrideField({ varKey, projectId, concealed, onFocus, onDone, onLeave }: OverrideFieldProps & { projectId: string }) {
   const { environmentId, environment } = useGoverningEnvironment(projectId)
   const { data: overrides = [] } = useVariableOverrideList(projectId)
   const upsert = useUpsertVariableOverrideIn(projectId)
@@ -252,6 +293,9 @@ function PersonalOverrideField({ varKey, projectId, onFocus, onDone, onLeave }: 
         </div>
       )}
       <input
+        type={concealed ? 'password' : 'text'}
+        // Chromium ignores "off" on a password field; "new-password" keeps saved logins out.
+        autoComplete={concealed ? 'new-password' : 'off'}
         className={fieldClass}
         placeholder={
           targetEnvironmentId && everywhere ? 'Using your all-environments value' : `Your value for ${targetLabel}…`
@@ -297,7 +341,7 @@ function PersonalOverrideField({ varKey, projectId, onFocus, onDone, onLeave }: 
   )
 }
 
-function SessionValueField({ varKey, onFocus, onLeave }: OverrideFieldProps) {
+function SessionValueField({ varKey, concealed, onFocus, onLeave }: OverrideFieldProps) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const setSessionOverride = useUIStore((s) => s.setSessionOverride)
   const clearSessionOverride = useUIStore((s) => s.clearSessionOverride)
@@ -306,6 +350,9 @@ function SessionValueField({ varKey, onFocus, onLeave }: OverrideFieldProps) {
   return (
     <>
       <input
+        type={concealed ? 'password' : 'text'}
+        // Chromium ignores "off" on a password field; "new-password" keeps saved logins out.
+        autoComplete={concealed ? 'new-password' : 'off'}
         className={fieldClass}
         placeholder="Session override…"
         value={sessionOverrides[varKey] ?? ''}
