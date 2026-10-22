@@ -2,7 +2,13 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 887ce4f
+last_synced_commit: e03cf2c
+<!-- 2026-10-22 (/ux-audit fix): advanced 887ce4f..e03cf2c. 8643ff5 carries its own docs (note below); 698c192 is
+     test-only; 3b2fcc1, 289f677 and 0e2da77 change the workflow and audit docs, nothing user-facing. 61fe817
+     (masked secret values in the {{variable}} popover, suggestions and extract list), ba8f98a (endpoint Move to…) and
+     e03cf2c (Login Token Automation summary, Refresh toast, Extractions pointer) carry their own README, handbook and
+     features.md edits. No visual-guide screenshot shows the chip popover's value line, an endpoint menu or the
+     Login Token Automation heading closely enough to be stale. -->
 <!-- 2026-10-22 (UX-examples-text-headers): the slice after 887ce4f (endpoint_examples.response_headers and
      response_body_text; Save as Example, the New/Edit Example form, the Postman import and export keep a response's
      headers and a body that isn't JSON; the import's What changes report drops the two "dropped" lines and adds a
