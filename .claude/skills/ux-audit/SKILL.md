@@ -14,13 +14,18 @@ ones are flagged for the user to decide on.
 |---|---|---|
 | `deep` (default) | No | Audit report + `docs/backlog.md` entries. One docs-only commit. |
 | `fix` | Yes, up to `--fixes=N` easy wins (default 3) | Audit report + the fixes (one commit each, via `feature-development`) + backlog entries for everything else. |
+| `tasks` | No | Cold task test: blind testers try the jobs in `tasks/task-bank.md`; report of tasks done unaided vs the last run, a hidden-only inventory, diagnosed findings and backlog entries. One docs-only commit. See §9. |
 
 The user owns UX direction (CLAUDE.md §1a). This skill **finds and sizes** issues. It only **implements**
 fixes small enough that the direction is obvious from `DESIGN.md`, `docs/rules/` and existing patterns.
 
 ## 0. Parse the invocation
 
-- Mode: first argument `deep` or `fix`. No mode means `deep`. Never infer `fix` from vague wording.
+- Mode: first argument `deep`, `fix` or `tasks`. No mode means `deep`. Never infer `fix` from vague wording.
+- In `tasks` mode the scope is `core` (the bank's Core tasks), `all`, or one of the bank's sections by its heading
+  (Requests, Contracts, Variables and environments, Project auth and settings, Organizing, History, Workflows,
+  Accounts…). "core modules" means `core`. Then go to §9; §1–§4 apply
+  only where §9 says so.
 - Scope: `all` (default), a module from `docs/handbook/README.md`'s module table (auth, projects, variables,
   folders, endpoints, history, workflows, admin…), or a named flow ("first request", "contract drift", "import").
 - `--fixes=N` (fix mode): the cap on shipped slices. Default 3, to keep the session short (CLAUDE.md §1a).
@@ -216,3 +221,60 @@ Per CLAUDE.md §4a.10, in this order:
 4. **Backlog:** N rows added, M updated, K resolved since last run. The audit-report commit hash.
 5. Decisions made without asking, journeys skipped, seeded data left in the dev DB, servers you stopped.
 6. Suggest `/clear` and either `/ux-audit fix` (if eligible S items remain) or a dedicated session for a ⚑ item.
+
+## 9. Tasks mode: the cold task test
+
+Audits that judge screens miss what an auditor who has read the handbook and the source can't un-know: a
+capability reachable only by hovering or typing syntax looks fine to them. This mode tests **jobs** with testers
+who know nothing, then diagnoses each failure with the lenses above. Files: `tasks/task-bank.md` (jobs, success
+checks, run results), `tasks/tester-brief.md` (protocol and personas), `tasks/seed-fixtures.php`,
+`tasks/check-results.php` (the DB facts each success check reads),
+`tasks/bookshop-mock.mjs`, and the `blind-tester` subagent (browser tools only).
+
+1. **Bank review.** If `task-bank.md` changed since the last run row (or has none), show the owner the in-scope
+   jobs and success checks and wait for their OK or edits before any tester runs. This is the owner's call
+   (UX-AUDIT-TASKS, 2026-10-22). An unchanged bank needs no review.
+2. **Baseline.** Read the bank's last run row and that run's `tasks.md`. Note commits since then
+   (`git log --oneline --since=<date> -- frontend/`) so a changed result can be tied to a change.
+3. **App and fixtures.** App up as in §4.1 (stop only what you started). Start the mock in the background:
+   `node .claude/skills/ux-audit/tasks/bookshop-mock.mjs 5199 <scratchpad>/bookshop-mock.log`. Seed with the
+   command in `seed-fixtures.php`'s header, which resets every tester's project. Mint each tester's sign-in with
+   `scripts/dev-login.sh <email>`.
+4. **Plan sessions.** Give each persona its in-scope jobs in bank order, at most ~8 jobs per tester session; split a
+   longer list into sessions run back to back by fresh testers (the second starts where the first left the state).
+   The keyboard pass (K) is its own session.
+5. **Run testers, one at a time** (one Playwright browser is shared, so never in parallel). Each is a fresh
+   `blind-tester` subagent whose prompt is assembled from `tester-brief.md` only. If that agent type isn't available
+   (a just-added or just-changed definition can take a while to load), use `general-purpose`
+   with the brief plus *"Use only these browser tools (load them with ToolSearch first): <the `tools:` list of
+   `.claude/agents/blind-tester.md`>. Don't read files, search, run commands or open any URL outside the app."*,
+   and record the degraded blindness in the report. **Before each session**, reset what the last one left: call
+   the mock's `POST /__reset` (books and reservations), and on the app's origin clear `localStorage` and
+   `sessionStorage` (`browser_evaluate`) so the tester starts signed out with no open tabs or dismissed hints,
+   since the Playwright profile persists across `browser_close`; check that the sign-in screen shows, then close the
+   browser. Screenshots go to the gitignored `.playwright-mcp/ux-tasks/` (the Playwright MCP writes only inside
+   the repo).
+6. **Check success yourself** for every job: `check-results.php` (same tinker command as the seed), the mock log
+   and known answers, as the bank states. Note the time each session starts, to tell its requests apart in the log.
+   The result is **unaided** (checked done, no detour), **detour** (checked done after a dead end or a hidden-only
+   control), **false done** (the tester said DONE but the check fails; the worst outcome, since the app made them
+   believe it worked) or **failed** (gave up, or unsure and the check fails).
+7. **Hidden-only inventory.** For each capability in `docs/product/features.md` within scope, list its entry points
+   from source and mark each as visible (a labelled control on the screen where the job starts), hover-only,
+   typed syntax, double-click, right-click, shortcut-only or palette-only. A capability with no visible entry point
+   is a finding (owner preference 17), whether or not a tester needed it.
+8. **Diagnose.** For each failed, false-done or detour job, find the cause in source (file:line) and record a §5
+   finding, reusing existing IDs where a queue row or earlier finding already covers it (then cite this run as new
+   evidence). Group jobs that fail for one root cause. Taste calls go to the owner as options with a recommendation;
+   a genuinely subjective one gets a demo offer (owner preference 15).
+9. **Outputs** (instead of §7's report layout): `docs/audits/<date>-ux-audit-tasks[-<scope>]/` with `README.md`
+   (⚑ decisions, the score as jobs done unaided out of jobs run with the delta vs the last run, per-persona summary,
+   how the run went, degraded blindness if any), `tasks.md` (one row per job × persona: result, actions, looked
+   first, stuck point, finding ID), `inventory.md` (step 7), `findings.md` (§5 format), and only the screenshots a
+   finding cites. Append a row to the bank's **Run results**. Backlog per §7.
+10. **Clean up, then commit.** Before the commit (CLAUDE.md §1a): clear the app's storage, close the browser, stop
+   the mock and any dev server you started, revoke the testers' `agent-live-check` tokens. Then one docs-only
+   commit. `docker compose stop` comes last, and only if the containers were down when you began. The fixtures
+   stay (the next run's seed resets them); say so in the report.
+
+The final reply follows §8, with the jobs-done score in place of the scorecard.
