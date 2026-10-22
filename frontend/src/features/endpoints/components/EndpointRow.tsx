@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
+import { Copy, FolderInput, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -10,6 +10,8 @@ import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
 import { fuzzyMatch } from '@/lib/fuzzyMatch'
 import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
+import { EndpointMoveDialog } from './EndpointMoveDialog'
 import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import {
   AlertDialog,
@@ -76,6 +78,9 @@ export function EndpointRow({
   const deleteEndpoint = useDeleteEndpoint(endpoint.project_id)
   const duplicateEndpoint = useDuplicateEndpoint(endpoint.project_id)
   const createEndpoint = useCreateEndpoint(endpoint.project_id)
+  // Held by the row, not the dialog, so the toast's Undo still runs after the dialog unmounts.
+  const moveEndpoint = useMoveEndpoint()
+  const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false)
   const rowRef = useRef<HTMLDivElement>(null)
 
   // Favoriting is a personal nav aid, not a content edit — available regardless of `canEdit`.
@@ -144,6 +149,36 @@ export function EndpointRow({
       },
       onSettled: () => setShowDeleteDialog(false),
     })
+  }
+
+  function handleMove(folderId: string | null, order: number, folderPath: string[]) {
+    if (folderId === endpoint.folder_id) { setIsMoveDialogOpen(false); return }
+    const { id, project_id: projectId, folder_id: previousFolderId, order: previousOrder } = endpoint
+    // Same mutation and Undo as dropping the row onto a folder in FolderTreePanel. `mutateAsync`,
+    // not `mutate` callbacks: the optimistic move re-homes this row, so it unmounts before the
+    // request settles, and a `mutate` callback never runs once its component has unmounted.
+    moveEndpoint
+      .mutateAsync({ id, projectId, folder_id: folderId, order })
+      .then(() => {
+        toast.success(`Moved "${label}"`, {
+          action: {
+            label: 'Undo',
+            onClick: () => moveEndpoint.mutate({ id, projectId, folder_id: previousFolderId, order: previousOrder }),
+          },
+        })
+        // The menu that opened the dialog went with the old row: focus the moved row where it's
+        // visible now, or else the nearest folder on its path that is (collapsed folders render no
+        // children), so a keyboard user can move the next one.
+        requestAnimationFrame(() => {
+          for (const treeId of [id, ...folderPath]) {
+            const target = document.querySelector<HTMLElement>(`[data-tree-id="${treeId}"]`)
+            if (target) { target.focus(); return }
+          }
+        })
+      })
+      // useMoveEndpoint already puts the row back in its old folder.
+      .catch(() => toast.error(`Couldn't move "${label}"`))
+      .finally(() => setIsMoveDialogOpen(false))
   }
 
   // Deep link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity,
@@ -238,6 +273,7 @@ export function EndpointRow({
         {...(treeLevel !== undefined
           ? {
               role: 'treeitem' as const,
+              'data-tree-id': endpoint.id,
               'aria-level': treeLevel,
               tabIndex: activeTreeitemId === endpoint.id ? 0 : -1,
               onFocus: () => onFocusTreeitem?.(endpoint.id),
@@ -294,13 +330,15 @@ export function EndpointRow({
           sat back on top of the Open button and silently intercepted ~80% of its click
           target (2026-08-24 role-based audit P0). `w-0` + `overflow-hidden` keep it costing
           zero row width while hidden, same as the overlay did, without occluding anything
-          once revealed. Hidden below a 257px container width — a narrower row can't fit
-          this cluster's 106px without squeezing the name past legibility (2026-08-31 UX
+          once revealed. Hidden below a 290px container width — a narrower row can't fit
+          this cluster's 106–132px beside a DELETE badge and the favorite star without squeezing the name past legibility (2026-08-31 UX
           report); the compact `MoreHorizontal` trigger below takes over at that width. */}
       <span
         className={cn(
-          'hidden @min-[257px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
-          canEdit ? 'group-hover:w-[106px] group-focus-within:w-[106px]' : 'group-hover:w-7 group-focus-within:w-7',
+          'hidden @min-[290px]:flex shrink-0 overflow-hidden items-center gap-0.5 pl-1 rounded-sm bg-accent w-0 transition-[width] duration-150',
+          canEdit
+            ? managed ? 'group-hover:w-[106px] group-focus-within:w-[106px]' : 'group-hover:w-[132px] group-focus-within:w-[132px]'
+            : 'group-hover:w-7 group-focus-within:w-7',
         )}
       >
         <button
@@ -334,6 +372,16 @@ export function EndpointRow({
             >
               <Copy size={11} />
             </button>
+            {!managed && (
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+                onClick={() => setIsMoveDialogOpen(true)}
+                aria-label={`Move ${label}`}
+                title="Move to…"
+              >
+                <FolderInput size={11} />
+              </button>
+            )}
             {managed ? (
               // Not `disabled`: it stays focusable and opens the explanation (A11Y: a disabled
               // control keeps its reason).
@@ -370,7 +418,7 @@ export function EndpointRow({
           existing right-click context menu still reaches every one of these actions. */}
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
+          className="hidden @min-[150px]:@max-[289px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
           aria-label={`More actions for ${endpoint.name ?? endpoint.path}`}
           title="More actions"
         >
@@ -391,6 +439,13 @@ export function EndpointRow({
                 <Copy size={12} className="shrink-0" />
                 Duplicate
               </DropdownMenuItem>
+              {/* A synced endpoint's folder comes from the code (ADR 038 §2); Edit explains that. */}
+              {!managed && (
+                <DropdownMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+                  <FolderInput size={12} className="shrink-0" />
+                  Move to…
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem className={deleteItemClass} onClick={() => setShowDeleteDialog(true)}>
                 {deleteItemContent}
@@ -421,6 +476,12 @@ export function EndpointRow({
             <Copy size={12} className="shrink-0" />
             Duplicate
           </ContextMenuItem>
+          {!managed && (
+            <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+              <FolderInput size={12} className="shrink-0" />
+              Move to…
+            </ContextMenuItem>
+          )}
           <ContextMenuSeparator />
           <ContextMenuItem className={deleteItemClass} onClick={() => setShowDeleteDialog(true)}>
             {deleteItemContent}
@@ -429,6 +490,15 @@ export function EndpointRow({
       )}
     </ContextMenuContent>
     </ContextMenu>
+
+    {canEdit && !managed && (
+      <EndpointMoveDialog
+        endpoint={endpoint}
+        open={isMoveDialogOpen}
+        onOpenChange={setIsMoveDialogOpen}
+        onMove={handleMove}
+      />
+    )}
 
     <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
       {managed ? (

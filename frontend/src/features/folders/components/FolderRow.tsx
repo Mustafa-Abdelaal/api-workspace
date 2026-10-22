@@ -333,6 +333,7 @@ export function FolderRow({
               ref={treeitemRef}
               type="button"
               role="treeitem"
+              data-tree-id={folder.id}
               aria-level={depth + 1}
               className="flex-1 min-w-14 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
               aria-label={folder.name}
@@ -362,8 +363,8 @@ export function FolderRow({
                 cluster just below it in the same tree (2026-08-24 launch-readiness
                 audit). A real flex sibling with an animated width, not an absolute
                 overlay — matches EndpointRow's own fix for the same click-stealing bug.
-                Hidden below a 257px container width, matching EndpointRow's identical
-                threshold — a narrow row can't fit this cluster's 106px without squeezing
+                Hidden below a 257px container width (EndpointRow's wider cluster switches
+                at 290px) — a narrow row can't fit this cluster's 106px without squeezing
                 the name past legibility (2026-08-31 UX report); the compact
                 `MoreHorizontal` trigger below takes over at that width. */}
             {canEdit && (

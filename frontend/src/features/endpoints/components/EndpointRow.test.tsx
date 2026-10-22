@@ -509,6 +509,94 @@ describe('EndpointRow', () => {
     })
   })
 
+  // ── Move to… (UX-endpoint-move-no-visible) ────────────────────────────────
+
+  describe('Move to…', () => {
+    function capturePatches() {
+      const bodies: unknown[] = []
+      server.use(
+        http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+          const body = (await request.json()) as Record<string, unknown>
+          bodies.push(body)
+          return HttpResponse.json({ data: { ...endpoint, ...body } })
+        }),
+      )
+      return bodies
+    }
+
+    it('moves the endpoint into the folder picked from the context menu, last in that folder', async () => {
+      const user = userEvent.setup()
+      const bodies = capturePatches()
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      expect(dialog).toHaveTextContent('Move “/users” to…')
+      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
+      await user.click(await screen.findByRole('option', { name: 'Users' }))
+
+      await waitFor(() => expect(bodies).toEqual([{ folder_id: '01JRTEST000000FOLD0000001', order: 0 }]))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('is a button in the row actions too, with an Undo that puts the endpoint back', async () => {
+      const user = userEvent.setup()
+      const toastSuccessSpy = vi.spyOn(toast, 'success')
+      const bodies = capturePatches()
+      renderRow()
+      await user.click(screen.getByRole('button', { name: `Move ${endpoint.name ?? endpoint.path}` }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
+      await user.click(await screen.findByRole('option', { name: 'Users' }))
+      await waitFor(() => expect(bodies).toHaveLength(1))
+
+      await waitFor(() =>
+        expect(toastSuccessSpy).toHaveBeenCalledWith(
+          `Moved "${endpoint.name ?? endpoint.path}"`,
+          expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+        ),
+      )
+      const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
+      const action = options?.action as unknown as { onClick: (e: unknown) => void }
+      action.onClick(undefined)
+      await waitFor(() => expect(bodies[1]).toEqual({ folder_id: null, order: endpoint.order }))
+      toastSuccessSpy.mockRestore()
+    })
+
+    it('says so when the move fails', async () => {
+      const user = userEvent.setup()
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+      server.use(http.patch(`${API}/endpoints/:id`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })))
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
+      await user.click(await screen.findByRole('option', { name: 'Users' }))
+      await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith(`Couldn't move "${endpoint.path}"`))
+      toastErrorSpy.mockRestore()
+    })
+
+    it('says how to make a folder when the project has none', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(`${API}/projects/:projectId/folders`, () => HttpResponse.json({ data: [] })))
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      expect(await within(dialog).findByText(/No folders yet/)).toBeInTheDocument()
+      expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
+    })
+
+    it('is not offered to a member who cannot edit', async () => {
+      renderRow({ canEdit: false })
+      fireEvent.contextMenu(getRowEl())
+      await screen.findByRole('menuitem', { name: 'Copy Link' })
+      expect(screen.queryByRole('menuitem', { name: 'Move to…' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument()
+    })
+  })
+
   // ── Copy Link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity) ─
 
   describe('Copy Link', () => {
@@ -659,6 +747,15 @@ describe('EndpointRow', () => {
       await user.click(await screen.findByRole('menuitem', { name: 'Delete (managed by sync)' }))
       expect(await screen.findByText(/Deleting it here\s+wouldn.t last/)).toBeInTheDocument()
       expect(deleteCalls).toBe(0)
+    })
+
+    it('offers no Move to…, since its folder comes from the code', async () => {
+      renderSynced()
+      await screen.findByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })
+      expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument()
+      fireEvent.contextMenu(getRowEl())
+      await screen.findByRole('menuitem', { name: 'Delete (managed by sync)' })
+      expect(screen.queryByRole('menuitem', { name: 'Move to…' })).not.toBeInTheDocument()
     })
 
     it('names the drag handle a reorder, since its folder is managed by sync', async () => {

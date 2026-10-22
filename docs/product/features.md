@@ -4,7 +4,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Accounts and projects
 - **Invite-only accounts, password or raw-token login, long sessions** — get a team in without public sign-up. (auth-accounts)
-- **Projects → folders (20 levels) → endpoints**, drag to reorder and re-nest, favorites, copy link, duplicate, delete with Undo — organize an API the way the backend is organized. (folders, endpoints)
+- **Projects → folders (20 levels) → endpoints**, drag to reorder and re-nest, **Move to…** for endpoints and folders without dragging (UX-endpoint-move-no-visible), favorites, copy link, duplicate, delete with Undo — organize an API the way the backend is organized. (folders, endpoints)
 - **Members and roles; edit right per member** (ADR 025) — everyone reads and runs; editing is the one gate. (project-management)
 - **Admin: users and projects, Verified badge** — run an install. (admin)
 - **Search everywhere** (Shift twice): endpoints, Resources, Workflows, variables, environments, projects, commands in one ranked list. (README Workspace)

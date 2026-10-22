@@ -14,7 +14,7 @@ Two words that sound similar but mean different things here:
 ## 1. Creating and organizing Endpoints
 
 - In the sidebar, click **+** next to a folder (or your project's root) to open the new-Endpoint form: method, path, whether it requires auth, and a description.
-- Drag endpoints and folders around to reorganize them — folders nest one level deep.
+- Drag endpoints and folders around to reorganize them, or use **Move to…** in an endpoint's **…** or right-click menu — folders nest up to 20 levels deep.
 - Rename, delete, move, or add a sub-folder from a folder row's hover actions or its right-click context menu.
 - Duplicate an existing endpoint from its row's context menu.
 - Delete an endpoint from its row's hover actions or context menu, after confirming in a dialog. Deleting shows a toast with an **Undo** button that re-creates the endpoint.

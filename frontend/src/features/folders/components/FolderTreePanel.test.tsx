@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { toast } from 'sonner'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -14,6 +15,7 @@ import {
   mockCreatedFolderId,
 } from '@/test/handlers'
 import { FolderTreePanel } from './FolderTreePanel'
+import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 const PROJECT_ID = mockProjects[0].id
@@ -674,5 +676,85 @@ describe('FolderTreePanel', () => {
     await user.type(screen.getByRole('textbox', { name: 'Filter endpoints' }), 'usr')
     unmount()
     expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBeUndefined()
+  })
+
+  // ── Move to… on an endpoint (UX-endpoint-move-no-visible) ──────────────────
+  // Rendered in the real tree, where the optimistic move unmounts the row before the request
+  // settles, so these cover the toast and the focus that land after that.
+
+  describe('endpoint Move to…', () => {
+    const [usersFolder, adminFolder] = mockFolders
+    const loose = { ...mockEndpoints[0], id: '01JRTEST000000ENDPMOVE001', folder_id: null, order: 2, name: 'Loose request' }
+    const inUsersA = { ...mockEndpoints[0], id: '01JRTEST000000ENDPMOVE002', folder_id: usersFolder.id, order: 3, name: 'Users A' }
+    const inUsersB = { ...mockEndpoints[0], id: '01JRTEST000000ENDPMOVE003', folder_id: usersFolder.id, order: 7, name: 'Users B' }
+    let patches: Record<string, unknown>[]
+    let rows: Endpoint[]
+
+    beforeEach(() => {
+      patches = []
+      rows = [loose, inUsersA, inUsersB]
+      server.use(
+        http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () => HttpResponse.json({ data: rows })),
+        http.patch(`${API}/endpoints/:id`, async ({ params, request }) => {
+          const body = (await request.json()) as Partial<Endpoint>
+          patches.push(body)
+          rows = rows.map((e) => (e.id === params.id ? { ...e, ...body } : e))
+          return HttpResponse.json({ data: rows.find((e) => e.id === params.id) })
+        }),
+      )
+    })
+
+    async function moveLooseTo(folderName: string) {
+      const user = userEvent.setup()
+      const row = (await screen.findByText('Loose request')).closest('[data-testid="endpoint-row"]') as HTMLElement
+      fireEvent.contextMenu(row)
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
+      if (folderName === adminFolder.name) {
+        const usersOption = await screen.findByRole('option', { name: usersFolder.name })
+        await user.click(within(usersOption).getByTestId('folder-tree-picker-expand-toggle'))
+      }
+      await user.click(await screen.findByRole('option', { name: folderName }))
+      return user
+    }
+
+    it('puts it last in a collapsed folder, toasts with Undo and focuses that folder', async () => {
+      const toastSuccessSpy = vi.spyOn(toast, 'success')
+      renderPanel()
+      await moveLooseTo(usersFolder.name)
+
+      await waitFor(() => expect(patches).toEqual([{ folder_id: usersFolder.id, order: 8 }]))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: usersFolder.name })))
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        'Moved "Loose request"',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      )
+
+      const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
+      const action = options?.action as unknown as { onClick: (e: unknown) => void }
+      action.onClick(undefined)
+      await waitFor(() => expect(patches[1]).toEqual({ folder_id: null, order: 2 }))
+      toastSuccessSpy.mockRestore()
+    })
+
+    it('focuses the nearest visible folder when the target sits inside a collapsed one', async () => {
+      renderPanel()
+      await moveLooseTo(adminFolder.name)
+      await waitFor(() => expect(patches).toEqual([{ folder_id: adminFolder.id, order: 0 }]))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: usersFolder.name })))
+    })
+
+    it('focuses the moved endpoint when its new folder is open', async () => {
+      const user = userEvent.setup()
+      renderPanel()
+      await user.click(await screen.findByRole('treeitem', { name: usersFolder.name }))
+      await screen.findByText('Users A')
+      await moveLooseTo(usersFolder.name)
+      await waitFor(() => expect(patches).toHaveLength(1))
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByText('Loose request').closest('[role="treeitem"]')),
+      )
+    })
   })
 })
