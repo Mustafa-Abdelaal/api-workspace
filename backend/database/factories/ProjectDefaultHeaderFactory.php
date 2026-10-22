@@ -15,7 +15,9 @@ class ProjectDefaultHeaderFactory extends Factory
     {
         return [
             'project_id' => Project::factory(),
-            'key' => $this->faker->word(),
+            // unique(): (project_id, key) is a unique index, so two random words colliding in one
+            // project failed count(3)->create() about once in 60 runs.
+            'key' => $this->faker->unique()->word(),
             'value' => $this->faker->word(),
             'order' => 0,
         ];
