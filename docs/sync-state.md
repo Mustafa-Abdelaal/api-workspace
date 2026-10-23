@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3583d26
+last_synced_commit: 0370c2a
+<!-- 2026-10-24 (VAR-OVERRIDE-ADD): advanced 3583d26..0370c2a; 0370c2a carries its own docs. The uncommitted slice on
+     top (Override a shared variable button, Use my own value / Overridden by you row buttons) carries its own README,
+     user/technical project-management, visual-guide caption, backlog, priorities, features.md and feedback.md edits;
+     seven visual-guide screenshots logged in docs/stale-screenshots.md. -->
 <!-- 2026-10-22 (batch HIST-MASK A + UX-variable-empty-resolves-green): advanced e03cf2c..3583d26; 95a683a and 3583d26
      are audit/backlog/priorities docs only. The uncommitted slices on top (History and Save as Example mask response
      credentials; amber empty-variable chip and post-Send note) carry their own README, user/technical history,

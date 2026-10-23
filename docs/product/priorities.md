@@ -10,7 +10,7 @@ Last ranked: 2026-10-22, after the first cold task test (23/47 jobs done unaided
 |--:|:--|:--|:--|:--|:--|
 | 1 | HIST-MASK (A) | P0 | S | done 2026-10-22 | Login responses (access tokens) and `Set-Cookie` / refreshed `Authorization` headers are saved in clear in History, and Save as Example keeps a login response's token in its body: every member reads them, and the Postman export carries example bodies out. |
 | 2 | UX-variable-empty-resolves-green | P0 | S | done 2026-10-22 | An empty variable shows green and sends `/api//books`: the wrong request goes out with no warning. |
-| 3 | VAR-OVERRIDE-ADD | P1 | S–M | promoted (2026-10-22, in batch) | The owner couldn't find how to use their own credentials on dev (2026-10-22); overrides are the personal-vs-shared answer (theme 4) and the only way a member without edit rights uses their own values. AUTH-PROFILES leans on it. |
+| 3 | VAR-OVERRIDE-ADD | P1 | S–M | done 2026-10-24 | The owner couldn't find how to use their own credentials on dev (2026-10-22); overrides are the personal-vs-shared answer (theme 4) and the only way a member without edit rights uses their own values. AUTH-PROFILES leans on it. |
 | 4 | UX-settings-entry-hidden (A) | P1 | S | promoted (2026-10-22, in batch) | Project auth, headers, members and Contract Health sit behind a hover gear; same hidden-entry pattern as VAR-OVERRIDE-ADD (owner preference 17). |
 | 5 | UX-scratchpad-save-flow (A) | P1 | M | promoted (2026-10-22, in batch) | The first loop (send, then save) breaks: the saved request loses project auth and fails at the next Send; two of four testers fell into it. |
 | 6 | HIST-MASK-REQ | P1 | S–M | proposed | Found by the HIST-MASK product review: History and Examples store the sent request body as sent, so a login's password is readable by every member and goes out in the Postman export. |
@@ -33,6 +33,7 @@ Last ranked: 2026-10-22, after the first cold task test (23/47 jobs done unaided
 | 23 | UX-workflow-a11y-focus-names, UX-workflow-flaky-banner, UX-workflow-run-render-cost, UX-workflow-history-step-count, UX-workflow-delete-history-undo, UX-workflow-sidebar-meta, UX-workflow-sidebar-reach, UX-workflow-polish-nits | P2–P3 | S–M | promoted | Accessibility, performance and polish debts in Workflows. |
 | 24 | UX-move-dialog-extra-step, UX-token-pointer-when-configured, UX-sidebar-same-name-projects, UX-export-help-wall, UX-scratchpad-no-base-url-chip, UX-project-create-side-effects, UX-member-role-default | P3 | S | audit queue | Small fixes from the 2026-10-22 runs. |
 | 25 | UX-sync-docs-ownership-contradiction, UX-urlbar-no-base-url-contrast, UX-summary-resource-zero-fields-flash, UX-search-word-order, UX-postman-shortcut-map, UX-postman-code-snippets, UX-postman-polish-nits | P3 | S | promoted | Small fixes and nits. |
+| 26 | UX-restricted-notice-what-you-can-do | P2 | S | proposed | Found by the VAR-OVERRIDE-ADD product review: the view-only notice in every module only says "ask the owner for edit access", so members without edit rights don't learn they can still run, extract and use their own values (owner preference 9). |
 
 ## Waiting on the owner
 

@@ -948,6 +948,12 @@ interface VariableState {
   pendingGlobalVariableKeyToFocus: string | null
   focusGlobalVariable: (key: string) => void
   clearPendingGlobalVariableKeyToFocus: () => void
+  /** One-shot: a personal override to jump to (a Project tab row's **Use my own value** or
+   *  **Overridden by you**) — opens the panel on the Global tab, where `GlobalTab` focuses that
+   *  override's value field and clears this. `environmentId` null = the all-environments one. */
+  pendingOverrideToFocus: { key: string; environmentId: string | null } | null
+  focusVariableOverride: (key: string, environmentId: string | null) => void
+  clearPendingOverrideToFocus: () => void
 }
 
 interface EnvironmentState {
@@ -1959,6 +1965,14 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       pendingGlobalVariableKeyToFocus: key,
     }),
   clearPendingGlobalVariableKeyToFocus: () => set({ pendingGlobalVariableKeyToFocus: null }),
+  pendingOverrideToFocus: null,
+  focusVariableOverride: (key, environmentId) =>
+    set({
+      globalVariablesPanelOpen: true,
+      globalVariablesPanelTab: 'global',
+      pendingOverrideToFocus: { key, environmentId },
+    }),
+  clearPendingOverrideToFocus: () => set({ pendingOverrideToFocus: null }),
 
   // ── Environment State ───────────────────────────────────────────────────────
   activeEnvironmentId: _storedActiveEnvironmentId,
@@ -2167,6 +2181,7 @@ export function resetUIStore() {
     pendingVariableKeyToFocus: null,
     pendingVariableEnvironmentIdToFocus: null,
     pendingGlobalVariableKeyToFocus: null,
+    pendingOverrideToFocus: null,
     sidebarSearchTrigger: 0,
     sidebarFilterQueries: {},
     commandPaletteTrigger: 0,

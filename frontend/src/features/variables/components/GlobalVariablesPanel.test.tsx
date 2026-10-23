@@ -317,7 +317,8 @@ describe('GlobalVariablesPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Expand' }))
 
       await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
-      expect(screen.queryByLabelText('Overridden by you')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Overridden by you/ })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Use my own value for username' })).toBeInTheDocument()
     })
 
     it('marks shared variables you have overridden on the Project tab', async () => {
@@ -331,7 +332,178 @@ describe('GlobalVariablesPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Expand' }))
 
       await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
-      expect(screen.getAllByLabelText('Overridden by you')).toHaveLength(1)
+      expect(screen.getAllByRole('button', { name: /Overridden by you/ })).toHaveLength(1)
+    })
+
+    it('Override a shared variable adds your override for the selected environment, with its value field focused', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
+      expect(screen.getByText(/Applies in/)).toHaveTextContent('Applies in Staging, for you only')
+      // Each shared variable with its current shared value, a credential-like one masked.
+      expect(within(listbox).getByText('shared@example.com')).toBeInTheDocument()
+      expect(within(listbox).queryByText('shared-pass')).not.toBeInTheDocument()
+
+      await user.type(screen.getByRole('combobox', { name: 'Search shared variables' }), 'pass')
+      expect(within(listbox).queryByText('username')).not.toBeInTheDocument()
+      await user.keyboard('{Enter}')
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+          { key: 'password', value: null, environment_id: 'env-1' },
+        ]),
+      )
+      await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
+      expect(within(section).getByRole('combobox', { name: 'Where your password applies' })).toHaveTextContent('Staging')
+    })
+
+    it('Override a shared variable applies in all environments when none is selected', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
+      await user.click(within(listbox).getByText('username'))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, environment_id }) => ({ key, environment_id }))).toEqual([
+          { key: 'username', environment_id: null },
+        ]),
+      )
+    })
+
+    it('Override a shared variable applies in all environments while your private local environment is selected', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging'), { ...makeEnv('env-local', 'local'), is_local: true }] }),
+        ),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-local' })
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      expect(await screen.findByText(/Applies in/)).toHaveTextContent('Applies in All environments, for you only')
+    })
+
+    it('returns focus to Override a shared variable when adding the override fails', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      server.use(
+        http.post(`${API}/projects/proj-1/variable-overrides`, () =>
+          HttpResponse.json({ message: 'The key field is invalid.', errors: { key: ['The key field is invalid.'] } }, { status: 422 }),
+        ),
+      )
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const trigger = within(section).getByRole('button', { name: 'Override a shared variable' })
+
+      await user.click(trigger)
+      await user.click(within(await screen.findByRole('listbox', { name: 'Shared variables' })).getByText('username'))
+
+      await waitFor(() => expect(trigger).toHaveFocus())
+      expect(mockVariableOverrides).toHaveLength(0)
+    })
+
+    it('moving a just-added override to another environment does not take focus back to it', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      await user.click(within(await screen.findByRole('listbox', { name: 'Shared variables' })).getByText('username'))
+      await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
+
+      await user.click(within(section).getByRole('combobox', { name: 'Where your username applies' }))
+      await user.click(await screen.findByRole('option', { name: 'All environments' }))
+      await waitFor(() => expect(mockVariableOverrides[0]?.environment_id).toBeNull())
+      await waitFor(() =>
+        expect(within(section).getByRole('combobox', { name: 'Where your username applies' })).toHaveTextContent('All environments'),
+      )
+      expect(within(section).getByRole('combobox', { name: 'Variable value' })).not.toHaveFocus()
+    })
+
+    it('picking a variable you already override there goes to that override instead of adding another', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [{ key: 'username', value: 'me@example.com' }])
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await within(section).findByDisplayValue('me@example.com')
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      await user.click(within(await screen.findByRole('listbox', { name: 'Shared variables' })).getByText('username'))
+
+      await waitFor(() => expect(within(section).getByDisplayValue('me@example.com')).toHaveFocus())
+      expect(mockVariableOverrides).toHaveLength(1)
+    })
+
+    it('Use my own value on a Project tab row adds your override for that environment and jumps to it', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      renderPanel()
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+      await user.click(await screen.findByRole('button', { name: 'Use my own value for username' }))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+          { key: 'username', value: null, environment_id: 'env-1' },
+        ]),
+      )
+      expect(screen.getByRole('tab', { name: 'Global' })).toHaveAttribute('aria-selected', 'true')
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
+    })
+
+    it('offers no Use my own value on your private local environment\'s rows', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [{ ...makeEnv('env-1', 'local'), is_local: true }] }),
+        ),
+      )
+      renderPanel()
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await user.click(await screen.findByRole('button', { name: 'Expand' }))
+
+      await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: /Use my own value/ })).not.toBeInTheDocument()
+    })
+
+    it('Overridden by you on a Project tab row goes to your override', async () => {
+      const user = userEvent.setup()
+      useSharedVariables()
+      setMockVariableOverrides('proj-1', [
+        { key: 'username', value: 'me-everywhere' },
+        { key: 'region', value: 'eu-1' },
+      ])
+      renderPanel()
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+      await user.click(await screen.findByRole('button', { name: 'Overridden by you: go to your username' }))
+
+      expect(screen.getByRole('tab', { name: 'Global' })).toHaveAttribute('aria-selected', 'true')
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await waitFor(() => expect(within(section).getByDisplayValue('me-everywhere')).toHaveFocus())
+      expect(mockVariableOverrides).toHaveLength(2)
     })
   })
 
@@ -1274,6 +1446,8 @@ describe('GlobalVariablesPanel', () => {
       await waitFor(() =>
         expect(screen.getByText(/view-only access to this project's variables/i)).toBeInTheDocument(),
       )
+      // ...and what they can still do here.
+      expect(screen.getByText(/You can still use your own value for any of them/)).toBeInTheDocument()
     })
 
     // Regression for Phase 5.12 Track 2: project/environment variable values must be
@@ -1302,6 +1476,33 @@ describe('GlobalVariablesPanel', () => {
 
       await user.click(screen.getByRole('button', { name: 'Hide variable value' }))
       expect(screen.queryByText('hunter2hunter2')).not.toBeInTheDocument()
+    })
+
+    it('a qa-role member can still use their own value for a shared variable from its row', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({ data: [makeEnvVar('ev1', 'db_password', 'hunter2hunter2')] }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+      await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+      await user.click(await screen.findByRole('button', { name: 'Use my own value for db_password' }))
+
+      await waitFor(() =>
+        expect(mockVariableOverrides.map(({ key, environment_id }) => ({ key, environment_id }))).toEqual([
+          { key: 'db_password', environment_id: 'env-1' },
+        ]),
+      )
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
     })
   })
 })

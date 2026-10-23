@@ -1,9 +1,10 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen } from 'lucide-react'
+import { useState, useEffect, useId, useMemo, useRef } from 'react'
+import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -63,13 +64,13 @@ type PanelTab = 'global' | 'project'
  *  override can target. Environment keys come from the governing environment, falling
  *  back to the first one: the backend keeps every environment of a project on the same
  *  key set, so any one of them lists them all. */
-function useOverridableVariables(projectId: string | null): VariableSuggestion[] {
+function useOverridableVariables(projectId: string | null): { variables: VariableSuggestion[]; isLoading: boolean } {
   const { environmentId } = useGoverningEnvironment(projectId)
-  const { data: environments = [] } = useEnvironmentList(projectId)
-  const { data: envVars = [] } = useEnvironmentVariableList(environmentId ?? environments[0]?.id ?? null)
-  const { data: projectVars = [] } = useProjectVariableList(projectId)
+  const { data: environments = [], isLoading: environmentsLoading } = useEnvironmentList(projectId)
+  const { data: envVars = [], isLoading: envVarsLoading } = useEnvironmentVariableList(environmentId ?? environments[0]?.id ?? null)
+  const { data: projectVars = [], isLoading: projectVarsLoading } = useProjectVariableList(projectId)
 
-  return useMemo(() => {
+  const variables = useMemo(() => {
     const seen = new Set<string>()
     const out: VariableSuggestion[] = []
     for (const v of envVars) {
@@ -86,6 +87,7 @@ function useOverridableVariables(projectId: string | null): VariableSuggestion[]
     }
     return out
   }, [envVars, projectVars])
+  return { variables, isLoading: environmentsLoading || envVarsLoading || projectVarsLoading }
 }
 
 function GlobalTab() {
@@ -97,12 +99,20 @@ function GlobalTab() {
   // Pending rows already turned into an override via the `{{` picker — their row
   // unmounts right after, and a trailing blur must not also save them as a global.
   const convertedPendingIds = useRef(new Set<string>())
-  const [focusOverrideKey, setFocusOverrideKey] = useState<string | null>(null)
+  // An override whose value field should take focus (one just created, or one jumped to from the
+  // Project tab), until its row is on screen; then the row it named, focused once per request.
+  const [focusRequest, setFocusRequest] = useState<OverrideFocusRequest | null>(null)
+  const [focusedOverride, setFocusedOverride] = useState<{ id: string; n: number } | null>(null)
+  const focusRequestCount = useRef(0)
+  function requestOverrideFocus(key: string, environmentId: string | null) {
+    focusRequestCount.current += 1
+    setFocusRequest({ key, environmentId, n: focusRequestCount.current })
+  }
 
   const { data: globals = [], isLoading } = useGlobalVariableList()
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
   const variableSuggestions = useAllVariableSuggestions()
-  const overridable = useOverridableVariables(selectedProjectId)
+  const { variables: overridable, isLoading: overridableLoading } = useOverridableVariables(selectedProjectId)
 
   // Arrived from a Search everywhere result: scroll to that row and focus it, once.
   const listRef = useRef<HTMLDivElement>(null)
@@ -113,6 +123,27 @@ function GlobalTab() {
     focusVariableRow(listRef.current, pendingGlobalVariableKeyToFocus)
     clearPendingGlobalVariableKeyToFocus()
   }, [pendingGlobalVariableKeyToFocus, isLoading, clearPendingGlobalVariableKeyToFocus])
+
+  // Arrived from a Project tab row's "Use my own value" or "Overridden by you": focus that override.
+  const pendingOverrideToFocus = useUIStore((s) => s.pendingOverrideToFocus)
+  const clearPendingOverrideToFocus = useUIStore((s) => s.clearPendingOverrideToFocus)
+  useEffect(() => {
+    if (!pendingOverrideToFocus) return
+    focusRequestCount.current += 1
+    setFocusRequest({ ...pendingOverrideToFocus, n: focusRequestCount.current })
+    clearPendingOverrideToFocus()
+  }, [pendingOverrideToFocus, clearPendingOverrideToFocus])
+
+  // Hands a focus request to its row once that row exists, and drops it, so a later change to the
+  // row (moving it to another environment) never refocuses it or reveals its value again.
+  useEffect(() => {
+    if (!focusRequest) return
+    const target = overrides.find((o) => o.key === focusRequest.key && (o.environment_id ?? null) === focusRequest.environmentId)
+    if (!target) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot per focus request, once the requested row has loaded
+    setFocusedOverride({ id: target.id, n: focusRequest.n })
+    setFocusRequest(null)
+  }, [focusRequest, overrides])
   // The `{{` picker creates an all-environments override, so a key already overridden
   // for every environment isn't offered again; per-environment ones still can be added.
   const overrideTargets = useMemo(
@@ -139,7 +170,7 @@ function GlobalTab() {
       { key, value: row.value || null },
       {
         onSuccess: () => {
-          setFocusOverrideKey(key)
+          requestOverrideFocus(key, null)
           toast.success(`Overriding {{${key}}} for you only`)
         },
       },
@@ -276,8 +307,9 @@ function GlobalTab() {
             projectName={project.name}
             overrides={overrides}
             overridable={overridable}
-            focusKey={focusOverrideKey}
-            onFocused={() => setFocusOverrideKey(null)}
+            overridableLoading={overridableLoading}
+            focusedOverride={focusedOverride}
+            onRequestFocus={requestOverrideFocus}
           />
         )}
       </div>
@@ -290,30 +322,37 @@ function GlobalTab() {
 /** The scope picker's value for an all-environments override (`environment_id` null). */
 const ALL_ENVIRONMENTS = '__all__'
 
+/** Which override row's value field to focus; `n` makes a repeat request for the same row new. */
+interface OverrideFocusRequest { key: string; environmentId: string | null; n: number }
+
 function VariableOverridesSection({
   projectId,
   projectName,
   overrides,
   overridable,
-  focusKey,
-  onFocused,
+  overridableLoading,
+  focusedOverride,
+  onRequestFocus,
 }: {
   projectId: string
   projectName: string
   overrides: VariableOverride[]
   overridable: VariableSuggestion[]
-  /** Key of an override just created from the `{{` picker — its value field takes focus. */
-  focusKey: string | null
-  onFocused: () => void
+  overridableLoading: boolean
+  /** The override row whose value field takes focus when it mounts; a new `n` focuses it again. */
+  focusedOverride: { id: string; n: number } | null
+  onRequestFocus: (key: string, environmentId: string | null) => void
 }) {
   const variableSuggestions = useAllVariableSuggestions()
   const { data: environments = [] } = useEnvironmentList(projectId)
+  // A new override applies in the environment you have selected, like the `{{variable}}` hover field;
+  // your private `local` environment is yours alone, so there it applies in all environments.
+  const { environmentId: governingEnvironmentId, environment: governingEnvironment } = useGoverningEnvironment(projectId)
+  const selectedEnvironmentId = governingEnvironment?.is_local ? null : governingEnvironmentId
+  const pickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const create = useCreateVariableOverride(projectId)
   const update = useUpdateVariableOverride(projectId)
   const remove = useDeleteVariableOverride(projectId)
-
-  useEffect(() => {
-    if (focusKey && overrides.some((o) => o.key === focusKey)) onFocused()
-  }, [focusKey, overrides, onFocused])
 
   const environmentName = (id: string | null) =>
     id == null ? 'All environments' : (environments.find((e) => e.id === id)?.name ?? 'Deleted environment')
@@ -334,6 +373,26 @@ function VariableOverridesSection({
     update.mutate({ id: override.id, payload: { environment_id: environmentId } })
   }
 
+  /** Adds your override of `key` where it applies by default, or jumps to the one you already have there. */
+  function overrideShared(key: string) {
+    const environmentId = selectedEnvironmentId
+    if (overrides.some((o) => o.key === key && (o.environment_id ?? null) === environmentId)) {
+      onRequestFocus(key, environmentId)
+      return
+    }
+    create.mutate(
+      { key, value: null, environment_id: environmentId },
+      {
+        onSuccess: () => {
+          onRequestFocus(key, environmentId)
+          toast.success(`Added your own {{${key}}} for ${environmentId ? environmentName(environmentId) : 'all environments'}: type your value`)
+        },
+        // The popover left focus for the new row; with no row, it goes back to the button.
+        onError: () => pickerTriggerRef.current?.focus(),
+      },
+    )
+  }
+
   return (
     <section className="border-t border-border/50 p-2 flex flex-col gap-1" aria-label={`Your overrides for ${projectName}`}>
       <div className="flex items-center gap-1 px-1 h-6">
@@ -343,20 +402,20 @@ function VariableOverridesSection({
         </span>
         <span
           className="ml-auto"
-          title="Replaces a shared variable's value for you only — in every environment of this project, or in just one. One environment's own override beats an all-environments one. Checked before environment and project variables everywhere a variable is resolved. Teammates keep using the shared value. Leave an override blank to fall back to the shared value."
+          title="An override is your own value for one of this project's shared variables: you get it, teammates keep the shared one. Add one with Override a shared variable below, or Use my own value on a Project tab row. It applies in every environment of this project, or in just one; one environment's own override beats an all-environments one. Checked before environment and project variables everywhere a variable is resolved. Leave an override blank to fall back to the shared value."
         >
           <Info className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
         </span>
       </div>
       {overrides.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1 leading-snug">
-          None yet. Add a variable above and type <span className="font-mono text-foreground">{'{{'}</span> in its
-          name to swap one of this project&apos;s shared values — say, a login — for your own. Or hover any{' '}
-          <span className="font-mono text-foreground">{'{{variable}}'}</span> in a request or Workflow and type your value there.
+          None yet. An override swaps one of this project&apos;s shared values, say a login, for your own; teammates
+          keep the shared one. Click <span className="text-foreground">Override a shared variable</span> below to add one.
         </p>
       )}
       {sorted.map((o) => {
         const shared = overridable.find((v) => v.key === o.key)
+        const isFocusTarget = focusedOverride?.id === o.id
         return (
           // Two lines: the panel is too narrow for name, scope and value side by side.
           <div key={o.id} className="flex flex-col gap-0.5">
@@ -378,7 +437,9 @@ function VariableOverridesSection({
                 suggestions={variableSuggestions}
                 secretLike={looksSecretLike(o.key)}
                 placeholder="blank = use shared value"
-                autoFocus={focusKey === o.key && o.environment_id == null}
+                // Remounted when a focus request names this row, so `autoFocus` also reaches a row already on screen.
+                key={isFocusTarget ? `focus-${focusedOverride.n}` : 'value'}
+                autoFocus={isFocusTarget}
               />
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
                 onClick={() => remove.mutate(o.id)}
@@ -408,7 +469,145 @@ function VariableOverridesSection({
           </div>
         )
       })}
+      <OverrideSharedVariablePicker
+        triggerRef={pickerTriggerRef}
+        projectName={projectName}
+        overridable={overridable}
+        loading={overridableLoading}
+        appliesIn={selectedEnvironmentId ? environmentName(selectedEnvironmentId) : 'All environments'}
+        onPick={overrideShared}
+      />
+      <p className="text-[10px] text-muted-foreground px-1 leading-snug">
+        Shortcuts: type <span className="font-mono text-foreground">{'{{'}</span> in a new variable&apos;s name above, or hover any{' '}
+        <span className="font-mono text-foreground">{'{{variable}}'}</span> in a request or Workflow and type your value there.
+      </p>
     </section>
+  )
+}
+
+/** The overrides section's visible add control: a searchable list of the project's shared
+ *  variables, each with its current shared value (masked when it looks like a credential). */
+function OverrideSharedVariablePicker({
+  triggerRef,
+  projectName,
+  overridable,
+  loading,
+  appliesIn,
+  onPick,
+}: {
+  triggerRef: React.RefObject<HTMLButtonElement | null>
+  projectName: string
+  overridable: VariableSuggestion[]
+  loading: boolean
+  /** Where a picked override applies: the selected environment's name, or "All environments". */
+  appliesIn: string
+  onPick: (key: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [highlighted, setHighlighted] = useState(0)
+  const inputRef = useRef<HTMLInputElement>(null)
+  // A pick hands focus to the new override's value field, so the popover must not take it back to the button.
+  const pickedRef = useRef(false)
+  const listboxId = useId()
+  const optionId = (index: number) => `${listboxId}-option-${index}`
+
+  const q = query.trim().toLowerCase()
+  const filtered = q ? overridable.filter((v) => v.key.toLowerCase().includes(q)) : overridable
+
+  function handleOpenChange(next: boolean) {
+    if (next) {
+      pickedRef.current = false
+      setQuery('')
+      setHighlighted(0)
+    }
+    setOpen(next)
+  }
+
+  function pick(v: VariableSuggestion) {
+    pickedRef.current = true
+    setOpen(false)
+    onPick(v.key)
+  }
+
+  function highlight(index: number) {
+    setHighlighted(index)
+    document.getElementById(optionId(index))?.scrollIntoView?.({ block: 'nearest' })
+  }
+
+  function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (filtered.length === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      highlight(Math.min(highlighted + 1, filtered.length - 1))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      highlight(Math.max(highlighted - 1, 0))
+    } else if (e.key === 'Enter' && filtered[highlighted]) {
+      e.preventDefault()
+      pick(filtered[highlighted])
+    }
+  }
+
+  return (
+    <Popover open={open} onOpenChange={handleOpenChange}>
+      <PopoverTrigger
+        ref={triggerRef}
+        render={<Button variant="ghost" size="sm" className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1 mt-0.5" />}
+      >
+        <Plus size={11} />
+        Override a shared variable
+      </PopoverTrigger>
+      <PopoverContent
+        className="w-72 max-w-[calc(100vw-2rem)] p-1"
+        align="start"
+        initialFocus={inputRef}
+        finalFocus={() => !pickedRef.current}
+      >
+        <Input
+          ref={inputRef}
+          className="h-7 text-xs font-mono"
+          placeholder="Search shared variables…"
+          value={query}
+          onChange={(e) => { setQuery(e.target.value); setHighlighted(0) }}
+          onKeyDown={handleKeyDown}
+          role="combobox"
+          aria-label="Search shared variables"
+          aria-autocomplete="list"
+          aria-expanded
+          aria-controls={listboxId}
+          aria-activedescendant={filtered.length > 0 ? optionId(highlighted) : undefined}
+        />
+        <p className="px-2 pt-1.5 pb-1 text-[10px] text-muted-foreground leading-snug">
+          Applies in <span className="text-foreground">{appliesIn}</span>, for you only. You can change where on its row.
+        </p>
+        {filtered.length === 0 ? (
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            {loading ? 'Loading…' : overridable.length === 0 ? `${projectName} has no shared variables yet.` : 'No shared variable matches.'}
+          </p>
+        ) : (
+          <div id={listboxId} role="listbox" aria-label="Shared variables" className="max-h-60 overflow-y-auto">
+            {filtered.map((v, index) => (
+              <div
+                key={v.key}
+                id={optionId(index)}
+                role="option"
+                aria-selected={index === highlighted}
+                className={`flex h-7 cursor-default items-center gap-2 rounded-md px-2 text-xs ${index === highlighted ? 'bg-accent text-accent-foreground' : ''}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setHighlighted(index)}
+                onClick={() => pick(v)}
+              >
+                <span className="font-mono font-medium truncate shrink-0 max-w-[55%]">{v.key}</span>
+                <span className="ml-auto font-mono text-muted-foreground truncate" title={looksSecretLike(v.key) ? undefined : v.value}>
+                  {v.value ? (looksSecretLike(v.key) ? '•'.repeat(Math.min(v.value.length, 12)) : v.value) : '(empty)'}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </PopoverContent>
+    </Popover>
   )
 }
 
@@ -663,31 +862,80 @@ function BaseUrlNearMissWarning({ variableKey }: { variableKey: string }) {
   )
 }
 
-/** Marks a shared variable the signed-in user has personally overridden — without it,
- *  editing this shared value would look like it has no effect for them. */
-function OverriddenByYouMarker({ variableKey }: { variableKey: string }) {
+/** A shared environment row's way to a personal override (VAR-OVERRIDE-ADD). Overridden here:
+ *  **Overridden by you**, a link to that override — without it, editing this shared value would
+ *  look like it has no effect for them. Otherwise **Use my own value**, which creates your
+ *  override for this environment and jumps to it; for a member who can't edit, the row's only action. */
+function OverrideRowAction({
+  variableKey,
+  envId,
+  envName,
+  overrides,
+  onCreate,
+}: {
+  variableKey: string
+  envId: string
+  envName: string
+  overrides: VariableOverride[]
+  onCreate: (key: string) => void
+}) {
+  const focusVariableOverride = useUIStore((s) => s.focusVariableOverride)
+  const own = overrides.find((o) => o.key === variableKey && o.environment_id === envId)
+  const allEnvironments = overrides.find((o) => o.key === variableKey && o.environment_id == null)
+  // The override that applies here: this environment's own beats an all-environments one; a blank one is skipped.
+  const applying = own?.value ? own : allEnvironments?.value ? allEnvironments : null
+
+  if (applying) {
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        className="h-7 w-7 p-0 shrink-0 text-primary hover:text-primary"
+        onClick={() => focusVariableOverride(variableKey, applying.environment_id ?? null)}
+        title={`Overridden by you: your own {{${variableKey}}} is used instead of this one, for you only. Click to go to it.`}
+        aria-label={`Overridden by you: go to your ${variableKey}`}
+      >
+        <UserRoundPen className="w-3 h-3" />
+      </Button>
+    )
+  }
   return (
-    <span
-      className="shrink-0 text-primary"
-      title={`You've overridden {{${variableKey}}} — your own value (Global tab → Your overrides) is used instead of this one, for you only.`}
-      aria-label={`Overridden by you`}
+    <Button
+      variant="ghost"
+      size="sm"
+      className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+      onClick={() => (own ? focusVariableOverride(variableKey, envId) : onCreate(variableKey))}
+      title={`Use my own value: your own {{${variableKey}}} in ${envName}, for you only. Teammates keep this one.`}
+      aria-label={`Use my own value for ${variableKey}`}
     >
-      <UserRoundPen className="w-3 h-3" />
-    </span>
+      <UserRoundPlus className="w-3 h-3" />
+    </Button>
   )
 }
 
 /** `prefill` is one request to show a key here (a new object each time, so picking the same
  *  variable again scrolls to it and focuses it again). */
-function EnvVariables({ envId, canEdit, prefill }: { envId: string; canEdit: boolean; prefill?: { key: string } }) {
+function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: boolean; prefill?: { key: string } }) {
+  const envId = env.id
   const [pending, setPending] = useState<PendingVar[]>([])
   const rootRef = useRef<HTMLDivElement>(null)
   const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const focusVariableOverride = useUIStore((s) => s.focusVariableOverride)
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
-  // Only an override that applies in this environment (its own, or an all-environments one).
-  const isOverridden = (key: string) =>
-    overrides.some((o) => o.key === key && !!o.value && (o.environment_id == null || o.environment_id === envId))
+  const createOverride = useCreateVariableOverride(selectedProjectId ?? '')
+  // Your private `local` environment is yours alone already, so it offers no personal override.
+  const offersOverride = selectedProjectId != null && !env.is_local
+  function createOwnValue(key: string) {
+    createOverride.mutate(
+      { key, value: null, environment_id: envId },
+      { onSuccess: () => focusVariableOverride(key, envId) },
+    )
+  }
+  const overrideAction = (key: string) =>
+    offersOverride && (
+      <OverrideRowAction variableKey={key} envId={envId} envName={env.name} overrides={overrides} onCreate={createOwnValue} />
+    )
   const variableSuggestions = useAllVariableSuggestions()
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
@@ -750,8 +998,8 @@ function EnvVariables({ envId, canEdit, prefill }: { envId: string; canEdit: boo
         <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
           <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
-          {isOverridden(v.key) && <OverriddenByYouMarker variableKey={v.key} />}
           <MaskedVariableValue value={v.value ?? ''} />
+          {overrideAction(v.key)}
         </div>
       ))}
       {canEdit && vars.map((v) => (
@@ -772,13 +1020,13 @@ function EnvVariables({ envId, canEdit, prefill }: { envId: string; canEdit: boo
             }}
             aria-label="Variable name" />
           {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
-          {isOverridden(v.key) && <OverriddenByYouMarker variableKey={v.key} />}
           <EditableVariableValue
             initialValue={v.value ?? ''}
             onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
             suggestions={variableSuggestions}
             secretLike={looksSecretLike(v.key)}
           />
+          {overrideAction(v.key)}
           <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
             <X className="w-3 h-3" />
@@ -928,7 +1176,10 @@ function ProjectTab() {
     <div className="flex-1 flex flex-col overflow-hidden">
       {!canEdit && (
         <div className="px-2 pt-2">
-          <RestrictedAccessNotice resource="variables" />
+          <RestrictedAccessNotice resource="variables">
+            You can still use your own value for any of them: click <span className="text-foreground">Use my own value</span> at the
+            end of its row, or <span className="text-foreground">Override a shared variable</span> on the Global tab. Only you get it.
+          </RestrictedAccessNotice>
         </div>
       )}
 
@@ -1070,7 +1321,7 @@ function ProjectTab() {
               {isExpanded && (
                 <div className="px-2 pb-1 bg-muted/10">
                   <EnvVariables
-                    envId={env.id}
+                    env={env}
                     canEdit={canEdit}
                     prefill={prefillTarget?.envId === env.id ? prefillTarget : undefined}
                   />

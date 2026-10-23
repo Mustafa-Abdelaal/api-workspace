@@ -264,7 +264,7 @@ empty at first, apart from a note that everything on this tab is private to your
 empty **Your overrides** section for the selected project (more on that
 [below](#your-own-overrides)):
 
-![The Variables panel's Global tab: a lock-icon note reading "Private to your account and synced across the web and desktop apps. Teammates never see these," an empty "No global variables yet" message with an Add Variable button, and below it an empty "Your overrides · Fleet Telemetry API" section explaining that typing {{ in a new variable's name swaps a shared value for your own](images/project-management/24-variables-panel-global-empty.png)
+![The Variables panel's Global tab: a lock-icon note reading "Private to your account and synced across the web and desktop apps. Teammates never see these," an empty "No global variables yet" message with an Add Variable button, and below it an empty "Your overrides · Fleet Telemetry API" section explaining what an override is, with an Override a shared variable button](images/project-management/24-variables-panel-global-empty.png)
 
 Add a variable here — a personal default, like a shorter request timeout while iterating. Type a name
 and a value, then press **Enter** (or click away) to save it:
@@ -355,7 +355,11 @@ everywhere but still empty in some environments, which is exactly what the `toke
 ### Your own overrides
 
 The `token` in **Local** is the team's shared one: everyone on the project sends requests with it. To
-use your own without handing it to anyone else, go back to the **Global** tab, click **Add Variable**,
+use your own without handing it to anyone else, click the person-with-plus icon at the end of its row
+(**Use my own value**): it adds your own `token` for Local and opens it on the **Global** tab, ready to
+type into. The **Global** tab's **Override a shared variable** button does the same from there: it
+lists this project's shared variables with their current values, and the one you pick applies in the
+environment you have selected. A third way, shown here: on the **Global** tab, click **Add Variable**
 and type `{{` in the new row's name. Instead of a normal variable name, you get a list of this
 project's shared variables:
 
@@ -371,10 +375,10 @@ From now on, anywhere `{{token}}` is used in this project, **you** get your own 
 environment (Local, Production and Staging alike), on Send, in Workflow runs, and in Login Token
 Automation. The **Applies in** dropdown under the override says where it applies — **All environments**
 here; pick one environment instead to keep a different value per environment. Your teammates keep getting the shared one. Back on the **Project** tab, the shared
-`token` row now carries a small person-with-pencil icon. That's a reminder that editing this shared
-value won't change anything for you while your override exists:
+`token` row's person-with-plus icon is now a person-with-pencil (**Overridden by you**). That's a reminder that editing this shared
+value won't change anything for you while your override exists, and clicking it takes you to your own value:
 
-![The Project tab with Local expanded: "timeout = 5," and a "token" row whose masked value has a small person-with-pencil icon beside it, marking it as overridden by you](images/project-management/39-overridden-marker.png)
+![The Project tab with Local expanded: "timeout = 5," and a "token" row with a small person-with-pencil icon at its end, marking it as overridden by you](images/project-management/39-overridden-marker.png)
 
 <details>
 <summary>⚙ Technical note</summary>

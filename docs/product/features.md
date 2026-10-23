@@ -31,7 +31,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 ## Environments and variables
 - **Shared environments with synced keys, compare view, PROD guard** (confirm once per login before writes). (project-management)
 - **Selected environment per person**, remembered across devices (F18). (project-management)
-- **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's. (VAR-01, ADR 036)
+- **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's; added from **Override a shared variable** or a row's **Use my own value**, by members without edit rights too. (VAR-01, ADR 036, VAR-OVERRIDE-ADD)
 - **Inline `{{variable}}` chips**, resolved/empty/unresolved (amber when defined but empty, with a non-blocking note after Send, UX-variable-empty-resolves-green), combobox autocomplete; secret-like values masked in the hover popover, override field and suggestions, with click-to-reveal. (endpoints, UX-variable-chip-secret-shown)
 
 ## Workflows (concurrency QA)

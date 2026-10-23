@@ -30,6 +30,11 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 Ranked in `docs/product/priorities.md`.
 
+### UX-restricted-notice-what-you-can-do The view-only notice only says what you can't do
+**Status:** proposed. **Found:** 2026-10-24 by the product review of VAR-OVERRIDE-ADD. **Level:** P2. **Size:** S.
+**Problem:** the shared view-only notice (`RestrictedAccessNotice`) in every module that has one (variables, default headers, default auth, contracts) only says *"You have view-only access … Ask the project owner for edit access."* A member without edit rights reads it as "nothing for me here", although they can still run Workflows, send requests, extract values and use their own variable values (owner preference 9). VAR-OVERRIDE-ADD added a second line on the Variables panel only.
+**Recommended shape:** each notice gets one line saying what the member can still do on that surface (the component's optional `children` line), for example on Workflows "You can still run them and extract values; your values go to your own overrides".
+
 ### HIST-MASK-REQ History and Examples save the sent request body in clear
 **Status:** proposed. **Found:** 2026-10-22 by the product review of HIST-MASK. **Level:** P1. **Size:** S–M.
 **Problem:** shared History and Examples store the sent request body with its variables filled in, so a login's password is readable by every project member, and the Postman export writes it out. HIST-MASK masked the request's `Authorization` and API-key credentials and the whole response, not the request body.
@@ -71,6 +76,9 @@ Ranked in `docs/product/priorities.md`.
 **Size:** M (skill mode, task bank, runner prompts). Changes `.claude/skills/ux-audit/`, so the reviewer checks it (feature-development §6).
 
 ### VAR-OVERRIDE-ADD Personal overrides have no visible way to add one
+
+- [x] **Done 2026-10-24 as recommended:** **Override a shared variable** under Your overrides (searchable list with shared values, credential-like ones masked; applies in the selected environment, else all; a key you already override there is focused, not duplicated) and a per-row icon button on the Project tab's environment rows, **Use my own value** (person-with-plus) or **Overridden by you** (person-with-pencil, a link to it). The panel shows no flat project-variable rows, so a project variable is reached through the button only; a private `local` environment's rows offer neither.
+
 **Status:** proposed by the user on 2026-10-22. Design settled from precedent (owner preference 15). **Promoted by the user on 2026-10-22** ("sure do 1-2", handed to `/batch-run`).
 **The user's words:** *"I've tried using the variable override feature (variables global tab override a variable on dev env with my own creds) but I as a user kept thinking on how to use it and couldn't figure it out (I know it's accessible by hovering over the variable and entering a different value then it's added) but as a user opening variables tab I couldn't figure it out as there's no add buttons or anything"*
 **Problem:** the Global tab's **Your overrides in <project>** section has no add control. Its empty state (`GlobalVariablesPanel.tsx` ~352-356) names the only two ways in, both hidden gestures: type `{{` at the start of a *new global variable's name*, or hover a `{{variable}}` chip in a request and type a value there. The Environment and Project tabs mark a row **Overridden by you** (`OverriddenByYouMarker`, ~668) but offer no way to create one. Overrides are how a member uses their own credentials without touching the team's (VAR-01, ADR 036), and the only way a member without edit rights can use their own values at all (owner preferences 8 and 9); the person who built the feature couldn't find it. The `{{`-picker path also always creates an **all-environments** override, while the job here was "my creds on dev".
