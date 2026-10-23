@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
@@ -7,9 +7,10 @@ import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } fr
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
-import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
+import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
-import { normalizeHeaderKey, redactSharedRequest } from '@/lib/headerDedupe'
+import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
+import { redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -231,7 +232,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // auth-vs-header precedence, Content-Type precedence, header de-duplication, and
     // unresolved-`{{variable}}` collection can never diverge between them again
     // (2026-08-17 audit §2.0/§9 Q1).
-    return buildExecutionRequest({
+    const built = buildExecutionRequest({
       method: draft.method,
       url: draft.url,
       pathParams,
@@ -253,6 +254,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       extraQueryParams,
       defaultContentType,
     })
+    // The params are interpolated above, before the builder sees them, so their empty
+    // variables are found here.
+    const paramEmptyKeys = emptyVariableKeys(enabledParams.map((p) => p.value), scopes)
+    if (paramEmptyKeys.length === 0) return built
+    return { ...built, emptyKeys: [...new Set([...built.emptyKeys, ...paramEmptyKeys])] }
   }, [
     draft,
     bodyMode,
@@ -281,7 +287,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // blocks a run on (`useRunScenarioSuite.ts`), now surfaced for Send too instead of only
   // the narrower malformed-URL case `describeUnresolvedUrl` already caught (2026-08-20 UX
   // audit §19-4: "apply the same pre-flight to single-request Send").
-  const unresolvedVariables = useMemo(() => buildRequest()?.unresolvedKeys ?? [], [buildRequest])
+  const preflight = useMemo(() => buildRequest(), [buildRequest])
+  const unresolvedVariables = useMemo(() => preflight?.unresolvedKeys ?? [], [preflight])
+  // Defined but empty: Send still goes out (Postman sends empty values too), and the Run view
+  // says which ones were empty (UX-variable-empty-resolves-green).
+  const emptyVariables = useMemo(() => preflight?.emptyKeys ?? [], [preflight])
+  // The empty ones the last dispatched request used, set only once a request actually goes
+  // out (not on a cancelled production confirm or a missing-host refusal); a name drops out
+  // once it has a value.
+  const [dispatchedEmptyKeys, setDispatchedEmptyKeys] = useState<string[]>([])
+  const sentEmptyVariables = useMemo(
+    () => dispatchedEmptyKeys.filter((key) => emptyVariables.includes(key)),
+    [dispatchedEmptyKeys, emptyVariables],
+  )
 
   // Reads the env-variable and override rows straight from the query cache — a token
   // refresh patches whichever one it wrote synchronously, before this hook re-renders.
@@ -300,6 +318,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     sendControllers.set(tabId, controller)
     // What the tab showed before this Send — a Stop puts it back instead of reporting a failure.
     const previous = useExecutionStore.getState().tabs[tabId]
+    setDispatchedEmptyKeys([])
     let built = buildRequest()
     if (!built) return
 
@@ -381,6 +400,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     setLoading(tabId)
+    setDispatchedEmptyKeys(built.emptyKeys)
 
     setLastExecutedRequest(tabId, request, credentialKeys)
     let result = await dispatch(request, { signal: controller.signal })
@@ -432,8 +452,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (endpointId) {
       // Shared, per-endpoint history is readable by any project member — mask the resolved
       // Authorization value (F-A10) and any API-key credential (header or query param)
-      // before it's persisted. The dispatched `request` above (and the client-only
-      // journal entry below) keep the real values.
+      // before it's persisted, and the response's credentials too (HIST-MASK): a refreshed
+      // token or session cookie in its headers, token fields in its body and any sent
+      // credential it echoes. The dispatched `request` above (and the client-only journal
+      // entry below) keep the real values.
       const shared = redactSharedRequest(request, credentialKeys)
       createHistoryEntry.mutate({
         method: request.method,
@@ -441,8 +463,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         request_headers: shared.headers,
         request_body: request.body,
         response_status_code: result.response.status,
-        response_headers: result.response.headers,
-        response_body: result.response.body,
+        response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
+        response_body: redactSharedResponseBody(result.response.body, sentCredentialValues(request, credentialKeys)),
         duration_ms: result.response.durationMs,
       })
     } else {
@@ -535,5 +557,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [oauth2Config, fetchOAuth2Token],
   )
 
-  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, credentialKeys, getNewOAuth2Token }
+  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token }
 }

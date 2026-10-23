@@ -30,6 +30,11 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 Ranked in `docs/product/priorities.md`.
 
+### HIST-MASK-REQ History and Examples save the sent request body in clear
+**Status:** proposed. **Found:** 2026-10-22 by the product review of HIST-MASK. **Level:** P1. **Size:** S–M.
+**Problem:** shared History and Examples store the sent request body with its variables filled in, so a login's password is readable by every project member, and the Postman export writes it out. HIST-MASK masked the request's `Authorization` and API-key credentials and the whole response, not the request body.
+**Recommended shape:** mask credential fields (`password`, `client_secret`, `token`…, the `CREDENTIAL_BODY_FIELDS` rule) and secret variables' values in the stored request body. **Load into Run** (History) and **Open** (Examples) put the `{{password}}` reference back where a `[redacted]` replaced a variable's value, so replay still works.
+
 ### AUTH-PROFILES Auth profiles: several named logins per project, switch role in one action
 **Status:** proposed by the user on 2026-10-22. Design pending, the switcher's placement especially. Needs an ADR and the user's confirmation before it's built (it changes auth semantics and adds tables, CLAUDE.md §1a).
 **The user's words:** *"currently it's static where it's either on/off for the selected endpoints"* … *"now to use landlord endpoints I have to manually store the access token from landlord login endpoint in variable and manually set each landlord endpoint to use it"* … *"seller/buyer/admin can all use the same login endpoint but the system they see/interact with is totally different, so now to switch between them I have to constantly change the project auth"* … *"changing the profile automatically calls the logic with this creds and gains the new auth profile token (and flag an error if that fails) so now I can immediately and freely switch between different application experiences on the fly!"*
@@ -78,6 +83,9 @@ Ranked in `docs/product/priorities.md`.
 **Size:** S–M (frontend only; the override API already exists). Tests: add from the button with the selected environment as default; **Use my own value** for a member without edit rights. Docs: handbook Variables, README.
 
 ### HIST-MASK Endpoint History saves response secrets in clear
+
+- [x] **Done 2026-10-22 as option A:** History masks response headers (`redactSharedResponseHeaders`, the OAuth 2.0 token entry's too) and History and Save as Example mask the response body with `redactSharedResponseBody` (`lib/scenarioRunRedaction.ts`, the WSEC rule: credential-named fields and echoed sent credentials). New rows only; B (backfill) still waits.
+
 **Found:** 2026-10-22 during EXTXT (8643ff5), pre-existing. **Promoted by the user on 2026-10-22: option A** ("sure do 1-2", handed to `/batch-run`); B (the backfill) still waits.
 **Problem:** History (shared with every member of the project, ADR 022) masks the request's `Authorization` and API-key credentials, but saves the **response** as received (`useExecuteRequest.ts`, `response_headers` and `response_body`). A login endpoint's history therefore holds the access token in its body, and any response's `Set-Cookie` or refreshed `Authorization` header is readable by every member. **Save as Example has the body half of the same gap:** it masks response headers (`SaveAsExampleModal.tsx`, `redactSharedResponseHeaders`) but saves the response body as received, so an example of a login keeps its token, and the Postman export writes it out. Workflow run history masks bodies (`scenarioRunRedaction.ts`) and stores no response headers.
 **Options:** **A (recommended, S):** in History, mask response headers with `redactSharedResponseHeaders` (8643ff5); in History and Save as Example, mask token values in the response body the same way Workflow run history does (WSEC); new rows only. **B:** A plus a one-off migration masking History rows and examples already stored (destructive data change, needs the user's OK, like the WSEC backfill).
@@ -565,7 +573,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-import-folder-order | P2 | S | Both | Root folders created concurrently all get order 0; the sidebar order is scrambled. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-existing-project-defaults | P2 | S | Both | Ignore duplicates starts off; the project list includes projects you can't edit (OpenAPI filters `my_can_edit`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-feedback-gaps | P2 | S | Both | Env-only refusal copy, silent non-.json drops, raw SyntaxError, v2.0/v2.1 mismatch, no count on Import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. **Shipped 2026-10-22:** amber chip with "has no value in <env>", and a non-blocking note under the URL bar after Send. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-sidebar-filter-enter-collapses | P2 | S | Power | Filter → ↓ lands on the folder, Enter collapses it, and it stays collapsed across queries. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-active-offscreen | P2 | S | Power | The active tab isn't scrolled into view (7th tab hidden at 1280px). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |

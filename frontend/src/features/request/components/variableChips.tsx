@@ -12,6 +12,7 @@ import {
   useVariableOverrideList,
 } from '@/features/variables/queries/usePersonalVariables'
 import { useVariableOverrideProjectId } from './variableOverrideProject'
+import { emptyValueWhere } from './emptyVariableSource'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 // Chip parsing lives in variableChipParsing.ts — react-refresh requires this
@@ -29,7 +30,8 @@ const fieldClass =
   'h-6 text-xs border border-input rounded-md px-1.5 font-mono bg-input/30 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring'
 
 /**
- * A single `{{varKey}}` chip: green if resolvable, red if not. Hovering shows the
+ * A single `{{varKey}}` chip: green if resolvable, amber if defined but empty (sent as an
+ * empty string, UX-variable-empty-resolves-green), red if not. Hovering shows the
  * resolved value plus a field for the user's own value — a shortcut that saves the same
  * personal Variable Override the Variables panel's "Your overrides" list edits (VAR-01),
  * for the active environment by default or for every environment. Used by every
@@ -60,6 +62,9 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
     ? suggestion.value
     : hasSessionValue ? sessionOverrides[varKey] : (suggestion?.value ?? null)
   const isResolved = hasSessionValue || suggestion !== undefined
+  // An earlier Workflow step's value only exists at run time, so it is never "empty" here.
+  const isEmpty = isResolved && !isWorkflowValue && resolvedLabel === ''
+  const emptyScope = hasSessionValue ? 'session' : suggestion?.scope
 
   const show = useCallback(() => {
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
@@ -108,6 +113,8 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
                 : <span className="truncate italic">
                     {isWorkflowValue
                       ? `${varKey} is set by an earlier step of this workflow`
+                      : isEmpty
+                        ? <EmptyValueLabel varKey={varKey} scope={emptyScope} />
                       : activeEnvironmentId
                         ? `${varKey} is not defined in the active environment`
                         : 'No environment selected'}
@@ -160,9 +167,11 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
         className={cn(
           'font-mono rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
           !inheritFontSize && 'text-xs',
-          isResolved
-            ? 'text-green-800 dark:text-green-400 bg-green-500/10 decoration-green-500/50'
-            : 'text-red-700 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
+          isEmpty
+            ? 'text-amber-800 dark:text-amber-400 bg-amber-500/10 decoration-amber-500/50'
+            : isResolved
+              ? 'text-green-800 dark:text-green-400 bg-green-500/10 decoration-green-500/50'
+              : 'text-red-700 dark:text-red-400 bg-red-500/10 decoration-red-500/50',
         )}
         onMouseEnter={show}
         onMouseLeave={scheduleHide}
@@ -174,6 +183,14 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
       {tooltip}
     </>
   )
+}
+
+/** Where an empty variable's blank value comes from, so the user knows what to fill in. */
+function EmptyValueLabel({ varKey, scope }: { varKey: string; scope: VariableSuggestion['scope'] | undefined }) {
+  const projectId = useVariableOverrideProjectId()
+  const { environment } = useGoverningEnvironment(projectId)
+  const where = emptyValueWhere(scope, environment?.name)
+  return <>{where === null ? `${varKey}'s session value is empty` : `${varKey} has no value in ${where}`}</>
 }
 
 /** Bullets in place of a secret-like value — capped, like the Variables panel's mask. */

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { buildVariableMap } from '@/lib/interpolation'
 import { dispatch, DISPATCH_CANCELLED_MESSAGE } from '@/lib/requestDispatcher'
-import { redactTokenExchange } from '@/lib/headerDedupe'
+import { redactSharedResponseHeaders, redactTokenExchange } from '@/lib/headerDedupe'
 import {
   beginAuthorizationCodeFlow,
   buildClientCredentialsTokenRequest,
@@ -73,7 +73,7 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
           request_headers: shared.request.headers,
           request_body: shared.request.body,
           response_status_code: response.status,
-          response_headers: response.headers,
+          response_headers: redactSharedResponseHeaders(response.headers, []),
           response_body: shared.response.body,
           duration_ms: response.durationMs,
         })

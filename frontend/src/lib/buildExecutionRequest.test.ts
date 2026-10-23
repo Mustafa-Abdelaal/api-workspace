@@ -234,6 +234,63 @@ describe('buildExecutionRequest — unresolved key collection', () => {
   })
 })
 
+describe('buildExecutionRequest — empty key collection (UX-variable-empty-resolves-green)', () => {
+  it('reports defined-but-empty keys in the url, base URL, headers and body, using the winning scope', () => {
+    const { emptyKeys, unresolvedKeys, request } = buildExecutionRequest({
+      method: 'POST',
+      url: '/api/{{apiVersion}}/books?limit={{pageSize}}',
+      rawBody: '{"tag":"{{tag}}","shelf":"{{shelf}}"}',
+      explicitHeaders: [{ key: 'X-Trace', value: '{{traceId}}' }],
+      // `shelf` is empty at project scope but set higher up, so it isn't empty.
+      scopes: [{ shelf: 'A1' }, { apiVersion: '', pageSize: '', tag: '', traceId: '', shelf: '', region: '' }],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://{{region}}.example.com',
+    })
+    expect(emptyKeys.sort()).toEqual(['apiVersion', 'pageSize', 'region', 'tag', 'traceId'])
+    expect(unresolvedKeys).toEqual([])
+    expect(request.url).toBe('https://.example.com/api//books?limit=')
+  })
+
+  it('ignores the Base URL when the url is absolute, or when a baseUrl variable replaces it', () => {
+    const absolute = buildExecutionRequest({
+      method: 'GET',
+      url: 'https://api.example.com/books',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ region: '' }],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://{{region}}.example.com',
+    })
+    expect(absolute.emptyKeys).toEqual([])
+    const replaced = buildExecutionRequest({
+      method: 'GET',
+      url: '/books',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ baseUrl: 'https://global.example.com', region: '' }],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://{{region}}.example.com',
+    })
+    expect(replaced.emptyKeys).toEqual([])
+    expect(replaced.request.url).toBe('https://global.example.com/books')
+  })
+
+  it('ignores the base URL while it is toggled off, and an unresolved key is not empty', () => {
+    const { emptyKeys, unresolvedKeys } = buildExecutionRequest({
+      method: 'GET',
+      url: 'https://api.example.com/{{missing}}',
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ region: '' }],
+      projectDefaultHeaders: [],
+      baseUrl: 'https://{{region}}.example.com',
+      baseUrlDisabled: true,
+    })
+    expect(emptyKeys).toEqual([])
+    expect(unresolvedKeys).toEqual(['missing'])
+  })
+})
+
 describe('buildExecutionRequest — baseUrlDisabled (Base URL toggle)', () => {
   it('sends the url exactly as typed, ignoring baseUrl, when baseUrlDisabled is true', () => {
     const { request } = buildExecutionRequest({

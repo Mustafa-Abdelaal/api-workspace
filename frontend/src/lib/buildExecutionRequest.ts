@@ -1,4 +1,4 @@
-import { interpolate, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { effectiveBaseUrlTemplate, interpolate } from '@/lib/interpolation'
 import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -13,6 +13,24 @@ const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
 function collectUnresolvedKeys(value: string, unresolved: Set<string>): void {
   for (const match of value.matchAll(UNRESOLVED_VAR_RE)) {
     unresolved.add(match[1].trim())
+  }
+}
+
+/** The `{{key}}`s in `templates` whose winning value across `scopes` (index 0 wins) is the empty
+ *  string — for request parts the caller interpolates itself, such as the Params tab's values. */
+export function emptyVariableKeys(templates: string[], scopes: Array<Record<string, string>>): string[] {
+  const variables = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
+  const empty = new Set<string>()
+  for (const template of templates) collectEmptyKeys(template, variables, empty)
+  return Array.from(empty)
+}
+
+/** Adds each `{{key}}` in a raw template whose winning value is the empty string — defined,
+ *  so it isn't unresolved, but sent as nothing (`/api//books`, UX-variable-empty-resolves-green). */
+function collectEmptyKeys(template: string, variables: Record<string, string>, empty: Set<string>): void {
+  for (const match of template.matchAll(UNRESOLVED_VAR_RE)) {
+    const key = match[1].trim()
+    if (Object.prototype.hasOwnProperty.call(variables, key) && variables[key] === '') empty.add(key)
   }
 }
 
@@ -75,6 +93,11 @@ export interface BuiltExecutionRequest {
    * URL only, via `describeUnresolvedUrl`; a step's own dry run doesn't block at all)
    * simply ignore the field. */
   unresolvedKeys: string[]
+  /** Every `{{key}}` in the URL, Base URL, headers or body that is defined but empty, so it
+   *  was sent as an empty string. Send warns about these and never blocks on them (Postman
+   *  sends empty values too). Auth fields are left out: an empty token is what Login Token
+   *  Automation and OAuth 2.0 fetch before Send. */
+  emptyKeys: string[]
 }
 
 /**
@@ -116,6 +139,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const flatVariableMap = Object.assign({}, ...[...scopes].reverse()) as Record<string, string>
 
   const unresolved = new Set<string>()
+  const empty = new Set<string>()
   const headers: Record<string, string> = {}
 
   const hasExplicitAuthHeader = explicitHeaders.some((h) => normalizeHeaderKey(h.key) === 'authorization')
@@ -140,6 +164,8 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   let body: string | null
   if (urlencodedRows && urlencodedRows.length > 0) {
     body = urlencodedRows.map((row) => {
+      collectEmptyKeys(row.key, flatVariableMap, empty)
+      collectEmptyKeys(row.value, flatVariableMap, empty)
       const key = interpolate(row.key, scopes)
       const value = interpolate(row.value, scopes)
       collectUnresolvedKeys(key, unresolved)
@@ -147,6 +173,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
       return `${encodeURIComponent(key)}=${encodeURIComponent(value)}`
     }).join('&')
   } else {
+    if (rawBody) collectEmptyKeys(rawBody, flatVariableMap, empty)
     body = rawBody ? interpolate(rawBody, scopes) : null
     if (body) collectUnresolvedKeys(body, unresolved)
   }
@@ -161,6 +188,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     const key = ph.key.trim()
     const normalizedKey = normalizeHeaderKey(key)
     if (key && !explicitHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
+      collectEmptyKeys(ph.value, flatVariableMap, empty)
       const value = interpolate(ph.value, scopes)
       collectUnresolvedKeys(value, unresolved)
       setHeader(headers, key, value)
@@ -173,6 +201,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   // surviving as a second key that later merges into one comma-joined wire value
   // (audit F-H1).
   for (const h of explicitHeaders) {
+    collectEmptyKeys(h.value, flatVariableMap, empty)
     const interpolated = interpolate(h.value, scopes)
     collectUnresolvedKeys(interpolated, unresolved)
     setHeader(headers, h.key.trim(), interpolated)
@@ -182,6 +211,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   for (const key of extractPathParamKeys(urlWithPathParams)) {
     unresolved.add(`:${key}`)
   }
+  collectEmptyKeys(urlWithPathParams, flatVariableMap, empty)
   const rawUrl = interpolate(urlWithPathParams, scopes)
   collectUnresolvedKeys(rawUrl, unresolved)
   // A bare `{pathParam}` (single-brace, Postman/Swagger-style) is never touched by
@@ -192,11 +222,15 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   for (const token of extractUrlTokens(rawUrl).pathParams) {
     unresolved.add(`{${token}}`)
   }
-  // `baseUrlDisabled` skips `resolveEffectiveBaseUrl` entirely, not just the `baseUrl`
+  // `baseUrlDisabled` skips the Base URL lookup (`effectiveBaseUrlTemplate`) entirely, not just the `baseUrl`
   // argument below — that function also falls back to a scope's own `baseUrl` variable,
   // which passing an empty `baseUrl` string alone wouldn't suppress.
-  const effectiveBase = baseUrlDisabled ? '' : resolveEffectiveBaseUrl(baseUrl, scopes)
-  let resolvedUrl = effectiveBase && !rawUrl.match(/^https?:\/\//)
+  const baseTemplate = baseUrlDisabled ? '' : effectiveBaseUrlTemplate(baseUrl, scopes)
+  const effectiveBase = baseTemplate ? interpolate(baseTemplate, scopes) : ''
+  const isAbsoluteUrl = /^https?:\/\//.test(rawUrl)
+  // Only the Base URL template actually combined with the path can send an empty value.
+  if (baseTemplate && !isAbsoluteUrl) collectEmptyKeys(baseTemplate, flatVariableMap, empty)
+  let resolvedUrl = effectiveBase && !isAbsoluteUrl
     ? combineBaseAndPath(effectiveBase, rawUrl)
     : rawUrl
 
@@ -221,5 +255,6 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   return {
     request: { method, url: resolvedUrl, headers, body },
     unresolvedKeys: Array.from(unresolved),
+    emptyKeys: Array.from(empty),
   }
 }

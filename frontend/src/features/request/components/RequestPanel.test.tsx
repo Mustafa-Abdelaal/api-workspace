@@ -1223,6 +1223,54 @@ describe('RequestPanel', () => {
       expect(dispatched).toBe(false)
     })
 
+    it('sends with a defined but empty variable, then names it in a note that clears once it has a value (UX-variable-empty-resolves-green)', async () => {
+      const user = userEvent.setup()
+      let dispatchedUrl: string | null = null
+      server.use(
+        http.get(/^https:\/\/example\.com\/api\//, ({ request }) => {
+          dispatchedUrl = request.url
+          return HttpResponse.json({})
+        }),
+      )
+      useUIStore.setState({
+        sessionOverrides: { apiVersion: '' },
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/api/{{apiVersion}}/books', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      expect(screen.queryByText(/Send used an empty value/)).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() => expect(dispatchedUrl).toBe('https://example.com/api//books'))
+      const note = await screen.findByText(/Send used an empty value/)
+      expect(note.closest('[role="status"]')).toHaveTextContent('apiVersion has an empty session value. Send used an empty value.')
+      expect(screen.queryByText(/Send blocked/i)).not.toBeInTheDocument()
+
+      act(() => useUIStore.setState({ sessionOverrides: { apiVersion: 'v2' } }))
+      await waitFor(() => expect(screen.queryByText(/Send used an empty value/)).not.toBeInTheDocument())
+    })
+
+    it('shows no empty-variable note when nothing was sent (a URL with no host)', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({
+        sessionOverrides: { apiVersion: '' },
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: '/api/{{apiVersion}}/books', headers: [], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() => expect(useExecutionStore.getState().tabs[ep1.id]?.status).toBe('error'))
+      expect(screen.queryByText(/Send used an empty value/)).not.toBeInTheDocument()
+    })
+
     it('opens the Variables panel on the tab\'s own project when the banner\'s variable name is clicked', async () => {
       const user = userEvent.setup()
       useUIStore.setState({

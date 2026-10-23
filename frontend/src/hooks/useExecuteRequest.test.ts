@@ -346,6 +346,71 @@ describe('useExecuteRequest', () => {
     expect(capturedHistoryHeaders!.Authorization).toBe('[redacted]')
   })
 
+  it('reports the empty variables a dispatched request used, Params values included (UX-variable-empty-resolves-green)', async () => {
+    let wireUrl: string | null = null
+    server.use(
+      http.get(/^https:\/\/api\.example\.com\/users/, ({ request }) => {
+        wireUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    useUIStore.setState({
+      sessionOverrides: { page: '', team: '' },
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: 'https://api.example.com/users/{{team}}', headers: [], body: '' } },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { queryParams: [{ key: 'page', value: '{{page}}', enabled: true }] }),
+    )
+    expect(result.current.sentEmptyVariables).toEqual([])
+    await act(async () => { await result.current.execute() })
+
+    expect(wireUrl).toBe('https://api.example.com/users/?page=')
+    expect([...result.current.sentEmptyVariables].sort()).toEqual(['page', 'team'])
+  })
+
+  it("masks the response's credentials in shared history: Set-Cookie, a token-named header, body tokens and an echoed credential (HIST-MASK)", async () => {
+    let historyBody: { response_headers: Record<string, string>; response_body: string } | null = null
+    server.use(
+      http.get(TEST_URL, () => HttpResponse.json(
+        { access_token: 'eyJ-live-access', user: { name: 'ada' }, echoed: 'Bearer secret-token' },
+        { headers: { 'Set-Cookie': 'session=live-cookie', 'X-Auth-Token': 'live-header-token', 'X-Request-Id': 'req-1' } },
+      )),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { response_headers: Record<string, string>; response_body: string }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'GET', url: TEST_URL,
+            request_headers: {}, request_body: null, response_status_code: 200,
+            response_headers: historyBody.response_headers, response_body: historyBody.response_body, duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer secret-token', enabled: true }],
+          body: '',
+        },
+      },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    expect(historyBody!.response_headers['x-request-id']).toBe('req-1')
+    expect(JSON.parse(historyBody!.response_body)).toEqual({ access_token: '[redacted]', user: { name: 'ada' }, echoed: '[redacted]' })
+    expect(JSON.stringify(historyBody)).not.toMatch(/live-cookie|live-header-token|eyJ-live-access|secret-token/)
+    // The response pane keeps what was received.
+    expect(useExecutionStore.getState().tabs[TAB_ID].response?.body).toContain('eyJ-live-access')
+  })
+
   it.each([
     ['header', { keyHeader: 'X-Key' }],
     ['query param', { keyLocation: 'query' as const, keyParamName: 'key' }],

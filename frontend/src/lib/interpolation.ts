@@ -67,11 +67,21 @@ export function resolveEffectiveBaseUrl(
   projectBaseUrl: string,
   scopes: Array<Record<string, string>>,
 ): string {
+  const template = effectiveBaseUrlTemplate(projectBaseUrl, scopes)
+  return template ? interpolate(template, scopes) : ''
+}
+
+/** The un-interpolated template `resolveEffectiveBaseUrl` resolves: the project Base URL, or a
+ *  `baseUrl` variable that replaces it (`''` when there is neither). */
+export function effectiveBaseUrlTemplate(
+  projectBaseUrl: string,
+  scopes: Array<Record<string, string>>,
+): string {
   const envBaseUrl = lookupVariable('baseUrl', scopes)
   const referencesBaseUrlVar = /\{\{\s*baseUrl\s*}}/.test(projectBaseUrl)
-  if (envBaseUrl && !referencesBaseUrlVar) return interpolate(envBaseUrl, scopes)
-  if (projectBaseUrl) return interpolate(projectBaseUrl, scopes)
-  if (envBaseUrl) return interpolate(envBaseUrl, scopes)
+  if (envBaseUrl && !referencesBaseUrlVar) return envBaseUrl
+  if (projectBaseUrl) return projectBaseUrl
+  if (envBaseUrl) return envBaseUrl
   return ''
 }
 

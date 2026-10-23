@@ -24,6 +24,7 @@ import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { EmptyVariablesNote } from './EmptyVariablesNote'
 import { NotSavedHint } from './NotSavedHint'
 import { pickPathParams } from '@/lib/urlTokens'
 import { getParamsBasePath } from '@/lib/urlUtils'
@@ -187,7 +188,7 @@ export function RequestPanel({
   const sendAuthType = authDraft?.authType ?? endpoint?.auth_type
   const sendAuthConfig = authDraft?.config ?? endpoint?.auth_config
 
-  const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
+  const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     authType: sendAuthType,
     authConfig: sendAuthConfig,
     projectDefaultAuthType,
@@ -537,6 +538,11 @@ export function RequestPanel({
               panel. No request was sent.
             </p>
           </div>
+        )}
+
+        {/* ── Empty-variable note: a warning, never a block (UX-variable-empty-resolves-green) ── */}
+        {!curlEditMode && sentEmptyVariables.length > 0 && (
+          <EmptyVariablesNote keys={sentEmptyVariables} projectId={tab.projectId} />
         )}
 
         {/* ── cURL edit mode — replaces execution row + sub-tabs ──────────── */}

@@ -3,6 +3,7 @@ import {
   createRunRedactionCache,
   isSecretThreadVariable,
   redactRunForHistory,
+  redactSharedResponseBody,
   sentCredentialValues,
   workflowSecretVariableKeys,
 } from '@/lib/scenarioRunRedaction'
@@ -227,5 +228,18 @@ describe('redactRunForHistory', () => {
     const c = redactRunForHistory([first, second], { session: 'sess-value-1', authToken: 'sess-value-1' }, new Set(), [], cache)
     expect(c.steps[0]).not.toBe(a.steps[0])
     expect(c.steps[0].threads[0].responseBody).toBe('{"note":"[redacted]"}')
+  })
+})
+
+describe('redactSharedResponseBody (HIST-MASK)', () => {
+  it('masks credential fields and echoed sent credentials, and leaves everything else as received', () => {
+    const body = '{"data":{"access_token":"eyJ-live-token","user":"ada"},"echo":"Bearer sent-secret-1","count":42}'
+    const masked = redactSharedResponseBody(body, ['Bearer sent-secret-1', 'sent-secret-1'])
+    expect(JSON.parse(masked)).toEqual({ data: { access_token: '[redacted]', user: 'ada' }, echo: '[redacted]', count: 42 })
+  })
+
+  it('masks a text body that echoes a sent credential, and returns a body with no secret unchanged', () => {
+    expect(redactSharedResponseBody('key was abcdef123', ['abcdef123'])).toBe('key was [redacted]')
+    expect(redactSharedResponseBody('{"name":"ada","id":7}', [])).toBe('{"name":"ada","id":7}')
   })
 })

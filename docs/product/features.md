@@ -25,14 +25,14 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 ## Contracts
 - **Request DTO and Response Resource** per endpoint, single-level Resource inheritance, Object/List/Paginated shapes. (endpoints)
 - **Drift check** on every response, Contract Health on the summary card and per project. (endpoints)
-- **Examples**: Save as Example with headers and text bodies, credentials in request and response headers masked (response bodies not yet: HIST-MASK); stale flag when the contract changes; generated "From contract" examples on synced endpoints. (endpoints, f5afff0, 8643ff5)
-- **History**: every send per endpoint, server-side, visible to members, credentials in requests masked (responses not yet: HIST-MASK). (history)
+- **Examples**: Save as Example with headers and text bodies, credentials in request and response headers and token fields in the response body masked (HIST-MASK); stale flag when the contract changes; generated "From contract" examples on synced endpoints. (endpoints, f5afff0, 8643ff5)
+- **History**: every send per endpoint, server-side, visible to members, credentials masked in requests and responses (headers, body token fields, echoed credentials; rows from 2026-10-22 on, HIST-MASK); request bodies are saved as sent (HIST-MASK-REQ, proposed). (history)
 
 ## Environments and variables
 - **Shared environments with synced keys, compare view, PROD guard** (confirm once per login before writes). (project-management)
 - **Selected environment per person**, remembered across devices (F18). (project-management)
 - **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's. (VAR-01, ADR 036)
-- **Inline `{{variable}}` chips**, resolved/unresolved, combobox autocomplete; secret-like values masked in the hover popover, override field and suggestions, with click-to-reveal. (endpoints, UX-variable-chip-secret-shown)
+- **Inline `{{variable}}` chips**, resolved/empty/unresolved (amber when defined but empty, with a non-blocking note after Send, UX-variable-empty-resolves-green), combobox autocomplete; secret-like values masked in the hover popover, override field and suggestions, with click-to-reveal. (endpoints, UX-variable-chip-secret-shown)
 
 ## Workflows (concurrency QA)
 - **Endpoint-backed steps with per-step threads and delay**; setup-then-race pattern; per-thread and batch assertions (structured rows). (scenario-suite)

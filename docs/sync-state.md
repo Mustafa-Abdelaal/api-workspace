@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: e03cf2c
+last_synced_commit: 3583d26
+<!-- 2026-10-22 (batch HIST-MASK A + UX-variable-empty-resolves-green): advanced e03cf2c..3583d26; 95a683a and 3583d26
+     are audit/backlog/priorities docs only. The uncommitted slices on top (History and Save as Example mask response
+     credentials; amber empty-variable chip and post-Send note) carry their own README, user/technical history,
+     user/technical endpoints, user scenario-suite, backlog, priorities and features.md edits. No visual-guide screenshot shows a stored
+     response body with a token, a History response header or an empty-variable chip, so none is stale. -->
 <!-- 2026-10-22 (/ux-audit fix): advanced 887ce4f..e03cf2c. 8643ff5 carries its own docs (note below); 698c192 is
      test-only; 3b2fcc1, 289f677 and 0e2da77 change the workflow and audit docs, nothing user-facing. 61fe817
      (masked secret values in the {{variable}} popover, suggestions and extract list), ba8f98a (endpoint Move to…) and

@@ -420,6 +420,22 @@ describe('VariableInput', () => {
       expect(await screen.findByText('missingVar = local-value')).toBeInTheDocument()
     })
 
+    it('marks a defined but empty variable in amber and says where it has no value (UX-variable-empty-resolves-green)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <ControlledInput
+          initialValue="/api/{{apiVersion}}/{{baseUrl}}"
+          chips
+          suggestions={[...SUGGESTIONS, { key: 'apiVersion', value: '', scope: 'project' }]}
+        />,
+      )
+      const empty = screen.getByText('{{apiVersion}}')
+      expect(empty).toHaveClass('text-amber-800')
+      expect(screen.getByText('{{baseUrl}}')).toHaveClass('text-green-800')
+      await user.hover(empty)
+      expect(await screen.findByText("apiVersion has no value in the project's variables")).toBeInTheDocument()
+    })
+
     it('shows a workflow-local variable as resolved, with its value or where it comes from, and no session override (WF-06)', async () => {
       const user = userEvent.setup()
       useUIStore.setState({ sessionOverrides: { orderId: 'session-val' } })

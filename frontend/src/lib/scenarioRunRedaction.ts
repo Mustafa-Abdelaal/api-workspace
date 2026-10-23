@@ -177,6 +177,19 @@ function maskUrl(url: string, values: string[]): string {
 }
 
 /**
+ * A response body as it may be stored where every project member can read it: endpoint History and
+ * a saved Example (HIST-MASK). Masked like a Workflow run's History copy: the value of every
+ * credential field in it (`access_token`, `password`…) and every credential the request sent
+ * (`sentValues`, from `sentCredentialValues`) wherever the body echoes it.
+ */
+export function redactSharedResponseBody(body: string, sentValues: Iterable<string>): string {
+  const values = [...new Set([...sentValues, ...credentialFieldValues(body)])]
+    .filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH)
+    .sort((a, b) => b.length - a.length)
+  return values.length === 0 ? body : maskBody(body, values)
+}
+
+/**
  * The copy of a finished run that is saved to History, which every project member can read
  * (UX-workflow-secrets-in-run-history). A secret run variable (`isSecretThreadVariable`) is stored
  * as `[redacted]`, and its value — with every credential the steps sent (`sentValues`) and every

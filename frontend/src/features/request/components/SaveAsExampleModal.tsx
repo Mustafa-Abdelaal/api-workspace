@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
+import { redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 
@@ -69,9 +70,14 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     }
 
     // A JSON body is kept as JSON; any other body (text, CSV, HTML) as text (UX-examples-text-headers).
+    // Its token fields and any credential the request sent are masked first (HIST-MASK), like the
+    // headers below: a login's example would otherwise keep the access token, and export it.
     let responseBody: Record<string, unknown> | null = null
     let responseBodyText: string | null = null
-    const responseSource = prefill?.response.body ?? result?.body
+    const receivedBody = prefill?.response.body ?? result?.body
+    const responseSource = receivedBody
+      ? redactSharedResponseBody(receivedBody, executedRequest ? sentCredentialValues(executedRequest, maskKeys) : [])
+      : receivedBody
     if (responseSource?.trim()) {
       try {
         const parsed: unknown = JSON.parse(responseSource)

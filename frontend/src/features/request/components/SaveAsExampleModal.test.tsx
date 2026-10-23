@@ -176,6 +176,34 @@ describe('SaveAsExampleModal', () => {
     expect(JSON.stringify(capturedBody)).not.toMatch(/refreshed-jwt|echoed-key|named-token/)
   })
 
+  it("masks the response body's token fields and any sent credential it echoes (HIST-MASK)", async () => {
+    const user = userEvent.setup()
+    let capturedBody: unknown = null
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { id: mockCreatedExampleId } }, { status: 201 })
+      }),
+    )
+    seedState({
+      responseBody: '{"data":{"accessToken":"eyJ-login-token","user":"ada"},"echo":"sent-api-key-1"}',
+      lastExecutedRequest: { method: 'POST', url: 'https://api.example.com/login', headers: { 'X-Key': 'sent-api-key-1' }, body: null },
+    })
+    const onClose = vi.fn()
+    renderWithProviders(
+      <SaveAsExampleModal open onClose={onClose} endpointId={ENDPOINT.id} tabId={TAB_ID} credentialKeys={{ headers: ['X-Key'], query: [] }} />,
+    )
+
+    await user.type(screen.getByLabelText('Example name'), 'Login')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
+    expect(capturedBody).toMatchObject({
+      response_body: { data: { accessToken: '[redacted]', user: 'ada' }, echo: '[redacted]' },
+    })
+    expect(JSON.stringify(capturedBody)).not.toMatch(/eyJ-login-token|sent-api-key-1/)
+  })
+
   it('maps the executed request\'s headers into request_headers, masking Authorization (Examples are shared with the project)', async () => {
     const user = userEvent.setup()
     let capturedBody: Record<string, unknown> | null = null
