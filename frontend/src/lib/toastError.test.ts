@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { toast } from 'sonner'
 import { ApiError } from '@/lib/api'
-import { toastApiError } from './toastError'
+import { toastApiError, toastSaveError } from './toastError'
 
 vi.mock('sonner', () => ({
   toast: { error: vi.fn() },
@@ -49,5 +49,26 @@ describe('toastApiError', () => {
     toastApiError(new Error('Failed to fetch'))
     expect(toast.error).toHaveBeenCalledOnce()
     expect(toast.error).toHaveBeenCalledWith('Failed to fetch')
+  })
+})
+
+describe('toastSaveError', () => {
+  beforeEach(() => {
+    vi.mocked(toast.error).mockClear()
+  })
+
+  it('names the first validation message of a 422', () => {
+    toastSaveError(new ApiError(422, { message: 'Invalid', errors: { value: ['The value field is required.'] } }), 'Header')
+    expect(toast.error).toHaveBeenCalledWith('Header not saved: The value field is required.')
+  })
+
+  it('falls back to the message when a 422 carries no field errors', () => {
+    toastSaveError(new ApiError(422, { message: 'Invalid' }), 'Base URL')
+    expect(toast.error).toHaveBeenCalledWith('Base URL not saved: Invalid')
+  })
+
+  it('reports any other error like toastApiError', () => {
+    toastSaveError(new ApiError(500, { message: 'Server error' }), 'Header')
+    expect(toast.error).toHaveBeenCalledWith('500 — Server error', { description: undefined })
   })
 })

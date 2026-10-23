@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { ArrowRight } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { ExportPostmanSection } from '@/features/projects/components/ExportPostm
 import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { canEditProject } from '@/lib/permissions'
 import { useUIStore } from '@/lib/store'
+import { toastSaveError } from '@/lib/toastError'
 import type { Project } from '@/types/project'
 
 interface OverviewTabProps {
@@ -59,6 +61,10 @@ export function OverviewTab({ project }: OverviewTabProps) {
         description: description.trim() || null,
         base_url: baseUrl.trim() || null,
       },
+    }, {
+      // UX-settings-save-feedback: the Save button alone gave no sign the change landed.
+      onSuccess: () => toast.success('Project settings saved'),
+      onError: (error) => toastSaveError(error, 'Project settings'),
     })
   }
 

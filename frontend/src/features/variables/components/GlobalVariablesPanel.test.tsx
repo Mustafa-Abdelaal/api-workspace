@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -565,11 +566,15 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
     const baseUrlInput = await screen.findByLabelText('Project Base URL')
+    const toastSuccess = vi.spyOn(toast, 'success')
     await user.type(baseUrlInput, 'https://api.example.com')
     await user.tab()
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
     expect(capturedBody).toEqual({ base_url: 'https://api.example.com' })
+    // UX-settings-save-feedback: the blur save says it landed.
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Base URL saved'))
+    toastSuccess.mockRestore()
   })
 
   it('shows "Not set" (read-only) for a restricted-role member instead of the editable input', async () => {

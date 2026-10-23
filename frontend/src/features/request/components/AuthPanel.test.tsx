@@ -45,6 +45,24 @@ describe('AuthPanel', () => {
     expect(screen.getByText(/inherited from the project/i)).toBeInTheDocument()
   })
 
+  it("names the project's default auth type in the inherited line", () => {
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'inherit' })} projectId={PROJECT_ID} tabId={TAB_ID} projectDefaultAuthType="bearer" />,
+    )
+    expect(screen.getByText(/inherited from the project's default auth \(Bearer Token\), set in/)).toBeInTheDocument()
+  })
+
+  it('links the inherited auth to Project Settings → Auth (UX-settings-entry-hidden)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'inherit' })} projectId={PROJECT_ID} tabId={TAB_ID} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Project Settings → Auth' }))
+    const state = useUIStore.getState()
+    expect(state.openTabs.some((t) => t.type === 'project' && t.projectId === PROJECT_ID)).toBe(true)
+    expect(state.activeProjectSettingsSubTab[PROJECT_ID]).toBe('auth')
+  })
+
   it('shows Bearer token input for auth_type bearer', () => {
     renderWithProviders(
       <AuthPanel endpoint={makeEndpoint({ auth_type: 'bearer' })} projectId={PROJECT_ID} tabId={TAB_ID} />,

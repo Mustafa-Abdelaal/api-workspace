@@ -2,7 +2,13 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 0370c2a
+last_synced_commit: 4f4d971
+<!-- 2026-10-24 (batch UX-settings-entry-hidden + UX-settings-save-feedback + UX-member-role-default): advanced
+     0370c2a..4f4d971; 4f4d971 (VAR-OVERRIDE-ADD) carries its own docs. The uncommitted slices on top (Project Settings
+     gear always on the selected project, Auth/Headers links to Project Settings; save toasts for Default Auth, Overview,
+     project headers and the Variables panel's Base URL, Add header button; no default role on Add member) carry their
+     own user project-management, user endpoints, visual-guide prose and features.md edits; seven visual-guide
+     screenshots logged in docs/stale-screenshots.md. README's Feature Guide names none of these controls. -->
 <!-- 2026-10-24 (VAR-OVERRIDE-ADD): advanced 3583d26..0370c2a; 0370c2a carries its own docs. The uncommitted slice on
      top (Override a shared variable button, Use my own value / Overridden by you row buttons) carries its own README,
      user/technical project-management, visual-guide caption, backlog, priorities, features.md and feedback.md edits;

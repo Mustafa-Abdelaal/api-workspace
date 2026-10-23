@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Check, Copy, Eye, EyeOff, Trash2, UserPlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -25,7 +26,7 @@ import {
 import { useProjectMembers } from '@/features/projects/queries/useProjectMembers'
 import { useAddProjectMember, useUpdateProjectMember, useRemoveProjectMember } from '@/features/projects/queries/useProjectMemberMutations'
 import { searchUsers } from '@/features/projects/api'
-import { toastApiError } from '@/lib/toastError'
+import { toastApiError, toastSaveError } from '@/lib/toastError'
 import { ASSIGNABLE_ROLES, ROLE_AVATAR_COLORS, ROLE_COLORS, ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/features/projects/constants'
 import type { Project, ProjectMember, ProjectRole } from '@/types/project'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -102,10 +103,20 @@ function MemberRow({ member, projectId, isOwner, canEdit }: MemberRowProps) {
         {canEdit && !isOwner ? (
           <Select
             value={member.role}
-            onValueChange={(v) => updateRole.mutate({ memberId: member.id, payload: { role: v ?? member.role } })}
+            onValueChange={(v) => {
+              const nextRole = (v ?? member.role) as ProjectRole
+              updateRole.mutate(
+                { memberId: member.id, payload: { role: nextRole } },
+                {
+                  // Saved on pick with no Save button, so confirm it (UX-settings-save-feedback).
+                  onSuccess: () => toast.success(`${member.user.name} is now ${ROLE_LABELS[nextRole]}`),
+                  onError: (error) => toastApiError(error),
+                },
+              )
+            }}
             disabled={updateRole.isPending}
           >
-            <SelectTrigger className="h-7 w-28 text-xs">
+            <SelectTrigger className="h-7 w-28 text-xs" aria-label={`Role of ${member.user.name}`}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -244,7 +255,9 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<{ id: string; name: string; email: string }[]>([])
   const [selectedUser, setSelectedUser] = useState<{ id: string; name: string; email: string } | null>(null)
-  const [role, setRole] = useState<ProjectRole>('backend')
+  // No default role: Backend can edit, so a quick "Add" must not grant edit by accident
+  // (UX-member-role-default). The owner picks a role for every add.
+  const [role, setRole] = useState<ProjectRole | null>(null)
   const [searchTimeout, setSearchTimeout] = useState<ReturnType<typeof setTimeout> | null>(null)
   const [searched, setSearched] = useState(false)
   const [newUserName, setNewUserName] = useState('')
@@ -279,16 +292,17 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
     setResults([])
     setSearched(false)
     setNewUserName('')
+    setRole(null)
   }
 
   function handleAdd() {
-    if (!selectedUser) return
-    addMember.mutate({ user_id: selectedUser.id, role }, { onSuccess: resetForm })
+    if (!selectedUser || !role) return
+    addMember.mutate({ user_id: selectedUser.id, role }, { onSuccess: resetForm, onError: (error) => toastSaveError(error, 'Member') })
   }
 
   function handleInviteNew() {
-    if (!newUserName.trim()) return
-    addMember.mutate({ name: newUserName.trim(), email: query.trim(), role }, { onSuccess: resetForm })
+    if (!newUserName.trim() || !role) return
+    addMember.mutate({ name: newUserName.trim(), email: query.trim(), role }, { onSuccess: resetForm, onError: (error) => toastSaveError(error, 'Member') })
   }
 
   return (
@@ -320,9 +334,9 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
             </div>
           )}
         </div>
-        <Select value={role} onValueChange={(v) => setRole(v as ProjectRole)} disabled={addMember.isPending}>
-          <SelectTrigger className="h-8 w-28 text-xs shrink-0">
-            <SelectValue />
+        <Select value={role} onValueChange={(v) => setRole(v as ProjectRole | null)} disabled={addMember.isPending}>
+          <SelectTrigger className="h-8 w-28 text-xs shrink-0" aria-label="Role for the new member">
+            <SelectValue placeholder="Pick a role" />
           </SelectTrigger>
           <SelectContent>
             {ASSIGNABLE_ROLES.map((r) => (
@@ -335,13 +349,17 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
             size="sm"
             className="h-8 px-3 text-xs shrink-0"
             onClick={handleAdd}
-            disabled={!selectedUser || addMember.isPending}
+            disabled={!selectedUser || !role || addMember.isPending}
           >
             <UserPlus size={12} className="mr-1" />
             Add
           </Button>
         )}
       </div>
+      {/* Add/Invite stay disabled without a role (UX-member-role-default); say why once the rest is filled. */}
+      {!role && (selectedUser || (showInviteNew && newUserName.trim())) && (
+        <p className="text-[11px] text-muted-foreground">Pick a role to add them.</p>
+      )}
       {showInviteNew && (
         <div className="flex flex-col gap-2 rounded-md border border-dashed border-border p-2">
           <p className="text-[11px] text-muted-foreground">
@@ -364,7 +382,7 @@ function InviteRow({ projectId, existingMemberIds }: InviteRowProps) {
               size="sm"
               className="h-8 px-3 text-xs shrink-0"
               onClick={handleInviteNew}
-              disabled={!newUserName.trim() || addMember.isPending}
+              disabled={!newUserName.trim() || !role || addMember.isPending}
             >
               <UserPlus size={12} className="mr-1" />
               Invite {query.trim()}

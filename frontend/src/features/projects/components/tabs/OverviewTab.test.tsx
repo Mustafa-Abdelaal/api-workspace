@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { OverviewTab } from './OverviewTab'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -34,6 +35,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
 
 describe('OverviewTab', () => {
   beforeEach(() => resetUIStore())
+  afterEach(() => vi.restoreAllMocks())
 
   // ── Happy path ───────────────────────────────────────────────────────────
 
@@ -59,6 +61,51 @@ describe('OverviewTab', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Base URL')).toHaveValue('https://{{env}}.example.com'))
+  })
+
+  it('confirms a save with a toast (UX-settings-save-feedback)', async () => {
+    server.use(
+      http.patch(`${API}/projects/${PROJECT_ID}`, () => HttpResponse.json({ data: makeProject({ name: 'Renamed' }) })),
+    )
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Project settings saved'))
+  })
+
+  it('names the validation message when the server rejects the save', async () => {
+    server.use(
+      http.patch(`${API}/projects/${PROJECT_ID}`, () =>
+        HttpResponse.json({ message: 'Invalid', errors: { base_url: ['The base url field must not be greater than 2048 characters.'] } }, { status: 422 }),
+      ),
+    )
+    const toastError = vi.spyOn(toast, 'error')
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() =>
+      expect(toastError).toHaveBeenCalledWith('Project settings not saved: The base url field must not be greater than 2048 characters.'),
+    )
+  })
+
+  it('reports a failed save instead of staying silent', async () => {
+    server.use(
+      http.patch(`${API}/projects/${PROJECT_ID}`, () => HttpResponse.json({ message: 'Server Error' }, { status: 500 })),
+    )
+    const toastError = vi.spyOn(toast, 'error')
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const user = userEvent.setup()
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalled())
+    expect(toastSuccess).not.toHaveBeenCalled()
   })
 
   // ── Base URL focus request (chip link) ──────────────────────────────────

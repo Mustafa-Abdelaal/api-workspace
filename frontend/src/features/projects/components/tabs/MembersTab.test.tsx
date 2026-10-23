@@ -136,6 +136,7 @@ describe('MembersTab', () => {
   })
 
   it('offers to invite a new user by name and email when search returns nothing', async () => {
+    let postedRole: string | null = null
     server.use(
       http.get(`${API}/projects/${project.id}/members`, () =>
         HttpResponse.json({ data: [ownerMember] }),
@@ -143,6 +144,7 @@ describe('MembersTab', () => {
       http.get(`${API}/users`, () => HttpResponse.json({ data: [] })),
       http.post(`${API}/projects/${project.id}/members`, async ({ request }) => {
         const body = (await request.json()) as { name: string; email: string; role: string }
+        postedRole = body.role
         return HttpResponse.json({
           data: {
             ...pendingMember,
@@ -160,9 +162,65 @@ describe('MembersTab', () => {
       expect(screen.getByText(/No existing account for/)).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('Name'), 'New Person')
+    // No role is preselected, so the invite waits for one (UX-member-role-default).
+    expect(screen.getByRole('button', { name: 'Invite newperson@example.test' })).toBeDisabled()
+    await user.click(screen.getByRole('combobox', { name: 'Role for the new member' }))
+    await user.click(await screen.findByRole('option', { name: 'QA' }))
     await user.click(screen.getByRole('button', { name: 'Invite newperson@example.test' }))
     await waitFor(() =>
       expect(screen.queryByText(/No existing account for/)).not.toBeInTheDocument(),
+    )
+    expect(postedRole).toBe('qa')
+  })
+
+  it("confirms a member's role change with a toast (UX-settings-save-feedback)", async () => {
+    server.use(
+      http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember, qaMember] })),
+      http.put(`${API}/members/${qaMember.id}`, () =>
+        HttpResponse.json({ data: { ...qaMember, role: 'backend', can_edit: true } }),
+      ),
+    )
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const user = userEvent.setup()
+    renderMembersTab()
+
+    await user.click(await screen.findByRole('combobox', { name: 'Role of Quinn QA' }))
+    await user.click(await screen.findByRole('option', { name: 'Backend' }))
+
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Quinn QA is now Backend'))
+    toastSuccess.mockRestore()
+  })
+
+  it('adds an existing user only after a role is picked, with that role (UX-member-role-default)', async () => {
+    let postedBody: { user_id?: string; role?: string } | null = null
+    server.use(
+      http.get(`${API}/projects/${project.id}/members`, () =>
+        HttpResponse.json({ data: [ownerMember] }),
+      ),
+      http.get(`${API}/users`, () => HttpResponse.json({ data: [qaMember.user] })),
+      http.post(`${API}/projects/${project.id}/members`, async ({ request }) => {
+        postedBody = (await request.json()) as { user_id: string; role: string }
+        return HttpResponse.json({ data: { ...qaMember, role: 'frontend' } }, { status: 201 })
+      }),
+    )
+    const user = userEvent.setup()
+    renderMembersTab()
+
+    await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
+    expect(screen.getByRole('combobox', { name: 'Role for the new member' })).toHaveTextContent('Pick a role')
+    await user.type(screen.getByPlaceholderText('Search by name or email…'), 'Quinn')
+    await user.click(await screen.findByRole('button', { name: /Quinn QA/ }))
+    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    expect(screen.getByText('Pick a role to add them.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('combobox', { name: 'Role for the new member' }))
+    await user.click(await screen.findByRole('option', { name: 'Frontend' }))
+    await user.click(screen.getByRole('button', { name: 'Add' }))
+
+    await waitFor(() => expect(postedBody).toEqual({ user_id: qaMember.user.id, role: 'frontend' }))
+    // The form resets to no role, so the next add is an explicit choice too.
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Role for the new member' })).toHaveTextContent('Pick a role'),
     )
   })
 

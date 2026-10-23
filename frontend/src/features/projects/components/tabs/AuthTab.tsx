@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { toast } from 'sonner'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
@@ -20,6 +21,7 @@ import type { AuthConfig } from '@/lib/authInjector'
 import type { Project } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { canEditProject } from '@/lib/permissions'
+import { toastSaveError } from '@/lib/toastError'
 
 type ProjectAuthType = Exclude<EndpointAuthType, 'inherit'>
 
@@ -72,6 +74,10 @@ export function AuthTab({ project }: AuthTabProps) {
           ? null
           : ({ ...config, type: authType } as unknown as Record<string, string>),
       },
+    }, {
+      // The Save button only dims while saving; say when it landed (UX-settings-save-feedback).
+      onSuccess: () => toast.success('Default auth saved'),
+      onError: (error) => toastSaveError(error, 'Default auth'),
     })
   }
 

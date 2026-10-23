@@ -130,7 +130,8 @@ dropdown:
 ![Typing "Sam" into the invite box, with a matching search result "Sam Rivera — sam.rivera@example.com" shown below it](images/getting-started/09-invite-search-results.png)
 
 Click their name, pick a **role** (Backend, Frontend, or QA — see the
-[roles table](project-management.md#roles) for what each can do), and click **Add**:
+[roles table](project-management.md#roles) for what each can do), and click **Add**. No role is picked
+for you, so **Add** stays disabled until you choose one:
 
 ![Sam Rivera selected in the invite box, with the role dropdown set to Backend and an enabled Add button](images/getting-started/10-invite-selected-role.png)
 
@@ -146,7 +147,7 @@ right there:
 
 ![The invite box showing "No existing account for jordan.lee+guide@example.com — provision one with a generated temporary password", with a Name field below it](images/getting-started/12-invite-new-email.png)
 
-Type their display name and click **Invite** — Postboy creates a brand-new account for them with a
+Type their display name, pick a role and click **Invite** — Postboy creates a brand-new account for them with a
 random temporary password:
 
 ![The provision panel with "Jordan Lee" typed into the Name field and an enabled "Invite jordan.lee+guide@example.com" button](images/getting-started/13-invite-new-name-filled.png)

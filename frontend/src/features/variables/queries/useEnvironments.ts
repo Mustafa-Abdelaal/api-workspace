@@ -306,7 +306,8 @@ export function useUpdateEnvironmentAuthConfig(envId: string | null) {
       if (envId) {
         void queryClient.invalidateQueries({ queryKey: environmentAuthConfigQueryKey(envId) })
       }
-      toast.success('Auth config saved')
+      // Named after the section that saves it, its only caller (UX-settings-save-feedback).
+      toast.success('Login Token Automation saved')
     },
     onError: (error) => { toastApiError(error) },
   })

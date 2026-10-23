@@ -182,14 +182,20 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
               actions cluster below all the way to the right. */}
           <span className="flex-1" aria-hidden />
         </button>
+        {/* The gear stays visible on the selected project: Project Settings (auth, headers,
+            members, integrations) has no other opener in the sidebar (UX-settings-entry-hidden). */}
+        <button
+          className={cn(
+            'shrink-0 w-6 h-6 items-center justify-center text-muted-foreground hover:text-foreground rounded-sm',
+            isSelected ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
+          )}
+          onClick={() => openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })}
+          aria-label={`Open settings for ${project.name}`}
+          title="Project Settings"
+        >
+          <Settings size={11} />
+        </button>
         <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
-          <button
-            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-            onClick={() => openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })}
-            aria-label={`Open settings for ${project.name}`}
-          >
-            <Settings size={11} />
-          </button>
           {/* Deleting is the owner's (the server 404s anyone else). */}
           {isOwner && (
             <button

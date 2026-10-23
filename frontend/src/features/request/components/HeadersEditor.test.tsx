@@ -416,6 +416,37 @@ describe('HeadersEditor', () => {
     expect(screen.getAllByRole('button', { name: 'Copy header value' })).toHaveLength(2)
   })
 
+  // ── Links to Project Settings (UX-settings-entry-hidden) ─────────────────
+
+  it('links inherited project headers and inherited auth to their Project Settings tabs', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    renderEditor({
+      projectId: 'proj-1',
+      projectDefaultHeaders: [
+        { id: 'dh-1', project_id: 'proj-1', key: 'Accept', value: 'application/json', order: 0, created_at: '', updated_at: '' },
+      ],
+      authType: 'inherit',
+      authConfig: null,
+      projectDefaultAuthType: 'bearer',
+      projectDefaultAuthConfig: { type: 'bearer', token: 'project-token' },
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Project Settings → Headers' }))
+    expect(useUIStore.getState().activeProjectSettingsSubTab['proj-1']).toBe('headers')
+    expect(useUIStore.getState().openTabs.some((t) => t.type === 'project' && t.projectId === 'proj-1')).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Project Settings → Auth' }))
+    expect(useUIStore.getState().activeProjectSettingsSubTab['proj-1']).toBe('auth')
+  })
+
+  it('shows no Project Settings link when nothing is inherited', () => {
+    seedDraft()
+    renderEditor({ projectId: 'proj-1', projectDefaultHeaders: [], authType: 'bearer', authConfig: { type: 'bearer', token: 'own' } })
+
+    expect(screen.queryByText(/Inherited rows are set in/)).not.toBeInTheDocument()
+  })
+
   // ── Project default header de-duplication (Phase 6.2 P0-2) ────────────────
 
   it('renders a project default header only once when the project has two rows differing only by key case', () => {

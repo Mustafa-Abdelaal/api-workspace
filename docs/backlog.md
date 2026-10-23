@@ -502,7 +502,7 @@ Blind testers failed or detoured on these; the full text is in [findings](audits
 ### ⚑ Requests can't be moved into a folder without dragging (UX-endpoint-move-no-visible) — **SHIPPED 2026-10-22 (ba8f98a), option A; B (tree multi-select with bulk Move to…, M) stays proposed**
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** T-FLD-01 failed for all three testers who tried it: the endpoint menu has no *Move to…* (folders do), drag is the only quick way, and the Edit-dialog route costs ~5 clicks or ~16 keys per request. **Options:** A (recommended) *Move to…* on the endpoint "…" and right-click menus, reusing the folder picker; B A plus tree multi-select with bulk Move (M). **Size:** S (A). **Decision needed:** promote A.
 
-### ⚑ Project Settings has no visible way in (UX-settings-entry-hidden)
+### ⚑ Project Settings has no visible way in (UX-settings-entry-hidden) — **SHIPPED 2026-10-24**, option A
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** the only opener is a hover gear on the project row (`ProjectNavItem.tsx:185`); auth, headers, members, Contract Health and Integrations sit behind it, and the request's "inherited from the project's default configuration" doesn't link there (owner preference 17). **Options:** A (recommended) gear always visible on the selected project + links from the Auth and Headers tabs; B a *Project settings* entry in the top bar. **Size:** S. **Decision (user, 2026-10-22):** promote **A** ("sure do 1-2", handed to `/batch-run`).
 
 ### ⚑ Saving a quick request goes through "Import from cURL" (UX-scratchpad-save-flow)
@@ -598,7 +598,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-openapi-import-preview-paths | P3 | S | Power | The OpenAPI preview shows `{}` paths; show the original path. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-polish-nits | P3 | S | Both | Dead ResponseDisplay.tsx; colour-only tab status dot; status aria-labels replace visible text. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-endpoint-move-no-visible ⚑ | P1 | S | Both | No *Move to…* for requests; T-FLD-01 failed for every tester. Add it to the endpoint menus (folder picker). **Shipped 2026-10-22 (ba8f98a).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-settings-entry-hidden ⚑ | P1 | S | Both | Project Settings opens only from a hover gear; show it on the selected project and link from the Auth/Headers tabs. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-settings-entry-hidden ⚑ | P1 | S | Both | Project Settings opens only from a hover gear; show it on the selected project and link from the Auth/Headers tabs. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-save-flow ⚑ | P1 | M | Both | *Save as Endpoint…* = cURL import: no name/folder, auth none, host swapped and unsendable. A real save dialog. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-variable-chip-secret-shown ⚑ | P1 | S | Both | `{{password}}` popover shows the value in clear; mask with `looksSecretLike` + reveal. **Shipped 2026-10-22 (61fe817).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-token-automation-silent ⚑ | P1 | S | Both | Login Token Automation: no description, silent success, misleading placeholders. **Shipped 2026-10-22 (e03cf2c).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -613,14 +613,14 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-palette-focus | P2 | S | Power | Search everywhere doesn't preselect its result; focus lands on the env selector after opening. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-base-url-chip | P3 | S | Beginner | "No base URL" chip beside an absolute URL and in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-create-side-effects | P3 | S | Beginner | New project switches the workspace and adds unannounced environments. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-viewonly-contract-nudge | P3 | S | QA | "Save as Resource" nudge shown to members who can't edit. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-member-role-default | P3 | S | Both | Add member defaults to Backend (can edit); no default instead. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-member-role-default | P3 | S | Both | Add member defaults to Backend (can edit); no default instead. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-token-refresh-readonly | P2 | S | QA | A member who can't edit sees the automation summary but has no *Refresh Token* / "Log in now"; it would write to their own override (WF-ANY-01). | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-move-dialog-extra-step | P3 | S | Power | Move to… dialogs (endpoint and folder) need a click on *Select folder* before picking; open the list with the dialog, name the target in the "Moved" toasts, show the New folder icon in the empty-state copy. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-token-pointer-when-configured | P3 | S | Both | The Extractions pointer says "use Login Token Automation" even when it's already set up for this environment; say "already logs in for {{token}} here". | [report](audits/2026-10-22-ux-audit-fix/findings.md) |

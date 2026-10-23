@@ -48,13 +48,16 @@ Environment" (singular); in the current implementation it's actually two — `de
 
 ## 2. Opening Project Settings
 
-Hover a project row to reveal a gear icon — **Open settings for `<project name>`** — next to the
-delete icon:
+The selected project's row always shows a gear icon — **Open settings for `<project name>`**; on the
+other rows it appears when you hover or focus them, next to the delete icon.
 
-Click it to open **Project Settings**, which replaces the endpoint-detail view in the main panel with
+Click the gear to open **Project Settings**, which replaces the endpoint-detail view in the main panel with
 its own six-tab strip: **Overview**, **Auth**, **Headers**, **Members**, **Integrations**, **Contract Health**:
 
 ![The full workspace with Project Settings open for Fleet Telemetry API: the six-tab strip (Overview, Auth, Headers, Members, Integrations, Contract Health) with the Overview tab active, showing the Name field and empty Description/Base URL fields, with the Remove-string and Export sections below](images/project-management/05-settings-tabs-full.png)
+
+An endpoint's Auth and Headers tabs also link to **Project Settings → Auth** and **→ Headers** when they show
+something inherited from the project.
 
 ---
 
@@ -182,7 +185,8 @@ Every project starts with two seeded default headers, `Content-Type` and `Accept
 
 ![The Headers tab showing two rows: Content-Type / application/json, and Accept / application/json](images/project-management/13-headers-starter.png)
 
-Add a new one by filling the blank row at the bottom and clicking the **+** button:
+Add a new one by filling the blank row at the bottom and clicking **Add header** under it; a short
+**Header "X-Fleet-Client" added** message confirms it:
 
 ![The Headers tab with a new row filled in: Key "X-Fleet-Client," Value "dispatch-console," above the empty Key/Value inputs](images/project-management/14-headers-new-filled.png)
 

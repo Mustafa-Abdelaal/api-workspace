@@ -4,6 +4,10 @@ Everything you build in Postboy — endpoints, workflows, saved examples — liv
 
 This guide covers the six Project Settings tabs (**Overview**, **Auth**, **Headers**, **Members**, **Integrations**, **Contract Health**), plus Environments & Variables, which live in their own panel but are really an extension of project settings.
 
+**Opening Project Settings.** Click the gear icon on the project's row in the sidebar. On the selected project the gear is always shown; on the other projects it appears when you hover or focus the row. You can also get there from a request: an endpoint whose Auth is **Inherit from Project** says so on its Auth tab, naming the project's default type (for example **Bearer Token**), with a **Project Settings → Auth** link, and its Headers tab has a line under the inherited rows linking to **Project Settings → Headers** (and to **Auth** when the Authorization row is inherited).
+
+**Saving.** These saves confirm themselves with a short message in the corner: **Default auth saved**, **Login Token Automation saved**, **Project settings saved** (Overview), **Header "X-Api-Key" added** or **saved**, a member's role change (**Sam Rivera is now QA**), and **Base URL saved** when you change it from the Variables panel. If a save fails, the message says why instead, for example a header whose value is empty or whose name repeats another one; a header edit the server refused shows its saved value again.
+
 > Prefer pictures? [Project Management — A Visual Walkthrough](visual-guide-project-management.md) covers project creation, every tab except Integrations (§8 below), and the Environments & Variables panel with actual screenshots.
 
 ---
@@ -143,6 +147,8 @@ Anything listed here gets automatically attached to every request sent under thi
 
 Header values support `{{variable}}` too, just like everything else.
 
+To add one, type its key and value in the empty row at the bottom and click **Add header** (or press Enter in the value field); it stays disabled until both are filled. Editing an existing row saves when you leave the field. Both confirm with a short message.
+
 ---
 
 ## 5. Members & Roles
@@ -163,8 +169,8 @@ flowchart TD
     F --> G["They appear under 'Pending — not yet signed in'"]
 ```
 
-- **They already have a Postboy account** — pick them from the search results, choose a role, click Add. Done.
-- **They don't have an account yet** — if what you typed looks like an email and nobody matches, Postboy offers to provision a brand-new account for them right there. You give a display name, and a fresh account is created with a randomly generated temporary password.
+- **They already have a Postboy account** — pick them from the search results, choose a role, click Add. Done. No role is picked for you (the box reads **Pick a role**), so **Add** stays disabled until you choose one (a line under the box says **Pick a role to add them.**); this keeps a quick click from giving someone Backend's edit rights by accident. After each add the role box is empty again.
+- **They don't have an account yet** — if what you typed looks like an email and nobody matches, Postboy offers to provision a brand-new account for them right there. You give a display name and pick a role, and a fresh account is created with a randomly generated temporary password.
 
 ### Handing off a temporary password
 

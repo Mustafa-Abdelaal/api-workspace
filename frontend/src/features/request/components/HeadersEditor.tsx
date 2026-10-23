@@ -127,6 +127,16 @@ export function HeadersEditor({
   const setHeadersBulk = useUIStore((s) => s.setHeadersBulk)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED)
   const toggleDisabledProjectHeader = useUIStore((s) => s.toggleDisabledProjectHeader)
+  const openTab = useUIStore((s) => s.openTab)
+  const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
+
+  // Inherited rows are edited in Project Settings, which otherwise opens only from the sidebar
+  // gear (UX-settings-entry-hidden).
+  function openProjectSettings(subTab: 'headers' | 'auth') {
+    if (!projectId) return
+    setProjectSettingsSubTab(projectId, subTab)
+    openTab({ type: 'project', id: projectId, endpointId: '', projectId })
+  }
 
   // Persistence happens only via RequestPanel's manual Save action (2026-08-30
   // auto-save removal); the unsaved-changes dot is now derived directly from a
@@ -306,6 +316,32 @@ export function HeadersEditor({
           })}
           {headers.length > 0 && <div className="h-px bg-border/20 my-0.5" />}
         </>
+      )}
+
+      {projectId && (visibleProjectDefaults.length > 0 || authHeaderRow?.inherited) && (
+        <p className="px-0.5 pb-1 text-[10px] text-muted-foreground">
+          Inherited rows are set in{' '}
+          {visibleProjectDefaults.length > 0 && (
+            <button
+              type="button"
+              className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+              onClick={() => openProjectSettings('headers')}
+            >
+              Project Settings → Headers
+            </button>
+          )}
+          {visibleProjectDefaults.length > 0 && authHeaderRow?.inherited && ' and '}
+          {authHeaderRow?.inherited && (
+            <button
+              type="button"
+              className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+              onClick={() => openProjectSettings('auth')}
+            >
+              Project Settings → Auth
+            </button>
+          )}
+          .
+        </p>
       )}
 
       <div

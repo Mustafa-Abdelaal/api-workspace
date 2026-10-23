@@ -27,15 +27,19 @@ interface AuthPanelProps {
    * this project's auth helper meaningless. The config here still edits (and Save
    * still persists) the endpoint's real Auth settings for when the toggle is back on. */
   baseUrlDisabled?: boolean
+  /** The project's Default Auth type, named in the "inherited" line when known. */
+  projectDefaultAuthType?: EndpointAuthType | null
 }
 
-export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
   // before a manual Save persists it.
   const authDraft = useUIStore((s) => s.authDrafts[tabId])
   const setAuthDraft = useUIStore((s) => s.setAuthDraft)
+  const openTab = useUIStore((s) => s.openTab)
+  const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
   const suggestions = useAllVariableSuggestions(projectId)
 
   const authType = authDraft?.authType ?? endpoint.auth_type
@@ -47,6 +51,17 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
 
   function patch(update: Partial<AuthConfig>) {
     setAuthDraft(tabId, authType, { ...config, ...update })
+  }
+
+  const inheritedLabel = projectDefaultAuthType
+    ? AUTH_TYPES.find((t) => t.value === (projectDefaultAuthType === 'inherit' ? 'none' : projectDefaultAuthType))?.label
+    : undefined
+
+  // The inherited auth lives in Project Settings, which otherwise opens only from the sidebar
+  // gear (UX-settings-entry-hidden).
+  function openProjectAuthSettings() {
+    setProjectSettingsSubTab(projectId, 'auth')
+    openTab({ type: 'project', id: projectId, endpointId: '', projectId })
   }
 
   return (
@@ -219,7 +234,16 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false 
 
       {authType === 'inherit' && (
         <p className="text-xs text-muted-foreground">
-          Auth settings are inherited from the project's default configuration.
+          Auth settings are inherited from the project's default auth
+          {inheritedLabel ? ` (${inheritedLabel})` : ''}, set in{' '}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+            onClick={openProjectAuthSettings}
+          >
+            Project Settings → Auth
+          </button>
+          .
         </p>
       )}
 

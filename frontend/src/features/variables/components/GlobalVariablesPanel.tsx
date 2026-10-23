@@ -1,6 +1,7 @@
 import { useState, useEffect, useId, useMemo, useRef } from 'react'
 import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus } from 'lucide-react'
 import { toast } from 'sonner'
+import { toastSaveError } from '@/lib/toastError'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
@@ -1131,7 +1132,14 @@ function ProjectTab() {
     if (!project) return
     const trimmed = value.trim()
     if (trimmed !== (project.base_url ?? '')) {
-      updateProject.mutate({ id: project.id, payload: { base_url: trimmed || null } })
+      // Committed on blur/Enter with no Save button, so confirm it (UX-settings-save-feedback).
+      updateProject.mutate(
+        { id: project.id, payload: { base_url: trimmed || null } },
+        {
+          onSuccess: () => toast.success(trimmed ? 'Base URL saved' : 'Base URL cleared'),
+          onError: (error) => toastSaveError(error, 'Base URL'),
+        },
+      )
     }
   }
 

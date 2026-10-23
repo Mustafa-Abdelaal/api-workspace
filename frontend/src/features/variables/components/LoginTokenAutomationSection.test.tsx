@@ -261,12 +261,17 @@ describe('LoginTokenAutomationSection', () => {
     fireEvent.change(screen.getByLabelText('JSON field name the username is sent as'), { target: { value: 'email' } })
     fireEvent.change(screen.getByLabelText('JSON field name the password is sent as'), { target: { value: 'pass' } })
 
+    const toastSuccess = vi.spyOn(toast, 'success')
     await user.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(capturedBody).toEqual(expect.objectContaining({
       username_field: 'email',
       password_field: 'pass',
     })))
+    // UX-settings-save-feedback: the Save confirms itself.
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Login Token Automation saved'))
+    expect(toastSuccess).toHaveBeenCalledTimes(1)
+    toastSuccess.mockRestore()
   })
 
   // ── Token variable key (audit F-A5 / F-A2) ─────────────────────────────────

@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockFolders, mockResources } from '@/test/handlers'
 import type { Environment } from '@/types/variable'
 import { ProjectNavItem } from './ProjectNavItem'
@@ -111,6 +112,27 @@ describe('ProjectNavItem', () => {
   it('shows a settings button in the hover area', () => {
     renderItem()
     expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toBeInTheDocument()
+  })
+
+  it('keeps the settings gear visible on the selected project, and hover-only on the others (UX-settings-entry-hidden)', () => {
+    const { unmount } = renderItem({ isSelected: true })
+    const selectedGear = screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })
+    expect(selectedGear).toHaveClass('flex')
+    expect(selectedGear).not.toHaveClass('hidden')
+    // Delete stays hover-only even on the selected project.
+    expect(screen.getByRole('button', { name: `Delete ${mockProject.name}` }).parentElement).toHaveClass('hidden')
+    unmount()
+
+    renderItem({ isSelected: false })
+    expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toHaveClass('hidden', 'group-hover:flex')
+  })
+
+  it('opens the project settings tab from the gear', async () => {
+    resetUIStore()
+    const user = userEvent.setup()
+    renderItem({ isSelected: true })
+    await user.click(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` }))
+    expect(useUIStore.getState().openTabs.some((t) => t.type === 'project' && t.projectId === mockProject.id)).toBe(true)
   })
 
   // ── Rename — entering edit mode via double-click ──────────────────────────

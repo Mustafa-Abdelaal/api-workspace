@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { Plus, Trash2 } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
@@ -12,6 +13,8 @@ import {
 } from '@/features/projects/queries/useProjectDefaultHeaderMutations'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import { canEditProject } from '@/lib/permissions'
+import { toastSaveError } from '@/lib/toastError'
+import { Button } from '@/components/ui/button'
 
 interface HeaderRowProps {
   header: ProjectDefaultHeader
@@ -28,8 +31,25 @@ function HeaderRow({ header, projectId, canEdit, suggestions }: HeaderRowProps) 
 
   function handleBlur() {
     if (key.trim() === header.key && value === header.value) return
-    if (!key.trim()) return
-    updateHeader.mutate({ id: header.id, payload: { key: key.trim(), value } })
+    // An emptied key isn't sent; show the saved row again rather than edits the server never got.
+    if (!key.trim()) {
+      setKey(header.key)
+      setValue(header.value)
+      return
+    }
+    // Saved on blur with no Save button, so confirm it (UX-settings-save-feedback).
+    updateHeader.mutate(
+      { id: header.id, payload: { key: key.trim(), value } },
+      {
+        onSuccess: () => toast.success(`Header "${key.trim()}" saved`),
+        onError: (error) => {
+          // The server kept the old row, so the fields show it again.
+          setKey(header.key)
+          setValue(header.value)
+          toastSaveError(error, 'Header')
+        },
+      },
+    )
   }
 
   if (!canEdit) {
@@ -86,40 +106,57 @@ function AddHeaderRow({ projectId, nextOrder, suggestions }: AddHeaderRowProps) 
 
   function handleAdd() {
     const trimmedKey = key.trim()
-    if (!trimmedKey) return
+    // The server requires a value too.
+    if (!trimmedKey || !value.trim()) return
     createHeader.mutate(
       { key: trimmedKey, value, order: nextOrder },
-      { onSuccess: () => { setKey(''); setValue('') } },
+      {
+        onSuccess: () => {
+          setKey('')
+          setValue('')
+          toast.success(`Header "${trimmedKey}" added`)
+        },
+        onError: (error) => toastSaveError(error, 'Header'),
+      },
     )
   }
 
   return (
-    <div className="grid grid-cols-[1fr_2fr_auto] gap-2 items-center mt-1">
-      <VariableInput
-        className="h-7 text-xs font-mono"
-        value={key}
-        onChange={setKey}
-        suggestions={suggestions}
-        placeholder="Key"
-        aria-label="New header key"
-      />
-      <VariableInput
-        className="h-7 text-xs font-mono"
-        value={value}
-        onChange={setValue}
-        onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
-        suggestions={suggestions}
-        placeholder="Value"
-        aria-label="New header value"
-      />
-      <button
-        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-        onClick={handleAdd}
-        disabled={createHeader.isPending || !key.trim()}
-        aria-label="Add header"
-      >
-        <Plus size={12} />
-      </button>
+    <div className="flex flex-col gap-1.5 mt-1">
+      <div className="grid grid-cols-[1fr_2fr_auto] gap-2 items-center">
+        <VariableInput
+          className="h-7 text-xs font-mono"
+          value={key}
+          onChange={setKey}
+          suggestions={suggestions}
+          placeholder="Key"
+          aria-label="New header key"
+        />
+        <VariableInput
+          className="h-7 text-xs font-mono"
+          value={value}
+          onChange={setValue}
+          onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+          suggestions={suggestions}
+          placeholder="Value"
+          aria-label="New header value"
+        />
+        {/* Keeps the inputs aligned with the delete column of the rows above. */}
+        <span className="w-6" aria-hidden />
+      </div>
+      {/* A labelled button, not a bare "+": testers couldn't tell it saves the row. */}
+      <div>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-xs"
+          onClick={handleAdd}
+          disabled={createHeader.isPending || !key.trim() || !value.trim()}
+        >
+          <Plus size={12} />
+          Add header
+        </Button>
+      </div>
     </div>
   )
 }
