@@ -3,6 +3,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { secretVariableValues } from '@/lib/scenarioRunRedaction'
 import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { ExecutionRequest } from '@/types/execution'
@@ -98,6 +99,10 @@ export interface BuiltExecutionRequest {
    *  sends empty values too). Auth fields are left out: an empty token is what Login Token
    *  Automation and OAuth 2.0 fetch before Send. */
   emptyKeys: string[]
+  /** The values the body's credential-named variables (`{{password}}`, `{{apiKey}}`) were sent
+   *  as — masked, with its credential fields, in the copy shared History and Examples store
+   *  (`redactSharedRequestBody`, HIST-MASK-REQ). */
+  bodySecretValues: string[]
 }
 
 /**
@@ -178,6 +183,11 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     if (body) collectUnresolvedKeys(body, unresolved)
   }
   if (body) setHeader(headers, 'Content-Type', defaultContentType)
+  const bodyTemplates = urlencodedRows && urlencodedRows.length > 0
+    ? urlencodedRows.flatMap((row) => [row.key, row.value])
+    : rawBody ? [rawBody] : []
+  const bodySecretValues = secretVariableValues(bodyTemplates, (key) =>
+    Object.prototype.hasOwnProperty.call(flatVariableMap, key) ? flatVariableMap[key] : null)
 
   // Explicit header keys (any state) suppress matching project defaults. Dedup first so
   // a duplicate project-default row (Phase 6.2 P0-2) can't put the same header key on
@@ -256,5 +266,6 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     request: { method, url: resolvedUrl, headers, body },
     unresolvedKeys: Array.from(unresolved),
     emptyKeys: Array.from(empty),
+    bodySecretValues,
   }
 }

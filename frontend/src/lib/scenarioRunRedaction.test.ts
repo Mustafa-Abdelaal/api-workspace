@@ -3,7 +3,10 @@ import {
   createRunRedactionCache,
   isSecretThreadVariable,
   redactRunForHistory,
+  redactSharedRequestBody,
   redactSharedResponseBody,
+  restoreMaskedBodyFields,
+  secretVariableValues,
   sentCredentialValues,
   workflowSecretVariableKeys,
 } from '@/lib/scenarioRunRedaction'
@@ -241,5 +244,89 @@ describe('redactSharedResponseBody (HIST-MASK)', () => {
   it('masks a text body that echoes a sent credential, and returns a body with no secret unchanged', () => {
     expect(redactSharedResponseBody('key was abcdef123', ['abcdef123'])).toBe('key was [redacted]')
     expect(redactSharedResponseBody('{"name":"ada","id":7}', [])).toBe('{"name":"ada","id":7}')
+  })
+})
+
+describe('redactSharedRequestBody (HIST-MASK-REQ)', () => {
+  it("masks a JSON body's credential fields whatever their length, and a credential-named variable's value anywhere", () => {
+    const body = '{"email":"ada@example.com","password":"pw1","profile":{"note":"key live-api-key-9"},"count":3}'
+    const masked = redactSharedRequestBody(body, ['live-api-key-9'])
+    expect(JSON.parse(masked!)).toEqual({
+      email: 'ada@example.com',
+      password: '[redacted]',
+      profile: { note: 'key [redacted]' },
+      count: 3,
+    })
+  })
+
+  it('masks nested credential fields and keeps the JSON as sent otherwise', () => {
+    const body = '{"auth": {"client_secret": "s3cr3t-value", "clientId": "app"}}'
+    expect(redactSharedRequestBody(body, [])).toBe('{"auth": {"client_secret": "[redacted]", "clientId": "app"}}')
+  })
+
+  it('masks a form-encoded body by field name and by an encoded secret value', () => {
+    const body = 'username=ada&password=pw%201&note=my%20key%20live%2Bkey-9'
+    expect(redactSharedRequestBody(body, ['my key live+key-9'])).toBe('username=ada&password=[redacted]&note=[redacted]')
+  })
+
+  it("masks a change-password form's fields and other credential-shaped names", () => {
+    const body = JSON.stringify({
+      current_password: 'old-pw', new_password: 'new-pw', new_password_confirmation: 'new-pw',
+      pwd: 'p1', private_key: 'pk', refresh_token: 'rt', authorId: 'u-7', keyword: 'aspirin',
+    })
+    expect(JSON.parse(redactSharedRequestBody(body, [])!)).toEqual({
+      current_password: '[redacted]', new_password: '[redacted]', new_password_confirmation: '[redacted]',
+      pwd: '[redacted]', private_key: '[redacted]', refresh_token: '[redacted]', authorId: 'u-7', keyword: 'aspirin',
+    })
+    expect(redactSharedRequestBody('old_password=a&passwordConfirmation=b&user=ada', [])).toBe('old_password=[redacted]&passwordConfirmation=[redacted]&user=ada')
+  })
+
+  it('masks a secret value but never a JSON key that equals it', () => {
+    const body = '{"sort":"created_at","rows":[{"created_at":"2026-01-01"}]}'
+    expect(redactSharedRequestBody(body, ['created_at'])).toBe('{"sort":"[redacted]","rows":[{"created_at":"2026-01-01"}]}')
+  })
+
+  it('returns an empty or null body, and one with nothing secret, unchanged', () => {
+    expect(redactSharedRequestBody(null, ['abcdef'])).toBeNull()
+    expect(redactSharedRequestBody('', [])).toBe('')
+    expect(redactSharedRequestBody('{"name":"ada","password":""}', [])).toBe('{"name":"ada","password":""}')
+    expect(redactSharedRequestBody('plain text body', [])).toBe('plain text body')
+  })
+})
+
+describe('secretVariableValues (HIST-MASK-REQ)', () => {
+  it("returns only credential-named variables' resolved values", () => {
+    const values: Record<string, string> = { password: 'hunter22', email: 'ada@example.com', apiKey: 'k-123456', token: '' }
+    const lookup = (key: string) => values[key] ?? null
+    expect(secretVariableValues(['{"email":"{{email}}","password":"{{ password }}"}', 'k={{apiKey}}&t={{token}}&x={{missingSecret}}'], lookup))
+      .toEqual(['hunter22', 'k-123456'])
+  })
+})
+
+describe('restoreMaskedBodyFields (HIST-MASK-REQ)', () => {
+  it("takes a masked field back from the endpoint's saved body and keeps the rest of the stored body", () => {
+    const stored = { email: 'ada@example.com', password: '[redacted]', extra: { secret: '[redacted]' }, otp: '[redacted]' }
+    const source = { email: '{{email}}', password: '{{password}}', extra: { secret: '{{clientSecret}}' } }
+    expect(restoreMaskedBodyFields(stored, source)).toEqual({
+      email: 'ada@example.com',
+      password: '{{password}}',
+      extra: { secret: '{{clientSecret}}' },
+      otp: '[redacted]',
+    })
+  })
+
+  it('replaces only the masked leaves of a nested object, keeping its stored siblings', () => {
+    const stored = { auth: { user: 'ada', password: '[redacted]', meta: { otp: '[redacted]', device: 'phone' } } }
+    const source = { auth: { user: '{{user}}', password: '{{password}}', meta: { otp: '{{otp}}', device: '{{device}}' } } }
+    expect(restoreMaskedBodyFields(stored, source)).toEqual({
+      auth: { user: 'ada', password: '{{password}}', meta: { otp: '{{otp}}', device: 'phone' } },
+    })
+  })
+
+  it('returns the stored body itself when there is no saved body or nothing is masked', () => {
+    const stored = { password: '[redacted]' }
+    expect(restoreMaskedBodyFields(stored, null)).toBe(stored)
+    const plain = { name: 'ada' }
+    expect(restoreMaskedBodyFields(plain, { name: '{{name}}' })).toBe(plain)
   })
 })

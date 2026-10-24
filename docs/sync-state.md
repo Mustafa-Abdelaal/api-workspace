@@ -2,7 +2,13 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3b8fd33
+last_synced_commit: 3b248a0
+<!-- 2026-10-24 (HIST-MASK-REQ): advanced 3b8fd33..3b248a0; 3b248a0 (Scratchpad Save as Endpoint dialog and cURL
+     actions) carries its own docs. The uncommitted slice on top (History and Save as Example mask the request body's
+     credential fields and credential-named variables; Load into Run, Open and a Workflow step seeded from an Example
+     put the value back) carries its own README, user/technical history, user/technical endpoints, visual-guide-history
+     prose, backlog, priorities and features.md edits. No visual-guide screenshot shows a stored request body with a
+     credential, so none is stale. -->
 <!-- 2026-10-24 (batch UX-scratchpad-save-flow A + UX-scratchpad-no-curl-copy): advanced 4f4d971..3b8fd33; 3b8fd33
      (UX-settings-*) carries its own docs. The uncommitted slices on top (Save as Endpoint dialog in the Scratchpad;
      cURL menu and shortcuts in the Scratchpad) carry their own README, user endpoints, backlog, priorities and

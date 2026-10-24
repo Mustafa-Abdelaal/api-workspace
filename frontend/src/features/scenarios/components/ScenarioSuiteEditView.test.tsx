@@ -1891,6 +1891,32 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     expect(screen.queryByText('No saved example to prefill from.')).not.toBeInTheDocument()
   })
 
+  it("takes a credential the Example stored masked back from the endpoint's saved body (HIST-MASK-REQ)", async () => {
+    const endpoint = { ...mockEndpoints[1], body: '{"email": "{{email}}", "password": "{{password}}"}', body_mode: 'raw' as const }
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({
+        data: [{
+          id: 'ex-1', endpoint_id: endpoint.id, name: 'Login', request_method: null, request_url: null,
+          request_headers: null, request_query_params: null,
+          request_body: { email: 'ada@example.com', password: '[redacted]' },
+          response_status_code: 200, response_body: null, order: 0,
+          created_at: '2026-01-01T00:00:00.000000Z', updated_at: '2026-01-01T00:00:00.000000Z',
+        }],
+      })),
+    )
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+
+    await waitFor(() => {
+      const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+      const values = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      expect(Object.fromEntries(keys.map((k, i) => [k.value, values[i].value]))).toEqual({
+        email: 'ada@example.com',
+        password: '{{password}}',
+      })
+    })
+  })
+
   it("falls back to the endpoint's saved body when its Example was saved without a request body", async () => {
     const endpoint = { ...mockEndpoints[0], method: 'POST' as const, body: '{"keyword": "aspirin"}', body_mode: 'raw' as const }
     const example = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!

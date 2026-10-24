@@ -1,6 +1,7 @@
 import { HTTP_METHODS } from '@/lib/constants'
 import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { holdsMaskedValue, redactSharedRequestBody, secretVariableValues } from '@/lib/scenarioRunRedaction'
 import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
@@ -19,6 +20,8 @@ import type { JournalEntry } from '@/types/execution'
  *   the recorded URL;
  * - drops what the request builder injects on its own (project default headers, the
  *   auth header / query param, the default Content-Type) and masked `[redacted]` values;
+ * - puts the current draft's own value back where the recorded body holds a masked
+ *   credential (HIST-MASK-REQ), so a login's `{{password}}` row is sent again, not `[redacted]`;
  * - keeps the current draft's `{{template}}` wherever it still resolves to the recorded
  *   value, so an unchanged variable stays a variable instead of becoming its literal;
  * - keeps the tab's body mode (Form/Urlencoded rows) when the recorded body fits it.
@@ -219,6 +222,8 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         formRows = [
           ...Object.entries(parsed).map(([key, value]) => {
             const existing = current.formRows.find((r) => r.enabled && r.key === key)
+            // A masked credential was never stored — the user's own row (its `{{password}}`) is the best we have.
+            if (existing && holdsMaskedValue(value)) return existing
             // Only text can keep the user's `{{variable}}` template; a typed value is restored as recorded.
             const row = typeof value === 'string'
               ? { id: crypto.randomUUID(), key, value: keepTemplate(existing?.value, value), enabled: true }
@@ -237,6 +242,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         urlencodedRows = [
           ...parseFormBody(recordedBody).filter((p) => p.key).map((p) => {
             const existing = current.urlencodedRows.find((r) => r.enabled && r.key === p.key)
+            if (existing && holdsMaskedValue(p.value)) return existing
             return { id: existing?.id ?? crypto.randomUUID(), key: p.key, value: keepTemplate(existing?.value, p.value), enabled: true }
           }),
           ...disabledUrlencodedRows,
@@ -246,7 +252,18 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         bodyMode = 'raw'
       }
     }
-    if (bodyMode === 'raw') body = keepTemplate(current.body, recordedBody)
+    if (bodyMode === 'raw') {
+      // The draft's body also stays when masking what it sends gives the recorded body: only its
+      // credentials were masked (HIST-MASK-REQ).
+      const lookup = (key: string) => {
+        const reference = `{{${key}}}`
+        const value = resolve(reference)
+        return value === reference ? null : value
+      }
+      const sameOnceMasked = !!current.body && holdsMaskedValue(recordedBody) &&
+        redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup)) === recordedBody
+      body = sameOnceMasked ? current.body : keepTemplate(current.body, recordedBody)
+    }
   }
 
   // ── Headers ─────────────────────────────────────────────────────────────

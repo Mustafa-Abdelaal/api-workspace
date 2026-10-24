@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
+import { savedBodyFields } from '@/lib/exampleDraftSeed'
 import {
   DndContext,
   KeyboardSensor,
@@ -440,7 +442,11 @@ export function ScenarioSuiteEditView({
       })
       defaultExample = [...examples].sort((a, b) => a.order - b.order)[0]
       if (defaultExample) {
-        const bodyText = defaultExample.request_body ? JSON.stringify(defaultExample.request_body, null, 2) : ''
+        // A credential masked when the example was saved takes the endpoint's own value back (HIST-MASK-REQ).
+        const exampleBody = defaultExample.request_body
+          ? restoreMaskedBodyFields(defaultExample.request_body, savedBodyFields(endpoint.body, endpoint.body_mode))
+          : null
+        const bodyText = exampleBody ? JSON.stringify(exampleBody, null, 2) : ''
         // A masked credential (`[redacted]`, from Save as Example or History) is a
         // placeholder, not a value — sending it as an explicit header would override the
         // endpoint's auth, which the step already inherits (authType/authConfig above).

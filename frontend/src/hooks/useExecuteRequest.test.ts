@@ -369,6 +369,50 @@ describe('useExecuteRequest', () => {
     expect([...result.current.sentEmptyVariables].sort()).toEqual(['page', 'team'])
   })
 
+  it("masks the sent body's credential fields and credential-named variables in shared history, and sends them as typed (HIST-MASK-REQ)", async () => {
+    let wireBody: unknown = null
+    let historyBody: { request_body: string | null } | null = null
+    server.use(
+      http.post(TEST_URL, async ({ request }) => {
+        wireBody = await request.json()
+        return HttpResponse.json({ ok: true })
+      }),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { request_body: string | null }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'POST', url: TEST_URL,
+            request_headers: {}, request_body: historyBody.request_body, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      sessionOverrides: { password: 'pw1', apiKey: 'live-api-key-9' },
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: {
+        [TAB_ID]: [
+          { id: 'r1', key: 'email', value: 'ada@example.com', enabled: true },
+          { id: 'r2', key: 'password', value: '{{password}}', enabled: true },
+          { id: 'r3', key: 'note', value: 'key {{apiKey}}', enabled: true },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(wireBody).toEqual({ email: 'ada@example.com', password: 'pw1', note: 'key live-api-key-9' })
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    expect(JSON.parse(historyBody!.request_body!)).toEqual({ email: 'ada@example.com', password: '[redacted]', note: 'key [redacted]' })
+    // Save as Example masks the same values from the last-sent request.
+    expect(useExecutionStore.getState().tabs[TAB_ID].lastExecutedBodySecrets).toEqual(['pw1', 'live-api-key-9'])
+  })
+
   it("masks the response's credentials in shared history: Set-Cookie, a token-named header, body tokens and an echoed credential (HIST-MASK)", async () => {
     let historyBody: { response_headers: Record<string, string>; response_body: string } | null = null
     server.use(

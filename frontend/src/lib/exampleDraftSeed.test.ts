@@ -188,3 +188,13 @@ describe('buildExampleDraftSeed', () => {
     expect(buildExampleDraftSeed({ ...endpointSeed, bodyMode: 'urlencoded' }, example).body).toBe('email=c%40d.com&note=')
   })
 })
+
+describe('buildExampleDraftSeed — masked body credentials (HIST-MASK-REQ)', () => {
+  it("takes a masked field back from the endpoint's saved body, JSON or urlencoded", () => {
+    const example = makeExample({ request_body: { email: 'ada@example.com', password: '[redacted]', otp: '[redacted]' } })
+    const json = buildExampleDraftSeed({ ...endpointSeed, body: '{"email":"{{email}}","password":"{{password}}"}', bodyMode: 'form' }, example)
+    expect(JSON.parse(json.body!)).toEqual({ email: 'ada@example.com', password: '{{password}}', otp: '[redacted]' })
+    const form = buildExampleDraftSeed({ ...endpointSeed, body: 'email=x&password=%7B%7Bpassword%7D%7D', bodyMode: 'urlencoded' }, example)
+    expect(form.body).toBe('email=ada%40example.com&password=%7B%7Bpassword%7D%7D&otp=%5Bredacted%5D')
+  })
+})

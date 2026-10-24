@@ -10,7 +10,7 @@ import { dispatch } from '@/lib/requestDispatcher'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -376,6 +376,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     let request = built.request
+    let bodySecrets = built.bodySecretValues
     const { unresolvedKeys } = built
 
     // Block entirely — zero dispatch — when any `{{variable}}`/`{pathParam}` is still
@@ -402,7 +403,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
     setDispatchedEmptyKeys(built.emptyKeys)
 
-    setLastExecutedRequest(tabId, request, credentialKeys)
+    setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
     let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
@@ -416,7 +417,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          setLastExecutedRequest(tabId, request, credentialKeys)
+          bodySecrets = retryBuilt.bodySecretValues
+          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -426,7 +428,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          setLastExecutedRequest(tabId, request, credentialKeys)
+          bodySecrets = retryBuilt.bodySecretValues
+          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -454,17 +457,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       // Authorization value (F-A10) and any API-key credential (header or query param)
       // before it's persisted, and the response's credentials too (HIST-MASK): a refreshed
       // token or session cookie in its headers, token fields in its body and any sent
-      // credential it echoes. The dispatched `request` above (and the client-only journal
-      // entry below) keep the real values.
+      // credential it echoes; and the request body's credential fields and credential-named
+      // variables (HIST-MASK-REQ), so a login's password isn't stored either. The dispatched
+      // `request` above (and the client-only journal entry below) keep the real values.
       const shared = redactSharedRequest(request, credentialKeys)
+      const sentValues = sentCredentialValues(request, credentialKeys)
       createHistoryEntry.mutate({
         method: request.method,
         url: shared.url,
         request_headers: shared.headers,
-        request_body: request.body,
+        request_body: redactSharedRequestBody(request.body, [...bodySecrets, ...sentValues]),
         response_status_code: result.response.status,
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
-        response_body: redactSharedResponseBody(result.response.body, sentCredentialValues(request, credentialKeys)),
+        response_body: redactSharedResponseBody(result.response.body, [...sentValues, ...bodySecrets]),
         duration_ms: result.response.durationMs,
       })
     } else {

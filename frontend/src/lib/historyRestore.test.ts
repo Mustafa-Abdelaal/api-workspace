@@ -272,3 +272,44 @@ describe('buildHistoryRestore — body', () => {
     expect(restore.formRows).toEqual([])
   })
 })
+
+describe('buildHistoryRestore — masked body credentials (HIST-MASK-REQ)', () => {
+  const loginVars = { email: 'ada@example.com', password: 'hunter22' }
+  const loginResolve = (template: string) => interpolate(template, [loginVars])
+
+  it("puts a Form row's {{password}} back where the recorded body holds [redacted]", () => {
+    const passwordRow = { id: 'r2', key: 'password', value: '{{password}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ body: '{"email":"ada@example.com","password":"[redacted]"}' }),
+      resolve: loginResolve,
+    }, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'email', value: '{{email}}', enabled: true }, passwordRow],
+    }))
+    expect(restore.formRows.map((r) => [r.key, r.value])).toEqual([['email', '{{email}}'], ['password', '{{password}}']])
+    expect(restore.body).toBe('{\n  "email": "{{email}}",\n  "password": "{{password}}"\n}')
+  })
+
+  it('keeps [redacted] when the tab has no row of that name to take the value from', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"password":"[redacted]"}' }) }, { bodyMode: 'form' }))
+    expect(restore.formRows.map((r) => [r.key, r.value])).toEqual([['password', '[redacted]']])
+  })
+
+  it('puts an urlencoded row back the same way', () => {
+    const row = { id: 'u1', key: 'password', value: '{{password}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ body: 'email=ada%40example.com&password=[redacted]' }),
+      resolve: loginResolve,
+    }, { bodyMode: 'urlencoded', urlencodedRows: [row] }))
+    expect(restore.urlencodedRows.map((r) => [r.key, r.value])).toEqual([['email', 'ada@example.com'], ['password', '{{password}}']])
+  })
+
+  it("keeps a Raw body's template when only its credentials were masked, and the recorded body when it changed", () => {
+    const template = '{"email":"{{email}}","password":"{{password}}","note":"pw is {{password}}"}'
+    const recorded = '{"email":"ada@example.com","password":"[redacted]","note":"pw is [redacted]"}'
+    const kept = buildHistoryRestore(makeInput({ entry: makeEntry({ body: recorded }), resolve: loginResolve }, { body: template }))
+    expect(kept.body).toBe(template)
+    const changed = buildHistoryRestore(makeInput({ entry: makeEntry({ body: recorded }), resolve: loginResolve }, { body: '{"email":"{{email}}"}' }))
+    expect(changed.body).toBe(recorded)
+  })
+})

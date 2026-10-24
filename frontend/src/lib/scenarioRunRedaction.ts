@@ -29,6 +29,18 @@ function isCredentialField(key: string): boolean {
   return CREDENTIAL_BODY_FIELDS.has(key.toLowerCase().replace(/[_-]/g, ''))
 }
 
+/** A sent request body's credential fields: the response rule plus the names a change-password or
+ *  signing form uses (`current_password`, `new_password_confirmation`, `pwd`, `private_key`…) — the
+ *  name, ignoring case, `_` and `-`, contains `password`, `passwd` or `secret`, is `pwd`, or ends in
+ *  `token`, `apikey` or `privatekey` (HIST-MASK-REQ). */
+function isRequestCredentialField(key: string): boolean {
+  const name = key.toLowerCase().replace(/[_-]/g, '')
+  return CREDENTIAL_BODY_FIELDS.has(name) ||
+    /password|passwd|secret/.test(name) ||
+    name === 'pwd' ||
+    /(?:token|apikey|privatekey)$/.test(name)
+}
+
 const VARIABLE_REFERENCE_RE = /\{\{([^}]+)}}/g
 
 function referencedKeys(template: string | undefined, into: Set<string>): void {
@@ -129,13 +141,13 @@ function decodeLiteral(literal: string): string | null {
 /** The string values of credential fields (`isCredentialField`) anywhere in a body, found by
  *  scanning its `"key": "value"` pairs — so a body cut off at the size cap, NDJSON or one with a
  *  BOM, which `JSON.parse` rejects, is covered too. */
-function credentialFieldValues(body: string): string[] {
+function credentialFieldValues(body: string, isCredential: (key: string) => boolean = isCredentialField): string[] {
   const values: string[] = []
   try {
     for (const match of body.matchAll(CREDENTIAL_FIELD_RE)) {
       const key = decodeLiteral(`"${match[1]}"`)
       const value = decodeLiteral(match[2])
-      if (key !== null && value !== null && isCredentialField(key)) values.push(value)
+      if (key !== null && value !== null && isCredential(key)) values.push(value)
     }
   } catch {
     // A body the scan can't handle contributes no field values; its known secrets are still masked.
@@ -159,7 +171,9 @@ function isJson(body: string): boolean {
  *  masking never stops a run from rendering or being saved. */
 function maskBody(body: string, values: string[]): string {
   try {
-    const scanned = body.replace(JSON_STRING_LITERAL_RE, (literal) => {
+    const scanned = body.replace(JSON_STRING_LITERAL_RE, (literal: string, offset: number) => {
+      // A key is never masked: renaming one (`"created_at"` → `"[redacted]"`) would merge keys.
+      if (/^\s*:/.test(body.slice(offset + literal.length, offset + literal.length + 64))) return literal
       const decoded = decodeLiteral(literal)
       if (decoded === null) return literal
       const masked = maskPlain(decoded, values)
@@ -187,6 +201,115 @@ export function redactSharedResponseBody(body: string, sentValues: Iterable<stri
     .filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH)
     .sort((a, b) => b.length - a.length)
   return values.length === 0 ? body : maskBody(body, values)
+}
+
+/** The value of every `{{key}}` in `templates` whose name looks like a credential (`looksSecretLike`:
+ *  `{{password}}`, `{{apiKey}}`), as `lookup` resolves it — what a request body sent in their place,
+ *  so the shared copy can mask it (HIST-MASK-REQ). An unresolved or empty one contributes nothing. */
+export function secretVariableValues(templates: Iterable<string>, lookup: (key: string) => string | null): string[] {
+  const keys = new Set<string>()
+  for (const template of templates) referencedKeys(template, keys)
+  const values: string[] = []
+  for (const key of keys) {
+    if (!looksSecretLike(key)) continue
+    const value = lookup(key)
+    if (value) values.push(value)
+  }
+  return values
+}
+
+/** Whether a body that isn't JSON reads as `a=b&c=d` pairs. */
+function looksUrlencoded(body: string): boolean {
+  return !/^\s*[[{]/.test(body) && /^[^=&\s]+=[^&]*(?:&[^=&\s]+=[^&]*)*&?$/.test(body.trim())
+}
+
+/** Every credential field's string value (`isCredentialField`) replaced by `[redacted]` where it
+ *  stands, whatever its length — a 4-character password is still a password. */
+function maskCredentialFields(body: string): string {
+  if (!isJson(body) && looksUrlencoded(body)) {
+    return body
+      .split('&')
+      .map((pair) => {
+        const eq = pair.indexOf('=')
+        if (eq === -1 || eq === pair.length - 1) return pair
+        let key = pair.slice(0, eq)
+        try { key = decodeURIComponent(key.replace(/\+/g, ' ')) } catch { /* keep the raw key */ }
+        return isRequestCredentialField(key) ? `${pair.slice(0, eq)}=${REDACTED_HEADER_VALUE}` : pair
+      })
+      .join('&')
+  }
+  try {
+    return body.replace(CREDENTIAL_FIELD_RE, (pair, rawKey: string, literal: string) => {
+      const key = decodeLiteral(`"${rawKey}"`)
+      const value = decodeLiteral(literal)
+      if (key === null || !value || !isRequestCredentialField(key)) return pair
+      return pair.slice(0, pair.length - literal.length) + JSON.stringify(REDACTED_HEADER_VALUE)
+    })
+  } catch {
+    return body
+  }
+}
+
+/**
+ * A sent request body as it may be stored where every project member can read it: endpoint History
+ * and a saved Example, which a Postman export also writes out (HIST-MASK-REQ). The value of every
+ * credential field (`password`, `client_secret`, `token`…, JSON or form-encoded) becomes `[redacted]`
+ * where it stands, and `secretValues` — the values of the credential-named variables the body used
+ * (`secretVariableValues`) and the credentials the request sent (`sentCredentialValues`) — are masked
+ * wherever the body holds them. The dispatched request keeps the real values; History's Load into
+ * Run and an Example's Open put the tab's or endpoint's own value (its `{{password}}`) back.
+ */
+export function redactSharedRequestBody(body: string | null, secretValues: Iterable<string>): string | null {
+  if (!body) return body
+  const fieldsMasked = maskCredentialFields(body)
+  const values = [...new Set([...secretValues, ...credentialFieldValues(body)])]
+    .filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH)
+    .sort((a, b) => b.length - a.length)
+  if (values.length === 0) return fieldsMasked
+  if (!isJson(body) && looksUrlencoded(body)) return maskUrl(fieldsMasked, values)
+  return maskBody(fieldsMasked, values)
+}
+
+/** Whether a stored value (a string, or anything nested) holds a masked `[redacted]` placeholder. */
+export function holdsMaskedValue(value: unknown): boolean {
+  if (typeof value === 'string') return value.includes(REDACTED_HEADER_VALUE)
+  if (value === null || typeof value !== 'object') return false
+  try {
+    return JSON.stringify(value).includes(REDACTED_HEADER_VALUE)
+  } catch {
+    return false
+  }
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+/**
+ * A stored request body with each field that holds a masked value (`holdsMaskedValue`) taken back
+ * from `source` — the endpoint's own saved body — when it has that field, so an Example's Open or a
+ * Workflow step seeded from it sends `{{password}}` again instead of `[redacted]` (HIST-MASK-REQ).
+ * Nested objects are walked so only the masked leaves are replaced, never their siblings. Fields
+ * `source` lacks keep the placeholder, for the user to fill in.
+ */
+export function restoreMaskedBodyFields(
+  stored: Record<string, unknown>,
+  source: Record<string, unknown> | null,
+): Record<string, unknown> {
+  if (!source) return stored
+  let changed = false
+  const restored: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(stored)) {
+    const hasSource = Object.prototype.hasOwnProperty.call(source, key)
+    let next = value
+    if (hasSource && holdsMaskedValue(value)) {
+      const sourceValue = source[key]
+      next = isPlainRecord(value) && isPlainRecord(sourceValue) ? restoreMaskedBodyFields(value, sourceValue) : sourceValue
+    }
+    if (next !== value) changed = true
+    restored[key] = next
+  }
+  return changed ? restored : stored
 }
 
 /**

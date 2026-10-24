@@ -9,6 +9,9 @@ export interface TabExecution {
   /** The credential names masked when `lastExecutedRequest` was sent — Save as Example masks
    * that request with these, not with whatever the Auth tab says by the time it's saved. */
   lastExecutedCredentialKeys?: CredentialKeys | null
+  /** The values the body's credential-named variables were sent as (`bodySecretValues`) —
+   * Save as Example masks them in the stored request body (HIST-MASK-REQ). */
+  lastExecutedBodySecrets?: string[] | null
   /** The user stopped the last Send: the tab shows what it showed before that Send, with a
    * neutral "stopped" notice instead of a failure. Cleared by the next Send. */
   stopped?: boolean
@@ -26,7 +29,7 @@ interface ExecutionState {
   setError: (tabId: string, error: string) => void
   /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
   setStopped: (tabId: string, previous: TabExecution | undefined) => void
-  setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys) => void
+  setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys, bodySecrets?: string[]) => void
   clearTab: (tabId: string) => void
 }
 
@@ -43,6 +46,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           error: null,
           lastExecutedRequest: s.tabs[tabId]?.lastExecutedRequest ?? null,
           lastExecutedCredentialKeys: s.tabs[tabId]?.lastExecutedCredentialKeys ?? null,
+          lastExecutedBodySecrets: s.tabs[tabId]?.lastExecutedBodySecrets ?? null,
         },
       },
     })),
@@ -67,14 +71,23 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           error: previous?.error ?? null,
           lastExecutedRequest: previous?.lastExecutedRequest ?? null,
           lastExecutedCredentialKeys: previous?.lastExecutedCredentialKeys ?? null,
+          lastExecutedBodySecrets: previous?.lastExecutedBodySecrets ?? null,
           stopped: true,
         },
       },
     })),
 
-  setLastExecutedRequest: (tabId, request, credentialKeys) =>
+  setLastExecutedRequest: (tabId, request, credentialKeys, bodySecrets) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], lastExecutedRequest: request, lastExecutedCredentialKeys: credentialKeys ?? null } },
+      tabs: {
+        ...s.tabs,
+        [tabId]: {
+          ...s.tabs[tabId],
+          lastExecutedRequest: request,
+          lastExecutedCredentialKeys: credentialKeys ?? null,
+          lastExecutedBodySecrets: bodySecrets ?? null,
+        },
+      },
     })),
 
   clearTab: (tabId) =>

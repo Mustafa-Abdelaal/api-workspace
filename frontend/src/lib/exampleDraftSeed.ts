@@ -2,6 +2,7 @@ import { HTTP_METHODS } from '@/lib/constants'
 import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import { matchPathTemplate } from '@/lib/historyRestore'
+import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
 import type { DraftSeedDefaults } from '@/lib/store'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
@@ -66,6 +67,21 @@ function exampleBody(body: Record<string, unknown>, bodyMode: DraftSeedDefaults[
   return JSON.stringify(body, null, 2)
 }
 
+/** The endpoint's own saved body as top-level fields — a JSON object, or `a=b` pairs for a
+ *  urlencoded one — to take a masked credential's value back from; `null` when it has neither. */
+export function savedBodyFields(body: string | null | undefined, bodyMode: string | null | undefined): Record<string, unknown> | null {
+  if (!body?.trim()) return null
+  if (bodyMode === 'urlencoded') {
+    return Object.fromEntries(parseFormBody(body).filter((p) => p.key).map((p) => [p.key, p.value]))
+  }
+  try {
+    const parsed: unknown = JSON.parse(body)
+    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
 /**
  * The draft an Example's tab opens with: the endpoint's own seed (its path, auth and body
  * mode — so base URL, variables and auth resolve exactly as on the endpoint tab) with the
@@ -118,7 +134,16 @@ export function buildExampleDraftSeed(endpointSeed: DraftSeedDefaults, example: 
           enabled: true,
         }))
       : endpointSeed.headers,
-    body: example.request_body != null ? exampleBody(example.request_body, bodyMode) : '',
+    // A credential masked when the example was saved (`[redacted]`, HIST-MASK-REQ) takes the
+    // endpoint's own value back — its `{{password}}` — so Send doesn't send the placeholder.
+    body: example.request_body != null
+      ? exampleBody(
+          fitsRows
+            ? restoreMaskedBodyFields(example.request_body, savedBodyFields(endpointSeed.body, endpointSeed.bodyMode))
+            : example.request_body,
+          bodyMode,
+        )
+      : '',
     bodyMode,
     // The example's own version, not the endpoint's — lets syncDraftFromServer reseed this
     // tab when the example itself is edited, and never on an endpoint change.

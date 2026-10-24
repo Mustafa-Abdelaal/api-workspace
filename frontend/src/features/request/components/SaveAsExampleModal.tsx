@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 
@@ -39,6 +39,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
   const nameInputRef = useRef<HTMLInputElement>(null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
   const sentCredentialKeys = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedCredentialKeys ?? null)
+  const sentBodySecrets = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedBodySecrets ?? null)
   const result = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
   const { mutate: createExample, isPending } = useCreateExample(endpointId)
 
@@ -60,10 +61,17 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
       Object.assign(requestHeaders, sourceRequest.headers)
     }
 
+    // The body's credential fields (`password`…) and credential-named variables' values are masked
+    // too (HIST-MASK-REQ); a History prefill was masked when it was recorded, which repeats harmlessly.
+    const bodySecrets = [
+      ...(!prefill?.request ? sentBodySecrets ?? [] : []),
+      ...(executedRequest ? sentCredentialValues(executedRequest, maskKeys) : []),
+    ]
+    const sharedRequestBody = redactSharedRequestBody(sourceRequest?.body ?? null, bodySecrets)
     let requestBody: Record<string, unknown> | null = null
-    if (sourceRequest?.body) {
+    if (sharedRequestBody) {
       try {
-        requestBody = JSON.parse(sourceRequest.body) as Record<string, unknown>
+        requestBody = JSON.parse(sharedRequestBody) as Record<string, unknown>
       } catch {
         requestBody = null
       }
@@ -76,7 +84,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     let responseBodyText: string | null = null
     const receivedBody = prefill?.response.body ?? result?.body
     const responseSource = receivedBody
-      ? redactSharedResponseBody(receivedBody, executedRequest ? sentCredentialValues(executedRequest, maskKeys) : [])
+      ? redactSharedResponseBody(receivedBody, bodySecrets)
       : receivedBody
     if (responseSource?.trim()) {
       try {

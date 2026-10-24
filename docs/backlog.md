@@ -35,8 +35,21 @@ Ranked in `docs/product/priorities.md`.
 **Problem:** the shared view-only notice (`RestrictedAccessNotice`) in every module that has one (variables, default headers, default auth, contracts) only says *"You have view-only access … Ask the project owner for edit access."* A member without edit rights reads it as "nothing for me here", although they can still run Workflows, send requests, extract values and use their own variable values (owner preference 9). VAR-OVERRIDE-ADD added a second line on the Variables panel only.
 **Recommended shape:** each notice gets one line saying what the member can still do on that surface (the component's optional `children` line), for example on Workflows "You can still run them and extract values; your values go to your own overrides".
 
+### VAR-SECRET-FLAG A real "secret" switch on variables instead of the name-based guess
+**Status:** proposed. **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P2. **Size:** M. Needs the owner's go-ahead: it changes how variables are stored (CLAUDE.md §1a).
+**Problem:** which variables are masked (Variables panel, Workflow run History, now the request body in History and Examples) is guessed from the name (`looksSecretLike`: token, secret, password, auth, key, credential). It flags `authorId` and `keyword` as secrets and misses a secret with an ordinary name (`{{pin}}`, `{{otp}}`).
+**Recommended shape:** a **Secret** switch on each variable row (environment, project, global and personal override), defaulting from the current name rule so nothing changes on day one; every masking path reads the switch instead of the name.
+
+### UX-send-redacted-placeholder Send goes out with a `[redacted]` placeholder in the body
+**Status:** proposed. **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P3. **Size:** S.
+**Problem:** Load into Run and an Example's Open put a masked body field's value back from the tab or the endpoint, but a field neither has keeps `[redacted]`, and Send sends that text.
+**Recommended shape:** flag a field that still holds `[redacted]` before Send, the way an unresolved `{{variable}}` is flagged (a banner naming the field), so the user fills it in.
+
 ### HIST-MASK-REQ History and Examples save the sent request body in clear
-**Status:** proposed. **Found:** 2026-10-22 by the product review of HIST-MASK. **Level:** P1. **Size:** S–M.
+
+- [x] **SHIPPED 2026-10-24 as recommended:** new History rows and Examples mask the request body's credential fields (`CREDENTIAL_BODY_FIELDS`, JSON or form pairs, any length) and the values of credential-named variables (`{{password}}`, `{{apiKey}}`); Load into Run keeps the tab's own row for a `[redacted]` field, and an Example's Open (and a Workflow step seeded from one) takes it from the endpoint's saved body. Old rows not rewritten (HIST-MASK B).
+
+**Status:** shipped 2026-10-24 (was proposed). **Found:** 2026-10-22 by the product review of HIST-MASK. **Level:** P1. **Size:** S–M.
 **Problem:** shared History and Examples store the sent request body with its variables filled in, so a login's password is readable by every project member, and the Postman export writes it out. HIST-MASK masked the request's `Authorization` and API-key credentials and the whole response, not the request body.
 **Recommended shape:** mask credential fields (`password`, `client_secret`, `token`…, the `CREDENTIAL_BODY_FIELDS` rule) and secret variables' values in the stored request body. **Load into Run** (History) and **Open** (Examples) put the `{{password}}` reference back where a `[redacted]` replaced a variable's value, so replay still works.
 
