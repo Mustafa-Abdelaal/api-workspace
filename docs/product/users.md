@@ -11,6 +11,7 @@ The owner builds Postboy and uses it every day on their own work, so their setup
 - **Team on a project.** Backend developers sync and edit; frontend, mobile and QA members mostly read, run and test, often without edit rights. Every member should be able to run Workflows and use personal values (2026-10-19).
 - **Ways in.** Mostly the web app (2026-10-15 bundle decision: "web is majority"); the Electron desktop app for localhost, VPN and internal hosts.
 - **Migrating from Postman.** Brings existing Postman collections, environments and habits (token scripts, the Runner, environment files) and expects them to survive the move both ways.
+- **Most users are switchers.** Most users come from Postman, some from niche tools like Apidog, and keep their old tool set up beside Postboy. When something isn't obvious or setup is tedious, going back costs them nothing (2026-10-23).
 
 ## Personas (from PRODUCT.md; hypotheses, not observed)
 

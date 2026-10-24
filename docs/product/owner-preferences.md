@@ -35,3 +35,7 @@ Add a rule when the owner decides something that will come up again. Keep the so
 ## Discoverability
 
 17. **Every capability has a visible way in where users look for it.** Hover, typed syntax (`{{` in a name field), double-click, right-click and shortcuts are accelerators, never the only path; a section that lists things has an add control. (The override feature was reachable only by hovering a variable or typing `{{`: *"there's no add buttons or anything"*, 2026-10-22, VAR-OVERRIDE-ADD.)
+
+## Adoption
+
+18. **Every moment of friction is a reason to go back to Postman.** Most users are switchers with Postman (or Apidog) still set up, so a confusing first step or tedious setup loses them, not just slows them. Rank first-hour traps and broken Postman habits above polish of the same size, and prefer zero-setup defaults over a settings step. (*"we should keep the user frustration and annoyance at minimum"*, 2026-10-23.)
