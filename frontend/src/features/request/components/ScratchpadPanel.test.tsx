@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -8,7 +8,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { mockProjects, mockUser } from '@/test/handlers'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { resetUIStore, useUIStore } from '@/lib/store'
-import { resetExecutionStore } from '@/stores/executionStore'
+import { resetExecutionStore, useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { ScratchpadPanel } from './ScratchpadPanel'
 import type { JournalEntry } from '@/types/execution'
@@ -183,5 +183,95 @@ describe('ScratchpadPanel — production environment confirmation', () => {
     expect(dispatched).toBe(0)
     await user.click(within(dialog).getByRole('button', { name: 'Send to production' }))
     await waitFor(() => expect(dispatched).toBe(1))
+  })
+})
+
+// UX-scratchpad-no-curl-copy — the same cURL menu and shortcuts as an endpoint tab.
+describe('ScratchpadPanel — cURL actions', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/books', headers: [], body: '' } },
+    })
+  })
+
+  it('Ctrl+Shift+C copies the request as cURL', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(screen.getByRole('combobox', { name: 'Request URL' }))
+    await user.keyboard('{Control>}{Shift>}C{/Shift}{/Control}')
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toContain('https://example.com/books')
+    writeText.mockRestore()
+  })
+
+  it('offers Copy and Edit as cURL in the URL bar menu, and Ctrl+E toggles the editor', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    expect(await screen.findByText('Copy as cURL')).toBeInTheDocument()
+    await user.click(screen.getByText('Edit as cURL'))
+    const editor = await screen.findByRole('textbox', { name: 'Edit as cURL' })
+    expect((editor as HTMLTextAreaElement).value).toContain('https://example.com/books')
+    expect(screen.queryByRole('tab', { name: 'Params' })).not.toBeInTheDocument()
+
+    await user.click(editor)
+    await user.keyboard('{Control>}e{/Control}')
+    expect(await screen.findByRole('tab', { name: 'Params' })).toBeInTheDocument()
+  })
+
+  it('Apply & Exit replaces the draft with the edited command, a -u login as its Basic header', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Edit as cURL'))
+    const editor = await screen.findByRole('textbox', { name: 'Edit as cURL' })
+    fireEvent.change(editor, {
+      target: { value: "curl -X POST 'https://example.com/orders' -H 'X-Trace: 1' -u alice:secret -d 'x=1'" },
+    })
+    await screen.findByText(/POST https:\/\/example\.com\/orders/)
+    await user.click(await screen.findByRole('button', { name: /Apply/ }))
+
+    const draft = useUIStore.getState().requestDrafts.scratchpad
+    expect(draft.method).toBe('POST')
+    expect(draft.url).toBe('https://example.com/orders')
+    expect(draft.headers.map(({ key, value }) => ({ key, value }))).toEqual([
+      { key: 'X-Trace', value: '1' },
+      { key: 'Authorization', value: `Basic ${btoa('alice:secret')}` },
+    ])
+    expect(await screen.findByRole('tab', { name: 'Body' })).toBeInTheDocument()
+  })
+})
+
+// UX-scratchpad-save-flow — Save as Endpoint has its own dialog, not Import from cURL.
+describe('ScratchpadPanel — Save as Endpoint', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('opens the save dialog once a response is in', async () => {
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/books', headers: [], body: '' } },
+    })
+    useExecutionStore.getState().setSuccess('scratchpad', { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 })
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(screen.getByRole('button', { name: 'Save as endpoint' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Save as Endpoint' })
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('/books')
+    expect(screen.queryByRole('dialog', { name: 'Import from cURL' })).not.toBeInTheDocument()
+
+    // Ctrl+E while typing the name doesn't switch the Scratchpad behind the dialog into cURL mode.
+    await user.click(within(dialog).getByLabelText('Name'))
+    await user.keyboard('{Control>}e{/Control}')
+    expect(screen.queryByRole('textbox', { name: 'Edit as cURL' })).not.toBeInTheDocument()
   })
 })

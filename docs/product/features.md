@@ -14,7 +14,8 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Run view**: Params, Headers, Body (Form first, Raw on request), Auth, Extractions; Send direct from the client, never proxied. (endpoints)
 - **Field hints in Form and Params**: type, required, description, example placeholder; enums as menus with labels like `Paid (2)`. (ENUM-INPUT, UX-run-query-params-no-metadata, a8c7ae8)
 - **Base URL chip** per request, with per-tab off switch. (endpoints)
-- **cURL**: edit as cURL, copy as cURL, import from cURL. (endpoints)
+- **cURL**: edit as cURL, copy as cURL (in the Scratchpad too), import from cURL. (endpoints, UX-scratchpad-no-curl-copy)
+- **Save a quick request**: the Scratchpad's Save as Endpoint asks for a name, project and folder, inherits the project's auth, keeps the path relative to the Base URL and selects the environment that resolves the host it was sent to. It leaves out the Scratchpad's own Authorization header (and says so), so the project's auth is what gets sent; a full URL off the project's Base URL is saved with no auth, so the project's credentials never go to another host. (UX-scratchpad-save-flow)
 - **Readable responses**: JSON tree, non-JSON shown as-is with its type, response search. (endpoints)
 - **Unsaved/Saved indicator**, tabs with dirty dots and close-tab focus kept. (endpoints)
 

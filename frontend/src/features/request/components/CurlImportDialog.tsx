@@ -105,8 +105,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const initDraft = useUIStore((s) => s.initDraft)
   const loadExampleIntoDraft = useUIStore((s) => s.loadExampleIntoDraft)
-  const curlImportInitialInput = useUIStore((s) => s.curlImportInitialInput)
-  const setCurlImportInitialInput = useUIStore((s) => s.setCurlImportInitialInput)
 
   const createEndpoint = useCreateEndpoint(selectedProjectId ?? '')
   const updateEndpoint = useUpdateEndpoint(selectedProjectId ?? '')
@@ -118,15 +116,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   const setError = useExecutionStore((s) => s.setError)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const addEntry = useJournalStore((s) => s.addEntry)
-
-  // Pre-populate from store when triggered via "Save as Endpoint…" from scratchpad
-  useEffect(() => {
-    if (open && curlImportInitialInput) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot trigger: curlImportInitialInput is set once and immediately cleared, so there is no cascading render risk
-      setInput(curlImportInitialInput)
-      setCurlImportInitialInput(null)
-    }
-  }, [open, curlImportInitialInput, setCurlImportInitialInput])
 
   // Debounced auto-parse on input change
   useEffect(() => {

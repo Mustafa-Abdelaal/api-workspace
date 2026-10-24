@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
@@ -6,11 +6,17 @@ import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { BODY_METHODS } from '@/lib/constants'
 import { buildCurl } from '@/lib/buildCurl'
+import { copyToClipboard } from '@/lib/clipboard'
+import type { ParsedCurl } from '@/lib/parseCurl'
+import { curlSourceRequest, draftFromParsedCurl } from '@/lib/curlDraft'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { CurlEditMode } from './CurlEditMode'
+import { CurlPreviewPanel } from './CurlPreviewPanel'
+import { SaveScratchpadDialog } from './SaveScratchpadDialog'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import type { JournalEntry } from '@/types/execution'
@@ -27,16 +33,15 @@ export function ScratchpadPanel() {
   const loadFromHistory = useUIStore((s) => s.loadFromHistory)
   const draftMethod = useUIStore((s) => s.requestDrafts[TAB_ID]?.method)
   const draftUrl = useUIStore((s) => s.requestDrafts[TAB_ID]?.url)
-  const draftHeaders = useUIStore((s) => s.requestDrafts[TAB_ID]?.headers ?? [])
-  const draftBody = useUIStore((s) => s.requestDrafts[TAB_ID]?.body ?? '')
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
-  const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
-  const setCurlImportInitialInput = useUIStore((s) => s.setCurlImportInitialInput)
+  const replaceDraft = useUIStore((s) => s.replaceDraft)
+  const [saveDialogOpen, setSaveDialogOpen] = useState(false)
 
   const responseResult = useExecutionStore((s) => s.tabs[TAB_ID]?.response ?? null)
+  const lastExecutedRequest = useExecutionStore((s) => s.tabs[TAB_ID]?.lastExecutedRequest ?? null)
 
-  const { execute, cancel, isLoading } = useExecuteRequest(TAB_ID, {})
+  const { execute, cancel, isLoading, buildRequestPreview } = useExecuteRequest(TAB_ID, {})
   // Same project the request resolves against (useExecuteRequest falls back to the selected
   // one), so a write Send at a production-like environment asks first (UX-env-prod-send-unguarded).
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
@@ -66,11 +71,54 @@ export function ScratchpadPanel() {
     initDraft(TAB_ID, { method: 'GET', url: '' })
   }, [initDraft])
 
+  // Copy, preview and Edit as cURL, with the same shortcuts as an endpoint tab
+  // (UX-scratchpad-no-curl-copy): built from what Send would fire, the last sent request first.
+  const [curlCopied, setCurlCopied] = useState(false)
+  const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
+  const [curlEditMode, setCurlEditMode] = useState(false)
+  const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const draftAsCurlRequest = curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? '')
+
+  async function handleCopyCurl() {
+    if (!(await copyToClipboard(buildCurl(lastExecutedRequest ?? draftAsCurlRequest)))) return
+    if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
+    setCurlCopied(true)
+    curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
+  }
+  const onCopyCurlShortcut = useEffectEvent(() => void handleCopyCurl())
+
+  useEffect(() => {
+    return () => { if (curlTimerRef.current) clearTimeout(curlTimerRef.current) }
+  }, [])
+
+  function handleApplyCurl(parsed: ParsedCurl) {
+    replaceDraft(TAB_ID, draftFromParsedCurl(parsed))
+    setCurlEditMode(false)
+  }
+
+  function handleSendFromCurl(parsed: ParsedCurl) {
+    handleApplyCurl(parsed)
+    setTimeout(() => send(), 0)
+  }
+
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      // Typing in a dialog over the Scratchpad (Save as Endpoint) never sends or toggles cURL behind it.
+      const inDialog = e.target instanceof Element && e.target.closest('[role="dialog"]') !== null
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !inDialog) {
         e.preventDefault()
         send()
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === 'e' && !inDialog) {
+        const target = e.target as Element
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) {
+          e.preventDefault()
+          setCurlEditMode((v) => !v)
+        }
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'c' || e.key === 'C')) {
+        e.preventDefault()
+        onCopyCurlShortcut()
       }
     }
     document.addEventListener('keydown', handleKeyDown)
@@ -79,21 +127,6 @@ export function ScratchpadPanel() {
 
   function handleLoadFromHistory(entry: JournalEntry) {
     loadFromHistory(TAB_ID, entry)
-  }
-
-  function handleSaveAsEndpoint() {
-    const headersRecord: Record<string, string> = {}
-    draftHeaders.filter((h) => h.enabled && h.key.trim()).forEach((h) => {
-      headersRecord[h.key] = h.value
-    })
-    const curlStr = buildCurl({
-      method: draftMethod ?? 'GET',
-      url: draftUrl ?? '',
-      headers: headersRecord,
-      body: draftBody || null,
-    })
-    setCurlImportInitialInput(curlStr)
-    setCurlImportDialogOpen(true)
   }
 
   function handleDragStart(e: React.MouseEvent) {
@@ -137,7 +170,7 @@ export function ScratchpadPanel() {
           {responseResult && (
             <button
               className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/6 dark:hover:bg-primary/10 transition-colors"
-              onClick={handleSaveAsEndpoint}
+              onClick={() => setSaveDialogOpen(true)}
               aria-label="Save as endpoint"
             >
               Save as Endpoint…
@@ -146,7 +179,7 @@ export function ScratchpadPanel() {
         </div>
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
+        {!curlEditMode && <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
           <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border/70 bg-muted/10 overflow-hidden focus-within:border-ring/50 transition-colors">
             <MethodSelector tabId={TAB_ID} />
             <div className="w-px bg-border/50 self-stretch shrink-0" />
@@ -156,12 +189,36 @@ export function ScratchpadPanel() {
               isLoading={isLoading}
               onCancel={cancel}
               inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent"
+              onCopyCurl={handleCopyCurl}
+              curlCopied={curlCopied}
+              onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)}
+              curlPreviewOpen={curlPreviewOpen}
+              onEditCurl={() => setCurlEditMode(true)}
             />
           </div>
-        </div>
+        </div>}
+
+        {/* ── cURL edit mode — replaces the execution row and sub-tabs ────── */}
+        {curlEditMode && (
+          <CurlEditMode
+            // Seeds from the live draft, like an endpoint tab, so unsent edits are kept.
+            initialCurl={buildCurl(draftAsCurlRequest)}
+            onApply={handleApplyCurl}
+            onCancel={() => setCurlEditMode(false)}
+            onSend={handleSendFromCurl}
+          />
+        )}
+
+        {!curlEditMode && curlPreviewOpen && (
+          <CurlPreviewPanel
+            curl={buildCurl(lastExecutedRequest ?? draftAsCurlRequest)}
+            body={(lastExecutedRequest ?? draftAsCurlRequest).body}
+            onClose={() => setCurlPreviewOpen(false)}
+          />
+        )}
 
         {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
-        <div
+        {!curlEditMode && <div
           className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
           role="tablist" onKeyDown={handleTablistKeyDown}
           aria-label="Request sections"
@@ -189,16 +246,16 @@ export function ScratchpadPanel() {
               )}
             </button>
           ))}
-        </div>
+        </div>}
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {shownSubTab === 'params' && (
+        {!curlEditMode && shownSubTab === 'params' && (
           <ParamsEditor endpoint={null} projectId="" tabId={TAB_ID} onCountChange={setDraftParamCount} />
         )}
-        {shownSubTab === 'headers' && (
+        {!curlEditMode && shownSubTab === 'headers' && (
           <HeadersEditor tabId={TAB_ID} projectDefaultHeaders={[]} authType="none" authConfig={null} />
         )}
-        {shownSubTab === 'body' && (
+        {!curlEditMode && shownSubTab === 'body' && (
           <BodyEditor tabId={TAB_ID} method={draftMethod} endpointId="" endpointName="Scratchpad" projectId="" />
         )}
       </div>
@@ -229,6 +286,7 @@ export function ScratchpadPanel() {
         <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
       </div>
       {productionRunDialog}
+      <SaveScratchpadDialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen} />
     </div>
   )
 }

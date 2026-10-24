@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 4f4d971
+last_synced_commit: 3b8fd33
+<!-- 2026-10-24 (batch UX-scratchpad-save-flow A + UX-scratchpad-no-curl-copy): advanced 4f4d971..3b8fd33; 3b8fd33
+     (UX-settings-*) carries its own docs. The uncommitted slices on top (Save as Endpoint dialog in the Scratchpad;
+     cURL menu and shortcuts in the Scratchpad) carry their own README, user endpoints, backlog, priorities and
+     features.md edits. No visual-guide screenshot shows the Scratchpad's Save as Endpoint or its URL bar with a URL
+     typed, so none is stale; the cURL import screenshot still shows that dialog as it is. -->
 <!-- 2026-10-24 (batch UX-settings-entry-hidden + UX-settings-save-feedback + UX-member-role-default): advanced
      0370c2a..4f4d971; 4f4d971 (VAR-OVERRIDE-ADD) carries its own docs. The uncommitted slices on top (Project Settings
      gear always on the selected project, Auth/Headers links to Project Settings; save toasts for Default Auth, Overview,

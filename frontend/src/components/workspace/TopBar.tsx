@@ -36,6 +36,7 @@ import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { ProductionTag } from '@/components/ProductionTag'
 
 // The Postman/OpenAPI import flow loads on first open (UX-perf-no-route-splitting).
 const loadImportPreviewDialog = () =>
@@ -43,15 +44,6 @@ const loadImportPreviewDialog = () =>
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
-
-/** Visible text tag beside a production-like environment's name (see `isProductionLikeEnvironment`). */
-function ProductionTag() {
-  return (
-    <span className="shrink-0 rounded-sm border border-red-700/40 px-1 text-[10px] font-semibold leading-3.5 tracking-wide text-red-700 dark:border-red-400/40 dark:text-red-400">
-      PROD
-    </span>
-  )
-}
 
 export function TopBar() {
   const user = useAuthStore((s) => s.user)

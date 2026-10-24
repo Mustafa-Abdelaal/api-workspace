@@ -37,6 +37,7 @@ import { ArrowRight, X, AlertTriangle, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { buildCurl } from '@/lib/buildCurl'
+import { curlSourceRequest, draftFromParsedCurl } from '@/lib/curlDraft'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
@@ -44,7 +45,6 @@ import { CurlEditMode } from './CurlEditMode'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
-import type { ExecutionRequest } from '@/types/execution'
 import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
@@ -227,29 +227,8 @@ export function RequestPanel({
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   function handleApplyCurl(parsed: ParsedCurl) {
-    const headers = Object.entries(parsed.headers).map(
-      ([key, value]) => ({ id: crypto.randomUUID(), key, value, enabled: true }),
-    )
-    // parseCurl derives `-u user:pass` into authType/authConfig only — unlike an explicit
-    // `-H "Authorization: ..."` header, it never lands in `parsed.headers` (F-A9). This is a
-    // request-preview surface, not the Auth tab, so reproduce the literal header curl would
-    // send rather than mutating the endpoint's persisted auth config.
-    if (parsed.authType === 'basic' && parsed.authConfig &&
-        !Object.keys(parsed.headers).some((key) => key.toLowerCase() === 'authorization')) {
-      const { username = '', password = '' } = parsed.authConfig
-      headers.push({
-        id: crypto.randomUUID(),
-        key: 'Authorization',
-        value: `Basic ${btoa(`${username}:${password}`)}`,
-        enabled: true,
-      })
-    }
-    replaceDraft(tab.id, {
-      method: parsed.method as import('@/types/endpoint').HttpMethod,
-      url: parsed.url,
-      headers,
-      body: parsed.body ?? '',
-    })
+    // `-u user:pass` becomes the literal Authorization header curl sends (F-A9), never saved auth.
+    replaceDraft(tab.id, draftFromParsedCurl(parsed))
     setCurlEditMode(false)
   }
 
@@ -291,12 +270,11 @@ export function RequestPanel({
   // no project defaults or auth — and so silently diverged from what one Send later would
   // produce). Only reachable before `draftMethod` is set (i.e. before `initDraft` runs),
   // which the render guard below never lets through to any UI that uses this value.
-  const draftAsCurlRequest: ExecutionRequest = buildRequestPreview()?.request ?? {
-    method: draftMethod ?? endpoint?.method ?? 'GET',
-    url: (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
-    headers: {},
-    body: null,
-  }
+  const draftAsCurlRequest = curlSourceRequest(
+    buildRequestPreview()?.request,
+    draftMethod ?? endpoint?.method ?? 'GET',
+    (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
+  )
 
   async function handleCopyCurl() {
     const request = lastExecutedRequest ?? draftAsCurlRequest

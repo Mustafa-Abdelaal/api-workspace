@@ -520,10 +520,6 @@ interface UIState {
   curlImportDialogOpen: boolean
   setCurlImportDialogOpen: (open: boolean) => void
 
-  /** Pre-populated input for the cURL import dialog. Cleared after being consumed. */
-  curlImportInitialInput: string | null
-  setCurlImportInitialInput: (input: string | null) => void
-
   /** Drives the project-create-inline form. Shared so both the sidebar `+` and the zero-project empty-state CTA trigger the same flow. */
   isCreatingProject: boolean
   setIsCreatingProject: (creating: boolean) => void
@@ -1097,8 +1093,6 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   curlImportDialogOpen: false,
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
-  curlImportInitialInput: null,
-  setCurlImportInitialInput: (input) => set({ curlImportInitialInput: input }),
 
   isCreatingProject: false,
   setIsCreatingProject: (creating) => set({ isCreatingProject: creating }),
@@ -2197,7 +2191,6 @@ export function resetUIStore() {
     handledRunActiveScenarioSuiteTrigger: 0,
     openScenarioSuiteTrigger: 0,
     curlImportDialogOpen: false,
-    curlImportInitialInput: null,
     isCreatingProject: false,
     shortcutsDialogTrigger: 0,
     activeEnvironmentId: null,

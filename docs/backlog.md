@@ -505,7 +505,7 @@ Blind testers failed or detoured on these; the full text is in [findings](audits
 ### ⚑ Project Settings has no visible way in (UX-settings-entry-hidden) — **SHIPPED 2026-10-24**, option A
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** the only opener is a hover gear on the project row (`ProjectNavItem.tsx:185`); auth, headers, members, Contract Health and Integrations sit behind it, and the request's "inherited from the project's default configuration" doesn't link there (owner preference 17). **Options:** A (recommended) gear always visible on the selected project + links from the Auth and Headers tabs; B a *Project settings* entry in the top bar. **Size:** S. **Decision (user, 2026-10-22):** promote **A** ("sure do 1-2", handed to `/batch-run`).
 
-### ⚑ Saving a quick request goes through "Import from cURL" (UX-scratchpad-save-flow)
+### ⚑ Saving a quick request goes through "Import from cURL" (UX-scratchpad-save-flow) — **SHIPPED 2026-10-24**, option A
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** *Save as Endpoint…* opens the cURL import dialog: no name, project or folder; named after the last path segment; auth `none` instead of inherit; host swapped for `{{apiHost}}`, after which the request fails with no environment selected. **Options:** A (recommended) a save dialog of its own (name, project, folder), inherit auth, and select the environment that resolves the swapped host; B keep the cURL dialog but add name/folder and inherit auth. **Size:** M. **Decision (user, 2026-10-22):** promote **A** ("sure do 1-2", handed to `/batch-run`).
 
 ### ⚑ The `{{variable}}` popover shows secret values (UX-variable-chip-secret-shown) — **SHIPPED 2026-10-22 (61fe817)**
@@ -599,7 +599,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-postman-polish-nits | P3 | S | Both | Dead ResponseDisplay.tsx; colour-only tab status dot; status aria-labels replace visible text. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-endpoint-move-no-visible ⚑ | P1 | S | Both | No *Move to…* for requests; T-FLD-01 failed for every tester. Add it to the endpoint menus (folder picker). **Shipped 2026-10-22 (ba8f98a).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-settings-entry-hidden ⚑ | P1 | S | Both | Project Settings opens only from a hover gear; show it on the selected project and link from the Auth/Headers tabs. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-scratchpad-save-flow ⚑ | P1 | M | Both | *Save as Endpoint…* = cURL import: no name/folder, auth none, host swapped and unsendable. A real save dialog. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-scratchpad-save-flow ⚑ | P1 | M | Both | *Save as Endpoint…* = cURL import: no name/folder, auth none, host swapped and unsendable. A real save dialog. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-variable-chip-secret-shown ⚑ | P1 | S | Both | `{{password}}` popover shows the value in clear; mask with `looksSecretLike` + reveal. **Shipped 2026-10-22 (61fe817).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-token-automation-silent ⚑ | P1 | S | Both | Login Token Automation: no description, silent success, misleading placeholders. **Shipped 2026-10-22 (e03cf2c).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-row-actions-hover-only ⚑ | P2 | S | Both | Rename/favorite/duplicate/delete only on hover; no endpoint Rename. Owner picks A/B. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -611,7 +611,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-project-variable-copies ⚑ | P2 | M | Both | Project tab variables are per-environment copies that then vanish from view. Owner picks A/B. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-palette-focus | P2 | S | Power | Search everywhere doesn't preselect its result; focus lands on the env selector after opening. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |

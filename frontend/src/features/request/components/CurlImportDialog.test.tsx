@@ -81,17 +81,6 @@ describe('CurlImportDialog', () => {
     expect(screen.getByRole('button', { name: /create endpoint/i })).toBeDisabled()
   })
 
-  it('pre-populates textarea from curlImportInitialInput store field', async () => {
-    useUIStore.setState({ curlImportInitialInput: BODY_CURL })
-    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
-
-    await waitFor(() => {
-      const textarea = screen.getByRole('textbox', { name: 'cURL command' }) as HTMLTextAreaElement
-      expect(textarea.value).toBe(BODY_CURL)
-    })
-    expect(useUIStore.getState().curlImportInitialInput).toBeNull()
-  })
-
   it('creates the endpoint with auth extracted from an Authorization header, and excludes it from the draft headers', async () => {
     // Endpoint creation is a real network mutation (MSW) — the handler requires
     // a Bearer token, same as RequestPanel.test.tsx's setup for mutation flows.
