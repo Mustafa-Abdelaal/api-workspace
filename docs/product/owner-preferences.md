@@ -12,7 +12,9 @@ Add a rule when the owner decides something that will come up again. Keep the so
 4. **Postman is the yardstick, not the template.** A Postman user should lose nothing they relied on: import, export, environments, token scripts, Runner habits. Postboy still reads as a contract-first workspace, never "a Postman clone". (2026-10-17 audit decisions; PRODUCT.md Brand Commitments.)
 5. **Clean, dense, IDE-like.** No hover-icon clutter on every row; inline editing (double-click to rename) over modals where possible. (Observed preferences, user profile.)
 6. **Keyboard shortcuts are identical on web and desktop**, using keys browsers don't reserve. (2026-10-09.)
-7. **Switching context should be one action.** Selected environment per person, palette commands, shortcuts; the 2026-10-22 auth-profile request asks for the same for roles.
+7. **Switching context should be one action.** Selected environment per person, palette commands, shortcuts; roles too, from a login switcher in the top bar beside the environment picker (2026-10-26, ADR 039).
+
+19. **Layered values say where each one comes from.** Wherever a value can come from more than one layer (project default, environment, personal override), the list shows every value that applies, marks which are the default and which are set here, shows the default a custom value replaces, and the compare view does the same per environment. (*"I can clearly see which variables inside this environment have custom values and which still have the default value"*, 2026-10-26, UX-project-variable-copies.)
 
 ## Sharing and safety
 

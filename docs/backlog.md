@@ -4,6 +4,28 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-10-26: auth logins and the owner's open calls (ready for `/batch-run`)
+
+The user answered these through `/product-owner` on 2026-10-26 and handed the queue to an overnight `/batch-run`: *"make sure you have everything listed in correct priority order in the backlog as I'll let the overnight run go through it one by one"*. Run order is `docs/product/priorities.md`. Everything below is **promoted**, including the two data rewrites the user approved (CLAUDE.md §1a item 2): dropping the old login storage (AUTH-PROFILES) and masking old rows (HIST-MASK B).
+
+- **AUTH-PROFILES → ADR 039** (`docs/decisions/039-auth-areas-and-logins.md`, accepted). Areas (sets of folders and endpoints) each with one or more logins; one active login per area per person; a top-bar switcher beside the environment picker that logs in at once and stays put on failure; one setup per login with per-environment values from variables; tokens always in the person's own override; **Run as** per Workflow step; History shows the login. The migration copies today's Default Auth and Login Token Automation into a *Default* login, then **drops the old storage** (user: delete, not keep), behind a dry-run command. Ships as AUTH-AREAS-1 … 5 (ADR 039 *Consequences*). Supersedes `UX-token-refresh-readonly` (the switcher gives every member **Log in again**).
+- **UX-history-no-sender → A:** new History rows record who sent them, shown beside the login name, with a **Mine / Everyone** filter. Old rows show no sender. Runs right after AUTH-AREAS-5 (same screens).
+- **HIST-MASK B → yes:** a one-off migration masks tokens and passwords in History rows, Examples and Workflow run records saved before the masking shipped (2026-10-22 for responses, 2026-10-24 for request bodies), with the same rules new rows use. The rules live in the frontend today (`lib/scenarioRunRedaction.ts`, `CREDENTIAL_BODY_FIELDS`, `looksSecretLike`); the backfill needs them server-side, so port them with a shared fixture both test suites read, so the two can't drift. The plain-text values are gone for good, which is the point. Run it on the dev database in the same slice.
+- **UX-send-redacted-placeholder → promoted**, ranked right after HIST-MASK B: the backfill puts more `[redacted]` values into old rows people load.
+- **UX-row-actions-hover-only → A:** the "…" menu always visible on the selected row and on the row with keyboard focus (right-click everywhere), plus **Rename** for endpoints and double-click to rename. Other rows stay clean.
+- **UX-project-variable-copies → A, with the user's additions.** The user's words: *"make sure all project variables are listed when I expand an environment variables so I can override them for this environment and I can clearly see which variables inside this environment have custom values and which still have the default value. And also the compare table shows this clearly as well which environments have the default/no override for this variables and which do and what values"*. Shape:
+  - The Project tab's **Add Variable** creates one real project variable (`project_variables`, already resolved below environments) and lists it there. No more silent copies.
+  - Each environment's list shows its own variables **and every project variable it doesn't set**. A project variable it doesn't set shows its project value, muted, tagged **Project default**, with **Set for <environment>** (edit rights; creates the environment value) and the existing **Use my own value** for anyone. A variable the environment sets over a project value is tagged **Custom here**, shows the default it replaces, and offers **Reset to project default** (deletes the environment row).
+  - The Compare table has a **Project default** column, and each environment's cell shows either its own value marked custom or the default, muted and labelled as the default.
+  - "Override" here means the environment's shared value. Personal overrides keep their own marker (**Overridden by you**), so the two never look alike.
+  - Existing copies aren't migrated: they stay as the environment values they already are.
+- **UX-sync-folder-fragmentation → A:** sync doesn't make a folder for a tag with only one endpoint; the endpoint goes into the parent folder (or the project root). A tag gets its folder back once it has two. On the next push, a sync-made folder left empty this way is removed as sync already does (ADR 037), and folder placement stays source-layer (ADR 038).
+- **VAR-SECRET-FLAG → promoted** (the user's go-ahead for the variable storage change).
+- **UX-restricted-notice-what-you-can-do → promoted.**
+- **Every open S row of the UX Audit Queue → promoted** (*"Small audit fixes"*). M rows not otherwise decided stay in the queue (UX-contract-save-wrapped-list).
+
+---
+
 ## ⚑ Waiting on You — DECIDED 2026-10-15 (ready to implement)
 
 - [x] `UX-env-prod-send-unguarded` → **B-variant:** confirm before any non-GET/HEAD/OPTIONS Send + any Workflow Run on prod-like env, once per login session (clears on logout/re-login). **Shipped 2026-10-15.**
@@ -31,17 +53,17 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 Ranked in `docs/product/priorities.md`.
 
 ### UX-restricted-notice-what-you-can-do The view-only notice only says what you can't do
-**Status:** proposed. **Found:** 2026-10-24 by the product review of VAR-OVERRIDE-ADD. **Level:** P2. **Size:** S.
+**Status:** promoted 2026-10-26 (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of VAR-OVERRIDE-ADD. **Level:** P2. **Size:** S.
 **Problem:** the shared view-only notice (`RestrictedAccessNotice`) in every module that has one (variables, default headers, default auth, contracts) only says *"You have view-only access … Ask the project owner for edit access."* A member without edit rights reads it as "nothing for me here", although they can still run Workflows, send requests, extract values and use their own variable values (owner preference 9). VAR-OVERRIDE-ADD added a second line on the Variables panel only.
 **Recommended shape:** each notice gets one line saying what the member can still do on that surface (the component's optional `children` line), for example on Workflows "You can still run them and extract values; your values go to your own overrides".
 
 ### VAR-SECRET-FLAG A real "secret" switch on variables instead of the name-based guess
-**Status:** proposed. **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P2. **Size:** M. Needs the owner's go-ahead: it changes how variables are stored (CLAUDE.md §1a).
+**Status:** promoted 2026-10-26, with the owner's go-ahead for the storage change (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P2. **Size:** M.
 **Problem:** which variables are masked (Variables panel, Workflow run History, now the request body in History and Examples) is guessed from the name (`looksSecretLike`: token, secret, password, auth, key, credential). It flags `authorId` and `keyword` as secrets and misses a secret with an ordinary name (`{{pin}}`, `{{otp}}`).
 **Recommended shape:** a **Secret** switch on each variable row (environment, project, global and personal override), defaulting from the current name rule so nothing changes on day one; every masking path reads the switch instead of the name.
 
 ### UX-send-redacted-placeholder Send goes out with a `[redacted]` placeholder in the body
-**Status:** proposed. **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P3. **Size:** S.
+**Status:** promoted 2026-10-26 (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P3. **Size:** S.
 **Problem:** Load into Run and an Example's Open put a masked body field's value back from the tab or the endpoint, but a field neither has keeps `[redacted]`, and Send sends that text.
 **Recommended shape:** flag a field that still holds `[redacted]` before Send, the way an unresolved `{{variable}}` is flagged (a banner naming the field), so the user fills it in.
 
@@ -54,7 +76,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** mask credential fields (`password`, `client_secret`, `token`…, the `CREDENTIAL_BODY_FIELDS` rule) and secret variables' values in the stored request body. **Load into Run** (History) and **Open** (Examples) put the `{{password}}` reference back where a `[redacted]` replaced a variable's value, so replay still works.
 
 ### AUTH-PROFILES Auth profiles: several named logins per project, switch role in one action
-**Status:** proposed by the user on 2026-10-22. Design pending, the switcher's placement especially. Needs an ADR and the user's confirmation before it's built (it changes auth semantics and adds tables, CLAUDE.md §1a).
+**Status:** **promoted 2026-10-26**: designed in ADR 039 (accepted), see § ⚑ DECIDED 2026-10-26. The shape below is the 2026-10-22 proposal; where they differ, ADR 039 wins (areas with logins, top-bar switcher, Run as in this build). Proposed by the user on 2026-10-22.
 **The user's words:** *"currently it's static where it's either on/off for the selected endpoints"* … *"now to use landlord endpoints I have to manually store the access token from landlord login endpoint in variable and manually set each landlord endpoint to use it"* … *"seller/buyer/admin can all use the same login endpoint but the system they see/interact with is totally different, so now to switch between them I have to constantly change the project auth"* … *"changing the profile automatically calls the logic with this creds and gains the new auth profile token (and flag an error if that fails) so now I can immediately and freely switch between different application experiences on the fly!"*
 **Problem:** one Project Default Auth plus one Login Token Automation per environment serve exactly one login. (1) A multi-tenant API has two login worlds at once: tenant routes and landlord routes. (2) One login endpoint serving several roles needs a different account per role, one at a time.
 **Recommended shape (product owner, 2026-10-22):**
@@ -528,19 +550,21 @@ Blind testers failed or detoured on these; the full text is in [findings](audits
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** nothing says it logs in on first need and after a 401; a successful Refresh Token shows nothing; placeholders mislead. A tester set it up correctly and still couldn't tell it worked. **Options:** A (recommended) one explanatory line, a success toast naming the variable, better placeholders, a pointer from the Extractions token template. **Size:** S. **Decision needed:** promote.
 
 ### ⚑ History doesn't say who sent each request (UX-history-no-sender)
-**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** shared History has no sender, so "what did my teammate send" can't be answered; workflow runs already show the runner. **Options:** A (recommended) record the sender on new entries (additive column and Resource field), show it, and add a *Mine / Everyone* filter; B a browser-local "mine" marker, no schema change. **Size:** L (A) · S (B). **Decision needed:** A or B.
+**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** shared History has no sender, so "what did my teammate send" can't be answered; workflow runs already show the runner. **Options:** A (recommended) record the sender on new entries (additive column and Resource field), show it, and add a *Mine / Everyone* filter; B a browser-local "mine" marker, no schema change. **Size:** L (A) · S (B). **Decided 2026-10-26: A** (§ ⚑ DECIDED 2026-10-26).
 
 ### ⚑ Row actions only on hover (UX-row-actions-hover-only)
-**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** rename, favorite, duplicate and delete appear only on hover; endpoints have no *Rename* item or double-click rename. Owner preference 17 vs preference 5 (no hover-icon clutter). **Options:** A (recommended) the "…" always visible on the active row and on keyboard focus, plus *Rename* and double-click rename; B a faint "…" on every row. **Size:** S. **Decision needed:** A or B.
+**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** rename, favorite, duplicate and delete appear only on hover; endpoints have no *Rename* item or double-click rename. Owner preference 17 vs preference 5 (no hover-icon clutter). **Options:** A (recommended) the "…" always visible on the active row and on keyboard focus, plus *Rename* and double-click rename; B a faint "…" on every row. **Size:** S. **Decided 2026-10-26: A** (§ ⚑ DECIDED 2026-10-26).
 
 ### ⚑ "Project" variables are copies in each environment (UX-project-variable-copies)
-**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** the Project tab's *Add Variable* copies the value into each environment ("added to 2 environments") and then doesn't list it; testers expected one project-wide value. **Options:** A (recommended) the Project tab manages real project-scope variables (`project_variables`, already resolved below environments); B keep copies and show them as one row with per-environment values. **Size:** M. **Decision needed:** A or B.
+**Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** the Project tab's *Add Variable* copies the value into each environment ("added to 2 environments") and then doesn't list it; testers expected one project-wide value. **Options:** A (recommended) the Project tab manages real project-scope variables (`project_variables`, already resolved below environments); B keep copies and show them as one row with per-environment values. **Size:** M. **Decided 2026-10-26: A, with the user's additions** (§ ⚑ DECIDED 2026-10-26).
 
 ---
 
 ## UX Audit Queue
 
 Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
+
+**Promoted 2026-10-26 by the user** (*"Small audit fixes"*, for the overnight `/batch-run`): every open S row, plus the decided ⚑ rows (UX-row-actions-hover-only A, UX-project-variable-copies A, UX-sync-folder-fragmentation A). UX-token-refresh-readonly is superseded by ADR 039's switcher. Still waiting: UX-contract-save-wrapped-list (M).
 
 **Promoted 2026-10-17 by the user** ("our entire backlog", handed to `/batch-run`): every row open on that date except UX-sync-folder-fragmentation (direction call) and UX-sync-dev-copy-stale (an action on the sender).
 
@@ -549,7 +573,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-sync-sample-values | P2 | M | Both | The synced body opens with `""`/`0`/first enum. Generate plausible samples (format, name, constraints) when the spec has no example. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-endpoint-descriptions | P2 | M | Both | 3/120 endpoints have a description. Sender PHPDoc + a docs strip above the request tabs. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-missing-response-contracts | P2 | M | Both | 46/120 synced endpoints have no response Resource. Sender annotations + a Save-as-example nudge after Send. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
-| UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders (direction call). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders. **Decided 2026-10-26: A (merge into parent).** | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-dev-copy-stale | P3 | S | Both | Dev copy (pushed 2026-10-04) has 26 `/:id/api` tenant paths and old names. Re-push with `--dry-run` to confirm they're gone. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
@@ -583,8 +607,8 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-workflow-helper-prose-repeated | P3 | S | Both | The 195-char assertion example repeats in every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-history-step-count | P3 | S | Both | "7 steps · 6/6 passed" doesn't explain the excluded step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-polish-nits | P3 | S | Both | "proj", red-600 errors, bare `token`, pulse w/o reduced motion, no title, no retry, casing. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-import-api-strip-host ⚑ | P1 | S | Both | An absolute URL on another host with `/api/` imports as `/summary` on the project host; strip only the Base URL prefix. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-api-strip-host ⚑ | P1 | S | Both | An absolute URL on another host with `/api/` imports as `/summary` on the project host; strip only the Base URL prefix. **Done 2026-10-21.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-error-contrast-light ⚑ | P1 | S | Both | Import error red-500 3.02:1, amber warnings 4.25:1, unselected rows opacity-60 in light; use ErrorBox/red-700, amber-800. **Done 2026-10-21.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-silent-changes ⚑ | P1 | M | Both | No kept/changed/dropped report: scripts, files, GraphQL/binary, HEAD/OPTIONS, disabled rows change silently. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-env-base-url ⚑ | P1 | M | Power | An environment's `baseUrl` is ignored; Production sent to staging. Recommend `{{apiHost}}` template on import. *(Done 2026-10-21.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-token-script ⚑ | P1 | M | Both | The `pm.environment.set(token)` script is dropped; import that pattern as a saved extraction rule. *(Done 2026-10-22.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
@@ -615,13 +639,13 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-scratchpad-save-flow ⚑ | P1 | M | Both | *Save as Endpoint…* = cURL import: no name/folder, auth none, host swapped and unsendable. A real save dialog. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-variable-chip-secret-shown ⚑ | P1 | S | Both | `{{password}}` popover shows the value in clear; mask with `looksSecretLike` + reveal. **Shipped 2026-10-22 (61fe817).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-token-automation-silent ⚑ | P1 | S | Both | Login Token Automation: no description, silent success, misleading placeholders. **Shipped 2026-10-22 (e03cf2c).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-row-actions-hover-only ⚑ | P2 | S | Both | Rename/favorite/duplicate/delete only on hover; no endpoint Rename. Owner picks A/B. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-row-actions-hover-only ⚑ | P2 | S | Both | Rename/favorite/duplicate/delete only on hover; no endpoint Rename. **Decided 2026-10-26: A.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-phantom-unsaved | P2 | S | Both | Body dirty check compares text: a compact JSON body reads Unsaved on open. Compare JSON semantically. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-response-tree-wrapped-list | P2 | S | Both | `{data:[…]}` items open collapsed ("4 fields"); add a one-line preview, quote strings. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-extract-template-path | P2 | S | Both | Token template inserts `$.token` and silently matches nothing; pick the detected path, show each rule's result. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-auth-strip-shows-saved | P2 | S | Both | Summary card shows saved auth ("None · inherited") while the Auth tab has Bearer. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-contract-save-wrapped-list | P2 | M | Beginner | Save-as-Resource on `{data:[…]}`: "0 fields", disabled Create, duplicate resources; offer List-of-item inside data. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-project-variable-copies ⚑ | P2 | M | Both | Project tab variables are per-environment copies that then vanish from view. Owner picks A/B. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-project-variable-copies ⚑ | P2 | M | Both | Project tab variables are per-environment copies that then vanish from view. **Decided 2026-10-26: A with the user's additions** (see § ⚑ DECIDED 2026-10-26). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -634,7 +658,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-project-create-side-effects | P3 | S | Beginner | New project switches the workspace and adds unannounced environments. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-viewonly-contract-nudge | P3 | S | QA | "Save as Resource" nudge shown to members who can't edit. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-member-role-default | P3 | S | Both | Add member defaults to Backend (can edit); no default instead. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-token-refresh-readonly | P2 | S | QA | A member who can't edit sees the automation summary but has no *Refresh Token* / "Log in now"; it would write to their own override (WF-ANY-01). | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
+| UX-token-refresh-readonly | P2 | S | QA | A member who can't edit sees the automation summary but has no *Refresh Token* / "Log in now"; it would write to their own override (WF-ANY-01). **Superseded 2026-10-26 by ADR 039's switcher (Log in again for every member).** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-move-dialog-extra-step | P3 | S | Power | Move to… dialogs (endpoint and folder) need a click on *Select folder* before picking; open the list with the dialog, name the target in the "Moved" toasts, show the New folder icon in the empty-state copy. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-token-pointer-when-configured | P3 | S | Both | The Extractions pointer says "use Login Token Automation" even when it's already set up for this environment; say "already logs in for {{token}} here". | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
