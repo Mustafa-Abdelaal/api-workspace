@@ -1271,6 +1271,69 @@ describe('RequestPanel', () => {
       expect(screen.queryByText(/Send used an empty value/)).not.toBeInTheDocument()
     })
 
+    it('pauses a Send whose request still holds a [redacted] placeholder, names the field, and sends on Send anyway (UX-send-redacted-placeholder)', async () => {
+      const user = userEvent.setup()
+      const sent: (string | null)[] = []
+      server.use(
+        http.get('https://example.com/me', ({ request }) => {
+          sent.push(request.headers.get('X-Session'))
+          return HttpResponse.json({})
+        }),
+      )
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/me', headers: [{ id: 'h1', key: 'X-Session', value: '[redacted]', enabled: true }], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      const note = await screen.findByRole('alert')
+      expect(note).toHaveTextContent('Not sent yet: X-Session still holds [redacted]')
+      expect(within(note).getByRole('button', { name: 'X-Session' })).toBeInTheDocument()
+      expect(sent).toEqual([])
+
+      await user.click(within(note).getByRole('button', { name: 'X-Session' }))
+      expect(useUIStore.getState().activeSubTab[ep1.id]).toBe('headers')
+
+      await user.click(screen.getByRole('button', { name: 'Send anyway' }))
+      await waitFor(() => expect(sent).toEqual(['[redacted]']))
+      expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument()
+    })
+
+    it('clears the [redacted] note once the field has a real value, and sends without pausing', async () => {
+      const user = userEvent.setup()
+      const sent: (string | null)[] = []
+      server.use(
+        http.get('https://example.com/me', ({ request }) => {
+          sent.push(request.headers.get('X-Session'))
+          return HttpResponse.json({})
+        }),
+      )
+      useUIStore.setState({
+        requestDrafts: {
+          [ep1.id]: { method: 'GET', url: 'https://example.com/me', headers: [{ id: 'h1', key: 'X-Session', value: '[redacted]', enabled: true }], body: '' },
+        },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await screen.findByText(/Not sent yet/)
+
+      act(() =>
+        useUIStore.setState((state) => ({
+          requestDrafts: { ...state.requestDrafts, [ep1.id]: { ...state.requestDrafts[ep1.id], headers: [{ id: 'h1', key: 'X-Session', value: 'sess-123', enabled: true }] } },
+        })),
+      )
+      await waitFor(() => expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument())
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await waitFor(() => expect(sent).toEqual(['sess-123']))
+    })
+
     it('opens the Variables panel on the tab\'s own project when the banner\'s variable name is clicked', async () => {
       const user = userEvent.setup()
       useUIStore.setState({
@@ -1504,6 +1567,37 @@ describe('RequestPanel', () => {
       const headers = useUIStore.getState().requestDrafts[ep2.id].headers
       const authHeader = headers.find((h) => h.key.toLowerCase() === 'authorization')
       expect(authHeader?.value).toBe(`Basic ${btoa('alice:secret')}`)
+    })
+
+    // Send from the cURL editor runs the checks against the edited request, not the draft it replaced.
+    it('sends an edited cURL that dropped the draft\'s [redacted] header without pausing', async () => {
+      const user = userEvent.setup()
+      const sent: (string | null)[] = []
+      server.use(
+        http.get('https://example.com/me/profile', ({ request }) => {
+          sent.push(request.headers.get('X-Session'))
+          return HttpResponse.json({})
+        }),
+      )
+      useUIStore.setState({
+        requestDrafts: {
+          [ep2.id]: { method: 'GET', url: 'https://example.com/me', headers: [{ id: 'h1', key: 'X-Session', value: '[redacted]', enabled: true }], body: '' },
+        },
+      })
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+      await user.click(await screen.findByText('Edit as cURL'))
+      const textarea = screen.getByRole('textbox', { name: 'Edit as cURL' })
+      await user.clear(textarea)
+      await user.type(textarea, "curl -H 'X-Session: sess-123' 'https://example.com/me/profile'")
+      // The draft's own cURL is already "Valid"; wait for the parse of the typed one.
+      await screen.findByText(/Valid — GET https:\/\/example\.com\/me\/profile/)
+      await user.keyboard('{Control>}{Enter}{/Control}')
+
+      await waitFor(() => expect(sent).toEqual(['sess-123']))
+      expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument()
     })
   })
 })

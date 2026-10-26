@@ -2,7 +2,13 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3b248a0
+last_synced_commit: 4525657
+<!-- 2026-10-26 (batch HIST-MASK B + UX-send-redacted-placeholder): advanced 3b248a0..4525657; e662f35 carries its own
+     docs, 2feba1e (Stop hook, README line) and 4525657 (ADR 039, backlog, product docs) change no app behavior. The
+     uncommitted slices on top (migration masking old History rows, Examples and Workflow runs; Send pauses on a
+     `[redacted]` placeholder with Send anyway) carry their own README, user/technical history, user/technical endpoints,
+     user/technical scenario-suite, backlog, priorities, feedback and features.md edits. No visual-guide screenshot shows
+     an old row's unmasked secret or the Run view's banner area after a Send, so none is stale. -->
 <!-- 2026-10-24 (HIST-MASK-REQ): advanced 3b8fd33..3b248a0; 3b248a0 (Scratchpad Save as Endpoint dialog and cURL
      actions) carries its own docs. The uncommitted slice on top (History and Save as Example mask the request body's
      credential fields and credential-named variables; Load into Run, Open and a Workflow step seeded from an Example

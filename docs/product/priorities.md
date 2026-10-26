@@ -10,8 +10,8 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 
 | # | Backlog ID(s) | Level | Size | Status | Why this rank |
 |--:|:--|:--|:--|:--|:--|
-| 1 | HIST-MASK B | P0 | S–M | promoted (2026-10-26) | History rows, Examples and Workflow runs saved before 2026-10-22/24 still show tokens and passwords to every member, and the Postman export carries example bodies out. A one-off migration, approved by the owner. |
-| 2 | UX-send-redacted-placeholder | P2 | S | promoted (2026-10-26) | Ranked with row 1 because the backfill puts more `[redacted]` values into old rows people load and send. |
+| 1 | HIST-MASK B | P0 | S–M | SHIPPED 2026-10-26 | History rows, Examples and Workflow runs saved before 2026-10-22/24 still show tokens and passwords to every member, and the Postman export carries example bodies out. A one-off migration, approved by the owner. |
+| 2 | UX-send-redacted-placeholder | P2 | S | SHIPPED 2026-10-26 | Ranked with row 1 because the backfill puts more `[redacted]` values into old rows people load and send. |
 | 3 | AUTH-AREAS-1 (AUTH-PROFILES, ADR 039) backend and migration | P1 | L | promoted (2026-10-26) | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin), the top pain theme in `users.md`. Everything else in the feature builds on these tables. Run the dry-run command before `migrate`. |
 | 4 | AUTH-AREAS-2 Project Settings → Auth | P1 | M–L | promoted (2026-10-26) | Areas and logins have to be set up before anyone can switch. |
 | 5 | AUTH-AREAS-3 sending through the active login | P1 | M | promoted (2026-10-26) | `inherit` resolves through area and login; per-login tokens in the person's override. |
@@ -41,6 +41,8 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 29 | UX-workflow-a11y-focus-names, UX-workflow-flaky-banner, UX-workflow-run-render-cost, UX-workflow-history-step-count, UX-workflow-delete-history-undo, UX-workflow-sidebar-meta, UX-workflow-sidebar-reach, UX-workflow-polish-nits | P2–P3 | S–M | promoted | Accessibility, performance and polish debts in Workflows. |
 | 30 | UX-move-dialog-extra-step, UX-token-pointer-when-configured, UX-sidebar-same-name-projects, UX-export-help-wall, UX-scratchpad-no-base-url-chip, UX-project-create-side-effects | P3 | S | promoted (2026-10-26) | Small fixes from the 2026-10-22 runs. UX-token-pointer-when-configured should name the area's login after ADR 039, not Login Token Automation. |
 | 31 | UX-sync-docs-ownership-contradiction, UX-urlbar-no-base-url-contrast, UX-summary-resource-zero-fields-flash, UX-search-word-order, UX-postman-shortcut-map, UX-postman-code-snippets, UX-postman-polish-nits | P3 | S–M | promoted | Small fixes and nits. |
+| 32 | UX-workflow-redacted-placeholder | P3 | S | proposed | Found by the UX-send-redacted-placeholder product review: a Workflow step filled from an Example or History row can still hold `[redacted]`, and Run sends it silently; flag it on the step before Run, like the Send note. |
+| 33 | UX-request-header-masking-gap | P2 | S | proposed | Found by the HIST-MASK B code review: new History rows and Examples store `Cookie` and credential-named request headers in clear, which the backfill masked in old rows; mask them with the same rule. |
 
 ## Waiting on the owner
 

@@ -1,0 +1,326 @@
+{
+  "about": "Cases both copies of the shared-copy masking rules run: the frontend's (frontend/src/lib/scenarioRunRedaction.ts, headerDedupe.ts; frontend/src/lib/sharedCopyRedaction.parity.test.ts) and the backend's (backend/app/Services/SharedCopyRedactor.php; tests/Unit/Services/SharedCopyRedactorTest.php). Change a rule on one side and here, and the other side's suite fails until it matches (HIST-MASK B).",
+  "looksSecretLike": [
+    { "input": "authorId", "expected": true },
+    { "input": "keyword", "expected": true },
+    { "input": "Password", "expected": true },
+    { "input": "api_key", "expected": true },
+    { "input": "CREDENTIALS", "expected": true },
+    { "input": "baseUrl", "expected": false },
+    { "input": "pin", "expected": false }
+  ],
+  "redactSharedResponseBody": [
+    {
+      "name": "a login response's token field",
+      "body": "{\"access_token\":\"eyJhbGciOi.abc.def\",\"token_type\":\"Bearer\",\"expires_in\":3600}",
+      "sentValues": [],
+      "expected": "{\"access_token\":\"[redacted]\",\"token_type\":\"Bearer\",\"expires_in\":3600}"
+    },
+    {
+      "name": "a credential field's value echoed elsewhere in the body",
+      "body": "{\"data\":{\"refreshToken\":\"rt-1234567\",\"note\":\"use rt-1234567 next\"}}",
+      "sentValues": [],
+      "expected": "{\"data\":{\"refreshToken\":\"[redacted]\",\"note\":\"use [redacted] next\"}}"
+    },
+    {
+      "name": "a value shorter than six characters is not searched for",
+      "body": "{\"token\":\"abc12\"}",
+      "sentValues": [],
+      "expected": "{\"token\":\"abc12\"}"
+    },
+    {
+      "name": "a sent credential echoed, longest spelling first",
+      "body": "{\"echo\":\"Bearer sk_live_998877\",\"raw\":\"sk_live_998877\"}",
+      "sentValues": ["sk_live_998877", "Bearer sk_live_998877"],
+      "expected": "{\"echo\":\"[redacted]\",\"raw\":\"[redacted]\"}"
+    },
+    {
+      "name": "a key is never masked",
+      "body": "{\"secret-value-x\":\"other\",\"password\":\"secret-value-x\"}",
+      "sentValues": [],
+      "expected": "{\"secret-value-x\":\"other\",\"password\":\"[redacted]\"}"
+    },
+    {
+      "name": "a body cut off at the size cap",
+      "body": "{\"access_token\":\"tok_abcdefgh\",\"items\":[1,2",
+      "sentValues": [],
+      "expected": "{\"access_token\":\"[redacted]\",\"items\":[1,2"
+    },
+    {
+      "name": "an escaped slash is matched and the literal re-encoded",
+      "body": "{\"token\":\"ab\\/cdefgh\",\"x\":\"ab\\/cdefgh\"}",
+      "sentValues": [],
+      "expected": "{\"token\":\"[redacted]\",\"x\":\"[redacted]\"}"
+    },
+    {
+      "name": "numbers stay as received in valid JSON",
+      "body": "{\"password\":\"123456\",\"id\":123456}",
+      "sentValues": [],
+      "expected": "{\"password\":\"[redacted]\",\"id\":123456}"
+    },
+    {
+      "name": "a plain-text body gets a plain pass",
+      "body": "token=abcdefgh; expires soon",
+      "sentValues": ["abcdefgh"],
+      "expected": "token=[redacted]; expires soon"
+    },
+    {
+      "name": "non-ASCII text around a secret stays unescaped",
+      "body": "{\"secret\":\"pässwörd-ü\",\"msg\":\"héllo pässwörd-ü\"}",
+      "sentValues": [],
+      "expected": "{\"secret\":\"[redacted]\",\"msg\":\"héllo [redacted]\"}"
+    },
+    {
+      "name": "MySQL's JSON spacing",
+      "body": "{\"id\": 7, \"session_token\": \"sess-ABCDEF12\"}",
+      "sentValues": [],
+      "expected": "{\"id\": 7, \"session_token\": \"[redacted]\"}"
+    },
+    {
+      "name": "nothing to mask",
+      "body": "{\"id\":1,\"name\":\"Widget\"}",
+      "sentValues": [],
+      "expected": "{\"id\":1,\"name\":\"Widget\"}"
+    }
+  ],
+  "redactSharedRequestBody": [
+    {
+      "name": "no body",
+      "body": null,
+      "secretValues": [],
+      "expected": null
+    },
+    {
+      "name": "a login body's password",
+      "body": "{\"email\":\"a@b.co\",\"password\":\"hunter2\"}",
+      "secretValues": [],
+      "expected": "{\"email\":\"a@b.co\",\"password\":\"[redacted]\"}"
+    },
+    {
+      "name": "a short password is still masked in its field",
+      "body": "{\"pwd\":\"1234\"}",
+      "secretValues": [],
+      "expected": "{\"pwd\":\"[redacted]\"}"
+    },
+    {
+      "name": "a change-password form",
+      "body": "{\"current_password\":\"oldpass1\",\"new_password_confirmation\":\"newpass1\",\"name\":\"x\"}",
+      "secretValues": [],
+      "expected": "{\"current_password\":\"[redacted]\",\"new_password_confirmation\":\"[redacted]\",\"name\":\"x\"}"
+    },
+    {
+      "name": "nested signing fields",
+      "body": "{\"auth\":{\"privateKey\":\"pk-1\",\"apiToken\":\"t\"},\"keep\":\"me\"}",
+      "secretValues": [],
+      "expected": "{\"auth\":{\"privateKey\":\"[redacted]\",\"apiToken\":\"[redacted]\"},\"keep\":\"me\"}"
+    },
+    {
+      "name": "a form-encoded token request",
+      "body": "grant_type=password&username=me&password=p%40ss&client_secret=cs",
+      "secretValues": [],
+      "expected": "grant_type=password&username=me&password=[redacted]&client_secret=[redacted]"
+    },
+    {
+      "name": "a secret value inside another field",
+      "body": "{\"user\":\"me\",\"note\":\"my key is K3y-Value-99\"}",
+      "secretValues": ["K3y-Value-99"],
+      "expected": "{\"user\":\"me\",\"note\":\"my key is [redacted]\"}"
+    },
+    {
+      "name": "a percent-encoded secret in a form body",
+      "body": "q=a%2Bbcdefg&x=1",
+      "secretValues": ["a+bcdefg"],
+      "expected": "q=[redacted]&x=1"
+    },
+    {
+      "name": "an empty credential field stays empty",
+      "body": "{\"password\":\"\"}",
+      "secretValues": [],
+      "expected": "{\"password\":\"\"}"
+    },
+    {
+      "name": "a plain-text body",
+      "body": "plain text with hunter22secret",
+      "secretValues": ["hunter22secret"],
+      "expected": "plain text with [redacted]"
+    },
+    {
+      "name": "MySQL's JSON spacing",
+      "body": "{\"email\": \"a@b.co\", \"password\": \"hunter22\"}",
+      "secretValues": [],
+      "expected": "{\"email\": \"a@b.co\", \"password\": \"[redacted]\"}"
+    },
+    {
+      "name": "an already masked body is unchanged",
+      "body": "{\"email\":\"a@b.co\",\"password\":\"[redacted]\"}",
+      "secretValues": [],
+      "expected": "{\"email\":\"a@b.co\",\"password\":\"[redacted]\"}"
+    }
+  ],
+  "redactSharedResponseHeaders": [
+    {
+      "name": "credential headers by name, auth challenges kept",
+      "headers": {
+        "Content-Type": "application/json",
+        "Set-Cookie": "sid=abc",
+        "X-Auth-Token": "t1",
+        "WWW-Authenticate": "Bearer realm=\"api\"",
+        "X-Request-Id": "r1",
+        "authorization": "Bearer x",
+        "X-Custom-Key": "k"
+      },
+      "credentialHeaders": [],
+      "expected": {
+        "Content-Type": "application/json",
+        "Set-Cookie": "[redacted]",
+        "X-Auth-Token": "[redacted]",
+        "WWW-Authenticate": "Bearer realm=\"api\"",
+        "X-Request-Id": "r1",
+        "authorization": "[redacted]",
+        "X-Custom-Key": "[redacted]"
+      }
+    },
+    {
+      "name": "an injected credential header with an ordinary name",
+      "headers": { "x-tenant": "abc", "Accept": "*/*" },
+      "credentialHeaders": ["X-Tenant"],
+      "expected": { "x-tenant": "[redacted]", "Accept": "*/*" }
+    },
+    {
+      "name": "a request's headers saved before 2026-09-25, as the backfill masks them",
+      "headers": { "Accept": "application/json", "Authorization": "Bearer 01jtz88real|0abc", "Cookie": "sid=abc", "X-Client-Key": "ck-1", "X-Request-Id": "r1" },
+      "credentialHeaders": ["X-Client-Key", "cookie"],
+      "expected": { "Accept": "application/json", "Authorization": "[redacted]", "Cookie": "[redacted]", "X-Client-Key": "[redacted]", "X-Request-Id": "r1" }
+    }
+  ],
+  "authInjectionKeys": [
+    { "name": "bearer", "authType": "bearer", "authConfig": { "type": "bearer", "token": "{{token}}" }, "projectDefaultAuthType": "none", "projectDefaultAuthConfig": null, "expected": { "headers": ["Authorization"], "query": [] } },
+    { "name": "inherit takes the project's API key header", "authType": "inherit", "authConfig": null, "projectDefaultAuthType": "api_key", "projectDefaultAuthConfig": { "type": "api_key", "keyHeader": "X-Client-Key", "keyLocation": "header", "keyVariable": "{{clientKey}}" }, "expected": { "headers": ["X-Client-Key"], "query": [] } },
+    { "name": "an API key in the query", "authType": "api_key", "authConfig": { "type": "api_key", "keyLocation": "query", "keyParamName": "access_key" }, "projectDefaultAuthType": "bearer", "projectDefaultAuthConfig": null, "expected": { "headers": [], "query": ["access_key"] } },
+    { "name": "an API key with no names set", "authType": "api_key", "authConfig": null, "projectDefaultAuthType": null, "projectDefaultAuthConfig": null, "expected": { "headers": ["X-API-Key"], "query": [] } },
+    { "name": "inherit with no project default", "authType": "inherit", "authConfig": null, "projectDefaultAuthType": null, "projectDefaultAuthConfig": null, "expected": { "headers": [], "query": [] } },
+    { "name": "no auth", "authType": "none", "authConfig": null, "projectDefaultAuthType": "bearer", "projectDefaultAuthConfig": null, "expected": { "headers": [], "query": [] } }
+  ],
+  "redactSharedRequest": [
+    {
+      "name": "Authorization and the auth's API key header",
+      "request": { "url": "https://api.test/me", "headers": { "authorization": "Bearer real-token-123", "X-Client-Key": "ck-123456", "Accept": "*/*" } },
+      "credentialKeys": { "headers": ["x-client-key"], "query": [] },
+      "expected": { "url": "https://api.test/me", "headers": { "authorization": "[redacted]", "X-Client-Key": "[redacted]", "Accept": "*/*" } }
+    },
+    {
+      "name": "an API key query param, also after a fragment",
+      "request": { "url": "https://api.test/items?page=2&access_key=ak-999#top&access_key=ak-999", "headers": {} },
+      "credentialKeys": { "headers": [], "query": ["access_key"] },
+      "expected": { "url": "https://api.test/items?page=2&access_key=[redacted]#top&access_key=[redacted]", "headers": {} }
+    },
+    {
+      "name": "a URL with no query",
+      "request": { "url": "https://api.test/items", "headers": {} },
+      "credentialKeys": { "headers": [], "query": ["access_key"] },
+      "expected": { "url": "https://api.test/items", "headers": {} }
+    }
+  ],
+  "redactRunForHistory": [
+    {
+      "name": "secret run variables and the token they came from",
+      "steps": [
+        {
+          "stepId": "s1",
+          "label": "Login",
+          "blocking": true,
+          "request": { "method": "POST", "url": "https://api.test/login" },
+          "threads": [
+            { "threadIndex": 0, "status": "success", "responseStatus": 200, "durationMs": 12, "responseBody": "{\"access_token\":\"tok-ABCDEFGH\",\"user\":{\"id\":1}}", "firedAtMs": 1 }
+          ],
+          "assertionResults": { "perThread": [[{ "pass": true, "label": "status is 200" }]], "batch": [] }
+        },
+        {
+          "stepId": "s2",
+          "label": "Me",
+          "blocking": true,
+          "request": { "method": "GET", "url": "https://api.test/me?token=tok-ABCDEFGH" },
+          "threads": [
+            { "threadIndex": 0, "status": "success", "responseStatus": 401, "durationMs": 5, "responseBody": "{\"error\":\"bad token tok-ABCDEFGH\"}", "firedAtMs": 2 }
+          ],
+          "assertionResults": { "perThread": [[{ "pass": false, "label": "body.token equals tok-ABCDEFGH" }]], "batch": [{ "pass": true, "label": "all done" }] }
+        },
+        {
+          "stepId": "s3",
+          "label": "Skipped",
+          "blocking": false,
+          "threads": [
+            { "threadIndex": 0, "status": "error", "responseStatus": null, "durationMs": null, "responseBody": null, "firedAtMs": null }
+          ]
+        }
+      ],
+      "threadVariables": { "session": "sess-12345678", "userId": "42", "authToken": "tok-ABCDEFGH", "greeting": "hi sess-12345678" },
+      "secretKeys": ["session"],
+      "sentValues": [],
+      "expected": {
+        "steps": [
+          {
+            "stepId": "s1",
+            "label": "Login",
+            "blocking": true,
+            "request": { "method": "POST", "url": "https://api.test/login" },
+            "threads": [
+              { "threadIndex": 0, "status": "success", "responseStatus": 200, "durationMs": 12, "responseBody": "{\"access_token\":\"[redacted]\",\"user\":{\"id\":1}}", "firedAtMs": 1 }
+            ],
+            "assertionResults": { "perThread": [[{ "pass": true, "label": "status is 200" }]], "batch": [] }
+          },
+          {
+            "stepId": "s2",
+            "label": "Me",
+            "blocking": true,
+            "request": { "method": "GET", "url": "https://api.test/me?token=[redacted]" },
+            "threads": [
+              { "threadIndex": 0, "status": "success", "responseStatus": 401, "durationMs": 5, "responseBody": "{\"error\":\"bad token [redacted]\"}", "firedAtMs": 2 }
+            ],
+            "assertionResults": { "perThread": [[{ "pass": false, "label": "body.token equals [redacted]" }]], "batch": [{ "pass": true, "label": "all done" }] }
+          },
+          {
+            "stepId": "s3",
+            "label": "Skipped",
+            "blocking": false,
+            "threads": [
+              { "threadIndex": 0, "status": "error", "responseStatus": null, "durationMs": null, "responseBody": null, "firedAtMs": null }
+            ]
+          }
+        ],
+        "threadVariables": { "session": "[redacted]", "userId": "42", "authToken": "[redacted]", "greeting": "hi [redacted]" }
+      }
+    },
+    {
+      "name": "a run with no secrets is unchanged",
+      "steps": [
+        {
+          "stepId": "s1",
+          "label": "List",
+          "blocking": true,
+          "request": { "method": "GET", "url": "https://api.test/items" },
+          "threads": [
+            { "threadIndex": 0, "status": "success", "responseStatus": 200, "durationMs": 3, "responseBody": "[{\"id\":1}]", "firedAtMs": 1 }
+          ]
+        }
+      ],
+      "threadVariables": { "pin": "1234", "itemId": "1" },
+      "secretKeys": [],
+      "sentValues": [],
+      "expected": {
+        "steps": [
+          {
+            "stepId": "s1",
+            "label": "List",
+            "blocking": true,
+            "request": { "method": "GET", "url": "https://api.test/items" },
+            "threads": [
+              { "threadIndex": 0, "status": "success", "responseStatus": 200, "durationMs": 3, "responseBody": "[{\"id\":1}]", "firedAtMs": 1 }
+            ]
+          }
+        ],
+        "threadVariables": { "pin": "1234", "itemId": "1" }
+      }
+    }
+  ]
+}

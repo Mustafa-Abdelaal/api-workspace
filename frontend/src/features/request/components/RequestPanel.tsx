@@ -25,6 +25,8 @@ import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { EmptyVariablesNote } from './EmptyVariablesNote'
+import { RedactedPlaceholderNote } from './RedactedPlaceholderNote'
+import { redactedPlaceholderFields } from '@/lib/redactedPlaceholderFields'
 import { NotSavedHint } from './NotSavedHint'
 import { pickPathParams } from '@/lib/urlTokens'
 import { getParamsBasePath } from '@/lib/urlUtils'
@@ -221,6 +223,10 @@ export function RequestPanel({
   // `run.status === 'blocked'` — the banner appears in response to a click, not proactively
   // on every unresolved variable, since a always-on warning already lives in TopBar's badge).
   const [sendBlocked, setSendBlocked] = useState(false)
+  // Set by a Send that stopped because the request still holds `[redacted]` placeholders
+  // (UX-send-redacted-placeholder); the note re-checks the request on every render, so it goes
+  // away once the user types the real values.
+  const [redactedPaused, setRedactedPaused] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
@@ -234,8 +240,9 @@ export function RequestPanel({
 
   function handleSendFromCurl(parsed: ParsedCurl) {
     handleApplyCurl(parsed)
-    // execute is called via the Ctrl+Enter listener after state settles
-    setTimeout(() => handleSend(), 0)
+    // Sent once the new draft has rendered: the ref holds the handleSend built from it, so its
+    // unresolved-variable and `[redacted]` checks read the request that will go out.
+    setTimeout(() => handleSendRef.current(), 0)
   }
 
   // Pre-flight refusal for single-request Send (2026-08-20 UX audit §19-4) — mirrors the
@@ -250,17 +257,32 @@ export function RequestPanel({
   // (UX-env-prod-send-unguarded). The method is read from the store, not this render, so
   // Send from Edit as cURL (which calls this right after replacing the draft) sees the new one.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(tab.projectId)
+  const sendChecked = useCallback(() => {
+    setSendBlocked(false)
+    setRedactedPaused(false)
+    const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
+    guardProductionRun({ kind: 'send', method }, execute)
+  }, [execute, tab.id, guardProductionRun])
   const handleSend = useCallback(() => {
     if (unresolvedVariables.length > 0) {
       setSendBlocked(true)
       return
     }
-    setSendBlocked(false)
-    const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
-    guardProductionRun({ kind: 'send', method }, execute)
-  }, [unresolvedVariables, execute, tab.id, guardProductionRun])
+    // A field History or an Example masked, and that neither the tab nor the endpoint could fill
+    // back in, would go out as the text `[redacted]`: stop and say which, with Send anyway.
+    if (redactedPlaceholderFields(buildRequestPreview()?.request).length > 0) {
+      setSendBlocked(false)
+      setRedactedPaused(true)
+      return
+    }
+    sendChecked()
+  }, [unresolvedVariables, buildRequestPreview, sendChecked])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(tab.id, handleSend)
+  const handleSendRef = useRef(handleSend)
+  useEffect(() => {
+    handleSendRef.current = handleSend
+  }, [handleSend])
 
   // Falls back to the live draft (not an empty request) when nothing has been sent yet,
   // so Copy/Preview/Edit as cURL reflect exactly what Send would actually fire —
@@ -275,6 +297,7 @@ export function RequestPanel({
     draftMethod ?? endpoint?.method ?? 'GET',
     (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
   )
+  const redactedFields = redactedPaused ? redactedPlaceholderFields(draftAsCurlRequest) : []
 
   async function handleCopyCurl() {
     const request = lastExecutedRequest ?? draftAsCurlRequest
@@ -516,6 +539,15 @@ export function RequestPanel({
               panel. No request was sent.
             </p>
           </div>
+        )}
+
+        {/* ── `[redacted]` placeholders left in the request: paused, Send anyway (UX-send-redacted-placeholder) ── */}
+        {!curlEditMode && redactedPaused && redactedFields.length > 0 && (
+          <RedactedPlaceholderNote
+            fields={redactedFields}
+            onOpenField={(location) => setSubTab(tab.id, location)}
+            onSendAnyway={sendChecked}
+          />
         )}
 
         {/* ── Empty-variable note: a warning, never a block (UX-variable-empty-resolves-green) ── */}

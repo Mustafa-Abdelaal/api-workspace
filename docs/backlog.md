@@ -10,8 +10,8 @@ The user answered these through `/product-owner` on 2026-10-26 and handed the qu
 
 - **AUTH-PROFILES → ADR 039** (`docs/decisions/039-auth-areas-and-logins.md`, accepted). Areas (sets of folders and endpoints) each with one or more logins; one active login per area per person; a top-bar switcher beside the environment picker that logs in at once and stays put on failure; one setup per login with per-environment values from variables; tokens always in the person's own override; **Run as** per Workflow step; History shows the login. The migration copies today's Default Auth and Login Token Automation into a *Default* login, then **drops the old storage** (user: delete, not keep), behind a dry-run command. Ships as AUTH-AREAS-1 … 5 (ADR 039 *Consequences*). Supersedes `UX-token-refresh-readonly` (the switcher gives every member **Log in again**).
 - **UX-history-no-sender → A:** new History rows record who sent them, shown beside the login name, with a **Mine / Everyone** filter. Old rows show no sender. Runs right after AUTH-AREAS-5 (same screens).
-- **HIST-MASK B → yes:** a one-off migration masks tokens and passwords in History rows, Examples and Workflow run records saved before the masking shipped (2026-10-22 for responses, 2026-10-24 for request bodies), with the same rules new rows use. The rules live in the frontend today (`lib/scenarioRunRedaction.ts`, `CREDENTIAL_BODY_FIELDS`, `looksSecretLike`); the backfill needs them server-side, so port them with a shared fixture both test suites read, so the two can't drift. The plain-text values are gone for good, which is the point. Run it on the dev database in the same slice.
-- **UX-send-redacted-placeholder → promoted**, ranked right after HIST-MASK B: the backfill puts more `[redacted]` values into old rows people load.
+- [x] **HIST-MASK B → yes, SHIPPED 2026-10-26:** migration `2026_10_26_000001` (rules in `SharedCopyRedactor`, fixture `backend/tests/Fixtures/shared-copy-redaction.json` run by both suites), applied to the dev database. Request headers (`Authorization`, `Cookie`, credential-named, the auth's API key header) and the auth's API-key query param are masked too, since History kept `Authorization` until 2026-08-18 and Examples until 2026-09-25; generated "From contract" examples skipped; a secret under an ordinary name stays. A one-off migration masks tokens and passwords in History rows, Examples and Workflow run records saved before the masking shipped (2026-10-22 for responses, 2026-10-24 for request bodies), with the same rules new rows use. The rules live in the frontend today (`lib/scenarioRunRedaction.ts`, `CREDENTIAL_BODY_FIELDS`, `looksSecretLike`); the backfill needs them server-side, so port them with a shared fixture both test suites read, so the two can't drift. The plain-text values are gone for good, which is the point. Run it on the dev database in the same slice.
+- [x] **UX-send-redacted-placeholder → promoted, SHIPPED 2026-10-26** (Send pauses with a note naming each field, **Send anyway**), ranked right after HIST-MASK B: the backfill puts more `[redacted]` values into old rows people load.
 - **UX-row-actions-hover-only → A:** the "…" menu always visible on the selected row and on the row with keyboard focus (right-click everywhere), plus **Rename** for endpoints and double-click to rename. Other rows stay clean.
 - **UX-project-variable-copies → A, with the user's additions.** The user's words: *"make sure all project variables are listed when I expand an environment variables so I can override them for this environment and I can clearly see which variables inside this environment have custom values and which still have the default value. And also the compare table shows this clearly as well which environments have the default/no override for this variables and which do and what values"*. Shape:
   - The Project tab's **Add Variable** creates one real project variable (`project_variables`, already resolved below environments) and lists it there. No more silent copies.
@@ -62,8 +62,21 @@ Ranked in `docs/product/priorities.md`.
 **Problem:** which variables are masked (Variables panel, Workflow run History, now the request body in History and Examples) is guessed from the name (`looksSecretLike`: token, secret, password, auth, key, credential). It flags `authorId` and `keyword` as secrets and misses a secret with an ordinary name (`{{pin}}`, `{{otp}}`).
 **Recommended shape:** a **Secret** switch on each variable row (environment, project, global and personal override), defaulting from the current name rule so nothing changes on day one; every masking path reads the switch instead of the name.
 
+### UX-request-header-masking-gap New History rows mask fewer request headers than the backfill did
+**Status:** proposed. **Found:** 2026-10-26 by the code review of HIST-MASK B. **Level:** P2. **Size:** S.
+**Problem:** the HIST-MASK B backfill masked old rows' `Cookie` and credential-named request headers (`X-Auth-Token`, `X-Session-Key`), but new History rows and Examples mask only `Authorization` and the header the endpoint's auth adds (`redactSharedRequest`). A session cookie or a hand-typed token header sent today is stored in clear and readable by every member.
+**Recommended shape:** mask a shared request copy's headers with the response header rule (`redactSharedResponseHeaders` plus `Cookie`), the same rule the backfill used, and add the case to the shared fixture so both sides stay equal.
+
+### UX-workflow-redacted-placeholder Workflow runs send `[redacted]` without warning
+**Status:** proposed. **Found:** 2026-10-26 by the product review of UX-send-redacted-placeholder. **Level:** P3. **Size:** S.
+**Problem:** a Workflow step filled from an Example or a History row can still hold the `[redacted]` placeholder (a field the endpoint's saved body doesn't have), and **Run** sends that text silently; the single-request Send now stops and names the field, the Workflow runner doesn't.
+**Recommended shape:** flag the step before Run, the way the Send note does: name each field that still holds `[redacted]` on the step card and let the run pause with **Run anyway**.
+
 ### UX-send-redacted-placeholder Send goes out with a `[redacted]` placeholder in the body
-**Status:** promoted 2026-10-26 (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P3. **Size:** S.
+
+- [x] **SHIPPED 2026-10-26:** a Send whose built request still holds `[redacted]` (a body field by JSON path or form key, a header, a query param) stops before dispatching; an amber note names each field (a click opens its tab) and offers **Send anyway**, and clears once the field has a real value. The single-request Run view only; a Workflow run is not checked (proposed as UX-workflow-redacted-placeholder).
+
+**Status:** shipped 2026-10-26 (was promoted 2026-10-26) (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P3. **Size:** S.
 **Problem:** Load into Run and an Example's Open put a masked body field's value back from the tab or the endpoint, but a field neither has keeps `[redacted]`, and Send sends that text.
 **Recommended shape:** flag a field that still holds `[redacted]` before Send, the way an unresolved `{{variable}}` is flagged (a banner naming the field), so the user fills it in.
 
@@ -127,6 +140,7 @@ Ranked in `docs/product/priorities.md`.
 
 ### HIST-MASK Endpoint History saves response secrets in clear
 
+- [x] **B done 2026-10-26** (HIST-MASK B, § ⚑ DECIDED 2026-10-26): rows saved before the masking were masked in place by a one-off migration.
 - [x] **Done 2026-10-22 as option A:** History masks response headers (`redactSharedResponseHeaders`, the OAuth 2.0 token entry's too) and History and Save as Example mask the response body with `redactSharedResponseBody` (`lib/scenarioRunRedaction.ts`, the WSEC rule: credential-named fields and echoed sent credentials). New rows only; B (backfill) still waits.
 
 **Found:** 2026-10-22 during EXTXT (8643ff5), pre-existing. **Promoted by the user on 2026-10-22: option A** ("sure do 1-2", handed to `/batch-run`); B (the backfill) still waits.

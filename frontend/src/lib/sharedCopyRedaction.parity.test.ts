@@ -1,0 +1,75 @@
+// The masking rules exist twice: here, applied before a shared copy is saved, and in the backend's
+// `SharedCopyRedactor`, which masked the rows saved before the rules shipped (HIST-MASK B). Both
+// suites run the same fixture, so a rule changed on one side fails the other until it matches.
+import fixtureText from '../../../backend/tests/Fixtures/shared-copy-redaction.json?raw'
+import { authInjectionKeys, type AuthConfig } from '@/lib/authInjector'
+import { looksSecretLike, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
+import { redactRunForHistory, redactSharedRequestBody, redactSharedResponseBody } from '@/lib/scenarioRunRedaction'
+import type { EndpointAuthType } from '@/types/endpoint'
+import type { ScenarioStepRun } from '@/types/scenario'
+
+interface Fixture {
+  looksSecretLike: { input: string; expected: boolean }[]
+  redactSharedResponseBody: { name: string; body: string; sentValues: string[]; expected: string }[]
+  redactSharedRequestBody: { name: string; body: string | null; secretValues: string[]; expected: string | null }[]
+  redactSharedResponseHeaders: {
+    name: string
+    headers: Record<string, string>
+    credentialHeaders: string[]
+    expected: Record<string, string>
+  }[]
+  authInjectionKeys: {
+    name: string
+    authType: EndpointAuthType | null
+    authConfig: AuthConfig | null
+    projectDefaultAuthType: EndpointAuthType | null
+    projectDefaultAuthConfig: AuthConfig | null
+    expected: { headers: string[]; query: string[] }
+  }[]
+  redactSharedRequest: {
+    name: string
+    request: { url: string; headers: Record<string, string> }
+    credentialKeys: { headers: string[]; query: string[] }
+    expected: { url: string; headers: Record<string, string> }
+  }[]
+  redactRunForHistory: {
+    name: string
+    steps: ScenarioStepRun[]
+    threadVariables: Record<string, string>
+    secretKeys: string[]
+    sentValues: string[]
+    expected: { steps: ScenarioStepRun[]; threadVariables: Record<string, string> }
+  }[]
+}
+
+const fixture = JSON.parse(fixtureText) as Fixture
+
+describe('shared-copy masking matches the backend fixture', () => {
+  it.each(fixture.looksSecretLike)('looksSecretLike($input)', ({ input, expected }) => {
+    expect(looksSecretLike(input)).toBe(expected)
+  })
+
+  it.each(fixture.redactSharedResponseBody)('redactSharedResponseBody: $name', ({ body, sentValues, expected }) => {
+    expect(redactSharedResponseBody(body, sentValues)).toBe(expected)
+  })
+
+  it.each(fixture.redactSharedRequestBody)('redactSharedRequestBody: $name', ({ body, secretValues, expected }) => {
+    expect(redactSharedRequestBody(body, secretValues)).toBe(expected)
+  })
+
+  it.each(fixture.redactSharedResponseHeaders)('redactSharedResponseHeaders: $name', ({ headers, credentialHeaders, expected }) => {
+    expect(redactSharedResponseHeaders(headers, credentialHeaders)).toEqual(expected)
+  })
+
+  it.each(fixture.authInjectionKeys)('authInjectionKeys: $name', ({ authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig, expected }) => {
+    expect(authInjectionKeys(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)).toEqual(expected)
+  })
+
+  it.each(fixture.redactSharedRequest)('redactSharedRequest: $name', ({ request, credentialKeys, expected }) => {
+    expect(redactSharedRequest(request, credentialKeys)).toEqual(expected)
+  })
+
+  it.each(fixture.redactRunForHistory)('redactRunForHistory: $name', ({ steps, threadVariables, secretKeys, sentValues, expected }) => {
+    expect(redactRunForHistory(steps, threadVariables, new Set(secretKeys), sentValues)).toEqual(expected)
+  })
+})
