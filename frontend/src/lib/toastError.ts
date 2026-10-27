@@ -28,3 +28,13 @@ export function toastSaveError(error: unknown, what: string): void {
   }
   toastApiError(error)
 }
+
+/** Like `toastSaveError`, for a delete: a 422 names the server's reason ("… not deleted: …"). */
+export function toastDeleteError(error: unknown, what: string): void {
+  if (error instanceof ApiError && error.status === 422) {
+    const first = Object.values(error.payload.errors ?? {})[0]?.[0] ?? error.payload.message
+    toast.error(`${what} not deleted: ${first}`)
+    return
+  }
+  toastApiError(error)
+}

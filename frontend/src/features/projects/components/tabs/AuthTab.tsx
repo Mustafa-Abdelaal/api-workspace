@@ -1,246 +1,155 @@
-import { useState, useEffect } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { Plus } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
-import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
-import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
-import { VariableInput } from '@/features/request/components/VariableInput'
-import { LoginTokenAutomationSection } from '@/features/variables/components/LoginTokenAutomationSection'
+import { useAuthAreas, useCreateAuthArea } from '@/features/projects/queries/useAuthAreas'
+import { useFolderList } from '@/features/folders/queries/useFolderList'
+import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { BulkAuthReassignDialog } from './BulkAuthReassignDialog'
-import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
-import { migrateAuthConfig } from '@/lib/authInjector'
-import type { AuthConfig } from '@/lib/authInjector'
+import { AuthAreaCard, NameForm } from './AuthAreaCard'
 import type { Project } from '@/types/project'
-import type { EndpointAuthType } from '@/types/endpoint'
 import { canEditProject } from '@/lib/permissions'
 import { toastSaveError } from '@/lib/toastError'
-
-type ProjectAuthType = Exclude<EndpointAuthType, 'inherit'>
-
-const AUTH_TYPE_LABELS: Record<ProjectAuthType, string> = {
-  none: 'No Auth',
-  bearer: 'Bearer Token',
-  basic: 'Basic Auth',
-  api_key: 'API Key',
-  oauth2: 'OAuth 2.0',
-}
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 
 interface AuthTabProps {
   project: Project
 }
 
+/**
+ * Project Settings → Auth (ADR 039 §6): the project's auth areas, what each covers, and each
+ * area's logins with their auth and login automation. It replaces the Default Auth and Login Token
+ * Automation sections: the *Default* login of the default area is what they were.
+ */
 export function AuthTab({ project }: AuthTabProps) {
   const canEdit = canEditProject(project)
-  const currentType = (project.default_auth_type === 'inherit' ? 'none' : project.default_auth_type) as ProjectAuthType
-
-  const [authType, setAuthType] = useState<ProjectAuthType>(currentType)
-  const [config, setConfig] = useState<AuthConfig>(() =>
-    migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType),
-  )
+  const { data: areas, isLoading, isError, refetch } = useAuthAreas(project.id)
+  const folderList = useFolderList(project.id)
+  const endpointList = useEndpointList(project.id)
+  const folders = useMemo(() => folderList.data ?? [], [folderList.data])
+  const allEndpoints = useMemo(() => endpointList.data ?? [], [endpointList.data])
+  const endpoints = useMemo(() => allEndpoints.filter((e) => !e.is_local), [allEndpoints])
+  const createArea = useCreateAuthArea(project.id)
+  const [addingArea, setAddingArea] = useState(false)
+  const addAreaRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(addingArea, addAreaRef)
   const [bulkReassignOpen, setBulkReassignOpen] = useState(false)
 
-  const updateProject = useUpdateProject()
-  const suggestions = useAllVariableSuggestions()
+  const defaultArea = areas?.find((a) => a.is_default) ?? null
+  // The default area's first login stands in for the old Default Auth: Send uses it today.
+  const defaultLogin = defaultArea?.logins[0] ?? null
+  const loginCount = areas?.reduce((n, a) => n + a.logins.length, 0) ?? 0
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAuthType(currentType)
-    setConfig(migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType))
-    // Intentional setState in effect: project.id change means a different project tab is active.
-  }, [project.id, project.default_auth_type, project.default_auth_config, currentType])
-
-  const isDirty =
-    authType !== currentType ||
-    JSON.stringify(config) !== JSON.stringify(migrateAuthConfig(project.default_auth_config as AuthConfig | null, currentType))
-
-  function patch(update: Partial<AuthConfig>) {
-    setConfig((c) => ({ ...c, ...update }))
-  }
-
-  function handleSave() {
-    updateProject.mutate({
-      id: project.id,
-      payload: {
-        default_auth_type: authType,
-        default_auth_config: authType === 'none'
-          ? null
-          : ({ ...config, type: authType } as unknown as Record<string, string>),
-      },
-    }, {
-      // The Save button only dims while saving; say when it landed (UX-settings-save-feedback).
-      onSuccess: () => toast.success('Default auth saved'),
-      onError: (error) => toastSaveError(error, 'Default auth'),
+  function addArea(name: string) {
+    createArea.mutate({ name }, {
+      onSuccess: () => { setAddingArea(false); toast.success(`Area "${name}" added`) },
+      onError: (error) => toastSaveError(error, `Area "${name}"`),
     })
   }
 
-  if (!canEdit) {
-    return (
-      <div className="flex flex-col gap-4">
-        <RestrictedAccessNotice resource="default auth" />
-        <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Default Auth</p>
-          <p className="text-sm text-muted-foreground">{AUTH_TYPE_LABELS[currentType]}</p>
-        </div>
-        {currentType === 'oauth2' && (
-          <OAuth2AuthFields
-            config={config}
-            onPatch={patch}
-            suggestions={suggestions}
-            projectId={project.id}
-            endpointId={null}
-            fieldClassName="h-8 max-w-xs"
-            readOnly
-          />
-        )}
-        <LoginTokenAutomationSection project={project} canEdit={false} />
-      </div>
-    )
-  }
-
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-muted-foreground">Default Auth Type</Label>
-        <Select
-          value={authType}
-          onValueChange={(v) => setAuthType(v as ProjectAuthType)}
-          disabled={updateProject.isPending}
-        >
-          <SelectTrigger className="h-8 text-xs max-w-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.entries(AUTH_TYPE_LABELS) as [ProjectAuthType, string][]).map(([value, label]) => (
-              <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <p className="text-[11px] text-muted-foreground">
-          Endpoints with auth type "Inherit from Project" use this configuration.
-        </p>
-      </div>
+    <div className="flex flex-col gap-4 max-w-3xl">
+      {!canEdit && <RestrictedAccessNotice resource="auth areas and logins" />}
 
-      {authType === 'bearer' && (
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-xs text-muted-foreground">Token</Label>
-          <VariableInput
-            className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-            placeholder="{{access_token}} or paste literal token"
-            value={config.token ?? ''}
-            onChange={(v) => patch({ token: v || undefined })}
-            suggestions={suggestions}
-            aria-label="Bearer token"
-          />
+      <div className="flex flex-col gap-1">
+        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Areas and logins</p>
+        <p className="text-[11px] text-muted-foreground">
+          An area is a set of folders and endpoints that log in the same way, such as a tenant API and a
+          landlord API. Each area has one or more logins, such as Seller, Buyer and Admin: what they send
+          and how they log in. One setup serves every environment and everyone on the project; put what
+          differs (each environment&apos;s account) in <code className="font-mono">{'{{variables}}'}</code>.
+        </p>
+        {defaultLogin && defaultArea && (
           <p className="text-[11px] text-muted-foreground">
-            Use <code className="font-mono">{'{{variable}}'}</code> to reference an environment variable, or paste a literal token.
+            For now, every endpoint set to &ldquo;Inherit from Project&rdquo; sends{' '}
+            <span className="font-medium text-foreground">{defaultLogin.name}</span> of{' '}
+            <span className="font-medium text-foreground">{defaultArea.name}</span>, whatever area it is in.
+            Sending each area&apos;s own login, and switching logins from the top bar, come in a later update.
           </p>
-        </div>
-      )}
-
-      {authType === 'basic' && (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Username</Label>
-            <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-              placeholder="{{username}} or literal value"
-              value={config.username ?? ''}
-              onChange={(v) => patch({ username: v || undefined })}
-              suggestions={suggestions}
-              aria-label="Basic auth username"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Password</Label>
-            <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-              placeholder="{{password}} or literal value"
-              value={config.password ?? ''}
-              onChange={(v) => patch({ password: v || undefined })}
-              suggestions={suggestions}
-              aria-label="Basic auth password"
-            />
-          </div>
-        </div>
-      )}
-
-      {authType === 'api_key' && (
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Key Variable</Label>
-            <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-              placeholder="api_key"
-              value={config.keyVariable ?? ''}
-              onChange={(v) => patch({ keyVariable: v || undefined })}
-              suggestions={suggestions}
-              aria-label="API key variable name"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">Header Name</Label>
-            <VariableInput
-              className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-              placeholder="X-API-Key"
-              value={config.keyHeader ?? ''}
-              onChange={(v) => patch({ keyHeader: v || undefined })}
-              suggestions={suggestions}
-              aria-label="API key header name"
-            />
-          </div>
-        </div>
-      )}
-
-      {authType === 'oauth2' && (
-        <OAuth2AuthFields
-          config={config}
-          onPatch={patch}
-          suggestions={suggestions}
-          projectId={project.id}
-          endpointId={null}
-          fieldClassName="h-8 max-w-xs"
-        />
-      )}
-
-      <div>
-        <Button
-          size="sm"
-          className="h-7 px-3 text-xs"
-          onClick={handleSave}
-          disabled={!isDirty || updateProject.isPending}
-        >
-          {updateProject.isPending ? 'Saving…' : 'Save'}
-        </Button>
+        )}
       </div>
 
-      <div className="flex flex-col gap-1.5 pt-1 border-t border-border">
-        <Label className="text-xs text-muted-foreground pt-3">Existing Endpoints</Label>
-        <p className="text-[11px] text-muted-foreground">
-          Select endpoints to switch their own auth to Inherit from Project (or No Auth) in one batch —
-          e.g. select all, then deselect a login endpoint that needs its own auth.
-        </p>
-        <div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 px-3 text-xs"
-            onClick={() => setBulkReassignOpen(true)}
-          >
-            Reassign endpoint auth…
+      {isLoading && (
+        <div className="flex flex-col gap-2" aria-label="Loading auth areas">
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-16 w-full" />
+        </div>
+      )}
+
+      {isError && (
+        <div className="flex items-center gap-2 text-xs text-red-700 dark:text-red-400" role="alert">
+          <span>Couldn&apos;t load this project&apos;s auth areas.</span>
+          <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" onClick={() => void refetch()}>
+            Try again
           </Button>
         </div>
-      </div>
-      <BulkAuthReassignDialog open={bulkReassignOpen} onOpenChange={setBulkReassignOpen} projectId={project.id} />
+      )}
 
-      <LoginTokenAutomationSection project={project} canEdit={canEdit} />
+      {areas && (
+        <div className="flex flex-col gap-3">
+          {areas.map((area) => (
+            <AuthAreaCard
+              key={area.id}
+              project={project}
+              area={area}
+              areas={areas}
+              folders={folders}
+              endpoints={endpoints}
+              canEdit={canEdit}
+              defaultLoginId={defaultLogin?.id ?? null}
+              loginsStartOpen={loginCount === 1}
+              treeLoaded={folderList.isSuccess && endpointList.isSuccess}
+              treeError={folderList.isError || endpointList.isError}
+              onRetryTree={() => {
+                if (folderList.isError) void folderList.refetch()
+                if (endpointList.isError) void endpointList.refetch()
+              }}
+            />
+          ))}
+          {canEdit && (
+            addingArea ? (
+              <NameForm
+                label="Area name, e.g. Landlord API"
+                submitLabel="Add"
+                pending={createArea.isPending}
+                onSubmit={addArea}
+                onCancel={() => setAddingArea(false)}
+              />
+            ) : (
+              <div>
+                <Button ref={addAreaRef} variant="outline" size="sm" className="h-7 px-3 text-xs gap-1" onClick={() => setAddingArea(true)}>
+                  <Plus size={12} aria-hidden="true" />
+                  Add area
+                </Button>
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {canEdit && (
+        <div className="flex flex-col gap-1.5 pt-1 border-t border-border">
+          <Label className="text-xs text-muted-foreground pt-3">Existing Endpoints</Label>
+          <p className="text-[11px] text-muted-foreground">
+            Select endpoints to switch their own auth to Inherit from Project (or No Auth) in one batch —
+            e.g. select all, then deselect a login endpoint that needs its own auth.
+          </p>
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 px-3 text-xs"
+              onClick={() => setBulkReassignOpen(true)}
+            >
+              Reassign endpoint auth…
+            </Button>
+          </div>
+        </div>
+      )}
+      <BulkAuthReassignDialog open={bulkReassignOpen} onOpenChange={setBulkReassignOpen} projectId={project.id} />
     </div>
   )
 }

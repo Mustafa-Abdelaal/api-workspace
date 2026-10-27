@@ -9,6 +9,7 @@ import type { Field } from '@/types/field'
 import type { EndpointExample } from '@/types/example'
 import type { ScenarioSuite, ScenarioRun } from '@/types/scenario'
 import type { EnvironmentAuthConfig, GlobalVariable, VariableOverride } from '@/types/variable'
+import type { AuthArea } from '@/types/authArea'
 
 export const mockUser: User = {
   id: '01JRTEST000000USER00000001',
@@ -1372,6 +1373,47 @@ export const handlers = [
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
     return HttpResponse.json({ data: [] })
+  }),
+
+  // ── Auth areas (fallback — every project's Everything else area with its Default login, ADR 039) ───
+
+  http.get(`${API}/projects/:projectId/auth-areas`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const projectId = params.projectId as string
+    const area: AuthArea = {
+      id: `area-default-${projectId}`,
+      project_id: projectId,
+      name: 'Everything else',
+      position: 0,
+      is_default: true,
+      folder_ids: [],
+      endpoint_ids: [],
+      logins: [{
+        id: `login-default-${projectId}`,
+        auth_area_id: `area-default-${projectId}`,
+        name: 'Default',
+        position: 0,
+        auth_type: 'none',
+        auth_config: null,
+        login_endpoint_id: null,
+        login_endpoint_detached_from: null,
+        token_path: null,
+        username: null,
+        password: null,
+        username_field: 'username',
+        password_field: 'password',
+        token_variable_key: 'token',
+        created_at: '',
+        updated_at: '',
+      }],
+      active_login_id: `login-default-${projectId}`,
+      created_at: '',
+      updated_at: '',
+    }
+    return HttpResponse.json({ data: [area] })
   }),
 
   // ── Environment Auth Config (fallback — default empty row / echoes updates) ───

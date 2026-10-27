@@ -200,22 +200,3 @@ export async function getEnvironmentAuthConfig(envId: string): Promise<Environme
   const res = await apiFetch<EACResponse>(`/environments/${envId}/auth-config`)
   return res.data
 }
-
-export async function updateEnvironmentAuthConfig(
-  envId: string,
-  payload: Partial<{
-    login_endpoint_id: string | null
-    token_path: string | null
-    username: string | null
-    password: string | null
-    username_field: string
-    password_field: string
-    token_variable_key: string
-  }>,
-): Promise<EnvironmentAuthConfig> {
-  const res = await apiFetch<EACResponse>(`/environments/${envId}/auth-config`, {
-    method: 'PUT',
-    body: JSON.stringify(payload),
-  })
-  return res.data
-}

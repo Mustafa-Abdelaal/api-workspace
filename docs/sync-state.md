@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: d350576
+last_synced_commit: fdea8cb
+<!-- 2026-10-27 (AUTH-AREAS-2): advanced d350576..fdea8cb; fdea8cb (AUTH-AREAS-1) carries its own docs. The uncommitted
+     slice on top (Project Settings → Auth lists areas, what they cover and their logins, each login with its auth and
+     Login Token Automation) carries its own README, user and technical project-management, visual-guide-project-management
+     prose, backlog, priorities, feedback and features.md edits. The Auth tab screenshots 10, 11, 12, 16 and 17 are
+     logged in docs/stale-screenshots.md. -->
 <!-- 2026-10-27 (AUTH-AREAS-1): advanced 4525657..d350576; d350576 (HIST-MASK B, UX-send-redacted-placeholder) carries
      its own docs. The uncommitted slice on top (auth areas and logins backend; Default Auth and Login Token Automation
      moved into each project's Default login, one login setup for every environment) carries its own README, user and

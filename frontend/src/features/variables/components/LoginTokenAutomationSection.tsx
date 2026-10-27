@@ -7,17 +7,25 @@ import { toast } from 'sonner'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
-import { useEnvironmentAuthConfig, useUpdateEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
+import { useEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
+import { useUpdateAuthLogin } from '@/features/projects/queries/useAuthAreas'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { TokenPathPicker } from '@/features/variables/components/TokenPathPicker'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
+import { toastSaveError } from '@/lib/toastError'
+import type { AuthLogin } from '@/types/authArea'
 import type { Project } from '@/types/project'
 
 interface LoginTokenAutomationSectionProps {
   project: Project
+  /** The login whose automation this edits (ADR 039 §1: ADR 016's fields live on each login). */
+  login: AuthLogin
   canEdit: boolean
+  /** Whether Send uses this login today: only the Default login until AUTH-AREAS-3, so only it
+   *  logs in by itself and offers **Refresh Token**. */
+  sendsToday: boolean
 }
 
 interface FormState {
@@ -30,23 +38,15 @@ interface FormState {
   token_variable_key: string
 }
 
-function formFromConfig(config: {
-  login_endpoint_id: string | null
-  token_path: string | null
-  username: string | null
-  password: string | null
-  username_field: string
-  password_field: string
-  token_variable_key: string
-} | undefined): FormState {
+function formFromLogin(login: AuthLogin): FormState {
   return {
-    login_endpoint_id: config?.login_endpoint_id ?? null,
-    token_path: config?.token_path ?? '',
-    username: config?.username ?? '',
-    password: config?.password ?? '',
-    username_field: config?.username_field ?? 'username',
-    password_field: config?.password_field ?? 'password',
-    token_variable_key: config?.token_variable_key ?? 'token',
+    login_endpoint_id: login.login_endpoint_id,
+    token_path: login.token_path ?? '',
+    username: login.username ?? '',
+    password: login.password ?? '',
+    username_field: login.username_field || 'username',
+    password_field: login.password_field || 'password',
+    token_variable_key: login.token_variable_key,
   }
 }
 
@@ -77,27 +77,30 @@ function SharedSetupNote() {
   )
 }
 
-export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAutomationSectionProps) {
+export function LoginTokenAutomationSection({ project, login, canEdit, sendsToday }: LoginTokenAutomationSectionProps) {
   // Resolved against this section's own `project`, not the raw global
   // `activeEnvironmentId` — otherwise opening Project Settings for Project B while
-  // Project A's environment is globally active would read/write Project A's auth
-  // config under Project B's UI (F-V3).
+  // Project A's environment is globally active would log in against Project A's
+  // environment under Project B's UI (F-V3).
   const { environmentId: activeEnvironmentId, environment } = useGoverningEnvironment(project.id)
   const suggestions = useAllVariableSuggestions()
 
-  const { data: config, isLoading: isConfigLoading } = useEnvironmentAuthConfig(activeEnvironmentId)
+  // Refresh Token logs in exactly as Send does today: with the Default login, which the
+  // environment's auth-config endpoint serves (ADR 039 §10). Other logins don't log in yet.
+  const { data: sendConfig } = useEnvironmentAuthConfig(sendsToday ? activeEnvironmentId : null)
   const { data: endpoints } = useEndpointList(project.id)
-  const updateConfig = useUpdateEnvironmentAuthConfig(activeEnvironmentId)
+  const updateLogin = useUpdateAuthLogin(project.id)
 
-  const [form, setForm] = useState<FormState>(() => formFromConfig(config))
+  const [form, setForm] = useState<FormState>(() => formFromLogin(login))
 
+  // Reseed only when another login, or different saved automation values, are shown: a rename or
+  // an auth save refetches the login too, and must not wipe automation edits in progress.
+  const savedForm = JSON.stringify(formFromLogin(login))
   useEffect(() => {
-    // Intentional setState in effect: activeEnvironmentId/config change means a
-    // different environment's auth config is now active — same pattern AuthTab
-    // already uses for project switches.
+    // Intentional setState in effect: another login, or a newer save of this one, is shown.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setForm(formFromConfig(config))
-  }, [activeEnvironmentId, config])
+    setForm(JSON.parse(savedForm) as FormState)
+  }, [login.id, savedForm])
 
   const selectedEndpoint = endpoints?.find((e) => e.id === form.login_endpoint_id) ?? null
 
@@ -105,37 +108,35 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     projectId: project.id,
     environmentId: activeEnvironmentId,
     projectBaseUrl: project.base_url ?? '',
-    authConfig: config,
+    authConfig: sendsToday ? sendConfig : null,
   })
 
-  if (!activeEnvironmentId) {
-    return (
-      <div className="flex flex-col gap-1 pt-2 border-t border-border">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
-        <p className="text-xs text-muted-foreground">No Environment selected — activate an environment to configure token automation.</p>
-      </div>
-    )
-  }
-
-  const isDirty = JSON.stringify(form) !== JSON.stringify(formFromConfig(config))
+  const isDirty = JSON.stringify(form) !== savedForm
+  const savedTokenKey = unwrapVariableKey(login.token_variable_key) || 'token'
 
   function patch(update: Partial<FormState>) {
     setForm((f) => ({ ...f, ...update }))
   }
 
   function handleSave() {
-    updateConfig.mutate({
-      login_endpoint_id: form.login_endpoint_id,
-      token_path: form.token_path || null,
-      username: form.username || null,
-      password: form.password || null,
-      username_field: form.username_field.trim() || 'username',
-      password_field: form.password_field.trim() || 'password',
-      token_variable_key: unwrapVariableKey(form.token_variable_key) || 'token',
+    updateLogin.mutate({
+      id: login.id,
+      payload: {
+        login_endpoint_id: form.login_endpoint_id,
+        token_path: form.token_path || null,
+        username: form.username || null,
+        password: form.password || null,
+        username_field: form.username_field.trim() || 'username',
+        password_field: form.password_field.trim() || 'password',
+        // Cleared keeps the saved name, so `{{token}}` references keep working.
+        token_variable_key: unwrapVariableKey(form.token_variable_key) || savedTokenKey,
+      },
+    }, {
+      // Named after the section that saves it (UX-settings-save-feedback).
+      onSuccess: () => toast.success(`Login automation for "${login.name}" saved`),
+      onError: (error) => toastSaveError(error, `Login automation for "${login.name}"`),
     })
   }
-
-  const savedTokenKey = unwrapVariableKey(config?.token_variable_key ?? '') || 'token'
 
   async function handleRefresh() {
     // Errors render below the form (`refreshError`); success had no signal at all, and the token
@@ -151,7 +152,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
   }
 
   // Sync deleted the login endpoint (ADR 037 §5): automation is off until someone picks another.
-  const deletedLoginEndpoint = config?.login_endpoint_detached_from ?? null
+  const deletedLoginEndpoint = login.login_endpoint_detached_from
   const deletedNote = deletedLoginEndpoint && !form.login_endpoint_id && (
     <p className="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
       <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
@@ -166,7 +167,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     return (
       <div className="flex flex-col gap-1 pt-2 border-t border-border">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
-        {selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
+        {sendsToday && selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
         {deletedNote || (
           <p className="text-sm text-muted-foreground">
             {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
@@ -181,11 +182,13 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
       <div className="flex flex-col gap-1">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
         <SharedSetupNote />
-        <AutomationSummary
-          tokenKey={unwrapVariableKey(form.token_variable_key) || 'token'}
-          configured={!!form.login_endpoint_id}
-          canRefresh
-        />
+        {sendsToday && (
+          <AutomationSummary
+            tokenKey={unwrapVariableKey(form.token_variable_key) || savedTokenKey}
+            configured={!!form.login_endpoint_id}
+            canRefresh
+          />
+        )}
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -195,7 +198,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
             projectId={project.id}
             value={form.login_endpoint_id}
             onSelect={(endpoint) => patch({ login_endpoint_id: endpoint.id })}
-            disabled={updateConfig.isPending || isConfigLoading}
+            disabled={updateLogin.isPending}
             ariaLabel="Login Endpoint"
             sharedOnly
             className="flex-1 min-w-0"
@@ -208,7 +211,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
               variant="ghost"
               className="h-8 w-8 shrink-0"
               onClick={() => patch({ login_endpoint_id: null })}
-              disabled={updateConfig.isPending}
+              disabled={updateLogin.isPending}
               aria-label="Clear login endpoint"
               title="Clear login endpoint"
             >
@@ -226,7 +229,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           endpoint={selectedEndpoint ?? null}
           value={form.token_path}
           onChange={(path) => patch({ token_path: path })}
-          disabled={updateConfig.isPending}
+          disabled={updateLogin.isPending}
         />
       </div>
 
@@ -284,15 +287,16 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           <Label className="text-xs text-muted-foreground">Token Variable</Label>
           <VariableInput
             className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
-            placeholder="token"
+            placeholder={savedTokenKey}
             value={form.token_variable_key}
             onChange={(v) => patch({ token_variable_key: v })}
             suggestions={suggestions}
             aria-label="Token variable key"
           />
           <p className="text-[11px] text-muted-foreground">
-            Environment variable each login saves the token in — reference it as{' '}
-            <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || 'token'}}}`}</code>.
+            Variable this login saves its token in — reference it as{' '}
+            <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || savedTokenKey}}}`}</code>.
+            Each login has its own.
           </p>
         </div>
       </div>
@@ -306,20 +310,25 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
           size="sm"
           className="h-7 px-3 text-xs"
           onClick={handleSave}
-          disabled={!isDirty || updateConfig.isPending}
+          disabled={!isDirty || updateLogin.isPending}
         >
-          {updateConfig.isPending ? 'Saving…' : 'Save'}
+          {updateLogin.isPending ? 'Saving…' : 'Save login automation'}
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 px-3 text-xs"
-          onClick={() => void handleRefresh()}
-          disabled={isDirty || isRefreshing || !config?.login_endpoint_id}
-        >
-          {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
-        </Button>
+        {sendsToday && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-3 text-xs"
+            onClick={() => void handleRefresh()}
+            disabled={isDirty || isRefreshing || !sendConfig?.login_endpoint_id}
+          >
+            {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
+          </Button>
+        )}
       </div>
+      {sendsToday && !activeEnvironmentId && (
+        <p className="text-[11px] text-muted-foreground">Pick an environment in the top bar to log in now with Refresh Token.</p>
+      )}
     </div>
   )
 }

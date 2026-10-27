@@ -2,6 +2,14 @@ import { apiFetch } from '@/lib/api'
 import type { IntegrationUserToken, Project, ProjectDefaultHeader, ProjectIntegration, ProjectMember } from '@/types/project'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { OpenApiImportResult } from '@/types/openApiImport'
+import type {
+  AuthArea,
+  AuthLogin,
+  CreateAuthAreaPayload,
+  CreateAuthLoginPayload,
+  UpdateAuthAreaPayload,
+  UpdateAuthLoginPayload,
+} from '@/types/authArea'
 import type { ContractRemovalPreview, SourceEnvironments } from '@/types/sourceEnvironments'
 import type { OpenApiImportBody } from '@/lib/importOpenApi'
 
@@ -136,6 +144,53 @@ export async function updateProjectDefaultHeader(
 
 export async function deleteProjectDefaultHeader(headerId: string): Promise<void> {
   await apiFetch<void>(`/default-headers/${headerId}`, { method: 'DELETE' })
+}
+
+// ── Auth areas and logins (ADR 039) ───────────────────────────────────────────
+
+export async function listAuthAreas(projectId: string): Promise<AuthArea[]> {
+  const res = await apiFetch<{ data: AuthArea[] }>(`/projects/${projectId}/auth-areas`)
+  return res.data
+}
+
+export async function createAuthArea(projectId: string, payload: CreateAuthAreaPayload): Promise<AuthArea> {
+  const res = await apiFetch<{ data: AuthArea }>(`/projects/${projectId}/auth-areas`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateAuthArea(areaId: string, payload: UpdateAuthAreaPayload): Promise<AuthArea> {
+  const res = await apiFetch<{ data: AuthArea }>(`/auth-areas/${areaId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteAuthArea(areaId: string): Promise<void> {
+  await apiFetch<void>(`/auth-areas/${areaId}`, { method: 'DELETE' })
+}
+
+export async function createAuthLogin(areaId: string, payload: CreateAuthLoginPayload): Promise<AuthLogin> {
+  const res = await apiFetch<{ data: AuthLogin }>(`/auth-areas/${areaId}/auth-logins`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function updateAuthLogin(loginId: string, payload: UpdateAuthLoginPayload): Promise<AuthLogin> {
+  const res = await apiFetch<{ data: AuthLogin }>(`/auth-logins/${loginId}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  })
+  return res.data
+}
+
+export async function deleteAuthLogin(loginId: string): Promise<void> {
+  await apiFetch<void>(`/auth-logins/${loginId}`, { method: 'DELETE' })
 }
 
 // ── Integrations ──────────────────────────────────────────────────────────────

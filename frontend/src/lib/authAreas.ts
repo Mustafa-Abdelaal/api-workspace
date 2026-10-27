@@ -1,0 +1,122 @@
+import type { AuthArea, AuthLoginAuthType } from '@/types/authArea'
+import type { Endpoint } from '@/types/endpoint'
+import type { Folder } from '@/types/folder'
+
+export const AUTH_LOGIN_TYPE_LABELS: Record<AuthLoginAuthType, string> = {
+  none: 'No Auth',
+  bearer: 'Bearer Token',
+  basic: 'Basic Auth',
+  api_key: 'API Key',
+  oauth2: 'OAuth 2.0',
+}
+
+/** Which area each folder and endpoint is a target of; each is a target of at most one area (ADR 039 §1). */
+export interface AuthAreaTargetIndex {
+  byFolder: Map<string, string>
+  byEndpoint: Map<string, string>
+  defaultAreaId: string | null
+}
+
+export function buildTargetIndex(areas: AuthArea[]): AuthAreaTargetIndex {
+  const byFolder = new Map<string, string>()
+  const byEndpoint = new Map<string, string>()
+  for (const area of areas) {
+    for (const id of area.folder_ids) byFolder.set(id, area.id)
+    for (const id of area.endpoint_ids) byEndpoint.set(id, area.id)
+  }
+  return { byFolder, byEndpoint, defaultAreaId: areas.find((a) => a.is_default)?.id ?? null }
+}
+
+/** The area that governs an endpoint (ADR 039 §1): the endpoint's own target, else the nearest
+ *  folder target walking up its folder ancestors, else the default area. */
+export function governingAreaId(
+  endpoint: Pick<Endpoint, 'id' | 'folder_id'>,
+  index: AuthAreaTargetIndex,
+  foldersById: Map<string, Folder>,
+): string | null {
+  const own = index.byEndpoint.get(endpoint.id)
+  if (own) return own
+  const seen = new Set<string>()
+  let folderId = endpoint.folder_id
+  while (folderId && !seen.has(folderId)) {
+    seen.add(folderId)
+    const area = index.byFolder.get(folderId)
+    if (area) return area
+    folderId = foldersById.get(folderId)?.parent_id ?? null
+  }
+  return index.defaultAreaId
+}
+
+/**
+ * Turns a picked set of endpoints into an area's targets. A folder whose every endpoint is picked
+ * becomes a folder target (the topmost such folder), so endpoints a sync push adds to it later are
+ * covered too; any other picked endpoint becomes an endpoint target. Unpicked endpoints inside a
+ * folder that another area holds through a nearer target (a subfolder or the endpoint itself) don't
+ * count against the folder, so saving the picker unchanged keeps the folder target. A folder or endpoint inside a
+ * picked folder that another area targets, and that is picked, is named as well, or that area's
+ * nearer target would keep it. A folder target of this area with nothing else to pick (empty, only
+ * local-only endpoints, or only endpoints another area holds) is kept.
+ */
+export function targetsFromSelection(
+  areaId: string,
+  selectedEndpointIds: Set<string>,
+  folders: Folder[],
+  endpoints: Pick<Endpoint, 'id' | 'folder_id'>[],
+  index: AuthAreaTargetIndex,
+): { folder_ids: string[]; endpoint_ids: string[] } {
+  const foldersById = new Map(folders.map((f) => [f.id, f]))
+  const ownedElsewhere = (map: Map<string, string>, id: string) => {
+    const owner = map.get(id)
+    return owner !== undefined && owner !== areaId
+  }
+
+  // Per folder: the endpoints under it that count towards "every endpoint picked": all of them except
+  // those another area holds through a target strictly inside that folder and that aren't picked
+  // (picking one moves it here).
+  const countedIn = new Map<string, string[]>()
+  for (const endpoint of endpoints) {
+    // Walk up from the endpoint; once a target is passed, every folder above it is governed through
+    // that target, so the endpoint counts there only if the target is this area's.
+    let heldElsewhere = ownedElsewhere(index.byEndpoint, endpoint.id)
+    let targetPassed = index.byEndpoint.has(endpoint.id)
+    const seen = new Set<string>()
+    let folderId = endpoint.folder_id
+    while (folderId && !seen.has(folderId)) {
+      seen.add(folderId)
+      if (!heldElsewhere || selectedEndpointIds.has(endpoint.id)) countedIn.set(folderId, [...(countedIn.get(folderId) ?? []), endpoint.id])
+      if (!targetPassed && index.byFolder.has(folderId)) {
+        targetPassed = true
+        heldElsewhere = ownedElsewhere(index.byFolder, folderId)
+      }
+      folderId = foldersById.get(folderId)?.parent_id ?? null
+    }
+  }
+
+  const fullyPicked = new Set<string>()
+  for (const folder of folders) {
+    const ids = countedIn.get(folder.id) ?? []
+    const allPicked = ids.every((id) => selectedEndpointIds.has(id))
+    if (allPicked && (ids.length > 0 || index.byFolder.get(folder.id) === areaId)) fullyPicked.add(folder.id)
+  }
+
+  const folderIds: string[] = []
+  for (const folder of folders) {
+    if (!fullyPicked.has(folder.id)) continue
+    const parentPicked = folder.parent_id !== null && fullyPicked.has(folder.parent_id)
+    if (!parentPicked) {
+      folderIds.push(folder.id)
+    } else if (ownedElsewhere(index.byFolder, folder.id) && (countedIn.get(folder.id) ?? []).length > 0) {
+      // A picked folder another area holds inside a picked folder: name it, so it moves here.
+      folderIds.push(folder.id)
+    }
+  }
+
+  const endpointIds: string[] = []
+  for (const endpoint of endpoints) {
+    if (!selectedEndpointIds.has(endpoint.id)) continue
+    const inPickedFolder = endpoint.folder_id !== null && fullyPicked.has(endpoint.folder_id)
+    if (!inPickedFolder || ownedElsewhere(index.byEndpoint, endpoint.id)) endpointIds.push(endpoint.id)
+  }
+
+  return { folder_ids: folderIds, endpoint_ids: endpointIds }
+}

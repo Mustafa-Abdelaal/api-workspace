@@ -51,7 +51,7 @@ const TARGET_LABELS: Record<'inherit' | 'none', string> = {
 // the Auth tab's own copy (which says the same thing about "Inherit") sits behind the dialog,
 // invisible once it's open (worse still once maximized).
 const TARGET_HINTS: Record<'inherit' | 'none', string> = {
-  inherit: 'Endpoints will follow this project’s Default Auth Type and Token, set on this tab.',
+  inherit: 'Endpoints will send the login set on this tab (for now, the Default login, in every area).',
   none: 'Endpoints will send no Authorization header at all.',
 }
 

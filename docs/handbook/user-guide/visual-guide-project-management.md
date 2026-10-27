@@ -100,13 +100,17 @@ starts with the Base URL back on.
 
 ---
 
-## 4. Auth tab — Project Default Auth
+## 4. Auth tab — areas and logins
 
-The **Default Auth Type** dropdown starts on **No Auth**:
+The Auth tab lists the project's **areas** (sets of folders and endpoints that log in the same way) and
+each area's **logins** (see the [user guide](project-management.md#3-auth-tab--areas-and-logins)). A new
+project has one area, **Everything else**, with one login, **Default**, which every endpoint set to
+"Inherit from Project" sends; with only that login, it opens straight away. Its **Auth Type** dropdown
+starts on **No Auth**:
 
 ![The Auth tab with Default Auth Type set to "No Auth" and a note that endpoints set to "Inherit from Project" use this configuration](images/project-management/10-auth-tab-no-auth.png)
 
-Switch it to **Bearer Token** and fill in a `{{token}}` reference (or a literal token), then **Save**:
+Switch it to **Bearer Token** and fill in a `{{token}}` reference (or a literal token), then **Save auth**:
 
 ![The Auth tab with Bearer Token selected and the Token field filled with "{{token}}"](images/project-management/11-auth-bearer-filled.png)
 
@@ -118,13 +122,13 @@ Name (which header to send it under):
 <details>
 <summary>⚙ Technical note</summary>
 
-Both Auth features are editable only by members with edit rights — the **Owner** and **Backend**
-members by default — and the server checks this for both, not just the UI.
+Areas, logins and both Auth features are editable only by members with edit rights — the **Owner** and
+**Backend** members by default — and the server checks this, not just the UI.
 </details>
 
 ### Reassigning existing endpoints in one batch
 
-Every endpoint already defaults to **"Inherit from Project"** when created, so Project Default Auth is
+Every endpoint already defaults to **"Inherit from Project"** when created, so the Default login is
 usually already what most endpoints resolve to for free. For a batch of existing endpoints, click
 **Reassign endpoint auth…**. Everything is checked by default — uncheck any endpoint that needs its
 own credentials (here, the **Login** endpoint, since it's about to get its own Login Token Automation
@@ -143,12 +147,11 @@ and Backend by default), checked on the server.
 
 ### Login Token Automation
 
-This section is unrelated to logging into Postboy itself — it's for APIs that require a login call to
-get a session token. One setup serves every environment (put what differs, such as each environment's
-account, in `{{variables}}`), but the section still only appears once an environment is active (pick
-one from the environment dropdown in the top bar; here, **Local**). Before that, it shows a placeholder:
-
-![The Login Token Automation section reading "No Environment selected — activate an environment to configure token automation."](images/project-management/16-login-token-empty.png)
+This section sits under the login's auth. It is unrelated to logging into Postboy itself — it's for
+APIs that require a login call to get a session token. One setup serves every environment (put what
+differs, such as each environment's account, in `{{variables}}`), and you can fill it in with no
+environment active; only **Refresh Token** needs one (pick it from the environment dropdown in the top
+bar; here, **Local**).
 
 Fill in the **Login Endpoint** (search this project's own saved endpoints by method, path or name and
 pick one — it then shows as method and path, here **POST /auth/login**, with a **×** to clear it), a
@@ -162,7 +165,7 @@ undefined variable is sent as its literal `{{…}}` text:
 
 ![The Login Token Automation section filled in: Login Endpoint "POST /auth/login" with a clear button, Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," Password "{{dispatcher_password}}" (a variable reference), and Token Variable "token"](images/project-management/17-login-token-filled.png)
 
-Click **Save**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
+Click **Save login automation**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
 token, and writes it into the active environment's `token` variable, which is what Bearer auth falls
 back to by default (the same `{{token}}` set on the Auth tab above).
 

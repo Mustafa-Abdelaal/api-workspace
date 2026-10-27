@@ -12,7 +12,6 @@ import {
   updateEnvironmentVariable,
   deleteEnvironmentVariable,
   getEnvironmentAuthConfig,
-  updateEnvironmentAuthConfig,
 } from '@/features/variables/api'
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
@@ -284,30 +283,5 @@ export function useEnvironmentAuthConfig(envId: string | null) {
     queryFn: () => getEnvironmentAuthConfig(envId!),
     enabled: envId != null,
     staleTime: 0,
-  })
-}
-
-export function useUpdateEnvironmentAuthConfig(envId: string | null) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (payload: Partial<{
-      login_endpoint_id: string | null
-      token_path: string | null
-      username: string | null
-      password: string | null
-      username_field: string
-      password_field: string
-      token_variable_key: string
-    }>) => {
-      if (!envId) throw new Error('No active environment')
-      return updateEnvironmentAuthConfig(envId, payload)
-    },
-    onSuccess: () => {
-      // One setup serves every environment (ADR 039), so every environment's cached copy is stale.
-      void queryClient.invalidateQueries({ queryKey: ['environment-auth-config'] })
-      // Named after the section that saves it, its only caller (UX-settings-save-feedback).
-      toast.success('Login Token Automation saved for every environment')
-    },
-    onError: (error) => { toastApiError(error) },
   })
 }
