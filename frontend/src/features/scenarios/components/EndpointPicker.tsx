@@ -25,6 +25,9 @@ interface EndpointPickerProps {
   /** Shown in place of the endpoint when `value` isn't one the viewer can open, e.g. another
    *  member's local-only endpoint (ADR 037 §6.3), so the picker never looks empty. */
   unavailableLabel?: string
+  /** Leaves the viewer's local-only endpoints out of the list, for a picker whose choice is shared
+   *  with the whole project (the Login Endpoint, ADR 039). */
+  sharedOnly?: boolean
 }
 
 export function EndpointPicker({
@@ -37,6 +40,7 @@ export function EndpointPicker({
   className = 'flex-[2]',
   inputClassName = 'h-7',
   unavailableLabel,
+  sharedOnly = false,
 }: EndpointPickerProps) {
   const { data: endpoints, isLoading } = useEndpointList(projectId)
   const [query, setQuery] = useState('')
@@ -47,6 +51,7 @@ export function EndpointPicker({
 
   const selected = (endpoints ?? []).find((e) => e.id === value) ?? null
   const filtered = (endpoints ?? []).filter((e) => {
+    if (sharedOnly && e.is_local) return false
     const q = query.trim().toLowerCase()
     if (!q) return true
     return (

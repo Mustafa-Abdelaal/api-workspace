@@ -144,7 +144,8 @@ and Backend by default), checked on the server.
 ### Login Token Automation
 
 This section is unrelated to logging into Postboy itself — it's for APIs that require a login call to
-get a session token. It's configured **per Environment**, so it only appears once one is active (pick
+get a session token. One setup serves every environment (put what differs, such as each environment's
+account, in `{{variables}}`), but the section still only appears once an environment is active (pick
 one from the environment dropdown in the top bar; here, **Local**). Before that, it shows a placeholder:
 
 ![The Login Token Automation section reading "No Environment selected — activate an environment to configure token automation."](images/project-management/16-login-token-empty.png)

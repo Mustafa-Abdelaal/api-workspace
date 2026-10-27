@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Endpoint;
 use App\Models\EndpointExample;
 use App\Models\Environment;
-use App\Models\EnvironmentAuthConfig;
 use App\Models\Field;
 use App\Models\Folder;
 use App\Models\IntegrationContract;
@@ -18,6 +17,7 @@ use App\Models\Resource;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
+use App\Services\AuthLoginService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -126,8 +126,8 @@ class SyncDeletionTest extends TestCase
         $example = EndpointExample::factory()->create(['endpoint_id' => $gone->id]);
         $history = RequestHistoryEntry::factory()->create(['endpoint_id' => $gone->id]);
         $step = $this->stepBoundTo($gone);
-        $environment = Environment::factory()->create(['project_id' => $this->project->id]);
-        $auth = EnvironmentAuthConfig::factory()->create(['environment_id' => $environment->id, 'login_endpoint_id' => $gone->id]);
+        $auth = app(AuthLoginService::class)->defaultLoginFor($this->project);
+        $auth->update(['login_endpoint_id' => $gone->id]);
         $manualFolder = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Mine']);
         $manual = Endpoint::factory()->create(['project_id' => $this->project->id, 'folder_id' => $manualFolder->id]);
         $manualResource = Resource::factory()->create(['project_id' => $this->project->id]);
@@ -466,7 +466,7 @@ class SyncDeletionTest extends TestCase
     {
         $this->push($this->withGone())->assertStatus(200);
         $environment = Environment::factory()->create(['project_id' => $this->project->id]);
-        EnvironmentAuthConfig::factory()->create(['environment_id' => $environment->id, 'login_endpoint_id' => $this->endpoint('POST /api/gone')->id]);
+        app(AuthLoginService::class)->defaultLoginFor($this->project)->update(['login_endpoint_id' => $this->endpoint('POST /api/gone')->id]);
         $this->push(['/api/kept' => $this->withGone()['/api/kept']])->assertStatus(200);
 
         $this->actingAs($this->owner)->getJson("/api/environments/{$environment->id}/auth-config")

@@ -2,7 +2,9 @@
 
 use App\Http\Controllers\Admin\AdminProjectController;
 use App\Http\Controllers\Admin\AdminUserController;
+use App\Http\Controllers\AuthAreaController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AuthLoginController;
 use App\Http\Controllers\ConcurrencyFixtureController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\EndpointController;
@@ -145,6 +147,17 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('environments/{environment}/auth-config', [EnvironmentAuthConfigController::class, 'show']);
     Route::put('environments/{environment}/auth-config', [EnvironmentAuthConfigController::class, 'update']);
+
+    // Auth areas and their logins (ADR 039). Any member reads them and switches their own login;
+    // the rest needs the edit right (ADR 025).
+    Route::apiResource('projects.auth-areas', AuthAreaController::class)
+        ->shallow()
+        ->parameters(['auth-areas' => 'authArea']);
+    Route::apiResource('auth-areas.auth-logins', AuthLoginController::class)
+        ->shallow()
+        ->only(['store', 'update', 'destroy'])
+        ->parameters(['auth-areas' => 'authArea', 'auth-logins' => 'authLogin']);
+    Route::post('auth-logins/{authLogin}/activate', [AuthLoginController::class, 'activate']);
 
     Route::apiResource('projects.scenario-suites', ScenarioSuiteController::class)
         ->shallow()

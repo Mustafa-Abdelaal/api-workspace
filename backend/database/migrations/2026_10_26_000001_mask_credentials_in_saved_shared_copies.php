@@ -4,6 +4,7 @@ use App\Services\SharedCopyRedactor;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * HIST-MASK B, approved by the owner on 2026-10-26: masks the tokens and passwords that endpoint History,
@@ -52,20 +53,44 @@ return new class extends Migration
     /** The credential headers and query params each endpoint's effective auth injects today. */
     private function loadEndpointKeys(): void
     {
+        $defaults = $this->projectDefaultAuth();
         DB::table('endpoints')
-            ->join('projects', 'projects.id', '=', 'endpoints.project_id')
-            ->select(['endpoints.id', 'endpoints.auth_type', 'endpoints.auth_config', 'projects.default_auth_type', 'projects.default_auth_config'])
-            ->orderBy('endpoints.id')
-            ->chunk(self::ID_CHUNK, function ($endpoints) {
+            ->select(['id', 'project_id', 'auth_type', 'auth_config'])
+            ->orderBy('id')
+            ->chunk(self::ID_CHUNK, function ($endpoints) use ($defaults) {
                 foreach ($endpoints as $endpoint) {
+                    $default = $defaults[$endpoint->project_id] ?? null;
                     $this->endpointKeys[$endpoint->id] = SharedCopyRedactor::authInjectionKeys(
                         $endpoint->auth_type,
                         $this->decodeMap($endpoint->auth_config),
-                        $endpoint->default_auth_type,
-                        $this->decodeMap($endpoint->default_auth_config),
+                        $default?->default_auth_type,
+                        $this->decodeMap($default?->default_auth_config),
                     );
                 }
             });
+    }
+
+    /**
+     * Each project's Default Auth: the project's own columns when this runs in order, or its *Default*
+     * login when it runs after `2026_10_26_000002` moved them there (ADR 039 §10), as its test does.
+     *
+     * @return array<string, object>
+     */
+    private function projectDefaultAuth(): array
+    {
+        if (Schema::hasColumn('projects', 'default_auth_type')) {
+            return DB::table('projects')->select(['id', 'default_auth_type', 'default_auth_config'])->get()->keyBy('id')->all();
+        }
+
+        return DB::table('auth_logins')
+            ->join('auth_areas', 'auth_areas.id', '=', 'auth_logins.auth_area_id')
+            ->where('auth_areas.is_default', true)
+            ->select(['auth_areas.project_id', 'auth_logins.auth_type as default_auth_type', 'auth_logins.auth_config as default_auth_config'])
+            ->orderBy('auth_logins.position')->orderBy('auth_logins.id')
+            ->get()
+            ->unique('project_id')
+            ->keyBy('project_id')
+            ->all();
     }
 
     private function maskHistory(): void

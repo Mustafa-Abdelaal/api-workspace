@@ -303,11 +303,10 @@ export function useUpdateEnvironmentAuthConfig(envId: string | null) {
       return updateEnvironmentAuthConfig(envId, payload)
     },
     onSuccess: () => {
-      if (envId) {
-        void queryClient.invalidateQueries({ queryKey: environmentAuthConfigQueryKey(envId) })
-      }
+      // One setup serves every environment (ADR 039), so every environment's cached copy is stale.
+      void queryClient.invalidateQueries({ queryKey: ['environment-auth-config'] })
       // Named after the section that saves it, its only caller (UX-settings-save-feedback).
-      toast.success('Login Token Automation saved')
+      toast.success('Login Token Automation saved for every environment')
     },
     onError: (error) => { toastApiError(error) },
   })

@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AuthLogin;
 use App\Models\Endpoint;
-use App\Models\EnvironmentAuthConfig;
 use App\Models\Field;
 use App\Models\Folder;
 use App\Models\Resource;
@@ -68,7 +68,7 @@ class SyncDeletionService extends BaseService
             ->whereIn('id', $endpointIds)
             ->whereNotNull('source_key')
             ->where('local_owner_id', $localOwnerId)
-            ->with(['requestDTO.fields', 'responseFields', 'scenarioSteps.suite', 'loginAuthConfigs'])
+            ->with(['requestDTO.fields', 'responseFields', 'scenarioSteps.suite', 'loginAuthLogins'])
             ->orderBy('order')
             ->get();
 
@@ -93,9 +93,9 @@ class SyncDeletionService extends BaseService
                     'endpoint' => $label,
                 ];
             }
-            foreach ($endpoint->loginAuthConfigs as $config) {
-                /** @var EnvironmentAuthConfig $config */
-                $config->update(['login_endpoint_id' => null, 'login_endpoint_detached_from' => $label]);
+            foreach ($endpoint->loginAuthLogins as $login) {
+                /** @var AuthLogin $login */
+                $login->update(['login_endpoint_id' => null, 'login_endpoint_detached_from' => $label]);
             }
 
             $resourceIds[] = $endpoint->resource_id;

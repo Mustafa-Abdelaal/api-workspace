@@ -118,7 +118,7 @@ class EditRightsTest extends TestCase
             ->assertStatus(404);
 
         $this->assertDatabaseMissing('projects', ['id' => $project->id, 'base_url' => 'https://evil.example.test']);
-        $this->assertDatabaseMissing('projects', ['id' => $project->id, 'default_auth_type' => 'basic']);
+        $this->assertDatabaseMissing('auth_logins', ['auth_type' => 'basic']);
     }
 
     public function test_non_owner_editor_cannot_rename_or_redescribe_project(): void

@@ -66,6 +66,17 @@ function AutomationSummary({ tokenKey, configured, canRefresh }: { tokenKey: str
   )
 }
 
+/** Since ADR 039 one login setup serves every environment and every member, whichever environment is
+ *  active while it's edited. */
+function SharedSetupNote() {
+  return (
+    <p className="text-[11px] text-muted-foreground">
+      One setup for every environment and everyone on the project. Put what differs (each environment&apos;s
+      account, your own login) in <code className="font-mono">{'{{variables}}'}</code>.
+    </p>
+  )
+}
+
 export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAutomationSectionProps) {
   // Resolved against this section's own `project`, not the raw global
   // `activeEnvironmentId` — otherwise opening Project Settings for Project B while
@@ -169,6 +180,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
     <div className="flex flex-col gap-4 pt-2 border-t border-border">
       <div className="flex flex-col gap-1">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
+        <SharedSetupNote />
         <AutomationSummary
           tokenKey={unwrapVariableKey(form.token_variable_key) || 'token'}
           configured={!!form.login_endpoint_id}
@@ -185,6 +197,7 @@ export function LoginTokenAutomationSection({ project, canEdit }: LoginTokenAuto
             onSelect={(endpoint) => patch({ login_endpoint_id: endpoint.id })}
             disabled={updateConfig.isPending || isConfigLoading}
             ariaLabel="Login Endpoint"
+            sharedOnly
             className="flex-1 min-w-0"
             inputClassName="h-8"
           />

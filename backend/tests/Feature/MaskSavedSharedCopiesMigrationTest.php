@@ -8,6 +8,7 @@ use App\Models\EndpointExample;
 use App\Models\Project;
 use App\Models\RequestHistoryEntry;
 use App\Models\ScenarioRun;
+use App\Services\AuthLoginService;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -96,7 +97,8 @@ class MaskSavedSharedCopiesMigrationTest extends TestCase
     public function test_masks_the_request_credentials_rows_saved_before_09_25_kept_in_clear(): void
     {
         // The project's default auth sends an API key in the query; the endpoint inherits it.
-        $project = Project::factory()->create([
+        $project = Project::factory()->create();
+        app(AuthLoginService::class)->writeDefaultAuth($project, [
             'default_auth_type' => 'api_key',
             'default_auth_config' => ['type' => 'api_key', 'keyLocation' => 'query', 'keyParamName' => 'access_key'],
         ]);

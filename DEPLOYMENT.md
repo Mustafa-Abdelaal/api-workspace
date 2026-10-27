@@ -28,6 +28,48 @@ Every push to `main` runs the same checks, then, only if they all pass:
      `frontend/dist` (staged into `dist-incoming` first, then swapped in with
      `mv` so nginx is never served a half-written directory)
 
+## Before deploying the auth-areas migration (ADR 039)
+
+The commit that adds `2026_10_26_000002_create_auth_areas_and_logins` copies
+each project's Default Auth and Login Token Automation into a *Default* login
+and **drops the old storage**. Pushing it to `main` runs that migration on
+production straight away (`composer deploy` runs `migrate --force`, with no
+approval). So preview the copy against production *before* that push, from a
+separate checkout on the server that the live app never uses.
+
+The server only gets commits through `git fetch origin`, so first push the
+commit to a branch other than `main`. The pipeline deploys only when the branch
+is `main` (`isMain` in `azure-pipelines.yml`); a push to another branch deploys
+nothing. From your machine:
+
+```bash
+git push origin HEAD:refs/heads/preview/auth-logins
+```
+
+Then on the server, as the deploy user (the checkout lives in its home, so the
+copied `.env` isn't left in a shared directory):
+
+```bash
+cd /var/www/api-workspace
+git fetch origin preview/auth-logins
+git worktree add ~/auth-logins-preview FETCH_HEAD
+cd ~/auth-logins-preview/backend
+composer install --no-dev
+install -m 600 /var/www/api-workspace/backend/.env .env   # production database; owner-only
+php artisan postboy:migrate-auth-logins --dry-run        # writes nothing
+cd /var/www/api-workspace
+git worktree remove --force ~/auth-logins-preview
+```
+
+Afterwards delete the preview branch from your machine:
+`git push origin --delete preview/auth-logins`.
+
+Read what it prints for each project: which values move into variables,
+which environments now also log in, and any login settings environments
+disagreed on. If something looks wrong, don't push yet. Alternatively, load a
+production dump into the local Docker database and run the same command there
+(`docker compose exec app php artisan postboy:migrate-auth-logins --dry-run`).
+
 ## Prerequisites
 
 - Azure DevOps project with Pipelines enabled

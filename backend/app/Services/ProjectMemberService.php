@@ -181,8 +181,8 @@ class ProjectMemberService extends BaseService
         });
     }
 
-    /** A removed member's (or deleted account's) selection, private local environment (with its variables, auth config and
-     *  contract, through their FKs) and local-only endpoints and Resources in the project go with
+    /** A removed member's (or deleted account's) environment selection and active logins (ADR 039 §3), private local
+     *  environment (with its variables and contract, through their FKs) and local-only endpoints and Resources in the project go with
      *  their membership (ADR 037 §2–§3). Endpoints first, through the sync delete path (ADR 037 §5),
      *  so Workflow steps bound to them are detached and their fields go too: an endpoint's Resource
      *  can't be deleted while an endpoint still points at it. A local-only Resource a shared row
@@ -191,6 +191,7 @@ class ProjectMemberService extends BaseService
     public function deleteLocalWork(User $user, string $projectId): void
     {
         $user->environmentSelections()->where('project_id', $projectId)->delete();
+        $user->authLoginSelections()->whereHas('authArea', fn ($q) => $q->where('project_id', $projectId))->delete();
         $user->localEnvironments()->where('project_id', $projectId)->delete();
         $this->deleteLocalRows($user, $projectId);
     }

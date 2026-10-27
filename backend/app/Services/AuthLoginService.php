@@ -1,0 +1,233 @@
+<?php
+
+namespace App\Services;
+
+use App\DataTransferObjects\AuthLoginDTO;
+use App\DataTransferObjects\EnvironmentAuthConfigDTO;
+use App\Models\AuthArea;
+use App\Models\AuthLogin;
+use App\Models\Environment;
+use App\Models\Project;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * The logins of an area (ADR 039 §1–§2), and the *Default* login that stands in for the old project
+ * Default Auth and per-environment Login Token Automation (ADR 039 §10): `ProjectResource`'s default
+ * auth fields and the `environments/{environment}/auth-config` endpoints read and write it.
+ */
+class AuthLoginService extends BaseService
+{
+    public function __construct(
+        private readonly AuthLogin $authLogin,
+        private readonly AuthAreaService $authAreaService,
+        private readonly ProjectMemberService $projectMemberService,
+    ) {}
+
+    public function getModel(): Model
+    {
+        return $this->authLogin;
+    }
+
+    public function findForUser(User $user, string $id): AuthLogin
+    {
+        /** @var AuthLogin */
+        return $this->getQuery()
+            ->whereHas('authArea.project.members', fn ($q) => $q->where('user_id', $user->id))
+            ->with('authArea.project')
+            ->findOrFail($id);
+    }
+
+    public function create(AuthArea $area, User $user, AuthLoginDTO $dto): AuthLogin
+    {
+        $this->projectMemberService->assertCanEdit($area->project, $user);
+
+        return DB::transaction(function () use ($area, $dto): AuthLogin {
+            // The project row lock keeps two writes from both taking the same token variable.
+            $this->lockProject($area->project);
+            $this->validateFields($area->project, null, $dto->toArray());
+
+            $fields = $dto->toArray();
+            $fields['position'] ??= (int) $this->getQuery()->where('auth_area_id', $area->id)->max('position') + 1;
+            $fields['token_variable_key'] = $this->filled($fields['token_variable_key'] ?? null)
+                ? $fields['token_variable_key']
+                : $this->freeTokenVariableKey($area->project, 'token_'.Str::slug((string) $fields['name'], '_'), null);
+
+            /** @var AuthLogin $login */
+            $login = $area->logins()->create($this->normalized($fields));
+            // Reload so the nullable columns not given read as null, not "missing" (wasRecentlyCreated stays: a 201).
+            $login->refresh();
+
+            return $login;
+        });
+    }
+
+    public function update(AuthLogin $login, User $user, AuthLoginDTO $dto): AuthLogin
+    {
+        $project = $login->authArea->project;
+        $this->projectMemberService->assertCanEdit($project, $user);
+        $this->write($project, $login, $dto->toArray());
+
+        return $login;
+    }
+
+    /** Selections of it cascade, so whoever had it active is back on the area's first login. The
+     *  default area's last login can't go: it is the project's Default Auth and Login Token Automation. */
+    public function delete(AuthLogin $login, User $user): void
+    {
+        $area = $login->authArea;
+        $this->projectMemberService->assertCanEdit($area->project, $user);
+        if ($area->is_default && $this->getQuery()->where('auth_area_id', $area->id)->count() === 1) {
+            throw ValidationException::withMessages(['login' => ['"'.$login->name.'" is the last login of "'.$area->name.'", which every endpoint no other area covers uses, so it can\'t be deleted.']]);
+        }
+        $login->delete();
+    }
+
+    /** The *Default* login: the default area's first login by position, created on first use (a
+     *  project made before ADR 039 is migrated; this covers one whose Default login was deleted). */
+    public function defaultLoginFor(Project $project): AuthLogin
+    {
+        $area = $this->authAreaService->ensureDefaultArea($project);
+        /** @var AuthLogin|null $login */
+        $login = $area->logins()->first();
+        if ($login !== null) {
+            return $login;
+        }
+
+        return DB::transaction(function () use ($project, $area): AuthLogin {
+            $this->lockProject($project);
+            /** @var AuthLogin|null $login */
+            $login = $area->logins()->first();
+            if ($login === null) {
+                /** @var AuthLogin $login */
+                $login = $area->logins()->create([
+                    'name' => AuthLogin::DEFAULT_NAME,
+                    'position' => 0,
+                    'token_variable_key' => $this->freeTokenVariableKey($project, AuthLogin::DEFAULT_TOKEN_VARIABLE_KEY, null),
+                ]);
+                // Reload so the nullable columns not given at insert read as null, not "missing".
+                $login->refresh();
+                // Creating this stand-in is not an HTTP "created" event: no forced 201 on GET or PUT.
+                $login->wasRecentlyCreated = false;
+            }
+
+            return $login;
+        });
+    }
+
+    /** A project create or update that sends `default_auth_type` / `default_auth_config` writes the
+     *  Default login (ADR 039 §10). The caller has already checked the edit right. */
+    public function writeDefaultAuth(Project $project, array $fields): AuthLogin
+    {
+        $login = $this->defaultLoginFor($project);
+        $attributes = [];
+        if (array_key_exists('default_auth_type', $fields)) {
+            $attributes['auth_type'] = $fields['default_auth_type'] ?? 'none';
+        }
+        if (array_key_exists('default_auth_config', $fields)) {
+            $attributes['auth_config'] = $fields['default_auth_config'];
+        }
+        $login->update($attributes);
+
+        return $login;
+    }
+
+    /** `PUT environments/{environment}/auth-config`: one login setup for every environment now (ADR
+     *  039 §2), so this writes the project's Default login whichever environment it names. */
+    public function updateFromEnvironment(Environment $environment, User $user, EnvironmentAuthConfigDTO $dto): AuthLogin
+    {
+        $this->projectMemberService->assertCanEdit($environment->project, $user);
+        $login = $this->defaultLoginFor($environment->project);
+        $this->write($environment->project, $login, $dto->toArray());
+
+        return $login;
+    }
+
+    private function write(Project $project, AuthLogin $login, array $fields): void
+    {
+        DB::transaction(function () use ($project, $login, $fields): void {
+            // The project row lock keeps two writes from both taking the same token variable.
+            $this->lockProject($project);
+            $this->writeLocked($project, $login, $fields);
+        });
+    }
+
+    private function lockProject(Project $project): void
+    {
+        Project::query()->whereKey($project->id)->lockForUpdate()->first();
+    }
+
+    private function writeLocked(Project $project, AuthLogin $login, array $fields): void
+    {
+        $this->validateFields($project, $login, $fields);
+        if (array_key_exists('token_variable_key', $fields) && ! $this->filled($fields['token_variable_key'])) {
+            $fields['token_variable_key'] = $this->freeTokenVariableKey($project, 'token_'.Str::slug($login->name, '_'), $login);
+        }
+        // Picking a login endpoint clears the note that sync deleted the last one (ADR 037 §5).
+        if (($fields['login_endpoint_id'] ?? null) !== null) {
+            $fields['login_endpoint_detached_from'] = null;
+        }
+        $login->update($this->normalized($fields));
+    }
+
+    /** Empty field names fall back to the login body's usual keys, as the automation always has. */
+    private function normalized(array $fields): array
+    {
+        foreach (['username_field' => 'username', 'password_field' => 'password'] as $key => $default) {
+            if (array_key_exists($key, $fields) && ! $this->filled($fields[$key])) {
+                $fields[$key] = $default;
+            }
+        }
+        if (array_key_exists('auth_type', $fields)) {
+            $fields['auth_type'] ??= 'none';
+        }
+
+        return $fields;
+    }
+
+    /** The login endpoint is one of the project's shared endpoints: a login is shared, so a member's
+     *  local-only endpoint can't be it (ADR 037 §3). Each login keeps its own token variable within
+     *  the project (ADR 039 §4). */
+    private function validateFields(Project $project, ?AuthLogin $login, array $fields): void
+    {
+        Validator::validate($fields, [
+            'login_endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')
+                ->where('project_id', $project->id)
+                ->whereNull('local_owner_id')],
+            'token_variable_key' => ['nullable', Rule::unique('auth_logins', 'token_variable_key')
+                ->ignore($login?->id)
+                ->where(fn ($q) => $q->whereIn('auth_area_id', $project->authAreas()->select('id')))],
+        ], [
+            'login_endpoint_id.exists' => 'Pick one of this project\'s shared endpoints. The login setup is shared with everyone on the project, so it can\'t use local-only endpoints.',
+            'token_variable_key.unique' => 'Another login in this project already writes its token to this variable.',
+        ]);
+    }
+
+    /** `$base`, or `$base_2`, `$base_3`… when another login of the project already uses it. */
+    private function freeTokenVariableKey(Project $project, string $base, ?AuthLogin $except): string
+    {
+        $base = $base === 'token_' ? 'token_login' : $base;
+        $taken = $this->getQuery()
+            ->whereIn('auth_area_id', $project->authAreas()->select('id'))
+            ->when($except !== null, fn ($q) => $q->whereKeyNot($except?->id))
+            ->pluck('token_variable_key')
+            ->map(fn (string $key) => mb_strtolower($key))
+            ->all();
+        $key = $base;
+        for ($suffix = 2; in_array(mb_strtolower($key), $taken, true); $suffix++) {
+            $key = $base.'_'.$suffix;
+        }
+
+        return $key;
+    }
+
+    private function filled(mixed $value): bool
+    {
+        return is_string($value) && trim($value) !== '';
+    }
+}

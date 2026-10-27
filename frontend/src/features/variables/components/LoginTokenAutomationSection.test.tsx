@@ -167,6 +167,33 @@ describe('LoginTokenAutomationSection', () => {
     expect(screen.queryByRole('option', { name: /GET \/users/ })).not.toBeInTheDocument()
   })
 
+  it('leaves local-only endpoints out of the Login Endpoint picker, since the setup is shared (ADR 039)', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    server.use(
+      http.get(`${API}/projects/proj-1/endpoints`, () =>
+        HttpResponse.json({
+          data: [{ ...loginEndpoint, id: 'endpoint-mine', path: '/me/login', name: 'My login', is_local: true }, loginEndpoint],
+        }),
+      ),
+    )
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeEnabled())
+    await userEvent.setup().click(screen.getByRole('combobox', { name: 'Login Endpoint' }))
+
+    expect(await screen.findByRole('option', { name: /POST \/login/ })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: /\/me\/login/ })).not.toBeInTheDocument()
+  })
+
+  it('says one setup serves every environment and everyone on the project', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject())
+
+    expect(await screen.findByText(/One setup for every environment/)).toHaveTextContent(
+      'One setup for every environment and everyone on the project. Put what differs (each environment\'s account, your own login) in {{variables}}.',
+    )
+  })
+
   it('shows the saved login endpoint as method + path', async () => {
     mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id }))
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
@@ -269,7 +296,7 @@ describe('LoginTokenAutomationSection', () => {
       password_field: 'pass',
     })))
     // UX-settings-save-feedback: the Save confirms itself.
-    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Login Token Automation saved'))
+    await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Login Token Automation saved for every environment'))
     expect(toastSuccess).toHaveBeenCalledTimes(1)
     toastSuccess.mockRestore()
   })

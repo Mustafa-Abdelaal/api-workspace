@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 4525657
+last_synced_commit: d350576
+<!-- 2026-10-27 (AUTH-AREAS-1): advanced 4525657..d350576; d350576 (HIST-MASK B, UX-send-redacted-placeholder) carries
+     its own docs. The uncommitted slice on top (auth areas and logins backend; Default Auth and Login Token Automation
+     moved into each project's Default login, one login setup for every environment) carries its own README, user and
+     technical project-management, visual-guide-project-management prose, DEPLOYMENT.md, backlog, priorities, feedback and features.md edits. The Login Token Automation screenshots
+     still match: the section looks the same, it now shows one setup whichever environment is active. -->
 <!-- 2026-10-26 (batch HIST-MASK B + UX-send-redacted-placeholder): advanced 3b248a0..4525657; e662f35 carries its own
      docs, 2feba1e (Stop hook, README line) and 4525657 (ADR 039, backlog, product docs) change no app behavior. The
      uncommitted slices on top (migration masking old History rows, Examples and Workflow runs; Send pauses on a

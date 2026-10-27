@@ -149,9 +149,9 @@ class Endpoint extends BaseULIDModel
         return $this->hasMany(ScenarioStep::class);
     }
 
-    /** Login Token Automations that log in through this endpoint. @return HasMany<EnvironmentAuthConfig, $this> */
-    public function loginAuthConfigs(): HasMany
+    /** Logins whose automation logs in through this endpoint (ADR 039 §9). @return HasMany<AuthLogin, $this> */
+    public function loginAuthLogins(): HasMany
     {
-        return $this->hasMany(EnvironmentAuthConfig::class, 'login_endpoint_id');
+        return $this->hasMany(AuthLogin::class, 'login_endpoint_id');
     }
 }

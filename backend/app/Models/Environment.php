@@ -7,7 +7,6 @@ use Database\Factories\EnvironmentFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -81,11 +80,5 @@ class Environment extends BaseULIDModel
     public function selections(): HasMany
     {
         return $this->hasMany(EnvironmentSelection::class);
-    }
-
-    /** @return HasOne<EnvironmentAuthConfig, $this> */
-    public function authConfig(): HasOne
-    {
-        return $this->hasOne(EnvironmentAuthConfig::class);
     }
 }

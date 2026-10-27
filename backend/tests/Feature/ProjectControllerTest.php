@@ -132,6 +132,20 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.default_auth_type', 'bearer');
     }
 
+    public function test_store_starts_the_project_with_everything_else_and_its_default_login(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/projects', ['name' => 'Plain'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.default_auth_type', 'none')
+            ->assertJsonPath('data.default_auth_config', null);
+
+        // ADR 039 §1, §10: the default area and its Default login hold what Default Auth held.
+        $login = Project::findOrFail($response->json('data.id'))->defaultAuthLogin;
+        $this->assertSame(['Default', 'Everything else', true, 'token'], [$login->name, $login->authArea->name, $login->authArea->is_default, $login->token_variable_key]);
+    }
+
     public function test_store_accepts_oauth2_default_auth(): void
     {
         $user = User::factory()->create();

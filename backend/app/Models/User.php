@@ -92,6 +92,12 @@ class User extends Authenticatable
         return $this->hasMany(EnvironmentSelection::class);
     }
 
+    /** The member's active login in each auth area (ADR 039 §3). @return HasMany<AuthLoginSelection, $this> */
+    public function authLoginSelections(): HasMany
+    {
+        return $this->hasMany(AuthLoginSelection::class);
+    }
+
     /** @return BelongsToMany<Team, $this> */
     public function teams(): BelongsToMany
     {

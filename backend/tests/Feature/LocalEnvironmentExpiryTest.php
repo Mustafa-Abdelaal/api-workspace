@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Models\Endpoint;
 use App\Models\Environment;
-use App\Models\EnvironmentAuthConfig;
 use App\Models\EnvironmentSelection;
 use App\Models\EnvironmentVariable;
 use App\Models\IntegrationContract;
@@ -141,7 +140,6 @@ class LocalEnvironmentExpiryTest extends TestCase
         $mineResource = Resource::where('project_id', $this->project->id)->where('source_key', 'schema:MineResource')->firstOrFail();
         $this->assertSame($this->member->id, $mineResource->local_owner_id);
         $variable = EnvironmentVariable::factory()->create(['environment_id' => $local->id]);
-        $auth = EnvironmentAuthConfig::factory()->create(['environment_id' => $local->id]);
         $override = VariableOverride::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->member->id, 'environment_id' => $local->id]);
         $everywhere = VariableOverride::factory()->create(['project_id' => $this->project->id, 'user_id' => $this->member->id, 'environment_id' => null, 'key' => 'everywhere']);
         $this->actingAs($this->member)->postJson("/api/environments/{$local->id}/activate")->assertStatus(200);
@@ -155,7 +153,6 @@ class LocalEnvironmentExpiryTest extends TestCase
 
         $this->assertModelMissing($local);
         $this->assertModelMissing($variable);
-        $this->assertModelMissing($auth);
         $this->assertModelMissing($override);
         $this->assertModelExists($everywhere);
         $this->assertFalse(IntegrationContract::where('environment_id', $local->id)->exists());

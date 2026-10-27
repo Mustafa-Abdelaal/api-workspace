@@ -2,15 +2,24 @@
 
 namespace App\Http\Resources;
 
-use App\Models\EnvironmentAuthConfig;
+use App\Models\AuthLogin;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/** The old per-environment Login Token Automation shape, served from the project's *Default* login
+ *  (ADR 039 §10) until a later cleanup removes these endpoints. `id` is the login's. */
 class EnvironmentAuthConfigResource extends JsonResource
 {
+    public function __construct(AuthLogin $login, string $environmentId)
+    {
+        // The old shape names the environment it was asked about; the login itself belongs to none,
+        // so a copy carries it for this response only.
+        parent::__construct((clone $login)->setAttribute('environment_id', $environmentId));
+    }
+
     public function toArray(Request $request): array
     {
-        /** @var EnvironmentAuthConfig $config */
+        /** @var AuthLogin $config */
         $config = $this->resource;
 
         return [

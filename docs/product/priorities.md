@@ -12,7 +12,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 |--:|:--|:--|:--|:--|:--|
 | 1 | HIST-MASK B | P0 | S–M | SHIPPED 2026-10-26 | History rows, Examples and Workflow runs saved before 2026-10-22/24 still show tokens and passwords to every member, and the Postman export carries example bodies out. A one-off migration, approved by the owner. |
 | 2 | UX-send-redacted-placeholder | P2 | S | SHIPPED 2026-10-26 | Ranked with row 1 because the backfill puts more `[redacted]` values into old rows people load and send. |
-| 3 | AUTH-AREAS-1 (AUTH-PROFILES, ADR 039) backend and migration | P1 | L | promoted (2026-10-26) | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin), the top pain theme in `users.md`. Everything else in the feature builds on these tables. Run the dry-run command before `migrate`. |
+| 3 | AUTH-AREAS-1 (AUTH-PROFILES, ADR 039) backend and migration | P1 | L | SHIPPED 2026-10-27 | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin), the top pain theme in `users.md`. Everything else in the feature builds on these tables. Run the dry-run command before `migrate`. |
 | 4 | AUTH-AREAS-2 Project Settings → Auth | P1 | M–L | promoted (2026-10-26) | Areas and logins have to be set up before anyone can switch. |
 | 5 | AUTH-AREAS-3 sending through the active login | P1 | M | promoted (2026-10-26) | `inherit` resolves through area and login; per-login tokens in the person's override. |
 | 6 | AUTH-AREAS-4 top-bar switcher | P1 | M | promoted (2026-10-26) | The one-action switch the owner asked for (*"immediately and freely switch"*). Also gives members without edit rights **Log in again** (replaces UX-token-refresh-readonly). |

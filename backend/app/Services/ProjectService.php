@@ -20,7 +20,11 @@ class ProjectService extends BaseService
         private readonly ProjectMemberService $projectMemberService,
         private readonly ProjectDefaultHeaderService $projectDefaultHeaderService,
         private readonly EnvironmentService $environmentService,
+        private readonly AuthLoginService $authLoginService,
     ) {}
+
+    /** The fields that live on the project's *Default* login now, not on the project (ADR 039 §10). */
+    private const DEFAULT_AUTH_FIELDS = ['default_auth_type', 'default_auth_config'];
 
     public function getModel(): Model
     {
@@ -30,7 +34,7 @@ class ProjectService extends BaseService
     public function list(User $user): Collection
     {
         return $this->getQuery()
-            ->with('members')
+            ->with(['members', 'defaultAuthLogin'])
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->latest()
             ->get();
@@ -73,20 +77,23 @@ class ProjectService extends BaseService
     {
         $this->validateBeforeCreate($dto);
 
-        $project = $user->projects()->create($dto->toArray());
+        $fields = $dto->toArray();
+        $project = $user->projects()->create(array_diff_key($fields, array_flip(self::DEFAULT_AUTH_FIELDS)));
 
         $this->projectMemberService->createOwner($project, $user);
         $this->projectDefaultHeaderService->seedDefaults($project);
         $this->environmentService->seedDefaults($project);
+        // Every project starts with *Everything else* and its Default login (ADR 039 §1).
+        $login = $this->authLoginService->writeDefaultAuth($project, array_intersect_key($fields, array_flip(self::DEFAULT_AUTH_FIELDS)));
 
-        return $project->load('members');
+        return $project->load('members')->setRelation('defaultAuthLogin', $login);
     }
 
     public function findForUser(User $user, string $id): Project
     {
         /** @var Project */
         return $this->getQuery()
-            ->with('members')
+            ->with(['members', 'defaultAuthLogin'])
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->findOrFail($id);
     }
@@ -95,7 +102,13 @@ class ProjectService extends BaseService
     {
         $this->authorizeUpdate($project, $user, $dto);
         $this->validateBeforeUpdate($project, $dto);
-        $project->update($dto->toArray());
+        $fields = $dto->toArray();
+        $project->update(array_diff_key($fields, array_flip(self::DEFAULT_AUTH_FIELDS)));
+        $authFields = array_intersect_key($fields, array_flip(self::DEFAULT_AUTH_FIELDS));
+        if ($authFields !== []) {
+            // The written login as sent, like the project's own fields (MySQL re-orders a JSON column's keys).
+            $project->setRelation('defaultAuthLogin', $this->authLoginService->writeDefaultAuth($project, $authFields));
+        }
 
         return $project;
     }
@@ -154,7 +167,7 @@ class ProjectService extends BaseService
         }
     }
 
-    /** Name and Description are the owner's; Base URL and Default Auth are project
+    /** Name and Description are the owner's; Base URL and Default Auth (the Default login) are project
      *  content, so they follow the edit right (ADR 025). 404 either way (hide-existence). */
     private function authorizeUpdate(Project $project, User $user, ProjectDTO $dto): void
     {
@@ -164,7 +177,7 @@ class ProjectService extends BaseService
             throw new ModelNotFoundException;
         }
 
-        if (array_intersect_key($fields, array_flip(['base_url', 'default_auth_type', 'default_auth_config'])) !== []) {
+        if (array_intersect_key($fields, array_flip(['base_url', ...self::DEFAULT_AUTH_FIELDS])) !== []) {
             $this->projectMemberService->assertCanEdit($project, $user);
         }
     }
