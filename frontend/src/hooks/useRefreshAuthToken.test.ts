@@ -10,6 +10,7 @@ import { variableOverrideQueryKey } from '@/features/variables/queries/usePerson
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
 import type { EnvironmentVariable } from '@/types/variable'
+import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { useRefreshAuthToken, type LoginAutomationConfig } from './useRefreshAuthToken'
 
 const API = 'http://localhost:8000/api'
@@ -317,6 +318,22 @@ describe('useRefreshAuthToken', () => {
     await act(async () => { await result.current.refresh() })
 
     expect(result.current.error).toBe('Path "data.token" not found in response')
+  })
+
+  it("records each attempt as the login's status for its environment: a failure, then a success clearing it", async () => {
+    let fail = true
+    server.use(http.post(LOGIN_URL, () => (fail
+      ? HttpResponse.json({ message: 'bad creds' }, { status: 401 })
+      : HttpResponse.json({ data: { token: 'abc123' } }))))
+    const { result } = await renderReadyHook({ ...makeAuthConfig(), id: 'login-seller' })
+    const key = loginFailureKey('login-seller', 'env-1')
+
+    await act(async () => { await result.current.refresh() })
+    expect(useLoginSwitchStore.getState().failures[key]).toBe('Login request failed (401): bad creds')
+
+    fail = false
+    await act(async () => { await result.current.refresh() })
+    expect(useLoginSwitchStore.getState().failures).not.toHaveProperty(key)
   })
 
   it('sets an error when the login request itself fails', async () => {

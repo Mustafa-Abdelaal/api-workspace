@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
+  activateAuthLogin,
   createAuthArea,
   createAuthLogin,
   deleteAuthArea,
@@ -10,6 +11,7 @@ import {
 } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type {
+  AuthArea,
   CreateAuthAreaPayload,
   CreateAuthLoginPayload,
   UpdateAuthAreaPayload,
@@ -84,5 +86,20 @@ export function useDeleteAuthLogin(projectId: string) {
   return useMutation({
     mutationFn: (id: string) => deleteAuthLogin(id),
     onSuccess: invalidate,
+  })
+}
+
+/** Switches the viewer's own active login in its area (ADR 039 §3); a teammate's stays as it is. */
+export function useActivateAuthLogin() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (loginId: string) => activateAuthLogin(loginId),
+    // The area's own project, not the hook's: a caller that re-renders with another project (the
+    // palette closing, the project changing) while the request is out still updates the right list.
+    onSuccess: (area) => {
+      queryClient.setQueryData<AuthArea[]>(authAreasQueryKey(area.project_id), (areas) =>
+        areas?.map((existing) => (existing.id === area.id ? area : existing)),
+      )
+    },
   })
 }

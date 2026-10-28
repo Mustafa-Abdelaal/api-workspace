@@ -30,6 +30,7 @@ import { CurlImportDialog } from '@/features/request/components/CurlImportDialog
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
+import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { isProductionLikeEnvironment } from '@/lib/environmentName'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
@@ -294,6 +295,9 @@ export function TopBar() {
             )}
           </SelectContent>
         </Select>
+
+        {/* The active login, beside the environment it logs in for (ADR 039 §6); only with several logins. */}
+        <LoginSwitcher />
 
         <div className="w-px h-4 bg-border/60 mx-1 shrink-0" />
 

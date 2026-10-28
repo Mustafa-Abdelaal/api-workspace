@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Braces,
   FolderKanban,
+  KeyRound,
   Keyboard,
   Layers,
   Moon,
@@ -151,6 +152,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Play size={12} className={iconClass} />
     case 'switch-environment':
       return <ArrowLeftRight size={12} className={iconClass} />
+    case 'switch-login':
+      return <KeyRound size={12} className={iconClass} />
   }
 }
 

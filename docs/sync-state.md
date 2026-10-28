@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 16dec2a
+last_synced_commit: 87752af
+<!-- 2026-10-28 (AUTH-AREAS-4): advanced 16dec2a..87752af; 87752af (AUTH-AREAS-3) carries its own docs. The uncommitted
+     slice on top (top-bar login switcher, palette Switch login, Alt+Shift+L) carries its own README (Feature Guide and
+     shortcuts table), user and technical project-management, backlog, priorities, feedback and features.md edits. No
+     visual-guide screenshot shows the top bar with more than one login, so none is stale. -->
 <!-- 2026-10-28 (AUTH-AREAS-3, finished): adds user endpoints and user scenario-suite edits (Inherit names your active
      login; a login failure quotes the response's message) to the list below. -->
 <!-- 2026-10-27 (AUTH-AREAS-3): advanced fdea8cb..16dec2a; 16dec2a (AUTH-AREAS-2) carries its own docs. The uncommitted

@@ -15,7 +15,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 3 | AUTH-AREAS-1 (AUTH-PROFILES, ADR 039) backend and migration | P1 | L | SHIPPED 2026-10-27 | The owner's daily pain on two real systems (tenant/landlord, seller/buyer/admin), the top pain theme in `users.md`. Everything else in the feature builds on these tables. Run the dry-run command before `migrate`. |
 | 4 | AUTH-AREAS-2 Project Settings → Auth | P1 | M–L | SHIPPED 2026-10-27 | Areas and logins have to be set up before anyone can switch. |
 | 5 | AUTH-AREAS-3 sending through the active login | P1 | M | SHIPPED 2026-10-28 | `inherit` resolves through area and login; per-login tokens in the person's override. |
-| 6 | AUTH-AREAS-4 top-bar switcher | P1 | M | promoted (2026-10-26) | The one-action switch the owner asked for (*"immediately and freely switch"*). Also gives members without edit rights **Log in again** (replaces UX-token-refresh-readonly). |
+| 6 | AUTH-AREAS-4 top-bar switcher | P1 | M | SHIPPED 2026-10-28 | The one-action switch the owner asked for (*"immediately and freely switch"*). Also gives members without edit rights **Log in again** (replaces UX-token-refresh-readonly). |
 | 7 | AUTH-AREAS-5 History login and Workflow **Run as** | P1 | M | promoted (2026-10-26) | One run plays seller, buyer and admin: the QA follow-up the owner chose to build now. |
 | 8 | UX-history-no-sender (A) | P2 | M | promoted (2026-10-26) | Same History screens as row 7: who sent each request, beside which login, with a Mine / Everyone filter. |
 | 9 | UX-sync-sample-values | P1 | M | promoted | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
@@ -44,6 +44,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 32 | UX-workflow-redacted-placeholder | P3 | S | proposed | Found by the UX-send-redacted-placeholder product review: a Workflow step filled from an Example or History row can still hold `[redacted]`, and Run sends it silently; flag it on the step before Run, like the Send note. |
 | 33 | UX-request-header-masking-gap | P2 | S | proposed | Found by the HIST-MASK B code review: new History rows and Examples store `Cookie` and credential-named request headers in clear, which the backfill masked in old rows; mask them with the same rule. |
 | 34 | UX-area-picker-owner-labels | P3 | S | proposed | Found by the AUTH-AREAS-2 product review: the area folder picker doesn't say which area already covers an unticked endpoint, so ticking it can quietly move it out of another area. |
+| 35 | UX-auth-tab-switch-inline | P3 | S | proposed | Found by the AUTH-AREAS-4 product review: switch an endpoint's login from its Auth tab's *Inherits Tenant API · Seller* line. |
 
 ## Waiting on the owner
 

@@ -7,7 +7,19 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
+import {
+  authAreasHandler,
+  makeAuthArea,
+  makeAuthLogin,
+  mockUser,
+  mockProjects,
+  mockEndpoints,
+  mockResources,
+  mockScenarioSuites,
+  setMockGlobalVariables,
+} from '@/test/handlers'
+import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
+import type { AuthArea } from '@/types/authArea'
 import { CommandPalette } from './CommandPalette'
 
 const API = 'http://localhost:8000/api'
@@ -143,6 +155,48 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await user.click(screen.getByRole('button', { name: /production/i }))
 
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(production.id))
+  })
+
+  it('Switch login lists every login with its area and switches to the picked one (ADR 039)', async () => {
+    const user = userEvent.setup()
+    const activated: string[] = []
+    const seller = makeAuthLogin(projectB.id, { id: 'login-seller', name: 'Seller', auth_type: 'bearer', auth_config: { type: 'bearer', token: 's' } })
+    const buyer = makeAuthLogin(projectB.id, { id: 'login-buyer', name: 'Buyer', auth_type: 'bearer', auth_config: { type: 'bearer', token: 'b' } })
+    const area = makeAuthArea(projectB.id, { logins: [seller, buyer], active_login_id: seller.id })
+    let respond: () => void = () => {}
+    const answered = new Promise<void>((resolve) => { respond = resolve })
+    server.use(
+      authAreasHandler(projectB.id, [area]),
+      http.post(`${API}/auth-logins/:id/activate`, async ({ params }) => {
+        activated.push(String(params.id))
+        await answered
+        return HttpResponse.json({ data: { ...area, active_login_id: String(params.id) } })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    const { rerender, onOpenChange, queryClient } = renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    await user.click(await screen.findByRole('button', { name: /switch login.*Seller · Everything else/i }))
+
+    expect(screen.getByRole('textbox', { name: 'Switch login' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: /Seller.*Active.*Everything else/ })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Buyer/ }))
+    await waitFor(() => expect(activated).toEqual(['login-buyer']))
+
+    // The palette closes while the switch is still out; the project's areas still get the new login.
+    rerender(<CommandPalette open={false} onOpenChange={onOpenChange} />)
+    respond()
+    await waitFor(() =>
+      expect(queryClient.getQueryData<AuthArea[]>(authAreasQueryKey(projectB.id))?.[0].active_login_id).toBe('login-buyer'),
+    )
+  })
+
+  it('offers no Switch login while the project has one login', async () => {
+    server.use(authAreasHandler(projectB.id, [makeAuthArea(projectB.id)]))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    await screen.findByRole('button', { name: /new project/i })
+    expect(screen.queryByRole('button', { name: /switch login/i })).not.toBeInTheDocument()
   })
 
   it('Backspace in an empty Switch environment field goes back to search', async () => {

@@ -60,7 +60,7 @@ A login is defined once per project, not per environment. What differs between e
 - A picker next to the environment picker shows the active login of the area that governs the endpoint in the active tab (else the first area with more than one login), labelled with its name (*Seller*).
 - Its menu lists every area and its logins with a status for the active environment: **logged in** (token filled), **not logged in**, **failed** (last attempt this session), plus **Log in again** on the active one. This also gives a member without edit rights a way to log in now (it supersedes `UX-token-refresh-readonly`).
 - The picker shows once the project has more than one login in total. A project with one login looks exactly as it does today.
-- The command palette gets *Switch login: Buyer (Tenant API)* for each login, and a keyboard shortcut cycles the logins of the current area, chosen on the same rules as the environment shortcut (owner preference 6: same on web and desktop, a key browsers don't reserve).
+- The command palette gets *Switch login: Buyer (Tenant API)* for each login (built in AUTH-AREAS-4 as one **Switch login** command that lists every login with its area, as **Switch environment** lists environments), and a keyboard shortcut cycles the logins of the current area, chosen on the same rules as the environment shortcut (owner preference 6: same on web and desktop, a key browsers don't reserve).
 - Areas and logins are managed in **Project Settings → Auth**, which replaces today's Default Auth and Login Token Automation sections (the switcher's menu links there: *Manage logins…*). The endpoint's Auth tab says what **Inherit** means for it: *Inherits Tenant API · Seller*.
 
 ### 7. Workflows: "Run as" per step (user, 2026-10-26)

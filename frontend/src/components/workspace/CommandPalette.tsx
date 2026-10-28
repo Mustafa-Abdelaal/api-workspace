@@ -1,7 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ArrowLeft, Braces, History } from 'lucide-react'
+import { ArrowLeft, Braces, History, KeyRound } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore, type RecentEndpoint } from '@/lib/store'
@@ -9,6 +9,8 @@ import { activateEnvironment } from '@/features/variables/api'
 import { environmentListQueryKey, useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { useLoginSwitch } from '@/hooks/useLoginSwitch'
+import { activeLoginOf } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
   BASE_ACTIONS,
@@ -24,6 +26,7 @@ import { ApiError } from '@/lib/api'
 import type { ScenarioSuite } from '@/types/scenario'
 import type { Environment } from '@/types/variable'
 import type { Project } from '@/types/project'
+import type { AuthLogin } from '@/types/authArea'
 
 interface CommandPaletteProps {
   open: boolean
@@ -47,7 +50,7 @@ const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground upperc
  * anything itself. */
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
-  const [mode, setMode] = useState<'search' | 'environment'>('search')
+  const [mode, setMode] = useState<'search' | 'environment' | 'login'>('search')
   const inputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
   // Set when the pick moves focus somewhere on purpose (a variable's row), so closing doesn't
@@ -93,6 +96,11 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'scratchpad'
   const activeEnvironment = environments.find((e) => e.id === activeEnvironmentId)
 
+  // Switch login (ADR 039 §6): what the top-bar switcher does, once the project has several logins.
+  const { areas: loginAreas, shownArea: shownLoginArea, switchTo: switchLogin, statusOf: loginStatusOf } = useLoginSwitch(selectedProjectId)
+  const loginCount = loginAreas.reduce((n, area) => n + area.logins.length, 0)
+  const shownLogin = shownLoginArea ? activeLoginOf(shownLoginArea) : null
+
   const actions: GlobalSearchAction[] = [
     ...(canSend
       ? [{ id: 'send-request' as const, label: 'Send request', detail: activeDraft ? `${activeDraft.method} ${activeDraft.url}`.trim() : undefined }]
@@ -103,6 +111,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           id: 'switch-environment' as const,
           label: 'Switch environment',
           detail: activeEnvironment ? `${activeEnvironment.name} · ${selectedProject.name}` : selectedProject.name,
+        }]
+      : []),
+    ...(selectedProject && loginCount > 1
+      ? [{
+          id: 'switch-login' as const,
+          label: 'Switch login',
+          detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${shownLoginArea.name}` : selectedProject.name,
         }]
       : []),
     ...BASE_ACTIONS,
@@ -183,8 +198,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   }
 
   function handleActionSelect(actionId: GlobalSearchActionId) {
-    if (actionId === 'switch-environment') {
-      setMode('environment')
+    if (actionId === 'switch-environment' || actionId === 'switch-login') {
+      setMode(actionId === 'switch-environment' ? 'environment' : 'login')
       setQuery('')
       inputRef.current?.focus()
       return
@@ -251,6 +266,54 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               onClick={() => handleEnvironmentSelect(environment, selectedProject)}
             />
           ))}
+      </div>
+    </div>
+  )
+
+  // The switch itself (logging in first, staying put on failure) carries on after the palette closes.
+  function handleLoginSelect(login: AuthLogin) {
+    void switchLogin(login)
+    close(true)
+  }
+
+  const loginMatches = loginAreas
+    .flatMap((area) => area.logins.map((login) => ({ area, login, score: fuzzyScore(`${login.name} ${area.name}`, query) })))
+    .filter((m) => m.score !== null)
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+
+  const loginModeList = (
+    <div className="px-1 flex flex-col gap-0.5">
+      <div className="px-1 py-1 flex items-center gap-1">
+        <button
+          type="button"
+          className="h-6 w-6 shrink-0 flex items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-accent/60 focus:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          onClick={() => {
+            setMode('search')
+            setQuery('')
+            inputRef.current?.focus()
+          }}
+          aria-label="Back to search"
+        >
+          <ArrowLeft size={12} />
+        </button>
+        <span className={SECTION_LABEL}>Switch login · {selectedProject?.name}</span>
+      </div>
+      {loginMatches.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No matching login.</p>}
+      <div ref={resultsRef} className="flex flex-col gap-0.5" onKeyDown={listKeyDown}>
+        {loginMatches.map(({ area, login }) => {
+          const status = loginStatusOf(login)
+          return (
+            <SearchResultRow
+              key={login.id}
+              icon={<KeyRound size={12} className="shrink-0 text-muted-foreground" />}
+              label={login.name}
+              preview={status === 'logged-in' ? 'Logged in' : status === 'failed' ? 'Last login failed' : status === 'not-logged-in' ? 'Not logged in' : undefined}
+              context={area.name}
+              typeLabel={activeLoginOf(area)?.id === login.id ? 'Active' : undefined}
+              onClick={() => handleLoginSelect(login)}
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -354,7 +417,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             placeholder={
               mode === 'environment'
                 ? 'Switch to environment…'
-                : 'Search endpoints, resources, workflows, variables, environments, projects…'
+                : mode === 'login'
+                  ? 'Switch to login…'
+                  : 'Search endpoints, resources, workflows, variables, environments, projects…'
             }
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -364,7 +429,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 close(false)
                 return
               }
-              if (e.key === 'Backspace' && mode === 'environment' && !query) {
+              if (e.key === 'Backspace' && mode !== 'search' && !query) {
                 e.preventDefault()
                 setMode('search')
                 return
@@ -374,12 +439,13 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 resultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
               }
             }}
-            aria-label={mode === 'environment' ? 'Switch environment' : 'Search everywhere'}
+            aria-label={mode === 'environment' ? 'Switch environment' : mode === 'login' ? 'Switch login' : 'Search everywhere'}
           />
         </div>
 
         <div className="max-h-96 overflow-y-auto p-1">
           {mode === 'environment' && environmentModeList}
+          {mode === 'login' && loginModeList}
           {mode === 'search' && !query.trim() && emptySearchList}
           {mode === 'search' && query.trim() && (
             <GlobalSearchResults

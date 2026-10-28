@@ -130,6 +130,13 @@ export function resolveInheritedAuth(sources: InheritedAuthSources, endpointId: 
   }
 }
 
+/** The area the top-bar switcher shows (ADR 039 §6): the one governing the active tab's endpoint,
+ *  else the first area with more than one login, else the default area. */
+export function switcherArea(areas: AuthArea[], governing: AuthArea | null): AuthArea | null {
+  if (governing && governing.logins.length > 0) return governing
+  return areas.find((area) => area.logins.length > 1) ?? areas.find((area) => area.is_default) ?? null
+}
+
 /** Whether a login logs in by itself (ADR 016's automation): a login endpoint and a token path. */
 export function hasLoginAutomation(login: AuthLogin | null | undefined): login is AuthLogin {
   return !!(login?.login_endpoint_id && login.token_path?.trim())

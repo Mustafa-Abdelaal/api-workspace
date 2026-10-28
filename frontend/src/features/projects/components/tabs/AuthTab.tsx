@@ -65,8 +65,9 @@ export function AuthTab({ project }: AuthTabProps) {
         <p className="text-[11px] text-muted-foreground">
           Every endpoint set to &ldquo;Inherit from Project&rdquo; sends its area&apos;s login, and logs in with it when
           that login has Login Token Automation. Each area sends your active login: its first one until you pick another
-          (marked In use when the area has several). Picking another comes with the login switcher in the top bar, in a
-          later update. Tokens are saved in your own variables, so your logins never change what teammates send.
+          (marked In use when the area has several). Pick another from the login switcher in the top bar, beside the
+          environment (Alt+Shift+L cycles them); it logs in first when needed. Tokens are saved in your own variables, so
+          your logins never change what teammates send.
         </p>
       </div>
 

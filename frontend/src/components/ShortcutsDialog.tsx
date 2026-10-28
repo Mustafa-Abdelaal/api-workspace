@@ -27,6 +27,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Edit as cURL',           mac: '⌘E',   win: 'Ctrl+E' },
   { action: 'Format request body',    mac: '⌘⇧F',  win: 'Ctrl+Shift+F' },
   { action: 'Cycle active environment', mac: '⌘⇧E', win: 'Ctrl+Shift+E' },
+  { action: 'Cycle login (the area in the top bar)', mac: '⌥⇧L', win: 'Alt+Shift+L' },
   { action: 'Switch to tab 1–9',      mac: '⌘1–9', win: 'Ctrl+1–9' },
   { action: 'New project',            mac: '⌥⇧N',  win: 'Alt+Shift+N' },
   { action: 'Open Workflow panel',    mac: '⌘⇧S', win: 'Ctrl+Shift+S' },

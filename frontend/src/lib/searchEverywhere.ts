@@ -12,6 +12,7 @@ export type GlobalSearchActionId =
   | 'send-request'
   | 'run-workflow'
   | 'switch-environment'
+  | 'switch-login'
 
 export interface GlobalSearchAction {
   id: GlobalSearchActionId
@@ -27,7 +28,7 @@ export type VariableSearchHit =
   | { scope: 'global'; variable: GlobalVariable }
 
 /** Context-free workspace actions — reachable regardless of what's selected. The palette
- *  adds the context-bound commands (Send request, Run workflow, Switch environment) to these
+ *  adds the context-bound commands (Send request, Run workflow, Switch environment, Switch login) to these
  *  when they would do something. */
 export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'new-project', label: 'New project' },

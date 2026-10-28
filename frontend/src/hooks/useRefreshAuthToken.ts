@@ -12,6 +12,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
 import type { AuthLogin } from '@/types/authArea'
 
 export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
@@ -20,7 +21,7 @@ export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
 export type LoginAutomationConfig = Pick<
   AuthLogin,
   'login_endpoint_id' | 'token_path' | 'username' | 'password' | 'username_field' | 'password_field' | 'token_variable_key'
->
+> & Partial<Pick<AuthLogin, 'id'>>
 
 interface UseRefreshAuthTokenOptions {
   projectId: string | null
@@ -78,8 +79,14 @@ export function useRefreshAuthToken({
   const refreshWithResult = useCallback(async (
     login: LoginAutomationConfig | null | undefined = authConfig,
   ): Promise<RefreshAuthTokenResult> => {
+    // Every attempt, whoever starts it (Send, a 401 retry, a Workflow run, Refresh Token, the switcher),
+    // sets the login's status the top-bar switcher shows for this environment (ADR 039 §6).
+    const record = (error: string | null) => {
+      if (login?.id) useLoginSwitchStore.getState().setFailure(loginFailureKey(login.id, environmentId), error)
+    }
     const fail = (message: string): RefreshAuthTokenResult => {
       setError(message)
+      record(message)
       return { ok: false, error: message }
     }
     const loginEndpoint = endpoints?.find((e) => e.id === login?.login_endpoint_id) ?? null
@@ -139,6 +146,7 @@ export function useRefreshAuthToken({
       if (!projectId) return fail('Pick a project first')
       // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
       await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
+      record(null)
       return { ok: true }
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Token refresh failed')

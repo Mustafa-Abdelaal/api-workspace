@@ -1,9 +1,12 @@
 import * as React from 'react'
 import { Menu as MenuPrimitive } from '@base-ui/react/menu'
+import { Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const DropdownMenu = MenuPrimitive.Root
 const DropdownMenuTrigger = MenuPrimitive.Trigger
+const DropdownMenuGroup = MenuPrimitive.Group
+const DropdownMenuRadioGroup = MenuPrimitive.RadioGroup
 
 function DropdownMenuContent({
   className,
@@ -53,6 +56,40 @@ function DropdownMenuItem({
   )
 }
 
+function DropdownMenuGroupLabel({ className, ...props }: MenuPrimitive.GroupLabel.Props) {
+  return (
+    <MenuPrimitive.GroupLabel
+      data-slot="dropdown-menu-group-label"
+      className={cn('px-2 pt-1.5 pb-0.5 text-[10px] uppercase tracking-wide text-muted-foreground', className)}
+      {...props}
+    />
+  )
+}
+
+/** A choice of one in a `DropdownMenuRadioGroup`, ticked while it is the group's value; closes the menu. */
+function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.RadioItem.Props) {
+  return (
+    <MenuPrimitive.RadioItem
+      data-slot="dropdown-menu-radio-item"
+      closeOnClick
+      className={cn(
+        'relative flex cursor-default select-none items-center gap-2 rounded-md py-1.5 pl-6 pr-2 text-xs outline-none',
+        'focus:bg-accent focus:text-accent-foreground',
+        'data-disabled:pointer-events-none data-disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    >
+      <span className="absolute left-2 flex size-3 items-center justify-center" aria-hidden="true">
+        <MenuPrimitive.RadioItemIndicator>
+          <Check size={12} />
+        </MenuPrimitive.RadioItemIndicator>
+      </span>
+      {children}
+    </MenuPrimitive.RadioItem>
+  )
+}
+
 function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
@@ -68,5 +105,9 @@ export {
   DropdownMenuTrigger,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuGroup,
+  DropdownMenuGroupLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
 }

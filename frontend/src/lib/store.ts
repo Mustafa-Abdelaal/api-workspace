@@ -10,6 +10,7 @@ import { BODY_METHODS } from '@/lib/constants'
 import { defaultBodyMode, formRowText, serializeFormRowsToJson, serializeUrlencodedRowsToBody, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { useExecutionStore } from '@/stores/executionStore'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
+import { resetLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -2114,6 +2115,8 @@ export function loadUIStoreForUser(userId: string): void {
   })
   // Workflow runs and workflow-local values (WF-06) hold the previous user's responses and tokens.
   resetScenarioRunStore()
+  // The login switcher's failures name the previous person's attempts (ADR 039 §6).
+  resetLoginSwitchStore()
 }
 
 /** Call on logout. Clears this browser's in-memory working set (so the next
@@ -2140,6 +2143,8 @@ export function clearSessionOnLogout(): void {
     productionRunConfirmed: false,
   })
   resetScenarioRunStore()
+  // The login switcher's failures name the previous person's attempts (ADR 039 §6).
+  resetLoginSwitchStore()
 }
 
 // ── Test helpers ──────────────────────────────────────────────────────────────

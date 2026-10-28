@@ -193,6 +193,12 @@ export async function deleteAuthLogin(loginId: string): Promise<void> {
   await apiFetch<void>(`/auth-logins/${loginId}`, { method: 'DELETE' })
 }
 
+/** Makes the login the caller's own active login in its area (ADR 039 §3); returns that area. */
+export async function activateAuthLogin(loginId: string): Promise<AuthArea> {
+  const res = await apiFetch<{ data: AuthArea }>(`/auth-logins/${loginId}/activate`, { method: 'POST' })
+  return res.data
+}
+
 // ── Integrations ──────────────────────────────────────────────────────────────
 
 export async function listProjectIntegrations(projectId: string): Promise<ProjectIntegration[]> {
