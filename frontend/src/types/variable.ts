@@ -56,19 +56,3 @@ export interface EnvironmentVariable {
   created_at: string
   updated_at: string
 }
-
-export interface EnvironmentAuthConfig {
-  id: string
-  environment_id: string
-  login_endpoint_id: string | null
-  /** `METHOD /path` of the login endpoint sync deleted (ADR 037 §5); `null` once another is picked. */
-  login_endpoint_detached_from: string | null
-  token_path: string | null
-  username: string | null
-  password: string | null
-  username_field: string
-  password_field: string
-  token_variable_key: string
-  created_at: string
-  updated_at: string
-}

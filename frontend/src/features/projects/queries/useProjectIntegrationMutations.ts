@@ -10,6 +10,7 @@ import { scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenario
 import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 import { resourcesQueryKey } from '@/features/resources/queries/useResourceList'
 import { projectIntegrationsQueryKey } from './useProjectIntegrations'
+import { authAreasQueryKey } from './useAuthAreas'
 
 export function useCreateProjectIntegration(projectId: string) {
   const queryClient = useQueryClient()
@@ -45,7 +46,8 @@ export function useDeleteIntegrationContract(projectId: string) {
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
       void queryClient.invalidateQueries({ queryKey: folderListQueryKey(projectId) })
       void queryClient.invalidateQueries({ queryKey: resourcesQueryKey(projectId) })
-      void queryClient.invalidateQueries({ queryKey: ['environment-auth-config'] })
+      // A deleted login endpoint switches its login's automation off (ADR 037 §5, ADR 039 §9).
+      void queryClient.invalidateQueries({ queryKey: authAreasQueryKey(projectId) })
     },
   })
 }

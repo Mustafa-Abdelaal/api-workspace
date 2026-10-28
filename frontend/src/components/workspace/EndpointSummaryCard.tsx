@@ -23,9 +23,11 @@ interface EndpointSummaryCardProps {
   tabId: string
   onNavigateToContract: (target?: ContractNavigateTarget) => void
   onNavigateToAuth: () => void
-  /** The project's default auth, which an `inherit` endpoint resolves to — `undefined` while
-   * the project isn't loaded, so the strip falls back to a bare "Inherited". */
+  /** The auth type an `inherit` endpoint resolves to (the viewer's active login in its area,
+   * ADR 039) — `undefined` while the project isn't loaded, so the strip falls back to a bare "Inherited". */
   projectDefaultAuthType: EndpointAuthType | null | undefined
+  /** `Tenant API · Seller`, named in the strip's tooltip once the project has more than one login. */
+  inheritedLabel?: string | null
   /** Read-only members get "None defined"/"None linked" as plain text, not contract CTAs. */
   canEdit: boolean
 }
@@ -158,13 +160,15 @@ const AUTH_TYPE_DISPLAY: Record<string, string> = {
 function AuthSummary({
   authType,
   projectDefaultAuthType,
+  inheritedLabel,
   onNavigateToAuth,
 }: {
   authType: string
   projectDefaultAuthType: EndpointAuthType | null | undefined
+  inheritedLabel: string | null
   onNavigateToAuth: () => void
 }) {
-  // Resolve `inherit` with the same helper a Send uses (project default only), so the strip
+  // Resolve `inherit` with the same helper a Send uses (the area's active login), so the strip
   // names the auth type it picks up instead of a bare "Inherited" (2026-10-05 UX audit
   // UX-endpoint-auth-inherited-unresolved). Unknown until the project loads.
   const resolved = authType === 'inherit' && projectDefaultAuthType !== undefined
@@ -183,7 +187,9 @@ function AuthSummary({
       aria-label="Edit authentication"
       title={
         resolved
-          ? "Inherited from the project's default auth — click to edit"
+          ? inheritedLabel
+            ? `Inherits ${inheritedLabel}, your active login for this endpoint — click to edit`
+            : "Inherited from the project's default auth — click to edit"
           : isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'
       }
     >
@@ -286,6 +292,7 @@ export function EndpointSummaryCard({
   onNavigateToContract,
   onNavigateToAuth,
   projectDefaultAuthType,
+  inheritedLabel = null,
   canEdit: canEditProject,
 }: EndpointSummaryCardProps) {
   // No "define/link" calls to action for a source-managed endpoint: its contract is read-only (ADR 038 §2).
@@ -315,6 +322,7 @@ export function EndpointSummaryCard({
           <AuthSummary
             authType={endpoint.auth_type}
             projectDefaultAuthType={projectDefaultAuthType}
+            inheritedLabel={inheritedLabel}
             onNavigateToAuth={onNavigateToAuth}
           />
         </div>

@@ -63,6 +63,7 @@ import {
   type StepUrlContext,
 } from '@/lib/stepDraft'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type { ProjectDefaultHeader } from '@/types/project'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
@@ -208,6 +209,8 @@ export function ScenarioStepCard({
   // cache hit, not a new request (Phase 6.2 P2-9).
   const { data: endpoints } = useEndpointList(projectId)
   const { data: resources } = useResourceList(projectId)
+  // A custom-URL step is governed by the default area (ADR 039 §1).
+  const inheritedLabel = useInheritedAuth(projectId, step.mode === 'endpoint' ? step.endpointId : null).label
   const boundEndpoint = useMemo(
     () =>
       step.mode === 'endpoint' && step.endpointId
@@ -613,6 +616,7 @@ export function ScenarioStepCard({
               onChange={({ authType, authConfig }) => onUpdate({ authType, authConfig })}
               suggestions={headerSuggestions}
               projectId={projectId}
+              inheritedLabel={inheritedLabel}
               disabled={isPending}
             />
           </div>

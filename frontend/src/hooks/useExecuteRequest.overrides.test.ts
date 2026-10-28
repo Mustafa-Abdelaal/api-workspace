@@ -15,7 +15,11 @@ import {
   mockVariableOverrides,
   setMockGlobalVariables,
   setMockVariableOverrides,
+  authAreasHandler,
+  makeAuthArea,
+  makeAuthLogin,
 } from '@/test/handlers'
+import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import type { EnvironmentVariable } from '@/types/variable'
 import { useExecuteRequest } from './useExecuteRequest'
 
@@ -66,6 +70,7 @@ async function renderReady(options: Parameters<typeof useExecuteRequest>[1] = { 
     expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined()
     expect(queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined()
     expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined()
+    expect(queryClient.getQueryData(authAreasQueryKey('proj-1'))).toBeDefined()
   })
   return rendered
 }
@@ -239,13 +244,11 @@ describe('useExecuteRequest — personal variable overrides', () => {
             body_mode: null, path_params: null, created_at: '', updated_at: '',
           }],
         })),
-        http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({
-          data: {
-            id: 'auth-cfg-1', environment_id: 'env-1', login_endpoint_id: 'endpoint-login', token_path: 'token',
-            ...credentials, username_field: 'username', password_field: 'password',
-            token_variable_key: 'access_token', created_at: '', updated_at: '',
-          },
-        })),
+        authAreasHandler('proj-1', [makeAuthArea('proj-1', {
+          logins: [makeAuthLogin('proj-1', {
+            login_endpoint_id: 'endpoint-login', token_path: 'token', ...credentials, token_variable_key: 'access_token',
+          })],
+        })]),
         http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
       )
     }
@@ -270,12 +273,13 @@ describe('useExecuteRequest — personal variable overrides', () => {
       const captured = captureTarget()
       seedDraft(`${TARGET}/me`)
 
-      const { result } = await renderReady({
+      const { result, queryClient } = await renderReady({
         projectId: 'proj-1',
         authType: 'bearer',
         authConfig: { type: 'bearer', token: '{{access_token}}' } as never,
       })
-      await waitFor(() => expect(result.current.unresolvedVariables).toEqual(['access_token']))
+      // The login's token variable doesn't block Send (Send logs in for it), so wait for the login endpoint.
+      await waitFor(() => expect(queryClient.getQueryData(['projects', 'proj-1', 'endpoints'])).toBeDefined())
       await act(async () => { await result.current.execute() })
 
       expect(loginBody).toEqual({ username: 'me@example.com', password: 'my-pass' })
@@ -297,12 +301,13 @@ describe('useExecuteRequest — personal variable overrides', () => {
       const captured = captureTarget()
       seedDraft(`${TARGET}/me`)
 
-      const { result } = await renderReady({
+      const { result, queryClient } = await renderReady({
         projectId: 'proj-1',
         authType: 'bearer',
         authConfig: { type: 'bearer', token: '{{access_token}}' } as never,
       })
-      await waitFor(() => expect(result.current.unresolvedVariables).toEqual(['access_token']))
+      // The login's token variable doesn't block Send (Send logs in for it), so wait for the login endpoint.
+      await waitFor(() => expect(queryClient.getQueryData(['projects', 'proj-1', 'endpoints'])).toBeDefined())
       await act(async () => { await result.current.execute() })
 
       expect(
@@ -316,17 +321,66 @@ describe('useExecuteRequest — personal variable overrides', () => {
       expect(captured.auth).toBe('Bearer staging-token')
     })
 
-    it('still writes the token to the shared environment variable for a shared login', async () => {
-      let sharedTokenValue: string | null = null
+    it("sends an endpoint's area login, logging that login in with its own fields into its own token variable (ADR 039)", async () => {
+      let loginBody: unknown = null
+      useProjectEnvironment([makeEnvVar('token', 'default-login-token')])
+      server.use(
+        http.get(`${API}/projects/proj-1/endpoints`, () => HttpResponse.json({
+          data: [
+            {
+              id: 'endpoint-login', project_id: 'proj-1', folder_id: null, order: 0, resource_id: null,
+              request_schema_id: null, method: 'POST', path: LOGIN_URL, name: 'Login', description: null,
+              auth_type: 'none', auth_config: null, query_params: null, headers: null, body: null,
+              body_mode: null, path_params: null, created_at: '', updated_at: '',
+            },
+            {
+              id: 'endpoint-tenants', project_id: 'proj-1', folder_id: null, order: 1, resource_id: null,
+              request_schema_id: null, method: 'GET', path: `${TARGET}/tenants`, name: 'Tenants', description: null,
+              auth_type: 'inherit', auth_config: null, query_params: null, headers: null, body: null,
+              body_mode: null, path_params: null, created_at: '', updated_at: '',
+            },
+          ],
+        })),
+        authAreasHandler('proj-1', [
+          makeAuthArea('proj-1', {
+            logins: [makeAuthLogin('proj-1', { auth_type: 'bearer', auth_config: { type: 'bearer', token: '{{token}}' } })],
+          }),
+          makeAuthArea('proj-1', {
+            id: 'area-landlord', name: 'Landlord API', is_default: false, endpoint_ids: ['endpoint-tenants'],
+            logins: [makeAuthLogin('proj-1', {
+              id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', auth_type: 'bearer', auth_config: null,
+              login_endpoint_id: 'endpoint-login', token_path: 'token', username: 'landlord@example.com', password: 'lpw',
+              token_variable_key: 'token_landlord',
+            })],
+          }),
+        ]),
+        http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+        http.post(LOGIN_URL, async ({ request }) => {
+          loginBody = await request.json()
+          return HttpResponse.json({ token: 'landlord-token' })
+        }),
+      )
+      const captured = captureTarget()
+      seedDraft(`${TARGET}/tenants`)
+
+      const { result, queryClient } = await renderReady({ projectId: 'proj-1', authType: 'inherit', endpointId: 'endpoint-tenants' })
+      await waitFor(() => expect(queryClient.getQueryData(['projects', 'proj-1', 'endpoints'])).toBeDefined())
+      await act(async () => { await result.current.execute() })
+
+      expect(loginBody).toEqual({ username: 'landlord@example.com', password: 'lpw' })
+      expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+        { key: 'token_landlord', value: 'landlord-token', environment_id: 'env-1' },
+      ])
+      expect(captured.auth).toBe('Bearer landlord-token')
+    })
+
+    it("writes even a shared account's token to your own override, never the shared environment variable (ADR 039 §4)", async () => {
+      let sharedTokenWrites = 0
       useProjectEnvironment([])
       mockLoginAutomation({ username: 'team-login', password: 'team-pass' })
       server.use(
         http.post(LOGIN_URL, () => HttpResponse.json({ token: 'team-token' })),
-        http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
-          const body = (await request.json()) as { key: string; value: string }
-          sharedTokenValue = body.value
-          return HttpResponse.json({ data: makeEnvVar(body.key, body.value) }, { status: 201 })
-        }),
+        http.post(`${API}/environments/env-1/variables`, () => { sharedTokenWrites++; return HttpResponse.json({}, { status: 201 }) }),
       )
       captureTarget()
       seedDraft(`${TARGET}/me`)
@@ -338,8 +392,10 @@ describe('useExecuteRequest — personal variable overrides', () => {
       })
       await act(async () => { await result.current.execute() })
 
-      expect(sharedTokenValue).toBe('team-token')
-      expect(mockVariableOverrides).toHaveLength(0)
+      expect(sharedTokenWrites).toBe(0)
+      expect(mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id }))).toEqual([
+        { key: 'access_token', value: 'team-token', environment_id: 'env-1' },
+      ])
     })
   })
 })

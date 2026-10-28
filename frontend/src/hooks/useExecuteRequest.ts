@@ -22,7 +22,6 @@ import { useProjectVariableList, useUpsertProjectVariable } from '@/features/var
 import {
   useEnvironmentVariableList,
   useUpsertEnvironmentVariable,
-  useEnvironmentAuthConfig,
   environmentVariableQueryKey,
 } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
@@ -30,6 +29,8 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
+import { hasLoginAutomation as loginLogsIn } from '@/lib/authAreas'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow } from '@/types/request'
@@ -49,7 +50,12 @@ function resolveFromScopes(key: string, scopes: Record<string, string>[]): strin
 interface FreshVariableRows {
   envVarRows?: EnvironmentVariable[]
   overrideRows?: VariableOverride[]
+  /** Resolved ahead of every other scope, to see whether the request carries a variable at all. */
+  probe?: Record<string, string>
 }
+
+/** Stands in for a login's token to see whether a request sends it (the Workflow runner's test). */
+const LOGIN_TOKEN_PROBE = 'postboyLoginTokenProbe7f3a'
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
@@ -58,10 +64,6 @@ const EMPTY_DISABLED_HEADERS: string[] = []
 interface UseExecuteRequestOptions {
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
-  /** Project's default auth type, used to resolve authType: 'inherit'. */
-  projectDefaultAuthType?: EndpointAuthType | null
-  /** Project's default auth config, used to resolve authType: 'inherit'. */
-  projectDefaultAuthConfig?: AuthConfig | null
   endpointName?: string | null
   endpointId?: string | null
   projectBaseUrl?: string
@@ -85,8 +87,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const {
     authType,
     authConfig,
-    projectDefaultAuthType,
-    projectDefaultAuthConfig,
     endpointName,
     endpointId,
     projectBaseUrl = '',
@@ -123,19 +123,25 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const upsertGlobalVariable = useUpsertGlobalVariable()
 
   const queryClient = useQueryClient()
-  // Login Token Automation, reused here (not just its own manual "Refresh" button in
+  // `inherit` resolves to the viewer's active login in the endpoint's area (ADR 039 §1); with no
+  // endpoint (a scratchpad), the default area's.
+  const inherited = useInheritedAuth(selectedProjectId, endpointId)
+  const projectDefaultAuthType = inherited.authType
+  const projectDefaultAuthConfig = inherited.authConfig
+  // That login's Login Token Automation, reused here (not just its own manual "Refresh" button in
   // Project Settings) to auto-refresh a token that's empty before the first send, and
   // to retry exactly once after a 401 — client-side only, matching Phase 6 Guardrail 2
-  // ("client stays the only dispatcher"). Scoped to this single-request Send path;
-  // the Scenario Suite runner's N-thread fan-out would need its own dedup guard to
-  // avoid firing the login request N times on a shared 401 and is out of scope here.
-  const { data: envAuthConfig } = useEnvironmentAuthConfig(activeEnvironmentId)
-  const hasLoginAutomation = !!(envAuthConfig?.login_endpoint_id && envAuthConfig?.token_path?.trim())
-  const { refresh: refreshAuthToken } = useRefreshAuthToken({
+  // ("client stays the only dispatcher"). It needs an active environment, whose own override
+  // the token goes to (ADR 039 §4). Scoped to this single-request Send path; a Workflow run
+  // logs in once in its pre-flight instead.
+  // Never for the login's own login endpoint, so a failing login can still be debugged by sending it.
+  const automationLogin =
+    activeEnvironmentId && loginLogsIn(inherited.login) && endpointId !== inherited.login.login_endpoint_id ? inherited.login : null
+  const { refresh: refreshAuthToken, refreshWithResult: logInWithAutomation } = useRefreshAuthToken({
     projectId: selectedProjectId,
     environmentId: activeEnvironmentId,
     projectBaseUrl,
-    authConfig: envAuthConfig,
+    authConfig: automationLogin,
   })
 
   // OAuth2 (ADR 026 §3): get a token before Send when none is stored — Client Credentials
@@ -196,7 +202,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows, activeEnvironmentId) : overrideScope
     const envScope = buildVariableMap((fresh?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
-    const scopes = [sessionScope, userOverrideScope, envScope, projectScope, globalScope]
+    const scopes = [...(fresh?.probe ? [fresh.probe] : []), sessionScope, userOverrideScope, envScope, projectScope, globalScope]
 
     // Determine effective body string: form/urlencoded rows take precedence over raw draft body
     const rawBody: string | null = (() => {
@@ -288,7 +294,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // the narrower malformed-URL case `describeUnresolvedUrl` already caught (2026-08-20 UX
   // audit §19-4: "apply the same pre-flight to single-request Send").
   const preflight = useMemo(() => buildRequest(), [buildRequest])
-  const unresolvedVariables = useMemo(() => preflight?.unresolvedKeys ?? [], [preflight])
+  // The login's token variable doesn't block Send: Send logs in for it first (below), so a login
+  // whose token variable doesn't exist yet still sends on its first try.
+  const automationTokenKey = automationLogin ? unwrapVariableKey(automationLogin.token_variable_key) : null
+  const unresolvedVariables = useMemo(
+    () => (preflight?.unresolvedKeys ?? []).filter((key) => key !== automationTokenKey),
+    [preflight, automationTokenKey],
+  )
   // Defined but empty: Send still goes out (Postman sends empty values too), and the Run view
   // says which ones were empty (UX-variable-empty-resolves-green).
   const emptyVariables = useMemo(() => preflight?.emptyKeys ?? [], [preflight])
@@ -357,8 +369,17 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // Runs *before* the unresolved-keys block below: a variable that doesn't exist at
     // all yet is exactly the "unresolved" case that block would otherwise reject the
     // send for, so refreshing first is what lets a first-ever send succeed unattended.
-    if (hasLoginAutomation && envAuthConfig) {
-      const tokenKey = unwrapVariableKey(envAuthConfig.token_variable_key)
+    // Only a request that sends the login's token logs it in (through its auth, a header, the URL or
+    // the body). A login that fails sends nothing and says why, as a Workflow run does.
+    const loginForSend = automationLogin && automationTokenKey
+      ? (() => {
+          const probed = buildRequest({ probe: { [automationTokenKey]: LOGIN_TOKEN_PROBE } })?.request
+          const sent = probed ? [probed.url, probed.body ?? '', ...Object.values(probed.headers)] : []
+          return sent.some((part) => part.includes(LOGIN_TOKEN_PROBE)) ? automationLogin : null
+        })()
+      : null
+    if (loginForSend) {
+      const tokenKey = unwrapVariableKey(loginForSend.token_variable_key)
       const currentScopes = [
         sessionOverrides,
         overrideScope,
@@ -367,10 +388,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         globalScope,
       ]
       if (!resolveFromScopes(tokenKey, currentScopes).trim()) {
-        const refreshed = await refreshAuthToken()
-        if (refreshed) {
+        const refreshed = await logInWithAutomation()
+        if (refreshed.ok) {
           const rebuilt = buildRequest(readFreshVariableRows())
           if (rebuilt) built = rebuilt
+        } else {
+          // The login is named once the project has more than one, as a Workflow run names it.
+          const automation = inherited.label ? `Login Token Automation of "${loginForSend.name}"` : 'Login Token Automation'
+          setError(tabId, `${automation} couldn't get a token for {{${tokenKey}}}: ${refreshed.error}`)
+          return
         }
       }
     }
@@ -422,7 +448,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           result = await dispatch(request, { signal: controller.signal })
         }
       }
-    } else if (result.response.status === 401 && hasLoginAutomation) {
+    } else if (result.response.status === 401 && loginForSend) {
       const refreshed = await refreshAuthToken()
       if (refreshed) {
         const retryBuilt = buildRequest(readFreshVariableRows())
@@ -541,8 +567,10 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,
-    hasLoginAutomation,
-    envAuthConfig,
+    automationLogin,
+    automationTokenKey,
+    inherited.label,
+    logInWithAutomation,
     refreshAuthToken,
     sessionOverrides,
     overrideScope,

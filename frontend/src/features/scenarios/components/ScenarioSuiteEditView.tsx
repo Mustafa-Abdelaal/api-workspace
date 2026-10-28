@@ -33,11 +33,11 @@ import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
 import { buildVariableMap } from '@/lib/interpolation'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
-import type { AuthConfig } from '@/lib/authInjector'
 import { useUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useEnvironmentBaseUrls, useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -550,6 +550,7 @@ export function ScenarioSuiteEditView({
   // first, once per login session, like the endpoint Send (UX-env-prod-send-unguarded). A body
   // that isn't valid JSON sends nothing, so it goes straight to handleDryRun's error.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(projectId)
+  const resolveInheritedAuth = useInheritedAuthResolver(projectId)
   function requestDryRun(step: StepDraft) {
     if (stepRequestBody(step) === undefined) {
       void handleDryRun(step)
@@ -591,6 +592,7 @@ export function ScenarioSuiteEditView({
     // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
     // auth-vs-header precedence, Content-Type precedence, and header de-duplication can
     // never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
+    const inherited = resolveInheritedAuth(step.mode === 'endpoint' ? step.endpointId : null)
     const { request } = buildExecutionRequest({
       method: step.method,
       url: stepRequestUrl(step),
@@ -600,8 +602,9 @@ export function ScenarioSuiteEditView({
       scopes,
       authType: step.authType,
       authConfig: step.authConfig,
-      projectDefaultAuthType: project?.default_auth_type,
-      projectDefaultAuthConfig: project?.default_auth_config as AuthConfig | null,
+      // `inherit` sends the viewer's active login in the step endpoint's area (ADR 039), as a Run does.
+      projectDefaultAuthType: inherited.authType,
+      projectDefaultAuthConfig: inherited.authConfig,
       projectDefaultHeaders,
       baseUrl: project?.base_url ?? '',
     })

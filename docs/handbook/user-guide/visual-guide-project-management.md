@@ -105,7 +105,8 @@ starts with the Base URL back on.
 The Auth tab lists the project's **areas** (sets of folders and endpoints that log in the same way) and
 each area's **logins** (see the [user guide](project-management.md#3-auth-tab--areas-and-logins)). A new
 project has one area, **Everything else**, with one login, **Default**, which every endpoint set to
-"Inherit from Project" sends; with only that login, it opens straight away. Its **Auth Type** dropdown
+"Inherit from Project" sends until you add areas (then each endpoint sends your login in its own area);
+with only that login, it opens straight away. Its **Auth Type** dropdown
 starts on **No Auth**:
 
 ![The Auth tab with Default Auth Type set to "No Auth" and a note that endpoints set to "Inherit from Project" use this configuration](images/project-management/10-auth-tab-no-auth.png)
@@ -166,8 +167,9 @@ undefined variable is sent as its literal `{{…}}` text:
 ![The Login Token Automation section filled in: Login Endpoint "POST /auth/login" with a clear button, Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," Password "{{dispatcher_password}}" (a variable reference), and Token Variable "token"](images/project-management/17-login-token-filled.png)
 
 Click **Save login automation**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
-token, and writes it into the active environment's `token` variable, which is what Bearer auth falls
-back to by default (the same `{{token}}` set on the Auth tab above).
+token, and writes it into your own override of the `token` variable for the active environment (only
+you send with it), which is what Bearer auth falls back to by default (the same `{{token}}` set on the
+Auth tab above).
 
 <details>
 <summary>⚙ Technical note</summary>
@@ -194,7 +196,7 @@ Add a new one by filling the blank row at the bottom and clicking **Add header**
 
 ![The Headers tab with a new row filled in: Key "X-Fleet-Client," Value "dispatch-console," above the empty Key/Value inputs](images/project-management/14-headers-new-filled.png)
 
-Back on an endpoint's Run view, both the inherited **Authorization** (from Project Default Auth) and
+Back on an endpoint's Run view, both the inherited **Authorization** (from the project's Default login) and
 the new **X-Fleet-Client** default header show up automatically, each labeled where they came from:
 
 ![The Headers panel of a request tab: a masked "Authorization: Bearer ••••" row labeled "Project-inherited auth header," and an "X-Fleet-Client: dispatch-console" row labeled "Inherited from project," above the endpoint's own Content-Type/Accept headers](images/project-management/34-default-headers-applied.png)
@@ -405,9 +407,9 @@ details the pictures don't show:
   message, not saved as a global.
 - **Write-backs:** values written into a key you've overridden go to your override, not the shared
   row. That covers extraction rules, **Use as variable**, and a Workflow's **Extract Variables**.
-- **Login Token Automation:** if its Username or Password references a variable you've overridden,
-  the refreshed token also goes into your own override. A token for your personal account never
-  lands in the shared environment variable.
+- **Login Token Automation:** a refreshed token always goes into your own override of the login's
+  token variable, for the active environment. A login's token never lands in the shared environment
+  variable.
 - **Access:** any project member can keep overrides, read-only roles included. Nobody else can see
   them, and they get a 404 for yours.
 - **Plain-text values:** the picker itself lists each shared variable's value in plain text, like

@@ -5,12 +5,12 @@ import { server } from '@/test/server'
 import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { mockUser, mockVariableOverrides, resetMockPersonalVariables, setMockVariableOverrides } from '@/test/handlers'
 import { variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
-import type { EnvironmentAuthConfig, EnvironmentVariable } from '@/types/variable'
-import { useRefreshAuthToken } from './useRefreshAuthToken'
+import type { EnvironmentVariable } from '@/types/variable'
+import { useRefreshAuthToken, type LoginAutomationConfig } from './useRefreshAuthToken'
 
 const API = 'http://localhost:8000/api'
 const LOGIN_URL = 'https://api.example.com/login'
@@ -41,20 +41,15 @@ const loginEndpoint: Endpoint = {
   updated_at: '',
 }
 
-function makeAuthConfig(overrides: Partial<EnvironmentAuthConfig> = {}): EnvironmentAuthConfig {
+function makeAuthConfig(overrides: Partial<LoginAutomationConfig> = {}): LoginAutomationConfig {
   return {
-    id: 'auth-cfg-1',
-    environment_id: 'env-1',
     login_endpoint_id: loginEndpoint.id,
-    login_endpoint_detached_from: null,
     token_path: 'data.token',
     username: 'alice',
     password: 'secret',
     username_field: 'username',
     password_field: 'password',
     token_variable_key: 'token',
-    created_at: '',
-    updated_at: '',
     ...overrides,
   }
 }
@@ -76,7 +71,7 @@ function mockEndpointList() {
  * (unlike real usage, where the parent panel has already loaded the endpoint
  * list by the time the user can click "Refresh Token").
  */
-async function renderReadyHook(authConfig: EnvironmentAuthConfig) {
+async function renderReadyHook(authConfig: LoginAutomationConfig) {
   const rendered = renderHookWithProviders(() =>
     useRefreshAuthToken({ projectId: 'proj-1', environmentId: 'env-1', authConfig }),
   )
@@ -88,9 +83,16 @@ async function renderReadyHook(authConfig: EnvironmentAuthConfig) {
   return rendered
 }
 
+/** The override the login wrote: a login's token always goes to the person's own override (ADR 039 §4). */
+function savedOverride(key: string) {
+  return mockVariableOverrides.find((o) => o.project_id === 'proj-1' && o.key === key)
+}
+
 describe('useRefreshAuthToken', () => {
   beforeEach(() => {
     resetUIStore()
+    resetMockPersonalVariables()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
     mockEndpointList()
     server.use(
       http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: [] })),
@@ -106,16 +108,11 @@ describe('useRefreshAuthToken', () => {
   it('dispatches a JSON login POST built from the auth config alone — no example, no example headers/body', async () => {
     let capturedHeaders: Record<string, string> | null = null
     let capturedBody: unknown = null
-    let capturedUpsert: unknown = null
     server.use(
       http.post(LOGIN_URL, async ({ request }) => {
         capturedHeaders = Object.fromEntries(request.headers.entries())
         capturedBody = await request.json()
         return HttpResponse.json({ data: { token: 'abc123' } })
-      }),
-      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
-        capturedUpsert = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', 'token', 'abc123') }, { status: 201 })
       }),
     )
 
@@ -126,7 +123,7 @@ describe('useRefreshAuthToken', () => {
     expect(capturedBody).toEqual({ username: 'alice', password: 'secret' })
     expect(capturedHeaders?.['content-type']).toBe('application/json')
     expect(capturedHeaders?.['accept']).toBe('application/json')
-    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'token', value: 'abc123' }))
+    await waitFor(() => expect(savedOverride('token')).toMatchObject({ value: 'abc123', environment_id: 'env-1' }))
     expect(result.current.error).toBeNull()
   })
 
@@ -228,16 +225,11 @@ describe('useRefreshAuthToken', () => {
     expect(capturedBody).toEqual({ email: 'alice', pass: 'secret' })
   })
 
-  it('extracts the token at token_path and writes it to token_variable_key', async () => {
+  it("extracts the token at token_path and writes it to your own override of token_variable_key, never the shared variable", async () => {
+    let sharedWrites = 0
     server.use(
       http.post(LOGIN_URL, () => HttpResponse.json({ data: { user: { token: { access_token: 'nested-token' } } } })),
-    )
-    let capturedUpsert: unknown = null
-    server.use(
-      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
-        capturedUpsert = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', 'my_token', 'nested-token') }, { status: 201 })
-      }),
+      http.post(`${API}/environments/env-1/variables`, () => { sharedWrites++; return HttpResponse.json({}, { status: 201 }) }),
     )
 
     const { result } = await renderReadyHook(
@@ -247,13 +239,12 @@ describe('useRefreshAuthToken', () => {
     let outcome: unknown = null
     await act(async () => { outcome = await result.current.refreshWithResult() })
 
-    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'my_token', value: 'nested-token' }))
-    // Written to the shared row, so the caller's toast doesn't call it "your own".
-    expect(outcome).toEqual({ ok: true, personal: false })
+    expect(outcome).toEqual({ ok: true })
+    await waitFor(() => expect(savedOverride('my_token')).toMatchObject({ value: 'nested-token', environment_id: 'env-1' }))
+    expect(sharedWrites).toBe(0)
   })
 
-  it('says the token is personal when the login used your own override, and saves it there', async () => {
-    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  it('logs in with your own override of a credential and saves the token in your override', async () => {
     setMockVariableOverrides('proj-1', [{ key: 'email', value: 'me@example.com' }])
     server.use(http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: 'mine' } })))
 
@@ -263,7 +254,7 @@ describe('useRefreshAuthToken', () => {
     let outcome: unknown = null
     await act(async () => { outcome = await rendered.result.current.refreshWithResult() })
 
-    expect(outcome).toEqual({ ok: true, personal: true })
+    expect(outcome).toEqual({ ok: true })
     await waitFor(() =>
       expect(mockVariableOverrides.find((o) => o.project_id === 'proj-1' && o.key === 'token')).toMatchObject({
         value: 'mine',
@@ -274,13 +265,6 @@ describe('useRefreshAuthToken', () => {
 
   it('unwraps a `{{var}}`-form token_variable_key before upserting (audit F-A2/F-A5)', async () => {
     server.use(http.post(LOGIN_URL, () => HttpResponse.json({ data: { token: 'fresh-token' } })))
-    let capturedUpsert: unknown = null
-    server.use(
-      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
-        capturedUpsert = await request.json()
-        return HttpResponse.json({ data: makeEnvVar('ev-new', 'apiToken', 'fresh-token') }, { status: 201 })
-      }),
-    )
 
     const { result } = await renderReadyHook(makeAuthConfig({ token_variable_key: '{{apiToken}}' }))
 
@@ -288,7 +272,7 @@ describe('useRefreshAuthToken', () => {
 
     // Without the unwrap this creates a variable literally named `{{apiToken}}`, which no
     // `{{apiToken}}` reference can ever resolve against.
-    await waitFor(() => expect(capturedUpsert).toEqual({ key: 'apiToken', value: 'fresh-token' }))
+    await waitFor(() => expect(savedOverride('apiToken')).toMatchObject({ value: 'fresh-token' }))
   })
 
   it('reports the token path as unresolved when it lands on an object, not "[object Object]" (audit F-V5)', async () => {
@@ -342,7 +326,7 @@ describe('useRefreshAuthToken', () => {
 
     await act(async () => { await result.current.refresh() })
 
-    expect(result.current.error).toBe('Login request failed (401)')
+    expect(result.current.error).toBe('Login request failed (401): bad creds')
   })
 
   it('isPending is true while the request is in flight and false once settled', async () => {

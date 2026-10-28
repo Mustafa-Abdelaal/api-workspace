@@ -2,7 +2,7 @@ import { authInjectionKeys, resolveEffectiveAuthConfig, type AuthConfig } from '
 import { REDACTED_HEADER_VALUE, looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import type { ExecutionRequest } from '@/types/execution'
-import type { Project } from '@/types/project'
+import type { EndpointAuthType } from '@/types/endpoint'
 import type { ScenarioStep, ScenarioStepRun } from '@/types/scenario'
 
 /** A secret shorter than this is still redacted where it is stored as a variable, but not searched
@@ -55,11 +55,15 @@ function referencedKeys(template: string | undefined, into: Set<string>): void {
  * JSON path that looks like a credential (`data.access_token`). A key whose own name looks like a
  * credential is secret too — see `isSecretThreadVariable`.
  */
-export function workflowSecretVariableKeys(steps: ScenarioStep[], project: Project | undefined): Set<string> {
+export function workflowSecretVariableKeys(
+  steps: ScenarioStep[],
+  /** What `inherit` resolves to for a step: the runner's active login in its area (ADR 039). */
+  inheritedFor: (step: ScenarioStep) => { authType: EndpointAuthType | null | undefined; authConfig: AuthConfig | null | undefined },
+): Set<string> {
   const keys = new Set<string>()
-  const projectDefaultConfig = project?.default_auth_config as AuthConfig | null | undefined
   for (const step of steps) {
-    const config = resolveEffectiveAuthConfig(step.auth_type, step.auth_config, project?.default_auth_type, projectDefaultConfig)
+    const inherited = inheritedFor(step)
+    const config = resolveEffectiveAuthConfig(step.auth_type, step.auth_config, inherited.authType, inherited.authConfig)
     if (config) {
       referencedKeys(config.token, keys)
       referencedKeys(config.password, keys)
@@ -72,7 +76,7 @@ export function workflowSecretVariableKeys(steps: ScenarioStep[], project: Proje
       if (config.type === 'oauth2') keys.add(oauth2TokenVariable(config))
     }
     const credentialHeaders = new Set(
-      ['authorization', ...authInjectionKeys(step.auth_type, step.auth_config, project?.default_auth_type, projectDefaultConfig).headers].map(
+      ['authorization', ...authInjectionKeys(step.auth_type, step.auth_config, inherited.authType, inherited.authConfig).headers].map(
         normalizeHeaderKey,
       ),
     )

@@ -7,7 +7,6 @@ import { toast } from 'sonner'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
-import { useEnvironmentAuthConfig } from '@/features/variables/queries/useEnvironments'
 import { useUpdateAuthLogin } from '@/features/projects/queries/useAuthAreas'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -23,9 +22,6 @@ interface LoginTokenAutomationSectionProps {
   /** The login whose automation this edits (ADR 039 §1: ADR 016's fields live on each login). */
   login: AuthLogin
   canEdit: boolean
-  /** Whether Send uses this login today: only the Default login until AUTH-AREAS-3, so only it
-   *  logs in by itself and offers **Refresh Token**. */
-  sendsToday: boolean
 }
 
 interface FormState {
@@ -57,10 +53,10 @@ function formFromLogin(login: AuthLogin): FormState {
 function AutomationSummary({ tokenKey, configured, canRefresh }: { tokenKey: string; configured: boolean; canRefresh: boolean }) {
   return (
     <p className="text-[11px] text-muted-foreground">
-      {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} and saves the token
-      in <code className="font-mono">{`{{${tokenKey}}}`}</code>: while it&apos;s empty, before you send a request or
-      run a Workflow that uses it, and again when a sent request gets a 401 (a Workflow run offers Refresh token
-      instead).
+      {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} when its area sends
+      this login: before a request or Workflow run that needs the token while it&apos;s empty, and again after a 401 (a
+      Workflow run offers Refresh token instead). The token goes to your own{' '}
+      <code className="font-mono">{`{{${tokenKey}}}`}</code> for the active environment; only you use it.
       {canRefresh && <>{' '}<span className="font-medium">Refresh Token</span> logs in now.</>}
     </p>
   )
@@ -77,7 +73,7 @@ function SharedSetupNote() {
   )
 }
 
-export function LoginTokenAutomationSection({ project, login, canEdit, sendsToday }: LoginTokenAutomationSectionProps) {
+export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTokenAutomationSectionProps) {
   // Resolved against this section's own `project`, not the raw global
   // `activeEnvironmentId` — otherwise opening Project Settings for Project B while
   // Project A's environment is globally active would log in against Project A's
@@ -85,9 +81,6 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
   const { environmentId: activeEnvironmentId, environment } = useGoverningEnvironment(project.id)
   const suggestions = useAllVariableSuggestions()
 
-  // Refresh Token logs in exactly as Send does today: with the Default login, which the
-  // environment's auth-config endpoint serves (ADR 039 §10). Other logins don't log in yet.
-  const { data: sendConfig } = useEnvironmentAuthConfig(sendsToday ? activeEnvironmentId : null)
   const { data: endpoints } = useEndpointList(project.id)
   const updateLogin = useUpdateAuthLogin(project.id)
 
@@ -108,7 +101,8 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
     projectId: project.id,
     environmentId: activeEnvironmentId,
     projectBaseUrl: project.base_url ?? '',
-    authConfig: sendsToday ? sendConfig : null,
+    // Refresh Token logs in with this login as saved, exactly as Send does (ADR 039).
+    authConfig: login,
   })
 
   const isDirty = JSON.stringify(form) !== savedForm
@@ -143,12 +137,9 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
     // can land in the user's own override, so the Project tab alone doesn't show it either.
     const result = await refreshWithResult()
     if (!result.ok) return
+    // A login's token always goes to the person's own override (ADR 039 §4).
     const envName = environment?.name ?? 'this environment'
-    toast.success(
-      result.personal
-        ? `Logged in. Your own {{${savedTokenKey}}} for ${envName} has a new token (only you use it).`
-        : `Logged in. {{${savedTokenKey}}} for ${envName} has a new token.`,
-    )
+    toast.success(`Logged in. Your own {{${savedTokenKey}}} for ${envName} has a new token (only you use it).`)
   }
 
   // Sync deleted the login endpoint (ADR 037 §5): automation is off until someone picks another.
@@ -167,7 +158,7 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
     return (
       <div className="flex flex-col gap-1 pt-2 border-t border-border">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
-        {sendsToday && selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
+        {selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
         {deletedNote || (
           <p className="text-sm text-muted-foreground">
             {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
@@ -182,13 +173,11 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
       <div className="flex flex-col gap-1">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
         <SharedSetupNote />
-        {sendsToday && (
-          <AutomationSummary
-            tokenKey={unwrapVariableKey(form.token_variable_key) || savedTokenKey}
-            configured={!!form.login_endpoint_id}
-            canRefresh
-          />
-        )}
+        <AutomationSummary
+          tokenKey={unwrapVariableKey(form.token_variable_key) || savedTokenKey}
+          configured={!!form.login_endpoint_id}
+          canRefresh
+        />
       </div>
 
       <div className="flex flex-col gap-1.5">
@@ -314,19 +303,17 @@ export function LoginTokenAutomationSection({ project, login, canEdit, sendsToda
         >
           {updateLogin.isPending ? 'Saving…' : 'Save login automation'}
         </Button>
-        {sendsToday && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="h-7 px-3 text-xs"
-            onClick={() => void handleRefresh()}
-            disabled={isDirty || isRefreshing || !sendConfig?.login_endpoint_id}
-          >
-            {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="outline"
+          className="h-7 px-3 text-xs"
+          onClick={() => void handleRefresh()}
+          disabled={isDirty || isRefreshing || !login.login_endpoint_id || !activeEnvironmentId}
+        >
+          {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
+        </Button>
       </div>
-      {sendsToday && !activeEnvironmentId && (
+      {!activeEnvironmentId && (
         <p className="text-[11px] text-muted-foreground">Pick an environment in the top bar to log in now with Refresh Token.</p>
       )}
     </div>

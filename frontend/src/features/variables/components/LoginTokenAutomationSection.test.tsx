@@ -7,9 +7,8 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore, useUIStore } from '@/lib/store'
-import { mockUser } from '@/test/handlers'
+import { mockUser, mockVariableOverrides, resetMockPersonalVariables } from '@/test/handlers'
 import type { Endpoint } from '@/types/endpoint'
-import type { EnvironmentAuthConfig } from '@/types/variable'
 import type { AuthLogin } from '@/types/authArea'
 import type { Project } from '@/types/project'
 import { LoginTokenAutomationSection } from './LoginTokenAutomationSection'
@@ -61,23 +60,6 @@ const loginEndpoint: Endpoint = {
   updated_at: '',
 }
 
-function makeConfig(overrides: Partial<EnvironmentAuthConfig> = {}): EnvironmentAuthConfig {
-  return {
-    id: 'auth-cfg-env-1',
-    environment_id: 'env-1',
-    login_endpoint_id: null,
-    login_endpoint_detached_from: null,
-    token_path: null,
-    username: null,
-    password: null,
-    username_field: 'username',
-    password_field: 'password',
-    token_variable_key: 'token',
-    created_at: '',
-    updated_at: '',
-    ...overrides,
-  }
-}
 
 function makeLogin(overrides: Partial<AuthLogin> = {}): AuthLogin {
   return {
@@ -111,10 +93,6 @@ function mockResources() {
   server.use(http.get(`${API}/projects/proj-1/resources`, () => HttpResponse.json({ data: [] })))
 }
 
-function mockAuthConfig(config: EnvironmentAuthConfig) {
-  server.use(http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({ data: config })))
-}
-
 // `useGoverningEnvironment` (F-V3) only treats `activeEnvironmentId` as governing when
 // it's actually a member of `project.id`'s own environment list — every test in this
 // file sets `activeEnvironmentId` directly, so both env-1 and env-2 (the environment
@@ -136,10 +114,9 @@ function renderSection(
   project: Project,
   canEdit = true,
   login: AuthLogin = makeLogin(),
-  sendsToday = true,
 ) {
   return renderWithProviders(
-    <LoginTokenAutomationSection project={project} login={login} canEdit={canEdit} sendsToday={sendsToday} />,
+    <LoginTokenAutomationSection project={project} login={login} canEdit={canEdit} />,
   )
 }
 
@@ -162,7 +139,7 @@ describe('LoginTokenAutomationSection', () => {
     mockEndpoints()
     mockResources()
     mockEnvironments()
-    mockAuthConfig(makeConfig())
+    resetMockPersonalVariables()
   })
 
   // ── Empty state ────────────────────────────────────────────────────────────
@@ -390,7 +367,6 @@ describe('LoginTokenAutomationSection', () => {
   })
 
   it('enables the Refresh Token button once a login endpoint is configured', async () => {
-    mockAuthConfig(makeConfig({ login_endpoint_id: loginEndpoint.id, token_path: 'data.token' }))
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject(), true, makeLogin({ login_endpoint_id: loginEndpoint.id, token_path: 'data.token' }))
 
@@ -403,8 +379,8 @@ describe('LoginTokenAutomationSection', () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject(), true, makeLogin({ token_variable_key: 'accessToken' }))
 
-    expect(await screen.findByText(/logs in for you and saves the token in/)).toHaveTextContent(
-      'Once you pick a login endpoint, Postboy logs in for you and saves the token in {{accessToken}}: while it\'s empty, before you send a request or run a Workflow that uses it, and again when a sent request gets a 401 (a Workflow run offers Refresh token instead). Refresh Token logs in now.',
+    expect(await screen.findByText(/logs in for you when its area sends this login/)).toHaveTextContent(
+      'Once you pick a login endpoint, Postboy logs in for you when its area sends this login: before a request or Workflow run that needs the token while it\'s empty, and again after a 401 (a Workflow run offers Refresh token instead). The token goes to your own {{accessToken}} for the active environment; only you use it. Refresh Token logs in now.',
     )
     expect(screen.getByLabelText('Login username')).toHaveAttribute('placeholder', 'e.g. {{email}}')
   })
@@ -417,16 +393,8 @@ describe('LoginTokenAutomationSection', () => {
       http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/proj-1/variables`, () => HttpResponse.json({ data: [] })),
       http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
-      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
-        const body = (await request.json()) as { key: string; value: string }
-        return HttpResponse.json(
-          { data: { id: 'ev-new', environment_id: 'env-1', key: body.key, value: body.value, created_at: '', updated_at: '' } },
-          { status: 201 },
-        )
-      }),
       http.post('http://auth.example.test/login', () => HttpResponse.json({ data: { token: 'fresh' } })),
     )
-    mockAuthConfig(makeConfig({ login_endpoint_id: absoluteLogin.id, token_path: 'data.token' }))
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     const user = userEvent.setup()
     renderSection(mockProject(), true, makeLogin({ login_endpoint_id: absoluteLogin.id, token_path: 'data.token' }))
@@ -435,21 +403,22 @@ describe('LoginTokenAutomationSection', () => {
     await waitFor(() => expect(refresh).not.toBeDisabled())
     await user.click(refresh)
 
-    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Logged in. {{token}} for Env 1 has a new token.'))
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith('Logged in. Your own {{token}} for Env 1 has a new token (only you use it).'))
+    expect(mockVariableOverrides.find((o) => o.key === 'token')).toMatchObject({ value: 'fresh', environment_id: 'env-1' })
     toastSuccessSpy.mockRestore()
   })
 
   it('explains itself in read-only mode once a login endpoint is set, without the Refresh Token it lacks', async () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject(), false, makeLogin({ login_endpoint_id: loginEndpoint.id }))
-    const summary = await screen.findByText(/^Logs in for you and saves the token in/)
+    const summary = await screen.findByText(/^Logs in for you when its area sends this login/)
     expect(summary).not.toHaveTextContent('Refresh Token')
   })
 
   it('says "Logs in for you" once a login endpoint is picked', async () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject(), true, makeLogin({ login_endpoint_id: loginEndpoint.id, token_path: 'data.token' }))
-    expect(await screen.findByText(/^Logs in for you and saves the token in/)).toHaveTextContent('Refresh Token logs in now.')
+    expect(await screen.findByText(/^Logs in for you when its area sends this login/)).toHaveTextContent('Refresh Token logs in now.')
   })
 
   // ── Role gating ────────────────────────────────────────────────────────────
@@ -491,24 +460,35 @@ describe('LoginTokenAutomationSection', () => {
     expect(screen.queryByText(/deleted by sync/)).not.toBeInTheDocument()
   })
 
-  // ── Logins nothing sends yet (before AUTH-AREAS-3) ─────────────────────────
+  // ── Any login, not just the Default one (AUTH-AREAS-3) ─────────────────────
 
-  it("edits a login nothing sends yet without Refresh Token or the logs-in-for-you line", async () => {
+  it("logs a second login in with its own fields and saves the token in your own override of its own variable", async () => {
     const user = userEvent.setup()
+    let loginBody: unknown = null
+    const absoluteLogin = { ...loginEndpoint, path: 'http://auth.example.test/login' }
+    server.use(
+      http.get(`${API}/projects/proj-1/endpoints`, () => HttpResponse.json({ data: [absoluteLogin] })),
+      http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/proj-1/variables`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+      http.post('http://auth.example.test/login', async ({ request }) => {
+        loginBody = await request.json()
+        return HttpResponse.json({ data: { token: 'seller-token' } })
+      }),
+    )
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
-    const seller = makeLogin({ name: 'Seller', token_variable_key: 'token_seller', login_endpoint_id: loginEndpoint.id })
-    const captured = captureLoginPut(seller)
-    renderSection(mockProject(), true, seller, false)
+    const seller = makeLogin({
+      name: 'Seller', token_variable_key: 'token_seller', login_endpoint_id: absoluteLogin.id, token_path: 'data.token',
+      username: 'seller@example.com', password: 'pw',
+    })
+    renderSection(mockProject(), true, seller)
 
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login'))
-    expect(screen.queryByRole('button', { name: 'Refresh Token' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/logs in for you/i)).not.toBeInTheDocument()
+    const refresh = await screen.findByRole('button', { name: 'Refresh Token' })
+    await waitFor(() => expect(refresh).not.toBeDisabled())
+    await user.click(refresh)
 
-    fireEvent.change(screen.getByLabelText('Login username'), { target: { value: '{{seller_email}}' } })
-    await user.click(screen.getByRole('button', { name: 'Save login automation' }))
-    await waitFor(() => expect(captured.body).toEqual(expect.objectContaining({
-      username: '{{seller_email}}',
-      token_variable_key: 'token_seller',
-    })))
+    await waitFor(() => expect(mockVariableOverrides.find((o) => o.key === 'token_seller')).toMatchObject({ value: 'seller-token', environment_id: 'env-1' }))
+    expect(loginBody).toEqual({ username: 'seller@example.com', password: 'pw' })
+    expect(mockVariableOverrides.find((o) => o.key === 'token')).toBeUndefined()
   })
 })

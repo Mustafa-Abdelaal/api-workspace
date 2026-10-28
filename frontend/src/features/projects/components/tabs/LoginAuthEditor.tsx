@@ -15,7 +15,7 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import { toastSaveError } from '@/lib/toastError'
-import { AUTH_LOGIN_TYPE_LABELS } from '@/lib/authAreas'
+import { AUTH_LOGIN_TYPE_LABELS, loginAuthConfig } from '@/lib/authAreas'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { AuthLogin, AuthLoginAuthType } from '@/types/authArea'
 import type { Project } from '@/types/project'
@@ -29,15 +29,15 @@ interface LoginAuthEditorProps {
   project: Project
   login: AuthLogin
   canEdit: boolean
-  /** Whether Send uses this login today: only the Default login until AUTH-AREAS-3. */
-  sendsToday: boolean
+  /** The project's Default login, whose OAuth 2.0 token keeps `oauth2_access_token` (see `loginAuthConfig`). */
+  isDefaultLogin: boolean
   /** Focus the Auth Type control on mount: the login was just added. */
   focusOnMount?: boolean
 }
 
 /** What a login sends (ADR 039 §1): any auth type an endpoint can have, the editor the project's
  *  Default Auth had. Saves the login's `auth_type` / `auth_config`. */
-export function LoginAuthEditor({ project, login, canEdit, sendsToday, focusOnMount = false }: LoginAuthEditorProps) {
+export function LoginAuthEditor({ project, login, canEdit, isDefaultLogin, focusOnMount = false }: LoginAuthEditorProps) {
   const savedType = login.auth_type
   const savedConfig = migrateAuthConfig(login.auth_config as AuthConfig | null, savedType)
 
@@ -68,6 +68,13 @@ export function LoginAuthEditor({ project, login, canEdit, sendsToday, focusOnMo
     setConfig((c) => ({ ...c, ...update }))
   }
 
+  // Where Send stores this login's OAuth 2.0 token when Token Variable is empty: the login's own
+  // variable, so two logins never share one (ADR 039 §4). Shown, not saved.
+  const oauth2Shown: AuthConfig = {
+    ...config,
+    token_variable: config.token_variable || loginAuthConfig({ ...login, auth_type: 'oauth2', auth_config: null }, isDefaultLogin)?.token_variable,
+  }
+
   function handleSave() {
     updateLogin.mutate({
       id: login.id,
@@ -89,9 +96,9 @@ export function LoginAuthEditor({ project, login, canEdit, sendsToday, focusOnMo
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Sends</p>
           <p className="text-sm text-muted-foreground">{AUTH_TYPE_LABELS[savedType]}</p>
         </div>
-        {savedType === 'oauth2' && sendsToday && (
+        {savedType === 'oauth2' && (
           <OAuth2AuthFields
-            config={config}
+            config={oauth2Shown}
             onPatch={patch}
             suggestions={suggestions}
             projectId={project.id}
@@ -203,13 +210,12 @@ export function LoginAuthEditor({ project, login, canEdit, sendsToday, focusOnMo
 
       {authType === 'oauth2' && (
         <OAuth2AuthFields
-          config={config}
+          config={oauth2Shown}
           onPatch={patch}
           suggestions={suggestions}
           projectId={project.id}
           endpointId={null}
           fieldClassName="h-8 max-w-xs"
-          showTokenControls={sendsToday}
         />
       )}
 

@@ -39,12 +39,12 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
 import { authInjectionKeys } from '@/lib/authInjector'
-import type { AuthConfig } from '@/lib/authInjector'
 import { canEditProject } from '@/lib/permissions'
 import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
@@ -616,21 +616,24 @@ export function WorkspacePage() {
     setGlobalVariablesPanelTab(displayBaseUrlSource === 'global' ? 'global' : 'project')
   }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
 
+  // What `inherit` sends for the active endpoint: the viewer's active login in its area (ADR 039),
+  // resolved the way `useExecuteRequest` resolves it.
+  const activeInheritedAuth = useInheritedAuth(activeTab?.projectId, activeEndpoint?.id)
   // Same helper and inputs `useExecuteRequest` masks shared requests with.
   const activeEndpointCredentialKeys = useMemo(
     () => authInjectionKeys(
       activeEndpoint?.auth_type,
       activeEndpoint?.auth_config,
-      activeProject?.default_auth_type,
-      activeProject?.default_auth_config as AuthConfig | null | undefined,
+      activeInheritedAuth.authType,
+      activeInheritedAuth.authConfig,
     ),
-    [activeEndpoint?.auth_type, activeEndpoint?.auth_config, activeProject?.default_auth_type, activeProject?.default_auth_config],
+    [activeEndpoint?.auth_type, activeEndpoint?.auth_config, activeInheritedAuth.authType, activeInheritedAuth.authConfig],
   )
   const restoreFromHistory = useRestoreFromHistory({
     tab: activeTab?.type === 'endpoint' ? activeTab : undefined,
     endpoint: activeEndpoint,
-    projectDefaultAuthType: activeProject?.default_auth_type,
-    projectDefaultAuthConfig: activeProject?.default_auth_config as AuthConfig | null | undefined,
+    projectDefaultAuthType: activeInheritedAuth.authType,
+    projectDefaultAuthConfig: activeInheritedAuth.authConfig,
   })
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
@@ -878,8 +881,6 @@ export function WorkspacePage() {
         resolvedBaseUrl={resolvedBaseUrl}
         displayBaseUrl={displayBaseUrl}
         displayBaseUrlSource={displayBaseUrlSource}
-        projectDefaultAuthType={activeProject?.default_auth_type}
-        projectDefaultAuthConfig={activeProject?.default_auth_config as AuthConfig | null | undefined}
         onNavigateToContract={activeTab.type === 'example' ? openActiveEndpointTab : () => setViewMode('contract')}
         onNavigateToContractField={(resourceId, fieldName) => {
           if (activeTab.type === 'example') {
@@ -1055,7 +1056,8 @@ export function WorkspacePage() {
                       setViewMode('run')
                       setActiveSubTab(activeTab.id, 'auth')
                     }}
-                    projectDefaultAuthType={activeProject?.default_auth_type}
+                    projectDefaultAuthType={activeInheritedAuth.authType}
+                    inheritedLabel={activeInheritedAuth.label}
                     canEdit={canEditActiveProject}
                   />
                 )}

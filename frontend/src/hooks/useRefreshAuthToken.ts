@@ -9,44 +9,49 @@ import { dedupeProjectDefaultHeaders, setHeader } from '@/lib/headerDedupe'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
-import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
-import { canWriteSharedVariables, findCachedOverride, upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
+import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { upsertVariableOverrideIn } from '@/features/variables/queries/usePersonalVariables'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
-import type { EnvironmentAuthConfig } from '@/types/variable'
+import type { AuthLogin } from '@/types/authArea'
 
-/** `personal`: the token went to the user's own override, not the shared environment variable. */
-export type RefreshAuthTokenResult = { ok: true; personal: boolean } | { ok: false; error: string }
+export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
+
+/** A login's automation fields (ADR 016, on each login since ADR 039). */
+export type LoginAutomationConfig = Pick<
+  AuthLogin,
+  'login_endpoint_id' | 'token_path' | 'username' | 'password' | 'username_field' | 'password_field' | 'token_variable_key'
+>
 
 interface UseRefreshAuthTokenOptions {
   projectId: string | null
   environmentId: string | null
   projectBaseUrl?: string
-  authConfig: EnvironmentAuthConfig | null | undefined
+  /** The login `refresh()` logs in with; `refreshWithResult(login)` can name another one. */
+  authConfig: LoginAutomationConfig | null | undefined
 }
 
 /**
- * Dispatches a login POST built entirely from the auth config's own fields —
+ * Dispatches a login POST built entirely from the login's own fields —
  * the login endpoint only supplies method/path, never a saved example — with
- * a JSON body resolved from the config's own username/password templates,
- * keyed by the config's own `username_field`/`password_field` (some login
+ * a JSON body resolved from the login's own username/password templates,
+ * keyed by its own `username_field`/`password_field` (some login
  * endpoints expect `email`/`identifier`/etc. instead of `username`), extracts
- * the token at `token_path`, and writes it into the active environment's
- * `token_variable_key` variable — or into the user's own override for that key when
- * the login was made with the user's own (overridden) credentials, so a token issued
- * for their personal account is never published to the shared environment variable
- * every other project member sends with.
+ * the token at `token_path`, and writes it into the logged-in person's own override of
+ * `token_variable_key` for the active environment, whatever their rights (ADR 039 §4): one
+ * person's login never changes what teammates send. A shared value of that variable stays
+ * underneath as a fallback.
  */
-
-const VARIABLE_REF_RE = /\{\{\s*([^{}]+?)\s*\}\}/g
-
-/** Whether `template` references any key present in `scope`. */
-function referencesAny(template: string | null | undefined, scope: Record<string, string>): boolean {
-  if (!template) return false
-  for (const match of template.matchAll(VARIABLE_REF_RE)) {
-    if (match[1] in scope) return true
+/** A failed login response's `message` field (Laravel's and most APIs' shape), if it has one. */
+function loginFailureMessage(body: string): string | null {
+  try {
+    const parsed: unknown = JSON.parse(body)
+    const message = parsed && typeof parsed === 'object' ? (parsed as { message?: unknown }).message : null
+    return typeof message === 'string' && message.trim() ? message.trim() : null
+  } catch {
+    return null
   }
-  return false
 }
+
 export function useRefreshAuthToken({
   projectId,
   environmentId,
@@ -61,24 +66,25 @@ export function useRefreshAuthToken({
   const { globalScope, overrideScope } = usePersonalVariableScopes(projectId)
 
   const { data: endpoints } = useEndpointList(projectId ?? '')
-  const loginEndpoint = endpoints?.find((e) => e.id === authConfig?.login_endpoint_id) ?? null
 
   const { data: envVarRows = [] } = useEnvironmentVariableList(environmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId ?? '')
-  const upsertEnvVariable = useUpsertEnvironmentVariable(environmentId, projectId)
 
   // Resolves with whether the refresh actually landed a fresh token, and why not — lets a
   // caller like useExecuteRequest's auto-refresh-and-retry, or a Workflow run's pre-flight
   // (which names the reason in its blocked banner), compose this programmatically instead
   // of only polling `error`/`isPending` from a button click.
-  const refreshWithResult = useCallback(async (): Promise<RefreshAuthTokenResult> => {
+  const refreshWithResult = useCallback(async (
+    login: LoginAutomationConfig | null | undefined = authConfig,
+  ): Promise<RefreshAuthTokenResult> => {
     const fail = (message: string): RefreshAuthTokenResult => {
       setError(message)
       return { ok: false, error: message }
     }
-    if (!authConfig?.login_endpoint_id || !loginEndpoint) return fail('Select a login endpoint first')
-    if (!authConfig.token_path?.trim()) return fail('Set a response token path first')
+    const loginEndpoint = endpoints?.find((e) => e.id === login?.login_endpoint_id) ?? null
+    if (!login?.login_endpoint_id || !loginEndpoint) return fail('Select a login endpoint first')
+    if (!login.token_path?.trim()) return fail('Set a response token path first')
 
     setIsPending(true)
     setError(null)
@@ -105,14 +111,16 @@ export function useRefreshAuthToken({
       setHeader(headers, 'Content-Type', 'application/json')
       setHeader(headers, 'Accept', 'application/json')
       const body = JSON.stringify({
-        [authConfig.username_field || 'username']: interpolate(authConfig.username ?? '', scopes),
-        [authConfig.password_field || 'password']: interpolate(authConfig.password ?? '', scopes),
+        [login.username_field || 'username']: interpolate(login.username ?? '', scopes),
+        [login.password_field || 'password']: interpolate(login.password ?? '', scopes),
       })
 
       const result = await dispatch({ method, url: resolvedUrl, headers, body })
 
       if (result.response.status === 0 || result.response.status >= 400) {
-        return fail(`Login request failed (${result.response.status || 'network error'})`)
+        // The response's own `message`, when it has one, says why (ADR 039 §5).
+        const message = loginFailureMessage(result.response.body)
+        return fail(`Login request failed (${result.response.status || 'network error'})${message ? `: ${message}` : ''}`)
       }
 
       let parsedBody: unknown = null
@@ -122,27 +130,16 @@ export function useRefreshAuthToken({
         return fail('Login response is not valid JSON')
       }
 
-      const token = resolveJsonPath(parsedBody, authConfig.token_path)
-      if (token === null) return fail(`Path "${authConfig.token_path}" not found in response`)
+      const token = resolveJsonPath(parsedBody, login.token_path)
+      if (token === null) return fail(`Path "${login.token_path}" not found in response`)
 
       // `token_variable_key` is a variable *name*, but its editor is a `VariableInput` with
       // suggestions, so an already-saved config may hold `{{token}}` (audit F-A2/F-A5).
-      const tokenKey = unwrapVariableKey(authConfig.token_variable_key)
-      const loggedInWithOwnCredentials =
-        referencesAny(authConfig.username, overrideScope) || referencesAny(authConfig.password, overrideScope)
-      if (loggedInWithOwnCredentials && projectId) {
-        // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
-        await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
-        return { ok: true, personal: true }
-      }
-      // Still lands in the user's override if they've already overridden the token
-      // key itself, or may not edit the project — the same rules useUpsertEnvironmentVariable applies.
-      const personal = !!projectId && (
-        !!findCachedOverride(queryClient, projectId, tokenKey, environmentId) ||
-        !canWriteSharedVariables(queryClient, projectId)
-      )
-      await upsertEnvVariable.mutateAsync({ key: tokenKey, value: token })
-      return { ok: true, personal }
+      const tokenKey = unwrapVariableKey(login.token_variable_key)
+      if (!projectId) return fail('Pick a project first')
+      // In this environment's own override (ADR 036 §4): a token is only good where it was issued.
+      await upsertVariableOverrideIn(queryClient, projectId, tokenKey, token, environmentId)
+      return { ok: true }
     } catch (err) {
       return fail(err instanceof Error ? err.message : 'Token refresh failed')
     } finally {
@@ -150,7 +147,7 @@ export function useRefreshAuthToken({
     }
   }, [
     authConfig,
-    loginEndpoint,
+    endpoints,
     envVarRows,
     projectVarRows,
     projectDefaultHeaders,
@@ -161,7 +158,6 @@ export function useRefreshAuthToken({
     projectId,
     environmentId,
     queryClient,
-    upsertEnvVariable,
   ])
 
   const refresh = useCallback(async (): Promise<boolean> => (await refreshWithResult()).ok, [refreshWithResult])

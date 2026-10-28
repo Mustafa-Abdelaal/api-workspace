@@ -19,7 +19,6 @@ import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
 import {
   environmentVariableQueryKey,
-  useEnvironmentAuthConfig,
   useEnvironmentVariableList,
   useUpsertEnvironmentVariable,
 } from '@/features/variables/queries/useEnvironments'
@@ -31,12 +30,25 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
+import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
+import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
+import { activeLoginOf, hasLoginAutomation, type InheritedAuth } from '@/lib/authAreas'
+import type { AuthLogin } from '@/types/authArea'
 import { scenarioRunControllers, scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
 import type { Endpoint } from '@/types/endpoint'
 import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
+
+/** What `inherit` resolves to for a step: the runner's active login in its endpoint's area (ADR 039 §1). */
+type InheritedFor = (step: ScenarioStep) => Pick<InheritedAuth, 'authType' | 'authConfig'>
+
+/** A login a run can log in with in its pre-flight, and the variable its token goes to. */
+interface AutomatedLogin {
+  login: AuthLogin
+  tokenKey: string
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
@@ -52,7 +64,9 @@ function buildStepRequest(
   scopes: Array<Record<string, string>>,
   project: Project | undefined,
   projectDefaultHeaders: ProjectDefaultHeader[],
+  inheritedFor: InheritedFor,
 ): BuiltExecutionRequest {
+  const inherited = inheritedFor(step)
   const rawBody = BODY_METHODS.has(step.method) && step.body ? JSON.stringify(step.body) : null
   const explicitHeaders = Object.entries(step.headers ?? {}).map(([key, value]) => ({ key, value }))
 
@@ -68,8 +82,8 @@ function buildStepRequest(
     scopes,
     authType: step.auth_type,
     authConfig: step.auth_config,
-    projectDefaultAuthType: project?.default_auth_type,
-    projectDefaultAuthConfig: project?.default_auth_config as AuthConfig | null,
+    projectDefaultAuthType: inherited.authType,
+    projectDefaultAuthConfig: inherited.authConfig,
     projectDefaultHeaders,
     baseUrl: project?.base_url ?? '',
   })
@@ -94,13 +108,14 @@ function simulateUnresolvedVariables(
   globalScope: Record<string, string>,
   project: Project | undefined,
   projectDefaultHeaders: ProjectDefaultHeader[],
+  inheritedFor: InheritedFor,
 ): string[] {
   const declaredScope: Record<string, string> = {}
   const allUnresolved = new Set<string>()
 
   for (const step of suite.steps) {
     const scopes = [declaredScope, sessionScope, overrideScope, envScope, projectScope, globalScope]
-    const { unresolvedKeys } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
+    const { unresolvedKeys } = buildStepRequest(step, scopes, project, projectDefaultHeaders, inheritedFor)
     for (const key of unresolvedKeys) allUnresolved.add(key)
 
     for (const rule of step.extract ?? []) {
@@ -122,10 +137,11 @@ function stepIdsSendingVariable(
   key: string,
   project: Project | undefined,
   projectDefaultHeaders: ProjectDefaultHeader[],
+  inheritedFor: InheritedFor,
 ): Set<string> {
   const ids = new Set<string>()
   for (const step of steps) {
-    const { request } = buildStepRequest(step, [{ [key]: VARIABLE_PROBE }], project, projectDefaultHeaders)
+    const { request } = buildStepRequest(step, [{ [key]: VARIABLE_PROBE }], project, projectDefaultHeaders, inheritedFor)
     const sent = [request.url, request.body ?? '', ...Object.values(request.headers)]
     if (sent.some((part) => part.includes(VARIABLE_PROBE))) ids.add(step.id)
   }
@@ -140,17 +156,13 @@ function stepIdsSendingVariable(
 function missingOAuth2Tokens(
   steps: ScenarioStep[],
   scopes: Array<Record<string, string>>,
-  project: Project | undefined,
+  inheritedFor: InheritedFor,
 ): AuthConfig[] {
   const missing = new Map<string, AuthConfig>()
   for (const step of steps) {
     if (Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')) continue
-    const config = resolveEffectiveAuthConfig(
-      step.auth_type,
-      step.auth_config,
-      project?.default_auth_type,
-      project?.default_auth_config as AuthConfig | null,
-    )
+    const inherited = inheritedFor(step)
+    const config = resolveEffectiveAuthConfig(step.auth_type, step.auth_config, inherited.authType, inherited.authConfig)
     if (!isClientCredentials(config) && !isAuthorizationCode(config)) continue
     const key = oauth2TokenVariable(config)
     const stored = scopes.find((scope) => key in scope)?.[key] ?? ''
@@ -215,32 +227,52 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     endpointId: null,
   })
 
-  // Login Token Automation (UX-workflow-login-automation-ignored): a run whose steps send the
-  // automation's token variable logs in once in its pre-flight when that token is empty, like the
-  // Client Credentials fetch below — never once per thread, and never as an automatic retry.
-  const { data: envAuthConfig } = useEnvironmentAuthConfig(governingEnvironmentId)
-  const loginTokenKey =
-    envAuthConfig?.login_endpoint_id && envAuthConfig.token_path?.trim()
-      ? unwrapVariableKey(envAuthConfig.token_variable_key).trim() || null
-      : null
+  // `inherit` on a step resolves to the runner's active login in the step endpoint's area (ADR 039
+  // §1); a custom-URL step is governed by the default area.
+  const resolveInherited = useInheritedAuthResolver(suite.project_id)
+  const inheritedFor = useCallback<InheritedFor>((step) => resolveInherited(step.endpoint_id), [resolveInherited])
+
+  // Login Token Automation (UX-workflow-login-automation-ignored): a run whose steps send a login's
+  // token variable logs that login in once in its pre-flight when its token is empty, like the
+  // Client Credentials fetch below — never once per thread, and never as an automatic retry. The
+  // candidates are each area's active login (ADR 039 §3) that logs in by itself; it needs an
+  // environment, whose own override the token goes to (§4).
+  const { data: authAreas } = useAuthAreas(suite.project_id)
+  const loginCount = useMemo(() => (authAreas ?? []).reduce((n, area) => n + area.logins.length, 0), [authAreas])
+  const automatedLogins = useMemo<AutomatedLogin[]>(() => {
+    if (!governingEnvironmentId) return []
+    const logins: AutomatedLogin[] = []
+    for (const area of authAreas ?? []) {
+      const login = activeLoginOf(area)
+      if (!hasLoginAutomation(login)) continue
+      const tokenKey = unwrapVariableKey(login.token_variable_key).trim()
+      if (tokenKey && !logins.some((entry) => entry.tokenKey === tokenKey)) logins.push({ login, tokenKey })
+    }
+    return logins
+  }, [authAreas, governingEnvironmentId])
   const { refreshWithResult: refreshLoginToken, isPending: isRefreshingLoginToken } = useRefreshAuthToken({
     projectId: suite.project_id,
     environmentId: governingEnvironmentId,
     projectBaseUrl: project?.base_url ?? '',
-    authConfig: envAuthConfig,
+    authConfig: null,
   })
-  const loginTokenStepIds = useMemo(
-    () => (loginTokenKey ? stepIdsSendingVariable(suite.steps, loginTokenKey, project, projectDefaultHeaders) : new Set<string>()),
-    [loginTokenKey, suite.steps, project, projectDefaultHeaders],
-  )
+  /** Per automated login (by token variable), the steps whose request sends its token. */
+  const stepIdsByTokenKey = useMemo(() => {
+    const byKey = new Map<string, Set<string>>()
+    for (const { tokenKey } of automatedLogins) {
+      byKey.set(tokenKey, stepIdsSendingVariable(suite.steps, tokenKey, project, projectDefaultHeaders, inheritedFor))
+    }
+    return byKey
+  }, [automatedLogins, suite.steps, project, projectDefaultHeaders, inheritedFor])
+  const loginTokenStepIds = useMemo(() => new Set([...stepIdsByTokenKey.values()].flatMap((ids) => [...ids])), [stepIdsByTokenKey])
 
-  // Masked in the Run view and in History (UX-workflow-secrets-in-run-history); the automation's
-  // token variable counts as a credential however a step sends it.
+  // Masked in the Run view and in History (UX-workflow-secrets-in-run-history); a login's token
+  // variable counts as a credential however a step sends it.
   const secretKeys = useMemo(() => {
-    const keys = workflowSecretVariableKeys(suite.steps, project)
-    if (loginTokenKey) keys.add(loginTokenKey)
+    const keys = workflowSecretVariableKeys(suite.steps, inheritedFor)
+    for (const { tokenKey } of automatedLogins) keys.add(tokenKey)
     return keys
-  }, [suite.steps, project, loginTokenKey])
+  }, [suite.steps, inheritedFor, automatedLogins])
 
   // A pre-flight token fetch counts as running: the Run button shows it, and it can't be re-clicked.
   const isRunning = run?.status === 'running' || isFetchingOAuth2Token || isRefreshingLoginToken
@@ -259,18 +291,20 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     [projectVarRows],
   )
 
-  /** Whether the run will log in for `steps` before it fires: some step sends the automation's
-   * token variable and no step in the run extracts it itself (the workflow then has its own login). */
-  const willLogInFor = useCallback(
+  /** The logins the run will log in with before it fires: some step sends the login's token
+   * variable and no step in the run extracts it itself (the workflow then has its own login). */
+  const loginsNeededFor = useCallback(
     (steps: ScenarioStep[]) =>
-      loginTokenKey !== null &&
-      steps.some((step) => loginTokenStepIds.has(step.id)) &&
-      !steps.some((step) => (step.extract ?? []).some((rule) => rule.variableKey.trim() === loginTokenKey)),
-    [loginTokenKey, loginTokenStepIds],
+      automatedLogins.filter(
+        ({ tokenKey }) =>
+          steps.some((step) => stepIdsByTokenKey.get(tokenKey)?.has(step.id)) &&
+          !steps.some((step) => (step.extract ?? []).some((rule) => rule.variableKey.trim() === tokenKey)),
+      ),
+    [automatedLogins, stepIdsByTokenKey],
   )
 
-  /** What would block a run of `steps` now. The automation's token variable isn't counted when
-   * the run will log in for it. */
+  /** What would block a run of `steps` now. A login's token variable isn't counted when the run
+   * will log in for it. */
   const unresolvedFor = useCallback(
     (steps: ScenarioStep[]) => {
       const unresolved = simulateUnresolvedVariables(
@@ -282,10 +316,12 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         globalScope,
         project,
         projectDefaultHeaders,
+        inheritedFor,
       )
-      return willLogInFor(steps) ? unresolved.filter((key) => key !== loginTokenKey) : unresolved
+      const loggedInKeys = new Set(loginsNeededFor(steps).map(({ tokenKey }) => tokenKey))
+      return unresolved.filter((key) => !loggedInKeys.has(key))
     },
-    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders, willLogInFor, loginTokenKey],
+    [suite, sessionOverrides, overrideScope, envScope, projectScope, globalScope, project, projectDefaultHeaders, inheritedFor, loginsNeededFor],
   )
 
   // Skipped steps (UX-workflow-postman-runner-parity) are left out of every run and its pre-flight.
@@ -415,15 +451,11 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       // useExecuteRequest.ts dispatches on.
       const scopes = [threadScope, sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope]
 
-      const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders)
+      const { request } = buildStepRequest(step, scopes, project, projectDefaultHeaders, inheritedFor)
       // The request line a failed step shows (UX-workflow-failed-step-no-response), with the
       // credential query param masked like shared History (UX-workflow-secrets-in-run-history).
-      const credentialKeys = authInjectionKeys(
-        step.auth_type,
-        step.auth_config,
-        project?.default_auth_type,
-        project?.default_auth_config as AuthConfig | null,
-      )
+      const inherited = inheritedFor(step)
+      const credentialKeys = authInjectionKeys(step.auth_type, step.auth_config, inherited.authType, inherited.authConfig)
       recordStepRequest(suite.id, step.id, { method: step.method, url: redactSharedRequest(request, credentialKeys).url })
       // Kept on the run so the Run view and History mask what comes back the same way.
       recordSentCredentials(suite.id, sentCredentialValues(request, credentialKeys))
@@ -500,6 +532,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       suite,
       project,
       projectDefaultHeaders,
+      inheritedFor,
       sessionOverrides,
       projectScope,
       globalScope,
@@ -555,24 +588,22 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       })
       let runScopes = { override: overrideScope, env: envScope }
 
-      // Login Token Automation (UX-workflow-login-automation-ignored): log in once, before any
-      // thread fans out, when a step sends the automation's token and it is empty. A failed login
-      // blocks the run like an unresolved variable, naming the automation.
-      if (loginTokenKey && willLogInFor(steps)) {
-        const stored = [sessionOverrides, overrideScope, envScope, projectScope, globalScope].find((scope) => loginTokenKey in scope)?.[
-          loginTokenKey
-        ]
-        if (!stored?.trim()) {
-          const loggedIn = await refreshLoginToken()
-          if (!loggedIn.ok) {
-            blockRun(suite.id, [], `Login Token Automation couldn't get a token for {{${loginTokenKey}}}: ${loggedIn.error}`)
-            return
-          }
-          runScopes = readRunScopes()
-          if (!runScopes.override[loginTokenKey]?.trim() && !runScopes.env[loginTokenKey]?.trim()) {
-            blockRun(suite.id, [], `Login Token Automation logged in, but {{${loginTokenKey}}} is still empty`)
-            return
-          }
+      // Login Token Automation (UX-workflow-login-automation-ignored): log each login a step sends
+      // in once, before any thread fans out, when its token is empty. A failed login blocks the run
+      // like an unresolved variable, naming the login once the project has more than one.
+      for (const { login, tokenKey } of loginsNeededFor(steps)) {
+        const stored = [sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope].find((scope) => tokenKey in scope)?.[tokenKey]
+        if (stored?.trim()) continue
+        const automation = loginCount > 1 ? `Login Token Automation of "${login.name}"` : 'Login Token Automation'
+        const loggedIn = await refreshLoginToken(login)
+        if (!loggedIn.ok) {
+          blockRun(suite.id, [], `${automation} couldn't get a token for {{${tokenKey}}}: ${loggedIn.error}`)
+          return
+        }
+        runScopes = readRunScopes()
+        if (!runScopes.override[tokenKey]?.trim() && !runScopes.env[tokenKey]?.trim()) {
+          blockRun(suite.id, [], `${automation} logged in, but {{${tokenKey}}} is still empty`)
+          return
         }
       }
 
@@ -583,7 +614,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       const missingTokens = missingOAuth2Tokens(
         steps,
         [sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope],
-        project,
+        inheritedFor,
       )
       const needsSignIn = missingTokens.find(isAuthorizationCode)
       if (needsSignIn) {
@@ -635,12 +666,12 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
         }
       })
       startRun(suite.id, initialSteps)
-      // The automation's token is a credential wherever it appears in what comes back, even when a
-      // step sends it in a header the masking wouldn't otherwise treat as one.
-      if (loginTokenKey) {
+      // A login's token is a credential wherever it appears in what comes back, even when a step
+      // sends it in a header the masking wouldn't otherwise treat as one.
+      for (const { tokenKey } of automatedLogins) {
         const token = [sessionOverrides, runScopes.override, runScopes.env, projectScope, globalScope].find(
-          (scope) => loginTokenKey in scope,
-        )?.[loginTokenKey]
+          (scope) => tokenKey in scope,
+        )?.[tokenKey]
         if (token?.trim()) recordSentCredentials(suite.id, [token])
       }
 
@@ -686,7 +717,6 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       finishRun,
       persistRun,
       runOneStep,
-      project,
       sessionOverrides,
       overrideScope,
       governingEnvironmentId,
@@ -698,8 +728,10 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       fetchOAuth2Token,
       queryClient,
       unresolvedFor,
-      loginTokenKey,
-      willLogInFor,
+      inheritedFor,
+      automatedLogins,
+      loginsNeededFor,
+      loginCount,
       refreshLoginToken,
       recordSentCredentials,
       secretKeys,
@@ -726,9 +758,15 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     [runSteps, enabledSteps],
   )
 
-  /** Logs in again with Login Token Automation after its token was rejected — offered by the Run
-   * view under a step whose every thread got a 401. The run itself is never retried. */
-  const refreshLoginTokenNow = useCallback(() => refreshLoginToken(), [refreshLoginToken])
+  /** Logs in again with the Login Token Automation whose token `stepId` sent, after it was rejected —
+   * offered by the Run view under a step whose every thread got a 401. The run itself is never retried. */
+  const refreshLoginTokenNow = useCallback(
+    (stepId: string) => {
+      const entry = automatedLogins.find(({ tokenKey }) => stepIdsByTokenKey.get(tokenKey)?.has(stepId))
+      return refreshLoginToken(entry?.login ?? null)
+    },
+    [automatedLogins, stepIdsByTokenKey, refreshLoginToken],
+  )
 
   const reset = useCallback(() => clearRun(suite.id), [clearRun, suite.id])
   const cancel = useCallback(() => scenarioRunControllers.get(suite.id)?.abort(), [suite.id])

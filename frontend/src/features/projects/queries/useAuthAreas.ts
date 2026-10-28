@@ -28,13 +28,12 @@ export function useAuthAreas(projectId: string) {
 }
 
 /** A login write can change the project's Default login, which `ProjectResource`'s default-auth
- *  fields and the `environments/{environment}/auth-config` endpoints serve to Send (ADR 039 §10). */
+ *  fields serve (ADR 039 §10). */
 function useInvalidateLogins(projectId: string) {
   const queryClient = useQueryClient()
   return () => {
     void queryClient.invalidateQueries({ queryKey: authAreasQueryKey(projectId) })
     void queryClient.invalidateQueries({ queryKey: projectsQueryKey })
-    void queryClient.invalidateQueries({ queryKey: ['environment-auth-config'] })
   }
 }
 

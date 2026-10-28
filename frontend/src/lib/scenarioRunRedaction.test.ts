@@ -10,7 +10,6 @@ import {
   sentCredentialValues,
   workflowSecretVariableKeys,
 } from '@/lib/scenarioRunRedaction'
-import type { Project } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun } from '@/types/scenario'
 
 function step(overrides: Partial<ScenarioStep>): ScenarioStep {
@@ -69,18 +68,17 @@ describe('workflowSecretVariableKeys', () => {
         step({ auth_type: 'api_key', auth_config: { type: 'api_key', keyVariable: '{{partnerKey}}' } }),
         step({ headers: { authorization: 'Token {{sid}}', 'X-Trace': '{{traceId}}' } }),
       ],
-      undefined,
+      () => ({ authType: undefined, authConfig: undefined }),
     )
     expect([...keys].sort()).toEqual(['partnerKey', 'pw', 'session', 'sid'])
     expect(keys.has('user')).toBe(false)
     expect(keys.has('traceId')).toBe(false)
   })
 
-  it("uses the project's default auth for an inheriting step, and flags an extract from a credential path", () => {
-    const project = { default_auth_type: 'bearer', default_auth_config: { type: 'bearer', token: '{{projectToken}}' } } as unknown as Project
+  it("uses the step's inherited login for an inheriting step, and flags an extract from a credential path", () => {
     const keys = workflowSecretVariableKeys(
       [step({ auth_type: 'inherit', extract: [{ jsonPath: 'data.access_token', variableKey: 'at' }, { jsonPath: 'data.id', variableKey: 'cartId' }] })],
-      project,
+      () => ({ authType: 'bearer', authConfig: { type: 'bearer', token: '{{projectToken}}' } }),
     )
     expect(keys.has('projectToken')).toBe(true)
     expect(keys.has('at')).toBe(true)

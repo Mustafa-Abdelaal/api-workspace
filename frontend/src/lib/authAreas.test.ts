@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetIndex, governingAreaId, targetsFromSelection } from './authAreas'
+import { buildTargetIndex, governingAreaId, loginAuthConfig, resolveInheritedAuth, targetsFromSelection } from './authAreas'
+import { makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import type { AuthArea } from '@/types/authArea'
 import type { Folder } from '@/types/folder'
 
@@ -87,5 +88,60 @@ describe('targetsFromSelection', () => {
     const index = buildTargetIndex([area('default', [], [], true), area('tenant', ['api'], ['e4'])])
     expect(targetsFromSelection('tenant', new Set(), folders, endpoints, index))
       .toEqual({ folder_ids: [], endpoint_ids: [] })
+  })
+})
+
+describe('resolveInheritedAuth (ADR 039 §1, §3)', () => {
+  const defaultLogin = makeAuthLogin('p', { auth_type: 'bearer', auth_config: { type: 'bearer', token: '{{token}}' } })
+  const tenant = makeAuthLogin('p', { id: 'login-tenant', auth_area_id: 'tenant', name: 'Tenant', auth_type: 'bearer', auth_config: null, token_variable_key: 'token_tenant' })
+  const seller = makeAuthLogin('p', { id: 'login-seller', auth_area_id: 'landlord', name: 'Seller', auth_type: 'basic', auth_config: { type: 'basic', username: 'u' } })
+  const buyer = makeAuthLogin('p', { id: 'login-buyer', auth_area_id: 'landlord', name: 'Buyer', position: 1, auth_type: 'api_key', auth_config: { type: 'api_key', keyVariable: '{{buyer_key}}' } })
+  const areas = [
+    makeAuthArea('p', { id: 'default', logins: [defaultLogin] }),
+    makeAuthArea('p', { id: 'tenant', name: 'Tenant API', is_default: false, folder_ids: ['api'], logins: [tenant] }),
+    makeAuthArea('p', { id: 'landlord', name: 'Landlord API', is_default: false, folder_ids: ['v2'], logins: [seller, buyer], active_login_id: 'login-buyer' }),
+  ]
+  const sources = { areas, folders, endpoints, projectDefault: { authType: 'oauth2' as const, authConfig: null } }
+
+  it("sends the viewer's active login of the area that governs the endpoint", () => {
+    const inherited = resolveInheritedAuth(sources, 'e3')
+    expect(inherited.login?.id).toBe('login-buyer')
+    expect(inherited.authType).toBe('api_key')
+    expect(inherited.label).toBe('Landlord API · Buyer')
+  })
+
+  it("falls back to the area's first login with no selection, and to the default area outside every area", () => {
+    expect(resolveInheritedAuth(sources, 'e1').login?.id).toBe('login-tenant')
+    expect(resolveInheritedAuth(sources, 'e4').login?.id).toBe(defaultLogin.id)
+    expect(resolveInheritedAuth(sources, null).login?.id).toBe(defaultLogin.id)
+  })
+
+  it("points a login's empty Bearer token at its own token variable, never another login's", () => {
+    expect(resolveInheritedAuth(sources, 'e1').authConfig).toEqual({ type: 'bearer', token: '{{token_tenant}}' })
+  })
+
+  it('uses the project default until the areas load, and names nothing with only one login', () => {
+    expect(resolveInheritedAuth({ ...sources, areas: undefined }, 'e3')).toMatchObject({ authType: 'oauth2', login: null })
+    expect(resolveInheritedAuth({ ...sources, areas: [areas[0]] }, 'e3').label).toBeNull()
+  })
+
+  it("sends the default area's login on an area with no login yet", () => {
+    const empty = makeAuthArea('p', { id: 'tenant', name: 'Tenant API', is_default: false, folder_ids: ['api'], logins: [] })
+    const resolved = resolveInheritedAuth({ ...sources, areas: [areas[0], empty] }, 'e1')
+    expect(resolved.area?.id).toBe(areas[0].id)
+    expect(resolved.login?.id).toBe(areas[0].logins[0].id)
+  })
+})
+
+describe('loginAuthConfig', () => {
+  it("stores an OAuth 2.0 login's token in its own variable, the Default login's where it always was", () => {
+    const login = makeAuthLogin('p', { auth_type: 'oauth2', auth_config: null, token_variable_key: 'token_seller' })
+    expect(loginAuthConfig(login, false)?.token_variable).toBe('token_seller')
+    expect(loginAuthConfig(login, true)?.token_variable).toBe('oauth2_access_token')
+    expect(loginAuthConfig({ ...login, auth_config: { type: 'oauth2', token_variable: 'mine' } }, false)?.token_variable).toBe('mine')
+  })
+
+  it('sends nothing for a No Auth login', () => {
+    expect(loginAuthConfig(makeAuthLogin('p'), true)).toBeNull()
   })
 })

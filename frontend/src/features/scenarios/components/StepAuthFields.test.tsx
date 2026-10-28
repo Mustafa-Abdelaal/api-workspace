@@ -83,6 +83,14 @@ describe('StepAuthFields', () => {
     expect(screen.getByText(/project's default auth configuration/i)).toBeInTheDocument()
   })
 
+  it("names the area's login inherit sends once the project has more than one login (ADR 039)", () => {
+    render(
+      <StepAuthFields authType="inherit" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" inheritedLabel="Tenant API · Seller" />,
+    )
+    expect(screen.getByText('Tenant API · Seller')).toBeInTheDocument()
+    expect(screen.queryByText(/project's default auth configuration/i)).not.toBeInTheDocument()
+  })
+
   it('calls onChange with the new type and a cleared config when switching to bearer', () => {
     const onChange = vi.fn()
     render(<StepAuthFields authType="none" authConfig={null} onChange={onChange} suggestions={[]} projectId="proj-1" />)

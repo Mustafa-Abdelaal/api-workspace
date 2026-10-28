@@ -3,7 +3,6 @@ import type {
   ProjectVariable,
   Environment,
   EnvironmentVariable,
-  EnvironmentAuthConfig,
   GlobalVariable,
   VariableOverride,
 } from '@/types/variable'
@@ -190,13 +189,4 @@ export async function updateEnvironmentVariable(
 
 export async function deleteEnvironmentVariable(id: string): Promise<void> {
   await apiFetch<void>(`/environment-variables/${id}`, { method: 'DELETE' })
-}
-
-// ── Environment Auth Config ─────────────────────────────────────────────────────
-
-interface EACResponse { data: EnvironmentAuthConfig }
-
-export async function getEnvironmentAuthConfig(envId: string): Promise<EnvironmentAuthConfig> {
-  const res = await apiFetch<EACResponse>(`/environments/${envId}/auth-config`)
-  return res.data
 }

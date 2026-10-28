@@ -52,6 +52,15 @@ describe('AuthPanel', () => {
     expect(screen.getByText(/inherited from the project's default auth \(Bearer Token\), set in/)).toBeInTheDocument()
   })
 
+  it('names the area and login it inherits once the project has more than one login (ADR 039 §6)', () => {
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'inherit' })} projectId={PROJECT_ID} tabId={TAB_ID} projectDefaultAuthType="bearer" inheritedLabel="Tenant API · Seller" />,
+    )
+    expect(screen.getByText(/^Inherits/)).toHaveTextContent(
+      "Inherits Tenant API · Seller (Bearer Token), your active login for this endpoint, set in Project Settings → Auth.",
+    )
+  })
+
   it('links the inherited auth to Project Settings → Auth (UX-settings-entry-hidden)', async () => {
     const user = userEvent.setup()
     renderWithProviders(

@@ -14,6 +14,7 @@ import type { Project } from '@/types/project'
 import { canEditProject } from '@/lib/permissions'
 import { toastSaveError } from '@/lib/toastError'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
+import { defaultLoginOf } from '@/lib/authAreas'
 
 interface AuthTabProps {
   project: Project
@@ -38,9 +39,8 @@ export function AuthTab({ project }: AuthTabProps) {
   useFocusOnClose(addingArea, addAreaRef)
   const [bulkReassignOpen, setBulkReassignOpen] = useState(false)
 
-  const defaultArea = areas?.find((a) => a.is_default) ?? null
-  // The default area's first login stands in for the old Default Auth: Send uses it today.
-  const defaultLogin = defaultArea?.logins[0] ?? null
+  // The default area's first login stands in for the old Default Auth.
+  const defaultLogin = areas ? defaultLoginOf(areas) : null
   const loginCount = areas?.reduce((n, a) => n + a.logins.length, 0) ?? 0
 
   function addArea(name: string) {
@@ -62,14 +62,12 @@ export function AuthTab({ project }: AuthTabProps) {
           and how they log in. One setup serves every environment and everyone on the project; put what
           differs (each environment&apos;s account) in <code className="font-mono">{'{{variables}}'}</code>.
         </p>
-        {defaultLogin && defaultArea && (
-          <p className="text-[11px] text-muted-foreground">
-            For now, every endpoint set to &ldquo;Inherit from Project&rdquo; sends{' '}
-            <span className="font-medium text-foreground">{defaultLogin.name}</span> of{' '}
-            <span className="font-medium text-foreground">{defaultArea.name}</span>, whatever area it is in.
-            Sending each area&apos;s own login, and switching logins from the top bar, come in a later update.
-          </p>
-        )}
+        <p className="text-[11px] text-muted-foreground">
+          Every endpoint set to &ldquo;Inherit from Project&rdquo; sends its area&apos;s login, and logs in with it when
+          that login has Login Token Automation. Each area sends your active login: its first one until you pick another
+          (marked In use when the area has several). Picking another comes with the login switcher in the top bar, in a
+          later update. Tokens are saved in your own variables, so your logins never change what teammates send.
+        </p>
       </div>
 
       {isLoading && (

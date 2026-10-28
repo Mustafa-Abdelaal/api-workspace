@@ -11,7 +11,6 @@ import {
   createEnvironmentVariable,
   updateEnvironmentVariable,
   deleteEnvironmentVariable,
-  getEnvironmentAuthConfig,
 } from '@/features/variables/api'
 import { updateProject } from '@/features/projects/api'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
@@ -31,10 +30,6 @@ export function environmentListQueryKey(projectId: string) {
 
 export function environmentVariableQueryKey(envId: string) {
   return ['environment-variables', envId] as const
-}
-
-export function environmentAuthConfigQueryKey(envId: string) {
-  return ['environment-auth-config', envId] as const
 }
 
 // ── Environment list ──────────────────────────────────────────────────────────
@@ -272,16 +267,5 @@ export function useCreateVariableInAllEnvironments(environments: Environment[]) 
       )
     },
     onError: (error) => { toastApiError(error) },
-  })
-}
-
-// ── Environment Auth Config ─────────────────────────────────────────────────────
-
-export function useEnvironmentAuthConfig(envId: string | null) {
-  return useQuery({
-    queryKey: environmentAuthConfigQueryKey(envId ?? ''),
-    queryFn: () => getEnvironmentAuthConfig(envId!),
-    enabled: envId != null,
-    staleTime: 0,
   })
 }

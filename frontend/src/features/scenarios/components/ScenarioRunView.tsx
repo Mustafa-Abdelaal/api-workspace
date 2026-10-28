@@ -489,7 +489,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                   notice={
                     step.stepId === tokenRejectedStepId ? (
                       <LoginTokenRejectedNotice
-                        onRefresh={loginToken.refresh}
+                        onRefresh={() => loginToken.refresh(step.stepId)}
                         isRefreshing={loginToken.isRefreshing}
                       />
                     ) : undefined

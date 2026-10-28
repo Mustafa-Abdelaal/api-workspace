@@ -56,9 +56,6 @@ interface OAuth2AuthFieldsProps {
   /** Off inside the request panel, whose Response pane already shows the waiting sign-in —
    *  one status and one **Cancel sign-in** per screen. */
   showSignInNotice?: boolean
-  /** Off for a login nothing sends yet (a non-default login before AUTH-AREAS-3): hides what
-   *  Send does with the token and the **Get new token** / **Clear token** controls. */
-  showTokenControls?: boolean
 }
 
 /**
@@ -78,7 +75,6 @@ export function OAuth2AuthFields({
   context = 'request',
   disabled = false,
   showSignInNotice = true,
-  showTokenControls = true,
 }: OAuth2AuthFieldsProps) {
   const [secretRevealed, setSecretRevealed] = useState(false)
   const { fetchToken, clearToken, storedToken, isPending, error } = useOAuth2Token({ projectId, endpointId })
@@ -118,12 +114,10 @@ export function OAuth2AuthFields({
               ))}
             </div>
           </div>
-          {showTokenControls && (
-            <p className="text-[11px] text-muted-foreground">
-              {grantSummary(grant, context)}, then it's sent as{' '}
-              <code className="font-mono">Authorization: {config.scheme?.trim() || 'Bearer'} &lt;token&gt;</code>.
-            </p>
-          )}
+          <p className="text-[11px] text-muted-foreground">
+            {grantSummary(grant, context)}, then it's sent as{' '}
+            <code className="font-mono">Authorization: {config.scheme?.trim() || 'Bearer'} &lt;token&gt;</code>.
+          </p>
           {isAuthCode && (
             <>
               <div className="flex flex-col gap-1.5">
@@ -276,50 +270,48 @@ export function OAuth2AuthFields({
         </>
       )}
 
-      {showTokenControls && (
-        <div className="flex flex-col gap-1.5">
-          <Label className="text-xs text-muted-foreground">Access Token</Label>
-          <p className="text-[11px] text-muted-foreground">
-            {hasToken
-              ? 'A token is stored'
-              : isAuthCode
-                ? context === 'step'
-                  ? 'No token yet — use Get new token to sign in. It’s stored'
-                  : 'No token yet — Send has you sign in, then stores it'
-                : context === 'step'
-                  ? 'No token yet — a Workflow Run fetches one (a step’s Send doesn’t), or use Get new token. It’s stored'
-                  : 'No token yet — Send fetches one and stores it'}{' '}
-            in your own override{' '}
-            <code className="font-mono">{`{{${tokenVariable}}}`}</code>, visible only to you.
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2.5 text-xs gap-1.5"
-              onClick={() => { void fetchToken(oauth2Config) }}
-              disabled={isPending || disabled}
-            >
-              <KeyRound size={12} />
-              {isPending ? 'Getting token…' : 'Get new token'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-7 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
-              onClick={() => { void clearToken(oauth2Config) }}
-              disabled={!hasToken || isPending || disabled}
-            >
-              <Trash2 size={12} />
-              Clear token
-            </Button>
-          </div>
-          {showSignInNotice && <OAuth2SignInNotice />}
-          {error && (
-            <p role="alert" className="text-[11px] text-red-700 dark:text-red-400">{error}</p>
-          )}
+      <div className="flex flex-col gap-1.5">
+        <Label className="text-xs text-muted-foreground">Access Token</Label>
+        <p className="text-[11px] text-muted-foreground">
+          {hasToken
+            ? 'A token is stored'
+            : isAuthCode
+              ? context === 'step'
+                ? 'No token yet — use Get new token to sign in. It’s stored'
+                : 'No token yet — Send has you sign in, then stores it'
+              : context === 'step'
+                ? 'No token yet — a Workflow Run fetches one (a step’s Send doesn’t), or use Get new token. It’s stored'
+                : 'No token yet — Send fetches one and stores it'}{' '}
+          in your own override{' '}
+          <code className="font-mono">{`{{${tokenVariable}}}`}</code>, visible only to you.
+        </p>
+        <div className="flex flex-wrap gap-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 px-2.5 text-xs gap-1.5"
+            onClick={() => { void fetchToken(oauth2Config) }}
+            disabled={isPending || disabled}
+          >
+            <KeyRound size={12} />
+            {isPending ? 'Getting token…' : 'Get new token'}
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2.5 text-xs gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={() => { void clearToken(oauth2Config) }}
+            disabled={!hasToken || isPending || disabled}
+          >
+            <Trash2 size={12} />
+            Clear token
+          </Button>
         </div>
-      )}
+        {showSignInNotice && <OAuth2SignInNotice />}
+        {error && (
+          <p role="alert" className="text-[11px] text-red-700 dark:text-red-400">{error}</p>
+        )}
+      </div>
     </div>
   )
 }

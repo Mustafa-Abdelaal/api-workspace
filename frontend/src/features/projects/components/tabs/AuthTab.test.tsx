@@ -145,11 +145,11 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('says plainly that, for now, inherit sends the Default login and switching comes later', async () => {
+  it("says inherit sends each area's first login for now, and that switching comes with the top-bar switcher", async () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
-    expect(await screen.findByText(/^For now, every endpoint set to/)).toHaveTextContent(
-      'For now, every endpoint set to “Inherit from Project” sends Default of Everything else, whatever area it is in. Sending each area\'s own login, and switching logins from the top bar, come in a later update.',
+    expect(await screen.findByText(/^Every endpoint set to/)).toHaveTextContent(
+      'Every endpoint set to “Inherit from Project” sends its area\'s login, and logs in with it when that login has Login Token Automation. Each area sends your active login: its first one until you pick another (marked In use when the area has several). Picking another comes with the login switcher in the top bar, in a later update. Tokens are saved in your own variables, so your logins never change what teammates send.',
     )
   })
 
@@ -186,19 +186,23 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.queryByRole('button', { name: 'Choose folders and endpoints…' })).not.toBeInTheDocument()
   })
 
-  it('lists what an area covers and marks its logins as not in use yet', async () => {
-    mockAreas([makeArea(), landlordArea])
+  it('lists what an area covers and marks the login each area sends for you as In use', async () => {
+    const admin = makeLogin({ id: 'login-admin', auth_area_id: 'area-landlord', name: 'Admin', position: 1, auth_type: 'bearer', token_variable_key: 'token_admin' })
+    mockAreas([makeArea(), makeArea({ ...landlordArea, logins: [...landlordArea.logins, admin] })])
     mockTree([folder], [endpoint])
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     const covers = await screen.findByRole('list', { name: 'What Landlord API covers' })
     await waitFor(() => expect(within(covers).getByText('Landlord')).toBeInTheDocument())
     expect(within(covers).getByText('/billing')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Landlord.*Bearer Token/ })).toHaveTextContent('Not in use yet')
-    expect(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ })).toHaveTextContent('In use')
+    expect(screen.getByRole('button', { name: /^Landlord.*Bearer Token/ })).toHaveTextContent('In use')
+    expect(screen.getByRole('button', { name: /^Admin.*Bearer Token/ })).not.toHaveTextContent('In use')
+    // An area with one login has nothing to tell apart.
+    expect(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ })).not.toHaveTextContent('In use')
+    expect(screen.queryByText('Not in use yet')).not.toBeInTheDocument()
   })
 
-  it('hides Get new token on a login nothing sends yet', async () => {
+  it("offers Get new token on every OAuth 2.0 login, each storing its token in its own variable", async () => {
     const oauthLanding = makeArea({
       ...landlordArea,
       logins: [makeLogin({ id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', token_variable_key: 'token_landlord' })],
@@ -211,7 +215,12 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     await user.click(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ }))
 
     expect(screen.getAllByRole('combobox', { name: 'OAuth2 token URL' })).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: 'Get new token' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Get new token' })).toHaveLength(2)
+    // The Default login keeps where its token always was; another login gets its own.
+    expect(screen.getAllByRole('textbox', { name: 'OAuth2 token variable name' }).map((input) => (input as HTMLInputElement).value)).toEqual([
+      'oauth2_access_token',
+      'token_landlord',
+    ])
   })
 
   it('saves a login\'s auth with a PUT to that login and confirms it with a toast', async () => {
@@ -362,7 +371,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     const card = await screen.findByRole('region', { name: 'Tenant API' })
-    expect(within(card).getByText('No logins yet.')).toBeInTheDocument()
+    expect(within(card).getByText(/^No logins yet\. Until it has one, its endpoints send your login in Everything else\.$/)).toBeInTheDocument()
   })
 
   it('shows a new area once it is created', async () => {

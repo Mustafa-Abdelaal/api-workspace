@@ -2,7 +2,14 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: fdea8cb
+last_synced_commit: 16dec2a
+<!-- 2026-10-28 (AUTH-AREAS-3, finished): adds user endpoints and user scenario-suite edits (Inherit names your active
+     login; a login failure quotes the response's message) to the list below. -->
+<!-- 2026-10-27 (AUTH-AREAS-3): advanced fdea8cb..16dec2a; 16dec2a (AUTH-AREAS-2) carries its own docs. The uncommitted
+     slice on top (`inherit` resolves through the endpoint's area to the person's active login everywhere a request is
+     sent; every login logs itself in; tokens always in the person's own override) carries its own README, user and
+     technical project-management, user and technical scenario-suite, technical endpoints, visual-guide-project-management
+     prose, backlog, priorities, feedback and features.md edits. Screenshots 10 and 17 already logged stale get notes. -->
 <!-- 2026-10-27 (AUTH-AREAS-2): advanced d350576..fdea8cb; fdea8cb (AUTH-AREAS-1) carries its own docs. The uncommitted
      slice on top (Project Settings → Auth lists areas, what they cover and their logins, each login with its auth and
      Login Token Automation) carries its own README, user and technical project-management, visual-guide-project-management

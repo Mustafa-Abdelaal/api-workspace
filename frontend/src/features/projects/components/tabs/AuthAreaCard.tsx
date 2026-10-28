@@ -16,7 +16,7 @@ import {
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
-import { AUTH_LOGIN_TYPE_LABELS } from '@/lib/authAreas'
+import { AUTH_LOGIN_TYPE_LABELS, activeLoginOf } from '@/lib/authAreas'
 import { toastDeleteError, toastSaveError } from '@/lib/toastError'
 import {
   useCreateAuthLogin,
@@ -112,13 +112,16 @@ interface AuthLoginRowProps {
   area: AuthArea
   login: AuthLogin
   canEdit: boolean
-  sendsToday: boolean
+  /** Your active login in its area: what the area's endpoints send for you (ADR 039 §3). */
+  isActive: boolean
+  /** The project's Default login (see `loginAuthConfig`). */
+  isDefaultLogin: boolean
   defaultOpen: boolean
   /** Just added: open, with focus on its Auth Type. */
   justAdded: boolean
 }
 
-function AuthLoginRow({ project, area, login, canEdit, sendsToday, defaultOpen, justAdded }: AuthLoginRowProps) {
+function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin, defaultOpen, justAdded }: AuthLoginRowProps) {
   const [open, setOpen] = useState(defaultOpen || justAdded)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -129,7 +132,7 @@ function AuthLoginRow({ project, area, login, canEdit, sendsToday, defaultOpen, 
   // The server refuses it too: every endpoint no other area covers sends this area's logins.
   const canDelete = canEdit && !(area.is_default && area.logins.length === 1)
   const panelId = `auth-login-${login.id}`
-  // Deleting the login Send uses today hands that job to the area's next login: say which.
+  // Deleting your active login hands that job to the area's next login: say which.
   const nextLogin = area.logins.find((l) => l.id !== login.id)
 
   function rename(name: string) {
@@ -172,11 +175,9 @@ function AuthLoginRow({ project, area, login, canEdit, sendsToday, defaultOpen, 
             <span className="font-medium truncate">{login.name}</span>
             <span className="text-muted-foreground shrink-0">· {AUTH_LOGIN_TYPE_LABELS[login.auth_type]}</span>
             {login.login_endpoint_id && <span className="text-muted-foreground shrink-0">· logs in</span>}
-            {sendsToday ? (
-              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">In use</span>
-            ) : (
-              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" title="Requests send this login once sending through each area's login arrives in a later update">
-                Not in use yet
+            {isActive && area.logins.length > 1 && (
+              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" title={`Endpoints in "${area.name}" send this login for you`}>
+                In use
               </span>
             )}
           </button>
@@ -211,16 +212,16 @@ function AuthLoginRow({ project, area, login, canEdit, sendsToday, defaultOpen, 
       </div>
       {/* Kept mounted while collapsed, so collapsing a row never drops unsaved edits. */}
       <div id={panelId} hidden={!open} className="flex flex-col gap-4 border-t border-border/70 px-3 py-3">
-        <LoginAuthEditor project={project} login={login} canEdit={canEdit} sendsToday={sendsToday} focusOnMount={justAdded} />
-        <LoginTokenAutomationSection project={project} login={login} canEdit={canEdit} sendsToday={sendsToday} />
+        <LoginAuthEditor project={project} login={login} canEdit={canEdit} isDefaultLogin={isDefaultLogin} focusOnMount={justAdded} />
+        <LoginTokenAutomationSection project={project} login={login} canEdit={canEdit} />
       </div>
       <DeleteConfirm
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete login "${login.name}"?`}
         description={
-          sendsToday && nextLogin
-            ? `Its auth and login automation are deleted for everyone on the project. Endpoints set to Inherit from Project will send "${nextLogin.name}" instead.`
+          isActive && nextLogin
+            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead.`
             : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login.`
         }
         pending={deleteLogin.isPending}
@@ -240,7 +241,7 @@ interface AuthAreaCardProps {
   /** The project's shared endpoints (areas never cover local-only ones). */
   endpoints: Endpoint[]
   canEdit: boolean
-  /** The login Send uses today for every endpoint that inherits (until AUTH-AREAS-3). */
+  /** The project's Default login: the default area's first. */
   defaultLoginId: string | null
   /** Open each login's editor at first: the project has one login, so the tab looks as it did. */
   loginsStartOpen: boolean
@@ -419,7 +420,10 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
       <div className="flex flex-col gap-1.5">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Logins</p>
         {area.logins.length === 0 ? (
-          <p className="text-xs text-muted-foreground">No logins yet.</p>
+          <p className="text-xs text-muted-foreground">
+            No logins yet.
+            {!area.is_default && ` Until it has one, its endpoints send your login in ${areas.find((a) => a.is_default)?.name ?? 'the default area'}.`}
+          </p>
         ) : (
           <ul className="flex flex-col gap-1.5" aria-label={`Logins of ${area.name}`}>
             {area.logins.map((login) => (
@@ -429,7 +433,8 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
                 area={area}
                 login={login}
                 canEdit={canEdit}
-                sendsToday={login.id === defaultLoginId}
+                isActive={login.id === activeLoginOf(area)?.id}
+                isDefaultLogin={login.id === defaultLoginId}
                 defaultOpen={loginsStartOpen}
                 justAdded={login.id === justAddedId}
               />

@@ -8,7 +8,8 @@ import { useUIStore, resetUIStore, clearSessionOnLogout } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
-import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
+import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -1917,18 +1918,16 @@ describe('useRunScenarioSuite', () => {
       expect(seenAuth).toBe('Bearer hand-typed')
     })
 
-    it("fetches for an inherit step whose project Default Auth is OAuth 2.0", async () => {
+    it("fetches for an inherit step whose area's active login is OAuth 2.0", async () => {
       let tokenCalls = 0
       let seenAuth: string | null = null
       server.use(
-        http.get(`${API}/projects`, () => HttpResponse.json({
-          data: [{
-            ...mockProjects[0],
-            id: 'proj-1',
-            default_auth_type: 'oauth2',
-            default_auth_config: { type: 'oauth2', token_url: TOKEN_URL, client_id: 'app', client_secret: 'shh' },
-          }],
-        })),
+        authAreasHandler('proj-1', [makeAuthArea('proj-1', {
+          logins: [makeAuthLogin('proj-1', {
+            auth_type: 'oauth2',
+            auth_config: { type: 'oauth2', token_url: TOKEN_URL, client_id: 'app', client_secret: 'shh' },
+          })],
+        })]),
         http.post(TOKEN_URL, () => { tokenCalls++; return HttpResponse.json({ access_token: 'project-token' }) }),
         http.get(STEP_ONE_URL, ({ request }) => { seenAuth = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
       )
@@ -1939,7 +1938,7 @@ describe('useRunScenarioSuite', () => {
       }
 
       const { result, queryClient } = await renderReady(inheritSuite)
-      await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(authAreasQueryKey('proj-1'))).toBeDefined())
       await act(async () => { await result.current.execute() })
 
       expect(tokenCalls).toBe(1)
@@ -2031,15 +2030,11 @@ describe('useRunScenarioSuite', () => {
             }],
           }),
         ),
-        http.get(`${API}/environments/env-1/auth-config`, () =>
-          HttpResponse.json({
-            data: {
-              id: 'auth-cfg-1', environment_id: 'env-1', login_endpoint_id: 'endpoint-login', login_endpoint_detached_from: null,
-              token_path: 'token', username: 'alice', password: 'secret', username_field: 'username', password_field: 'password',
-              token_variable_key: 'access_token', created_at: '', updated_at: '',
-            },
-          }),
-        ),
+        authAreasHandler('proj-1', [makeAuthArea('proj-1', {
+          logins: [makeAuthLogin('proj-1', {
+            login_endpoint_id: 'endpoint-login', token_path: 'token', username: 'alice', password: 'secret', token_variable_key: 'access_token',
+          })],
+        })]),
         http.get(`${API}/environments/env-1/variables`, () =>
           HttpResponse.json({
             data: stored === undefined ? [] : [{ id: 'ev-token', environment_id: 'env-1', key: 'access_token', value: stored, created_at: '', updated_at: '' }],
@@ -2110,6 +2105,56 @@ describe('useRunScenarioSuite', () => {
       expect([...result.current.loginToken.stepIds]).toEqual(['step-1', 'step-2'])
     })
 
+    it("logs each step's area login in once, so each step sends its own login's token (ADR 039)", async () => {
+      const login = mockLoginAutomation()
+      const loginsBy: string[] = []
+      const seen: Record<string, string | null> = {}
+      server.use(
+        authAreasHandler('proj-1', [
+          makeAuthArea('proj-1', {
+            logins: [makeAuthLogin('proj-1', {
+              auth_type: 'bearer', auth_config: null, login_endpoint_id: 'endpoint-login', token_path: 'token',
+              username: 'alice', password: 'secret', token_variable_key: 'access_token',
+            })],
+          }),
+          makeAuthArea('proj-1', {
+            id: 'area-landlord', name: 'Landlord API', is_default: false, endpoint_ids: ['ep-landlord'],
+            logins: [makeAuthLogin('proj-1', {
+              id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', auth_type: 'bearer', auth_config: null,
+              login_endpoint_id: 'endpoint-login', token_path: 'token', username: 'lord', password: 'lpw',
+              token_variable_key: 'token_landlord',
+            })],
+          }),
+        ]),
+        http.post(LOGIN_URL, async ({ request }) => {
+          const body = (await request.json()) as { username: string }
+          loginsBy.push(body.username)
+          return HttpResponse.json({ token: `${body.username}-token` })
+        }),
+        http.get(STEP_ONE_URL, ({ request }) => { seen.one = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+        http.get(STEP_TWO_URL, ({ request }) => { seen.two = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+      )
+      const areaSuite: ScenarioSuite = {
+        ...suite,
+        thread_count: 1,
+        steps: [
+          { ...suite.steps[0], endpoint_id: 'ep-tenant', auth_type: 'inherit', auth_config: null },
+          { ...suite.steps[1], endpoint_id: 'ep-landlord', auth_type: 'inherit', auth_config: null },
+        ],
+      }
+
+      const rendered = renderHookWithProviders(() => useRunScenarioSuite(areaSuite))
+      await waitFor(() => expect(rendered.result.current.loginToken.stepIds.size).toBe(2))
+      await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      expect(rendered.result.current.unresolvedVariables).toEqual([])
+      await act(async () => { await rendered.result.current.execute() })
+
+      expect(login.loginCalls()).toBe(0)
+      expect(loginsBy.sort()).toEqual(['alice', 'lord'])
+      expect(seen).toEqual({ one: 'Bearer alice-token', two: 'Bearer lord-token' })
+      expect(rendered.result.current.run?.status).toBe('done')
+    })
+
     it('blocks the run, naming the automation and with nothing sent, when the login fails', async () => {
       mockLoginAutomation({ loginStatus: 422 })
       let stepCalls = 0
@@ -2121,7 +2166,7 @@ describe('useRunScenarioSuite', () => {
       expect(stepCalls).toBe(0)
       expect(result.current.run).toMatchObject({
         status: 'blocked',
-        blockReason: "Login Token Automation couldn't get a token for {{access_token}}: Login request failed (422)",
+        blockReason: "Login Token Automation couldn't get a token for {{access_token}}: Login request failed (422): bad credentials",
       })
     })
 

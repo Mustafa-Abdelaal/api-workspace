@@ -1,5 +1,7 @@
-import type { AuthArea, AuthLoginAuthType } from '@/types/authArea'
-import type { Endpoint } from '@/types/endpoint'
+import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
+import type { AuthConfig } from '@/lib/authInjector'
+import type { AuthArea, AuthLogin, AuthLoginAuthType } from '@/types/authArea'
+import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
 
 export const AUTH_LOGIN_TYPE_LABELS: Record<AuthLoginAuthType, string> = {
@@ -45,6 +47,92 @@ export function governingAreaId(
     folderId = foldersById.get(folderId)?.parent_id ?? null
   }
   return index.defaultAreaId
+}
+
+/** The viewer's active login in an area (ADR 039 §3): their selection, else the area's first login. */
+export function activeLoginOf(area: AuthArea): AuthLogin | null {
+  return area.logins.find((login) => login.id === area.active_login_id) ?? area.logins[0] ?? null
+}
+
+/** The project's *Default* login: the default area's first login, which the migration built from
+ *  the old Default Auth (ADR 039 §10). */
+export function defaultLoginOf(areas: AuthArea[]): AuthLogin | null {
+  return areas.find((area) => area.is_default)?.logins[0] ?? null
+}
+
+/**
+ * What a login sends, ready for `buildAuthHeaders`. A login's token comes from its own token
+ * variable, never another login's (ADR 039 §4): an empty Bearer token reads `{{token_variable_key}}`
+ * (the Default login's is `token`, the old fallback), and an OAuth 2.0 login with no Token Variable
+ * stores its token in the login's own variable. The Default login keeps `oauth2_access_token`
+ * there, where its token was before logins existed.
+ */
+export function loginAuthConfig(login: AuthLogin, isDefaultLogin: boolean): AuthConfig | null {
+  if (login.auth_type === 'none') return null
+  const config: AuthConfig = { ...((login.auth_config ?? {}) as unknown as AuthConfig), type: login.auth_type }
+  if (config.type === 'bearer' && !config.token && !config.tokenVariable) {
+    config.token = `{{${login.token_variable_key}}}`
+  }
+  if (config.type === 'oauth2' && !config.token_variable?.trim()) {
+    config.token_variable = isDefaultLogin ? DEFAULT_OAUTH2_TOKEN_VARIABLE : login.token_variable_key
+  }
+  return config
+}
+
+/** What `inherit` resolves to for one request (ADR 039 §1): the viewer's active login in the area
+ *  that governs the endpoint. */
+export interface InheritedAuth {
+  /** `undefined` while neither the areas nor the project have loaded. */
+  authType: EndpointAuthType | null | undefined
+  authConfig: AuthConfig | null | undefined
+  /** `null` until the areas load; the project's Default login is sent meanwhile. */
+  login: AuthLogin | null
+  area: AuthArea | null
+  /** `Tenant API · Seller`, once the project has more than one login; `null` with one, so a
+   *  project that added nothing reads as it did before areas. */
+  label: string | null
+}
+
+interface InheritedAuthSources {
+  areas: AuthArea[] | undefined
+  folders: Folder[] | undefined
+  endpoints: Pick<Endpoint, 'id' | 'folder_id'>[] | undefined
+  /** The project's default-auth fields, served from the Default login: used until the areas load. */
+  projectDefault: { authType: EndpointAuthType | null | undefined; authConfig: AuthConfig | null | undefined }
+}
+
+/** Resolves `inherit` for the endpoint `endpointId` (`null`: a request with no endpoint, such as a
+ *  custom-URL Workflow step, which the default area governs). */
+export function resolveInheritedAuth(sources: InheritedAuthSources, endpointId: string | null | undefined): InheritedAuth {
+  const { areas } = sources
+  if (!areas || areas.length === 0) {
+    return { ...sources.projectDefault, login: null, area: null, label: null }
+  }
+  const index = buildTargetIndex(areas)
+  const foldersById = new Map((sources.folders ?? []).map((folder) => [folder.id, folder]))
+  const folderId = endpointId ? (sources.endpoints?.find((e) => e.id === endpointId)?.folder_id ?? null) : null
+  const areaId = endpointId ? governingAreaId({ id: endpointId, folder_id: folderId }, index, foldersById) : index.defaultAreaId
+  const defaultArea = areas.find((a) => a.is_default) ?? null
+  const governing = areas.find((a) => a.id === areaId) ?? defaultArea
+  // An area with no login yet sends the default area's login, what its endpoints sent before it
+  // existed, so setting an area up step by step never breaks a teammate's requests.
+  const area = governing && governing.logins.length > 0 ? governing : defaultArea
+  const login = area ? activeLoginOf(area) : null
+  if (!area || !login) return { authType: 'none', authConfig: null, login: null, area, label: null }
+
+  const loginCount = areas.reduce((n, a) => n + a.logins.length, 0)
+  return {
+    authType: login.auth_type,
+    authConfig: loginAuthConfig(login, defaultLoginOf(areas)?.id === login.id),
+    login,
+    area,
+    label: loginCount > 1 ? `${area.name} · ${login.name}` : null,
+  }
+}
+
+/** Whether a login logs in by itself (ADR 016's automation): a login endpoint and a token path. */
+export function hasLoginAutomation(login: AuthLogin | null | undefined): login is AuthLogin {
+  return !!(login?.login_endpoint_id && login.token_path?.trim())
 }
 
 /**

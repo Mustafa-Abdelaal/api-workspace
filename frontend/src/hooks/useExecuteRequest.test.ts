@@ -6,7 +6,9 @@ import { renderHookWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import type { QueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/lib/authStore'
-import { mockToken, mockUser, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
+import { mockToken, mockUser, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
+import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
+import type { AuthLogin } from '@/types/authArea'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
@@ -19,6 +21,15 @@ import { useExecuteRequest } from './useExecuteRequest'
 const TAB_ID = 'tab-use-execute'
 const TEST_URL = 'https://api.example.com/use-execute-test'
 const API = 'http://localhost:8000/api'
+
+/** Serves proj-1's auth areas with one login that `inherit` resolves to (ADR 039). */
+function mockInheritedLogin(overrides: Partial<AuthLogin>) {
+  server.use(authAreasHandler('proj-1', [makeAuthArea('proj-1', { logins: [makeAuthLogin('proj-1', overrides)] })]))
+}
+
+async function waitForAuthAreas(queryClient: QueryClient) {
+  await waitFor(() => expect(queryClient.getQueryData(authAreasQueryKey('proj-1'))).toBeDefined())
+}
 
 function seedDraft(overrides: Partial<{ method: string; url: string; body: string }> = {}) {
   useUIStore.setState({
@@ -504,17 +515,17 @@ describe('useExecuteRequest', () => {
     expect(JSON.stringify(historyBody)).not.toContain('real-key')
   })
 
-  it("returns the credential names to mask: the project default's for 'inherit', even with the Base URL toggled off", () => {
+  it("returns the credential names to mask: the inherited login's for 'inherit', even with the Base URL toggled off", async () => {
+    mockInheritedLogin({ auth_type: 'api_key', auth_config: { type: 'api_key', keyHeader: 'X-Proj-Key' } })
     seedDraft()
     const { result } = renderHookWithProviders(() =>
       useExecuteRequest(TAB_ID, {
         authType: 'inherit',
-        projectDefaultAuthType: 'api_key',
-        projectDefaultAuthConfig: { type: 'api_key', keyHeader: 'X-Proj-Key' },
         baseUrlDisabled: true,
+        projectId: 'proj-1',
       }),
     )
-    expect(result.current.credentialKeys).toEqual({ headers: ['X-Proj-Key'], query: [] })
+    await waitFor(() => expect(result.current.credentialKeys).toEqual({ headers: ['X-Proj-Key'], query: [] }))
   })
 
   it('stores null endpointId when option is not provided', async () => {
@@ -554,7 +565,7 @@ describe('useExecuteRequest', () => {
     expect(capturedAuth).toBe('Bearer my-secret-token')
   })
 
-  it('injects Authorization header when authType=inherit, using the project default auth config', async () => {
+  it("injects Authorization header when authType=inherit, using the area's active login", async () => {
     let capturedAuth: string | null = null
     server.use(
       http.get(TEST_URL, ({ request }) => {
@@ -569,13 +580,11 @@ describe('useExecuteRequest', () => {
       },
     })
 
-    const { result } = renderHookWithProviders(() =>
-      useExecuteRequest(TAB_ID, {
-        authType: 'inherit',
-        projectDefaultAuthType: 'bearer',
-        projectDefaultAuthConfig: { type: 'bearer', token: 'inherited-token' },
-      }),
+    mockInheritedLogin({ auth_type: 'bearer', auth_config: { type: 'bearer', token: 'inherited-token' } })
+    const { result, queryClient } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'inherit', projectId: 'proj-1' }),
     )
+    await waitForAuthAreas(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBe('Bearer inherited-token')
@@ -1152,14 +1161,11 @@ describe('useExecuteRequest', () => {
     )
     seedDraft()
 
-    const { result } = renderHookWithProviders(() =>
-      useExecuteRequest(TAB_ID, {
-        authType: 'inherit',
-        projectDefaultAuthType: 'bearer',
-        projectDefaultAuthConfig: { type: 'bearer', token: 'project-secret' },
-        baseUrlDisabled: true,
-      }),
+    mockInheritedLogin({ auth_type: 'bearer', auth_config: { type: 'bearer', token: 'project-secret' } })
+    const { result, queryClient } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { authType: 'inherit', baseUrlDisabled: true, projectId: 'proj-1' }),
     )
+    await waitForAuthAreas(queryClient)
     await act(async () => { await result.current.execute() })
 
     expect(capturedAuth).toBeNull()
@@ -2099,21 +2105,15 @@ describe('useExecuteRequest', () => {
     function mockLoginAutomation(options: { envVars?: EnvironmentVariable[] } = {}) {
       server.use(
         http.get(`${API}/projects/proj-1/endpoints`, () => HttpResponse.json({ data: [loginEndpoint] })),
-        http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({
-          data: {
-            id: 'auth-cfg-1',
-            environment_id: 'env-1',
+        authAreasHandler('proj-1', [makeAuthArea('proj-1', {
+          logins: [makeAuthLogin('proj-1', {
             login_endpoint_id: loginEndpoint.id,
             token_path: 'token',
             username: 'alice',
             password: 'secret',
-            username_field: 'username',
-            password_field: 'password',
             token_variable_key: 'access_token',
-            created_at: '',
-            updated_at: '',
-          },
-        })),
+          })],
+        })]),
         http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: options.envVars ?? [] })),
         http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
           const body = (await request.json()) as { key: string; value: string }
@@ -2128,10 +2128,12 @@ describe('useExecuteRequest', () => {
       )
     }
 
-    function renderReady() {
+    async function renderReady(options: Parameters<typeof useExecuteRequest>[1] = {}) {
       const rendered = renderHookWithProviders(() =>
-        useExecuteRequest(TAB_ID, { authType: 'bearer', authConfig: { type: 'bearer', token: '{{access_token}}' } as never, projectId: 'proj-1' }),
+        useExecuteRequest(TAB_ID, { authType: 'bearer', authConfig: { type: 'bearer', token: '{{access_token}}' } as never, projectId: 'proj-1', ...options }),
       )
+      // The login Send logs in with comes from the project's auth areas (ADR 039).
+      await waitForAuthAreas(rendered.queryClient)
       return rendered
     }
 
@@ -2148,12 +2150,84 @@ describe('useExecuteRequest', () => {
       seedDraft()
       activateEnvironment('env-1')
 
-      const { queryClient, result } = renderReady()
+      const { queryClient, result } = await renderReady()
       await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
 
       await act(async () => { await result.current.execute() })
 
       expect(capturedAuth).toBe('Bearer fresh-token')
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+    })
+
+    it("logs in for a token variable that doesn't exist yet, and says so when that login fails, sending nothing", async () => {
+      let sent = 0
+      server.use(
+        http.post(LOGIN_URL, () => HttpResponse.json({ message: 'bad' }, { status: 422 })),
+        http.get(TEST_URL, () => { sent++; return HttpResponse.json({ ok: true }) }),
+      )
+      mockLoginAutomation({ envVars: [] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = await renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+      // The login's token variable doesn't block Send: Send logs in for it.
+      expect(result.current.unresolvedVariables).toEqual([])
+
+      await act(async () => { await result.current.execute() })
+
+      expect(sent).toBe(0)
+      expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe(
+        "Login Token Automation couldn't get a token for {{access_token}}: Login request failed (422): bad",
+      )
+    })
+
+    it('sends nothing when the login fails for a token variable that exists but is empty, and logs in only once', async () => {
+      let sent = 0
+      let loginCalls = 0
+      server.use(
+        http.post(LOGIN_URL, () => { loginCalls++; return HttpResponse.json({ message: 'Invalid credentials' }, { status: 401 }) }),
+        http.get(TEST_URL, () => { sent++; return HttpResponse.json({ ok: true }) }),
+      )
+      mockLoginAutomation({ envVars: [makeEnvVar('access_token', '')] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const { queryClient, result } = await renderReady()
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+      await act(async () => { await result.current.execute() })
+
+      expect(sent).toBe(0)
+      expect(loginCalls).toBe(1)
+      expect(useExecutionStore.getState().tabs[TAB_ID].error).toBe(
+        "Login Token Automation couldn't get a token for {{access_token}}: Login request failed (401): Invalid credentials",
+      )
+    })
+
+    it("doesn't log in for a request that doesn't send the login's token, nor for the login endpoint itself", async () => {
+      let loginCalls = 0
+      server.use(
+        http.post(LOGIN_URL, () => { loginCalls++; return HttpResponse.json({ token: 'fresh-token' }) }),
+        http.get(TEST_URL, () => HttpResponse.json({ ok: true })),
+      )
+      mockLoginAutomation({ envVars: [makeEnvVar('access_token', '')] })
+      seedDraft()
+      activateEnvironment('env-1')
+
+      const noAuth = await renderReady({ authType: 'none', authConfig: null })
+      await waitFor(() => expect(noAuth.queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+      await act(async () => { await noAuth.result.current.execute() })
+      expect(loginCalls).toBe(0)
+      expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
+      noAuth.unmount()
+
+      seedDraft({ method: 'POST', url: LOGIN_URL })
+      const loginEndpointTab = await renderReady({ endpointId: loginEndpoint.id })
+      await waitFor(() => expect(loginEndpointTab.queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+      await act(async () => { await loginEndpointTab.result.current.execute() })
+
+      // The one call is the login endpoint's own Send.
+      expect(loginCalls).toBe(1)
       expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
     })
 
@@ -2167,7 +2241,7 @@ describe('useExecuteRequest', () => {
       seedDraft()
       activateEnvironment('env-1')
 
-      const { queryClient, result } = renderReady()
+      const { queryClient, result } = await renderReady()
       await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
 
       await act(async () => { await result.current.execute() })
@@ -2190,7 +2264,7 @@ describe('useExecuteRequest', () => {
       seedDraft()
       activateEnvironment('env-1')
 
-      const { queryClient, result } = renderReady()
+      const { queryClient, result } = await renderReady()
       await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
 
       await act(async () => { await result.current.execute() })
@@ -2212,7 +2286,7 @@ describe('useExecuteRequest', () => {
       seedDraft()
       activateEnvironment('env-1')
 
-      const { queryClient, result } = renderReady()
+      const { queryClient, result } = await renderReady()
       await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
 
       await act(async () => { await result.current.execute() })
@@ -2224,7 +2298,6 @@ describe('useExecuteRequest', () => {
     it('does not attempt a refresh on 401 when no Login Token Automation is configured', async () => {
       let requestCount = 0
       server.use(
-        http.get(`${API}/environments/env-1/auth-config`, () => HttpResponse.json({ data: null })),
         http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
         http.get(TEST_URL, () => { requestCount++; return HttpResponse.json({ message: 'no' }, { status: 401 }) }),
       )

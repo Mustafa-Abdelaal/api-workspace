@@ -6,9 +6,10 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
-import { mockUser, mockProjects, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
+import { mockUser, mockProjects, mockScenarioSuites, setMockGlobalVariables, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
-import { environmentAuthConfigQueryKey, environmentListQueryKey, environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
+import { environmentListQueryKey, environmentVariableQueryKey } from '@/features/variables/queries/useEnvironments'
+import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import { defaultForm } from '@/lib/stepDraft'
 import { ScenarioRunView } from './ScenarioRunView'
 
@@ -825,15 +826,12 @@ describe('ScenarioRunView', () => {
             }],
           }),
         ),
-        http.get(`${API}/environments/env-1/auth-config`, () =>
-          HttpResponse.json({
-            data: {
-              id: 'auth-cfg-1', environment_id: 'env-1', login_endpoint_id: withAutomation ? 'endpoint-login' : null,
-              login_endpoint_detached_from: null, token_path: withAutomation ? 'token' : null, username: 'alice', password: 'secret',
-              username_field: 'username', password_field: 'password', token_variable_key: 'access_token', created_at: '', updated_at: '',
-            },
-          }),
-        ),
+        authAreasHandler(SUITE_PROJECT_ID, [makeAuthArea(SUITE_PROJECT_ID, {
+          logins: [makeAuthLogin(SUITE_PROJECT_ID, {
+            login_endpoint_id: withAutomation ? 'endpoint-login' : null, token_path: withAutomation ? 'token' : null,
+            username: 'alice', password: 'secret', token_variable_key: 'access_token',
+          })],
+        })]),
         http.post(LOGIN_URL, () => { loginCalls++; return HttpResponse.json({ token: 'new-token-123' }) }),
         http.get(`${API}/projects/${SUITE_PROJECT_ID}/default-headers`, () => HttpResponse.json({ data: [] })),
       )
@@ -848,7 +846,7 @@ describe('ScenarioRunView', () => {
 
       const { queryClient } = renderWithProviders(<ScenarioRunView suite={tokenSuite} />)
       await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-1'))).toBeDefined())
-      await waitFor(() => expect(queryClient.getQueryData(environmentAuthConfigQueryKey('env-1'))).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(authAreasQueryKey(SUITE_PROJECT_ID))).toBeDefined())
       await screen.findByText(/Click Run to fire/)
       fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
@@ -874,7 +872,7 @@ describe('ScenarioRunView', () => {
 
       const { queryClient } = renderWithProviders(<ScenarioRunView suite={tokenSuite} />)
       await waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-1'))).toBeDefined())
-      await waitFor(() => expect(queryClient.getQueryData(environmentAuthConfigQueryKey('env-1'))).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(authAreasQueryKey(SUITE_PROJECT_ID))).toBeDefined())
       await screen.findByText(/Click Run to fire/)
       fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 

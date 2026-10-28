@@ -12,6 +12,7 @@ import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
@@ -45,8 +46,6 @@ import { ExtractResourceDialog } from '@/features/resources/components/ExtractRe
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
 import type { ParsedCurl } from '@/lib/parseCurl'
-import type { EndpointAuthType } from '@/types/endpoint'
-import type { AuthConfig } from '@/lib/authInjector'
 import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
@@ -63,8 +62,6 @@ interface RequestPanelProps {
   /** Resolved base URL value for the URL bar chip to *display* — see WorkspacePage.tsx. */
   displayBaseUrl?: string
   displayBaseUrlSource?: BaseUrlSource
-  projectDefaultAuthType?: EndpointAuthType | null
-  projectDefaultAuthConfig?: AuthConfig | null
   onNavigateToContract?: () => void
   /** Opens the Contract tab and highlights the given field on the linked resource —
    * forwarded to the response tree's "View in contract" leaf action (2026-08-20 UX
@@ -85,8 +82,6 @@ export function RequestPanel({
   resolvedBaseUrl = '',
   displayBaseUrl = '',
   displayBaseUrlSource = 'none',
-  projectDefaultAuthType,
-  projectDefaultAuthConfig,
   onNavigateToContract,
   onNavigateToContractField,
   onOpenBaseUrlSettings,
@@ -190,11 +185,15 @@ export function RequestPanel({
   const sendAuthType = authDraft?.authType ?? endpoint?.auth_type
   const sendAuthConfig = authDraft?.config ?? endpoint?.auth_config
 
+  // What `inherit` sends here: the viewer's active login in this endpoint's area (ADR 039), the
+  // same resolution Send makes.
+  const inherited = useInheritedAuth(tab.projectId, endpoint?.id)
+  const projectDefaultAuthType = inherited.authType
+  const projectDefaultAuthConfig = inherited.authConfig
+
   const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     authType: sendAuthType,
     authConfig: sendAuthConfig,
-    projectDefaultAuthType,
-    projectDefaultAuthConfig,
     endpointName: endpoint?.name,
     endpointId: endpoint?.id ?? null,
     projectBaseUrl: resolvedBaseUrl,
@@ -666,7 +665,7 @@ export function RequestPanel({
         {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
         {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
         {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} />}
+        {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} />}
         {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
       </div>
 

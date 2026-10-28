@@ -27,11 +27,15 @@ interface AuthPanelProps {
    * this project's auth helper meaningless. The config here still edits (and Save
    * still persists) the endpoint's real Auth settings for when the toggle is back on. */
   baseUrlDisabled?: boolean
-  /** The project's Default Auth type, named in the "inherited" line when known. */
+  /** The auth type `inherit` resolves to here (the active login of the endpoint's area), named in
+   *  the "inherited" line when known. */
   projectDefaultAuthType?: EndpointAuthType | null
+  /** `Tenant API · Seller`: the area and login `inherit` sends, once the project has more than one
+   *  login (ADR 039 §6). */
+  inheritedLabel?: string | null
 }
 
-export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
@@ -234,8 +238,17 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
 
       {authType === 'inherit' && (
         <p className="text-xs text-muted-foreground">
-          Auth settings are inherited from the project's default auth
-          {inheritedLabel ? ` (${inheritedLabel})` : ''}, set in{' '}
+          {inheritedFrom ? (
+            <>
+              Inherits <span className="font-medium text-foreground">{inheritedFrom}</span>
+              {inheritedLabel ? ` (${inheritedLabel})` : ''}, your active login for this endpoint, set in{' '}
+            </>
+          ) : (
+            <>
+              Auth settings are inherited from the project&apos;s default auth
+              {inheritedLabel ? ` (${inheritedLabel})` : ''}, set in{' '}
+            </>
+          )}
           <button
             type="button"
             className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"

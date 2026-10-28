@@ -38,6 +38,9 @@ interface StepAuthFieldsProps {
   suggestions: VariableSuggestion[]
   /** The Workflow's project — where **Get new token** stores an OAuth 2.0 token. */
   projectId: string
+  /** What `inherit` sends, named like the endpoint's Auth tab (`Tenant API · Seller`); `null` while
+   *  the project has one login. */
+  inheritedLabel?: string | null
   disabled?: boolean
 }
 
@@ -46,12 +49,12 @@ interface StepAuthFieldsProps {
  * `AuthPanel`'s type-selector/field UX (Finding 11) without its `useUpdateEndpoint`
  * mutation coupling, since a step's auth is a value in the form's own `StepDraft`
  * state, not a persisted Endpoint record (same rationale as `StepHeaderRows` vs.
- * `HeadersEditor`). `'inherit'` means "use the project's default auth", identical
- * to what it means on an Endpoint — a step is not a live join to its source
+ * `HeadersEditor`). `'inherit'` means "use the active login of the endpoint's auth area"
+ * (ADR 039), identical to what it means on an Endpoint — a step is not a live join to its source
  * Endpoint, so there is no separate "inherit from endpoint" value here; picking
  * an Endpoint instead snapshots its auth into these same fields at select-time.
  */
-export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, disabled }: StepAuthFieldsProps) {
+export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, inheritedLabel = null, disabled }: StepAuthFieldsProps) {
   function setType(type: EndpointAuthType) {
     const isConfigurable = type === 'bearer' || type === 'basic' || type === 'api_key' || type === 'oauth2'
     onChange({
@@ -245,7 +248,11 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
       )}
 
       {authType === 'inherit' && (
-        <p className="text-[10px] text-muted-foreground">Uses the project's default auth configuration.</p>
+        <p className="text-[10px] text-muted-foreground">
+          {inheritedLabel
+            ? <>Inherits <span className="font-medium text-foreground">{inheritedLabel}</span>, the login this step&apos;s area sends, set in Project Settings → Auth.</>
+            : "Uses the project's default auth configuration."}
+        </p>
       )}
     </div>
   )
