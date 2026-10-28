@@ -291,6 +291,17 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.queryByRole('button', { name: 'Delete area Everything else' })).not.toBeInTheDocument()
   })
 
+  it('tells the editor that Workflow steps set to Run as a deleted login go back to the active login', async () => {
+    const admin = makeLogin({ id: 'login-admin', auth_area_id: 'area-landlord', name: 'Admin', position: 1, auth_type: 'bearer', token_variable_key: 'token_admin' })
+    mockAreas([makeArea(), makeArea({ ...landlordArea, logins: [...landlordArea.logins, admin] })])
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Delete login Admin' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete login "Admin"?' })
+    expect(dialog).toHaveTextContent('Workflow steps set to Run as "Admin" go back to the active login.')
+  })
+
   it('deletes an area after confirming', async () => {
     mockAreas([makeArea(), landlordArea])
     let deleted = false
@@ -306,6 +317,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     await user.click(await screen.findByRole('button', { name: 'Delete area Landlord API' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete area "Landlord API"?' })
     expect(dialog).toHaveTextContent('Its folders and endpoints go back to "Everything else", or to the area of a folder above them.')
+    expect(dialog).toHaveTextContent('Workflow steps set to Run as one of its logins go back to the active login.')
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(deleted).toBe(true))

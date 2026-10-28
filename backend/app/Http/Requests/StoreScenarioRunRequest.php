@@ -27,6 +27,8 @@ class StoreScenarioRunRequest extends FormRequest
             'steps.*.blocking' => ['sometimes', 'nullable', 'boolean'],
             // Client-written: the deleted endpoint the step was detached from when it ran (ADR 037 §6.4).
             'steps.*.detachedFrom' => ['sometimes', 'nullable', 'string', 'max:2100'],
+            // Client-written: the login the step sent with, by name (ADR 039 §7), so a reopened run still shows it.
+            'steps.*.loginName' => ['sometimes', 'nullable', 'string', 'max:255'],
             // Client-written: the request line the step sent (`METHOD url`), credentials masked, so a
             // failed step can show what was sent (UX-workflow-failed-step-no-response).
             'steps.*.request' => ['sometimes', 'nullable', 'array'],

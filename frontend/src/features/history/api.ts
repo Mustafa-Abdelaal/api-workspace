@@ -13,6 +13,8 @@ interface RequestHistoryEntryPayload {
   response_headers: Record<string, string> | null
   response_body: string | null
   duration_ms: number
+  /** The login the request was sent with (ADR 039 §8); `null` on older rows. */
+  auth_login_name?: string | null
   created_at: string
 }
 
@@ -35,6 +37,7 @@ function toJournalEntry(payload: RequestHistoryEntryPayload): JournalEntry {
     status: payload.response_status_code,
     durationMs: payload.duration_ms,
     timestamp: payload.created_at,
+    ...(payload.auth_login_name ? { loginName: payload.auth_login_name } : {}),
     request: {
       method: payload.method,
       url: payload.url,
@@ -66,6 +69,8 @@ export interface CreateRequestHistoryEntryPayload {
   response_headers: Record<string, string> | null
   response_body: string | null
   duration_ms: number
+  /** The login the request was sent with, by name (ADR 039 §8); left out when it sent none. */
+  auth_login_name?: string | null
 }
 
 export async function createRequestHistoryEntry(

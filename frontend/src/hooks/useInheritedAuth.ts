@@ -28,7 +28,7 @@ export function useInheritedAuthResolver(projectId: string | null | undefined) {
   const project = projects?.find((p) => p.id === projectId)
 
   return useCallback(
-    (endpointId: string | null | undefined): InheritedAuth =>
+    (endpointId: string | null | undefined, runAsLoginId?: string | null): InheritedAuth =>
       resolveInheritedAuth(
         {
           areas,
@@ -40,13 +40,19 @@ export function useInheritedAuthResolver(projectId: string | null | undefined) {
           },
         },
         endpointId,
+        runAsLoginId,
       ),
     [areas, folders, endpoints, project?.default_auth_type, project?.default_auth_config],
   )
 }
 
-/** `inherit` resolved for one endpoint (`null`: a request with no endpoint, governed by the default area). */
-export function useInheritedAuth(projectId: string | null | undefined, endpointId: string | null | undefined): InheritedAuth {
+/** `inherit` resolved for one endpoint (`null`: a request with no endpoint, governed by the default
+ *  area), or for the login a Workflow step runs as (ADR 039 §7). */
+export function useInheritedAuth(
+  projectId: string | null | undefined,
+  endpointId: string | null | undefined,
+  runAsLoginId?: string | null,
+): InheritedAuth {
   const resolve = useInheritedAuthResolver(projectId)
-  return useMemo(() => resolve(endpointId), [resolve, endpointId])
+  return useMemo(() => resolve(endpointId, runAsLoginId), [resolve, endpointId, runAsLoginId])
 }

@@ -221,8 +221,8 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
         title={`Delete login "${login.name}"?`}
         description={
           isActive && nextLogin
-            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead.`
-            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login.`
+            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead. Workflow steps set to Run as "${login.name}" go back to the active login.`
+            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login. Workflow steps set to Run as "${login.name}" go back to the active login.`
         }
         pending={deleteLogin.isPending}
         onConfirm={handleDelete}
@@ -476,7 +476,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
         title={`Delete area "${area.name}"?`}
-        description={`Its logins are deleted for everyone on the project. Its folders and endpoints go back to "${areas.find((a) => a.is_default)?.name ?? 'Everything else'}", or to the area of a folder above them.`}
+        description={`Its logins are deleted for everyone on the project. Its folders and endpoints go back to "${areas.find((a) => a.is_default)?.name ?? 'Everything else'}", or to the area of a folder above them. Workflow steps set to Run as one of its logins go back to the active login.`}
         pending={deleteArea.isPending}
         onConfirm={handleDelete}
       />

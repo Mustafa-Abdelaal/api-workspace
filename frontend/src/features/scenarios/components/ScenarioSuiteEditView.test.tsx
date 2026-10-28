@@ -18,6 +18,9 @@ import {
   mockDTOFields,
   mockVariableOverrides,
   setMockGlobalVariables,
+  authAreasHandler,
+  makeAuthArea,
+  makeAuthLogin,
 } from '@/test/handlers'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
@@ -1786,6 +1789,39 @@ describe('ScenarioSuiteEditView — edit mode', () => {
 
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: mockScenarioSuites[0].name } })
     await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+  })
+
+  it('saves a Run as login that was deleted since the draft loaded as no login, and keeps a live one (ADR 039 §7)', async () => {
+    server.use(authAreasHandler(projectId, [makeAuthArea(projectId, {
+      logins: [
+        makeAuthLogin(projectId, { id: 'login-seller', name: 'Seller' }),
+        makeAuthLogin(projectId, { id: 'login-buyer', name: 'Buyer', position: 1 }),
+      ],
+    })]))
+    const base = mockScenarioSuites[0].steps[0]
+    const suite: ScenarioSuite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...base, id: 'step-live', label: 'Live', auth_type: 'inherit', auth_config: null, auth_login_id: 'login-buyer' },
+        { ...base, id: 'step-stale', label: 'Stale', auth_type: 'inherit', auth_config: null, auth_login_id: 'login-deleted' },
+      ],
+    }
+    let capturedBody: Record<string, unknown> | null = null
+    server.use(
+      http.put(`${API}/scenario-suites/:suiteId`, async ({ request }) => {
+        capturedBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: suite })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />)
+    await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Run as' })).toHaveLength(2))
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed' } })
+    fireEvent.click(screen.getByRole('button', { name: /^save/i }))
+
+    await waitFor(() => expect(capturedBody).not.toBeNull())
+    const steps = capturedBody!.steps as Array<Record<string, unknown>>
+    expect(steps.map((step) => step.auth_login_id)).toEqual(['login-buyer', null])
   })
 
   it('dismisses a detached step\'s note right away, keeping a marker and leaving the draft saved (ADR 037 §6.4)', async () => {

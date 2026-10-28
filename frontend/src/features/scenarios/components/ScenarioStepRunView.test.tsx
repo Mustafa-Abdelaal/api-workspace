@@ -31,6 +31,15 @@ describe('ScenarioStepRunView', () => {
     expect(screen.queryByText('detached')).not.toBeInTheDocument()
   })
 
+  it('names the login a step sent, as it was named when it ran (ADR 039 §7)', () => {
+    const { unmount } = render(<ScenarioStepRunView step={makeStep({ loginName: 'Buyer' })} index={0} />)
+    expect(screen.getByText('as Buyer')).toHaveAttribute('title', 'This step sent the login Buyer.')
+    unmount()
+
+    render(<ScenarioStepRunView step={makeStep()} index={0} />)
+    expect(screen.queryByText(/^as /)).not.toBeInTheDocument()
+  })
+
   it('renders a thread chip per thread with status and timing', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.getByText(/^201 ·/)).toBeInTheDocument()

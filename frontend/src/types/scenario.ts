@@ -95,6 +95,9 @@ export interface ScenarioStep {
   /** `false`: runs skip this step — greyed in the Run plan, never sent (UX-workflow-postman-runner-parity).
    * Defaults to `true`. */
   enabled: boolean
+  /** "Run as" (ADR 039 §7): the login this step's `Inherit` sends, picked on the step. `null` follows the
+   *  runner's active login in the step's area; it also becomes `null` when that login is deleted. */
+  auth_login_id: string | null
   /** The name of the member whose local-only endpoint this step is bound to (ADR 037 §6.3), shown to
    *  everyone, including members who can't open that endpoint; `null` for a shared or no endpoint. */
   endpoint_private_to: string | null
@@ -139,6 +142,8 @@ export interface ScenarioStepPayload {
   auth_config?: AuthConfig | null
   blocking?: boolean
   enabled?: boolean
+  /** "Run as" (ADR 039 §7); `null` follows the runner's active login. */
+  auth_login_id?: string | null
   sort_order?: number
 }
 
@@ -207,6 +212,10 @@ export interface ScenarioStepRun {
   /** The deleted endpoint the step was detached from when it ran (ADR 037 §6.4); missing when it
    *  wasn't, and on runs recorded before sync deleted. */
   detachedFrom?: string | null
+  /** The login this step's `Inherit` sent with (ADR 039 §7), by name, so the run view reads
+   *  *Seller → Buyer → Admin* and survives a renamed or deleted login; missing when the step sent no
+   *  login's credentials, when the project has one login, and on runs recorded before this. */
+  loginName?: string | null
   /** What the step sent, set once it fires; missing before that and on runs recorded before
    *  runs kept it (UX-workflow-failed-step-no-response). */
   request?: ScenarioStepRequest | null

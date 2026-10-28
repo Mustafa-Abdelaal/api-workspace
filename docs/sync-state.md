@@ -2,7 +2,13 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 87752af
+last_synced_commit: 3a84664
+<!-- 2026-10-28 (AUTH-AREAS-5): advanced 87752af..3a84664; 3a84664 (AUTH-AREAS-4) carries its own docs. The uncommitted
+     slice on top (History rows name the login a request was sent with; a Workflow step's Run as picker, pre-flight login
+     per picked login, the login per step in the plan, the run view and a saved run) carries its own README (auth areas
+     bullet, Workflows step list, History bullet), user and technical scenario-suite, user and technical history, ADR 039
+     note, backlog, priorities and features.md edits. No visual-guide screenshot shows a step's Auth section with more
+     than one login or a History row of a project with several logins, so none is stale. -->
 <!-- 2026-10-28 (AUTH-AREAS-4): advanced 16dec2a..87752af; 87752af (AUTH-AREAS-3) carries its own docs. The uncommitted
      slice on top (top-bar login switcher, palette Switch login, Alt+Shift+L) carries its own README (Feature Guide and
      shortcuts table), user and technical project-management, backlog, priorities, feedback and features.md edits. No

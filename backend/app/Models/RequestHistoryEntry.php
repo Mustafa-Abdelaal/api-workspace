@@ -33,6 +33,7 @@ class RequestHistoryEntry extends BaseULIDModel
         'response_headers',
         'response_body',
         'duration_ms',
+        'auth_login_name',
     ];
 
     protected function casts(): array

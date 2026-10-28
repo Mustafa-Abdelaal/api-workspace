@@ -21,7 +21,10 @@ import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
-import type { ScenarioSuite } from '@/types/scenario'
+import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
+import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
+import { normalizeHeaderKey } from '@/lib/headerDedupe'
+import type { ScenarioStep, ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
   suite: ScenarioSuite
@@ -126,6 +129,24 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // Names a Matches-schema rule's Resource in the step rule summaries; until the list loads
   // (or for a Resource since deleted) the summary says "its linked schema" instead.
   const { data: resources } = useResourceList(suite.project_id)
+  // A step that runs as a picked login (ADR 039 §7) says so in the plan.
+  const { data: authAreas } = useAuthAreas(suite.project_id)
+  const loginNames = useMemo(
+    () => new Map((authAreas ?? []).flatMap((area) => area.logins.map((login) => [login.id, login.name] as const))),
+    [authAreas],
+  )
+  const loginCount = (authAreas ?? []).reduce((n, area) => n + area.logins.length, 0)
+  const resolveInherited = useInheritedAuthResolver(suite.project_id)
+  /** The login an Inherit step sends, once the project has several: the one picked in Run as, else
+   *  the active one (`active`), unless the step has its own Authorization header. */
+  const stepLogin = (step: ScenarioStep): { name: string; active: boolean } | null => {
+    if (step.auth_type !== 'inherit' || loginCount < 2) return null
+    if (Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')) return null
+    const pinned = step.auth_login_id ? loginNames.get(step.auth_login_id) : undefined
+    const login = pinned ? resolveInherited(step.endpoint_id, step.auth_login_id).login : resolveInherited(step.endpoint_id).login
+    if (!login || login.auth_type === 'none') return null
+    return { name: login.name, active: !pinned }
+  }
   const resourceNames = useMemo(() => new Map((resources ?? []).map((r) => [r.id, r.name])), [resources])
   const resourceName = (resourceId: string) => resourceNames.get(resourceId)
   const suiteStepsById = useMemo(() => new Map(suite.steps.map((step) => [step.id, step])), [suite.steps])
@@ -298,6 +319,18 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                         title="Skip in runs is on: Run leaves this step out and sends nothing for it."
                       >
                         skipped
+                      </span>
+                    )}
+                    {stepLogin(step) && (
+                      <span
+                        className="max-w-28 shrink-0 truncate rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
+                        title={
+                          stepLogin(step)?.active
+                            ? `This step sends your active login, ${stepLogin(step)?.name}. Pick another in the step's Run as.`
+                            : `Run as ${stepLogin(step)?.name}: this step sends that login, whichever one is active.`
+                        }
+                      >
+                        as {stepLogin(step)?.name}{stepLogin(step)?.active ? ' (active)' : ''}
                       </span>
                     )}
                     {step.detached_from && (

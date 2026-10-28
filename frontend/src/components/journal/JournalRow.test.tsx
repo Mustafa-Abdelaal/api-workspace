@@ -14,6 +14,7 @@ const ENDPOINT_ID = '01JRTEST000000ENDP0000001'
 
 interface EntryOverrides {
   response_body?: string | null
+  auth_login_name?: string | null
 }
 
 function mockServerHistory(overrides: EntryOverrides = {}) {
@@ -32,6 +33,7 @@ function mockServerHistory(overrides: EntryOverrides = {}) {
           response_headers: {},
           response_body: overrides.response_body === undefined ? '{"token":"abc"}' : overrides.response_body,
           duration_ms: 55,
+          auth_login_name: overrides.auth_login_name ?? null,
           created_at: '2025-01-01T12:00:00.000000Z',
         }],
       }),
@@ -213,5 +215,27 @@ describe('JournalRow — OAuth2 token request', () => {
 
     expect(screen.queryByTitle('Save as Example')).not.toBeInTheDocument()
     expect(screen.queryByTitle('Load into Run tab')).not.toBeInTheDocument()
+  })
+})
+
+describe('JournalRow — login name (ADR 039 §8)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('names the login a request was sent with on its row', async () => {
+    mockServerHistory({ auth_login_name: 'Seller' })
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+
+    expect(await screen.findByText('Seller')).toBeInTheDocument()
+    expect(screen.getByTitle('Sent with the login Seller')).toBeInTheDocument()
+  })
+
+  it('shows no login for a row saved before logins were recorded', async () => {
+    mockServerHistory()
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+
+    await screen.findByText('http://localhost:8000/api/auth/login')
+    expect(screen.queryByTitle(/Sent with the login/)).not.toBeInTheDocument()
   })
 })

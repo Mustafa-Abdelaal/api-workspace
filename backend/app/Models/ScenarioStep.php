@@ -35,6 +35,7 @@ class ScenarioStep extends BaseULIDModel
         'auth_config',
         'blocking',
         'enabled',
+        'auth_login_id',
     ];
 
     protected $casts = [
@@ -65,6 +66,13 @@ class ScenarioStep extends BaseULIDModel
     public function endpoint(): BelongsTo
     {
         return $this->belongsTo(Endpoint::class);
+    }
+
+    /** The login this step runs as, when the author picked one (ADR 039 §7); null follows the runner's active login.
+     *  @return BelongsTo<AuthLogin, $this> */
+    public function authLogin(): BelongsTo
+    {
+        return $this->belongsTo(AuthLogin::class);
     }
 
     /** Who dismissed the note that sync deleted this step's endpoint (ADR 037 §6.4).

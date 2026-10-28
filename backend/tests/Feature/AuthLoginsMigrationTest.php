@@ -266,6 +266,14 @@ class AuthLoginsMigrationTest extends TestCase
 
     private function migration(): Migration
     {
+        // AUTH-AREAS-5's foreign key from scenario_steps to auth_logins would block dropping `auth_logins`,
+        // so it is taken off first, as rolling back in order would.
+        if (Schema::hasColumn('scenario_steps', 'auth_login_id')) {
+            /** @var Migration $later */
+            $later = require database_path('migrations/2026_10_28_000001_add_auth_login_to_scenario_steps_and_history.php');
+            $later->down();
+        }
+
         /** @var Migration */
         return require database_path('migrations/2026_10_26_000002_create_auth_areas_and_logins.php');
     }

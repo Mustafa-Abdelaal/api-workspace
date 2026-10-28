@@ -38,6 +38,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
+import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useEnvironmentBaseUrls, useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
@@ -551,6 +552,7 @@ export function ScenarioSuiteEditView({
   // that isn't valid JSON sends nothing, so it goes straight to handleDryRun's error.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(projectId)
   const resolveInheritedAuth = useInheritedAuthResolver(projectId)
+  const { data: authAreas } = useAuthAreas(projectId)
   function requestDryRun(step: StepDraft) {
     if (stepRequestBody(step) === undefined) {
       void handleDryRun(step)
@@ -592,7 +594,7 @@ export function ScenarioSuiteEditView({
     // Shared by every request builder (Send, Workflow real run, Workflow dry run) so
     // auth-vs-header precedence, Content-Type precedence, and header de-duplication can
     // never diverge between them again (2026-08-17 audit §2.0/§9 Q1).
-    const inherited = resolveInheritedAuth(step.mode === 'endpoint' ? step.endpointId : null)
+    const inherited = resolveInheritedAuth(step.mode === 'endpoint' ? step.endpointId : null, step.authType === 'inherit' ? step.authLoginId : null)
     const { request } = buildExecutionRequest({
       method: step.method,
       url: stepRequestUrl(step),
@@ -667,7 +669,15 @@ export function ScenarioSuiteEditView({
       setStepParseError(built.error)
       return
     }
-    const { payload } = built
+    // A Run as login deleted since this draft was loaded would be a 422 on save; it already reads as the
+    // active login in the picker, so it saves as that (ADR 039 §7). Left alone until the areas load.
+    const knownLogins = authAreas ? new Set(authAreas.flatMap((area) => area.logins.map((login) => login.id))) : null
+    const payload = {
+      ...built.payload,
+      steps: built.payload.steps.map((step) =>
+        step.auth_login_id && knownLogins && !knownLogins.has(step.auth_login_id) ? { ...step, auth_login_id: null } : step,
+      ),
+    }
 
     const handleSaveSuccess = (saved: ScenarioSuite) => {
       // This view unmounts right after (Run view / new tab), so it can't clear the dot itself.

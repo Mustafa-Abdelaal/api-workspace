@@ -541,6 +541,9 @@ export interface StepDraft {
    * headers/body. Defaults to `'none'` for brand-new steps and custom-mode steps. */
   authType: EndpointAuthType
   authConfig: AuthConfig | null
+  /** "Run as" (ADR 039 §7): the login `Inherit` sends for this step; `null` follows the runner's active
+   * login in the step's area. Only saved while `authType` is `inherit`. */
+  authLoginId: string | null
 }
 
 export interface FormState {
@@ -597,6 +600,7 @@ export function newStepDraft(): StepDraft {
     enabled: true,
     authType: 'none',
     authConfig: null,
+    authLoginId: null,
   }
 }
 
@@ -635,6 +639,7 @@ export function defaultForm(suite?: ScenarioSuite): FormState {
       enabled: step.enabled ?? true,
       authType: step.auth_type ?? 'none',
       authConfig: step.auth_config ?? null,
+      authLoginId: step.auth_login_id ?? null,
     })),
   }
 }
@@ -802,6 +807,8 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
         step.authType === 'none' || step.authType === 'inherit'
           ? null
           : { ...step.authConfig, type: step.authType as AuthConfig['type'] },
+      // Only `Inherit` reads a login; any other auth is the step's own.
+      auth_login_id: step.authType === 'inherit' ? step.authLoginId : null,
       sort_order: index,
     })
   }

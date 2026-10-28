@@ -102,11 +102,21 @@ interface InheritedAuthSources {
 }
 
 /** Resolves `inherit` for the endpoint `endpointId` (`null`: a request with no endpoint, such as a
- *  custom-URL Workflow step, which the default area governs). */
-export function resolveInheritedAuth(sources: InheritedAuthSources, endpointId: string | null | undefined): InheritedAuth {
+ *  custom-URL Workflow step, which the default area governs). `runAsLoginId` is a Workflow step's
+ *  **Run as** (ADR 039 §7): that login is sent instead of the active one; an id no area holds any
+ *  more (deleted, or the areas not loaded yet) is ignored. */
+export function resolveInheritedAuth(
+  sources: InheritedAuthSources,
+  endpointId: string | null | undefined,
+  runAsLoginId?: string | null,
+): InheritedAuth {
   const { areas } = sources
   if (!areas || areas.length === 0) {
     return { ...sources.projectDefault, login: null, area: null, label: null }
+  }
+  for (const candidate of runAsLoginId ? areas : []) {
+    const pinned = candidate.logins.find((l) => l.id === runAsLoginId)
+    if (pinned) return inheritedFromLogin(areas, candidate, pinned)
   }
   const index = buildTargetIndex(areas)
   const foldersById = new Map((sources.folders ?? []).map((folder) => [folder.id, folder]))
@@ -119,7 +129,10 @@ export function resolveInheritedAuth(sources: InheritedAuthSources, endpointId: 
   const area = governing && governing.logins.length > 0 ? governing : defaultArea
   const login = area ? activeLoginOf(area) : null
   if (!area || !login) return { authType: 'none', authConfig: null, login: null, area, label: null }
+  return inheritedFromLogin(areas, area, login)
+}
 
+function inheritedFromLogin(areas: AuthArea[], area: AuthArea, login: AuthLogin): InheritedAuth {
   const loginCount = areas.reduce((n, a) => n + a.logins.length, 0)
   return {
     authType: login.auth_type,
@@ -128,6 +141,14 @@ export function resolveInheritedAuth(sources: InheritedAuthSources, endpointId: 
     area,
     label: loginCount > 1 ? `${area.name} · ${login.name}` : null,
   }
+}
+
+/** The logins a step's **Run as** offers (ADR 039 §7): the logins of the step endpoint's area first,
+ *  then every other area's; a custom-URL step (`governing` null) lists them all, in area order. */
+export function runAsGroups(areas: AuthArea[], governing: AuthArea | null): AuthArea[] {
+  const withLogins = areas.filter((area) => area.logins.length > 0)
+  if (!governing) return withLogins
+  return [...withLogins.filter((a) => a.id === governing.id), ...withLogins.filter((a) => a.id !== governing.id)]
 }
 
 /** The area the top-bar switcher shows (ADR 039 §6): the one governing the active tab's endpoint,

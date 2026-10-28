@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\ScenarioSuiteDTO;
+use App\Models\AuthArea;
 use App\Models\Project;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
@@ -129,6 +130,7 @@ class ScenarioSuiteService extends BaseService
                 'auth_config' => $step->auth_config,
                 'blocking' => $step->blocking,
                 'enabled' => $step->enabled,
+                'auth_login_id' => $step->auth_login_id,
             ]);
         }
 
@@ -146,6 +148,9 @@ class ScenarioSuiteService extends BaseService
             '*.endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')
                 ->where('project_id', $project->id)
                 ->where(fn ($q) => $q->whereNull('local_owner_id')->orWhere('local_owner_id', $user->id)->orWhereIn('id', $alreadyBound))],
+            // "Run as" (ADR 039 §7): a login of one of this project's areas, never another project's.
+            '*.auth_login_id' => ['nullable', Rule::exists('auth_logins', 'id')
+                ->where(fn ($q) => $q->whereIn('auth_area_id', AuthArea::query()->where('project_id', $project->id)->select('id')))],
         ]);
     }
 
@@ -180,6 +185,7 @@ class ScenarioSuiteService extends BaseService
                 'auth_config' => $stepData['auth_config'] ?? null,
                 'blocking' => $stepData['blocking'] ?? true,
                 'enabled' => $stepData['enabled'] ?? true,
+                'auth_login_id' => $stepData['auth_login_id'] ?? null,
             ]);
         }
     }

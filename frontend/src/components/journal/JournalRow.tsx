@@ -45,6 +45,15 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
         <span className="font-mono text-muted-foreground flex-1 truncate min-w-0">
           {entry.url}
         </span>
+        {/* Which login sent it (ADR 039 §8); old rows and requests without a login show none. */}
+        {entry.loginName && (
+          <span
+            className="shrink-0 max-w-28 truncate rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
+            title={`Sent with the login ${entry.loginName}`}
+          >
+            {entry.loginName}
+          </span>
+        )}
         <span className="font-mono text-muted-foreground shrink-0">{entry.durationMs}ms</span>
         <span className="text-muted-foreground shrink-0 tabular-nums">
           {formatTimestamp(entry.timestamp)}

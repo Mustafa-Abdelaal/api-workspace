@@ -194,6 +194,7 @@ describe('defaultForm — array step body forces raw mode (2026-08-17 audit F-O4
           auth_config: null,
           blocking: true,
           enabled: true,
+          auth_login_id: null,
           endpoint_private_to: null,
           detached_from: null,
           detached_dismissed_by_name: null,
@@ -823,6 +824,7 @@ describe('hasUnsavedSuiteChanges', () => {
         id: 'step-1', scenario_suite_id: 'suite-skip', endpoint_id: null, sort_order: 0, label: 'Seed', method: 'GET',
         url: 'https://api.example.com/seed', headers: null, path_params: null, body: null, assertions: null, extract: null,
         thread_count: null, delay_ms: null, auth_type: null, auth_config: null, blocking: true, enabled: false,
+        auth_login_id: null,
         endpoint_private_to: null, detached_from: null, detached_dismissed_by_name: null, detached_dismissed_at: null,
         created_at: '', updated_at: '',
       }],
@@ -831,6 +833,26 @@ describe('hasUnsavedSuiteChanges', () => {
     expect(form.steps[0].enabled).toBe(false)
     const built = buildSuitePayload(form)
     expect('payload' in built && built.payload.steps?.[0].enabled).toBe(false)
+  })
+
+  it("carries a step's Run as login, saves it only for Inherit, and counts a change as unsaved (ADR 039 §7)", () => {
+    const pinned: ScenarioSuite = { ...saved, steps: [{ ...saved.steps[0], auth_type: 'inherit', auth_login_id: 'login-buyer' }] }
+    const form = defaultForm(pinned)
+    expect(form.steps[0].authLoginId).toBe('login-buyer')
+    const built = buildSuitePayload(form)
+    expect('payload' in built && built.payload.steps[0].auth_login_id).toBe('login-buyer')
+    expect(hasUnsavedSuiteChanges(form, pinned)).toBe(false)
+
+    // Cleared back to the active login.
+    const cleared = { ...form, steps: [{ ...form.steps[0], authLoginId: null }] }
+    expect(hasUnsavedSuiteChanges(cleared, pinned)).toBe(true)
+    const clearedBuilt = buildSuitePayload(cleared)
+    expect('payload' in clearedBuilt && clearedBuilt.payload.steps[0].auth_login_id).toBeNull()
+
+    // A step with its own auth sends no login, even if one was picked before.
+    const ownAuth = { ...form, steps: [{ ...form.steps[0], authType: 'none' as const }] }
+    const ownBuilt = buildSuitePayload(ownAuth)
+    expect('payload' in ownBuilt && ownBuilt.payload.steps[0].auth_login_id).toBeNull()
   })
 
   it('buildSuitePayload explains an invalid Raw body instead of producing a payload', () => {

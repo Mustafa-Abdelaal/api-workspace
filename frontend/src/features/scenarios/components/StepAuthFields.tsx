@@ -41,6 +41,8 @@ interface StepAuthFieldsProps {
   /** What `inherit` sends, named like the endpoint's Auth tab (`Tenant API · Seller`); `null` while
    *  the project has one login. */
   inheritedLabel?: string | null
+  /** A login is picked in **Run as**, so `inheritedLabel` names that login instead of the area's active one. */
+  runAsPinned?: boolean
   disabled?: boolean
 }
 
@@ -54,7 +56,7 @@ interface StepAuthFieldsProps {
  * Endpoint, so there is no separate "inherit from endpoint" value here; picking
  * an Endpoint instead snapshots its auth into these same fields at select-time.
  */
-export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, inheritedLabel = null, disabled }: StepAuthFieldsProps) {
+export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, inheritedLabel = null, runAsPinned = false, disabled }: StepAuthFieldsProps) {
   function setType(type: EndpointAuthType) {
     const isConfigurable = type === 'bearer' || type === 'basic' || type === 'api_key' || type === 'oauth2'
     onChange({
@@ -250,7 +252,9 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
       {authType === 'inherit' && (
         <p className="text-[10px] text-muted-foreground">
           {inheritedLabel
-            ? <>Inherits <span className="font-medium text-foreground">{inheritedLabel}</span>, the login this step&apos;s area sends, set in Project Settings → Auth.</>
+            ? runAsPinned
+              ? <>Runs as <span className="font-medium text-foreground">{inheritedLabel}</span>, picked below, whichever login is active.</>
+              : <>Inherits <span className="font-medium text-foreground">{inheritedLabel}</span>, the login this step&apos;s area sends, set in Project Settings → Auth.</>
             : "Uses the project's default auth configuration."}
         </p>
       )}

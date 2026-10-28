@@ -17,6 +17,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
         public readonly mixed $responseHeaders = null,
         public readonly ?string $responseBody = null,
         public readonly ?int $durationMs = null,
+        public readonly ?string $authLoginName = null,
         private readonly array $provided = [],
     ) {}
 
@@ -32,6 +33,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
             responseHeaders: $data['response_headers'] ?? null,
             responseBody: $data['response_body'] ?? null,
             durationMs: $data['duration_ms'] ?? null,
+            authLoginName: $data['auth_login_name'] ?? null,
             provided: array_keys($data),
         );
     }
@@ -48,6 +50,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
             'response_headers' => $this->responseHeaders,
             'response_body' => $this->responseBody,
             'duration_ms' => $this->durationMs,
+            'auth_login_name' => $this->authLoginName,
         ], array_flip($this->provided));
     }
 
@@ -63,6 +66,7 @@ final class RequestHistoryEntryDTO extends BaseDTO
             'response_headers' => ['nullable', 'array'],
             'response_body' => ['nullable', 'string'],
             'duration_ms' => ['required', 'integer', 'min:0'],
+            'auth_login_name' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

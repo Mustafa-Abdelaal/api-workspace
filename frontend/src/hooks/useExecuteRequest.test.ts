@@ -307,6 +307,61 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries).toHaveLength(0)
   })
 
+  describe('History records the login a request was sent with (ADR 039 §8)', () => {
+    const ENDPOINT = '01JRTESTENDPOINTID000001'
+    const twoLogins = () => [
+      makeAuthArea('proj-1', {
+        logins: [
+          makeAuthLogin('proj-1', { id: 'login-seller', name: 'Seller', auth_type: 'bearer', auth_config: { type: 'bearer', token: 'seller-token' } }),
+          makeAuthLogin('proj-1', { id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer', auth_config: { type: 'bearer', token: 'buyer-token' } }),
+        ],
+        active_login_id: 'login-buyer',
+      }),
+    ]
+
+    async function sendAndCapture(areas: ReturnType<typeof twoLogins>, authType: 'inherit' | 'none', headers: Array<{ id: string; key: string; value: string; enabled: boolean }> = []) {
+      let posted: Record<string, unknown> | null = null
+      server.use(
+        http.get(TEST_URL, () => HttpResponse.json({})),
+        authAreasHandler('proj-1', areas),
+        http.post(`${API}/endpoints/:endpointId/history`, async ({ params, request }) => {
+          posted = (await request.json()) as Record<string, unknown>
+          return HttpResponse.json({
+            data: {
+              id: 'hist-1', endpoint_id: params.endpointId, kind: 'request', method: 'GET', url: TEST_URL, request_headers: {}, request_body: null,
+              response_status_code: 200, response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+            },
+          }, { status: 201 })
+        }),
+      )
+      useUIStore.setState({ requestDrafts: { [TAB_ID]: { method: 'GET', url: TEST_URL, headers, body: '' } } })
+      const { result, queryClient } = renderHookWithProviders(() =>
+        useExecuteRequest(TAB_ID, { endpointId: ENDPOINT, authType, projectId: 'proj-1' }),
+      )
+      await waitForAuthAreas(queryClient)
+      await act(async () => { await result.current.execute() })
+      await waitFor(() => expect(posted).not.toBeNull())
+      return posted as unknown as Record<string, unknown>
+    }
+
+    it("names the area's active login when the project has several", async () => {
+      const posted = await sendAndCapture(twoLogins(), 'inherit')
+      expect(posted.auth_login_name).toBe('Buyer')
+    })
+
+    it('names no login when the project has just one', async () => {
+      const posted = await sendAndCapture([makeAuthArea('proj-1', { logins: [makeAuthLogin('proj-1', { name: 'Default', auth_type: 'bearer', auth_config: { type: 'bearer', token: 't' } })] })], 'inherit')
+      expect(posted).not.toHaveProperty('auth_login_name')
+    })
+
+    it("names no login when the endpoint has its own auth or the request carries its own Authorization header", async () => {
+      expect(await sendAndCapture(twoLogins(), 'none')).not.toHaveProperty('auth_login_name')
+      expect(
+        await sendAndCapture(twoLogins(), 'inherit', [{ id: 'h1', key: 'Authorization', value: 'Bearer own', enabled: true }]),
+      ).not.toHaveProperty('auth_login_name')
+    })
+  })
+
   it('redacts the Authorization header before persisting to shared history, but still dispatches the real value (F-A10)', async () => {
     let capturedAuthOnWire: string | null = null
     let capturedHistoryHeaders: Record<string, string> | null = null

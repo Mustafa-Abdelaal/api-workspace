@@ -16,7 +16,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 4 | AUTH-AREAS-2 Project Settings → Auth | P1 | M–L | SHIPPED 2026-10-27 | Areas and logins have to be set up before anyone can switch. |
 | 5 | AUTH-AREAS-3 sending through the active login | P1 | M | SHIPPED 2026-10-28 | `inherit` resolves through area and login; per-login tokens in the person's override. |
 | 6 | AUTH-AREAS-4 top-bar switcher | P1 | M | SHIPPED 2026-10-28 | The one-action switch the owner asked for (*"immediately and freely switch"*). Also gives members without edit rights **Log in again** (replaces UX-token-refresh-readonly). |
-| 7 | AUTH-AREAS-5 History login and Workflow **Run as** | P1 | M | promoted (2026-10-26) | One run plays seller, buyer and admin: the QA follow-up the owner chose to build now. |
+| 7 | AUTH-AREAS-5 History login and Workflow **Run as** | P1 | M | SHIPPED 2026-10-28 | One run plays seller, buyer and admin: the QA follow-up the owner chose to build now. |
 | 8 | UX-history-no-sender (A) | P2 | M | promoted (2026-10-26) | Same History screens as row 7: who sent each request, beside which login, with a Mine / Everyone filter. |
 | 9 | UX-sync-sample-values | P1 | M | promoted | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
 | 10 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | promoted (Postboy side) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
@@ -45,6 +45,8 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 33 | UX-request-header-masking-gap | P2 | S | proposed | Found by the HIST-MASK B code review: new History rows and Examples store `Cookie` and credential-named request headers in clear, which the backfill masked in old rows; mask them with the same rule. |
 | 34 | UX-area-picker-owner-labels | P3 | S | proposed | Found by the AUTH-AREAS-2 product review: the area folder picker doesn't say which area already covers an unticked endpoint, so ticking it can quietly move it out of another area. |
 | 35 | UX-auth-tab-switch-inline | P3 | S | proposed | Found by the AUTH-AREAS-4 product review: switch an endpoint's login from its Auth tab's *Inherits Tenant API · Seller* line. |
+| 36 | UX-workflow-run-as-for-one-run | P2 | S–M | proposed | Found by the AUTH-AREAS-5 product review: a **Run this Workflow as…** choice in the Run tab for one run, applied to steps without a pick, with the saved Workflow unchanged. |
+| 37 | UX-login-delete-step-count | P3 | S | proposed | Found by the AUTH-AREAS-5 product review: count the Workflow steps that run as a login in its delete dialog (needs a backend count). |
 
 ## Waiting on the owner
 

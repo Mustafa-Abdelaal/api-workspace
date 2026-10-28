@@ -38,7 +38,7 @@ class RequestHistoryEntryControllerTest extends TestCase
                     'id', 'endpoint_id', 'kind', 'method', 'url',
                     'request_headers', 'request_body',
                     'response_status_code', 'response_headers', 'response_body',
-                    'duration_ms', 'created_at',
+                    'duration_ms', 'auth_login_name', 'created_at',
                 ]],
             ]);
     }
@@ -127,6 +127,43 @@ class RequestHistoryEntryControllerTest extends TestCase
             'method' => 'POST',
             'response_status_code' => 201,
         ]);
+    }
+
+    public function test_store_records_the_login_name_and_old_rows_have_none(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        $old = RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'created_at' => now()->subMinute()]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'method' => 'GET',
+            'url' => 'https://api.test/x',
+            'response_status_code' => 200,
+            'duration_ms' => 10,
+            'auth_login_name' => 'Seller',
+        ])->assertStatus(201)->assertJsonPath('data.auth_login_name', 'Seller');
+
+        $this->assertDatabaseHas('request_history_entries', ['endpoint_id' => $endpoint->id, 'auth_login_name' => 'Seller']);
+
+        $rows = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/history")->assertStatus(200)->json('data');
+        $this->assertSame(['Seller', null], array_column($rows, 'auth_login_name'));
+        $this->assertSame($old->id, $rows[1]['id']);
+    }
+
+    public function test_store_rejects_an_oversized_login_name(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'method' => 'GET',
+            'url' => 'https://api.test/x',
+            'response_status_code' => 200,
+            'duration_ms' => 10,
+            'auth_login_name' => str_repeat('a', 256),
+        ])->assertStatus(422)->assertJsonValidationErrors(['auth_login_name']);
     }
 
     public function test_store_defaults_kind_to_request(): void

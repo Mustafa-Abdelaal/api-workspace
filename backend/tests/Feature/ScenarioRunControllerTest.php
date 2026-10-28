@@ -165,6 +165,30 @@ class ScenarioRunControllerTest extends TestCase
             ->assertJsonValidationErrors(['steps.0.detachedFrom']);
     }
 
+    public function test_store_keeps_the_login_each_step_sent_with(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $payload = $this->validRunPayload();
+        $payload['steps'][0]['loginName'] = 'Buyer';
+
+        // Client-written (ADR 039 §7): a reopened run in Workflow History still names each step's login.
+        $runId = $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(201)
+            ->assertJsonPath('data.steps.0.loginName', 'Buyer')
+            ->json('data.id');
+        $this->actingAs($user)->getJson("/api/scenario-runs/{$runId}")
+            ->assertJsonPath('data.steps.0.loginName', 'Buyer');
+        $this->actingAs($user)->getJson("/api/scenario-suites/{$suite->id}/runs")
+            ->assertJsonPath('data.0.steps.0.loginName', 'Buyer');
+
+        $payload['steps'][0]['loginName'] = str_repeat('a', 256);
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/runs", $payload)
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['steps.0.loginName']);
+    }
+
     public function test_store_keeps_the_request_line_each_step_sent(): void
     {
         $user = User::factory()->create();

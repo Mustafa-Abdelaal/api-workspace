@@ -25,6 +25,8 @@ class RequestHistoryEntryResource extends JsonResource
             'response_headers' => $this->response_headers,
             'response_body' => $this->response_body,
             'duration_ms' => $this->duration_ms,
+            // Null on rows saved before ADR 039 §8, and on requests sent without a named login.
+            'auth_login_name' => $entry->auth_login_name,
             'created_at' => $this->created_at,
         ];
     }

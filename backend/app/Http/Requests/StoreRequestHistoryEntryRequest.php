@@ -25,6 +25,8 @@ class StoreRequestHistoryEntryRequest extends FormRequest
             'response_headers' => ['nullable', 'array'],
             'response_body' => ['nullable', 'string'],
             'duration_ms' => ['required', 'integer', 'min:0'],
+            // The login the request was sent with, as a name (ADR 039 §8); absent for No Auth or one login.
+            'auth_login_name' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }
 }

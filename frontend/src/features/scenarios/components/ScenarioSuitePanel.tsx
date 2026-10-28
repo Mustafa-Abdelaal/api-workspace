@@ -121,6 +121,7 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
           auth_config: step.auth_config,
           blocking: step.blocking,
           enabled: step.enabled,
+          auth_login_id: step.auth_login_id,
           sort_order: step.sort_order,
         }))
         toast.success(`Deleted "${suite.name}"`, {

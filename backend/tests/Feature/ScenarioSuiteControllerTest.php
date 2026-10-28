@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuthArea;
+use App\Models\AuthLogin;
 use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\ProjectMember;
@@ -966,6 +968,87 @@ class ScenarioSuiteControllerTest extends TestCase
             'label' => 'Register',
             'enabled' => false,
         ]);
+    }
+
+    // "Run as" (ADR 039 §7)
+
+    public function test_store_and_update_save_a_steps_run_as_login(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $login = AuthLogin::factory()->create([
+            'auth_area_id' => AuthArea::factory()->create(['project_id' => $project->id])->id,
+            'name' => 'Buyer',
+        ]);
+        $step = ['label' => 'Pay', 'method' => 'POST', 'url' => 'https://api.example.com/pay'];
+
+        $created = $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Checkout',
+            'steps' => [[...$step, 'auth_login_id' => $login->id], $step],
+        ])->assertStatus(201)
+            ->assertJsonPath('data.steps.0.auth_login_id', $login->id)
+            ->assertJsonPath('data.steps.1.auth_login_id', null);
+
+        $suiteId = $created->json('data.id');
+        $this->assertDatabaseHas('scenario_steps', ['scenario_suite_id' => $suiteId, 'label' => 'Pay', 'auth_login_id' => $login->id]);
+
+        // Clearing it on the next save returns the step to the runner's active login.
+        $this->actingAs($user)->putJson("/api/scenario-suites/{$suiteId}", [
+            'steps' => [[...$step, 'auth_login_id' => null]],
+        ])->assertStatus(200)->assertJsonPath('data.steps.0.auth_login_id', null);
+        $this->assertDatabaseMissing('scenario_steps', ['scenario_suite_id' => $suiteId, 'auth_login_id' => $login->id]);
+    }
+
+    public function test_store_rejects_a_run_as_login_from_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $other = User::factory()->create();
+        $otherProject = $this->createOwnedProject($other);
+        $foreignLogin = AuthLogin::factory()->create([
+            'auth_area_id' => AuthArea::factory()->create(['project_id' => $otherProject->id])->id,
+        ]);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/scenario-suites", [
+            'name' => 'Cross-Tenant Login',
+            'steps' => [['label' => 'Pay', 'method' => 'POST', 'url' => 'https://api.example.com/pay', 'auth_login_id' => $foreignLogin->id]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['0.auth_login_id']);
+
+        $this->assertDatabaseCount('scenario_steps', 0);
+    }
+
+    public function test_update_rejects_a_run_as_login_from_another_project(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $foreignLogin = AuthLogin::factory()->create([
+            'auth_area_id' => AuthArea::factory()->create(['project_id' => $this->createOwnedProject(User::factory()->create())->id])->id,
+        ]);
+
+        $this->actingAs($user)->putJson("/api/scenario-suites/{$suite->id}", [
+            'steps' => [['label' => 'Pay', 'method' => 'POST', 'url' => 'https://api.example.com/pay', 'auth_login_id' => $foreignLogin->id]],
+        ])->assertStatus(422)->assertJsonValidationErrors(['0.auth_login_id']);
+    }
+
+    public function test_deleting_a_login_clears_the_steps_run_as_and_duplicate_copies_it(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $login = AuthLogin::factory()->create([
+            'auth_area_id' => AuthArea::factory()->create(['project_id' => $project->id])->id,
+        ]);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $login->id]);
+
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/duplicate")
+            ->assertStatus(201)
+            ->assertJsonPath('data.steps.0.auth_login_id', $login->id);
+
+        $login->delete();
+
+        $this->assertDatabaseMissing('scenario_steps', ['auth_login_id' => $login->id]);
+        $this->assertDatabaseCount('scenario_steps', 2);
     }
 
     // -------------------------------------------------------------------------

@@ -478,6 +478,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // visible to teammates and capped per-endpoint instead of a client-only global
     // cap; scratchpad runs (no endpoint) have nowhere to scope persistence to and
     // keep using the client-only journal.
+    // The login this request sent, by name (ADR 039 §8): only when `inherit` resolved to one and the
+    // project has more than one, since a lone login is not a choice worth recording. An explicit
+    // Authorization header or the Base URL toggle sends none.
+    const sentLoginName =
+      authType === 'inherit' && !baseUrlDisabled && inherited.label && inherited.login && inherited.login.auth_type !== 'none' &&
+      !draft?.headers.some((h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization')
+        ? inherited.login.name
+        : null
     if (endpointId) {
       // Shared, per-endpoint history is readable by any project member — mask the resolved
       // Authorization value (F-A10) and any API-key credential (header or query param)
@@ -497,6 +505,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
         response_body: redactSharedResponseBody(result.response.body, [...sentValues, ...bodySecrets]),
         duration_ms: result.response.durationMs,
+        ...(sentLoginName ? { auth_login_name: sentLoginName } : {}),
       })
     } else {
       addEntry({
@@ -508,6 +517,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         status: result.response.status,
         durationMs: result.response.durationMs,
         timestamp: new Date().toISOString(),
+        ...(sentLoginName ? { loginName: sentLoginName } : {}),
         request,
         response: result.response,
       })
@@ -564,12 +574,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     addEntry,
     createHistoryEntry,
     credentialKeys,
+    authType,
+    baseUrlDisabled,
+    inherited,
     upsertGlobalVariable,
     upsertProjectVariable,
     upsertEnvVariable,
     automationLogin,
     automationTokenKey,
-    inherited.label,
     logInWithAutomation,
     refreshAuthToken,
     sessionOverrides,

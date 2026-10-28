@@ -31,6 +31,8 @@ class ScenarioStepResource extends JsonResource
             'auth_type' => $this->auth_type,
             'auth_config' => $this->auth_config,
             'blocking' => $this->blocking,
+            // "Run as" (ADR 039 §7): null follows the runner's active login in the step's area.
+            'auth_login_id' => $step->auth_login_id,
             // `false`: runs skip this step (UX-workflow-postman-runner-parity).
             'enabled' => $step->enabled,
             // Bound to a member's local-only endpoint (ADR 037 §6.3): their name, shown to everyone,

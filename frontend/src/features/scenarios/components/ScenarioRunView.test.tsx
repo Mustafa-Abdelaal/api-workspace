@@ -87,6 +87,49 @@ describe('ScenarioRunView', () => {
     expect(within(bound).queryByText('detached')).not.toBeInTheDocument()
   })
 
+  it('names the login a step runs as in the plan (ADR 039 §7)', async () => {
+    server.use(authAreasHandler(SUITE_PROJECT_ID, [makeAuthArea(SUITE_PROJECT_ID, {
+      logins: [
+        makeAuthLogin(SUITE_PROJECT_ID, { id: 'login-seller', name: 'Seller', auth_type: 'bearer' }),
+        makeAuthLogin(SUITE_PROJECT_ID, { id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer' }),
+      ],
+    })]))
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Pay', auth_type: 'inherit' as const, auth_login_id: 'login-buyer' },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'List', auth_type: 'inherit' as const, auth_login_id: null },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const [pinned, plain] = within(screen.getByRole('list', { name: 'Step plan' })).getAllByRole('listitem')
+    expect(await within(pinned).findByText('as Buyer')).toBeInTheDocument()
+    // No pick: the active login, marked as such (the area's first until someone picks another).
+    expect(within(plain).getByText('as Seller (active)')).toBeInTheDocument()
+  })
+
+  it('tags no login in the plan on a step with its own auth or Authorization header, or with one login', async () => {
+    server.use(authAreasHandler(SUITE_PROJECT_ID, [makeAuthArea(SUITE_PROJECT_ID, {
+      logins: [
+        makeAuthLogin(SUITE_PROJECT_ID, { id: 'login-seller', name: 'Seller', auth_type: 'bearer' }),
+        makeAuthLogin(SUITE_PROJECT_ID, { id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer' }),
+      ],
+    })]))
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Own', auth_type: 'bearer' as const },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Header', auth_type: 'inherit' as const, headers: { Authorization: 'Bearer x' } },
+        { ...mockScenarioSuites[0].steps[0], id: 'step-c', label: 'Plain', auth_type: 'inherit' as const, headers: null },
+      ],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const items = within(screen.getByRole('list', { name: 'Step plan' })).getAllByRole('listitem')
+    expect(await within(items[2]).findByText('as Seller (active)')).toBeInTheDocument()
+    expect(within(items[0]).queryByText(/^as /)).not.toBeInTheDocument()
+    expect(within(items[1]).queryByText(/^as /)).not.toBeInTheDocument()
+  })
+
   it("marks a step's own thread/delay override apart from values it inherits from the workflow", () => {
     const suite = {
       ...mockScenarioSuites[0],

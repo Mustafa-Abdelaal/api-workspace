@@ -69,6 +69,7 @@ A login is defined once per project, not per environment. What differs between e
 - A step's **Run as** picker lists the logins of the step endpoint's area first, then the others; a custom-URL step lists all of them.
 - Pre-flight logs in every login the run needs, once, before any thread fires (extending ADR 026's pre-flight), each to the runner's own override. A login that fails stops the run before it starts, naming the login.
 - The step's stored run result records the login's name, so a run's view shows *Seller → Buyer → Admin*.
+- As built (AUTH-AREAS-5): **Run as** applies only while the step's own Auth is **Inherit from Project** (any other auth is the step's own, and the client then saves no login). The picker shows once the project has more than one login, and a login that no longer exists reads as the active login. The run result stores `loginName` inside the run's `steps` JSON, and only when the project has more than one login and the login sends auth.
 
 ### 8. History says which login sent a request
 

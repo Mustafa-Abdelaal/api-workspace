@@ -64,6 +64,7 @@ import {
 } from '@/lib/stepDraft'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
+import { StepRunAs } from '@/features/scenarios/components/StepRunAs'
 import type { Endpoint, HttpMethod } from '@/types/endpoint'
 import type { ProjectDefaultHeader } from '@/types/project'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
@@ -210,7 +211,10 @@ export function ScenarioStepCard({
   const { data: endpoints } = useEndpointList(projectId)
   const { data: resources } = useResourceList(projectId)
   // A custom-URL step is governed by the default area (ADR 039 §1).
-  const inheritedLabel = useInheritedAuth(projectId, step.mode === 'endpoint' ? step.endpointId : null).label
+  const inheritedAuth = useInheritedAuth(projectId, step.mode === 'endpoint' ? step.endpointId : null, step.authLoginId)
+  const inheritedLabel = inheritedAuth.label
+  // The login picked in Run as, for the collapsed header (only while it still exists).
+  const runAsLoginName = step.authType === 'inherit' && step.authLoginId && inheritedAuth.login?.id === step.authLoginId ? inheritedAuth.login.name : null
   const boundEndpoint = useMemo(
     () =>
       step.mode === 'endpoint' && step.endpointId
@@ -288,6 +292,14 @@ export function ScenarioStepCard({
             </span>
             {!step.enabled && (
               <span className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground">skipped</span>
+            )}
+            {runAsLoginName && (
+              <span
+                className="max-w-28 shrink-0 truncate rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
+                title={`Run as ${runAsLoginName}: this step sends that login, whichever one is active.`}
+              >
+                as {runAsLoginName}
+              </span>
             )}
             {step.url && (
               <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]">
@@ -617,6 +629,16 @@ export function ScenarioStepCard({
               suggestions={headerSuggestions}
               projectId={projectId}
               inheritedLabel={inheritedLabel}
+              runAsPinned={runAsLoginName !== null}
+              disabled={isPending}
+            />
+            <StepRunAs
+              stepKey={step.key}
+              projectId={projectId}
+              endpointId={step.mode === 'endpoint' ? step.endpointId : null}
+              inherits={step.authType === 'inherit'}
+              value={step.authLoginId}
+              onChange={(authLoginId) => onUpdate({ authLoginId })}
               disabled={isPending}
             />
           </div>

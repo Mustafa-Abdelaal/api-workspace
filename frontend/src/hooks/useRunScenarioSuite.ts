@@ -41,8 +41,9 @@ import type { Project, ProjectDefaultHeader } from '@/types/project'
 import type { ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
-/** What `inherit` resolves to for a step: the runner's active login in its endpoint's area (ADR 039 §1). */
-type InheritedFor = (step: ScenarioStep) => Pick<InheritedAuth, 'authType' | 'authConfig'>
+/** What `inherit` resolves to for a step: the login it runs as (ADR 039 §7), else the runner's active
+ *  login in its endpoint's area (ADR 039 §1). */
+type InheritedFor = (step: ScenarioStep) => Pick<InheritedAuth, 'authType' | 'authConfig' | 'login'>
 
 /** A login a run can log in with in its pre-flight, and the variable its token goes to. */
 interface AutomatedLogin {
@@ -227,29 +228,35 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     endpointId: null,
   })
 
-  // `inherit` on a step resolves to the runner's active login in the step endpoint's area (ADR 039
-  // §1); a custom-URL step is governed by the default area.
+  // `inherit` on a step resolves to the login it runs as (ADR 039 §7), else the runner's active login
+  // in the step endpoint's area (ADR 039 §1); a custom-URL step is governed by the default area.
   const resolveInherited = useInheritedAuthResolver(suite.project_id)
-  const inheritedFor = useCallback<InheritedFor>((step) => resolveInherited(step.endpoint_id), [resolveInherited])
+  const inheritedFor = useCallback<InheritedFor>(
+    (step) => resolveInherited(step.endpoint_id, step.auth_type === 'inherit' ? step.auth_login_id : null),
+    [resolveInherited],
+  )
 
   // Login Token Automation (UX-workflow-login-automation-ignored): a run whose steps send a login's
   // token variable logs that login in once in its pre-flight when its token is empty, like the
   // Client Credentials fetch below — never once per thread, and never as an automatic retry. The
-  // candidates are each area's active login (ADR 039 §3) that logs in by itself; it needs an
-  // environment, whose own override the token goes to (§4).
+  // candidates are each area's active login (ADR 039 §3) and every login a step runs as (§7) that
+  // logs in by itself; it needs an environment, whose own override the token goes to (§4).
   const { data: authAreas } = useAuthAreas(suite.project_id)
   const loginCount = useMemo(() => (authAreas ?? []).reduce((n, area) => n + area.logins.length, 0), [authAreas])
   const automatedLogins = useMemo<AutomatedLogin[]>(() => {
     if (!governingEnvironmentId) return []
     const logins: AutomatedLogin[] = []
-    for (const area of authAreas ?? []) {
-      const login = activeLoginOf(area)
+    const candidates = [
+      ...(authAreas ?? []).map(activeLoginOf),
+      ...suite.steps.map((step) => (step.auth_login_id ? inheritedFor(step).login : null)),
+    ]
+    for (const login of candidates) {
       if (!hasLoginAutomation(login)) continue
       const tokenKey = unwrapVariableKey(login.token_variable_key).trim()
       if (tokenKey && !logins.some((entry) => entry.tokenKey === tokenKey)) logins.push({ login, tokenKey })
     }
     return logins
-  }, [authAreas, governingEnvironmentId])
+  }, [authAreas, governingEnvironmentId, suite.steps, inheritedFor])
   const { refreshWithResult: refreshLoginToken, isPending: isRefreshingLoginToken } = useRefreshAuthToken({
     projectId: suite.project_id,
     environmentId: governingEnvironmentId,
@@ -648,10 +655,15 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           { length: Math.max(step.thread_count ?? suite.thread_count, 1) },
           (_, i) => i,
         )
+        // The login this step sends, by name, once the project has more than one (ADR 039 §7): the run
+        // view reads *Seller → Buyer → Admin*, and History keeps the name if the login is renamed.
+        const ownAuthorization = Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')
+        const login = step.auth_type === 'inherit' && loginCount > 1 && !ownAuthorization ? inheritedFor(step).login : null
         return {
           stepId: step.id,
           label: step.label,
           blocking: step.blocking,
+          ...(login && login.auth_type !== 'none' ? { loginName: login.name } : {}),
           // So History marks the step detached for this run (ADR 037 §6.4).
           ...(step.detached_from ? { detachedFrom: step.detached_from } : {}),
           threads: stepThreadIndexes.map((threadIndex) => ({

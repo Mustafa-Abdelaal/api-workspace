@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetIndex, governingAreaId, loginAuthConfig, resolveInheritedAuth, targetsFromSelection } from './authAreas'
+import { buildTargetIndex, governingAreaId, loginAuthConfig, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
 import { makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import type { AuthArea } from '@/types/authArea'
 import type { Folder } from '@/types/folder'
@@ -125,6 +125,21 @@ describe('resolveInheritedAuth (ADR 039 §1, §3)', () => {
     expect(resolveInheritedAuth({ ...sources, areas: [areas[0]] }, 'e3').label).toBeNull()
   })
 
+  it("sends the login a step runs as, over the area's active one, in any area", () => {
+    const pinned = resolveInheritedAuth(sources, 'e3', 'login-seller')
+    expect(pinned.login?.id).toBe('login-seller')
+    expect(pinned.authType).toBe('basic')
+    expect(pinned.label).toBe('Landlord API · Seller')
+    // A login of another area than the endpoint's.
+    expect(resolveInheritedAuth(sources, 'e1', 'login-buyer').login?.id).toBe('login-buyer')
+    expect(resolveInheritedAuth(sources, null, 'login-tenant').area?.id).toBe('tenant')
+  })
+
+  it('ignores a run-as login that no area holds, and follows the active login', () => {
+    expect(resolveInheritedAuth(sources, 'e3', 'login-deleted').login?.id).toBe('login-buyer')
+    expect(resolveInheritedAuth(sources, 'e3', null).login?.id).toBe('login-buyer')
+  })
+
   it("sends the default area's login on an area with no login yet", () => {
     const empty = makeAuthArea('p', { id: 'tenant', name: 'Tenant API', is_default: false, folder_ids: ['api'], logins: [] })
     const resolved = resolveInheritedAuth({ ...sources, areas: [areas[0], empty] }, 'e1')
@@ -143,5 +158,21 @@ describe('loginAuthConfig', () => {
 
   it('sends nothing for a No Auth login', () => {
     expect(loginAuthConfig(makeAuthLogin('p'), true)).toBeNull()
+  })
+})
+
+describe('runAsGroups (ADR 039 §7)', () => {
+  const areas = [
+    makeAuthArea('p', { id: 'default', name: 'Everything else', logins: [makeAuthLogin('p', { id: 'l-default' })] }),
+    makeAuthArea('p', { id: 'tenant', name: 'Tenant API', is_default: false, logins: [makeAuthLogin('p', { id: 'l-seller' }), makeAuthLogin('p', { id: 'l-buyer' })] }),
+    makeAuthArea('p', { id: 'empty', name: 'Landlord API', is_default: false, logins: [] }),
+  ]
+
+  it("lists the step endpoint's area first, then the others, and leaves out an area with no login", () => {
+    expect(runAsGroups(areas, areas[1]).map((a) => a.id)).toEqual(['tenant', 'default'])
+  })
+
+  it('lists every area, in order, for a custom-URL step', () => {
+    expect(runAsGroups(areas, null).map((a) => a.id)).toEqual(['default', 'tenant'])
   })
 })

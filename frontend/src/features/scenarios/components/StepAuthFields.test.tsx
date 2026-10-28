@@ -4,6 +4,16 @@ import { describe, expect, it, vi } from 'vitest'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { StepAuthFields } from './StepAuthFields'
 
+describe('StepAuthFields — Inherit', () => {
+  it('names the login the step inherits, or the one it runs as when picked (ADR 039 §7)', () => {
+    const { rerender } = render(<StepAuthFields authType="inherit" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" inheritedLabel="Tenant API · Seller" />)
+    expect(screen.getByText(/the login this step's area sends/)).toHaveTextContent('Inherits Tenant API · Seller')
+
+    rerender(<StepAuthFields authType="inherit" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" inheritedLabel="Tenant API · Buyer" runAsPinned />)
+    expect(screen.getByText(/whichever login is active/)).toHaveTextContent('Runs as Tenant API · Buyer')
+  })
+})
+
 describe('StepAuthFields', () => {
   it('renders the type selector with No Auth active by default', () => {
     render(<StepAuthFields authType="none" authConfig={null} onChange={vi.fn()} suggestions={[]} projectId="proj-1" />)

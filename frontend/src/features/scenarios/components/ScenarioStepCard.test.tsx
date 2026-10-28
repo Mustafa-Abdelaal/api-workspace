@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockProjects, mockEndpoints, mockResources } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockResources, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import { ScenarioStepCard } from './ScenarioStepCard'
 import { newStepDraft, type DryRunResult, type StepDraft, type StepFieldTouched, type StepUrlContext } from '@/lib/stepDraft'
 import type { ProjectDefaultHeader } from '@/types/project'
@@ -778,5 +778,65 @@ describe('ScenarioStepCard — collapsed', () => {
       dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' },
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
+})
+
+describe('ScenarioStepCard — Run as (ADR 039 §7)', () => {
+  const sellerAndBuyer = () => [
+    makeAuthArea(projectId, {
+      logins: [
+        makeAuthLogin(projectId, { id: 'login-seller', name: 'Seller' }),
+        makeAuthLogin(projectId, { id: 'login-buyer', name: 'Buyer', position: 1 }),
+      ],
+    }),
+  ]
+
+  it('offers the picker on an Inherit step once the project has several logins, and saves the pick on the step', async () => {
+    server.use(authAreasHandler(projectId, sellerAndBuyer()))
+    const onUpdate = vi.fn()
+    const user = userEvent.setup()
+    renderCard({ step: { authType: 'inherit' }, onUpdate })
+
+    await user.click(await screen.findByRole('combobox', { name: 'Run as' }))
+    await user.click(await screen.findByRole('option', { name: 'Buyer' }))
+    expect(onUpdate).toHaveBeenCalledWith({ authLoginId: 'login-buyer' })
+  })
+
+  it('says the step runs as the picked login', async () => {
+    server.use(authAreasHandler(projectId, sellerAndBuyer()))
+    renderCard({ step: { authType: 'inherit', authLoginId: 'login-buyer' } })
+
+    expect(await screen.findByText(/Runs as/)).toHaveTextContent('Runs as Everything else · Buyer')
+  })
+
+  it('has no picker on a step with its own auth, only a hint, and nothing with a single login', async () => {
+    server.use(authAreasHandler(projectId, sellerAndBuyer()))
+    const own = renderCard({ step: { authType: 'bearer', authConfig: { type: 'bearer' } } })
+    expect(await screen.findByText('Set Auth to Inherit from Project to pick which login this step runs as.')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Run as' })).not.toBeInTheDocument()
+    own.unmount()
+
+    server.use(authAreasHandler(projectId, [makeAuthArea(projectId)]))
+    renderCard({ step: { authType: 'inherit' } })
+    await screen.findByText(/Uses the project's default auth configuration/)
+    expect(screen.queryByRole('combobox', { name: 'Run as' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Set Auth to Inherit from Project to pick/)).not.toBeInTheDocument()
+  })
+
+  it('tags a collapsed step with the login it runs as', async () => {
+    server.use(authAreasHandler(projectId, sellerAndBuyer()))
+    renderCard({ isCollapsed: true, step: { authType: 'inherit', authLoginId: 'login-buyer' } })
+    expect(await screen.findByText('as Buyer')).toBeInTheDocument()
+  })
+
+  it('tags a collapsed step with no pick, or whose login is gone, with nothing', async () => {
+    server.use(authAreasHandler(projectId, sellerAndBuyer()))
+    const none = renderCard({ isCollapsed: true, step: { authType: 'inherit', authLoginId: null } })
+    await screen.findByText('(untitled step)').catch(() => undefined)
+    expect(screen.queryByText(/^as /)).not.toBeInTheDocument()
+    none.unmount()
+    renderCard({ isCollapsed: true, step: { authType: 'inherit', authLoginId: 'login-deleted' } })
+    await screen.findByText('Register')
+    expect(screen.queryByText(/^as /)).not.toBeInTheDocument()
   })
 })

@@ -48,6 +48,7 @@ const suite: ScenarioSuite = {
       auth_config: null,
       blocking: true,
       enabled: true,
+      auth_login_id: null,
       endpoint_private_to: null,
       detached_from: null,
       detached_dismissed_by_name: null,
@@ -74,6 +75,7 @@ const suite: ScenarioSuite = {
       auth_config: null,
       blocking: true,
       enabled: true,
+      auth_login_id: null,
       endpoint_private_to: null,
       detached_from: null,
       detached_dismissed_by_name: null,
@@ -560,6 +562,7 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         enabled: true,
+        auth_login_id: null,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -745,6 +748,7 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         enabled: true,
+        auth_login_id: null,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -771,6 +775,7 @@ describe('useRunScenarioSuite', () => {
         auth_config: null,
         blocking: true,
         enabled: true,
+        auth_login_id: null,
         endpoint_private_to: null,
         detached_from: null,
         detached_dismissed_by_name: null,
@@ -2153,6 +2158,126 @@ describe('useRunScenarioSuite', () => {
       expect(loginsBy.sort()).toEqual(['alice', 'lord'])
       expect(seen).toEqual({ one: 'Bearer alice-token', two: 'Bearer lord-token' })
       expect(rendered.result.current.run?.status).toBe('done')
+    })
+
+    describe('Run as (ADR 039 §7)', () => {
+      const sellerAndBuyer = (buyer: Partial<ReturnType<typeof makeAuthLogin>> = {}) => [
+        makeAuthArea('proj-1', {
+          logins: [
+            makeAuthLogin('proj-1', {
+              id: 'login-seller', name: 'Seller', auth_type: 'bearer', auth_config: null, login_endpoint_id: 'endpoint-login',
+              token_path: 'token', username: 'alice', password: 'secret', token_variable_key: 'token_seller',
+            }),
+            makeAuthLogin('proj-1', {
+              id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer', auth_config: null, login_endpoint_id: 'endpoint-login',
+              token_path: 'token', username: 'bob', password: 'bpw', token_variable_key: 'token_buyer', ...buyer,
+            }),
+          ],
+        }),
+      ]
+      const runAsSuite = (pin: string | null): ScenarioSuite => ({
+        ...suite,
+        thread_count: 1,
+        steps: [
+          { ...suite.steps[0], auth_type: 'inherit', auth_config: null },
+          { ...suite.steps[1], auth_type: 'inherit', auth_config: null, auth_login_id: pin },
+        ],
+      })
+
+      it("sends a step with the login it runs as, over the active one, logs it in, and records each step's login", async () => {
+        mockLoginAutomation()
+        const loginsBy: string[] = []
+        const seen: Record<string, string | null> = {}
+        server.use(
+          authAreasHandler('proj-1', sellerAndBuyer()),
+          http.post(LOGIN_URL, async ({ request }) => {
+            const body = (await request.json()) as { username: string }
+            loginsBy.push(body.username)
+            return HttpResponse.json({ token: `${body.username}-token` })
+          }),
+          http.get(STEP_ONE_URL, ({ request }) => { seen.one = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+          http.get(STEP_TWO_URL, ({ request }) => { seen.two = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+        )
+
+        const rendered = renderHookWithProviders(() => useRunScenarioSuite(runAsSuite('login-buyer')))
+        await waitFor(() => expect(rendered.result.current.loginToken.stepIds.size).toBe(2))
+        await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+        expect(rendered.result.current.unresolvedVariables).toEqual([])
+        await act(async () => { await rendered.result.current.execute() })
+
+        expect(loginsBy.sort()).toEqual(['alice', 'bob'])
+        expect(seen).toEqual({ one: 'Bearer alice-token', two: 'Bearer bob-token' })
+        expect(rendered.result.current.run?.status).toBe('done')
+        expect(rendered.result.current.run?.steps.map((step) => step.loginName)).toEqual(['Seller', 'Buyer'])
+      })
+
+      it("records no login for a step that sends its own Authorization header", async () => {
+        mockLoginAutomation()
+        server.use(
+          authAreasHandler('proj-1', sellerAndBuyer()),
+          http.post(LOGIN_URL, () => HttpResponse.json({ token: 'seller-token' })),
+          http.get(STEP_ONE_URL, () => HttpResponse.json({ ok: true })),
+          http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true })),
+        )
+        const own: ScenarioSuite = {
+          ...runAsSuite('login-buyer'),
+          steps: runAsSuite('login-buyer').steps.map((step) => ({ ...step, headers: { Authorization: 'Bearer own-token' } })),
+        }
+
+        const rendered = renderHookWithProviders(() => useRunScenarioSuite(own))
+        await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+        await waitFor(() => expect(rendered.queryClient.getQueryData(authAreasQueryKey('proj-1'))).toBeDefined())
+        await act(async () => { await rendered.result.current.execute() })
+
+        expect(rendered.result.current.run?.status).toBe('done')
+        expect(rendered.result.current.run?.steps.map((step) => step.loginName)).toEqual([undefined, undefined])
+      })
+
+      it('ignores a login that no longer exists and follows the active one', async () => {
+        mockLoginAutomation()
+        const seen: Record<string, string | null> = {}
+        server.use(
+          authAreasHandler('proj-1', sellerAndBuyer()),
+          http.post(LOGIN_URL, () => HttpResponse.json({ token: 'seller-token' })),
+          http.get(STEP_ONE_URL, ({ request }) => { seen.one = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+          http.get(STEP_TWO_URL, ({ request }) => { seen.two = request.headers.get('Authorization'); return HttpResponse.json({ ok: true }) }),
+        )
+
+        const rendered = renderHookWithProviders(() => useRunScenarioSuite(runAsSuite('login-deleted')))
+        await waitFor(() => expect(rendered.result.current.loginToken.stepIds.size).toBe(2))
+        await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+        await act(async () => { await rendered.result.current.execute() })
+
+        expect(seen).toEqual({ one: 'Bearer seller-token', two: 'Bearer seller-token' })
+        expect(rendered.result.current.run?.steps.map((step) => step.loginName)).toEqual(['Seller', 'Seller'])
+      })
+
+      it('blocks the run before anything is sent, naming the login a step runs as, when that login fails', async () => {
+        mockLoginAutomation()
+        let stepCalls = 0
+        server.use(
+          authAreasHandler('proj-1', sellerAndBuyer()),
+          http.post(LOGIN_URL, async ({ request }) => {
+            const body = (await request.json()) as { username: string }
+            return body.username === 'bob'
+              ? HttpResponse.json({ message: 'bad credentials' }, { status: 422 })
+              : HttpResponse.json({ token: 'seller-token' })
+          }),
+          http.get(STEP_ONE_URL, () => { stepCalls++; return HttpResponse.json({ ok: true }) }),
+          http.get(STEP_TWO_URL, () => { stepCalls++; return HttpResponse.json({ ok: true }) }),
+        )
+
+        const rendered = renderHookWithProviders(() => useRunScenarioSuite(runAsSuite('login-buyer')))
+        await waitFor(() => expect(rendered.result.current.loginToken.stepIds.size).toBe(2))
+        await waitFor(() => expect(rendered.queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+        await act(async () => { await rendered.result.current.execute() })
+
+        expect(stepCalls).toBe(0)
+        expect(rendered.result.current.run).toMatchObject({
+          status: 'blocked',
+          blockReason: expect.stringContaining('Login Token Automation of "Buyer" couldn\'t get a token for {{token_buyer}}'),
+        })
+      })
     })
 
     it('blocks the run, naming the automation and with nothing sent, when the login fails', async () => {

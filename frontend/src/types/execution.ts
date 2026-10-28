@@ -31,6 +31,8 @@ export interface JournalEntry {
   status: number
   durationMs: number
   timestamp: string
+  /** The login the request was sent with (ADR 039 §8); missing on rows saved before, and when it sent none. */
+  loginName?: string | null
   request: ExecutionRequest
   response: ExecutionResponse
 }

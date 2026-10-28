@@ -198,6 +198,15 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
             detached
           </span>
         )}
+        {/* The login this step sent (ADR 039 §7): the name as it was when the step ran. */}
+        {step.loginName && (
+          <span
+            className="max-w-28 truncate rounded-sm border border-border px-1 font-sans text-[10px] text-muted-foreground"
+            title={`This step sent the login ${step.loginName}.`}
+          >
+            as {step.loginName}
+          </span>
+        )}
         {spread !== null && (
           <span
             className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground"
