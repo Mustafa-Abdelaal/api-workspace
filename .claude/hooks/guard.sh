@@ -3,6 +3,7 @@
 # "Escalate Only When" list: things the agent must never do on its own.
 #   deny → never allowed (bypassing verification, discarding uncommitted work, wiping the dev DB)
 #   ask  → allowed only with the user's explicit OK (secrets, rollbacks/drops, weakening the gates)
+#   While a batch-run worker owns the tree (batch-worker-* marker), every ask becomes a deny: nobody can answer.
 # A guardrail for a good-faith agent, not a security boundary.
 
 set -uo pipefail
@@ -10,8 +11,22 @@ set -uo pipefail
 INPUT="$(cat)"
 TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // ""')"
 
+# unattended_batch_run: true while a batch-run worker owns the tree (the coordinator's fresh
+# batch-worker-* marker from ANY session, expiring after 4h like stop-verify.sh). Nobody is there to answer a prompt.
+unattended_batch_run() {
+  local gd
+  gd="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --git-dir 2>/dev/null)" || return 1
+  case "$gd" in /*) ;; *) gd="${CLAUDE_PROJECT_DIR:-.}/$gd" ;; esac
+  [ -n "$(find "$gd/claude-verify" -maxdepth 1 -name 'batch-worker-*' -mmin -240 2>/dev/null)" ]
+}
+
 decide() {
   # decide <deny|ask> <reason>
+  # In an unattended batch run an `ask` would stall the whole queue until the user returns, so it
+  # becomes a deny: stricter than asking, never looser. The worker parks the item (batch-run skill).
+  if [ "$1" = ask ] && unattended_batch_run; then
+    set -- deny "$2 [Unattended batch-run: there is nobody to confirm, so this is denied. Do not work around it: report the item PARKED with the exact command.]"
+  fi
   jq -n --arg d "$1" --arg r "$2" \
     '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: $d, permissionDecisionReason: $r}}'
   exit 0

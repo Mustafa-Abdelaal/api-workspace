@@ -10,14 +10,18 @@ You are the **coordinator**. You never edit code, run tests or read diffs. Your 
 
 The user may be away for the whole run. **Never stop to ask mid-run.** Anything that needs the user goes on the *Needs you* list and the queue moves on. Every rule in CLAUDE.md still applies, including §1a *Escalate Only When*. This skill only changes who does each step.
 
+**Models (owner decision 2026-10-28, cost):** workers implement on **Sonnet**; the `reviewer` and `product-owner` reviews run on **Opus**. Pass `model: "sonnet"` on every worker Agent call (a fresh worker, a replacement worker, a retry) and `model: "opus"` on every `reviewer` and `product-owner` Agent call (the first review and any re-review). The `model` parameter overrides whatever the coordinator itself runs on. Reviews cost only about $1–3 each, so the quality check stays strong while the expensive implementation work moves to the cheaper model. A worker that is messaged again (SendMessage) keeps its model.
+
 Subagents cannot launch subagents, so a worker can't run its own review. That is why you run the reviewer between a worker's verify step and its commit. Workers run in the background, and you are notified when each one reports.
 
-**Precondition:** an unattended run needs a permission mode that lets workers run `git add`, `git commit` and `git stash` without a prompt, and lets you write under `.git/` (the ledger, and `mkdir`/`touch`/`rm` for the worker marker). Auto mode covers this; otherwise allow those commands. Otherwise the first commit stalls or is denied. If a worker reports a denied command, park that item. Never route around the denial.
+**Precondition:** an unattended run needs a permission mode that lets workers run `git add`, `git commit` and `git stash` without a prompt, and lets you run `git status` and `git stash push/list/show/pop` (the coordinator preserves the user's uncommitted work with them, §1), and lets you write under `.git/` (the ledger, and `mkdir`/`touch`/`rm` for the worker marker). Auto mode covers this; otherwise allow those commands. Otherwise the first commit stalls or is denied. If a worker reports a denied command, park that item. Never route around the denial.
+
+**No prompts mid-run.** While the worker marker (§1) exists, `.claude/hooks/guard.sh` turns every confirmation it would ask for (dev-DB rollbacks, secrets files, gate files, destructive SQL, named-path restores) into a plain denial, so an unattended run never waits for a click. A denial parks the item and the queue moves on. The marker is the only switch, and it is per repo, not per session: while it exists, your own interactive session in this repo gets denials too. Outside a run the guard asks as before. A leftover marker from a crashed run expires after 4 hours.
 
 ## 0. Intake (once)
 
 1. Read the work from the arguments. If it names a file or a doc section (`docs/backlog.md § X`, an audit report), read only that part.
-2. Split it into **items**, one per independently shippable slice. Give each a short id (`B1`, `B2`…) and a one-line statement in the user's terms. Keep the user's wording for anything about product or UX.
+2. Split it into **items**, one per independently shippable slice. Give each a short id (`B1`, `B2`…) and a one-line statement in the user's terms. If the item's backlog entry or the pasted list carries a **Brief** (decisions made, files to touch, a feature to copy, tests that prove it, known traps), keep it verbatim with the item. Never write or guess a brief yourself: you read no code, and a worker explores faster than you can. Keep the user's wording for anything about product or UX.
 3. Leave these out before dispatching anything. They go straight onto the *Needs you* list:
    - anything clearly out of scope (CLAUDE.md §1),
    - anything on the §1a *Escalate* list (contract break, destructive migration, gate change, secrets…),
@@ -25,7 +29,8 @@ Subagents cannot launch subagents, so a worker can't run its own review. That is
    For each one, write the question with 2–3 options and your recommendation. If you're unsure, dispatch the item. The worker runs the full scope check and can park it.
 4. Group the rest into **batches**, run in order:
    - 1–3 items per batch (`--batch=N` caps it). Group items that touch the same module or files.
-   - A large item (new domain, migration, multi-layer feature) is a batch of its own.
+   - A **large item is a batch of its own, one item, one worker.** Large means any of: it adds a migration, a new domain (model/controller/service) or a new panel or page; it spans backend and frontend; or you expect it to touch more than about 15 files. A worker's cost grows with its context size times its number of calls, so a worker that carries three big slices costs far more than three workers that carry one each.
+   - **Split an item that is too big even for one worker** (several independent behaviours, or more than about 25 files) into sub-items at intake, each its own batch and its own commit (`B3a`, `B3b`…). Every sub-item must leave the app working and green on its own, and must not leave a half-built feature visible to a user: backend first behind an additive contract, UI last. Judge from the item text and docs only; you read no code. If you can't tell, don't split; the worker can (see `SPLIT` below).
    - Put items that others depend on first.
    - "High priority first" means the order of `docs/product/priorities.md`, then the backlog's severity, among the items the user's request actually covers. A *proposed* row is never in scope until the user promotes it; an item the file doesn't rank goes after the ranked ones.
 5. Write the ledger to `$(git rev-parse --git-dir)/batch-run.md`, outside the repo tree so it is never committed. It holds the items, the batches, a status per item (`queued | running | done <hash> | parked | failed`), the known pre-existing failures and the *Needs you* list. Update it after every step. If your context is compacted or the session restarts, re-read the ledger and carry on from it.
@@ -33,7 +38,17 @@ Subagents cannot launch subagents, so a worker can't run its own review. That is
 
 ## 1. Per batch: dispatch a worker
 
-Start one `general-purpose` agent per batch. **Only one worker runs at a time.** Workers share the working tree, the dev DB, the dev server and the git hooks. After dispatching, end your turn right away. You are re-invoked when the worker reports, so don't poll and don't start Monitors.
+Start one `general-purpose` agent per batch, with `model: "sonnet"`. **Only one worker runs at a time.** Workers share the working tree, the dev DB, the dev server and the git hooks. After dispatching, end your turn right away. You are re-invoked when the worker reports, so don't poll and don't start Monitors.
+
+**Preserve uncommitted work first.** Before each batch, set aside whatever is uncommitted in the tree (the user's own edits, untracked files, other sessions' work), so the worker starts from a clean tree: its `scripts/verify.sh` then judges only its own changes, and it can't commit someone else's half-done files. Do this before the marker is set and before the worker is dispatched:
+
+```bash
+if [ -n "$(git status --porcelain)" ]; then
+  git stash push -u -m "batch-run keep <run>/<batch id>"
+fi
+```
+
+Record in the ledger whether a stash was made (`keep <run>/<batch id>`, where `<run>` is the run's start date and time, e.g. `20261028-2231`, written in the ledger so every batch's name is unique across runs). This run owns the working tree while it lasts: tell the user that any editing they do in the repo meanwhile gets stashed out from under them. Restore it after the batch (§2 step 7). Never use `stash drop` or `stash clear`; the guard hook blocks them, and nothing here needs them.
 
 **Worker marker.** Right before every dispatch or SendMessage to a worker, set the marker. Clear it whenever a worker ends (its report arrives, it crashes or stops without one) and before you stop the run early, always before you review or reply:
 
@@ -59,11 +74,23 @@ each item below, one slice per commit, with these changes:
 - More than one item: implement and verify all of them, uncommitted, and say which files
   belong to which item. Commits stage whole files, so items that edit the same file will
   share one commit that names both. Say so in the report.
+- Item bigger than it looked (you expect more than about 25 files, or you are past the middle of
+  your budget with most of it unbuilt): don't push on. Finish the first self-contained slice
+  that leaves the tree green and shippable, leave the rest unbuilt, and report it as SPLIT
+  with the remaining sub-items, each stated in the user's terms.
 - Never ask the user anything. An item that needs the user's decision (CLAUDE.md §1a, or a
   UX/product direction the docs don't settle): don't build it. Report it as PARKED with
   the question, 2–3 options and your recommendation.
 - A tool call that is denied or needs approval: don't work around it. Report the item
-  PARKED with the exact command.
+  PARKED with the exact command. While the batch-run marker exists, the guard hook turns
+  every "ask" into a denial, so nothing ever waits for a click; plan for that.
+- Roll back a migration of your own (uncommitted, applied to the dev DB) only as ONE
+  standalone command, exactly `docker compose exec -T app php artisan migrate:rollback --step=N`
+  (N = how many of your own migrations; optional `cd <repo or backend dir> &&` before it and
+  `| tail -N` after it). Never chain it with `sed`, `grep`, `&&` or a second command, and
+  make any file edit in its own earlier call: the guard only lets the standalone form
+  through, and denies the rest. Any other `migrate:rollback`, `migrate:refresh` or
+  `migrate:fresh` is not yours to run: PARK the item.
 - Verification still red after an honest fix attempt: report FAILED with the failing
   command, the root cause, the files involved and any migration you applied to the dev
   DB. Don't commit or revert.
@@ -77,35 +104,45 @@ each item below, one slice per commit, with these changes:
   close. Leave no Monitors or watch loops behind.
 - Already failing before you started (not yours to fix): <pre-existing failures | none>
 
-Items:
+Items (with each item's Brief verbatim when it has one: treat its decisions as settled and
+its traps as real, and check its file list against the repo before trusting it):
 <B1 — statement>
 <B2 — statement>
 
 Report back in at most 15 lines, and nothing else (no diffs, no test output):
-- per item: DONE-UNCOMMITTED (files) | PARKED (question, options, recommendation) | FAILED (why)
+- per item: DONE-UNCOMMITTED (files) | SPLIT (files done, remaining sub-items) | PARKED (question, options, recommendation) | FAILED (why)
 - live UI: what you walked, which themes | n/a
 - whether each item qualifies for a review skip under feature-development §6, and why
 - Decisions: each non-obvious choice, one line each
 ```
 
-**Worker can't be messaged** (gone, crashed, or stopped without a report): run `git status --short`. If the tree holds that batch's files, start a fresh worker with the same prompt plus "Continue from the current uncommitted tree. Files <X> belong to item <Y>." Add any findings still to apply. Never fix code yourself.
+**Worker can't be messaged** (gone, crashed, or stopped without a report): run `git status --short` (the tree was clean at the start of the batch, so whatever is there is that batch's work). If the tree holds that batch's files, start a fresh worker (again `model: "sonnet"`) with the same prompt plus "Continue from the current uncommitted tree. Files <X> belong to item <Y>." Add any findings still to apply. Never fix code yourself.
 
 ## 2. Review and commit (you run it)
 
 Do these steps in order when a report arrives:
 
-1. **Set FAILED items aside first.** If any item is FAILED, or is PARKED with files left in the tree, have the worker stash it (§3), re-run `scripts/verify.sh`, and confirm green before anything is reviewed. Otherwise the reviewer reviews broken code, and pre-commit fails the good items. If a FAILED item shares a file with a DONE item, stash both and mark both `failed`. Never commit an item whose file went into the stash. Still red after the stash → stash the whole batch, mark every item `failed`, and move on.
-2. **Decide on review.** Apply feature-development §6 to the DONE items, for the code review and the product review separately. Use the worker's answer, but you decide. When in doubt, review. No code review needed → `review: n/a — <reason>`; no item a user would notice → `product: n/a — <reason>`. Neither needed → skip to step 5.
-3. **Review.** Launch the `reviewer` subagent with the item statements as the user gave them and the changed files. One review covers the whole batch. When any item changes what a user sees or can do, launch the `product-owner` subagent too, in the same message and with the same inputs (alone, if the code review is skipped). Handle its findings as feature-development §6 says: a question it leaves for the owner goes on *Needs you*, and an item with a RETHINK verdict becomes PARKED and is stashed (§3), not committed.
-4. **Fix, uncommitted.** Send the reviewer's Critical and Important findings and the product review's Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply and the product review's *Record* notes to write into `docs/product/`. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. If the fixes were non-trivial, run the reviewer again (at most 2 rounds in total, as in feature-development §6). Findings still open after that go into the commit report and onto *Needs you*.
-5. **Commit.** Tell the worker to commit, one commit per item (items sharing a file share one commit), with the §4a.10 report. Give it the final review and product review outcomes to state, and the exact trailer line from this session's attribution reminder, e.g. `Co-Authored-By: Claude <model> <noreply@anthropic.com>`. `.githooks/commit-msg` only enforces the report when that trailer is present. The worker replies with the hashes.
+1. **Escalate a FAILED item to Opus before setting it aside.** A FAILED report from a Sonnet worker means an honest fix attempt did not get verification green. Before giving up on the item, start one fresh worker with `model: "opus"` (a worker's model can't change mid-flight, so it is a new Agent call, with the marker set as in §1) and the same worker prompt, plus: the Sonnet worker's FAILED report (command, root cause, files), "Continue from the current uncommitted tree. Files <X> belong to this item; files <Y> belong to other items in the batch and are done, leave them alone", and the item's brief if there is one. Only the failed item goes to it. Mark it `escalated` in the ledger. Only a FAILED item escalates: PARKED items are the user's decisions, not a capability gap, and a worker that was already Opus doesn't escalate further. Opus succeeds → the item continues as DONE-UNCOMMITTED (the Sonnet failure does not count as a failed batch for §3). Opus also reports FAILED → go on to the next step.
+2. **Set FAILED items aside.** If any item is still FAILED, or is PARKED with files left in the tree, have a worker stash it (§3), re-run `scripts/verify.sh`, and confirm green before anything is reviewed. Otherwise the reviewer reviews broken code, and pre-commit fails the good items. If a FAILED item shares a file with a DONE item, stash both and mark both `failed`. Never commit an item whose file went into the stash. Still red after the stash → stash the whole batch, mark every item `failed`, and move on.
+3. **Decide on review.** Apply feature-development §6 to the DONE items, for the code review and the product review separately. Use the worker's answer, but you decide. When in doubt, review. No code review needed → `review: n/a — <reason>`; no item a user would notice → `product: n/a — <reason>`. Neither needed → skip to step 6.
+4. **Review.** Launch the `reviewer` subagent (`model: "opus"`) with the item statements as the user gave them and the changed files. One review covers the whole batch. When any item changes what a user sees or can do, launch the `product-owner` subagent too (`model: "opus"`), in the same message and with the same inputs (alone, if the code review is skipped). Handle its findings as feature-development §6 says: a question it leaves for the owner goes on *Needs you*, and an item with a RETHINK verdict becomes PARKED and is stashed (§3), not committed.
+5. **Fix, uncommitted.** Send the reviewer's Critical and Important findings and the product review's Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply and the product review's *Record* notes to write into `docs/product/`. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. If the fixes were non-trivial, run the reviewer again, still on Opus (at most 2 rounds in total, as in feature-development §6). A **Critical** finding still open after those rounds gets one more round on an Opus worker (a fresh Agent call with `model: "opus"`, marker set, the finding word for word, "continue from the current uncommitted tree"), then a last Opus review; anything still open after that, and any Important finding still open after the two rounds, goes into the commit report and onto *Needs you*.
+6. **Commit.** Tell the worker to commit, one commit per item (items sharing a file share one commit), with the §4a.10 report. Give it the final review and product review outcomes to state, and the exact trailer line from this session's attribution reminder, e.g. `Co-Authored-By: Claude <model> <noreply@anthropic.com>`. `.githooks/commit-msg` only enforces the report when that trailer is present. The worker replies with the hashes.
+
+7. **Restore the preserved work.** If this batch made a `keep` stash (§1), put it back now, after the commit and with no worker running. Find the stash by its message (`git stash list | grep -E ': (On [^:]+: )?batch-run keep <run>/<batch id>$'` (the `<run>` token keeps an old, unmerged stash from an earlier run out of the match)), then compare its files (`git stash show --include-untracked --name-only stash@{N}`) with the files this batch committed or left in a `batch-run <id>` failure stash:
+   - **No overlap** → `git stash pop --index stash@{N}` (`--index` keeps the user's staged changes staged; if it refuses, use a plain pop). Check `git status --short` shows the user's files back.
+   - **Overlap, or the pop reports a conflict** → don't resolve anything. If the pop already ran and conflicted, git keeps the stash; leave it there. Put on *Needs you* the stash name and the overlapping files, so the user merges it. The next batch then starts from the committed tree with nothing to preserve. Never `stash drop`.
+
+   This step runs on **every** exit from §2 for the batch: after the commit, after "move on" in step 2, and before an early stop under §3. The user's work is never left in a `keep` stash by anything but an overlap. Then the next batch's §1 starts, and stashes again whatever is uncommitted.
+
+SPLIT items: treat the part the worker finished as DONE (review and commit it like any other item), and insert its remaining sub-items right after the current batch, ahead of any item that depends on the original, as their own one-item batches, in order, with the worker's statement of each. Note the split in the ledger and in the final report.
 
 Keep only what the ledger needs: item → hash, review verdict and findings fixed, decisions, parked questions. Don't copy reviewer output or worker detail into later messages.
 
 ## 3. Failures
 
 - **FAILED item** (or a PARKED one with files in the tree): tell the worker to set its work aside with `git stash push -u -m "batch-run <id>: <reason>" -- <its files>`. The pathspec matters: it keeps the user's own untracked files out of the stash. Mark the item `failed`. Record the stash name, and any migration it applied to the dev DB, on *Needs you*. Never discard work.
-- **Same failure in two batches in a row** (environment, gates, a shared root cause): stop the run and report it. Don't burn the queue.
+- **Same failure in two batches in a row** (a Sonnet failure that the Opus escalation in §2 step 1 fixed doesn't count; an item that failed on Opus too does) (environment, gates, a shared root cause): stop the run and report it. Don't burn the queue.
 - **Stop hook blocks you while a worker is running:** the marker is missing or stale. Set it (§1), reply with one line ("worker running on <batch>") and end the turn. Never act on the output.
 
 ## 4. Close the run
@@ -114,7 +151,7 @@ After the last batch:
 
 1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 10 minutes), and clear the marker when it ends. Read only its tail.
 2. `graphify update .`
-3. Clean up: confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped, any Playwright browser gets closed, and `docker compose stop` runs if the containers were down when you started the run (step 6).
+3. Clean up: restore any `keep` stash still in the ledger (§2 step 7, same overlap rule), and list on *Needs you* any that overlapped (`git stash list`); confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped, any Playwright browser gets closed, and `docker compose stop` runs if the containers were down when you started the run (step 6).
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.
 5. Final reply, per CLAUDE.md §4a.10:
    - What shipped, per item, in user terms, with hashes.
