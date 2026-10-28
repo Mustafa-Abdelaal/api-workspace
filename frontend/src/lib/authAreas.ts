@@ -164,6 +164,48 @@ export function hasLoginAutomation(login: AuthLogin | null | undefined): login i
 }
 
 /**
+ * The picker's owner labels (`UX-area-picker-owner-labels`): for each folder or endpoint that
+ * another area covers today, that area's name, so ticking it can't quietly move it out of another
+ * area. Labels sit where ownership changes: a row whose parent already shows the same owner, or has
+ * the same one, gets none, so a folder of the default area doesn't label every endpoint inside it.
+ */
+export function ownerLabels(
+  areaId: string,
+  areas: AuthArea[],
+  folders: Pick<Folder, 'id' | 'parent_id'>[],
+  endpoints: Pick<Endpoint, 'id' | 'folder_id'>[],
+): Map<string, string> {
+  const index = buildTargetIndex(areas)
+  const names = new Map(areas.map((a) => [a.id, a.name]))
+  const foldersById = new Map(folders.map((f) => [f.id, f]))
+
+  const folderOwner = (folderId: string | null): string | null => {
+    const seen = new Set<string>()
+    let id = folderId
+    while (id && !seen.has(id)) {
+      seen.add(id)
+      const owner = index.byFolder.get(id)
+      if (owner) return owner
+      id = foldersById.get(id)?.parent_id ?? null
+    }
+    return index.defaultAreaId
+  }
+
+  const labels = new Map<string, string>()
+  const label = (rowId: string, owner: string | null, parentOwner: string | null) => {
+    const name = owner && owner !== areaId && owner !== parentOwner ? names.get(owner) : undefined
+    if (name) labels.set(rowId, name)
+  }
+  for (const folder of folders) {
+    label(folder.id, folderOwner(folder.id), folder.parent_id ? folderOwner(folder.parent_id) : null)
+  }
+  for (const endpoint of endpoints) {
+    label(endpoint.id, governingAreaId(endpoint, index, foldersById as Map<string, Folder>), endpoint.folder_id ? folderOwner(endpoint.folder_id) : null)
+  }
+  return labels
+}
+
+/**
  * Turns a picked set of endpoints into an area's targets. A folder whose every endpoint is picked
  * becomes a folder target (the topmost such folder), so endpoints a sync push adds to it later are
  * covered too; any other picked endpoint becomes an endpoint target. Unpicked endpoints inside a

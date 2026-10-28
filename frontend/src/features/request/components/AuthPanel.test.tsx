@@ -4,7 +4,8 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints } from '@/test/handlers'
+import { server } from '@/test/server'
+import { authAreasHandler, makeAuthArea, makeAuthLogin, mockUser, mockEndpoints } from '@/test/handlers'
 import { AuthPanel } from './AuthPanel'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -59,6 +60,17 @@ describe('AuthPanel', () => {
     expect(screen.getByText(/^Inherits/)).toHaveTextContent(
       "Inherits Tenant API · Seller (Bearer Token), your active login for this endpoint, set in Project Settings → Auth.",
     )
+  })
+
+  it('turns the inherited name into a switch-login menu once the area is known (UX-auth-tab-switch-inline)', async () => {
+    const seller = makeAuthLogin(PROJECT_ID, { id: 'login-seller', name: 'Seller', auth_type: 'bearer', token_variable_key: 'token_seller' })
+    const buyer = makeAuthLogin(PROJECT_ID, { id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer', token_variable_key: 'token_buyer' })
+    const tenant = makeAuthArea(PROJECT_ID, { logins: [seller, buyer], active_login_id: seller.id })
+    server.use(authAreasHandler(PROJECT_ID, [tenant]))
+    renderWithProviders(
+      <AuthPanel endpoint={makeEndpoint({ auth_type: 'inherit' })} projectId={PROJECT_ID} tabId={TAB_ID} projectDefaultAuthType="bearer" inheritedLabel="Everything else · Seller" inheritedAreaId={tenant.id} />,
+    )
+    expect(await screen.findByRole('button', { name: 'Everything else · Seller, switch login' })).toBeInTheDocument()
   })
 
   it('links the inherited auth to Project Settings → Auth (UX-settings-entry-hidden)', async () => {

@@ -23,6 +23,12 @@ const logsInByItself = (login: AuthLogin) => hasLoginAutomation(login as AuthLog
  *  credentials (a typed Bearer token, Basic, API key), which has nothing to log in. */
 export type LoginStatus = 'logged-in' | 'not-logged-in' | 'failed' | null
 
+export const LOGIN_STATUS_LABEL: Record<Exclude<LoginStatus, null>, string> = {
+  'logged-in': 'Logged in',
+  'not-logged-in': 'Not logged in',
+  failed: 'Failed',
+}
+
 /**
  * Switching logins (ADR 039 §5): picking a login whose token is empty for the active environment
  * logs in first, through the client dispatcher, and only then makes it the person's active login

@@ -346,6 +346,23 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
 
     await waitFor(() => expect(body).toEqual({ folder_ids: [folder.id], endpoint_ids: [endpoint.id] }))
   })
+
+  it('names the area that covers a folder or endpoint beside it in the picker, so ticking it can\'t move it unseen', async () => {
+    const tenant = makeArea({ id: 'area-tenant', name: 'Tenant API', is_default: false, logins: [] })
+    const orders = { ...endpoint, id: 'endpoint-orders', path: '/orders', folder_id: folder.id }
+    mockAreas([makeArea(), tenant, landlordArea])
+    mockTree([folder], [orders, endpoint])
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    const card = await screen.findByRole('region', { name: 'Tenant API' })
+    await user.click(await within(card).findByRole('button', { name: 'Choose folders and endpoints…' }))
+    const dialog = await screen.findByRole('dialog')
+
+    // The folder and the root endpoint are Landlord API's; /orders inherits its folder's label.
+    expect(within(dialog).getAllByText('Landlord API')).toHaveLength(2)
+  })
+
   it('names the reason when saving a login\'s auth fails', async () => {
     server.use(
       http.put(`${API}/auth-logins/login-default`, () =>

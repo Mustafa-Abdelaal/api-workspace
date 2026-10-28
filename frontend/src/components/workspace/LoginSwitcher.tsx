@@ -1,36 +1,23 @@
 import { useEffect } from 'react'
-import { AlertCircle, ChevronDown, KeyRound, Loader2, RefreshCw, Settings } from 'lucide-react'
+import { AlertCircle, ChevronDown, KeyRound, Loader2, Settings } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuGroupLabel,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { AreaLoginGroup } from '@/components/workspace/AreaLoginGroup'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
-import { useLoginSwitch, type LoginStatus } from '@/hooks/useLoginSwitch'
+import { LOGIN_STATUS_LABEL, useLoginSwitch, type LoginStatus } from '@/hooks/useLoginSwitch'
 import { activeLoginOf } from '@/lib/authAreas'
 import { isMacPlatform } from '@/lib/platform'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
 import type { AuthLogin } from '@/types/authArea'
-
-const STATUS_LABEL: Record<Exclude<LoginStatus, null>, string> = {
-  'logged-in': 'Logged in',
-  'not-logged-in': 'Not logged in',
-  failed: 'Failed',
-}
-
-const STATUS_TEXT: Record<Exclude<LoginStatus, null>, string> = {
-  'logged-in': 'text-green-700 dark:text-green-400',
-  'not-logged-in': 'text-muted-foreground',
-  failed: 'text-red-700 dark:text-red-400',
-}
 
 const STATUS_DOT: Record<Exclude<LoginStatus, 'failed' | null>, string> = {
   'logged-in': 'bg-green-400',
@@ -90,8 +77,8 @@ export function LoginSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger
         className="h-6 max-w-44 px-2 flex items-center gap-1.5 rounded-md border border-border text-xs font-mono outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`Active login: ${login.name} (${area.name})${status ? `, ${STATUS_LABEL[status].toLowerCase()}` : ''}`}
-        title={`${login.name} (${area.name})${status ? `, ${STATUS_LABEL[status].toLowerCase()}` : ''} — switch with ${isMacPlatform() ? '⌥⇧L' : 'Alt+Shift+L'}`}
+        aria-label={`Active login: ${login.name} (${area.name})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''}`}
+        title={`${login.name} (${area.name})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''} — switch with ${isMacPlatform() ? '⌥⇧L' : 'Alt+Shift+L'}`}
       >
         <KeyRound size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="truncate">{login.name}</span>
@@ -110,53 +97,20 @@ export function LoginSwitcher() {
         <p className="px-2 pt-1 pb-1.5 text-[10px] text-muted-foreground">
           {environmentName ? `Status in ${environmentName}` : 'Pick an environment to log in'}
         </p>
-        {areas.filter((a) => a.logins.length > 0).map((entryArea, index) => {
-          const active = activeLoginOf(entryArea)
-          const activeStatus = active ? statusOf(active) : null
-          return (
-            <DropdownMenuGroup key={entryArea.id}>
-              {index > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuGroupLabel>{entryArea.name}</DropdownMenuGroupLabel>
-              <DropdownMenuRadioGroup
-                value={active?.id ?? ''}
-                onValueChange={(value: string) => {
-                  const next = entryArea.logins.find((l) => l.id === value)
-                  if (next) void switchTo(next)
-                }}
-              >
-                {entryArea.logins.map((entry) => {
-                  const entryStatus = statusOf(entry)
-                  // Why the last attempt failed stays readable after its toast is gone, without hovering.
-                  const failure = entryStatus === 'failed' ? failureOf(entry) : undefined
-                  return (
-                    <DropdownMenuRadioItem key={entry.id} value={entry.id} disabled={pending} title={failure ?? entry.name}>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate">{entry.name}</span>
-                          {pendingLoginId === entry.id ? (
-                            <span className="ml-auto flex items-center gap-1 text-[10px] text-muted-foreground">
-                              <Loader2 size={10} className="animate-spin" aria-hidden="true" />
-                              Logging in…
-                            </span>
-                          ) : entryStatus ? (
-                            <span className={cn('ml-auto text-[10px]', STATUS_TEXT[entryStatus])}>{STATUS_LABEL[entryStatus]}</span>
-                          ) : null}
-                        </span>
-                        {failure && <span className="truncate text-[10px] text-muted-foreground">{failure}</span>}
-                      </span>
-                    </DropdownMenuRadioItem>
-                  )
-                })}
-              </DropdownMenuRadioGroup>
-              {active && activeStatus && (
-                <DropdownMenuItem disabled={pending} onClick={() => void logInAgain(active)}>
-                  <RefreshCw size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-                  Log in again as {active.name}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-          )
-        })}
+        {areas.filter((a) => a.logins.length > 0).map((entryArea, index) => (
+          <DropdownMenuGroup key={entryArea.id}>
+            {index > 0 && <DropdownMenuSeparator />}
+            <DropdownMenuGroupLabel>{entryArea.name}</DropdownMenuGroupLabel>
+            <AreaLoginGroup
+              area={entryArea}
+              statusOf={statusOf}
+              failureOf={failureOf}
+              switchTo={switchTo}
+              logInAgain={logInAgain}
+              pendingLoginId={pendingLoginId}
+            />
+          </DropdownMenuGroup>
+        ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={manageLogins}>
           <Settings size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />

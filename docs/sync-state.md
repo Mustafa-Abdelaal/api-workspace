@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 1168ec4
+last_synced_commit: 239703e
+<!-- 2026-10-29 (UX-auth-tab-switch-inline + UX-area-picker-owner-labels): advanced 1168ec4..239703e; 239703e
+     (UX-history-no-sender) carries its own docs. The uncommitted slices on top (the Auth tab's inherited name as a login
+     menu; owner labels in the area folder picker) carry their own README (auth areas bullet), user and technical
+     project-management, backlog, priorities and features.md edits. No visual-guide screenshot shows an Auth tab's
+     inherited line with several logins or the area picker with other areas' rows, so none is stale. -->
 <!-- 2026-10-29 (UX-history-no-sender): advanced 3a84664..1168ec4; 1168ec4 (AUTH-AREAS-5) carries its own docs. The uncommitted
      slice on top (History rows record and show who sent them, Mine | Everyone filter, default Everyone) carries its own
      README (History bullet), user and technical history, ADR 039 note, backlog, priorities, feedback and features.md

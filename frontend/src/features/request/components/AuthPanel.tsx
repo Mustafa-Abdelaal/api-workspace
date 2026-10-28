@@ -5,6 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import { OAuth2AuthFields } from './OAuth2AuthFields'
+import { InheritedLoginMenu } from './InheritedLoginMenu'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import { migrateAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -33,9 +34,11 @@ interface AuthPanelProps {
   /** `Tenant API · Seller`: the area and login `inherit` sends, once the project has more than one
    *  login (ADR 039 §6). */
   inheritedLabel?: string | null
+  /** The area behind `inheritedLabel`; with it the name is a menu to switch that area's login. */
+  inheritedAreaId?: string | null
 }
 
-export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null, inheritedAreaId = null }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
@@ -240,7 +243,10 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
         <p className="text-xs text-muted-foreground">
           {inheritedFrom ? (
             <>
-              Inherits <span className="font-medium text-foreground">{inheritedFrom}</span>
+              Inherits{' '}
+              {inheritedAreaId
+                ? <InheritedLoginMenu projectId={projectId} areaId={inheritedAreaId} label={inheritedFrom} />
+                : <span className="font-medium text-foreground">{inheritedFrom}</span>}
               {inheritedLabel ? ` (${inheritedLabel})` : ''}, your active login for this endpoint, set in{' '}
             </>
           ) : (

@@ -78,12 +78,12 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** a **Secret** switch on each variable row (environment, project, global and personal override), defaulting from the current name rule so nothing changes on day one; every masking path reads the switch instead of the name.
 
 ### UX-area-picker-owner-labels The area folder picker labels endpoints another area already covers
-**Status:** proposed. **Found:** 2026-10-27 by the product review of AUTH-AREAS-2. **Level:** P3. **Size:** S.
+**Status:** SHIPPED 2026-10-29 (`ownerLabels`, `PostmanImportTree` `rowLabels`; a label only where ownership changes, so a folder's endpoints don't repeat it). **Found:** 2026-10-27 by the product review of AUTH-AREAS-2. **Level:** P3. **Size:** S.
 **Problem:** Project Settings → Auth → **Choose folders and endpoints…** opens with only the endpoints the area covers ticked. An unticked endpoint may be in *Everything else* or in another area, and the tree doesn't say which, so ticking it can move it out of another area without the editor noticing.
 **Recommended shape:** a small muted label with the owning area's name beside each folder or endpoint another area covers. The tree is the shared Postman-import picker (`PostmanImportTree`), which has no per-row label today, so this needs an optional label prop there.
 
 ### UX-auth-tab-switch-inline Switch login from the endpoint's Auth tab
-**Status:** proposed. **Found:** 2026-10-28 by the product review of AUTH-AREAS-4. **Level:** P3. **Size:** S.
+**Status:** SHIPPED 2026-10-29 (`InheritedLoginMenu`, `AreaLoginGroup` shared with the switcher). **Found:** 2026-10-28 by the product review of AUTH-AREAS-4. **Level:** P3. **Size:** S.
 **Problem:** an endpoint's Auth tab says *Inherits Tenant API · Seller*, but switching role means going up to the top-bar switcher; the line where you read which login a request sends can't change it.
 **Recommended shape:** make the area · login name a small menu with that area's logins (the switcher's statuses and **Log in again**), reusing `useLoginSwitch`, so a role is switched where the request is being looked at.
 

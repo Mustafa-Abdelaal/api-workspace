@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetIndex, governingAreaId, loginAuthConfig, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
+import { buildTargetIndex, governingAreaId, loginAuthConfig, ownerLabels, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
 import { makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import type { AuthArea } from '@/types/authArea'
 import type { Folder } from '@/types/folder'
@@ -174,5 +174,29 @@ describe('runAsGroups (ADR 039 §7)', () => {
 
   it('lists every area, in order, for a custom-URL step', () => {
     expect(runAsGroups(areas, null).map((a) => a.id)).toEqual(['default', 'tenant'])
+  })
+})
+
+describe('ownerLabels (UX-area-picker-owner-labels)', () => {
+  // api/ > v2/ > admin/ ; tenant: api + e3, landlord: v2; default holds the rest.
+  const areas = [area('default', [], [], true), area('tenant', ['api'], ['e3']), area('landlord', ['v2'])]
+
+  it('names the other area on a folder it covers, and on an endpoint it targets on its own', () => {
+    const labels = ownerLabels('landlord', areas, folders, endpoints)
+    expect(labels.get('api')).toBe('tenant')
+    expect(labels.get('e1')).toBeUndefined() // same owner as its folder
+    expect(labels.get('e3')).toBe('tenant') // own target inside landlord's v2/admin
+    expect(labels.get('admin')).toBeUndefined() // governed by this area
+    expect(labels.get('v2')).toBeUndefined()
+    expect(labels.get('e2')).toBeUndefined()
+  })
+
+  it('names the default area on root rows it covers, once per run, not on every endpoint inside', () => {
+    const labels = ownerLabels('tenant', areas, folders, endpoints)
+    expect(labels.get('empty')).toBe('default')
+    expect(labels.get('e4')).toBe('default')
+    expect(labels.get('v2')).toBe('landlord')
+    expect(labels.get('e2')).toBeUndefined()
+    expect(labels.get('api')).toBeUndefined()
   })
 })

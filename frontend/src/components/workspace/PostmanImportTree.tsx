@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { ChevronRight, FoldVertical, Folder as FolderIcon, Search, UnfoldVertical, X } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -19,6 +19,9 @@ interface PostmanImportTreeProps {
   onChange: (next: Set<string>) => void
   /** Stretch to fill a flex-column parent instead of capping the list at a fixed height. */
   fill?: boolean
+  /** A small muted label beside a folder or endpoint row, keyed by its `_id` (the area picker names
+   *  the other area that covers it today). Rows without an entry get no label. */
+  rowLabels?: ReadonlyMap<string, string>
 }
 
 // Full-contents preview for a parsed Postman collection — every folder/endpoint is
@@ -40,7 +43,7 @@ interface PostmanImportTreeProps {
 // exist for that case as much as for a large imported collection. Search and
 // expand/collapse only ever change what's *rendered* — `selectedIds`/`onChange` are
 // never touched by either, so neither can lose a selection the user already made.
-export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, fill = false }: PostmanImportTreeProps) {
+export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, fill = false, rowLabels }: PostmanImportTreeProps) {
   const { roots, rootEndpoints } = useMemo(() => buildFolderTree(folders, endpoints), [folders, endpoints])
   const allIds = useMemo(() => endpoints.map((e) => e._id), [endpoints])
 
@@ -177,12 +180,13 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, f
             matchedIds={matchedIds}
             expandToken={expandToken}
             expandTarget={expandTarget}
+            rowLabels={rowLabels}
           />
         ))}
         {rootEndpoints
           .filter((ep) => !matchedIds || matchedIds.has(ep._id))
           .map((ep) => (
-            <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={toggleIds} />
+            <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={toggleIds} label={rowLabels?.get(ep._id)} />
           ))}
         {isEmpty && (
           <p className="px-2 py-3 text-xs text-muted-foreground">No endpoints found in this collection.</p>
@@ -208,9 +212,10 @@ interface FolderNodeProps {
   matchedIds: Set<string> | null
   expandToken: number | undefined
   expandTarget: boolean
+  rowLabels?: ReadonlyMap<string, string>
 }
 
-function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToken, expandTarget }: FolderNodeProps) {
+function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToken, expandTarget, rowLabels }: FolderNodeProps) {
   const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? expandTarget : true))
 
   // Reacts only when expandToken itself changes (an Expand/Collapse-all click) on an
@@ -224,6 +229,7 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
   }, [expandToken])
 
   const descendantIds = useMemo(() => allDescendantEndpointIds(node), [node])
+  const labelId = useId()
 
   // Hide folders with nothing matching the current search — same "filter endpoints,
   // folders just follow" rule as FolderTreePanel.tsx's sidebar filter. The checkbox
@@ -254,12 +260,14 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
         </button>
         <Checkbox
           aria-label={`${node.folder.name} folder`}
+          aria-describedby={rowLabels?.has(node.folder._id) ? labelId : undefined}
           checked={state === 'checked'}
           indeterminate={state === 'indeterminate'}
           onCheckedChange={(v) => onToggle(descendantIds, v === true)}
         />
         <FolderIcon size={12} className="shrink-0 text-muted-foreground" />
         <span className="flex-1 min-w-0 truncate text-xs">{node.folder.name}</span>
+        <RowLabel id={labelId} label={rowLabels?.get(node.folder._id)} taken={state === 'checked'} />
         <span className="shrink-0 pr-2 text-[10px] text-muted-foreground font-mono">
           {selectedCount}/{descendantIds.length}
         </span>
@@ -280,12 +288,13 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
               matchedIds={matchedIds}
               expandToken={expandToken}
               expandTarget={expandTarget}
+              rowLabels={rowLabels}
             />
           ))}
           {node.endpoints
             .filter((ep) => !matchedIds || matchedIds.has(ep._id))
             .map((ep) => (
-              <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={onToggle} />
+              <EndpointNode key={ep._id} endpoint={ep} selectedIds={selectedIds} onToggle={onToggle} label={rowLabels?.get(ep._id)} />
             ))}
         </div>
       )}
@@ -297,10 +306,23 @@ interface EndpointNodeProps {
   endpoint: ImportPlanEndpoint
   selectedIds: Set<string>
   onToggle: (ids: string[], checked: boolean) => void
+  label?: string
 }
 
-function EndpointNode({ endpoint, selectedIds, onToggle }: EndpointNodeProps) {
+// A ticked row reads "from <Area>": ticking it takes it out of that area.
+function RowLabel({ id, label, taken }: { id: string; label: string | undefined; taken: boolean }) {
+  if (!label) return null
+  const text = taken ? `from ${label}` : label
+  return (
+    <span id={id} className="shrink-0 max-w-28 truncate text-[10px] text-muted-foreground" title={text}>
+      {text}
+    </span>
+  )
+}
+
+function EndpointNode({ endpoint, selectedIds, onToggle, label }: EndpointNodeProps) {
   const checked = selectedIds.has(endpoint._id)
+  const labelId = useId()
   return (
     <div
       className="h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground"
@@ -313,6 +335,7 @@ function EndpointNode({ endpoint, selectedIds, onToggle }: EndpointNodeProps) {
       <span className="shrink-0 w-4 h-4" aria-hidden="true" />
       <Checkbox
         aria-label={`${endpoint.method} ${endpoint.path || endpoint.name}`}
+        aria-describedby={label ? labelId : undefined}
         checked={checked}
         onCheckedChange={(v) => onToggle([endpoint._id], v === true)}
       />
@@ -320,6 +343,7 @@ function EndpointNode({ endpoint, selectedIds, onToggle }: EndpointNodeProps) {
       <span className="flex-1 min-w-0 truncate text-xs font-mono text-muted-foreground">
         {endpoint.path || endpoint.name}
       </span>
+      <RowLabel id={labelId} label={label} taken={checked} />
     </div>
   )
 }

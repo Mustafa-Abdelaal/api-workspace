@@ -59,6 +59,31 @@ describe('PostmanImportTree', () => {
     expect(screen.getByText('/health')).toBeInTheDocument()
   })
 
+  it('shows a muted label beside the folders and endpoints it is given, and none elsewhere', () => {
+    const labels = new Map([['f2', 'Tenant API'], ['e3', 'Everything else']])
+    render(<PostmanImportTree folders={FOLDERS} endpoints={ENDPOINTS} selectedIds={new Set()} onChange={() => {}} rowLabels={labels} />)
+
+    expect(screen.getByText('Tenant API')).toBeInTheDocument()
+    expect(screen.getByText('Everything else')).toBeInTheDocument()
+    expect(screen.getAllByText(/Tenant API|Everything else/)).toHaveLength(2)
+  })
+
+  it('reads from <Area> once the labelled row is ticked, and ties the label to its checkbox', async () => {
+    const labels = new Map([['e3', 'Tenant API']])
+    const user = userEvent.setup()
+    function Tree() {
+      const [selected, setSelected] = useState(new Set<string>())
+      return <PostmanImportTree folders={FOLDERS} endpoints={ENDPOINTS} selectedIds={selected} onChange={setSelected} rowLabels={labels} />
+    }
+    render(<Tree />)
+
+    const box = screen.getByRole('checkbox', { name: 'GET /health' })
+    expect(box).toHaveAccessibleDescription('Tenant API')
+    await user.click(box)
+    expect(box).toHaveAccessibleDescription('from Tenant API')
+    expect(screen.getByText('from Tenant API')).toBeInTheDocument()
+  })
+
   it('shows the top select-all checkbox as checked when every endpoint is selected', () => {
     render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
     expect(screen.getByRole('checkbox', { name: 'Deselect all endpoints' })).toBeChecked()

@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Button } from '@/components/ui/button'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
 import { toImportPlanEndpoints, toImportPlanFolders } from '@/lib/endpointAuthTree'
-import { buildTargetIndex, governingAreaId, targetsFromSelection } from '@/lib/authAreas'
+import { buildTargetIndex, governingAreaId, ownerLabels, targetsFromSelection } from '@/lib/authAreas'
 import { toastSaveError } from '@/lib/toastError'
 import { useUpdateAuthArea } from '@/features/projects/queries/useAuthAreas'
 import type { AuthArea } from '@/types/authArea'
@@ -37,6 +37,8 @@ export function AuthAreaTargetsDialog({ open, onOpenChange, projectId, area, are
     () => new Set(endpoints.filter((e) => governingAreaId(e, index, foldersById) === area.id).map((e) => e.id)),
     [endpoints, index, foldersById, area.id],
   )
+  // Which other area covers a row today, so ticking it can't quietly move it out of that area.
+  const rowLabels = useMemo(() => ownerLabels(area.id, areas, folders, endpoints), [area.id, areas, folders, endpoints])
   const [selectedIds, setSelectedIds] = useState<Set<string>>(governed)
 
   // Reseed once per open, so a refetch while it's open doesn't drop the picks in progress.
@@ -69,8 +71,8 @@ export function AuthAreaTargetsDialog({ open, onOpenChange, projectId, area, are
         <div className="flex flex-col gap-3 min-w-0">
           <p className="text-[11px] text-muted-foreground">
             A folder with every endpoint ticked is saved as the folder, so endpoints added to it later
-            (by you or a sync push) are in this area too. Ticking an endpoint another area covers moves it
-            to this one, and what you leave out goes back to the area of its folder, or to the area that
+            (by you or a sync push) are in this area too. The area named beside a folder or endpoint covers it today:
+            ticking an endpoint another area covers moves it to this one, and what you leave out goes back to the area of its folder, or to the area that
             covers everything else.
             Local-only endpoints aren&apos;t listed: areas are shared with everyone on the project.
           </p>
@@ -79,6 +81,7 @@ export function AuthAreaTargetsDialog({ open, onOpenChange, projectId, area, are
             endpoints={planEndpoints}
             selectedIds={selectedIds}
             onChange={setSelectedIds}
+            rowLabels={rowLabels}
           />
         </div>
         <DialogFooter>
