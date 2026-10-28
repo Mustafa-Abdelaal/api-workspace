@@ -38,7 +38,7 @@ class RequestHistoryEntryControllerTest extends TestCase
                     'id', 'endpoint_id', 'kind', 'method', 'url',
                     'request_headers', 'request_body',
                     'response_status_code', 'response_headers', 'response_body',
-                    'duration_ms', 'auth_login_name', 'created_at',
+                    'duration_ms', 'auth_login_name', 'sent_by', 'sent_by_name', 'created_at',
                 ]],
             ]);
     }
@@ -149,6 +149,44 @@ class RequestHistoryEntryControllerTest extends TestCase
         $rows = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/history")->assertStatus(200)->json('data');
         $this->assertSame(['Seller', null], array_column($rows, 'auth_login_name'));
         $this->assertSame($old->id, $rows[1]['id']);
+    }
+
+    public function test_store_records_the_sender_and_ignores_a_sent_by_in_the_body(): void
+    {
+        $user = User::factory()->create(['name' => 'Nora Newdev']);
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/endpoints/{$endpoint->id}/history", [
+            'method' => 'GET',
+            'url' => 'https://api.test/x',
+            'response_status_code' => 200,
+            'duration_ms' => 10,
+            'sent_by' => $other->id,
+        ])->assertStatus(201)
+            ->assertJsonPath('data.sent_by', $user->id)
+            ->assertJsonPath('data.sent_by_name', 'Nora Newdev');
+
+        $this->assertDatabaseHas('request_history_entries', ['endpoint_id' => $endpoint->id, 'sent_by' => $user->id]);
+    }
+
+    public function test_index_names_each_sender_and_old_or_removed_senders_have_none(): void
+    {
+        $user = User::factory()->create(['name' => 'Nora Newdev']);
+        $mate = User::factory()->create(['name' => 'Sam Mate']);
+        $gone = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'sent_by' => $mate->id, 'created_at' => now()]);
+        RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'sent_by' => $gone->id, 'created_at' => now()->subMinute()]);
+        RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'created_at' => now()->subMinutes(2)]);
+        $gone->delete();
+
+        $rows = $this->actingAs($user)->getJson("/api/endpoints/{$endpoint->id}/history")->assertStatus(200)->json('data');
+
+        $this->assertSame([$mate->id, null, null], array_column($rows, 'sent_by'));
+        $this->assertSame(['Sam Mate', null, null], array_column($rows, 'sent_by_name'));
     }
 
     public function test_store_rejects_an_oversized_login_name(): void

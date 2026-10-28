@@ -15,6 +15,9 @@ interface RequestHistoryEntryPayload {
   duration_ms: number
   /** The login the request was sent with (ADR 039 §8); `null` on older rows. */
   auth_login_name?: string | null
+  /** The member who sent it; `null` on older rows and after the member's account is deleted (removal from a project keeps the name). */
+  sent_by?: string | null
+  sent_by_name?: string | null
   created_at: string
 }
 
@@ -38,6 +41,7 @@ function toJournalEntry(payload: RequestHistoryEntryPayload): JournalEntry {
     durationMs: payload.duration_ms,
     timestamp: payload.created_at,
     ...(payload.auth_login_name ? { loginName: payload.auth_login_name } : {}),
+    ...(payload.sent_by ? { senderId: payload.sent_by, senderName: payload.sent_by_name ?? null } : {}),
     request: {
       method: payload.method,
       url: payload.url,

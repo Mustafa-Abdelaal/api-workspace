@@ -33,7 +33,8 @@ class RequestHistoryEntryController extends BaseController
         $endpoint = $this->endpointService->findForUser($request->user(), $endpoint);
         $entry = $this->requestHistoryEntryService->create(
             $endpoint,
-            RequestHistoryEntryDTO::fromArray($request->validated())
+            RequestHistoryEntryDTO::fromArray($request->validated()),
+            $request->user()
         );
         $resource = new RequestHistoryEntryResource($entry);
 

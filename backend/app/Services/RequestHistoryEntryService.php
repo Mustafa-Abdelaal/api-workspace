@@ -5,6 +5,7 @@ namespace App\Services;
 use App\DataTransferObjects\RequestHistoryEntryDTO;
 use App\Models\Endpoint;
 use App\Models\RequestHistoryEntry;
+use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -22,15 +23,17 @@ class RequestHistoryEntryService extends BaseService
     public function list(Endpoint $endpoint): Collection
     {
         return $endpoint->historyEntries()
+            ->with('sender:id,name')
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->limit(self::MAX_ENTRIES_PER_ENDPOINT)
             ->get();
     }
 
-    public function create(Endpoint $endpoint, RequestHistoryEntryDTO $dto): RequestHistoryEntry
+    public function create(Endpoint $endpoint, RequestHistoryEntryDTO $dto, User $sender): RequestHistoryEntry
     {
-        $entry = $endpoint->historyEntries()->create($dto->toArray());
+        $entry = $endpoint->historyEntries()->create([...$dto->toArray(), 'sent_by' => $sender->id]);
+        $entry->load('sender:id,name');
 
         $this->pruneBeyondCap($endpoint);
 

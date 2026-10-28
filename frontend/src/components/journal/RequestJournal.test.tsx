@@ -237,6 +237,8 @@ function makeServerEntry(overrides: Partial<{
   id: string
   endpoint_id: string
   url: string
+  sent_by: string | null
+  sent_by_name: string | null
 }> = {}) {
   return {
     id: crypto.randomUUID(),
@@ -361,5 +363,92 @@ describe('RequestJournal — endpoint scoping', () => {
       expect(screen.getByText('No requests yet')).toBeInTheDocument()
     })
     expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
+  })
+
+  // ── Sender and the Mine / Everyone filter (UX-history-no-sender) ──────────
+
+  describe('sender', () => {
+    const MATE = '01JRTEST000000USER00000002'
+
+    beforeEach(() => {
+      resetJournalStore()
+    })
+
+    function mockHistory(rows: ReturnType<typeof makeServerEntry>[]) {
+      server.use(http.get(`${API}/endpoints/:endpointId/history`, () => HttpResponse.json({ data: rows })))
+    }
+
+    beforeEach(() => {
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('names each sender, "You" for the signed-in member, and filters to Mine', async () => {
+      const user = userEvent.setup()
+      mockHistory([
+        makeServerEntry({ url: 'https://api.example.com/mine', sent_by: mockUser.id, sent_by_name: mockUser.name }),
+        makeServerEntry({ url: 'https://api.example.com/theirs', sent_by: MATE, sent_by_name: 'Sam Mate' }),
+        makeServerEntry({ url: 'https://api.example.com/old' }),
+      ])
+      renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+      expect(await screen.findByText('Sam Mate')).toBeInTheDocument()
+      expect(screen.getByText('You')).toBeInTheDocument()
+      // Everyone is the default: all three rows, the old one with no name.
+      expect(screen.getByText('https://api.example.com/old')).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Everyone' })).toHaveAttribute('aria-pressed', 'true')
+
+      expect(screen.getByText('(3)')).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Mine' }))
+      expect(screen.getByText('(1 of 3)')).toBeInTheDocument()
+      expect(screen.getByText('https://api.example.com/mine')).toBeInTheDocument()
+      expect(screen.queryByText('https://api.example.com/theirs')).not.toBeInTheDocument()
+      expect(screen.queryByText('https://api.example.com/old')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Everyone' }))
+      expect(screen.getByText('https://api.example.com/theirs')).toBeInTheDocument()
+    })
+
+    it('says so when Mine leaves nothing', async () => {
+      const user = userEvent.setup()
+      mockHistory([makeServerEntry({ url: 'https://api.example.com/a', sent_by: MATE, sent_by_name: 'Sam Mate' })])
+      renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+      await user.click(await screen.findByRole('button', { name: 'Mine' }))
+
+      expect(screen.getByText(/None of these were sent by you/)).toBeInTheDocument()
+      // Everyone in the message is a button that switches back.
+      await user.click(screen.getAllByRole('button', { name: 'Everyone' }).find((b) => b.className.includes('underline'))!)
+      expect(screen.getByText('https://api.example.com/a')).toBeInTheDocument()
+    })
+
+    it('keeps the choice in the store, so it survives a remount (Load into Run, view switch)', async () => {
+      const user = userEvent.setup()
+      mockHistory([
+        makeServerEntry({ url: 'https://api.example.com/mine', sent_by: mockUser.id, sent_by_name: mockUser.name }),
+        makeServerEntry({ url: 'https://api.example.com/theirs', sent_by: MATE, sent_by_name: 'Sam Mate' }),
+      ])
+      const first = renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+      await user.click(await screen.findByRole('button', { name: 'Mine' }))
+      expect(useJournalStore.getState().historySenderView).toBe('mine')
+      first.unmount()
+
+      renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+      expect(await screen.findByText('https://api.example.com/mine')).toBeInTheDocument()
+      expect(screen.queryByText('https://api.example.com/theirs')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Mine' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('shows no filter and no names when only you (or nobody recorded) sent to the endpoint', async () => {
+      mockHistory([
+        makeServerEntry({ url: 'https://api.example.com/mine', sent_by: mockUser.id, sent_by_name: mockUser.name }),
+        makeServerEntry({ url: 'https://api.example.com/old' }),
+      ])
+      renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
+
+      expect(await screen.findByText('https://api.example.com/mine')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Mine' })).not.toBeInTheDocument()
+      expect(screen.queryByText('You')).not.toBeInTheDocument()
+    })
   })
 })

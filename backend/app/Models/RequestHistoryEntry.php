@@ -34,6 +34,7 @@ class RequestHistoryEntry extends BaseULIDModel
         'response_body',
         'duration_ms',
         'auth_login_name',
+        'sent_by',
     ];
 
     protected function casts(): array
@@ -45,6 +46,12 @@ class RequestHistoryEntry extends BaseULIDModel
             'response_status_code' => 'integer',
             'duration_ms' => 'integer',
         ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function sender(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sent_by');
     }
 
     /** @return BelongsTo<Endpoint, $this> */

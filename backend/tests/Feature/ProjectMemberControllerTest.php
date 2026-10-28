@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Mail\MemberInvitationMail;
+use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\RequestHistoryEntry;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
@@ -710,6 +712,26 @@ class ProjectMemberControllerTest extends TestCase
             ->assertStatus(204);
 
         $this->assertDatabaseMissing('project_members', ['id' => $projectMember->id]);
+    }
+
+    public function test_destroy_keeps_the_removed_members_name_on_their_history_rows(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $member = User::factory()->create(['name' => 'Sam Mate']);
+        $projectMember = ProjectMember::factory()->backend()->create([
+            'project_id' => $project->id,
+            'user_id' => $member->id,
+        ]);
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id]);
+        RequestHistoryEntry::factory()->create(['endpoint_id' => $endpoint->id, 'sent_by' => $member->id]);
+
+        $this->actingAs($owner)->deleteJson("/api/members/{$projectMember->id}")->assertStatus(204);
+
+        $this->actingAs($owner)->getJson("/api/endpoints/{$endpoint->id}/history")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.sent_by', $member->id)
+            ->assertJsonPath('data.0.sent_by_name', 'Sam Mate');
     }
 
     public function test_destroy_prevents_removing_owner(): void

@@ -17,7 +17,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 5 | AUTH-AREAS-3 sending through the active login | P1 | M | SHIPPED 2026-10-28 | `inherit` resolves through area and login; per-login tokens in the person's override. |
 | 6 | AUTH-AREAS-4 top-bar switcher | P1 | M | SHIPPED 2026-10-28 | The one-action switch the owner asked for (*"immediately and freely switch"*). Also gives members without edit rights **Log in again** (replaces UX-token-refresh-readonly). |
 | 7 | AUTH-AREAS-5 History login and Workflow **Run as** | P1 | M | SHIPPED 2026-10-28 | One run plays seller, buyer and admin: the QA follow-up the owner chose to build now. |
-| 8 | UX-history-no-sender (A) | P2 | M | promoted (2026-10-26) | Same History screens as row 7: who sent each request, beside which login, with a Mine / Everyone filter. |
+| 8 | UX-history-no-sender (A) | P2 | M | SHIPPED 2026-10-29 | Same History screens as row 7: who sent each request, beside which login, with a Mine / Everyone filter. |
 | 9 | UX-sync-sample-values | P1 | M | promoted | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
 | 10 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | promoted (Postboy side) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
 | 11 | UX-sync-postman-enrich-import | P1 | XL | promoted (⚑ A) | Brings Postman's examples and values onto synced endpoints; closes the main Postman-to-sync gap. Under the M items only for size. |
@@ -47,6 +47,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 35 | UX-auth-tab-switch-inline | P3 | S | proposed | Found by the AUTH-AREAS-4 product review: switch an endpoint's login from its Auth tab's *Inherits Tenant API · Seller* line. |
 | 36 | UX-workflow-run-as-for-one-run | P2 | S–M | proposed | Found by the AUTH-AREAS-5 product review: a **Run this Workflow as…** choice in the Run tab for one run, applied to steps without a pick, with the saved Workflow unchanged. |
 | 37 | UX-login-delete-step-count | P3 | S | proposed | Found by the AUTH-AREAS-5 product review: count the Workflow steps that run as a login in its delete dialog (needs a backend count). |
+| 38 | UX-history-mine-server-side | P3 | S | proposed | Found by the UX-history-no-sender review: Mine filters only the shared 50 rows; a server-side Mine would keep your own last 50 on busy endpoints. Only if users report it. |
 
 ## Waiting on the owner
 

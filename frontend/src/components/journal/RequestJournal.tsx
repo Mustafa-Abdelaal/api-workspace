@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ChevronDown, ChevronRight, Clock } from 'lucide-react'
-import { useJournalStore } from '@/stores/journalStore'
+import { useJournalStore, type HistorySenderView as SenderView } from '@/stores/journalStore'
+import { useAuthStore } from '@/lib/authStore'
+import { cn } from '@/lib/utils'
 import { useRequestHistoryList, useClearRequestHistory } from '@/features/history/queries/useRequestHistory'
 import { JournalRow } from './JournalRow'
 import {
@@ -25,6 +27,28 @@ interface RequestJournalProps {
   credentialKeys?: { headers: string[]; query: string[] }
 }
 
+/** Mine / Everyone: shown once a teammate has sent something to this endpoint (UX-history-no-sender). */
+function SenderFilter({ value, onChange }: { value: SenderView; onChange: (v: SenderView) => void }) {
+  return (
+    <div role="group" aria-label="Show requests from" className="flex items-center rounded-sm border border-border p-px mr-1">
+      {(['mine', 'everyone'] as const).map((v) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={cn(
+            'h-5 px-1.5 text-[11px] rounded-[3px] transition-colors',
+            value === v ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {v === 'mine' ? 'Mine' : 'Everyone'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun, credentialKeys }: RequestJournalProps) {
   // Scratchpad tabs (no endpointId) have no server-side scope to persist history
   // against and keep using the client-only journal (Phase 6.2 P1-9).
@@ -35,7 +59,20 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
   const [open, setOpen] = useState(standalone ? true : defaultOpen)
   const [showClearDialog, setShowClearDialog] = useState(false)
 
+  const currentUserId = useAuthStore((s) => s.user?.id)
+  // Everyone is the default: History is the team's shared record, and Mine is a narrowing the person picks.
+  // The choice lives in the store so it survives Load into Run and view switches.
+  const senderView = useJournalStore((s) => s.historySenderView)
+  const setSenderView = useJournalStore((s) => s.setHistorySenderView)
+
   const scoped = endpointId ? serverEntries : localEntries
+  // The filter only matters once someone else has sent to this endpoint; rows from before senders
+  // were recorded have no sender and only show under Everyone.
+  const hasOtherSenders = !!endpointId && !!currentUserId && scoped.some((e) => !!e.senderId && e.senderId !== currentUserId)
+  const mineOnly = hasOtherSenders && senderView === 'mine'
+  const visible = mineOnly ? scoped.filter((e) => e.senderId === currentUserId) : scoped
+  const senderLabelFor = (e: JournalEntry) =>
+    hasOtherSenders && e.senderName ? (e.senderId === currentUserId ? 'You' : e.senderName) : null
   function handleClearConfirm() {
     if (endpointId) {
       clearServerHistory.mutate(undefined, { onSettled: () => setShowClearDialog(false) })
@@ -53,6 +90,8 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
     ? 'Send a request to this endpoint to see it recorded here.'
     : 'Send a request to see it recorded here.'
   const emptyLabelInline = endpointId ? 'No requests yet for this endpoint.' : 'No requests yet.'
+  // Mine shows "3 of 50": the rows listed out of everything recorded.
+  const countLabel = mineOnly ? `${visible.length} of ${scoped.length}` : `${scoped.length}`
 
   if (standalone) {
     return (
@@ -62,9 +101,10 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
             {label}
             {scoped.length > 0 && (
-              <span className="font-mono text-muted-foreground ml-1">({scoped.length})</span>
+              <span className="font-mono text-muted-foreground ml-1">({countLabel})</span>
             )}
           </span>
+          {hasOtherSenders && <SenderFilter value={senderView} onChange={setSenderView} />}
           {scoped.length > 0 && (
             <button
               className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -85,9 +125,19 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
               </p>
             </div>
           ) : (
-            scoped.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} />
-          ))
+            visible.length === 0 ? (
+              <div className="px-3 py-4 text-xs text-muted-foreground text-center">
+                None of these were sent by you. Switch to{' '}
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setSenderView('everyone')}>
+                  Everyone
+                </button>{' '}
+                to see the rest.
+              </div>
+            ) : (
+              visible.map((entry) => (
+                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
+              ))
+            )
           )}
         </div>
       </div>
@@ -132,13 +182,14 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           </span>
           {scoped.length > 0 && (
             <span className="text-[10px] font-mono text-muted-foreground">
-              ({scoped.length})
+              ({countLabel})
             </span>
           )}
           <span className="text-muted-foreground ml-1 flex items-center">
             {open ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
           </span>
         </button>
+        {open && hasOtherSenders && <SenderFilter value={senderView} onChange={setSenderView} />}
         {open && scoped.length > 0 && (
           <button
             className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -157,9 +208,19 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
               {emptyLabelInline}
             </div>
           ) : (
-            scoped.map((entry) => (
-            <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} />
-          ))
+            visible.length === 0 ? (
+              <div className="px-3 py-4 text-xs text-muted-foreground text-center">
+                None of these were sent by you. Switch to{' '}
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => setSenderView('everyone')}>
+                  Everyone
+                </button>{' '}
+                to see the rest.
+              </div>
+            ) : (
+              visible.map((entry) => (
+                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
+              ))
+            )
           )}
         </div>
       )}

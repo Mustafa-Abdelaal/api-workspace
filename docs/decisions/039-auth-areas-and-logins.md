@@ -124,6 +124,6 @@ On **2026-10-26** the user decided, through `/product-owner`:
 - **Workflows (§7):** **Run as** per step in this build, not later.
 - **Tokens (§4):** always in the person's own override (*"Always personal"*), approving the behavior change in *Consequences*.
 - **Old storage (§10):** deleted by the migration rather than kept as a backup, approving the destructive migration (CLAUDE.md §1a item 2). The dry-run command, the restoring `down()` and serving the public fields from the *Default* login are the agent's way of carrying that out safely under CLAUDE.md §1a.
-- **History (§8):** also record the sender, with a Mine / Everyone filter (UX-history-no-sender option A).
+- **History (§8):** also record the sender, with a Mine / Everyone filter (UX-history-no-sender option A; shipped 2026-10-29 as `request_history_entries.sent_by`, filter defaulting to Everyone).
 
 Per-person selection, logging in on switch and staying on failure, everyone may switch while only editors manage, own auth or No Auth winning, and History recording the login come from the 2026-10-22 backlog entry and owner preferences 8 and 9. Table and column names, the target rule, migrating differing values into variables, the switcher's visibility rule and the Postman mapping are the agent's choices under CLAUDE.md §1a.

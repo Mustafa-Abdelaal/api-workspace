@@ -2,7 +2,11 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 3a84664
+last_synced_commit: 1168ec4
+<!-- 2026-10-29 (UX-history-no-sender): advanced 3a84664..1168ec4; 1168ec4 (AUTH-AREAS-5) carries its own docs. The uncommitted
+     slice on top (History rows record and show who sent them, Mine | Everyone filter, default Everyone) carries its own
+     README (History bullet), user and technical history, ADR 039 note, backlog, priorities, feedback and features.md
+     edits. No visual-guide screenshot shows a History header of an endpoint with several senders, so none is stale. -->
 <!-- 2026-10-28 (AUTH-AREAS-5): advanced 87752af..3a84664; 3a84664 (AUTH-AREAS-4) carries its own docs. The uncommitted
      slice on top (History rows name the login a request was sent with; a Workflow step's Run as picker, pre-flight login
      per picked login, the login per step in the plan, the run view and a saved run) carries its own README (auth areas

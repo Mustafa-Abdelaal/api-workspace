@@ -12,9 +12,11 @@ interface JournalRowProps {
   endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
   credentialKeys?: { headers: string[]; query: string[] }
+  /** Name who sent it on the row; set once the endpoint's History holds more than one sender. */
+  senderLabel?: string | null
 }
 
-export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }: JournalRowProps) {
+export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys, senderLabel }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -45,12 +47,23 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys }:
         <span className="font-mono text-muted-foreground flex-1 truncate min-w-0">
           {entry.url}
         </span>
+        {/* Who sent it (UX-history-no-sender); old rows and projects with one sender show none. */}
+        {senderLabel && (
+          <span
+            className="shrink-0 max-w-28 truncate text-[10px] text-muted-foreground"
+            title={`Sent by ${senderLabel}`}
+          >
+            <span className="sr-only">Sent by </span>
+            {senderLabel}
+          </span>
+        )}
         {/* Which login sent it (ADR 039 §8); old rows and requests without a login show none. */}
         {entry.loginName && (
           <span
             className="shrink-0 max-w-28 truncate rounded-sm border border-border px-1 text-[10px] text-muted-foreground"
             title={`Sent with the login ${entry.loginName}`}
           >
+            <span className="sr-only">Login </span>
             {entry.loginName}
           </span>
         )}

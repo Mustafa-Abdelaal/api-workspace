@@ -33,6 +33,9 @@ export interface JournalEntry {
   timestamp: string
   /** The login the request was sent with (ADR 039 §8); missing on rows saved before, and when it sent none. */
   loginName?: string | null
+  /** Who sent it (UX-history-no-sender): the member's id and name; missing on rows saved before, and after the member's account is deleted (removal from a project keeps the name). */
+  senderId?: string | null
+  senderName?: string | null
   request: ExecutionRequest
   response: ExecutionResponse
 }
