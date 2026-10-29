@@ -11,6 +11,7 @@ use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\ProjectMember;
 use App\Models\ProjectVariable;
+use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -183,6 +184,35 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame($folderId, $index->folder_id);
     }
 
+    public function test_an_unchanged_import_without_override_fills_in_samples_and_keeps_every_edit(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $paths = $this->spec()['paths'];
+        $paths['/api/customers']['post'] = [
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['age'], 'properties' => ['age' => ['type' => 'integer']]]]]],
+            'responses' => ['201' => ['description' => '']],
+        ];
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])->assertStatus(200);
+
+        // A row imported before samples existed, then edited by hand: a field added, another made optional,
+        // and a Resource field renamed.
+        $store = Endpoint::where('source_key', 'POST /api/customers')->firstOrFail();
+        $dto = RequestDTO::where('endpoint_id', $store->id)->firstOrFail();
+        $age = $dto->fields()->where('name', 'age')->firstOrFail();
+        $age->update(['sample_value' => null, 'required' => false]);
+        $dto->fields()->create(['name' => 'coupon', 'type' => 'string', 'required' => false, 'nullable' => false]);
+        $resourceField = Resource::where('source_key', 'schema:CustomerResource')->firstOrFail()->fields()->where('name', 'name')->firstOrFail();
+        $resourceField->update(['description' => 'Our wording']);
+
+        $this->actingAs($this->owner)->postJson($url, ['override' => false, 'spec' => $this->spec($paths)])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'unchanged');
+
+        $this->assertSame(['30', false], [$age->fresh()->sample_value, $age->fresh()->required]);
+        $this->assertTrue($dto->fields()->where('name', 'coupon')->exists());
+        $this->assertSame('Our wording', $resourceField->fresh()->description);
+    }
+
     public function test_importing_again_updates_instead_of_duplicating_and_never_marks_removals(): void
     {
         $url = "/api/projects/{$this->project->id}/openapi-import";
@@ -263,7 +293,7 @@ class OpenApiImportControllerTest extends TestCase
             ->where('endpoint_id', Endpoint::where('source_key', 'GET /{}/api/v1/customers')->value('id'))
             ->sole();
         $this->assertSame(['From contract', 200], [$index->name, $index->response_status_code]);
-        $this->assertEquals([['id' => 0, 'name' => '']], json_decode((string) json_encode($index->response_body), true));
+        $this->assertEquals([['id' => 1, 'name' => 'Sample name']], json_decode((string) json_encode($index->response_body), true));
     }
 
     public function test_a_file_import_never_touches_an_endpoints_saved_extraction_rules(): void

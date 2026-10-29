@@ -187,6 +187,13 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertTrue($this->fieldOf($dto, 'name')->required);
         $this->assertSame('Jane', $this->fieldOf($dto, 'name')->example);
         $this->assertSame('integer', $this->fieldOf($dto, 'age')->type->value);
+        // The generated sample is kept on the field (UX-sync-sample-values): none where the spec has an example.
+        $this->assertSame([null, '30'], [$this->fieldOf($dto, 'name')->sample_value, $this->fieldOf($dto, 'age')->sample_value]);
+        $owner = User::findOrFail($this->project->created_by);
+        $this->actingAs($owner)->getJson("/api/dtos/{$dto->id}/fields")->assertStatus(200)->assertJsonFragment(['name' => 'age', 'sample_value' => '30']);
+        // The field API never sets it.
+        $this->actingAs($owner)->putJson('/api/fields/'.$this->fieldOf($dto, 'age')->id, ['sample_value' => 'x', 'example' => '7'])->assertStatus(200);
+        $this->assertSame('30', $this->fieldOf($dto, 'age')->sample_value);
 
         $health = $this->endpoint('GET /api/health');
         $this->assertSame(['none', null, null], [$health->auth_type->value, $health->folder_id, $health->resource_id]);
@@ -680,11 +687,26 @@ class IntegrationSyncControllerTest extends TestCase
         return json_decode((string) json_encode($value), true);
     }
 
+    public function test_an_unchanged_push_fills_in_the_samples_an_older_sync_lacks_without_touching_the_team_layer(): void
+    {
+        $this->push(['spec' => $this->spec()])->assertStatus(200);
+        $store = $this->endpoint('POST /{}/api/v1/customers');
+        $dto = RequestDTO::where('endpoint_id', $store->id)->firstOrFail();
+        $dto->fields()->update(['sample_value' => null]);
+        $store->update(['body' => '{"name":"Ours","age":7}']);
+
+        // The hash covers only the document, so this push finds the endpoint unchanged and still repairs the samples.
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.summary.changed', 0);
+
+        $this->assertSame('30', $this->fieldOf($dto, 'age')->sample_value);
+        $this->assertSame('{"name":"Ours","age":7}', $store->fresh()->body);
+    }
+
     public function test_a_push_generates_from_contract_examples_on_every_endpoint(): void
     {
         $this->push(['spec' => $this->spec()])->assertStatus(200);
 
-        // POST: the sample body (example → default → placeholder) and the Resource as it is returned,
+        // POST: the sample body (example → default → generated sample) and the Resource as it is returned,
         // its links expanded and a self-reference left as its placeholder; plus Laravel's 422.
         $store = $this->generatedExamples($this->endpoint('POST /{}/api/v1/customers'));
         $this->assertSame(['From contract', 'From contract · validation error'], array_keys($store));
@@ -692,8 +714,8 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertSame(['POST', '/{{tenant}}/api/v1/customers', null, null, 201, 0], [
             $success->request_method, $success->request_url, $success->request_headers, $success->request_query_params, $success->response_status_code, $success->order,
         ]);
-        $this->assertEquals(['name' => 'Jane', 'age' => 0], $this->plain($success->request_body));
-        $this->assertEquals(['id' => 0, 'name' => '', 'born_on' => '', 'address' => ['city' => ''], 'referrer' => []], $this->plain($success->response_body));
+        $this->assertEquals(['name' => 'Jane', 'age' => 30], $this->plain($success->request_body));
+        $this->assertEquals(['id' => 1, 'name' => 'Sample name', 'born_on' => '2026-01-15', 'address' => ['city' => 'London'], 'referrer' => []], $this->plain($success->response_body));
         $this->assertNull($success->contract_snapshot);
         $validation = $store['From contract · validation error'];
         $this->assertSame([422, 1, '{}'], [$validation->response_status_code, $validation->order, json_encode($validation->request_body)]);
@@ -738,7 +760,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'spec' => $this->spec([], $schemas)])->assertStatus(200)->assertJsonPath('data.summary.changed', 1);
         $after = $this->generatedExamples($store);
         $this->assertSame([$before['From contract']->id, $before['From contract · validation error']->id], [$after['From contract']->id, $after['From contract · validation error']->id]);
-        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => '', 'phoneNumber' => ''], $this->plain($after['From contract']->request_body));
+        $this->assertEquals(['name' => 'Jane', 'age' => 30, 'email' => 'user@example.com', 'phoneNumber' => '+15551234567'], $this->plain($after['From contract']->request_body));
         $this->assertSame('The name field is required. (and 2 more errors)', $after['From contract · validation error']->response_body->message);
         $this->assertEquals(['The phone number field is required.'], $after['From contract · validation error']->response_body->errors->phoneNumber);
 
@@ -784,11 +806,11 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec()])->assertStatus(200);
         $this->push(['override' => false, 'environment' => 'development', 'spec' => $this->spec(schemas: $withEmail)])->assertStatus(200);
         $store = $this->endpoint('POST /{}/api/v1/customers');
-        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => ''], $this->plain($this->generatedExamples($store)['From contract']->request_body));
+        $this->assertEquals(['name' => 'Jane', 'age' => 30, 'email' => 'user@example.com'], $this->plain($this->generatedExamples($store)['From contract']->request_body));
 
         // Staging's contract is unchanged, so the row keeps development's and so do its examples.
         $this->push(['override' => false, 'environment' => 'staging', 'spec' => $this->spec()])->assertJsonPath('data.status', 'unchanged');
-        $this->assertEquals(['name' => 'Jane', 'age' => 0, 'email' => ''], $this->plain($this->generatedExamples($store)['From contract']->request_body));
+        $this->assertEquals(['name' => 'Jane', 'age' => 30, 'email' => 'user@example.com'], $this->plain($this->generatedExamples($store)['From contract']->request_body));
     }
 
     public function test_a_spec_example_wins_and_a_paginated_response_gets_its_envelope(): void
@@ -820,7 +842,7 @@ class IntegrationSyncControllerTest extends TestCase
 
         $index = $this->generatedExamples($this->endpoint('GET /api/v1/customers'))['From contract'];
         $this->assertEquals([
-            'data' => [['city' => '']],
+            'data' => [['city' => 'London']],
             'links' => ['first' => null, 'last' => null, 'prev' => null, 'next' => null],
             'meta' => ['current_page' => 1, 'from' => 1, 'last_page' => 1, 'links' => [], 'path' => '/api/v1/customers', 'per_page' => 15, 'to' => 1, 'total' => 1],
             'total_sales' => 10.5,

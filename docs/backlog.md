@@ -52,6 +52,16 @@ The user answered these through `/product-owner` on 2026-10-26 and handed the qu
 
 Ranked in `docs/product/priorities.md`.
 
+### UX-sample-id-from-variable An `*_id` sample offers a variable instead of a bare `1`
+**Status:** Proposed 2026-10-29. **Found:** 2026-10-29 by the UX-sync-sample-values product review. **Level:** P2. **Size:** S–M.
+**Problem:** a synced endpoint's `customer_id` sample is `1`, so a first Send of an update or delete can land on someone else's record.
+**Recommended shape:** an `*_id` sample offers a `{{variable}}` (or a value taken from an earlier response in the same Workflow) instead of a bare `1`, marked as a sample like the other generated values. Needs the owner's call on which variable name to suggest.
+
+### UX-sync-query-param-samples Required query params get a sample too
+**Status:** Proposed 2026-10-29. **Found:** 2026-10-29 by the UX-sync-sample-values product review (listed as not done in that row). **Level:** P2. **Size:** S.
+**Problem:** only body fields get generated samples; a required query param (`per_page`, a date range) still opens empty, and the "From contract" example's query shows it empty.
+**Recommended shape:** run the same `SampleValue` over query-param docs, store the sample with the source-layer `query_param_docs`, and show it muted in the Params table like body samples (team layer still seeded only from an example or default, ADR 038 §3).
+
 ### UX-workflow-run-as-for-one-run Run this Workflow as… for a single run
 **Status:** Proposed 2026-10-28. **Found:** 2026-10-28 by the AUTH-AREAS-5 product review. **Level:** P2. **Size:** S–M.
 **Problem:** to try a Workflow as another role today, an editor has to change each step's **Run as** and save, which changes the Workflow for everyone.
@@ -398,7 +408,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **ADR:** `docs/decisions/038-source-sync-two-layers.md` (2026-10-17). **Implementation:** F24 in `docs/phase-8.md`. **Progress (2026-10-20):** F24a (import semantics, Import dialog without Override for a synced project), F24b (UI locks) and F24c (notes, seeding, Run-view merge) shipped.
 
 ## ⚑ Sync: generated "From contract" examples (UX-sync-no-examples)
-- [x] **Done 2026-10-21** as option A: `endpoint_examples.generated`; every import into a project with an integration writes **From contract** (request samples, success status, the linked Resource in its envelope) and, with required request fields, **From contract · validation error** (Laravel's 422), in place by name and only where they differ; a document's request/response `example` wins. Listed first, tagged **Generated** with a lock, no Edit or Delete while source-managed. **Not done:** per-environment examples (one per endpoint, from the contract the row holds) and plausible sample values (UX-sync-sample-values).
+- [x] **Done 2026-10-21** as option A: `endpoint_examples.generated`; every import into a project with an integration writes **From contract** (request samples, success status, the linked Resource in its envelope) and, with required request fields, **From contract · validation error** (Laravel's 422), in place by name and only where they differ; a document's request/response `example` wins. Listed first, tagged **Generated** with a lock, no Edit or Delete while source-managed. **Not done:** per-environment examples (one per endpoint, from the contract the row holds) (plausible sample values shipped 2026-10-29 as UX-sync-sample-values).
 **Found:** 2026-10-17 by `/ux-audit deep sync`.
 **Problem:** 0 examples on all 120 PMS endpoints. The spec has none and sync never creates any.
 **Options:** **A (recommended):** one read-only generated example per synced endpoint, from the DTO (sample values) plus the linked Resource in its envelope, plus a 422 from the DTO. Regenerated each push. Imported and saved examples sit beside it. **B:** examples only from Postman import or Save as Example.
@@ -619,7 +629,7 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 
 | ID | Sev | Size | Persona | Summary | Report |
 |---|---|---|---|---|---|
-| UX-sync-sample-values | P2 | M | Both | The synced body opens with `""`/`0`/first enum. Generate plausible samples (format, name, constraints) when the spec has no example. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-sample-values | P2 | M | Both | **SHIPPED 2026-10-29** (promoted P1). The synced body opened with `""`/`0`/first enum. Plausible samples are now generated at import from the format, then the field name, then min/max (`SampleValue`, stored as `fields.sample_value`) when the spec has no example or default; the Run view's Form and the "From contract" example use the same value. Not done: query-param values and array/object samples. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-endpoint-descriptions | P2 | M | Both | 3/120 endpoints have a description. Sender PHPDoc + a docs strip above the request tabs. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-missing-response-contracts | P2 | M | Both | 46/120 synced endpoints have no response Resource. Sender annotations + a Save-as-example nudge after Send. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders. **Decided 2026-10-26: A (merge into parent).** | [report](audits/2026-10-17-ux-audit-sync/findings.md) |

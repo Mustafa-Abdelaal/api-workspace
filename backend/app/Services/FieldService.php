@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Models\RequestDTO;
 use App\Models\Resource;
 use App\Models\User;
+use App\Services\SourceSync\PlannedField;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -272,6 +273,31 @@ class FieldService extends BaseService
         foreach ($incoming as $name => $dto) {
             if (! isset($matched[$name])) {
                 $relation->create($dto->toArray());
+            }
+        }
+    }
+
+    /**
+     * Import path, for an endpoint whose contract did not change: fills in the generated sample of
+     * the request fields a row written before samples existed lacks (UX-sync-sample-values). It
+     * touches only the `sample_value` column of fields matched by name, so no field is added,
+     * removed or reset, and a hand edit survives an import that keeps edits.
+     *
+     * @param  list<PlannedField>  $planned
+     */
+    public function refreshSamplesForImport(Project $project, RequestDTO $requestDTO, array $planned): void
+    {
+        if ($requestDTO->endpoint->project_id !== $project->id) {
+            throw new ModelNotFoundException;
+        }
+
+        $samples = [];
+        foreach ($planned as $field) {
+            $samples[$field->name] ??= $field->sampleValue;
+        }
+        foreach ($requestDTO->fields as $field) {
+            if (array_key_exists($field->name, $samples) && $field->sample_value !== $samples[$field->name]) {
+                $field->update(['sample_value' => $samples[$field->name]]);
             }
         }
     }

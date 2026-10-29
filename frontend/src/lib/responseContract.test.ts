@@ -15,7 +15,7 @@ import type { Field, FieldType } from '@/types/field'
 function field(name: string, type: FieldType = 'string', overrides: Partial<Field> = {}): Field {
   return {
     id: `f-${name}`, fieldable_id: 'r1', fieldable_type: 'resource', name, type, required: true, nullable: false,
-    default_value: null, example: null, description: null, enum_values: null, enum_labels: null, resource_id: null,
+    default_value: null, example: null, description: null, enum_values: null, enum_labels: null, sample_value: null, resource_id: null,
     created_at: '', updated_at: '', ...overrides,
   }
 }

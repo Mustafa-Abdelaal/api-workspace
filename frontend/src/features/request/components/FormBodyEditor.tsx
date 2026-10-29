@@ -158,7 +158,7 @@ export function FormBodyEditor({
     const hintId = description ? `${fieldNoteId(tabId, row.id)}-hint` : undefined
     const enumNoteId = offEnum ? `${fieldNoteId(tabId, row.id)}-enum` : undefined
     const describedBy = [hintId, enumNoteId, noteId].filter(Boolean).join(' ') || undefined
-    const valueLabel = `${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample from the contract)' : ''}`
+    const valueLabel = `${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample)' : ''}`
     // The contract's example, else its default, shows in an empty value.
     const placeholder = meta?.example ? `e.g. ${meta.example}` : meta?.default_value ? `default: ${meta.default_value}` : 'value'
     const hintIndent = depth === 0 ? 'pl-8' : 'pl-12'
@@ -218,7 +218,7 @@ export function FormBodyEditor({
             {row.sample && (
               <span
                 className="self-center shrink-0 inline-flex items-center text-[11px] text-muted-foreground"
-                title="From the contract's example, default or type. Sent as shown when on; edit it to keep your own."
+                title="From the contract's example or default, or a value Postboy made up when it has none. Sent as shown when on; edit it to keep your own."
               >
                 <Sparkles size={11} aria-hidden="true" className="@min-[520px]:hidden" />
                 <span className="sr-only @min-[520px]:not-sr-only">sample</span>

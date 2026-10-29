@@ -7,7 +7,7 @@ function field(name: string, type: FieldType, extra: Partial<Field> = {}): Field
   return {
     id: `f-${name}`, fieldable_id: 'dto-1', fieldable_type: 'dto', name, type,
     required: false, nullable: false, default_value: null, example: null, description: null,
-    enum_values: null, enum_labels: null, resource_id: null, created_at: '', updated_at: '', ...extra,
+    enum_values: null, enum_labels: null, sample_value: null, resource_id: null, created_at: '', updated_at: '', ...extra,
   }
 }
 
@@ -21,6 +21,14 @@ describe('contractSampleRow (ADR 038 §4)', () => {
       .toEqual({ key: 'name', value: 'Jane', literal: false, sample: true, enabled: false })
     expect(shape(contractSampleRow(field('name', 'string', { default_value: 'Bob' })))).toMatchObject({ value: 'Bob' })
     expect(shape(contractSampleRow(field('name', 'string')))).toMatchObject({ value: '', literal: false })
+  })
+
+  it('uses the sample the import generated after the example and default, before the placeholder', () => {
+    expect(shape(contractSampleRow(field('email', 'string', { sample_value: 'user@example.com' })))).toMatchObject({ value: 'user@example.com', literal: false })
+    expect(shape(contractSampleRow(field('amount', 'number', { sample_value: '10.5' })))).toMatchObject({ value: '10.5', literal: true })
+    expect(shape(contractSampleRow(field('is_active', 'boolean', { sample_value: 'true' })))).toMatchObject({ value: 'true', literal: true })
+    expect(shape(contractSampleRow(field('name', 'string', { example: 'Jane', sample_value: 'Sample name' })))).toMatchObject({ value: 'Jane' })
+    expect(shape(contractSampleRow(field('age', 'integer', { default_value: '18', sample_value: '30' })))).toMatchObject({ value: '18' })
   })
 
   it('switches on only a required field, as query rows are seeded (ADR 038 §3)', () => {

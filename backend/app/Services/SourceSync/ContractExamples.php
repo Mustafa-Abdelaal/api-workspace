@@ -11,7 +11,7 @@ use stdClass;
  * sample body, the success response with the linked Resource in its envelope (ADR 030 §1), and,
  * when the request has required fields, Laravel's 422 for a request that sends none of them.
  *
- * Each value is a field's example, then its default, then its type's placeholder (`PlannedField::
+ * Each value is a field's example, then its default, then the generated sample (`SampleValue`), then its type's placeholder (`PlannedField::
  * $sample`), so a value the document gives always wins; a request body or success response the
  * document gives an `example` for is used as it is.
  */

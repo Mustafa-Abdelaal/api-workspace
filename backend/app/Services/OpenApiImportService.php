@@ -237,6 +237,7 @@ class OpenApiImportService
         $summary = ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 0, 'deleted' => 0, 'detached_steps' => 0];
         $changes = [];
         $writes = [];
+        $sampleRepairs = [];
         $planned = [];
 
         foreach ($plan->endpoints as $endpoint) {
@@ -267,6 +268,11 @@ class OpenApiImportService
                     || ($row !== null && $row->source_hash === $endpoint->hash && $this->hasStaleQueryParamDocs($row, $endpoint))
                     || ($managed && $row !== null && $this->isRelabelled($project, $row, $endpoint, $folderIds)))) {
                     $writes[] = [$endpoint, $row];
+                }
+                // Generated samples a row written before they existed lacks (UX-sync-sample-values): a
+                // column-only repair that is not a change (the hash covers only the document), done below.
+                if ($writable && ! $dto->override && $row !== null && $row->source_hash === $endpoint->hash) {
+                    $sampleRepairs[] = [$endpoint, $row];
                 }
 
                 continue;
@@ -335,6 +341,13 @@ class OpenApiImportService
                     ))
                     : null;
                 $this->writeEndpoint($project, $endpoint, $row, $resourceIds, $sourcedResources, $folderIds, $dto->override, $localOwner, $managed, $previousQueryKeys);
+            }
+        }
+
+        foreach ($sampleRepairs as [$endpoint, $row]) {
+            $requestDTO = $endpoint->requestFields === [] ? null : $this->requestDTOService->findOwnedForImport($project, $row);
+            if ($requestDTO !== null) {
+                $this->fieldService->refreshSamplesForImport($project, $requestDTO, $endpoint->requestFields);
             }
         }
 
@@ -799,6 +812,7 @@ class OpenApiImportService
             'example' => $field->example,
             'enum_values' => $field->enumValues,
             'enum_labels' => $field->enumLabels,
+            'sample_value' => $field->sampleValue,
             'resource_id' => $field->resourceKey !== null ? ($resourceIds[$field->resourceKey] ?? null) : null,
             'description' => $field->description,
         ]), $fields);

@@ -16,7 +16,7 @@ const mockField: Field = {
   example: 'user@example.com',
   description: null,
   enum_values: null,
-  enum_labels: null,
+  enum_labels: null, sample_value: null,
   resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',
@@ -31,7 +31,7 @@ const mockEnumField: Field = {
   nullable: true,
   default_value: 'user',
   enum_values: ['admin', 'user'],
-  enum_labels: null,
+  enum_labels: null, sample_value: null,
 }
 
 describe('FieldRow — view mode', () => {

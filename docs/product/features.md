@@ -12,6 +12,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Requests
 - **Run view**: Params, Headers, Body (Form first, Raw on request), Auth, Extractions; Send direct from the client, never proxied. (endpoints)
+- **Plausible sample values on synced endpoints**: a field the spec gives no example or default for opens with a made-up value from its format, name and limits (an email address, `15` for `per_page`, a date) instead of `""` or `0`, in the Form and in the "From contract" example alike; endpoints synced earlier get theirs on the next push. (UX-sync-sample-values)
 - **Field hints in Form and Params**: type, required, description, example placeholder; enums as menus with labels like `Paid (2)`. (ENUM-INPUT, UX-run-query-params-no-metadata, a8c7ae8)
 - **Base URL chip** per request, with per-tab off switch. (endpoints)
 - **cURL**: edit as cURL, copy as cURL (in the Scratchpad too), import from cURL. (endpoints, UX-scratchpad-no-curl-copy)

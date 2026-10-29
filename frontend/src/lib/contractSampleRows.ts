@@ -1,8 +1,8 @@
 import type { Field, FieldType } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 
-/** The value a type falls back to when the contract gives neither an example nor a default —
- *  the same placeholders an import used to write (`OpenApiMapper::placeholder`). */
+/** The value a type falls back to when the contract gives neither an example, a default nor a
+ *  generated sample (an enum's first value, `[]`, `{}`; `OpenApiMapper::placeholder`). */
 function placeholder(type: FieldType, enumValues: string[] | null): { value: string; literal: boolean } {
   switch (type) {
     case 'integer':
@@ -27,11 +27,11 @@ function isTypedValue(type: FieldType, text: string): boolean {
 }
 
 /** A request field's sample as a Form row (ADR 038 §4): its example, then its default, then the
- *  type's placeholder. Switched on only for a required field, as query rows are seeded
+ *  generated sample (`sample_value`, the one the "From contract" example uses), then the type's placeholder. Switched on only for a required field, as query rows are seeded
  *  (`enabled = required`, §3), so an optional field is left out until someone switches it on.
  *  Marked `sample`: shown muted and sent as shown when on, but never saved until someone edits it. */
 export function contractSampleRow(field: Field): FormBodyRow {
-  const given = field.example ?? field.default_value
+  const given = field.example ?? field.default_value ?? field.sample_value
   const { value, literal } = given !== null
     ? { value: given, literal: isTypedValue(field.type, given) }
     : placeholder(field.type, field.enum_values)

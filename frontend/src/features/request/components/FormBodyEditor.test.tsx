@@ -26,7 +26,7 @@ const REQUIRED_STRING_FIELD: Field = {
   example: null,
   description: null,
   enum_values: null,
-  enum_labels: null,
+  enum_labels: null, sample_value: null,
   resource_id: null,
   created_at: '',
   updated_at: '',
@@ -44,7 +44,7 @@ const OPTIONAL_INTEGER_FIELD: Field = {
   example: null,
   description: null,
   enum_values: null,
-  enum_labels: null,
+  enum_labels: null, sample_value: null,
   resource_id: null,
   created_at: '',
   updated_at: '',
@@ -412,7 +412,7 @@ describe('FormBodyEditor — source-managed endpoint (ADR 038 §3–§4)', () =>
     seedMerged()
     renderManaged()
 
-    const sample = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    const sample = screen.getByRole('combobox', { name: 'Row value (sample)' })
     expect(sample).toHaveValue('0')
     expect(sample).toHaveClass('text-muted-foreground')
     // A word for screen readers at every width; an icon stands in for it when narrow.
@@ -609,7 +609,7 @@ describe('FormBodyEditor — enum fields (ENUM-INPUT)', () => {
     const user = userEvent.setup()
     seedStatus('draft', { sample: true })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[STATUS_FIELD]} hasDTO managed />)
-    const select = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    const select = screen.getByRole('combobox', { name: 'Row value (sample)' })
     expect(select).toHaveTextContent('draft')
     expect(select).toHaveClass('text-muted-foreground')
     await user.click(select)
@@ -642,7 +642,7 @@ describe('FormBodyEditor — enum fields (ENUM-INPUT)', () => {
     const payment = field({ id: 'f-status', name: 'status', type: 'enum', enum_values: ['1', '2', '3'], enum_labels: ['Unpaid', 'Paid', null] })
     seedStatus('2', { sample: true })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[payment]} hasDTO managed />)
-    const select = screen.getByRole('combobox', { name: 'Row value (sample from the contract)' })
+    const select = screen.getByRole('combobox', { name: 'Row value (sample)' })
     expect(select).toHaveTextContent('Paid (2)')
     await user.click(select)
     expect(await screen.findByRole('option', { name: 'Unpaid (1)' })).toBeInTheDocument()

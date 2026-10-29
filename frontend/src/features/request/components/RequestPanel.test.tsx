@@ -1833,7 +1833,7 @@ describe('RequestPanel — contract samples on a synced endpoint', () => {
     renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
     await waitForEndpointLoaded()
 
-    const sample = await screen.findByRole('combobox', { name: 'Row value (sample from the contract)' })
+    const sample = await screen.findByRole('combobox', { name: 'Row value (sample)' })
     expect(sample).toHaveValue('user@example.com')
     expect(screen.getByRole('checkbox', { name: 'Enable row email' })).toBeChecked()
     expect(useUIStore.getState().saveStatus[ep2.id]).not.toBe('unsaved')

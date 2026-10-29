@@ -6,7 +6,7 @@ import { contractSampleRows } from '@/lib/contractSampleRows'
 
 /**
  * The Run view's merge for a source-managed endpoint (ADR 038 §4): every request field the
- * Form rows lack gets a sample row — its example, then its default, then the type's placeholder —
+ * Form rows lack gets a sample row — its example, then its default, then the generated sample (`sample_value`), then the type's placeholder —
  * shown muted and sent as shown, while the rows the team saved stay as they are. Runs wherever the
  * request panel is open (not only on the Body sub-tab), once the tab's draft is seeded, so a Send
  * from any sub-tab carries the same body; a field a push adds, or a row someone removes, gets its

@@ -575,10 +575,40 @@ class OpenApiMapperTest extends TestCase
 
         $this->assertSame('form', $plan->endpoints[0]->bodyMode);
         $this->assertSame(
-            ['email' => 'a@b.test', 'born_on' => '', 'role' => 'admin', 'age' => 18, 'mixed' => 0, 'anything' => ''],
+            ['email' => 'a@b.test', 'born_on' => '2026-01-15', 'role' => 'admin', 'age' => 18, 'mixed' => 1, 'anything' => 'Sample text'],
             json_decode((string) $plan->endpoints[0]->body, true),
         );
         $this->assertStringContainsString("\n  \"email\"", (string) $plan->endpoints[0]->body, 'two-space indentation');
+    }
+
+    public function test_a_generated_sample_is_stored_only_where_the_document_gives_no_example_or_default(): void
+    {
+        $paths = ['/users' => ['post' => [
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                'email' => ['type' => 'string', 'format' => 'email'],
+                'nickname' => ['type' => 'string', 'example' => 'jd'],
+                'age' => ['type' => 'integer', 'default' => 18],
+                'role' => ['type' => 'string', 'enum' => ['admin', 'staff']],
+                'tags' => ['type' => 'array', 'items' => ['type' => 'string']],
+                'amount' => ['type' => 'number', 'minimum' => 20],
+            ]]]]],
+            'responses' => [],
+        ]]];
+        $plan = $this->map($paths);
+
+        $fields = $plan->endpoints[0]->requestFields;
+        $this->assertSame(
+            ['email' => 'user@example.com', 'nickname' => null, 'age' => null, 'role' => null, 'tags' => null, 'amount' => '20'],
+            array_combine(array_map(fn (PlannedField $f) => $f->name, $fields), array_map(fn (PlannedField $f) => $f->sampleValue, $fields)),
+        );
+        // The body seeds the team layer on create from an example or default only; the sample feeds the plain body and the examples.
+        $this->assertSame(['nickname' => 'jd', 'age' => 18], json_decode((string) $plan->endpoints[0]->seededBody, true));
+        $this->assertSame('user@example.com', json_decode((string) $plan->endpoints[0]->body, true)['email']);
+
+        $again = $this->map($paths);
+        $samples = fn (ImportPlan $p) => array_map(fn (PlannedField $f) => [$f->name, $f->sampleValue, $f->sample], $p->endpoints[0]->requestFields);
+        $this->assertSame($samples($plan), $samples($again), 'the same document gives the same sample');
+        $this->assertSame($plan->endpoints[0]->body, $again->endpoints[0]->body);
     }
 
     public function test_a_multipart_body_becomes_form_rows_and_file_fields_are_strings(): void

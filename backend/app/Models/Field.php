@@ -24,6 +24,7 @@ class Field extends BaseULIDModel
         'description',
         'enum_values',
         'enum_labels',
+        'sample_value',
         'resource_id',
     ];
 

@@ -18,7 +18,7 @@ const makeField = (id: string, name: string): Field => ({
   example: null,
   description: null,
   enum_values: null,
-  enum_labels: null,
+  enum_labels: null, sample_value: null,
   resource_id: null,
   created_at: '2026-01-01T00:00:00.000000Z',
   updated_at: '2026-01-01T00:00:00.000000Z',

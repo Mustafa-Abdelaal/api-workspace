@@ -24,6 +24,9 @@ export interface Field {
   /** One label or null per `enum_values` entry, same order (`Paid` for `2`). Read-only: an OpenAPI
    *  import reads them from `x-enum-descriptions`/`x-enum-varnames`; the field API never sets them. */
   enum_labels: (string | null)[] | null
+  /** The plausible value an OpenAPI import made up (from the format, name and constraints) when the
+   *  document gives no example or default, as text. Read-only: the field API never sets it. */
+  sample_value: string | null
   resource_id: string | null
   created_at: string
   updated_at: string

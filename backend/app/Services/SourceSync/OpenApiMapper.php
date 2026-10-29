@@ -322,6 +322,10 @@ final class OpenApiMapper
 
         $example = $facts['example'] ?? $this->list($facts['examples'] ?? null)[0] ?? null;
         $default = $facts['default'] ?? null;
+        // A generated sample only where the document gives neither, never for a file or a link to a Resource.
+        $generated = $example === null && $default === null && ! $isFile && $resourceKey === null
+            ? SampleValue::for($name, $type, $facts)
+            : null;
 
         $description = is_string($property['description'] ?? null)
             ? $property['description']
@@ -337,8 +341,9 @@ final class OpenApiMapper
             enumValues: $enumValues,
             resourceKey: $resourceKey,
             description: $this->describe($description, $facts, $isFile, $alternatives, $notes),
-            sample: $example ?? $default ?? $this->placeholder($type, $enumValues),
+            sample: $example ?? $default ?? $generated ?? $this->placeholder($type, $enumValues),
             enumLabels: $enumLabels,
+            sampleValue: self::stringify($generated),
         );
     }
 
