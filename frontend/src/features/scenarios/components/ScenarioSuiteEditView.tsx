@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
-import { savedBodyFields } from '@/lib/exampleDraftSeed'
+import { endpointHeaderNamed, savedBodyFields } from '@/lib/exampleDraftSeed'
 import {
   DndContext,
   KeyboardSensor,
@@ -448,12 +448,18 @@ export function ScenarioSuiteEditView({
           ? restoreMaskedBodyFields(defaultExample.request_body, savedBodyFields(endpoint.body, endpoint.body_mode))
           : null
         const bodyText = exampleBody ? JSON.stringify(exampleBody, null, 2) : ''
-        // A masked credential (`[redacted]`, from Save as Example or History) is a
-        // placeholder, not a value — sending it as an explicit header would override the
-        // endpoint's auth, which the step already inherits (authType/authConfig above).
-        const exampleHeaders = Object.fromEntries(
-          Object.entries(defaultExample.request_headers ?? {}).filter(([, value]) => value !== REDACTED_HEADER_VALUE),
-        )
+        // A masked header (`[redacted]`: Authorization, Cookie, a credential-named header) takes the
+        // endpoint's own row of that name back; with none it is left out, since the placeholder would
+        // be sent as the value (Run does not check for it) and an auth header is already supplied by
+        // the step's inherited auth (authType/authConfig above).
+        const exampleHeaders: Record<string, string> = {}
+        for (const [name, value] of Object.entries(defaultExample.request_headers ?? {})) {
+          if (value !== REDACTED_HEADER_VALUE) exampleHeaders[name] = value
+          else {
+            const own = endpointHeaderNamed(endpoint.headers, name)
+            if (own) exampleHeaders[own.key] = own.value
+          }
+        }
         const exampleQuery = Object.entries(defaultExample.request_query_params ?? {}).filter(
           ([, value]) => value !== REDACTED_HEADER_VALUE,
         )

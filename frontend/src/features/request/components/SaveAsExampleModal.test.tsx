@@ -266,7 +266,7 @@ describe('SaveAsExampleModal', () => {
       lastExecutedRequest: {
         method: 'GET',
         url: 'https://api.example.com/users',
-        headers: { Authorization: 'Bearer token', Accept: 'application/json' },
+        headers: { Authorization: 'Bearer token', Cookie: 'sid=abc123', 'X-Auth-Token': 't-123456', Accept: 'application/json' },
         body: null,
       },
     })
@@ -276,7 +276,7 @@ describe('SaveAsExampleModal', () => {
     await user.click(screen.getByRole('button', { name: 'Save example' }))
 
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce())
-    expect(capturedBody).toMatchObject({ request_headers: { Authorization: '[redacted]', Accept: 'application/json' } })
+    expect(capturedBody).toMatchObject({ request_headers: { Authorization: '[redacted]', Cookie: '[redacted]', 'X-Auth-Token': '[redacted]', Accept: 'application/json' } })
   })
 
   it("masks the auth's API-key header and query param in the stored request", async () => {

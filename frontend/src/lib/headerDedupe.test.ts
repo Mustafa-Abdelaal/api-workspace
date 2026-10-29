@@ -120,6 +120,16 @@ describe('redactSharedRequest', () => {
     expect(shared.method).toBe('GET')
   })
 
+  it('masks Cookie and credential-named request headers, keeping ordinary ones (UX-request-header-masking-gap)', () => {
+    const shared = redactSharedRequest(
+      { url: 'https://h/x', headers: { Cookie: 'sid=abc', 'X-Auth-Token': 't1', 'X-Session-Key': 'k1', 'Content-Type': 'application/json', 'X-Request-Id': 'r1' } },
+      { headers: [], query: [] },
+    )
+    expect(shared.headers).toEqual({
+      Cookie: '[redacted]', 'X-Auth-Token': '[redacted]', 'X-Session-Key': '[redacted]', 'Content-Type': 'application/json', 'X-Request-Id': 'r1',
+    })
+  })
+
   it('also masks a credential appended after a #fragment', () => {
     expect(redactSharedRequest({ url: 'https://h/x?a=1#top&api_key=secret', headers: {} }, { headers: [], query: ['api_key'] }).url)
       .toBe('https://h/x?a=1#top&api_key=[redacted]')
@@ -180,6 +190,15 @@ describe('redactTokenExchange', () => {
     expect(shared.headers).toEqual({ Authorization: '[redacted]', Accept: 'application/json' })
     expect(shared.body).toBe('grant_type=client_credentials&client_id=app&client_secret=[redacted]&scope=read')
     expect(shared.url).toBe(request.url)
+  })
+
+  it('masks a cookie or credential-named header on the token request too', () => {
+    const { request: shared } = redactTokenExchange(
+      { ...request, headers: { Cookie: 'sid=abc', 'X-Client-Key': 'ck-1', Accept: 'application/json' } },
+      { headers: {}, body: '' },
+    )
+
+    expect(shared.headers).toEqual({ Cookie: '[redacted]', 'X-Client-Key': '[redacted]', Accept: 'application/json' })
   })
 
   it("masks an Authorization Code exchange's code and PKCE verifier", () => {

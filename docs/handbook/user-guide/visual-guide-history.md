@@ -76,7 +76,7 @@ the exact JSON that came back:
 ## 4. "Load into Run" — resending a past request
 
 Click **Load into Run** on any entry to pull that request — method, path and query, headers and body — back
-into the endpoint's Run view, ready to inspect, tweak, or send again. It's restored onto the endpoint, not copied verbatim: the URL keeps the endpoint's own path (e.g. `/users/:id`) with the recorded path-param and query values filled in — never the full address with the Base URL baked in — and any `{{variable}}` in your draft that still resolves to what was sent stays a variable instead of turning into its value. Headers Postboy adds on its own (project default headers, your auth, the default Content-Type) and masked `[redacted]` credentials are left out, since the next Send adds them again. The body keeps your Form/Urlencoded/Raw mode when the recorded body fits it, rows you'd switched off (headers, query params, body rows) stay as you left them, values are kept exactly as sent (nothing is re-encoded), and the method is restored too. If the endpoint's path has changed since that request was sent, it loads with the current path and says so; if a `{{variable}}` in the path (such as the Base URL after switching environments) now has a different value than when it was sent, it keeps the variable and warns you that Send will go to the new address.
+into the endpoint's Run view, ready to inspect, tweak, or send again. It's restored onto the endpoint, not copied verbatim: the URL keeps the endpoint's own path (e.g. `/users/:id`) with the recorded path-param and query values filled in — never the full address with the Base URL baked in — and any `{{variable}}` in your draft that still resolves to what was sent stays a variable instead of turning into its value. Headers Postboy adds on its own (project default headers, your auth, the default Content-Type) are left out, since the next Send adds them again. A header saved as `[redacted]` (a `Cookie`, `X-Session-Key`) takes your tab's own row of that name back; if your tab has none and neither your auth nor a project default adds it, the row keeps `[redacted]` and Send stops with a note naming it. The body keeps your Form/Urlencoded/Raw mode when the recorded body fits it, rows you'd switched off (headers, query params, body rows) stay as you left them, values are kept exactly as sent (nothing is re-encoded), and the method is restored too. If the endpoint's path has changed since that request was sent, it loads with the current path and says so; if a `{{variable}}` in the path (such as the Base URL after switching environments) now has a different value than when it was sent, it keeps the variable and warns you that Send will go to the new address.
 
 Here, the URL bar had been edited back to plain `/health` before clicking **Load into Run**. Loading the
 entry restores `/health?region=eu-west` — the endpoint's own path with the recorded query — with the
@@ -142,7 +142,8 @@ project's inherited headers — and it shows `[redacted]` instead of the real va
 <summary>⚙ Technical note</summary>
 
 `Authorization` is masked by header name (case-insensitive), wherever it came from — Project
-Default Auth, an endpoint's own auth config, or (as captured here) a header you typed by hand. An
+Default Auth, an endpoint's own auth config, or (as captured here) a header you typed by hand;
+`Cookie` and any header named like a credential (`X-Auth-Token`, `X-Session-Key`) are masked the same way. An
 API-key auth's credential is masked by the name that auth config injects: its header name, or its
 query parameter name in the recorded URL. The dispatched request itself is completely unaffected;
 the real credential is sent to the actual API exactly as configured. Only the copy written to the

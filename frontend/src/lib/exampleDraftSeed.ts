@@ -1,9 +1,10 @@
 import { HTTP_METHODS } from '@/lib/constants'
 import { parseFormBody } from '@/lib/parseCurl'
-import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { matchPathTemplate } from '@/lib/historyRestore'
 import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
 import type { DraftSeedDefaults } from '@/lib/store'
+import type { RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
 
@@ -82,6 +83,43 @@ export function savedBodyFields(body: string | null | undefined, bodyMode: strin
   }
 }
 
+/** The endpoint's own enabled header row of this name — what a header masked as `[redacted]` in a
+ *  shared copy (Cookie, `X-Session-Key`, a hand-typed token header) takes back, like a masked body
+ *  field takes the endpoint's value (UX-request-header-masking-gap). */
+export function endpointHeaderNamed(
+  headers: { key: string; value: string; enabled?: boolean }[] | null | undefined,
+  key: string,
+): { key: string; value: string } | undefined {
+  const name = normalizeHeaderKey(key)
+  return (headers ?? []).find(
+    (h) => h.enabled !== false && h.key.trim() && h.value !== REDACTED_HEADER_VALUE && normalizeHeaderKey(h.key) === name,
+  )
+}
+
+/** An Example's request headers as rows: a header masked as `[redacted]` takes the endpoint's own row
+ *  of that name; with none, a header the auth or a project default adds is left out (Send adds it
+ *  again) and any other keeps the `[redacted]` placeholder, so Send stops with a note naming it. */
+function exampleHeaderRows(
+  recorded: Record<string, unknown>,
+  endpointHeaders: RequestHeader[],
+  injectedHeaderKeys: string[],
+): RequestHeader[] {
+  const rows: RequestHeader[] = []
+  for (const [key, raw] of Object.entries(recorded)) {
+    const value = stringifyValue(raw)
+    if (value === REDACTED_HEADER_VALUE) {
+      const own = endpointHeaderNamed(endpointHeaders, key)
+      if (own) rows.push({ id: crypto.randomUUID(), key: own.key, value: own.value, enabled: true })
+      else if (!injectedHeaderKeys.some((k) => normalizeHeaderKey(k) === normalizeHeaderKey(key))) {
+        rows.push({ id: crypto.randomUUID(), key, value, enabled: true })
+      }
+      continue
+    }
+    rows.push({ id: crypto.randomUUID(), key, value, enabled: true })
+  }
+  return rows
+}
+
 /**
  * The draft an Example's tab opens with: the endpoint's own seed (its path, auth and body
  * mode — so base URL, variables and auth resolve exactly as on the endpoint tab) with the
@@ -95,7 +133,12 @@ export function savedBodyFields(body: string | null | undefined, bodyMode: strin
  * History) or a raw Postman template, and either would bypass the project's Base URL. Only
  * its query string and its `:name` segment values are read from it.
  */
-export function buildExampleDraftSeed(endpointSeed: DraftSeedDefaults, example: EndpointExample): DraftSeedDefaults {
+export function buildExampleDraftSeed(
+  endpointSeed: DraftSeedDefaults,
+  example: EndpointExample,
+  /** Headers the endpoint's auth and the project's default headers add on Send. */
+  injectedHeaderKeys: string[] = [],
+): DraftSeedDefaults {
   const method = example.request_method?.toUpperCase()
   const queryParams = exampleQueryParams(example) ?? endpointSeed.queryParams ?? []
   const path = endpointSeed.url.split('?')[0]
@@ -124,15 +167,11 @@ export function buildExampleDraftSeed(endpointSeed: DraftSeedDefaults, example: 
       key,
       capturedPathParams.get(key) ?? value,
     ])),
-    // A header masked by History's redaction (an example saved from History) is a
-    // placeholder, not a credential — the endpoint's own auth config supplies the real one.
+    // A header masked when the example was saved (`[redacted]`: Authorization, Cookie, a credential-named
+    // header) takes the endpoint's own row of that name back; none, and the auth or a default header
+    // supplies it on Send, or the placeholder stays and Send's note names it.
     headers: example.request_headers
-      ? Object.entries(example.request_headers).filter(([, value]) => value !== REDACTED_HEADER_VALUE).map(([key, value]) => ({
-          id: crypto.randomUUID(),
-          key,
-          value: stringifyValue(value),
-          enabled: true,
-        }))
+      ? exampleHeaderRows(example.request_headers, endpointSeed.headers ?? [], injectedHeaderKeys)
       : endpointSeed.headers,
     // A credential masked when the example was saved (`[redacted]`, HIST-MASK-REQ) takes the
     // endpoint's own value back — its `{{password}}` — so Send doesn't send the placeholder.

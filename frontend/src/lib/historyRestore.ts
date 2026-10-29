@@ -19,7 +19,9 @@ import type { JournalEntry } from '@/types/execution'
  * - keeps the endpoint's own path template and reads path-param and query values out of
  *   the recorded URL;
  * - drops what the request builder injects on its own (project default headers, the
- *   auth header / query param, the default Content-Type) and masked `[redacted]` values;
+ *   auth header / query param, the default Content-Type) and masked `[redacted]` query values;
+ * - puts the tab's own header row back for a masked header; with none (and no auth or default
+ *   adding it) the row keeps `[redacted]`, so Send's note names it;
  * - puts the current draft's own value back where the recorded body holds a masked
  *   credential (HIST-MASK-REQ), so a login's `{{password}}` row is sent again, not `[redacted]`;
  * - keeps the current draft's `{{template}}` wherever it still resolves to the recorded
@@ -274,8 +276,13 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     // sent, so the recorded value came from a project default or auth instead.
     const existing = current.headers.find((h) => h.enabled && sameKey(h.key, key))
     if (value === REDACTED_HEADER_VALUE) {
-      // The real value was never stored — the user's own row (if any) is the best we have.
+      // The real value was never stored — the user's own row (if any) is the best we have. With none,
+      // a header the auth or a project default adds is left out (Send adds it again); any other keeps
+      // the placeholder, so Send stops with a note naming it (UX-request-header-masking-gap).
       if (existing) headers.push(existing)
+      else if (!input.injectedHeaderKeys.some((k) => sameKey(k, key))) {
+        headers.push({ id: crypto.randomUUID(), key, value, enabled: true })
+      }
       continue
     }
     if (!existing) {

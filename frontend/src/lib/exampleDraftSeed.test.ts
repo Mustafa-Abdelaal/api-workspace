@@ -126,11 +126,39 @@ describe('buildExampleDraftSeed', () => {
     expect(seed.body).toBe('')
   })
 
-  it('drops an Authorization header that History redacted, leaving auth to the endpoint config', () => {
+  it('drops an Authorization header that History redacted when the auth adds it, leaving auth to the endpoint config', () => {
     const seed = buildExampleDraftSeed(endpointSeed, makeExample({
       request_headers: { Authorization: '[redacted]', Accept: 'application/json' },
-    }))
+    }), ['authorization'])
     expect(seed.headers?.map((h) => h.key)).toEqual(['Accept'])
+  })
+
+  it("takes the endpoint's own row back for a masked Cookie or credential-named header (UX-request-header-masking-gap)", () => {
+    const seed = buildExampleDraftSeed(
+      { ...endpointSeed, headers: [{ id: 'c1', key: 'cookie', value: 'sid={{sid}}', enabled: true }, { id: 'c2', key: 'X-Session-Key', value: '{{sessionKey}}', enabled: false }] },
+      makeExample({ request_headers: { Cookie: '[redacted]', 'X-Session-Key': '[redacted]', Accept: 'application/json' } }),
+    )
+    // The disabled endpoint row is no source; it keeps the placeholder.
+    expect(seed.headers?.map((h) => [h.key, h.value])).toEqual([
+      ['cookie', 'sid={{sid}}'],
+      ['X-Session-Key', '[redacted]'],
+      ['Accept', 'application/json'],
+    ])
+  })
+
+  it("does not take a row that itself holds [redacted] from the endpoint", () => {
+    const seed = buildExampleDraftSeed(
+      { ...endpointSeed, headers: [{ id: 'c1', key: 'Cookie', value: '[redacted]', enabled: true }] },
+      makeExample({ request_headers: { Cookie: '[redacted]' } }),
+    )
+    expect(seed.headers?.map((h) => [h.key, h.value])).toEqual([['Cookie', '[redacted]']])
+  })
+
+  it('keeps the [redacted] placeholder for a masked header the endpoint has no row for, so Send names it', () => {
+    const seed = buildExampleDraftSeed(endpointSeed, makeExample({
+      request_headers: { 'X-Auth-Token': '[redacted]', Authorization: '[redacted]' },
+    }), ['Authorization'])
+    expect(seed.headers?.map((h) => [h.key, h.value, h.enabled])).toEqual([['X-Auth-Token', '[redacted]', true]])
   })
 
   it('drops a masked [redacted] credential query param from the example URL', () => {

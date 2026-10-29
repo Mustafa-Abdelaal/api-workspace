@@ -90,6 +90,30 @@ describe('RequestPanel', () => {
     expect(state.requestDrafts[ep1.id]).toBeUndefined()
   })
 
+  it("opens a masked Example header from the endpoint's rows, leaves out what auth and project defaults add, and keeps [redacted] for the rest (UX-request-header-masking-gap)", async () => {
+    // ep1 is a bearer endpoint, so Authorization is the auth's; X-Tenant-Key is a project default.
+    const example = {
+      ...mockExamples[0],
+      request_headers: { Authorization: '[redacted]', 'X-Tenant-Key': '[redacted]', Cookie: '[redacted]', Accept: 'application/json' },
+    }
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })),
+      http.get(`${API}/projects/:projectId/default-headers`, () => HttpResponse.json({
+        data: [{ id: 'dh1', project_id: projectId, key: 'X-Tenant-Key', value: '{{tenantKey}}', order: 0, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }],
+      })),
+    )
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+
+    await waitFor(() =>
+      expect(useUIStore.getState().requestDrafts[exampleTab.id].headers.map((h) => [h.key, h.value])).toEqual([
+        ['Cookie', '[redacted]'],
+        ['Accept', 'application/json'],
+      ]),
+    )
+  })
+
   it("seeds an Example tab's method, query and body rows even when the endpoint never saved a body mode", async () => {
     // ep2 (POST /users) has body_mode: null — Send reads Form rows, so the seed must pin a mode.
     const example = { ...mockExamples[0], request_method: 'POST', request_body: { email: 'a@b.com', password: 'secret' }, request_query_params: { page: '2' } }

@@ -209,6 +209,24 @@
       "expected": { "url": "https://api.test/me", "headers": { "authorization": "[redacted]", "X-Client-Key": "[redacted]", "Accept": "*/*" } }
     },
     {
+      "name": "Cookie and credential-named headers, the rest kept (UX-request-header-masking-gap)",
+      "request": { "url": "https://api.test/me", "headers": { "Cookie": "sid=abc123", "x-auth-token": "t-123456", "X-Session-Key": "sk-1", "Proxy-Authorization": "Basic eDp5", "X-Tenant": "acme", "Content-Type": "application/json", "Accept": "*/*" } },
+      "credentialKeys": { "headers": [], "query": [] },
+      "expected": { "url": "https://api.test/me", "headers": { "Cookie": "[redacted]", "x-auth-token": "[redacted]", "X-Session-Key": "[redacted]", "Proxy-Authorization": "[redacted]", "X-Tenant": "acme", "Content-Type": "application/json", "Accept": "*/*" } }
+    },
+    {
+      "name": "the rule goes by name, so a non-secret Idempotency-Key and X-Author-Id are masked too",
+      "request": { "url": "https://api.test/orders", "headers": { "Idempotency-Key": "9f1c-4e", "X-Author-Id": "42", "Accept": "*/*" } },
+      "credentialKeys": { "headers": [], "query": [] },
+      "expected": { "url": "https://api.test/orders", "headers": { "Idempotency-Key": "[redacted]", "X-Author-Id": "[redacted]", "Accept": "*/*" } }
+    },
+    {
+      "name": "an auth-injected header with an ordinary name is masked beside Cookie",
+      "request": { "url": "https://api.test/me", "headers": { "X-Tenant": "acme", "cookie": "a=b", "Accept": "*/*" } },
+      "credentialKeys": { "headers": ["X-Tenant"], "query": [] },
+      "expected": { "url": "https://api.test/me", "headers": { "X-Tenant": "[redacted]", "cookie": "[redacted]", "Accept": "*/*" } }
+    },
+    {
       "name": "an API key query param, also after a fragment",
       "request": { "url": "https://api.test/items?page=2&access_key=ak-999#top&access_key=ak-999", "headers": {} },
       "credentialKeys": { "headers": [], "query": ["access_key"] },

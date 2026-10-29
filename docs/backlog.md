@@ -88,9 +88,19 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** make the area · login name a small menu with that area's logins (the switcher's statuses and **Log in again**), reusing `useLoginSwitch`, so a role is switched where the request is being looked at.
 
 ### UX-request-header-masking-gap New History rows mask fewer request headers than the backfill did
-**Status:** proposed. **Found:** 2026-10-26 by the code review of HIST-MASK B. **Level:** P2. **Size:** S.
+**Status:** SHIPPED 2026-10-29 as recommended (`redactSharedRequestHeaders` in `headerDedupe.ts` and the same rule in `SharedCopyRedactor::redactSharedRequest`; applies to History, Save as Example and the OAuth 2.0 token request's History row; two cases added to the shared fixture). Not covered: headers of an example imported from a Postman file are stored as the file has them. **Found:** 2026-10-26 by the code review of HIST-MASK B. **Level:** P2. **Size:** S.
 **Problem:** the HIST-MASK B backfill masked old rows' `Cookie` and credential-named request headers (`X-Auth-Token`, `X-Session-Key`), but new History rows and Examples mask only `Authorization` and the header the endpoint's auth adds (`redactSharedRequest`). A session cookie or a hand-typed token header sent today is stored in clear and readable by every member.
 **Recommended shape:** mask a shared request copy's headers with the response header rule (`redactSharedResponseHeaders` plus `Cookie`), the same rule the backfill used, and add the case to the shared fixture so both sides stay equal.
+
+### UX-import-example-masking Examples imported from a Postman file are stored unmasked
+**Status:** proposed. **Found:** 2026-10-29 by the review of UX-request-header-masking-gap. **Level:** P2. **Size:** S.
+**Problem:** an example imported from a Postman collection keeps its request headers, request body and response exactly as in the file (`importPostman.ts`, `request_headers: ex.requestHeaders`), so a literal `Authorization`, `Cookie` or password in the file becomes readable by every project member, and Export writes it into the collection again.
+**Recommended shape:** mask imported examples with the same rules Save as Example uses (request headers by `redactSharedRequestHeaders`, bodies by `redactSharedRequestBody`, response headers and body by the response rules), and list the masked count in the import's **What changes** box.
+
+### UX-masked-header-echo-in-body A masked request header's value echoed in the response stays readable
+**Status:** proposed. **Found:** 2026-10-29 by the review of UX-request-header-masking-gap. **Level:** P3. **Size:** S.
+**Problem:** `sentCredentialValues` (`scenarioRunRedaction.ts`) collects values only from `Authorization` and the auth's own header, so the value of a newly masked header (a `Cookie`, `X-Session-Key`, a hand-typed `X-Auth-Token`) that the response echoes in its body is not searched for and stays in clear in History and Examples.
+**Recommended shape:** collect the values of every header `redactSharedRequestHeaders` masks as sent credentials, so the response body masking covers them (6 characters or more, like the other sent credentials).
 
 ### UX-workflow-redacted-placeholder Workflow runs send `[redacted]` without warning
 **Status:** proposed. **Found:** 2026-10-26 by the product review of UX-send-redacted-placeholder. **Level:** P3. **Size:** S.

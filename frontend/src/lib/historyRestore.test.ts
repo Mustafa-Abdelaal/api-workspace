@@ -166,9 +166,29 @@ describe('buildHistoryRestore — URL', () => {
 })
 
 describe('buildHistoryRestore — headers', () => {
-  it('never restores a [redacted] Authorization value as a header', () => {
-    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { Authorization: '[redacted]', Accept: 'text/plain' } }) }))
+  it('leaves out a [redacted] Authorization the auth adds, instead of restoring it as a header', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { Authorization: '[redacted]', Accept: 'text/plain' } }),
+      injectedHeaderKeys: ['Authorization'],
+    }))
     expect(restore.headers.map((h) => [h.key, h.value])).toEqual([['Accept', 'text/plain']])
+  })
+
+  it('keeps [redacted] for a masked Cookie or credential-named header with no row and no auth, so Send names it (UX-request-header-masking-gap)', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { Cookie: '[redacted]', 'X-Session-Key': '[redacted]', Accept: 'text/plain' } }),
+    }))
+    expect(restore.headers.map((h) => [h.key, h.value, h.enabled])).toEqual([
+      ['Cookie', '[redacted]', true],
+      ['X-Session-Key', '[redacted]', true],
+      ['Accept', 'text/plain', true],
+    ])
+  })
+
+  it("puts the tab's own Cookie row back where the recorded Cookie was masked", () => {
+    const own = { id: 'h1', key: 'Cookie', value: 'sid={{sid}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { Cookie: '[redacted]' } }) }, { headers: [own] }))
+    expect(restore.headers).toEqual([own])
   })
 
   it("keeps the user's own Authorization row when the recorded value was redacted", () => {

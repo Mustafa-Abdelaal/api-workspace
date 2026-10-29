@@ -13,6 +13,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
+import { authInjectionKeys } from '@/lib/authInjector'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
@@ -314,6 +315,16 @@ export function RequestPanel({
     return () => { if (curlTimerRef.current) clearTimeout(curlTimerRef.current) }
   }, [])
 
+  // The headers Send adds on its own (the auth's and the project's defaults): an Example's masked header
+  // of that name is left out when it opens, since Send adds it again.
+  const exampleInjectedHeaderKeys = useMemo(
+    () => [
+      ...projectDefaultHeaders.map((h) => h.key),
+      ...authInjectionKeys(endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig).headers,
+    ],
+    [endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig, projectDefaultHeaders],
+  )
+
   useEffect(() => {
     if (!endpoint) return
     // Sanitize before this touches anything else: a row with a null key/value (seen in
@@ -363,7 +374,7 @@ export function RequestPanel({
       // Waits for the example itself, and syncs against the example's version (not the
       // endpoint's) — editing the example reseeds this tab; endpoint edits never do.
       if (!example) return
-      const exampleSeed = buildExampleDraftSeed(seedDefaults, example)
+      const exampleSeed = buildExampleDraftSeed(seedDefaults, example, exampleInjectedHeaderKeys)
       initDraft(tab.id, exampleSeed)
       syncDraftFromServer(tab.id, { ...exampleSeed, updatedAt: example.updated_at })
       return
@@ -375,7 +386,7 @@ export function RequestPanel({
     // No-ops on its own when the tab has unsaved local edits or the endpoint's
     // `updated_at` hasn't actually moved since this tab's draft was last seeded.
     syncDraftFromServer(tab.id, { ...seedDefaults, updatedAt: endpoint.updated_at })
-  }, [tab.id, endpoint, isExampleTab, example, initDraft, syncDraftFromServer])
+  }, [tab.id, endpoint, isExampleTab, example, exampleInjectedHeaderKeys, initDraft, syncDraftFromServer])
 
   // No more autosave (2026-08-30) — persistence requires the explicit Save button/
   // Ctrl+S below (`saveEndpointDraft`), which sends every endpoint-owned field at

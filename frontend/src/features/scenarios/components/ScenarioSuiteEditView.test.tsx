@@ -1233,6 +1233,26 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     })
   })
 
+  it("restores a masked header from the endpoint's own row of that name, and drops one the endpoint has none of (UX-request-header-masking-gap)", async () => {
+    const endpoint = { ...mockEndpoints[0], headers: [{ key: 'Cookie', value: 'sid={{sid}}', enabled: true }] }
+    const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () =>
+        HttpResponse.json({ data: [{ ...defaultExample, request_headers: { Cookie: '[redacted]', 'X-Session-Key': '[redacted]', Accept: 'application/json' } }] })),
+    )
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+
+    await waitFor(() => {
+      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      expect(Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))).toEqual({ Cookie: 'sid={{sid}}', Accept: 'application/json' })
+    })
+  })
+
   // Workflow-as-a-Tab (P2-7) — `initialEndpoint`/`initialTemplate` are no longer component
   // props; the opener (ScenarioSuitePanel/ContractView) sets them via `pendingScenarioSeed`
   // in the store before opening the tab. Set it directly here to exercise the same seeding

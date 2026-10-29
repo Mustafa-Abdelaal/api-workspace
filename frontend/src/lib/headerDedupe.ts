@@ -111,8 +111,9 @@ function redactQueryParams(url: string, keys: string[]): string {
 
 /**
  * The copy of a dispatched request that may be shown to other project members — shared
- * History and Examples. Masks `Authorization` plus the credential the effective auth
- * injected (`authInjectionKeys`): an API key's header, or its query param in the URL.
+ * History and Examples. Masks the headers with the response header rule plus `Cookie`
+ * (`redactSharedRequestHeaders`) and the credential the effective auth injected
+ * (`authInjectionKeys`): an API key's header, or its query param in the URL.
  * Never used on the request actually dispatched over the wire.
  */
 export function redactSharedRequest<T extends { url: string; headers: Record<string, string> }>(
@@ -122,7 +123,7 @@ export function redactSharedRequest<T extends { url: string; headers: Record<str
   return {
     ...request,
     url: redactQueryParams(request.url, credentialKeys.query),
-    headers: redactAuthorizationHeader(request.headers, credentialKeys.headers),
+    headers: redactSharedRequestHeaders(request.headers, credentialKeys.headers),
   }
 }
 
@@ -152,6 +153,18 @@ export function redactSharedResponseHeaders(
     key,
     looksSecretLike(key) && !NON_SECRET_RESPONSE_HEADERS.has(normalizeHeaderKey(key)) ? REDACTED_HEADER_VALUE : value,
   ]))
+}
+
+/**
+ * A sent request's headers as they may be shown to other project members (UX-request-header-masking-gap):
+ * the response header rule plus `Cookie` — `Authorization`, `Cookie`, the `credentialHeaders` the auth
+ * injected and any header whose name looks like a credential (`X-Auth-Token`, `X-Session-Key`).
+ */
+export function redactSharedRequestHeaders(
+  headers: Record<string, string>,
+  credentialHeaders: string[],
+): Record<string, string> {
+  return redactSharedResponseHeaders(headers, [...credentialHeaders, 'cookie'])
 }
 
 const TOKEN_REQUEST_SECRET_FIELDS = ['client_secret', 'code', 'code_verifier', 'refresh_token']
@@ -211,7 +224,7 @@ export function redactTokenExchange<
   return {
     request: {
       ...request,
-      headers: redactAuthorizationHeader(request.headers),
+      headers: redactSharedRequestHeaders(request.headers, []),
       body: request.body ? redactFormFields(request.body, TOKEN_REQUEST_SECRET_FIELDS) : request.body,
     },
     response: { ...response, body: redactTokenResponseBody(response.body, response.headers) },

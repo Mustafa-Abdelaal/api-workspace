@@ -396,7 +396,12 @@ describe('useExecuteRequest', () => {
         [TAB_ID]: {
           method: 'GET',
           url: TEST_URL,
-          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer secret-token', enabled: true }],
+          headers: [
+            { id: 'h1', key: 'Authorization', value: 'Bearer secret-token', enabled: true },
+            { id: 'h2', key: 'Cookie', value: 'sid=abc123', enabled: true },
+            { id: 'h3', key: 'X-Session-Key', value: 'sk-123456', enabled: true },
+            { id: 'h4', key: 'Accept', value: 'application/json', enabled: true },
+          ],
           body: '',
         },
       },
@@ -410,6 +415,10 @@ describe('useExecuteRequest', () => {
     await waitFor(() => expect(capturedHistoryHeaders).not.toBeNull())
     expect(capturedAuthOnWire).toBe('Bearer secret-token')
     expect(capturedHistoryHeaders!.Authorization).toBe('[redacted]')
+    // UX-request-header-masking-gap: a cookie and a credential-named header are masked too.
+    expect(capturedHistoryHeaders!.Cookie).toBe('[redacted]')
+    expect(capturedHistoryHeaders!['X-Session-Key']).toBe('[redacted]')
+    expect(capturedHistoryHeaders!.Accept).toBe('application/json')
   })
 
   it('reports the empty variables a dispatched request used, Params values included (UX-variable-empty-resolves-green)', async () => {

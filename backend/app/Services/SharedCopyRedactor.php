@@ -234,8 +234,9 @@ final class SharedCopyRedactor
 
     /**
      * A sent request's URL and headers as they may be stored where every project member can read them:
-     * `Authorization` and the `$credentialKeys` headers become `[redacted]`, and so does each
-     * `$credentialKeys` query param's value anywhere after the path (`?`, `&` or `#` starts a pair).
+     * the headers get the response header rule plus `Cookie` (`Authorization`, `Cookie`, the
+     * `$credentialKeys` headers and any credential-named header), and each `$credentialKeys` query
+     * param's value is masked anywhere after the path (`?`, `&` or `#` starts a pair).
      *
      * @param  array<array-key, mixed>  $headers
      * @param  array{headers: list<string>, query: list<string>}  $credentialKeys
@@ -244,17 +245,11 @@ final class SharedCopyRedactor
     public static function redactSharedRequest(string $url, array $headers, array $credentialKeys): array
     {
         self::raiseBacktrackLimit();
-        $masked = ['authorization'];
-        foreach ($credentialKeys['headers'] as $name) {
-            $masked[] = self::normalizeHeaderKey($name);
-        }
-        $result = [];
-        foreach ($headers as $key => $value) {
-            $key = (string) $key;
-            $result[$key] = in_array(self::normalizeHeaderKey($key), $masked, true) ? self::REDACTED : $value;
-        }
 
-        return ['url' => self::redactQueryParams($url, $credentialKeys['query']), 'headers' => $result];
+        return [
+            'url' => self::redactQueryParams($url, $credentialKeys['query']),
+            'headers' => self::redactSharedResponseHeaders($headers, [...$credentialKeys['headers'], 'cookie']),
+        ];
     }
 
     /** @param  list<string>  $keys */
