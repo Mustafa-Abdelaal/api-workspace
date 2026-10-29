@@ -705,11 +705,11 @@ describe('WorkspacePage — Contract view mode', () => {
 
 // ── Run view header — description + save status/action ─────────────────────
 //
-// Moved here from RequestPanel.test.tsx (2026-09-14 layout pass): this content used
-// to render in RequestPanel's own separate "endpoint context row," now folded into
-// the Run/Contract/Examples/History tab row one level up, in WorkspacePage.
+// The save status/action sits in the Run/Contract/Examples/History tab row (2026-09-14 layout
+// pass); the endpoint's description is the summary card's Description line below it
+// (UX-sync-endpoint-descriptions), no longer in the tab row.
 
-describe('WorkspacePage — Run view header', () => {
+describe('WorkspacePage — Run view header (save status, description line)', () => {
   const projectId = mockProjects[0].id
   const ep1 = mockEndpoints[0] // GET /users — description: 'List all users'
   const ep2 = mockEndpoints[1] // POST /users — description: null
@@ -738,10 +738,13 @@ describe('WorkspacePage — Run view header', () => {
     await screen.findByRole('combobox', { name: 'HTTP method' })
   }
 
-  it('shows the description when one is present', async () => {
+  it('shows the description in the summary card\'s Description line, not in the view-mode tab row', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()
-    expect(screen.getByText('List all users')).toBeInTheDocument()
+    const description = screen.getByText('List all users')
+    expect(screen.getByText('Description')).toBeInTheDocument()
+    expect(description.closest('[role="tablist"]')).toBeNull()
+    expect(screen.getByRole('tablist', { name: 'Endpoint view mode' }).parentElement).not.toContainElement(description)
   })
 
   it('the Base URL chip\'s "Set a Base URL in Project Settings" link lands on Overview with the Base URL field focused (2026-10-11 UX audit)', async () => {
@@ -760,7 +763,7 @@ describe('WorkspacePage — Run view header', () => {
     expect(useUIStore.getState().pendingBaseUrlFocusProjectId).toBeNull()
   })
 
-  it('does not render description text when description is null', async () => {
+  it('renders no Description line when description is null', async () => {
     useUIStore.setState({
       openTabs: [{ type: 'endpoint' as const, id: ep2.id, endpointId: ep2.id, projectId }],
       activeTabId: ep2.id,
@@ -768,9 +771,10 @@ describe('WorkspacePage — Run view header', () => {
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()
     expect(screen.queryByText('List all users')).not.toBeInTheDocument()
+    expect(screen.queryByText('Description')).not.toBeInTheDocument()
   })
 
-  it('updates the description when the endpoint data changes in the cache', async () => {
+  it('updates the Description line when the endpoint data changes in the cache', async () => {
     const rendered = renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()
     expect(screen.getByText('List all users')).toBeInTheDocument()

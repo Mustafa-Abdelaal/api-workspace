@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockUser, mockEndpoints, mockResources, mockResourceFields, mockDTO } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockResources, mockResourceFields, mockDTO, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { EndpointSummaryCard } from './EndpointSummaryCard'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
 import type { ExecutionResponse } from '@/types/execution'
@@ -408,5 +408,54 @@ describe('EndpointSummaryCard – team notes (ADR 038 §4)', () => {
 
     renderCard({ ...mockEndpoints[0], notes: null })
     expect(screen.queryByText('Team notes')).not.toBeInTheDocument()
+  })
+})
+
+describe('EndpointSummaryCard – description (UX-sync-endpoint-descriptions)', () => {
+  const longDescription = `Lists every cash register transaction for the tenant. ${'It pages the results and filters by date. '.repeat(5)}`
+
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+  })
+
+  it('shows a short description whole, with no toggle, and nothing without one', () => {
+    const { unmount } = renderCard({ ...mockEndpoints[0], description: 'List all users' })
+    expect(screen.getByText('Description')).toBeInTheDocument()
+    expect(screen.getByText('List all users')).not.toHaveClass('line-clamp-2')
+    expect(screen.queryByRole('button', { name: /show all/ })).not.toBeInTheDocument()
+    unmount()
+
+    renderCard({ ...mockEndpoints[0], description: null })
+    expect(screen.queryByText('Description')).not.toBeInTheDocument()
+  })
+
+  it('clamps a long description to two lines and shows all of it on demand', async () => {
+    const user = userEvent.setup()
+    renderCard({ ...mockEndpoints[0], description: longDescription })
+    const toggle = screen.getByRole('button', { name: /Lists every cash register.*\(show all\)/s })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText(/Lists every cash register/)).toHaveClass('line-clamp-2')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(/Lists every cash register/)).not.toHaveClass('line-clamp-2')
+  })
+
+  it('sits above the team notes', () => {
+    renderCard({ ...mockEndpoints[0], description: 'List all users', notes: 'Never on Fridays.' })
+    const description = screen.getByText('Description')
+    const notes = screen.getByText('Team notes')
+    expect(description.compareDocumentPosition(notes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('says in visible text that a synced endpoint\'s description comes from the code, and not a hand-made one\'s', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const source = { key: 'GET /users', removed_at: null }
+    const { unmount } = renderCard({ ...mockEndpoints[0], description: 'List all users', source })
+    expect(await screen.findByText(/From OpenAPI, managed by sync: change it in the code and the next push brings it in\./)).toBeVisible()
+    unmount()
+
+    renderCard({ ...mockEndpoints[0], description: 'List all users', source: null })
+    expect(screen.queryByText(/managed by sync/)).not.toBeInTheDocument()
   })
 })

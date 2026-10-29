@@ -19,7 +19,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 7 | AUTH-AREAS-5 History login and Workflow **Run as** | P1 | M | SHIPPED 2026-10-28 | One run plays seller, buyer and admin: the QA follow-up the owner chose to build now. |
 | 8 | UX-history-no-sender (A) | P2 | M | SHIPPED 2026-10-29 | Same History screens as row 7: who sent each request, beside which login, with a Mine / Everyone filter. |
 | 9 | UX-sync-sample-values | P1 | M | SHIPPED 2026-10-29 | Synced bodies open as `""` / `0`; plausible samples make a synced endpoint usable at first send. |
-| 10 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | promoted (Postboy side) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
+| 10 | UX-sync-endpoint-descriptions, UX-sync-missing-response-contracts | P1 | M | SHIPPED 2026-10-29 (Postboy side; sender PHPDoc and Resource annotations remain the backend team's) | 3 of 120 synced endpoints have a description and 46 have no Resource: the contract-first promise is thin on the owner's main project. |
 | 11 | UX-sync-postman-enrich-import | P1 | XL | promoted (⚑ A) | Brings Postman's examples and values onto synced endpoints; closes the main Postman-to-sync gap. Under the M items only for size. |
 | 12 | UX-row-actions-hover-only (A) | P2 | S | promoted (2026-10-26) | Testers couldn't find Rename or Delete; endpoints had no Rename (owner preference 17, kept clean per preference 5). |
 | 13 | UX-env-unselected-first-run, UX-extract-template-path, UX-auth-strip-shows-saved, UX-phantom-unsaved | P2 | S | promoted (2026-10-26) | First-hour traps from the task test (owner preference 18): a new member's first Send fails on No Environment, the token template stores nothing, the summary contradicts the Auth tab (after row 5, which changes that strip), a clean body reads Unsaved. |
@@ -52,6 +52,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 40 | UX-masked-header-echo-in-body | P3 | S | proposed | Found by the review of UX-request-header-masking-gap: the value of a newly masked request header (a `Cookie`, `X-Session-Key`) that a response echoes in its body is not searched for, so it stays in clear in History and Examples. |
 | 41 | UX-sample-id-from-variable | P2 | S–M | proposed | Found by the UX-sync-sample-values review: an `*_id` sample of `1` can make a first Send of an update or delete land on someone else's record; offer a `{{variable}}` or an earlier response's value instead. |
 | 42 | UX-sync-query-param-samples | P2 | S | proposed | Found by the UX-sync-sample-values review: required query params still open empty; run the same sample generator over them (backlog row UX-sync-sample-values lists it as not done). |
+| 43 | UX-contract-empty-state-synced | P3 | S | proposed | Found by the UX-sync-missing-response-contracts review: the Contract view of a synced endpoint with no response Resource says a passive "No Resource linked"; say the code defines no response shape yet and link to the saved examples. |
 
 ## Waiting on the owner
 

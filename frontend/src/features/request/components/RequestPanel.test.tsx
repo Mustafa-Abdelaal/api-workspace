@@ -11,6 +11,8 @@ import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, set
 import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
 import { globalVariableQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
+import { projectIntegrationsQueryKey } from '@/features/projects/queries/useProjectIntegrations'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { RequestPanel } from './RequestPanel'
 import type { WorkspaceTab } from '@/lib/store'
@@ -1468,6 +1470,212 @@ describe('RequestPanel', () => {
       expect(
         screen.queryByText(/save this response shape as your contract/i),
       ).not.toBeInTheDocument()
+    })
+  })
+
+  // ── Example nudge: an endpoint whose Resource the sender owns or the viewer cannot link
+  //    (UX-sync-missing-response-contracts) ─────────────────────────────────────────────
+
+  describe('example nudge', () => {
+    const syncedEndpoint = { ...ep1, resource_id: null, source: { key: 'GET /users', removed_at: null } }
+    const NUDGE = /defines no response shape/i
+    let exampleRequests = 0
+
+    beforeEach(() => {
+      exampleRequests = 0
+    })
+
+    function seedResponse(endpointId: string, status = 200, body = '{"id":1}') {
+      useExecutionStore.setState({
+        tabs: {
+          [endpointId]: {
+            status: 'success',
+            response: { status, statusText: 'OK', headers: {}, body, durationMs: 5 },
+            error: null,
+            lastExecutedRequest: null,
+          },
+        },
+      })
+    }
+
+    function serveEndpoint(endpoint: typeof ep1, examples: unknown[] = []) {
+      server.use(
+        http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })),
+        http.get(`${API}/endpoints/:endpointId/examples`, () => {
+          exampleRequests += 1
+          return HttpResponse.json({ data: examples })
+        }),
+      )
+    }
+
+    /** Renders a synced endpoint (or a plain one) and waits until what the nudge depends on has loaded. */
+    async function renderLoaded(opts: { canEdit?: boolean; synced?: boolean } = {}) {
+      if (opts.synced ?? true) server.use(syncedProjectIntegrationsHandler())
+      const rendered = renderWithProviders(<RequestPanel canEdit={opts.canEdit ?? true} tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      if (opts.synced ?? true) {
+        await waitFor(() => expect(rendered.queryClient.getQueryData(projectIntegrationsQueryKey(projectId))).toBeDefined())
+      }
+      return rendered
+    }
+
+    /** Lets a request the nudge's guards should have prevented start, so "no request" is a real claim. */
+    async function flushRequests() {
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+    }
+
+    it('offers Save as Example, not Save as Resource, on a synced endpoint with no Resource', async () => {
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      expect(await screen.findByText(NUDGE)).toBeInTheDocument()
+      expect(screen.getByText(/the next push brings one in once the code returns a Resource/i)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Save as example' })).toHaveLength(1)
+      expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
+    })
+
+    it('counts a plain-text 2xx body as something worth an example', async () => {
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      seedResponse(ep1.id, 200, 'OK')
+
+      expect(await screen.findByText(NUDGE)).toBeInTheDocument()
+    })
+
+    it('opens the Save as Example dialog from the nudge', async () => {
+      const user = userEvent.setup()
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      await screen.findByText(NUDGE)
+      await user.click(screen.getByRole('button', { name: 'Save as example' }))
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('can be dismissed, and the header button comes back', async () => {
+      const user = userEvent.setup()
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      await user.click(await screen.findByRole('button', { name: /dismiss example nudge/i }))
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Save as example' })).toHaveLength(1)
+    })
+
+    it('shows while the team has only generated examples', async () => {
+      serveEndpoint(syncedEndpoint, [{ ...mockExamples[0], generated: true }])
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      expect(await screen.findByText(NUDGE)).toBeInTheDocument()
+    })
+
+    it('stays away once the team has an example of its own', async () => {
+      serveEndpoint(syncedEndpoint, [{ ...mockExamples[0], generated: false }])
+      const { queryClient } = await renderLoaded()
+      seedResponse(ep1.id)
+
+      await waitFor(() => expect(queryClient.getQueryData(exampleListQueryKey(ep1.id))).toBeDefined())
+      await flushRequests()
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Save as example' })).toHaveLength(1)
+    })
+
+    it('waits for the example list instead of flashing while it loads', async () => {
+      let release: () => void = () => {}
+      const gate = new Promise<void>((resolve) => { release = resolve })
+      server.use(
+        http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [syncedEndpoint] })),
+        http.get(`${API}/endpoints/:endpointId/examples`, async () => {
+          exampleRequests += 1
+          await gate
+          return HttpResponse.json({ data: [] })
+        }),
+      )
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      await waitFor(() => expect(exampleRequests).toBe(1))
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      release()
+      expect(await screen.findByText(NUDGE)).toBeInTheDocument()
+    })
+
+    it('stays quiet when the example list cannot be loaded', async () => {
+      server.use(
+        http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [syncedEndpoint] })),
+        http.get(`${API}/endpoints/:endpointId/examples`, () => {
+          exampleRequests += 1
+          return HttpResponse.json({ message: 'Server Error' }, { status: 500 })
+        }),
+      )
+      const { queryClient } = await renderLoaded()
+      seedResponse(ep1.id)
+
+      await waitFor(() => expect(queryClient.getQueryState(exampleListQueryKey(ep1.id))?.status).toBe('error'))
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+    })
+
+    it('does not show once the endpoint has a Resource', async () => {
+      serveEndpoint({ ...syncedEndpoint, resource_id: 'res-1' })
+      await renderLoaded()
+      seedResponse(ep1.id)
+
+      await screen.findByRole('button', { name: 'Save as example' })
+      await flushRequests()
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(exampleRequests).toBe(0)
+    })
+
+    it('does not show before any response', async () => {
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      await flushRequests()
+
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(exampleRequests).toBe(0)
+    })
+
+    it.each([[404, '{"message":"Not found"}'], [500, '{"message":"Server Error"}']])('does not show after a %i response', async (status, body) => {
+      serveEndpoint(syncedEndpoint)
+      await renderLoaded()
+      seedResponse(ep1.id, status, body)
+
+      await screen.findByRole('button', { name: 'Save as example' })
+      await flushRequests()
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(exampleRequests).toBe(0)
+    })
+
+    it('does not show after a 204 with no body, or a blank one', async () => {
+      serveEndpoint(syncedEndpoint)
+      const { unmount } = await renderLoaded()
+      seedResponse(ep1.id, 204, '')
+      await screen.findByRole('button', { name: 'Save as example' })
+      await flushRequests()
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(exampleRequests).toBe(0)
+      unmount()
+
+      await renderLoaded()
+      seedResponse(ep1.id, 200, '  \n')
+      await flushRequests()
+      expect(screen.queryByText(NUDGE)).not.toBeInTheDocument()
+      expect(exampleRequests).toBe(0)
+    })
+
+    it('tells a member without edit rights what they can do, and offers no Save as Resource', async () => {
+      serveEndpoint({ ...ep1, resource_id: null, source: null })
+      await renderLoaded({ canEdit: false, synced: false })
+      seedResponse(ep1.id)
+
+      expect(await screen.findByText(/save this response as an example.*needs edit access/i)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
+      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
     })
   })
 

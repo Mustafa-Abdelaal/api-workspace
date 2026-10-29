@@ -1016,16 +1016,12 @@ export function WorkspacePage() {
                     </div>
                   )}
 
-                  {/* Endpoint description + save status/action — folded in from what used
-                      to be RequestPanel's own separate row (2026-09-14 layout pass). Run
-                      mode only: Contract/Examples/History have no request draft to save. */}
+                  {/* Save status/action — folded in from what used to be RequestPanel's own
+                      separate row (2026-09-14 layout pass). Run mode only: Contract/Examples/
+                      History have no request draft to save. The endpoint's description lives
+                      in the summary card below (UX-sync-endpoint-descriptions). */}
                   {viewMode === 'run' && activeEndpoint && (
                     <div className="ml-auto flex items-center gap-2 min-w-0 pl-3">
-                      {activeEndpoint.description && (
-                        <span className="text-xs text-muted-foreground truncate max-w-72">
-                          {activeEndpoint.description}
-                        </span>
-                      )}
                       {activeTab && <SaveStatusIndicator tabId={activeTab.id} canEdit={canEditActiveProject} />}
                       {activeTabSaveStatus === 'unsaved' && canEditActiveProject && (
                         <button

@@ -210,8 +210,18 @@ export function RequestPanel({
   // (2026-10-05 UX audit UX-response-extract-nonjson).
   const responseBody = responseResult?.body
   const responseHasJsonShape = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
-  const canSaveAsResource =
-    !!responseResult && responseResult.status >= 200 && responseResult.status < 300 && responseHasJsonShape
+  const responseIs2xx = !!responseResult && responseResult.status >= 200 && responseResult.status < 300
+  const canSaveAsResource = responseIs2xx && responseHasJsonShape
+  // A synced endpoint's response Resource is the sender's: a hand-made link would be overwritten by
+  // the next push, and linking one needs edit rights, so neither gets the Resource actions. They get
+  // the example nudge instead — Examples are open to every member (ADR 025), team layer, kept by syncs.
+  // An Example's own tab leaves `managed` false (it keeps the example's body), but the endpoint is still sync's.
+  const endpointManaged = useIsSourceManaged(endpoint)
+  const resourceActionsAllowed = canEdit && !endpointManaged
+  // Only a response with something in it is worth an example (204s and empty 2xx bodies are not).
+  const responseHasBody = !!responseBody?.trim()
+  const exampleNudgeCandidate = responseIs2xx && responseHasBody && !isExampleTab && !!endpoint && !endpoint.resource_id && !resourceActionsAllowed
+  const { data: endpointExamples } = useExampleList(exampleNudgeCandidate && !contractNudgeDismissed ? tab.endpointId : null)
 
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
@@ -465,7 +475,14 @@ export function RequestPanel({
   if (draftMethod === undefined) return null
 
   const activeMethod = draftMethod
-  const showContractNudge = canSaveAsResource && !endpoint.resource_id && !contractNudgeDismissed
+  const showContractNudge = canSaveAsResource && resourceActionsAllowed && !endpoint.resource_id && !contractNudgeDismissed
+  // Once the team has a real example of its own, there is nothing left to nudge; the generated
+  // "From contract" ones every push rewrites don't count. Waits for the list so it never flashes.
+  const showExampleNudge =
+    exampleNudgeCandidate &&
+    !contractNudgeDismissed &&
+    endpointExamples !== undefined &&
+    !endpointExamples.some((e) => !e.generated)
   const showBody = BODY_METHODS.has(activeMethod)
   // The stored pick survives a method change; only what's shown falls back to Params while
   // the method can't carry a body, so a POST→GET→POST round trip lands back on Body.
@@ -716,7 +733,7 @@ export function RequestPanel({
               <>
                 {/* Hidden while the banner below offers the same action, so one action never
                     shows as two buttons (2026-10-05 UX audit UX-response-duplicate-extract-cta). */}
-                {canSaveAsResource && !showContractNudge && (
+                {canSaveAsResource && resourceActionsAllowed && !showContractNudge && (
                   <button
                     className={cn(
                       'h-7 px-2 text-xs rounded-sm transition-colors inline-flex items-center gap-1.5',
@@ -734,13 +751,16 @@ export function RequestPanel({
                     Save as Resource
                   </button>
                 )}
-                <button
-                  className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={() => setSaveModalOpen(true)}
-                  aria-label="Save as example"
-                >
-                  Save as Example
-                </button>
+                {/* Hidden while the example nudge below offers the same action. */}
+                {!showExampleNudge && (
+                  <button
+                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={() => setSaveModalOpen(true)}
+                    aria-label="Save as example"
+                  >
+                    Save as Example
+                  </button>
+                )}
               </>
             )}
           </div>
@@ -760,6 +780,29 @@ export function RequestPanel({
               className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
               onClick={() => dismissContractNudge(tab.id)}
               aria-label="Dismiss contract nudge"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+        {showExampleNudge && (
+          <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 bg-muted/20 shrink-0">
+            <span className="text-xs text-muted-foreground flex-1">
+              {endpointManaged
+                ? 'The code defines no response shape for this endpoint yet; the next push brings one in once the code returns a Resource. Save this response as an example so the team can see what it returns.'
+                : 'Save this response as an example so the team can see what this endpoint returns. Defining its response shape needs edit access.'}
+            </span>
+            <button
+              className="h-6 px-2 text-[11px] font-medium text-foreground hover:bg-muted rounded transition-colors"
+              onClick={() => setSaveModalOpen(true)}
+              aria-label="Save as example"
+            >
+              Save as Example
+            </button>
+            <button
+              className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+              onClick={() => dismissContractNudge(tab.id)}
+              aria-label="Dismiss example nudge"
             >
               <X size={12} />
             </button>

@@ -12,6 +12,8 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Requests
 - **Run view**: Params, Headers, Body (Form first, Raw on request), Auth, Extractions; Send direct from the client, never proxied. (endpoints)
+- **Description line on every endpoint** (UX-sync-endpoint-descriptions): the endpoint's description sits above the request in the Run view, two lines with the rest on click, a lock on synced ones (the backend's operation description); the sender-side docblocks that fill it are the backend team's. (endpoints)
+- **Save-as-example nudge on synced endpoints with no response shape** (UX-sync-missing-response-contracts): after a 2xx Send that returns a body, a dismissible note offers **Save as Example** (quiet once the team has one); members without edit rights get the same offer and a line saying shaping the response needs edit access, and Save as Resource is no longer offered where a sync would overwrite it. (endpoints)
 - **Plausible sample values on synced endpoints**: a field the spec gives no example or default for opens with a made-up value from its format, name and limits (an email address, `15` for `per_page`, a date) instead of `""` or `0`, in the Form and in the "From contract" example alike; endpoints synced earlier get theirs on the next push. (UX-sync-sample-values)
 - **Field hints in Form and Params**: type, required, description, example placeholder; enums as menus with labels like `Paid (2)`. (ENUM-INPUT, UX-run-query-params-no-metadata, a8c7ae8)
 - **Base URL chip** per request, with per-tab off switch. (endpoints)

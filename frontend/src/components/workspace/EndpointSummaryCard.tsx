@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useUIStore } from '@/lib/store'
-import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote } from 'lucide-react'
+import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -262,6 +262,46 @@ function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: End
   )
 }
 
+// ── EndpointDescription ────────────────────────────────────────────────────────
+
+/** Longer than this (or more than two lines) gets the two-line clamp and a toggle; shorter reads whole. */
+const DESCRIPTION_CLAMP_CHARS = 160
+
+/** What the spec says the endpoint does (UX-sync-endpoint-descriptions): two lines, all of it on
+ *  click. On a source-managed endpoint it is sync's, so it is read-only and says where it comes from. */
+function EndpointDescription({ description, managed }: { description: string; managed: boolean }) {
+  const [expanded, setExpanded] = useState(false)
+  const long = description.length > DESCRIPTION_CLAMP_CHARS || description.split('\n').length > 2
+  const text = <span className={cn('whitespace-pre-line break-words', long && !expanded && 'line-clamp-2')}>{description}</span>
+  return (
+    <div className="flex items-start gap-1.5 min-w-0 text-xs text-muted-foreground">
+      <BookOpen size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+      <span className="shrink-0 font-medium text-foreground/80">Description</span>
+      <div className="min-w-0 flex flex-col gap-0.5">
+        {long ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((open) => !open)}
+            aria-expanded={expanded}
+            className="min-w-0 text-left rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring transition-colors"
+          >
+            {text}
+            <span className="sr-only">{expanded ? ' (show less)' : ' (show all)'}</span>
+          </button>
+        ) : (
+          <div className="min-w-0">{text}</div>
+        )}
+        {managed && (
+          <p className="flex items-start gap-1 text-[11px] leading-snug">
+            <Lock size={10} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>From OpenAPI, managed by sync: change it in the code and the next push brings it in.</span>
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ── TeamNotes ──────────────────────────────────────────────────────────────────
 
 /** The team's note on the endpoint (ADR 038 §4): three lines, and the whole of it on click or Enter. */
@@ -328,7 +368,8 @@ export function EndpointSummaryCard({
         </div>
       </div>
 
-      {/* The team's notes, beside the description sync writes (ADR 038 §4) */}
+      {/* What the spec says the endpoint does, then the team's notes under it (ADR 038 §4) */}
+      {endpoint.description && <EndpointDescription description={endpoint.description} managed={managed} />}
       {endpoint.notes && <TeamNotes notes={endpoint.notes} />}
 
       {/* Contract health strip — renders nothing when no resource or no response yet */}
