@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
@@ -31,11 +31,17 @@ import {
   planCounts,
 } from '@/lib/importPostman'
 import type { ImportPlan, ImportResult } from '@/lib/importPostman'
+import type { AuthConfig } from '@/lib/authInjector'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
+import { EnrichSyncedPreview, LeftOutList, NotBroughtOverLine } from '@/components/workspace/EnrichSyncedPreview'
+import { executeEnrich, leftOutRequests, matchPostmanRequests, notBroughtOver } from '@/lib/enrichPostman'
+import type { EnrichPair, EnrichResult, LeftOutRequest, NotBroughtOver } from '@/lib/enrichPostman'
 import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
 import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
+import { endpointListQueryKey, useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
@@ -70,6 +76,16 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const [skipDuplicateEndpoints, setSkipDuplicateEndpoints] = useState(false)
   // An OpenAPI file goes to the backend importer instead of the Postman plan (ADR 028 §1).
   const [openApiFile, setOpenApiFile] = useState<OpenApiImportFile | null>(null)
+
+  // "Enrich synced endpoints" (ADR 038 §6): into a project with an integration, the import adds the
+  // collection's examples, values and descriptions to the matching synced endpoints instead of creating copies.
+  const [enrichOn, setEnrichOn] = useState(true)
+  const [enrichPicks, setEnrichPicks] = useState<Record<string, string>>({})
+  const [enrichResult, setEnrichResult] = useState<EnrichResult | null>(null)
+  /** Matched requests the user unticked. */
+  const [enrichSkipped, setEnrichSkipped] = useState<Set<string>>(new Set())
+  /** What the finished enrich left out and did not bring over, kept for the done screen. */
+  const [enrichSummary, setEnrichSummary] = useState<{ leftOut: LeftOutRequest[]; notBrought: NotBroughtOver[] } | null>(null)
 
   const progressRef = useRef<HTMLDivElement>(null)
 
@@ -127,6 +143,33 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
   const counts = plan ? planCounts(plan) : null
   const hasCollection = plan?.collectionName != null
+  // Whether the destination has an integration decides between enriching and creating, so Import waits for the
+  // answer: a pending or failed list must not fall back to creating a manual copy of every synced endpoint.
+  const syncTargetId = hasCollection && destinationMode === 'existing' ? existingProjectId : ''
+  const integrations = useProjectIntegrations(syncTargetId)
+  const integrationsPending = syncTargetId !== '' && !integrations.isSuccess
+  const enrichApplicable = syncTargetId !== '' && integrations.isSuccess && (integrations.data?.length ?? 0) > 0
+  const enriching = enrichApplicable && enrichOn
+  const endpointQuery = useEndpointList(enriching ? existingProjectId : '')
+  const targetEndpoints = endpointQuery.data
+  const enrichMatches = useMemo(
+    () => (enriching && plan && targetEndpoints ? matchPostmanRequests(plan, targetEndpoints) : null),
+    [enriching, plan, targetEndpoints],
+  )
+  const enrichPairs: EnrichPair[] = (enrichMatches ?? []).flatMap((m): EnrichPair[] => {
+    if (m.kind === 'matched') return enrichSkipped.has(m.planId) ? [] : [{ planId: m.planId, endpointId: m.endpoint.id }]
+    const picked = m.kind === 'ambiguous' ? enrichPicks[m.planId] : undefined
+    // Only a choice that is still one of this request's candidates counts.
+    return m.kind === 'ambiguous' && picked && m.candidates.some((c) => c.id === picked) ? [{ planId: m.planId, endpointId: picked }] : []
+  })
+
+  /** Turning enrich off preselects the requests it would have left out, so the plain import adds just those. */
+  function changeEnrich(on: boolean) {
+    setEnrichOn(on)
+    if (on || !plan || !enrichMatches) return
+    const leftOut = new Set(enrichMatches.filter((m) => !enrichPairs.some((pair) => pair.planId === m.planId)).map((m) => m.planId))
+    setSelectedEndpointIds(leftOut.size > 0 ? leftOut : allEndpointIds(plan))
+  }
   // Only Global variables belong to no project.
   const needsProject = hasCollection || (plan?.environments.length ?? 0) > 0
   const hasSelectableContent = (plan?.endpoints.length ?? 0) > 0
@@ -171,6 +214,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setImportError(null)
       setCreateResources(false)
       setSkipDuplicateEndpoints(false)
+      setEnrichOn(true)
+      setEnrichPicks({})
+      setEnrichResult(null)
+      setEnrichSkipped(new Set())
+      setEnrichSummary(null)
       setOpenApiFile(null)
       setPhase('preview')
     }, 200)
@@ -187,6 +235,40 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       : destinationMode === 'new'
         ? { mode: 'new' as const, name: projectName.trim() || plan.collectionName || '' }
         : { mode: 'existing' as const, projectId: existingProjectId }
+
+    if (enriching) {
+      if (enrichMatches) {
+        setEnrichSummary({
+          leftOut: leftOutRequests(plan, enrichMatches, enrichPicks, enrichSkipped),
+          notBrought: notBroughtOver(plan, enrichPairs.map((pair) => pair.planId)),
+        })
+      }
+      try {
+        const targetProject = projects.find((p) => p.id === existingProjectId)
+        const enriched = await executeEnrich(
+          plan,
+          enrichPairs,
+          existingProjectId,
+          (label, done, total) => {
+            setProgressLines((prev) => [...prev, `[${done}/${total}] ${label}`])
+          },
+          { type: targetProject?.default_auth_type ?? null, config: (targetProject?.default_auth_config ?? null) as AuthConfig | null },
+        )
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: endpointListQueryKey(existingProjectId) }),
+          queryClient.invalidateQueries({ queryKey: ['examples'] }),
+        ])
+        setSelectedProject(existingProjectId)
+        setEnrichResult(enriched)
+        setPhase('done')
+        const name = projects.find((p) => p.id === existingProjectId)?.name ?? 'project'
+        toast.success(`Enriched ${enriched.enrichedCount} synced endpoint${enriched.enrichedCount === 1 ? '' : 's'} in "${name}"`)
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : 'Import failed')
+        setPhase('error')
+      }
+      return
+    }
 
     try {
       const importResult = await executeImport(
@@ -272,7 +354,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             {!plan
               ? 'Import'
               : hasCollection
-                ? 'Import Postman Collection'
+                ? (enriching ? 'Enrich synced endpoints from Postman' : 'Import Postman Collection')
                 : plan.environments.length > 0
                   ? 'Import Postman Environments'
                   : 'Import Postman Globals'}
@@ -311,7 +393,14 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             </div>
             )}
 
-            {(plan.environments.length > 0 || plan.globalVariables.length > 0) && (
+            {enriching && (plan.environments.length > 0 || plan.globalVariables.length > 0) && (
+              <p className="text-[10px] text-muted-foreground leading-snug">
+                Environment and globals files are not imported while enriching. Import the environment and globals files
+                on their own afterwards.
+              </p>
+            )}
+
+            {!enriching && (plan.environments.length > 0 || plan.globalVariables.length > 0) && (
               <div className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">
                   {plan.environments.length === 0 ? 'Globals' : plan.globalVariables.length === 0 ? 'Environments' : 'Environments and globals'}
@@ -356,7 +445,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {hasSelectableContent && selectedEndpointIds && (
+            {!enriching && hasSelectableContent && selectedEndpointIds && (
               <div className="flex flex-auto min-h-40 flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">Select content to import</Label>
                 <PostmanImportTree
@@ -369,7 +458,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {hasCollection && (
+            {hasCollection && !enriching && (
               <ImportChangesReport heading="What changes" collectionName={plan.collectionName ?? ''} changes={changes} folders={plan.folders} />
             )}
 
@@ -421,7 +510,12 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 <Label className="text-xs text-muted-foreground">Project</Label>
                 <Select
                   value={existingProjectId || '__none__'}
-                  onValueChange={(v) => setExistingProjectId(v == null || v === '__none__' ? '' : v)}
+                  onValueChange={(v) => {
+                    setExistingProjectId(v == null || v === '__none__' ? '' : v)
+                    // Choices and unticked requests belong to the project they were made for.
+                    setEnrichPicks({})
+                    setEnrichSkipped(new Set())
+                  }}
                 >
                   <SelectTrigger className="h-8 text-xs" aria-label="Existing project">
                     <SelectValue placeholder="Select project…" />
@@ -440,7 +534,75 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {hasCollection && destinationMode === 'existing' && (
+            {enrichApplicable && (
+              <div className="flex items-start gap-2">
+                <Checkbox
+                  aria-labelledby="import-enrich-label"
+                  checked={enrichOn}
+                  onCheckedChange={(v) => changeEnrich(v === true)}
+                  className="mt-0.5"
+                />
+                <div className="flex flex-col gap-0.5">
+                  <Label id="import-enrich-label" className="text-xs cursor-pointer" onClick={() => changeEnrich(!enrichOn)}>
+                    Enrich synced endpoints
+                  </Label>
+                  <p className="text-[10px] text-muted-foreground leading-snug">
+                    On: add the collection's examples, values and descriptions to the synced endpoints it matches; nothing is
+                    created. Off: import the collection as new endpoints, like any other project.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {integrationsPending && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                {integrations.isError ? (
+                  <>
+                    Couldn't check whether this project is synced.
+                    <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => void integrations.refetch()}>
+                      Retry
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    <Loader2 size={12} className="animate-spin" /> Checking whether this project is synced…
+                  </>
+                )}
+              </p>
+            )}
+            {enriching && endpointQuery.isError && (
+              <p className="flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                Couldn't load the project's endpoints to match against.
+                <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => void endpointQuery.refetch()}>
+                  Retry
+                </Button>
+              </p>
+            )}
+            {enriching && enrichMatches === null && !endpointQuery.isError && (
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 size={12} className="animate-spin" /> Matching requests to synced endpoints…
+              </p>
+            )}
+            {enriching && enrichMatches !== null && (
+              <EnrichSyncedPreview
+                plan={plan}
+                matches={enrichMatches}
+                picks={enrichPicks}
+                onPick={(planId, endpointId) => setEnrichPicks((prev) => ({ ...prev, [planId]: endpointId }))}
+                skipped={enrichSkipped}
+                onToggle={(planId, enrich) =>
+                  setEnrichSkipped((prev) => {
+                    const next = new Set(prev)
+                    if (enrich) next.delete(planId)
+                    else next.add(planId)
+                    return next
+                  })
+                }
+                pairs={enrichPairs}
+              />
+            )}
+
+            {hasCollection && destinationMode === 'existing' && !enriching && (
               <div className="flex items-start gap-2">
                 <Checkbox
                   aria-labelledby="import-skip-duplicates-label"
@@ -465,7 +627,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               </div>
             )}
 
-            {hasCollection && (
+            {hasCollection && !enriching && (
             <div className="flex items-start gap-2">
               <Checkbox
                 aria-labelledby="import-create-resources-label"
@@ -489,13 +651,13 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             </div>
             )}
 
-            {nothingSelected && (
+            {nothingSelected && !enriching && (
               <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-snug">
                 Select at least one endpoint above to import.
               </p>
             )}
 
-            {hasCollection && (
+            {hasCollection && !enriching && (
               <p className="text-[10px] text-muted-foreground leading-snug">
                 {destinationMode === 'existing' && skipDuplicateEndpoints
                   ? 'Import never overwrites existing endpoints — duplicates are left as they are.'
@@ -678,6 +840,66 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
           </div>
         )}
 
+        {/* Done phase, enrich */}
+        {phase === 'done' && enrichResult && (
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
+            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+              <CheckCircle2 size={16} />
+              <span className="text-sm font-medium">Import complete</span>
+            </div>
+            <div className="rounded-md border border-border bg-muted/20 p-3 grid grid-cols-2 gap-x-4 gap-y-1.5">
+              <StatRow label="Endpoints enriched" value={enrichResult.enrichedCount} />
+              <StatRow label="Examples added" value={enrichResult.exampleCreatedCount} />
+              <StatRow label="Examples updated" value={enrichResult.exampleUpdatedCount} />
+            </div>
+            {enrichResult.maskedExampleCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {enrichResult.maskedExampleCount === 1 ? '1 example had' : `${enrichResult.maskedExampleCount} examples had`} a
+                credential (a token, password, cookie or key) masked as <span className="font-mono">[redacted]</span>, because
+                every project member can read examples.
+              </p>
+            )}
+            {enrichResult.credentialCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {enrichResult.credentialCount === 1 ? '1 credential value (a header, query param or body field) was' : `${enrichResult.credentialCount} credential values (headers, query params and body fields) were`} left
+                out; the endpoint keeps its own auth and values.
+              </p>
+            )}
+            {enrichResult.collectionVariableCount > 0 && (
+              <p className="text-xs text-muted-foreground">
+                {enrichResult.collectionVariableCount === 1 ? '1 collection variable was' : `${enrichResult.collectionVariableCount} collection variables were`} added
+                to the project's environments (names it already had are unchanged).
+              </p>
+            )}
+            {enrichResult.collectionVariableFailedNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                These collection variables couldn't be saved: {enrichResult.collectionVariableFailedNames.join(', ')}.
+              </p>
+            )}
+            {enrichResult.keptBodyNames.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                The saved body stayed as it was, because it couldn't be merged without changing what it sends:{' '}
+                {enrichResult.keptBodyNames.join(', ')}.
+              </p>
+            )}
+            {enrichResult.failed.length > 0 && (
+              <div className="flex items-start gap-2 rounded-sm border border-amber-500/40 bg-amber-500/10 px-3 py-2">
+                <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />
+                <p className="text-xs text-amber-800 dark:text-amber-400">
+                  These requests couldn't be saved: {enrichResult.failed.map((f) => `${f.name} (${f.message})`).join('; ')}.
+                </p>
+              </div>
+            )}
+            {enrichSummary && (
+              <>
+                <LeftOutList heading="Left out" items={enrichSummary.leftOut} showReason />
+                <NotBroughtOverLine groups={enrichSummary.notBrought} />
+              </>
+            )}
+            <p className="text-xs text-muted-foreground">The project has been selected in the sidebar.</p>
+          </div>
+        )}
+
         {/* Error phase */}
         {phase === 'error' && (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
@@ -706,13 +928,15 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 className="h-7 text-xs"
                 disabled={
                   !plan ||
-                  nothingSelected ||
+                  integrationsPending ||
+                  (enriching && enrichPairs.length === 0) ||
+                  (!enriching && nothingSelected) ||
                   (needsProject && destinationMode === 'new' && !projectName.trim()) ||
                   (needsProject && destinationMode === 'existing' && !existingProjectId)
                 }
                 onClick={() => void handleImport()}
               >
-                Import
+                {enriching ? 'Enrich' : 'Import'}
               </Button>
             </>
           )}

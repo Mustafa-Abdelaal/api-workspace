@@ -36,6 +36,7 @@ class Endpoint extends BaseULIDModel
         'description',
         'notes',
         'field_notes',
+        'postman_item_id',
         'auth_type',
         'auth_config',
         'query_params',

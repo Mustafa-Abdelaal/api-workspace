@@ -38,6 +38,8 @@ class EndpointResource extends JsonResource
             // `body:<dotted path>`, `query:<key>`, `header:<key>`; both null when none were saved.
             'notes' => $endpoint->notes,
             'field_notes' => $endpoint->getAttribute('field_notes'),
+            // ADR 038 §6: the Postman request the enrich import paired this endpoint with; null until then.
+            'postman_item_id' => $endpoint->getAttribute('postman_item_id'),
             'auth_type' => $this->auth_type->value,
             'auth_config' => $this->auth_config,
             'query_params' => $this->query_params,

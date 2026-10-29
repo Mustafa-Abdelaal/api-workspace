@@ -126,6 +126,8 @@ interface PostmanRequest {
 }
 
 interface PostmanItem {
+  /** Postman's own id for the item; absent in some exports (see `postmanItemKey`). */
+  id?: string
   name?: string
   item?: PostmanItem[]
   request?: PostmanRequest
@@ -245,6 +247,15 @@ export interface ImportPlanEndpoint {
   /** Extractions rules (ADR 034) from the request's test script, when it saves a response value into a
    *  variable (`rulesFromPostmanScript`). Absent or empty when it has none. */
   chainRules?: EndpointChainRule[]
+  /** The Postman item's own id, else its folder path and name, so a re-import of the same collection
+   *  recognises the request (`postmanItemKey`). Used by the "Enrich synced endpoints" import (ADR 038 §6). */
+  postmanItemId: string
+  /** The request's URL path as the collection wrote it, minus host and query: what the enrich import
+   *  matches against a synced endpoint's path, before `path` is made relative to the Base URL. */
+  matchPath: string
+  /** Postman's descriptions of query params, headers and form-body fields, keyed `query:<key>`,
+   *  `header:<key>` and `body:<key>` like an endpoint's `field_notes` (ADR 038 §3). */
+  fieldNotes: Record<string, string>
 }
 
 export interface ImportPlanVariable {
@@ -420,6 +431,15 @@ function extractEndpointPath(url: PostmanUrlObj | string | undefined): string {
   if (typeof url !== 'object' || !url.query) return path
   const queryStart = path.indexOf('?')
   return queryStart === -1 ? path : path.slice(0, queryStart)
+}
+
+/** The request's URL path as the collection wrote it, for the enrich import's matching: Postman's own
+ *  `url.path` segments when it has them (so a scheme-less raw URL doesn't keep its host as a word). */
+function matchPathOf(url: PostmanUrlObj | string | undefined): string {
+  if (typeof url === 'object' && Array.isArray(url.path) && url.path.length > 0) {
+    return '/' + url.path.filter((part): part is string => typeof part === 'string').join('/')
+  }
+  return extractEndpointPath(url)
 }
 
 function extractQueryParams(url: PostmanUrlObj | string | undefined): QueryParamRow[] | null {
@@ -1200,6 +1220,34 @@ interface InheritedAuth {
 // F-O3: previously every item lacking its *own* `request.auth` silently imported as
 // 'none', with zero warning, even when the whole collection shared one auth scheme).
 // The app has no folder-level auth, so a folder's auth is copied onto each descendant.
+/** Descriptions on a request's query params, headers and form-body fields, as an endpoint's `field_notes`. */
+function extractFieldNotes(req: PostmanRequest): Record<string, string> {
+  const notes: Record<string, string> = {}
+  const add = (prefix: string, key: string | null | undefined, description: PostmanDescription | undefined) => {
+    const text = extractDescription(description)?.trim()
+    if (key && text) notes[`${prefix}:${key}`] = text.slice(0, 2000)
+  }
+  if (typeof req.url === 'object') for (const q of req.url.query ?? []) add('query', q.key, q.description)
+  for (const h of req.header ?? []) add('header', h.key, h.description)
+  const rows = req.body?.mode === 'formdata' ? req.body.formdata : req.body?.mode === 'urlencoded' ? req.body.urlencoded : []
+  for (const r of rows ?? []) if (!isFileRow(r)) add('body', r.key, r.description)
+  return notes
+}
+
+/** The id the enrich import remembers a Postman request by: Postman's own item id when the export has
+ *  one, else the request's folder path and name (stable across re-exports of the same collection). */
+function postmanItemKey(item: PostmanItem, name: string, folders: ImportPlanFolder[], folderId: string | null): string {
+  if (item.id?.trim()) return item.id.trim()
+  const names: string[] = []
+  for (let id = folderId; id !== null;) {
+    const folder = folders.find((f) => f._id === id)
+    if (!folder) break
+    names.unshift(folder.name)
+    id = folder.parentId
+  }
+  return `path:${[...names, name].join('/')}`.slice(0, 255)
+}
+
 function traverseItems(
   items: PostmanItem[],
   parentFolderId: string | null,
@@ -1265,6 +1313,9 @@ function traverseItems(
         body: bodyValue,
         bodyMode,
         ...(scriptRules.rules.length > 0 && { chainRules: scriptRules.rules }),
+        postmanItemId: postmanItemKey(item, name, folders, parentFolderId),
+        matchPath: matchPathOf(req.url),
+        fieldNotes: extractFieldNotes(req),
       })
       // An auth type the app can't represent falls back to 'inherit' above without
       // preserving its original config — surface it instead of dropping it with no
@@ -1663,7 +1714,7 @@ interface CollectionVariableImport {
  * with no environment gets project variables instead. Best effort, like the placeholder step:
  * a name the server refuses is skipped and returned in `failedNames`.
  */
-async function importCollectionVariables(projectId: string, variables: ImportPlanVariable[]): Promise<CollectionVariableImport> {
+export async function importCollectionVariables(projectId: string, variables: ImportPlanVariable[]): Promise<CollectionVariableImport> {
   const outcome: CollectionVariableImport = { created: 0, target: null, failedNames: [] }
   let projectKeys: Set<string>
   let globalKeys: Set<string>

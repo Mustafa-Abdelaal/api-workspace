@@ -66,6 +66,9 @@ export interface Endpoint {
   /** ADR 038 §3: the team's notes on body fields, query params and headers, keyed
    *  `body:<dotted path>`, `query:<key>`, `header:<key>`; `null` when none. Optional like `notes`. */
   field_notes?: Record<string, string> | null
+  /** ADR 038 §6: the Postman request the "Enrich synced endpoints" import paired this endpoint with,
+   *  so a re-import updates it instead of matching again; `null` until then. Optional like `notes`. */
+  postman_item_id?: string | null
   auth_type: EndpointAuthType
   auth_config: AuthConfig | null
   query_params: QueryParamRow[] | null
@@ -113,6 +116,7 @@ export interface UpdateEndpointPayload {
   description?: string | null
   notes?: string | null
   field_notes?: Record<string, string> | null
+  postman_item_id?: string | null
   auth_type?: EndpointAuthType
   auth_config?: AuthConfig | null
   resource_id?: string | null

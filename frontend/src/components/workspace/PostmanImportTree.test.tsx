@@ -29,6 +29,9 @@ function ep(_id: string, name: string, folderId: string | null): ImportPlanEndpo
     pathParams: null,
     body: null,
     bodyMode: null,
+    postmanItemId: _id,
+    matchPath: `/${name}`,
+    fieldNotes: {},
   }
 }
 

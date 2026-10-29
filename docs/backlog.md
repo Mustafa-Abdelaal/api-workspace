@@ -103,7 +103,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** mask a shared request copy's headers with the response header rule (`redactSharedResponseHeaders` plus `Cookie`), the same rule the backfill used, and add the case to the shared fixture so both sides stay equal.
 
 ### UX-import-example-masking Examples imported from a Postman file are stored unmasked
-**Status:** proposed. **Found:** 2026-10-29 by the review of UX-request-header-masking-gap. **Level:** P2. **Size:** S.
+**Status:** proposed (the **Enrich synced endpoints** import, 2026-10-29, already masks its examples with these rules; the plain import into a new or unsynced project does not yet). **Found:** 2026-10-29 by the review of UX-request-header-masking-gap. **Level:** P2. **Size:** S.
 **Problem:** an example imported from a Postman collection keeps its request headers, request body and response exactly as in the file (`importPostman.ts`, `request_headers: ex.requestHeaders`), so a literal `Authorization`, `Cookie` or password in the file becomes readable by every project member, and Export writes it into the collection again.
 **Recommended shape:** mask imported examples with the same rules Save as Example uses (request headers by `redactSharedRequestHeaders`, bodies by `redactSharedRequestBody`, response headers and body by the response rules), and list the masked count in the import's **What changes** box.
 
@@ -420,6 +420,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Options:** **A (recommended):** for a project with an integration, the import matches each Postman request to a synced endpoint and imports only examples, values and descriptions into the team layer. It never creates endpoints or touches the contract, and remembers the Postman item id. The matching algorithm is in the [report](audits/2026-10-17-ux-audit-sync/findings.md): method equal, normalize the URL, right-align segments with `{}` slots, a literal mismatch disqualifies, unique top score wins, ties go to "Pick a match". **B:** keep today's import and dedupe by method + path only (still creates duplicates for unmatched ones, and brings no metadata onto synced rows).
 **Size:** XL. **Decision (user, 2026-10-17):** **A.** A re-import's latest value wins per field. Builds on the team layer (decided A above), so it runs after that ADR and its schema.
 **ADR:** `docs/decisions/038-source-sync-two-layers.md` §6 settles how it writes the team layer; it runs after F24.
+- [x] **SHIPPED 2026-10-29** as option A: into a project with an integration, **Add to existing project** shows **Enrich synced endpoints** (on by default). Requests are matched by method and path (the audit's algorithm, a remembered `postman_item_id` first), the preview lists Matched (each with a checkbox), **Pick a match** and every request with no match (Copy list), and only examples (masked like Save as Example), query/non-credential header/body values, the request description (**Team notes**) and parameter descriptions (field notes) are written to the team layer; the collection's variables are added. **Not done:** path-param values, test-script Extractions rules and request auth (named on a **Not brought over** line; proposed as UX-sync-enrich-script-rules), environment and globals files in the same drop (import them on their own), bringing the unmatched requests in as hand-made endpoints in one step (untick enrich and select them; proposed as UX-sync-enrich-unmatched-step), deep merge of nested body objects (a top-level key's value is replaced whole).
 
 ## ⚑ Run view: show each body field's description, allowed values and example (UX-run-body-no-field-hints)
 - [x] **Done 2026-10-21** as option A: the description as helper text under the row (not a tooltip, so it is visible and read with the value), example → default as the empty value's placeholder, type and **required** on nested rows too (fields of the linked Resource, `useNestedResourceFields`), and the enum select built as ENUM-INPUT.
@@ -723,3 +724,13 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-token-pointer-when-configured | P3 | S | Both | The Extractions pointer says "use Login Token Automation" even when it's already set up for this environment; say "already logs in for {{token}} here". | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-export-help-wall | P3 | S | Beginner | Settings → Overview → Export: ~420 characters of edge cases under one checkbox; one line per option, details behind a disclosure. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
+
+### UX-sync-enrich-unmatched-step Bring the unmatched Postman requests in as hand-made endpoints in a second step
+**Status:** proposed. **Found:** 2026-10-29 by the product review of UX-sync-postman-enrich-import. **Level:** P2. **Size:** M.
+**Problem:** the enrich import skips requests with no synced twin. To keep them the user must run the import again with **Enrich** unticked and select just those requests.
+**Recommended shape:** after enriching, the done screen offers **Add the N left-out requests as hand-made endpoints**, which creates them (folders as in the collection) in the same project, never touching synced rows.
+
+### UX-sync-enrich-script-rules Carry a request's token-script Extractions rules onto the matched endpoint
+**Status:** proposed. **Found:** 2026-10-29 by the product review of UX-sync-postman-enrich-import. **Level:** P2. **Size:** S.
+**Problem:** a Postman request's test script that saves a response value (a login token) imports as an Extractions rule in the plain import, but the enrich import leaves it out (it is named under **Not brought over**), so the chain stops at the synced login endpoint.
+**Recommended shape:** copy each such rule onto the matched endpoint when it has no rule for that variable yet; never replace an existing one.

@@ -46,5 +46,8 @@ export function toImportPlanEndpoints(endpoints: Endpoint[]): ImportPlanEndpoint
     pathParams: null,
     body: null,
     bodyMode: null,
+    postmanItemId: e.id,
+    matchPath: e.path,
+    fieldNotes: {},
   }))
 }

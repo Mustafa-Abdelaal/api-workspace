@@ -6,9 +6,10 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockProjects, mockUser, mockCreatedProjectId } from '@/test/handlers'
+import { mockProjects, mockUser, mockCreatedProjectId, mockEndpoints, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { ImportPreviewDialog } from './ImportPreviewDialog'
 import type { ImportPlan, ImportPlanEndpoint, ImportResult } from '@/lib/importPostman'
+import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 
@@ -26,6 +27,14 @@ vi.mock('@/lib/importPostman', async (importOriginal) => {
 })
 
 import { authChangeText, buildImportPlan, executeImport, IMPORT_CHANGE_TEXT, methodChangeText } from '@/lib/importPostman'
+
+vi.mock('@/lib/enrichPostman', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/enrichPostman')>()
+  return { ...actual, executeEnrich: vi.fn() }
+})
+
+import { executeEnrich } from '@/lib/enrichPostman'
+import type { EnrichResult } from '@/lib/enrichPostman'
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -57,7 +66,7 @@ const MOCK_PLAN: ImportPlan = {
 }
 
 function planEndpoint(id: string, name: string, method: ImportPlanEndpoint['method'] = 'GET', path = `/${name.toLowerCase()}`): ImportPlanEndpoint {
-  return { _id: id, name, method, path, authType: 'inherit', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: null, dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null }
+  return { _id: id, name, method, path, authType: 'inherit', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: null, dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null, postmanItemId: id, matchPath: path, fieldNotes: {} }
 }
 
 const CHANGES_PLAN: ImportPlan = {
@@ -164,7 +173,7 @@ describe('preview state', () => {
       ...MOCK_PLAN,
       folders: [{ _id: 'f1', name: 'Auth', parentId: null, depth: 0 }],
       endpoints: [
-        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null },
+        { _id: 'e1', name: 'Login', method: 'POST', path: '/login', authType: 'none', authConfig: null, inheritsCollectionAuth: false, description: null, queryParams: null, folderId: 'f1', dtoFields: [], resourceFields: [], examples: [], headers: null, pathParams: null, body: null, bodyMode: null, postmanItemId: 'e1', matchPath: '/login', fieldNotes: {} },
       ],
       collectionVariables: [{ key: 'base', value: 'x' }],
     })
@@ -466,6 +475,280 @@ describe('ignore duplicate endpoints', () => {
 })
 
 // ── 2. Parse error state ──────────────────────────────────────────────────────
+
+// ── Enrich synced endpoints (ADR 038 §6) ──────────────────────────────────────
+
+describe('enrich synced endpoints', () => {
+  function syncedEndpoint(id: string, name: string, sourcePath: string, method: Endpoint['method'] = 'GET', over: Partial<Endpoint> = {}): Endpoint {
+    return {
+      ...mockEndpoints[0],
+      id,
+      project_id: mockProjects[0].id,
+      method,
+      path: sourcePath.replace(/\{\}/g, '{id}'),
+      name,
+      source: { key: `${method} ${sourcePath}`, removed_at: null },
+      ...over,
+    }
+  }
+
+  const ENRICH_PLAN: ImportPlan = {
+    ...MOCK_PLAN,
+    endpoints: [
+      { ...planEndpoint('p-search', 'Search', 'GET', '/api/v1/items/search'), matchPath: '/api/v1/items/search', description: 'Finds items' },
+      { ...planEndpoint('p-thing', 'One thing', 'GET', '/things/{{id}}'), matchPath: '/things/{{id}}' },
+      { ...planEndpoint('p-orphan', 'Orphan', 'GET', '/api/v1/nothing'), matchPath: '/api/v1/nothing' },
+      { ...planEndpoint('p-orphan2', 'Second orphan', 'GET', '/api/v1/other'), matchPath: '/api/v1/other' },
+    ],
+  }
+
+  const ENRICH_RESULT: EnrichResult = {
+    enrichedCount: 1,
+    exampleCreatedCount: 2,
+    exampleUpdatedCount: 1,
+    maskedExampleCount: 1,
+    credentialCount: 2,
+    keptBodyNames: [],
+    failed: [],
+    collectionVariableCount: 0,
+    collectionVariableFailedNames: [],
+  }
+
+  function serveSynced(searchOver: Partial<Endpoint> = {}) {
+    server.use(
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            syncedEndpoint('e-search', 'Item search', '/{}/api/v1/items/search', 'GET', searchOver),
+            syncedEndpoint('e-v1', 'Thing v1', '/{}/v1/things/{}'),
+            syncedEndpoint('e-v2', 'Thing v2', '/{}/v2/things/{}'),
+          ],
+        }),
+      ),
+    )
+  }
+
+  async function chooseExistingProject(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('combobox', { name: 'Destination' }))
+    await user.click(await screen.findByRole('option', { name: 'Add to existing project' }))
+    await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
+    await user.click(await screen.findByRole('option', { name: mockProjects[0].name }))
+  }
+
+  beforeEach(() => {
+    vi.mocked(buildImportPlan).mockReturnValue(ENRICH_PLAN)
+    vi.mocked(executeEnrich).mockResolvedValue(ENRICH_RESULT)
+  })
+
+  it('is not offered for a project without an integration', async () => {
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    expect(screen.queryByRole('checkbox', { name: /enrich synced endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('cannot import until it knows whether the project is synced', async () => {
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    server.use(
+      http.get(`${API}/projects/:projectId/integrations`, async () => {
+        await gate
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByText(/checking whether this project is synced/i)).toBeInTheDocument()
+    release()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    expect(executeImport).not.toHaveBeenCalled()
+  })
+
+  it('stays blocked, with a retry, when the integrations cannot be read', async () => {
+    server.use(http.get(`${API}/projects/:projectId/integrations`, () => HttpResponse.json({ message: 'Boom' }, { status: 500 })))
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(await screen.findByText(/couldn't check whether this project is synced/i, undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  }, 10000)
+
+  it('lists matched, pick-a-match and every unmatched request, and creates nothing', async () => {
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    const matched = await screen.findByRole('region', { name: 'Matched requests' })
+    expect(within(matched).getByText('Matched (1)')).toBeInTheDocument()
+    expect(within(matched).getByText('Search')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Requests to pick a match for' })).toBeInTheDocument()
+    const unmatched = screen.getByRole('region', { name: 'No match, left out' })
+    expect(within(unmatched).getByText('Orphan')).toBeInTheDocument()
+    expect(within(unmatched).getByText('Second orphan')).toBeInTheDocument()
+    expect(within(unmatched).getByRole('button', { name: /copy list/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Enrich' })).toBeEnabled()
+    expect(screen.queryByText('Select content to import')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('says a description replaces the endpoint\'s Team notes', async () => {
+    serveSynced({ notes: 'Ours' })
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(await screen.findByText(/replaces Team notes/)).toBeInTheDocument()
+  })
+
+  it('enriches the matched pairs plus the endpoint chosen for a tie, and never runs the plain import', async () => {
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    await screen.findByRole('region', { name: 'Requests to pick a match for' })
+
+    await user.click(screen.getByRole('combobox', { name: /one thing/i }))
+    await user.click(await screen.findByRole('option', { name: /Thing v2/ }))
+    await user.click(screen.getByRole('button', { name: 'Enrich' }))
+
+    await waitFor(() =>
+      expect(executeEnrich).toHaveBeenCalledWith(
+        ENRICH_PLAN,
+        [{ planId: 'p-search', endpointId: 'e-search' }, { planId: 'p-thing', endpointId: 'e-v2' }],
+        mockProjects[0].id,
+        expect.anything(),
+        expect.anything(),
+      ),
+    )
+    expect(executeImport).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
+    expect(screen.getByText('Examples added')).toBeInTheDocument()
+    expect(screen.getByText(/masked as/i)).toBeInTheDocument()
+    expect(screen.getByText(/2 credential values .* were left out; the endpoint keeps its own auth and values/)).toBeInTheDocument()
+    // The left-out requests repeat on the done screen.
+    const leftOut = screen.getByRole('region', { name: 'Left out' })
+    expect(within(leftOut).getByText('Orphan')).toBeInTheDocument()
+  })
+
+  it('leaves a near-tie request out until the user picks one, and lists it as left out', async () => {
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    await screen.findByRole('region', { name: 'Requests to pick a match for' })
+
+    await user.click(screen.getByRole('button', { name: 'Enrich' }))
+
+    await waitFor(() =>
+      expect(executeEnrich).toHaveBeenCalledWith(ENRICH_PLAN, [{ planId: 'p-search', endpointId: 'e-search' }], mockProjects[0].id, expect.anything(), expect.anything()),
+    )
+    const leftOut = await screen.findByRole('region', { name: 'Left out' })
+    expect(within(leftOut).getByText(/Pick a match: none chosen/)).toBeInTheDocument()
+  })
+
+  it('warns when several requests pair to one endpoint, because a re-import adds their examples again', async () => {
+    const example = { name: '200 OK', statusCode: 200, responseBody: { ok: true }, responseHeaders: null, responseBodyText: null, requestMethod: 'POST' as const, requestUrl: null, requestHeaders: null, requestQueryParams: null, requestBody: null }
+    vi.mocked(buildImportPlan).mockReturnValue({
+      ...MOCK_PLAN,
+      endpoints: [
+        { ...planEndpoint('p-admin', 'Login admin', 'GET', '/api/v1/items/search'), matchPath: '/api/v1/items/search', examples: [example] },
+        { ...planEndpoint('p-cashier', 'Login cashier', 'GET', '/api/v1/items/search'), matchPath: '/api/v1/items/search', examples: [example] },
+      ],
+    })
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(await screen.findAllByText('2 requests pair to this endpoint; re-importing adds their examples again.')).toHaveLength(2)
+    // Unticking one leaves a single request on the endpoint, so the warning goes.
+    await user.click(screen.getAllByRole('checkbox', { name: /Login cashier/ })[0])
+    expect(screen.queryByText(/requests pair to this endpoint/)).not.toBeInTheDocument()
+  })
+
+  it('leaves out a matched request the user unticks, and enriches nothing when all are unticked', async () => {
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    const matched = await screen.findByRole('region', { name: 'Matched requests' })
+
+    await user.click(within(matched).getByRole('checkbox'))
+
+    expect(screen.getByRole('button', { name: 'Enrich' })).toBeDisabled()
+  })
+
+  it('imports the collection as new endpoints once enrich is turned off, preselecting only what had no match', async () => {
+    serveSynced()
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    await screen.findByRole('region', { name: 'Matched requests' })
+
+    await user.click(screen.getByText('Enrich synced endpoints'))
+    expect(screen.queryByRole('region', { name: 'Matched requests' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Import' }))
+
+    await waitFor(() => expect(executeImport).toHaveBeenCalled())
+    const imported = vi.mocked(executeImport).mock.calls[0][0]
+    expect(imported.endpoints.map((e) => e._id).sort()).toEqual(['p-orphan', 'p-orphan2', 'p-thing'])
+    expect(executeEnrich).not.toHaveBeenCalled()
+  })
+
+  it('cannot enrich when no request matches', async () => {
+    server.use(syncedProjectIntegrationsHandler(), http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })))
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    await screen.findByText('No request matched a synced endpoint.')
+    expect(screen.getByRole('button', { name: 'Enrich' })).toBeDisabled()
+  })
+
+  it('shows a retry, not an endless spinner, when the endpoints cannot be loaded', async () => {
+    server.use(syncedProjectIntegrationsHandler(), http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ message: 'Boom' }, { status: 500 })))
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+
+    expect(await screen.findByText(/couldn't load the project's endpoints/i, undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(screen.queryByText(/matching requests to synced endpoints/i)).not.toBeInTheDocument()
+  }, 10000)
+
+  it('lists a request whose endpoint could not be saved on the done screen', async () => {
+    serveSynced()
+    vi.mocked(executeEnrich).mockResolvedValue({ ...ENRICH_RESULT, failed: [{ name: 'Search', message: 'Nope' }] })
+    const user = userEvent.setup()
+    renderDialog()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await chooseExistingProject(user)
+    await screen.findByRole('region', { name: 'Matched requests' })
+    await user.click(screen.getByRole('button', { name: 'Enrich' }))
+
+    expect(await screen.findByText(/couldn't be saved: Search \(Nope\)/)).toBeInTheDocument()
+  })
+})
 
 describe('parse error state', () => {
   it('shows error message when buildImportPlan throws', async () => {

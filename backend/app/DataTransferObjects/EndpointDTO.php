@@ -17,6 +17,8 @@ final class EndpointDTO extends BaseDTO
         public readonly ?string $notes = null,
         /** @var array<string, string>|null keyed `body:<dotted path>`, `query:<key>`, `header:<key>` (ADR 038 §3) */
         public readonly ?array $fieldNotes = null,
+        /** the Postman request the enrich import paired this endpoint with (ADR 038 §6) */
+        public readonly ?string $postmanItemId = null,
         public readonly ?string $authType = null,
         public readonly ?array $authConfig = null,
         public readonly mixed $queryParams = null,
@@ -46,6 +48,7 @@ final class EndpointDTO extends BaseDTO
             notes: $data['notes'] ?? null,
             // No notes is stored as null, never as an empty list.
             fieldNotes: ($data['field_notes'] ?? []) === [] ? null : $data['field_notes'],
+            postmanItemId: $data['postman_item_id'] ?? null,
             authType: $data['auth_type'] ?? null,
             authConfig: $data['auth_config'] ?? null,
             queryParams: $data['query_params'] ?? null,
@@ -74,6 +77,7 @@ final class EndpointDTO extends BaseDTO
             'description' => $this->description,
             'notes' => $this->notes,
             'field_notes' => $this->fieldNotes,
+            'postman_item_id' => $this->postmanItemId,
             'auth_type' => $this->authType,
             'auth_config' => $this->authConfig,
             'query_params' => $this->queryParams,
@@ -118,6 +122,7 @@ final class EndpointDTO extends BaseDTO
             'path' => ['sometimes', 'string', 'max:2048'],
             'description' => ['nullable', 'string'],
             ...self::notesRules(),
+            'postman_item_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'auth_type' => ['sometimes', Rule::enum(AuthType::class)],
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'query_params' => ['sometimes', 'nullable', 'array'],

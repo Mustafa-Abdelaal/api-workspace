@@ -32,6 +32,7 @@ class UpdateEndpointRequest extends FormRequest
             'name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             ...EndpointDTO::notesRules(),
+            'postman_item_id' => ['sometimes', 'nullable', 'string', 'max:255'],
             'auth_type' => ['sometimes', 'required', Rule::enum(AuthType::class)],
             'auth_config' => ['sometimes', 'nullable', 'array'],
             'query_params' => ['sometimes', 'nullable', 'array'],

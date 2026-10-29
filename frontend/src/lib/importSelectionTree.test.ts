@@ -29,6 +29,9 @@ function endpoint(_id: string, folderId: string | null): ImportPlanEndpoint {
     pathParams: null,
     body: null,
     bodyMode: null,
+    postmanItemId: _id,
+    matchPath: `/${_id}`,
+    fieldNotes: {},
   }
 }
 

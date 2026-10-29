@@ -61,7 +61,7 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
           <DialogTitle className="text-sm font-semibold">Import a Collection or OpenAPI File</DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
             Supports Postman Collection v2.0 and v2.1 with any environment and globals files, which
-            never overwrite existing endpoints or values, and OpenAPI 3.x JSON documents, which update
+            never overwrite existing endpoints or values (into a synced project a collection enriches its synced endpoints instead), and OpenAPI 3.x JSON documents, which update
             the endpoints an earlier import created.
           </DialogDescription>
         </DialogHeader>
