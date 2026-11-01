@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useId } from 'react'
 import { useUIStore } from '@/lib/store'
 import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -30,6 +30,8 @@ interface EndpointSummaryCardProps {
   inheritedLabel?: string | null
   /** Read-only members get "None defined"/"None linked" as plain text, not contract CTAs. */
   canEdit: boolean
+  /** Whether to show the "(unsaved)" mark — only endpoint tabs have a Save action. */
+  showAuthUnsaved?: boolean
 }
 
 // ── DTOSummary ─────────────────────────────────────────────────────────────────
@@ -162,11 +164,13 @@ function AuthSummary({
   projectDefaultAuthType,
   inheritedLabel,
   onNavigateToAuth,
+  unsaved = false,
 }: {
   authType: string
   projectDefaultAuthType: EndpointAuthType | null | undefined
   inheritedLabel: string | null
   onNavigateToAuth: () => void
+  unsaved?: boolean
 }) {
   // Resolve `inherit` with the same helper a Send uses (the area's active login), so the strip
   // names the auth type it picks up instead of a bare "Inherited" (2026-10-05 UX audit
@@ -179,26 +183,32 @@ function AuthSummary({
   const label = resolved
     ? `${effectiveType === 'none' ? 'None' : (AUTH_TYPE_DISPLAY[effectiveType] ?? effectiveType)} · inherited`
     : (AUTH_TYPE_DISPLAY[authType] ?? authType)
+  const unsavedTitle = unsaved && !resolved ? 'Not saved yet — click to edit' : undefined
+  const title = unsavedTitle
+    ? unsavedTitle
+    : resolved
+      ? inheritedLabel
+        ? `Inherits ${inheritedLabel}, your active login for this endpoint — click to edit`
+        : "Inherited from the project's default auth — click to edit"
+      : isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'
+  // Accessibility: use aria-describedby so screen readers announce the type and "(unsaved)"
+  const labelId = useId()
   return (
     <button
       type="button"
       className="flex flex-col gap-0.5 min-w-0 text-left"
       onClick={onNavigateToAuth}
       aria-label="Edit authentication"
-      title={
-        resolved
-          ? inheritedLabel
-            ? `Inherits ${inheritedLabel}, your active login for this endpoint — click to edit`
-            : "Inherited from the project's default auth — click to edit"
-          : isProtected ? 'Auth configured — click to edit' : 'Click to configure auth'
-      }
+      aria-describedby={labelId}
+      title={title}
     >
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
         {isProtected ? <Lock size={10} className="shrink-0" /> : <Unlock size={10} className="shrink-0" />}
         Authentication
       </span>
-      <span className={cn('block max-w-full truncate text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
+      <span id={labelId} className={cn('block max-w-full truncate text-xs hover:underline underline-offset-2', isProtected ? 'text-yellow-700 dark:text-yellow-400' : 'text-muted-foreground')}>
         {label}
+        {unsaved && <span className="text-muted-foreground"> (unsaved)</span>}
       </span>
     </button>
   )
@@ -334,10 +344,18 @@ export function EndpointSummaryCard({
   projectDefaultAuthType,
   inheritedLabel = null,
   canEdit: canEditProject,
+  showAuthUnsaved = true,
 }: EndpointSummaryCardProps) {
   // No "define/link" calls to action for a source-managed endpoint: its contract is read-only (ADR 038 §2).
   const managed = useIsSourceManaged(endpoint)
   const canEdit = canEditProject && !managed
+
+  // Read the auth draft from the same store state Send and the Auth tab use,
+  // so the strip shows the drafted type immediately (with "(unsaved)" until saved).
+  const authDraft = useUIStore((s) => s.authDrafts[tabId])
+  const authType = authDraft?.authType ?? endpoint.auth_type
+  const authUnsaved = showAuthUnsaved && !!authDraft && authDraft.authType !== endpoint.auth_type
+
   return (
     <div className="shrink-0 border-b border-border/60 bg-muted/10 px-3 py-1.5 flex flex-col gap-1.5">
       {/* Three pillars row — wraps to a stacked layout, and truncates with an
@@ -360,10 +378,11 @@ export function EndpointSummaryCard({
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
           <AuthSummary
-            authType={endpoint.auth_type}
+            authType={authType}
             projectDefaultAuthType={projectDefaultAuthType}
             inheritedLabel={inheritedLabel}
             onNavigateToAuth={onNavigateToAuth}
+            unsaved={authUnsaved}
           />
         </div>
       </div>

@@ -1055,6 +1055,7 @@ export function WorkspacePage() {
                     projectDefaultAuthType={activeInheritedAuth.authType}
                     inheritedLabel={activeInheritedAuth.label}
                     canEdit={canEditActiveProject}
+                    showAuthUnsaved={activeTab.type === 'endpoint'}
                   />
                 )}
 

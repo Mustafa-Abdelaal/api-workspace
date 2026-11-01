@@ -48,6 +48,7 @@ function renderCard(
   onNavigateToAuth: () => void = () => {},
   onNavigateToContract: (target?: { type: 'dto' } | { type: 'resource'; resourceId: string }) => void = () => {},
   options: { projectDefaultAuthType?: EndpointAuthType | null; canEdit?: boolean } = {},
+  showAuthUnsaved: boolean = true,
 ) {
   // `in`, not a destructuring default: an explicit `undefined` means "project not loaded yet".
   const projectDefaultAuthType = 'projectDefaultAuthType' in options ? options.projectDefaultAuthType : 'none'
@@ -60,6 +61,7 @@ function renderCard(
       onNavigateToAuth={onNavigateToAuth}
       projectDefaultAuthType={projectDefaultAuthType}
       canEdit={canEdit}
+      showAuthUnsaved={showAuthUnsaved}
     />,
   )
 }
@@ -238,6 +240,7 @@ describe('EndpointSummaryCard – AuthSummary', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('is the single auth affordance and jumps to the Auth tab on click', async () => {
@@ -274,6 +277,75 @@ describe('EndpointSummaryCard – AuthSummary', () => {
     renderCard({ ...epNoResource, auth_type: 'inherit' }, () => {}, () => {}, { projectDefaultAuthType: undefined })
     expect(screen.getByText('Inherited')).toBeInTheDocument()
   })
+
+  it('shows the drafted auth type, marked unsaved, while the saved one differs', () => {
+    const onNavigateToAuth = vi.fn()
+    const endpoint = { ...epNoResource, auth_type: 'inherit' as EndpointAuthType }
+    act(() => useUIStore.getState().setAuthDraft(TAB_ID, 'bearer', { type: 'bearer', token: '{{authToken}}' }))
+    renderCard(endpoint, onNavigateToAuth, () => {}, { projectDefaultAuthType: 'none' })
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent(/Bearer Token/)
+    expect(btn).toHaveTextContent('(unsaved)')
+    expect(btn).not.toHaveTextContent('None · inherited')
+    // The yellow color is on the inner label span
+    expect(screen.getByText(/Bearer Token/)).toHaveClass('text-yellow-700')
+    expect(btn).toHaveAttribute('title', 'Not saved yet — click to edit')
+  })
+
+  it('shows no unsaved mark when the draft equals the saved type', () => {
+    const endpoint = { ...epNoResource, auth_type: 'bearer' as EndpointAuthType }
+    act(() => useUIStore.getState().setAuthDraft(TAB_ID, 'bearer', { type: 'bearer', token: '{{authToken}}' }))
+    renderCard(endpoint, () => {}, () => {})
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent('Bearer Token')
+    expect(btn).not.toHaveTextContent('(unsaved)')
+    expect(screen.queryByText(/unsaved/i)).not.toBeInTheDocument()
+  })
+
+  it('shows no unsaved mark and the saved type when there is no draft', () => {
+    const endpoint = { ...epNoResource, auth_type: 'bearer' as EndpointAuthType }
+    renderCard(endpoint, () => {}, () => {})
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent('Bearer Token')
+    expect(btn).not.toHaveTextContent('(unsaved)')
+    expect(screen.queryByText(/unsaved/i)).not.toBeInTheDocument()
+  })
+
+  it('follows a draft switched back to inherit', () => {
+    const onNavigateToAuth = vi.fn()
+    const endpoint = { ...epNoResource, auth_type: 'bearer' as EndpointAuthType }
+    // When switching to 'inherit', the config is irrelevant (resolved from project default)
+    act(() => useUIStore.getState().setAuthDraft(TAB_ID, 'inherit', { type: 'none' }))
+    renderCard(endpoint, onNavigateToAuth, () => {}, { projectDefaultAuthType: 'none' })
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent('None · inherited')
+    expect(btn).toHaveTextContent('(unsaved)')
+    expect(btn).toHaveAttribute('title', "Inherited from the project's default auth — click to edit")
+  })
+
+  it('updates when the Auth tab edit lands after the first render', () => {
+    const endpoint = { ...epNoResource, auth_type: 'none' as EndpointAuthType }
+    renderCard(endpoint, () => {}, () => {})
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent('None / Public')
+    expect(btn).not.toHaveTextContent('(unsaved)')
+
+    act(() => useUIStore.getState().setAuthDraft(TAB_ID, 'basic', { type: 'basic', username: 'user', password: 'pass' }))
+    expect(btn).toHaveTextContent('Basic Auth')
+    expect(btn).toHaveTextContent('(unsaved)')
+    expect(btn).toHaveAttribute('title', 'Not saved yet — click to edit')
+  })
+
+  it('on an Example tab, shows the drafted type but no "(unsaved)" mark', () => {
+    const endpoint = { ...epNoResource, auth_type: 'none' as EndpointAuthType }
+    act(() => useUIStore.getState().setAuthDraft(TAB_ID, 'bearer', { type: 'bearer', token: '{{authToken}}' }))
+    // Pass showAuthUnsaved=false to simulate an Example tab
+    renderCard(endpoint, () => {}, () => {}, {}, false)
+    const btn = screen.getByRole('button', { name: 'Edit authentication' })
+    expect(btn).toHaveTextContent('Bearer Token')
+    expect(btn).not.toHaveTextContent('(unsaved)')
+    expect(screen.queryByText(/unsaved/i)).not.toBeInTheDocument()
+  })
 })
 
 describe('EndpointSummaryCard – DTOSummary click-to-edit parity', () => {
@@ -284,6 +356,7 @@ describe('EndpointSummaryCard – DTOSummary click-to-edit parity', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('empty state is clickable and navigates with a dto target', async () => {
@@ -320,6 +393,7 @@ describe('EndpointSummaryCard – ResourceSummary click-to-edit parity', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('"None linked" state is clickable and navigates with no target (tab switch only)', async () => {
@@ -361,6 +435,7 @@ describe('EndpointSummaryCard – responsive pillar truncation', () => {
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
     )
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('the pillar row wraps instead of forcing a fixed-width overflow', () => {
@@ -392,6 +467,7 @@ describe('EndpointSummaryCard – team notes (ADR 038 §4)', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetExecutionStore()
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('shows the team notes under the contract pillars, the whole of them on demand, and nothing without them', async () => {
@@ -417,6 +493,7 @@ describe('EndpointSummaryCard – description (UX-sync-endpoint-descriptions)', 
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
     resetExecutionStore()
+    useUIStore.setState({ authDrafts: {} })
   })
 
   it('shows a short description whole, with no toggle, and nothing without one', () => {
