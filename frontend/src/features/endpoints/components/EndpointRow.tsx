@@ -9,10 +9,11 @@ import { useUIStore } from '@/lib/store'
 import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
 import { fuzzyMatch } from '@/lib/fuzzyMatch'
-import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
+import { useCreateEndpoint, useDeleteEndpoint, useDuplicateEndpoint, useUpdateEndpoint } from '@/features/endpoints/queries/useEndpointMutations'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { EndpointMoveDialog } from './EndpointMoveDialog'
 import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -82,6 +83,9 @@ export function EndpointRow({
   const moveEndpoint = useMoveEndpoint()
   const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false)
   const rowRef = useRef<HTMLDivElement>(null)
+  const openButtonRef = useRef<HTMLButtonElement>(null)
+  const [isEditing, setIsEditing] = useState(false)
+  const [editName, setEditName] = useState('')
 
   // Favoriting is a personal nav aid, not a content edit — available regardless of `canEdit`.
   const isFavorited = useUIStore((s) => s.favoriteEndpoints.some((f) => f.endpointId === endpoint.id))
@@ -113,6 +117,10 @@ export function EndpointRow({
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: endpoint.id,
   })
+
+  const updateEndpoint = useUpdateEndpoint(endpoint.project_id)
+  // The rename input replaces this row while open — send focus back to the Open button on close.
+  useFocusOnClose(isEditing, openButtonRef)
 
   useEffect(() => {
     if (isActive) rowRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -191,6 +199,25 @@ export function EndpointRow({
   }
 
   const label = endpoint.name ?? endpoint.path
+  const canRename = canEdit && !managed
+
+  function startRename() {
+    setEditName(endpoint.name ?? '')
+    setIsEditing(true)
+  }
+
+  function commitRename() {
+    const name = editName.trim()
+    if (!name || name === endpoint.name) { setIsEditing(false); return }
+    updateEndpoint.mutate(
+      { id: endpoint.id, payload: { name } },
+      {
+        onSettled: () => setIsEditing(false),
+        onError: () => toast.error(`Couldn't rename "${label}"`),
+      },
+    )
+  }
+
   const deleteItemClass = managed
     ? 'text-muted-foreground'
     : 'text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400'
@@ -205,6 +232,24 @@ export function EndpointRow({
       Delete
     </>
   )
+
+  if (isEditing) {
+    return (
+      <input
+        autoFocus
+        className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
+        value={editName}
+        onChange={(e) => setEditName(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') { e.preventDefault(); commitRename() }
+          if (e.key === 'Escape') { e.preventDefault(); setIsEditing(false) }
+        }}
+        onBlur={commitRename}
+        aria-label="Rename endpoint"
+        placeholder={endpoint.path}
+      />
+    )
+  }
 
   return (
     <>
@@ -269,6 +314,7 @@ export function EndpointRow({
           model (WCAG 4.1.2 — interactive controls must not nest) and left those controls
           unreliably reachable for assistive tech (2026-08-17 audit). */}
       <button
+        ref={openButtonRef}
         type="button"
         {...(treeLevel !== undefined
           ? {
@@ -281,6 +327,7 @@ export function EndpointRow({
           : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
+        onDoubleClick={(e) => { e.stopPropagation(); if (canRename) startRename() }}
         aria-label={`Open ${endpoint.method} ${endpoint.path}${openLabelNotes.length > 0 ? ` (${openLabelNotes.join('; ')})` : ''}`}
       >
         {endpoint.name ? (
@@ -407,18 +454,22 @@ export function EndpointRow({
           </>
         )}
       </span>
-      {/* Narrow-row counterpart to the cluster above — a single fixed-width trigger instead
-          of up to four adjacent icon buttons, so a cramped sidebar can't turn "tap the
-          name" into "tap Delete by accident." Reserves a constant 24px (revealed via
-          opacity, like the drag handle) rather than animating width, since it's always
-          either the cluster or this, never both. Below 150px there often isn't room for
-          even this one trigger alongside a legible name at deep folder nesting (a long
-          method badge plus 2-3 levels of indentation can outrun the row's own width) —
-          hidden there too rather than left to overflow off the visible row; the row's
-          existing right-click context menu still reaches every one of these actions. */}
+      {/* The "…" trigger: a single fixed-width trigger instead of up to four adjacent icon
+          buttons, so a cramped sidebar can't turn "tap the name" into "tap Delete by
+          accident." Reserves a constant 24px rather than animating width, since it's
+          always either the cluster or this, never both. Other rows: hidden below 150px
+          and at 290px or wider (the hover cluster owns the wide row), shown on hover or
+          focus between. The open row shows it at rest from 150px up, so on a wide open
+          row a hover shows both the cluster and "…" (accepted). The right-click menu
+          reaches every action. */}
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="hidden @min-[150px]:@max-[289px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
+          className={cn(
+            'shrink-0 w-6 h-6 items-center justify-center text-muted-foreground data-popup-open:opacity-100 hover:text-foreground rounded-sm',
+            isActive
+              ? 'hidden @min-[150px]:flex opacity-100'
+              : 'hidden @min-[150px]:@max-[289px]:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+          )}
           aria-label={`More actions for ${endpoint.name ?? endpoint.path}`}
           title="More actions"
         >
@@ -435,6 +486,12 @@ export function EndpointRow({
                 <Pencil size={12} className="shrink-0" />
                 Edit
               </DropdownMenuItem>
+              {canRename && (
+                <DropdownMenuItem onClick={startRename}>
+                  <Pencil size={12} className="shrink-0" />
+                  Rename
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
                 <Copy size={12} className="shrink-0" />
                 Duplicate
@@ -472,6 +529,12 @@ export function EndpointRow({
             <Pencil size={12} className="shrink-0" />
             Edit
           </ContextMenuItem>
+          {canRename && (
+            <ContextMenuItem onClick={startRename}>
+              <Pencil size={12} className="shrink-0" />
+              Rename
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
             <Copy size={12} className="shrink-0" />
             Duplicate

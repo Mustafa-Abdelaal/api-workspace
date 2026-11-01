@@ -313,3 +313,8 @@ last_synced_commit: 239703e
      amendment, phase-8 B1 note, backlog and stale-screenshots edits. Visual-guide image 05 of project-management
      shows the old Export section and is logged stale. The technical rule page docs/rules/frontend.md "Postman Export"
      gains the environment-file and value/formdata bullets; no docs/handbook/technical page covers the export. -->
+<!-- 2026-11-01 (UX-row-actions-hover-only): the open endpoint's row always shows **…** without hovering,
+     endpoint **…** and right-click menus gain **Rename**, and double-clicking the name renames in place; synced
+     endpoints stay locked. The slice carries its own README (Feature Guide), user-guide folders.md,
+     features.md, feedback.md, priorities.md and backlog.md edits. The only visual-guide image showing endpoint row
+     actions (images/endpoints-and-contract/06-endpoint-row-actions.png) is logged stale in docs/stale-screenshots.md. -->

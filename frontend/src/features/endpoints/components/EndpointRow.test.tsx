@@ -251,6 +251,28 @@ describe('EndpointRow', () => {
     expect(getRowEl()).toHaveClass('bg-accent')
   })
 
+  // ── "…" trigger visibility ───────────────────────────────────────────────
+  // jsdom has no CSS, so assert on the class list rather than computed visibility.
+
+  it('shows the "…" trigger on the active row without hovering', () => {
+    renderRow({ isActive: true })
+    const trigger = screen.getByLabelText(`More actions for ${endpoint.path}`)
+    expect(trigger).toBeInTheDocument()
+    const cls = trigger.className.split(/\s+/)
+    expect(cls).toContain('opacity-100')
+    expect(cls).toContain('@min-[150px]:flex')
+    expect(cls).not.toContain('opacity-0')
+  })
+
+  it('keeps the "…" trigger hidden at rest on rows that are not active', () => {
+    renderRow()
+    const trigger = screen.getByLabelText(`More actions for ${endpoint.path}`)
+    const cls = trigger.className.split(/\s+/)
+    expect(cls).toContain('opacity-0')
+    expect(cls).toContain('@min-[150px]:@max-[289px]:flex')
+    expect(cls).not.toContain('@min-[150px]:flex')
+  })
+
   it('gives the drag handle a 24×24 hit area even though the grip glyph itself stays 11px (WCAG 2.2 target size)', () => {
     renderRow()
     const handle = screen.getByLabelText(`Drag ${endpoint.path}`)
@@ -701,6 +723,176 @@ describe('EndpointRow', () => {
     })
   })
 
+  // ── Inline rename ────────────────────────────────────────────────────────
+
+  function capturePatches() {
+    const bodies: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, async ({ request }) => {
+        bodies.push(await request.json())
+        return HttpResponse.json({ data: { ...endpoint } })
+      }),
+    )
+    return bodies
+  }
+
+  it('shows the rename input on double-click, empty with the path as placeholder', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
+    expect(input).toHaveValue('')
+    expect(input).toHaveAttribute('placeholder', endpoint.path)
+  })
+
+  it('commits rename on Enter: one PATCH with only { name }, then the input closes', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
+    await user.type(input, 'Fetch users')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(bodies).toEqual([{ name: 'Fetch users' }]))
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+  })
+
+  it('returns focus to the Open button after the input closes', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, async ({ request }) => {
+        const body = (await request.json()) as { name: string }
+        return HttpResponse.json({ data: { ...endpoint, name: body.name } })
+      }),
+    )
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
+    await user.type(input, 'Fetch users')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument())
+    expect(getOpenButton()).toHaveFocus()
+  })
+
+  it('still opens the endpoint on single click', async () => {
+    const user = userEvent.setup()
+    const onOpen = vi.fn()
+    renderRow({ onOpen, isActive: true })
+    await user.click(getOpenButton())
+    expect(onOpen).toHaveBeenCalledWith(endpoint)
+  })
+
+  it('cancels rename on Escape and sends no PATCH', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+    expect(bodies).toEqual([])
+  })
+
+  it('sends no PATCH when the rename input is empty', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    await user.keyboard('{Enter}')
+    expect(bodies).toEqual([])
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  it('sends no PATCH when the rename input is whitespace-only', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
+    await user.type(input, '   ')
+    await user.keyboard('{Enter}')
+    expect(bodies).toEqual([])
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+    expect(screen.getByText('/users')).toBeInTheDocument()
+  })
+
+  it('sends no PATCH when the renamed name is unchanged', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, name: 'List users' }}
+        isActive={true}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    await user.dblClick(screen.getByRole('button', { name: 'Open GET /users' }))
+    await user.keyboard('{Enter}')
+    expect(bodies).toEqual([])
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+    expect(screen.getByText('List users')).toBeInTheDocument()
+  })
+
+  it('closes the input and shows an error toast when the PATCH fails', async () => {
+    const user = userEvent.setup()
+    const toastErrorSpy = vi.spyOn(toast, 'error')
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, () =>
+        HttpResponse.json({ message: 'Server Error' }, { status: 500 }),
+      ),
+    )
+    renderRow({ isActive: true })
+    await user.dblClick(getOpenButton())
+    const input = screen.getByRole('textbox', { name: 'Rename endpoint' })
+    await user.type(input, 'Fetch users')
+    await user.keyboard('{Enter}')
+    await waitFor(() =>
+      expect(toastErrorSpy).toHaveBeenCalledWith(`Couldn't rename "${endpoint.path}"`),
+    )
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+    toastErrorSpy.mockRestore()
+  })
+
+  it('opens the rename input from Rename in the "…" menu', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    await user.click(screen.getByLabelText(`More actions for ${endpoint.path}`))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    expect(screen.getByRole('textbox', { name: 'Rename endpoint' })).toBeInTheDocument()
+  })
+
+  it('opens the rename input from Rename in the right-click menu', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    fireEvent.contextMenu(getRowEl())
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    expect(screen.getByRole('textbox', { name: 'Rename endpoint' })).toBeInTheDocument()
+  })
+
+  it('shows no Rename in the "…" menu when canEdit is false', async () => {
+    const user = userEvent.setup()
+    renderRow({ canEdit: false, isActive: true })
+    await user.click(screen.getByLabelText(`More actions for ${endpoint.path}`))
+    expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
+  })
+
+  it('shows no Rename in the right-click menu when canEdit is false', async () => {
+    renderRow({ canEdit: false, isActive: true })
+    fireEvent.contextMenu(getRowEl())
+    expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
+  })
+
+  it('opens no input on double-click when canEdit is false', async () => {
+    const user = userEvent.setup()
+    renderRow({ canEdit: false, isActive: true })
+    await user.dblClick(getOpenButton())
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
+  })
+
   // ── Source-managed (ADR 038 §2, F24b) ─────────────────────────────────────
 
   describe('source-managed endpoint', () => {
@@ -761,6 +953,33 @@ describe('EndpointRow', () => {
     it('names the drag handle a reorder, since its folder is managed by sync', async () => {
       renderSynced()
       expect(await screen.findByLabelText(`Reorder ${endpoint.path} (its folder is managed by sync)`)).toBeInTheDocument()
+    })
+
+    it('shows no Rename in either menu', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <EndpointRow endpoint={synced} isActive={true} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />,
+      )
+      // Wait for the integrations query to resolve so the endpoint counts as source-managed.
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })).toBeInTheDocument(),
+      )
+      fireEvent.contextMenu(getRowEl())
+      expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
+      await user.click(screen.getByLabelText(`More actions for ${endpoint.path}`))
+      expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
+    })
+
+    it('opens no input on double-click', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <EndpointRow endpoint={synced} isActive={true} canEdit onOpen={vi.fn()} onEdit={vi.fn()} onDeleted={vi.fn()} />,
+      )
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: `Delete ${endpoint.path} (managed by sync)` })).toBeInTheDocument(),
+      )
+      await user.dblClick(getOpenButton())
+      expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
     })
 
     it('keeps the normal Delete for a hand-made endpoint in the same synced project', async () => {

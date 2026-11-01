@@ -4,7 +4,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Accounts and projects
 - **Invite-only accounts, password or raw-token login, long sessions** — get a team in without public sign-up. (auth-accounts)
-- **Projects → folders (20 levels) → endpoints**, drag to reorder and re-nest, **Move to…** for endpoints and folders without dragging (UX-endpoint-move-no-visible), favorites, copy link, duplicate, delete with Undo — organize an API the way the backend is organized. (folders, endpoints)
+- **Projects → folders (20 levels) → endpoints**, drag to reorder and re-nest, **Move to…** for endpoints and folders without dragging (UX-endpoint-move-no-visible), favorites, copy link, duplicate, delete with Undo, and **rename** an endpoint by double-clicking its name or via **…** / right-click → **Rename** (not on a synced endpoint); the open row always shows **…** (UX-row-actions-hover-only) — organize an API the way the backend is organized. (folders, endpoints)
 - **Members and roles; edit right per member** (ADR 025) — everyone reads and runs; editing is the one gate. Adding a member needs an explicit role pick, so a quick Add never grants edit by accident (UX-member-role-default). (project-management)
 - **Project Settings** (Overview, Auth, Headers, Members, Integrations, Contract Health) opens from a gear that stays visible on the selected project, and from links on a request's inherited Auth and Headers; its saves (Default Auth, Login Token Automation, Overview, headers, member roles, Base URL) confirm with a toast (UX-settings-entry-hidden, UX-settings-save-feedback). (project-management)
 - **Admin: users and projects, Verified badge** — run an install. (admin)
