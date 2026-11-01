@@ -4,16 +4,22 @@ Plans written by a stronger model so a free, weaker OpenCode model can implement
 
 | File | What it is | Who writes it | Who may edit it |
 | :--- | :--- | :--- | :--- |
-| `<id>.md` | One implementation plan | The `plan-for-free-agent` skill (Opus) | Nobody once written. The implementing agent never edits plans; a wrong plan is re-planned. |
-| `queue.md` | Run order, one line per item: `id \| size \| UI yes/no \| depends on \| free`, or `id \| keep \| reason` for items kept with the paid models | The same skill | The skill, on re-planning |
+| `<id>.md` | One implementation plan | The `plan-for-free-agent` skill (Opus) | Nobody once written. The implementing agent never edits plans; a wrong plan is re-planned or picked up by a stronger model. |
+| `free-models.txt` | The free models the runner tries, in order. Only ids ending in `-free` or `:free` are ever used | The owner | The owner |
+| `queue.md` | Run order for the standalone `/plan-for-free-agent` flow: `id \| size \| UI yes/no \| depends on \| free`, or `id \| keep \| reason` | The same skill | The skill |
 | `AGENT.md` | The one-page operating card the implementing agent reads first | Maintained by hand | The owner |
 
 ## How the pieces fit
 
-1. `/plan-for-free-agent <N>` writes the plans and `queue.md`, and commits them.
-2. `/free-agent-run` takes the queue one item at a time on a `free/*` branch. For each item `scripts/free-agent-run.sh <id>` runs the OpenCode agent, then checks its work mechanically (one commit, verification green, no forbidden files touched, report lines present).
-3. After each item, the stronger models review it, a live UI walk checks the plan's **Acceptance** section, and any findings go back to the free agent as a findings file. Items that stay red go to an Opus worker.
-4. The owner merges and pushes the `free/*` branch. The agent never pushes.
+The normal way to run it is `/batch-run --free <items>` (the `free-agent-run` skill):
+
+1. **Per item:** an Opus planner writes the plan right before it is built (an untracked file, deleted when the run closes), then `scripts/free-agent-run.sh <id>` runs a free OpenCode model. The runner fails over down `free-models.txt` on limits, network errors and silent starts, even mid-task, and then checks the result mechanically: one commit directly on the start commit, nothing forbidden touched, report lines present, no Claude attribution, `verify.sh` green on the whole item.
+2. **Code review per item:** Opus reviews it and findings go back to the same agent session (two rounds at most).
+3. **Landing:** the verified commit goes to local `main` (`git branch -f main HEAD`). **Nothing is ever pushed**: the owner pushes. Pushing `main` triggers the production deploy.
+4. **When the free agent can't finish:** a Sonnet worker picks the item up, then an Opus worker. Auth, tenancy, proxy, credential, shared-migration and public-contract items go straight to a Sonnet worker.
+5. **At the end of the run:** one product review (Opus) and one live UI walk (Sonnet) cover every user-visible item, followed by one fix round and the full verification suite.
+
+`/plan-for-free-agent <N>` writes plans ahead of time into `queue.md`; `/free-agent-run` can then run them.
 
 ## Plan header lines the runner reads
 

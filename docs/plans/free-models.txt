@@ -1,0 +1,13 @@
+# Models for the free implementing agent, in the order scripts/free-agent-run.sh tries them.
+# One id per line (`opencode models` lists them). Only ids ending in -free or :free are ever used:
+# the runner refuses anything else, so a paid model can't slip in here by accident.
+# When a model can't answer, hits a limit or a network error (even mid-task), the runner skips it for
+# the next 45 minutes and the next line takes over, carrying the unfinished task along.
+
+openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+openrouter/nvidia/nemotron-3.5-super-vl:free
+opencode/beam-free
+opencode/nemotron-3.5-super-vl-free
+opencode/deepseek-v4.1-flash-free
+# The owner reported flint-40b-free not working for them (2026-11-01); last resort only.
+opencode/flint-40b-free

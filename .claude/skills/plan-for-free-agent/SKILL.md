@@ -123,6 +123,10 @@ After each planner replies:
 3. Add the item to `docs/plans/queue.md` (create it if absent), one line per item in run order: `<id> | <size> | UI yes/no | depends on <ids or none> | free` and, for kept items, `<id> | keep | <reason>`.
 4. When every plan is written, commit them in one docs-only commit on the current branch (so the free branch cut from it contains them): stage `docs/plans/` by name only, message ending with the attribution trailer from this session's reminder and the report lines (`Verification: n/a — docs only; review: n/a — plans are read before use by the free-agent-run reviewer; product: n/a — no user-visible change`, `Decisions:`, `Docs: docs/plans/`).
 
+## Interleaved mode (called from free-agent-run or `/batch-run --free`)
+
+The coordinator plans **one item at a time, right before it is built**, so a plan is never stale. In this mode: plan only the item you are given, skip §0 (the coordinator already sorted the items), don't add to `docs/plans/queue.md`, don't commit the plan (it stays an untracked file for the runner, and the coordinator deletes it when the run closes), and use `git rev-parse --short HEAD` for `Planned against:`. Everything else (the planner prompt, the template, the lint in §2 steps 1–2) is unchanged.
+
 ## 3. Reply
 
 Per item: id, size, UI yes/no, depends-on, free or keep. Then the kept items with their reasons, the commit hash, and the command to run them: `/free-agent-run` (it reads `docs/plans/queue.md`).

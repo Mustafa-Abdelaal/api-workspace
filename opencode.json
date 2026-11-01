@@ -1,6 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
-  "instructions": ["CLAUDE.md", "frontend/CLAUDE.md", "backend/CLAUDE.md"],
+  "instructions": [
+    "CLAUDE.md",
+    "frontend/CLAUDE.md",
+    "backend/CLAUDE.md"
+  ],
+  "small_model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
   "permission": {
     "bash": {
       "*": "allow",

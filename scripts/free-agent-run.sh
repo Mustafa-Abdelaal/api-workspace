@@ -6,12 +6,16 @@
 #   scripts/free-agent-run.sh <plan-id>                     implement docs/plans/<plan-id>.md
 #   scripts/free-agent-run.sh <plan-id> --fix <findings.md> apply review findings to that item (same session)
 #
-# Env: FREE_AGENT_MODEL (default opencode/deepseek-v4.1-flash-free), FREE_AGENT_TIMEOUT seconds (default 2700),
-#      FREE_AGENT_ATTEMPTS (default 5 start-up tries), FREE_AGENT_STANDALONE=1 for a private OpenCode server,
-#      FREE_AGENT_IGNORE="<commit hashes>" commits (the items this one depends on) left out of the stale check.
+# Models: docs/plans/free-models.txt, in order. Only ids ending in -free or :free are ever used. A model that
+#      can't answer, or hits a limit or a network error (even mid-task, then the same session carries on), is
+#      skipped for 45 minutes and the next one takes over. Exit 13 only when none is left.
+# Env: FREE_AGENT_MODEL (one id, or several one per line, replaces the file), FREE_AGENT_TIMEOUT seconds (default
+#      2700), FREE_AGENT_ATTEMPTS (default 3 silent-start tries per model), FREE_AGENT_STANDALONE=1 for a private
+#      OpenCode server, FREE_AGENT_IGNORE="<commit hashes>" commits (the items this one depends on) left out of the
+#      stale check.
 # Exit: 0 OK · 2 preflight refused · 10 BLOCKED (agent stopped, work left in tree) · 11 FAILED (a check failed)
-#       · 12 STALE (files the plan touches changed since it was written) · 13 LIMIT (the model provider's usage
-#       limit is reached: stop and wait or switch FREE_AGENT_MODEL, don't escalate) · 14 BUSY (another
+#       · 12 STALE (files the plan touches changed since it was written) · 13 LIMIT (no free model could finish:
+#       wait, or give the item to a Sonnet worker) · 14 BUSY (another
 #       verify.sh run held the lock for 10 minutes; the agent's commit is intact).
 # Every report line carries start=<hash>, the commit the item started from. Never resets the working tree,
 # stashes or discards; its only history moves are two `git reset --soft` round trips around the verify run.
@@ -30,9 +34,8 @@ done
 
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 2
 PLAN="docs/plans/$ID.md"
-MODEL="${FREE_AGENT_MODEL:-opencode/deepseek-v4.1-flash-free}"
 TIMEOUT="${FREE_AGENT_TIMEOUT:-2700}"
-ATTEMPTS="${FREE_AGENT_ATTEMPTS:-5}"
+ATTEMPTS="${FREE_AGENT_ATTEMPTS:-3}"
 STATE="$(git rev-parse --git-dir)/free-agent"; mkdir -p "$STATE"
 LOG="$STATE/$ID.$(date +%Y%m%d-%H%M%S).log"
 SESSION_FILE="$STATE/$ID.session"
@@ -40,6 +43,30 @@ SESSION_FILE="$STATE/$ID.session"
 FORBIDDEN_RE='^(docs/plans/|scripts/|\.githooks/|\.claude/|\.opencode/|opencode\.json|backend/phpstan|azure-pipelines|\.github/|cicd/|docs/rules/)|(^|/)CLAUDE\.md$|(^|/)\.env(\.|$)'
 
 refuse() { echo "REFUSED $ID: $*"; exit 2; }
+
+# ---- models: always free, in the owner's order, failing over when one stops working --------------------
+# The implementing agent only ever runs on a model whose id ends in -free or :free. A paid model needs
+# the owner to say so (FREE_AGENT_ALLOW_PAID=1, which no skill or agent ever sets).
+is_free() { [[ $1 =~ ^[A-Za-z0-9._/-]+(-free|:free)$ ]] || [ "${FREE_AGENT_ALLOW_PAID:-0}" = 1 ]; }
+BAD_FILE="$STATE/bad-models"   # "epoch|model|reason"; the coordinator deletes it at the start of a run
+mark_bad() { echo "$(date +%s)|$1|$2" >> "$BAD_FILE"; }
+is_bad() { # a model that failed within the last 45 minutes is skipped
+  [ -f "$BAD_FILE" ] && awk -F'|' -v m="$1" -v cut="$(( $(date +%s) - 2700 ))" '$2==m && $1>cut {f=1} END{exit !f}' "$BAD_FILE"
+}
+if [ -n "${FREE_AGENT_MODEL:-}" ]; then
+  mapfile -t ALL_MODELS <<< "$FREE_AGENT_MODEL"          # one model (or several, one per line) chosen by hand
+else
+  [ -f docs/plans/free-models.txt ] || refuse "docs/plans/free-models.txt not found"
+  mapfile -t ALL_MODELS < <(sed 's/#.*//; s/^[[:space:]]*//; s/[[:space:]]*$//' docs/plans/free-models.txt | grep -v '^$')
+fi
+CANDIDATES=()
+for m in "${ALL_MODELS[@]}"; do
+  m="$(printf '%s' "$m" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+  [ -n "$m" ] || continue
+  is_free "$m" || refuse "'$m' is not a free model (its id must end in -free or :free); the free agent never runs on a paid one"
+  is_bad "$m" || CANDIDATES+=("$m")
+done
+[ "${#CANDIDATES[@]}" -gt 0 ] || { echo "LIMIT $ID: every free model in the list failed recently ($BAD_FILE); wait or add one"; exit 13; }
 
 # ---- preflight -------------------------------------------------------------------------------
 [ -f "$PLAN" ] || refuse "$PLAN not found"
@@ -98,9 +125,10 @@ if [ -n "$FIX_FILE" ]; then
   SESSION="$(cat "$SESSION_FILE")"
   PROMPT="Read docs/plans/AGENT.md again. The reviewer found problems in your work on docs/plans/$ID.md. Apply every finding in $FIX_FILE exactly (read it first), run scripts/verify.sh once after your last edit, and make one new commit with the same report format. Do not change anything the findings don't mention. End with the RESULT line."
 else
-  SESSION="(new)"
+  SESSION=""
   PROMPT="Read docs/plans/AGENT.md, then implement docs/plans/$ID.md exactly as the card says. End with the RESULT line."
 fi
+RESUME_PROMPT="Read docs/plans/AGENT.md again. Your previous run was cut off by a provider error before you finished. Run git status and git log -3 to see what is already done, then continue docs/plans/$ID.md from there${FIX_FILE:+ (applying the findings in $FIX_FILE)}, and finish exactly as the card says: one commit, the RESULT line. Do not redo finished work."
 
 pid=""; RESTORE_TO=""
 cleanup() {
@@ -110,50 +138,95 @@ cleanup() {
 }
 trap cleanup EXIT
 
-limit_hit() { # true when the log's tail is OpenCode's own provider-limit error
-  tail -n 20 "$LOG" | sed 's/\x1b\[[0-9;]*m//g' | grep -aiqE '^Error:.*(usage limit|rate.?limit|quota)'
+# True when the log's tail is a provider-side failure (usage limit, rate limit, network, overload).
+# OpenCode prints these as lines starting with "Error:". Only asked when the agent ended without RESULT.
+provider_error() {
+  tail -n 20 "$LOG" | sed 's/\x1b\[[0-9;]*m//g' | grep -aiqE '^Error:.*(usage limit|rate.?limit|quota|overloaded|temporarily unavailable|too many requests|ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|fetch failed|socket hang up|\b50[234]\b|\b529\b)'
 }
 
-started=0
-for attempt in $(seq 1 "$ATTEMPTS"); do
-  TITLE="pb-$ID-$(date +%s)-a$attempt"
-  FLAGS=(--auto -m "$MODEL")
-  if [ -n "$FIX_FILE" ]; then FLAGS+=(-s "$SESSION"); else FLAGS+=(--title "$TITLE"); fi
-  [ "${FREE_AGENT_STANDALONE:-0}" = 1 ] && FLAGS+=(--standalone)
-  : > "$LOG"
-  POSTBOY_AGENT=opencode timeout --kill-after=20 "$TIMEOUT" opencode run "${FLAGS[@]}" "$PROMPT" > "$LOG" 2>&1 &
-  pid=$!
-  # OpenCode sometimes stalls before producing any output; give it 120s to start, then retry.
-  for _ in $(seq 1 40); do
-    grep -aq '> build' "$LOG" && { started=1; break; }
-    kill -0 "$pid" 2>/dev/null || break
-    sleep 3
-  done
-  if [ "$started" = 1 ]; then break; fi
-  # Not started: either still silent (stalled) or it exited without ever answering (provider error).
-  if limit_hit; then
-    echo "LIMIT $ID start=$START_SHORT model=$MODEL"
-    echo "  the model provider's usage limit was reached; wait or switch FREE_AGENT_MODEL (tree left as is)"
-    echo "  log: $LOG"; exit 13
-  fi
-  echo "attempt $attempt: no answer from OpenCode, restarting"
-  kill "$pid" 2>/dev/null; pkill -P "$pid" 2>/dev/null; wait "$pid" 2>/dev/null; pid=""
-  # Free providers stall in bursts; waiting a little between tries beats hammering them.
-  [ "$attempt" = "$ATTEMPTS" ] || sleep 45
-done
-[ "$started" = 1 ] || { echo "FAILED $ID start=$START_SHORT: OpenCode never answered ($ATTEMPTS attempts). Log: $LOG"; exit 11; }
-wait "$pid"; rc=$?; pid=""
-
-if [ -z "$FIX_FILE" ]; then
-  # A session id chosen by us is rejected (OpenCode answers "usage limit reached"), so the session was
-  # named with a title; look its id up now. The fix round resumes it by that id.
-  SESSION="$(opencode session list --format json -n 30 2>/dev/null | TITLE="$TITLE" python3 -c "
+lookup_session() { # $1 title -> session id or empty. A session id chosen by us is rejected by OpenCode
+  # (it answers "usage limit reached"), so a new session is named by title and its id looked up here.
+  opencode session list --format json -n 30 2>/dev/null | TITLE="$1" python3 -c "
 import json,os,sys
 try: d=json.load(sys.stdin)
 except Exception: d=[]
-print(next((s['id'] for s in d if s.get('title')==os.environ['TITLE']),''))")"
-  if [ -n "$SESSION" ]; then echo "$SESSION" > "$SESSION_FILE"; else SESSION="(unknown)"; fi
+print(next((s['id'] for s in d if s.get('title')==os.environ['TITLE']),''))"
+}
+
+# After a client on an existing session is killed, the OpenCode service may keep that turn going. Wait
+# until the tree and HEAD have been still for a minute (max ~5) before anything else touches the session.
+settle() {
+  local prev="" cur n=0 same=0
+  while [ "$n" -lt 15 ]; do
+    cur="$(git rev-parse HEAD; git status --porcelain | md5sum)"
+    if [ "$cur" = "$prev" ]; then same=$((same+1)); [ "$same" -ge 3 ] && return 0; else same=0; fi
+    prev="$cur"; n=$((n+1)); sleep 20
+  done
+}
+
+# Start OpenCode on one model and wait up to 120s for its first output. Free providers stall in
+# bursts, so a silent start is retried; a provider error is not (the model is simply unusable now).
+try_start() { # $1 model, then the session flags
+  local model="$1"; shift
+  local attempt
+  for attempt in $(seq 1 "$ATTEMPTS"); do
+    : > "$LOG"
+    POSTBOY_AGENT=opencode timeout --kill-after=20 "$TIMEOUT" opencode run --auto -m "$model" "$@" "$PROMPT_NOW" > "$LOG" 2>&1 &
+    pid=$!
+    for _ in $(seq 1 40); do
+      grep -aq '> build' "$LOG" && return 0
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 3
+    done
+    kill "$pid" 2>/dev/null; pkill -P "$pid" 2>/dev/null; wait "$pid" 2>/dev/null
+    pid=""
+    # Killing the client doesn't stop its session on the OpenCode service, and a stuck session can hold
+    # up the next model. A session we created that never answered holds no work: delete it.
+    if [ -z "$SESSION" ] && [ -n "$TITLE" ]; then
+      stuck="$(lookup_session "$TITLE")"
+      [ -z "$stuck" ] || opencode session delete "$stuck" >/dev/null 2>&1
+    elif [ -n "$SESSION" ]; then
+      settle   # an existing session holds work; it can't be deleted, so wait for it to go quiet
+    fi
+    if provider_error; then return 1; fi
+    echo "  $model: no answer on attempt $attempt of $ATTEMPTS" >&2
+    [ "$attempt" = "$ATTEMPTS" ] || sleep 10
+  done
+  return 1
+}
+
+FINISHED=0; RESUMED=0; USED_MODEL=""; FAILOVERS=""; TITLE=""
+for MODEL in "${CANDIDATES[@]}"; do
+  if [ "$RESUMED" = 1 ]; then PROMPT_NOW="$RESUME_PROMPT"; else PROMPT_NOW="$PROMPT"; fi
+  if [ -n "$SESSION" ]; then
+    FLAGS=(-s "$SESSION")
+  else
+    TITLE="pb-$ID-$(date +%s)"; FLAGS=(--title "$TITLE")
+  fi
+  [ "${FREE_AGENT_STANDALONE:-0}" = 1 ] && FLAGS+=(--standalone)
+  if ! try_start "$MODEL" "${FLAGS[@]}"; then
+    mark_bad "$MODEL" "no usable answer"; FAILOVERS="$FAILOVERS $MODEL(no answer)"; continue
+  fi
+  wait "$pid"; rc=$?; pid=""
+  if [ -z "$SESSION" ] && [ -n "$TITLE" ]; then
+    SESSION="$(lookup_session "$TITLE")"
+    [ -z "$SESSION" ] || echo "$SESSION" > "$SESSION_FILE"
+  fi
+  RESULT="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
+  if [ -z "$RESULT" ] && [ "$rc" != 124 ] && [ "$rc" != 137 ] && provider_error; then
+    # Cut off mid-task by a provider problem: carry on in the same session with the next model.
+    mark_bad "$MODEL" "provider error mid-task"; FAILOVERS="$FAILOVERS $MODEL(provider error)"; RESUMED=1; continue
+  fi
+  FINISHED=1; USED_MODEL="$MODEL"; break
+done
+if [ "$FINISHED" != 1 ]; then
+  echo "LIMIT $ID start=$START_SHORT"
+  echo "  no free model could finish: ${FAILOVERS:- none usable} (tree left as is; session ${SESSION:-none})"
+  echo "  log: $LOG"
+  exit 13
 fi
+MODEL="$USED_MODEL"; [ -n "$SESSION" ] || SESSION="(unknown)"
+[ -z "$FAILOVERS" ] || echo "failed over:$FAILOVERS -> finished on $MODEL" >&2
 
 clean="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")"
 # Models often wrap the line in bold or backticks; strip that before matching.
@@ -166,9 +239,6 @@ report() { # status code detail
   exit "$2"
 }
 
-if [ -z "$RESULT" ] && limit_hit; then
-  report LIMIT 13 "the model provider's usage limit was reached; wait or switch FREE_AGENT_MODEL (tree left as is)"
-fi
 [ "$rc" != 124 ] && [ "$rc" != 137 ] || report FAILED 11 "timed out after ${TIMEOUT}s; work so far is left in the tree"
 case "$RESULT" in
   "RESULT: BLOCKED"*) report BLOCKED 10 "${RESULT#RESULT: } (work left in the tree)" ;;

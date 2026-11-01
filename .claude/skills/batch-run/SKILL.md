@@ -1,7 +1,7 @@
 ---
 name: batch-run
-description: Coordinator for a long work queue in this repo — splits any amount of work into batches of 1–3 slices and hands each batch to a fresh worker subagent (feature-development loop), runs the reviewer itself, collects decisions for the user, and keeps its own context small so the queue can run unattended to the end. Invoke with /batch-run <items, a pasted list, or a doc/backlog section>, or when the user hands over a large queue and wants to leave it running.
-argument-hint: "<work items | path to a list> [--batch=N]"
+description: Coordinator for a long work queue in this repo — splits any amount of work into batches of 1–3 slices and hands each batch to a fresh worker subagent (feature-development loop), runs the reviewer itself, collects decisions for the user, and keeps its own context small so the queue can run unattended to the end. Invoke with /batch-run <items, a pasted list, or a doc/backlog section>, or when the user hands over a large queue and wants to leave it running. With --free, each item is planned by Opus, built by a free OpenCode model and reviewed by Opus, with Sonnet and Opus picking up whatever the free agent can't finish (see "Free mode" below).
+argument-hint: "<work items | path to a list> [--batch=N] [--free]"
 ---
 
 # Skill: batch-run
@@ -17,6 +17,12 @@ Subagents cannot launch subagents, so a worker can't run its own review. That is
 **Precondition:** an unattended run needs a permission mode that lets workers run `git add`, `git commit` and `git stash` without a prompt, and lets you run `git status` and `git stash push/list/show/pop` (the coordinator preserves the user's uncommitted work with them, §1), and lets you write under `.git/` (the ledger, and `mkdir`/`touch`/`rm` for the worker marker). Auto mode covers this; otherwise allow those commands. Otherwise the first commit stalls or is denied. If a worker reports a denied command, park that item. Never route around the denial.
 
 **No prompts mid-run.** While the worker marker (§1) exists, `.claude/hooks/guard.sh` turns every confirmation it would ask for (dev-DB rollbacks, secrets files, gate files, destructive SQL, named-path restores) into a plain denial, so an unattended run never waits for a click. A denial parks the item and the queue moves on. The marker is the only switch, and it is per repo, not per session: while it exists, your own interactive session in this repo gets denials too. Outside a run the guard asks as before. A leftover marker from a crashed run expires after 4 hours.
+
+## Free mode (`/batch-run --free <items>`)
+
+With `--free`, the queue runs through the **free-agent-run** skill instead of through Sonnet workers: for every item, an Opus planner writes a plan right before it is built (`plan-for-free-agent`), a free OpenCode model implements it (`scripts/free-agent-run.sh`, free models only, failing over between them on its own), Opus reviews the code, and the verified commit lands on **local `main`, never pushed**. Product review and the live UI walk run once at the end. When the free agent can't finish an item, a Sonnet worker (this skill's worker prompt, §1) and then an Opus worker pick it up. Items on the keep list (auth, tenancy, the proxy, credentials, shared migrations, public contracts, the workflow itself, constraint documents) go straight to a Sonnet worker.
+
+Read the `free-agent-run` skill and follow it for the whole run. This skill still supplies its mechanics, which `free-agent-run` points back to by section: the ledger (§0 step 5), the environment check (§0 step 6), the worker marker and the no-prompt guard (§1), the worker prompt (§1), the reviewer launch rules and the Opus escalation (§2), the failure stash (§3), the stash restore and the close-out (§4). Everything else in this skill (Sonnet-worker batches, the per-batch stash) applies only to runs without `--free`. The coordinator model for a free run is Sonnet.
 
 ## 0. Intake (once)
 
