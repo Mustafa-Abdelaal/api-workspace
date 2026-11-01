@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Agent commits must carry the session report (CLAUDE.md §4a.10) so autonomous work is auditable
-# from `git log` alone. Human-authored commits (no Claude co-author trailer) are not checked.
+# from `git log` alone. Human-authored commits (no Claude co-author trailer) are not checked, but any
+# commit made by another agent tool is: scripts/free-agent-run.sh exports POSTBOY_AGENT for OpenCode.
 MSG_FILE="$1"
-grep -qi '^Co-Authored-By: Claude' "$MSG_FILE" || exit 0
+grep -qi '^Co-Authored-By: Claude' "$MSG_FILE" || [ -n "${POSTBOY_AGENT:-}" ] || exit 0
 
 missing=()
 for key in 'Verification:' 'Decisions:' 'Docs:'; do

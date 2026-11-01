@@ -2,4 +2,18 @@
 # Commit gate: lint, types and tests for every stack touched by the staged files.
 # Enabled by `git config core.hooksPath .githooks` (root `npm install` runs it via "prepare").
 # Checks run against the working tree, so stage whole files rather than partial hunks.
+
+# Another agent tool (scripts/free-agent-run.sh exports POSTBOY_AGENT for OpenCode) must not change
+# its own plans, the verification gates, its own config or secrets. Claude sessions are held to the
+# same list by .claude/hooks/guard.sh.
+if [ -n "${POSTBOY_AGENT:-}" ]; then
+  # Keep in sync with FORBIDDEN_RE in scripts/free-agent-run.sh and .opencode/plugins/guard.js.
+  forbidden="$(git diff --cached --no-renames --name-only | grep -E '^(docs/plans/|scripts/|\.githooks/|\.claude/|\.opencode/|opencode\.json|backend/phpstan|azure-pipelines|\.github/|cicd/|docs/rules/)|(^|/)CLAUDE\.md$|(^|/)\.env(\.|$)' | grep -vE '\.env(\.testing)?\.example$')"
+  if [ -n "$forbidden" ]; then
+    echo "pre-commit: this agent may not change these files:" >&2
+    echo "$forbidden" | sed 's/^/  /' >&2
+    exit 1
+  fi
+fi
+
 exec "$(git rev-parse --show-toplevel)/scripts/verify.sh" --staged
