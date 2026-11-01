@@ -1,3 +1,5 @@
+import type { Environment } from '@/types/variable'
+
 const PRODUCTION_WORDS = new Set(['prod', 'production', 'live'])
 /** A word before `prod` that makes it not production (`pre-prod`, `Non Production`). */
 const NEGATING_WORDS = new Set(['pre', 'non'])
@@ -16,4 +18,14 @@ export function isProductionLikeEnvironment(name: string): boolean {
     .split(/[^a-zA-Z0-9]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|(?<=[a-zA-Z])(?=\d)|(?<=\d)(?=[a-zA-Z])/)
     .map((word) => word.toLowerCase())
   return words.some((word, i) => PRODUCTION_WORDS.has(word) && !NEGATING_WORDS.has(words[i - 1] ?? ''))
+}
+
+/**
+ * The first-run default for a member with no selection in the project: the first
+ * shared, non-production environment in list order (the server sorts by name).
+ * Never Production — never the viewer's private `local` environment, which is
+ * opt-in only. `undefined` means there is nothing safe to default someone onto.
+ */
+export function firstStartingEnvironment(environments: Environment[]): Environment | undefined {
+  return environments.find((e) => !e.is_local && !isProductionLikeEnvironment(e.name))
 }

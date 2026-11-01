@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { toast } from 'sonner'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples } from '@/test/handlers'
 import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -1156,6 +1156,9 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
   })
 
   it('Ctrl+Shift+E cycles to the next environment and wraps around', async () => {
+    // Start from a deliberate "No Environment": a member with no choice at all would
+    // be started on the first non-production environment (UX-env-unselected-first-run).
+    setChosenNoEnvironment(mockProjects[0].id, true)
     server.use(
       http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
         HttpResponse.json({
@@ -1187,10 +1190,12 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
 
     fireEvent.keyDown(document, { key: 'E', ctrlKey: true, shiftKey: true })
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+    setChosenNoEnvironment(mockProjects[0].id, false)
   })
 
   it('Ctrl+Shift+E keeps the new environment when the activate call never reaches the server', async () => {
     let activateCalled = false
+    setChosenNoEnvironment(mockProjects[0].id, true)
     server.use(
       http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
         HttpResponse.json({
@@ -1212,6 +1217,7 @@ describe('WorkspacePage — Phase 5.11 keyboard shortcuts', () => {
     await waitFor(() => expect(activateCalled).toBe(true))
     await waitFor(() => expect(queryClient.isMutating()).toBe(0))
     expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
+    setChosenNoEnvironment(mockProjects[0].id, false)
   })
 
   it('Ctrl+Shift+E is a no-op when the project has no environments', async () => {

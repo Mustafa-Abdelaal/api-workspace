@@ -32,7 +32,7 @@ import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
-import { isProductionLikeEnvironment } from '@/lib/environmentName'
+import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
@@ -193,8 +193,23 @@ export function TopBar() {
     }
     if (hasChosenNoEnvironment(selectedProjectId)) return
     const selected = environments.find((e) => e.is_active)
-    if (selected) setActiveEnvironment(selected.id)
-  }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment])
+    if (selected) {
+      setActiveEnvironment(selected.id)
+      return
+    }
+    // First run in this project: start on the first shared, non-production
+    // environment so the first Send resolves {{apiHost}} instead of failing.
+    // The pick is saved on the server (like handleEnvChange) so the note shows
+    // once and follows the member to other browsers; a failed write is ignored
+    // and the local pick stands (it is kept in browser storage, so the save is
+    // not retried on later visits in this browser).
+    const starting = firstStartingEnvironment(environments)
+    if (starting) {
+      setActiveEnvironment(starting.id)
+      activateEnvironment.mutate(starting.id)
+      toast.info(`Using the ${starting.name} environment. Change it from the environment selector in the top bar.`)
+    }
+  }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment, activateEnvironment.mutate])
 
   const activeEnvName =
     activeEnvironmentId != null

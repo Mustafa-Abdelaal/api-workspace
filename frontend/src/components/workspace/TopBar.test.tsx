@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { QueryObserver } from '@tanstack/react-query'
+import { QueryObserver, type QueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -14,7 +14,7 @@ import { TopBar } from './TopBar'
 
 const API = 'http://localhost:8000/api'
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 
 function makeEnv(id: string, name: string): Environment {
   return { id, project_id: 'proj-1', name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
@@ -28,6 +28,7 @@ describe('TopBar', () => {
   beforeEach(() => {
     vi.mocked(toast.success).mockClear()
     vi.mocked(toast.error).mockClear()
+    vi.mocked(toast.info).mockClear()
     resetUIStore()
     useAuthStore.setState({ token: 'test-token', user: mockUser })
   })
@@ -300,6 +301,8 @@ describe('TopBar', () => {
       ),
     )
     useUIStore.setState({ selectedProjectId: 'proj-1' })
+    // This test checks the option list, not the first-run pick: keep "No Environment" chosen.
+    setChosenNoEnvironment('proj-1', true)
     renderTopBar()
 
     await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
@@ -309,6 +312,7 @@ describe('TopBar', () => {
 
     expect(screen.getByRole('option', { name: 'No Environment' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Staging' })).toBeInTheDocument()
+    setChosenNoEnvironment('proj-1', false)
   })
 
   it('tags a production-like environment "PROD" in the trigger, but not a staging one', async () => {
@@ -354,11 +358,14 @@ describe('TopBar', () => {
       ),
     )
     useUIStore.setState({ selectedProjectId: 'proj-1' })
+    // This test checks the option list, not the first-run pick: keep "No Environment" chosen.
+    setChosenNoEnvironment('proj-1', true)
     renderTopBar()
 
     await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
     expect(await screen.findByRole('option', { name: /^local\s*\(private\)$/ })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'staging' })).toBeInTheDocument()
+    setChosenNoEnvironment('proj-1', false)
   })
 
   it('refetches the environment list each time the selector is opened, picking up out-of-band changes', async () => {
@@ -415,7 +422,7 @@ describe('TopBar', () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        HttpResponse.json({ data: [makeEnv('env-1', 'Production')] }),
       ),
       http.post(`${API}/environments/env-1/activate`, () =>
         HttpResponse.json({ message: 'Not found.' }, { status: 404 }),
@@ -425,7 +432,7 @@ describe('TopBar', () => {
     renderTopBar()
 
     await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
-    await user.click(await screen.findByRole('option', { name: 'Staging' }))
+    await user.click(await screen.findByRole('option', { name: /^Production/ }))
 
     await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBeNull())
   })
@@ -576,14 +583,119 @@ describe('TopBar', () => {
       await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
     })
 
-    it('adopts nothing when the account has no selection in the project', async () => {
+    // The trigger reads "No Environment" before the list even arrives, so a test that
+    // expects the starting rule to do nothing must first wait for the list to load and
+    // for the adoption effect to have had its turn.
+    async function listLoaded(queryClient: QueryClient) {
+      await waitFor(() => expect(queryClient.getQueryData(['environments', 'proj-1'])).toBeDefined())
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+
+    function recordActivates() {
+      const calls: string[] = []
+      server.use(
+        http.post(`${API}/environments/:envId/activate`, ({ params }) => {
+          calls.push(String(params.envId))
+          return HttpResponse.json({ data: makeEnv(String(params.envId), 'x') })
+        }),
+      )
+      return calls
+    }
+
+    it('starts a member with no selection on the first non-production environment', async () => {
       serveEnvs(makeEnv('env-1', 'Staging'))
+      const activates = recordActivates()
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const { queryClient } = renderTopBar()
+
+      await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(activates).toEqual(['env-1'])
+      expect(toast.info).toHaveBeenCalledTimes(1)
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Staging'))
+    })
+
+    it('keeps the pick, activated exactly once, when saving it on the server fails', async () => {
+      serveEnvs(makeEnv('env-1', 'Staging'))
+      const activates: string[] = []
+      server.use(
+        http.post(`${API}/environments/:envId/activate`, ({ params }) => {
+          activates.push(String(params.envId))
+          return HttpResponse.json({ message: 'Not found.' }, { status: 404 })
+        }),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const { queryClient } = renderTopBar()
+
+      await waitFor(() => expect(activates).toHaveLength(1))
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(activates).toEqual(['env-1'])
+      expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
+      expect(toast.info).toHaveBeenCalledTimes(1)
+    })
+
+    it('never starts a member on a production environment', async () => {
+      serveEnvs(makeEnv('env-1', 'Production'), makeEnv('env-2', 'Staging'))
+      const activates = recordActivates()
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const first = renderTopBar()
+
+      await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
+      await waitFor(() => expect(first.queryClient.isMutating()).toBe(0))
+      expect(activates).toEqual(['env-2'])
+      expect(toast.info).toHaveBeenCalledTimes(1)
+      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Staging'))
+      first.unmount()
+    })
+
+    it('stays on "No Environment" when the only environment is production', async () => {
+      serveEnvs(makeEnv('env-1', 'Production'))
+      const activates = recordActivates()
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const { queryClient } = renderTopBar()
+
+      await listLoaded(queryClient)
+
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      expect(activates).toEqual([])
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it('skips the private local environment when starting', async () => {
+      serveEnvs({ ...makeEnv('env-1', 'local'), is_local: true })
+      const activates = recordActivates()
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const { queryClient } = renderTopBar()
+
+      await listLoaded(queryClient)
+
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      expect(activates).toEqual([])
+      expect(toast.info).not.toHaveBeenCalled()
+    })
+
+    it('does not start anywhere after the user chose "No Environment"', async () => {
+      setChosenNoEnvironment('proj-1', true)
+      serveEnvs(makeEnv('env-1', 'Staging'))
+      const activates = recordActivates()
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      const { queryClient } = renderTopBar()
+
+      await listLoaded(queryClient)
+
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      expect(activates).toEqual([])
+      expect(toast.info).not.toHaveBeenCalled()
+      setChosenNoEnvironment('proj-1', false)
+    })
+
+    it('keeps the account\'s own selection over the first non-production one', async () => {
+      serveEnvs(makeEnv('env-1', 'Staging'), { ...makeEnv('env-2', 'Dev'), is_active: true })
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
       renderTopBar()
 
-      await screen.findByRole('combobox', { name: 'Active environment' })
-      await new Promise((resolve) => setTimeout(resolve, 50))
-      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
+      expect(toast.info).not.toHaveBeenCalled()
     })
   })
 
