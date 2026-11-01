@@ -417,7 +417,7 @@ export const mockFolders: Folder[] = [
 ]
 
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — handlers must match that base.
-const API = 'http://localhost:8000/api'
+export const API = 'http://localhost:8000/api'
 
 /** `GET /projects/:id/integrations` with one integration, which makes every imported row of the
  *  project source-managed (ADR 038 §1). Pass to `server.use()`. */

@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockEndpoints, mockResources, mockUser } from '@/test/handlers'
+import { mockEndpoints, mockResources, mockResourceFields, mockUser, mockProjects, API } from '@/test/handlers'
 import { ScriptsEditor } from './ScriptsEditor'
 import type { ChainRule } from '@/types/chain'
 
@@ -18,6 +20,24 @@ function seedRules(rules: ChainRule[]) {
 function render(resourceId: string | null = null) {
   const endpoint = { ...mockEndpoints[0], resource_id: resourceId, response_wrapped: false }
   return renderWithProviders(<ScriptsEditor tabId={TAB_ID} endpoint={endpoint} />)
+}
+
+/** Serves `environments` as the project's environment list (what Send's governing check reads). */
+function mockProjectEnvironments(ids: string[]) {
+  server.use(
+    http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
+      HttpResponse.json({
+        data: ids.map((id) => ({
+          id,
+          project_id: mockProjects[0].id,
+          name: 'Project Env',
+          variables: [],
+          created_at: '',
+          updated_at: '',
+        })),
+      }),
+    ),
+  )
 }
 
 function seedResponse(body: string) {
@@ -199,7 +219,7 @@ describe('ScriptsEditor', () => {
 
     const rules = useUIStore.getState().chainRules[TAB_ID]
     expect(rules).toHaveLength(1)
-    expect(rules[0]).toMatchObject({ jsonPath: '$.token', variableKey: 'token', scope: 'env' })
+    expect(rules[0]).toMatchObject({ jsonPath: 'token', variableKey: 'token', scope: 'env' })
   })
 
   // ── JSON path suggestions ──────────────────────────────────────────────────
@@ -294,6 +314,189 @@ describe('ScriptsEditor', () => {
 
       expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
       expect(input).toHaveAttribute('aria-expanded', 'false')
+    })
+  })
+
+  // ── Token template picks real path ────────────────────────────────────────
+
+  describe('Token template', () => {
+    beforeEach(() => {
+      resetExecutionStore()
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('uses the detected token path from the last response', async () => {
+      const user = userEvent.setup()
+      seedResponse('{"data":{"access_token":"abc","user":{"id":7}}}')
+      render()
+
+      await user.click(screen.getByRole('button', { name: /insert template rule/i }))
+      await user.click(await screen.findByText(/extract token from response/i))
+
+      const rules = useUIStore.getState().chainRules[TAB_ID]
+      expect(rules).toHaveLength(1)
+      expect(rules[0].jsonPath).toBe('data.access_token')
+      expect(rules[0].variableKey).toBe('token')
+      expect(rules[0].scope).toBe('env')
+    })
+
+    it('falls back to "token" when the response has no token-like key', async () => {
+      const user = userEvent.setup()
+      seedResponse('{"data":{"id":7}}')
+      render()
+
+      await user.click(screen.getByRole('button', { name: /insert template rule/i }))
+      await user.click(await screen.findByText(/extract token from response/i))
+
+      const rules = useUIStore.getState().chainRules[TAB_ID]
+      expect(rules).toHaveLength(1)
+      expect(rules[0].jsonPath).toBe('token')
+      expect(rules[0].variableKey).toBe('token')
+      expect(rules[0].scope).toBe('env')
+    })
+
+    it('uses the Resource contract token field when there is no response', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/resources/:resourceId/fields`, () =>
+          HttpResponse.json({
+            data: [{ ...mockResourceFields[0], name: 'access_token' }],
+          }),
+        ),
+      )
+      render(mockResources[0].id)
+
+      await user.click(screen.getByRole('button', { name: /insert template rule/i }))
+      // The menu subtitle shows the path only once the Resource field queries have finished.
+      await screen.findByText('access_token → token (env)')
+      await user.click(screen.getByText(/extract token from response/i))
+
+      const rules = useUIStore.getState().chainRules[TAB_ID]
+      expect(rules).toHaveLength(1)
+      expect(rules[0].jsonPath).toBe('access_token')
+      expect(rules[0].variableKey).toBe('token')
+      expect(rules[0].scope).toBe('env')
+    })
+
+    it('falls back to "token" when the Resource contract has no token-like field', async () => {
+      const user = userEvent.setup()
+      render(mockResources[0].id)
+
+      await user.click(screen.getByRole('button', { name: /insert template rule/i }))
+      await user.click(await screen.findByText(/extract token from response/i))
+
+      expect(useUIStore.getState().chainRules[TAB_ID][0].jsonPath).toBe('token')
+    })
+  })
+
+  // ── Result lines ──────────────────────────────────────────────────────────
+
+  describe('Result lines', () => {
+    beforeEach(() => {
+      resetUIStore()
+      resetExecutionStore()
+      useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    })
+
+    it('shows "Found in the last response." in green, without the value, when the selected environment is the project\'s', async () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1', selectedProjectId: mockProjects[0].id })
+      seedResponse('{"data":{"token":"abc"}}')
+      mockProjectEnvironments(['env-1'])
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(await within(row).findByText('Found in the last response.')).toBeInTheDocument()
+      expect(row).not.toHaveTextContent('abc')
+      expect(within(row).getByTestId('check-icon')).toBeInTheDocument()
+    })
+
+    it('shows "No value at <path> in the last response." in amber when path does not match', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      seedResponse('{"token":"abc"}')
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).getByText('No value at data.token in the last response.')).toBeInTheDocument()
+      expect(within(row).getByTestId('alert-icon')).toBeInTheDocument()
+    })
+
+    it('shows "Last response wasn\'t JSON" in amber when body is not JSON', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      seedResponse('<html>not json</html>')
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).getByText("Last response wasn't JSON, so nothing was extracted.")).toBeInTheDocument()
+      expect(within(row).getByTestId('alert-icon')).toBeInTheDocument()
+    })
+
+    it('shows no result line when there is no response yet', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).queryByText(/found in the last response/i)).not.toBeInTheDocument()
+      expect(within(row).queryByText(/no value at/i)).not.toBeInTheDocument()
+      expect(within(row).queryByText(/wasn't json/i)).not.toBeInTheDocument()
+    })
+
+    it('shows "no environment is selected" when scope is env and no env is active', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: null })
+      seedResponse('{"data":{"token":"abc"}}')
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).getByText("Found, but no environment is selected, so it can't be saved.")).toBeInTheDocument()
+    })
+
+    it('shows no result line when variable key is empty', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: '', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      seedResponse('{"data":{"token":"abc"}}')
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).queryByText(/found in the last response/i)).not.toBeInTheDocument()
+      expect(within(row).queryByText(/no value at/i)).not.toBeInTheDocument()
+    })
+
+    it('shows "no project is selected" when scope is project and no project is available', () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'project' })])
+      useUIStore.setState({ selectedProjectId: null, activeEnvironmentId: 'env-1' })
+      seedResponse('{"data":{"token":"abc"}}')
+      // Render without an endpoint (scratchpad) so projectIdForRules is null
+      renderWithProviders(<ScriptsEditor tabId={TAB_ID} endpoint={null} />)
+
+      const row = screen.getByRole('listitem')
+      expect(within(row).getByText("Found, but no project is selected, so it can't be saved.")).toBeInTheDocument()
+    })
+
+    it('judges the saved scope by the endpoint\'s own project, not the globally selected one', async () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'project' })])
+      // The open tab belongs to the first project while the top bar points elsewhere.
+      useUIStore.setState({ selectedProjectId: null, activeEnvironmentId: 'env-1' })
+      seedResponse('{"data":{"token":"abc"}}')
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(await within(row).findByText('Found in the last response.')).toBeInTheDocument()
+    })
+
+    it('shows "no environment is selected" when the selected environment belongs to another project', async () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'foreign-env', selectedProjectId: mockProjects[0].id })
+      seedResponse('{"data":{"token":"abc"}}')
+      mockProjectEnvironments(['env-1'])
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(await within(row).findByText("Found, but no environment is selected, so it can't be saved.")).toBeInTheDocument()
+      expect(within(row).queryByText('Found in the last response.')).not.toBeInTheDocument()
     })
   })
 })

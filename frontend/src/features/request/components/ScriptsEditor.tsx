@@ -1,4 +1,5 @@
-import { ChevronDown, Info, Plus, X } from 'lucide-react'
+import { ChevronDown, Check, Info, Plus, TriangleAlert, X } from 'lucide-react'
+import { useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
@@ -16,6 +17,9 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { useExtractionPathSuggestions } from '@/hooks/useExtractionPathSuggestions'
+import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { pickTokenPath, resolveJsonPath } from '@/lib/jsonPath'
+import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import { JsonPathInput } from './JsonPathInput'
@@ -46,12 +50,57 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
   const removeChainRule = useUIStore((s) => s.removeChainRule)
   const openTab = useUIStore((s) => s.openTab)
   const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
 
   // A rule that captures a login token can't log in again once the token expires; Login Token
   // Automation can (UX-token-automation-silent). Pointed at once such a rule exists (the token
   // template makes one), not on every empty tab.
   const projectId = endpoint?.project_id
   const showLoginPointer = !!projectId && rules.some((r) => LOGIN_TOKEN_KEY.test(r.variableKey))
+
+  // Token template path: pick from last response paths (or contract paths before first Send),
+  // fall back to 'token' (no $.) when nothing matches.
+  const templatePath = useMemo(
+    () => pickTokenPath(pathSuggestions.items.map((i) => i.path)) ?? 'token',
+    [pathSuggestions.items],
+  )
+
+  // Use the same project/environment resolution as Send (useExecuteRequest.ts):
+  // projectIdForRules = tab's endpoint project_id ?? globally selected project
+  // environmentId = governing environment for that project (only valid if it belongs to that project)
+  const projectIdForRules = endpoint?.project_id ?? selectedProjectId
+  const { environmentId: governingEnvironmentId } = useGoverningEnvironment(projectIdForRules)
+
+  // Last response body for per-rule result lines.
+  const lastBody = useExecutionStore((s) => s.tabs[tabId]?.response?.body ?? null)
+  const parsedLastBody = useMemo<{ kind: 'none' | 'notJson' | 'json'; value: unknown }>(() => {
+    if (!lastBody || !lastBody.trim()) return { kind: 'none', value: null }
+    try {
+      return { kind: 'json', value: JSON.parse(lastBody) }
+    } catch {
+      return { kind: 'notJson', value: null }
+    }
+  }, [lastBody])
+
+  // Compute a result line for a single rule.
+  function ruleResult(rule: ChainRule): { tone: 'ok' | 'warn'; text: string } | null {
+    if (!rule.jsonPath.trim() || !rule.variableKey.trim()) return null
+    if (parsedLastBody.kind === 'none') return null
+    if (parsedLastBody.kind === 'notJson') {
+      return { tone: 'warn', text: 'Last response wasn\'t JSON, so nothing was extracted.' }
+    }
+    const extracted = resolveJsonPath(parsedLastBody.value, rule.jsonPath)
+    if (extracted !== null) {
+      if (rule.scope === 'env' && !governingEnvironmentId) {
+        return { tone: 'warn', text: 'Found, but no environment is selected, so it can\'t be saved.' }
+      }
+      if (rule.scope === 'project' && !projectIdForRules) {
+        return { tone: 'warn', text: 'Found, but no project is selected, so it can\'t be saved.' }
+      }
+      return { tone: 'ok', text: 'Found in the last response.' }
+    }
+    return { tone: 'warn', text: `No value at ${rule.jsonPath} in the last response.` }
+  }
 
   function openLoginTokenAutomation() {
     if (!projectId) return
@@ -81,7 +130,7 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
               <DropdownMenuItem
                 onClick={() =>
                   addChainRuleFromTemplate(tabId, {
-                    jsonPath: '$.token',
+                    jsonPath: templatePath,
                     variableKey: 'token',
                     scope: 'env',
                   })
@@ -89,7 +138,9 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
               >
                 <span className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium">Extract token from response</span>
-                  <span className="text-[10px] text-muted-foreground font-mono">$.token → token (env)</span>
+                  <span className="text-[10px] text-muted-foreground font-mono">
+                    {templatePath} → token (env)
+                  </span>
                 </span>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -129,83 +180,107 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
         </p>
       ) : (
         <div className="flex flex-col gap-1" role="list" aria-label="Extraction rules">
-          {rules.map((rule) => (
-            <div
-              key={rule.id}
-              role="listitem"
-              className="flex items-center gap-2"
-              aria-label="Extraction rule"
-            >
-              <JsonPathInput
-                value={rule.jsonPath}
-                onChange={(jsonPath) => updateChainRule(tabId, rule.id, { jsonPath })}
-                suggestions={pathSuggestions}
-                placeholder="JSON path  (e.g. data.token)"
-                aria-label="JSON path"
-                className={cn(
-                  'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
-                  'font-mono text-xs text-foreground placeholder:text-muted-foreground',
-                  'focus:outline-none focus:ring-1 focus:ring-ring',
-                )}
-              />
-
-              <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>
-                →
-              </span>
-
-              <input
-                type="text"
-                value={rule.variableKey}
-                onChange={(e) => updateChainRule(tabId, rule.id, { variableKey: e.target.value })}
-                placeholder="Variable key"
-                aria-label="Variable key"
-                className={cn(
-                  'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
-                  'font-mono text-xs text-foreground placeholder:text-muted-foreground',
-                  'focus:outline-none focus:ring-1 focus:ring-ring',
-                )}
-              />
-
-              {rule.scope !== 'global' && isReservedBaseUrlKey(rule.variableKey) && (
-                <span
-                  className="shrink-0 text-muted-foreground"
-                  title="Updates the project's Base URL field directly — it's not a separate variable."
+          {rules.map((rule) => {
+              const result = ruleResult(rule)
+              return (
+                <div
+                  key={rule.id}
+                  role="listitem"
+                  className="flex flex-col gap-0.5"
+                  aria-label="Extraction rule"
                 >
-                  <Info className="w-3 h-3" />
-                </span>
-              )}
+                  <div className="flex items-center gap-2">
+                    <JsonPathInput
+                      value={rule.jsonPath}
+                      onChange={(jsonPath) => updateChainRule(tabId, rule.id, { jsonPath })}
+                      suggestions={pathSuggestions}
+                      placeholder="JSON path  (e.g. data.token)"
+                      aria-label="JSON path"
+                      className={cn(
+                        'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
+                        'font-mono text-xs text-foreground placeholder:text-muted-foreground',
+                        'focus:outline-none focus:ring-1 focus:ring-ring',
+                      )}
+                    />
 
-              <Select
-                value={rule.scope}
-                onValueChange={(v) =>
-                  updateChainRule(tabId, rule.id, { scope: v as ChainRuleScope })
-                }
-              >
-                <SelectTrigger
-                  className="h-7 w-24 shrink-0 text-xs"
-                  aria-label="Variable scope"
-                >
-                  <SelectValue>{SCOPE_LABELS[rule.scope]}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="env">Env</SelectItem>
-                  <SelectItem value="project">Project</SelectItem>
-                  <SelectItem value="global">Global</SelectItem>
-                </SelectContent>
-              </Select>
+                    <span className="shrink-0 text-xs text-muted-foreground" aria-hidden>
+                      →
+                    </span>
 
-              <button
-                onClick={() => removeChainRule(tabId, rule.id)}
-                aria-label="Remove rule"
-                className={cn(
-                  'h-7 w-7 shrink-0 rounded text-xs text-muted-foreground',
-                  'hover:text-destructive hover:bg-destructive/10 transition-colors',
-                )}
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
-          ))}
+                    <input
+                      type="text"
+                      value={rule.variableKey}
+                      onChange={(e) => updateChainRule(tabId, rule.id, { variableKey: e.target.value })}
+                      placeholder="Variable key"
+                      aria-label="Variable key"
+                      className={cn(
+                        'h-7 min-w-0 flex-1 rounded border border-border bg-muted/40 px-2',
+                        'font-mono text-xs text-foreground placeholder:text-muted-foreground',
+                        'focus:outline-none focus:ring-1 focus:ring-ring',
+                      )}
+                    />
+
+                    {rule.scope !== 'global' && isReservedBaseUrlKey(rule.variableKey) && (
+                      <span
+                        className="shrink-0 text-muted-foreground"
+                        title="Updates the project's Base URL field directly — it's not a separate variable."
+                      >
+                        <Info className="w-3 h-3" />
+                      </span>
+                    )}
+
+                    <Select
+                      value={rule.scope}
+                      onValueChange={(v) =>
+                        updateChainRule(tabId, rule.id, { scope: v as ChainRuleScope })
+                      }
+                    >
+                      <SelectTrigger
+                        className="h-7 w-24 shrink-0 text-xs"
+                        aria-label="Variable scope"
+                      >
+                        <SelectValue>{SCOPE_LABELS[rule.scope]}</SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="env">Env</SelectItem>
+                        <SelectItem value="project">Project</SelectItem>
+                        <SelectItem value="global">Global</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <button
+                      onClick={() => removeChainRule(tabId, rule.id)}
+                      aria-label="Remove rule"
+                      className={cn(
+                        'h-7 w-7 shrink-0 rounded text-xs text-muted-foreground',
+                        'hover:text-destructive hover:bg-destructive/10 transition-colors',
+                      )}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                  {result && (
+                    <p
+                      className={cn(
+                        'text-[11px] pl-2',
+                        result.tone === 'ok'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-amber-700 dark:text-amber-400',
+                      )}
+                    >
+                      <span className="flex items-center gap-1">
+                        {result.tone === 'ok' ? (
+                          <Check className="h-[11px] w-[11px] shrink-0" aria-hidden data-testid="check-icon" />
+                        ) : (
+                          <TriangleAlert className="h-[11px] w-[11px] shrink-0" aria-hidden data-testid="alert-icon" />
+                        )}
+                        {result.text}
+                      </span>
+                    </p>
+                  )}
+                </div>
+              )
+            })}
         </div>
       )}
 

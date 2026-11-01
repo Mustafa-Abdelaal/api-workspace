@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { flattenJsonPaths, flattenResourceFieldPaths, resolveJsonPath } from './jsonPath'
+import { flattenJsonPaths, flattenResourceFieldPaths, pickTokenPath, resolveJsonPath } from './jsonPath'
 import type { Field } from '@/types/field'
 
 describe('resolveJsonPath', () => {
@@ -254,5 +254,35 @@ describe('flattenResourceFieldPaths', () => {
   it('caps the list at maxPaths', () => {
     const fields = Array.from({ length: 10 }, (_, i) => field({ name: `f${i}`, type: 'string' }))
     expect(flattenResourceFieldPaths(fields, new Map(), 3)).toHaveLength(3)
+  })
+})
+
+describe('pickTokenPath', () => {
+  it('picks data.token over data.user.id', () => {
+    expect(pickTokenPath(['data.token', 'data.user.id'])).toBe('data.token')
+  })
+
+  it('picks data.access_token over data.user.id', () => {
+    expect(pickTokenPath(['data.access_token', 'data.user.id'])).toBe('data.access_token')
+  })
+
+  it('picks the shallowest path when multiple match (token vs data.token)', () => {
+    expect(pickTokenPath(['data.user.token', 'token'])).toBe('token')
+  })
+
+  it('picks the earlier name in the priority list on equal depth (data.jwt vs data.access_token)', () => {
+    expect(pickTokenPath(['data.jwt', 'data.access_token'])).toBe('data.access_token')
+  })
+
+  it('is case-insensitive and returns the original path casing', () => {
+    expect(pickTokenPath(['Data.Token'])).toBe('Data.Token')
+  })
+
+  it('returns null when no token-like key is present', () => {
+    expect(pickTokenPath(['data.cacheKey', 'items.0.id'])).toBeNull()
+  })
+
+  it('returns null for an empty array', () => {
+    expect(pickTokenPath([])).toBeNull()
   })
 })

@@ -16,7 +16,7 @@ import type { Field, FieldType } from '@/types/field'
  */
 export function resolveJsonPath(json: unknown, path: string): string | null {
   // `$.data.items[0].id` and `data.items.0.id` name the same value: drop a leading `$`
-  // root marker (the Extractions token template writes one) and turn bracket indices
+  // root marker (older saved rules may carry one) and turn bracket indices
   // (what the response tree's "Copy JSON path" copies) into dot segments.
   const normalized = path
     .trim()
@@ -137,4 +137,46 @@ export function flattenResourceFieldPaths(
 
   walk(fields, rootPrefix, new Set())
   return results
+}
+
+/**
+ * Picks the most likely token path from a list of dot-notation JSON paths.
+ * Looks at the last dot-segment of each path (case-insensitive) against a
+ * priority list of token-like names. Returns the shallowest matching path
+ * (fewest segments); ties go to the earlier name in the list, then to the
+ * first path given. Returns `null` when no path matches.
+ */
+export function pickTokenPath(paths: string[]): string | null {
+  const TOKEN_NAMES = [
+    'token',
+    'access_token',
+    'accesstoken',
+    'id_token',
+    'idtoken',
+    'jwt',
+    'auth_token',
+    'authtoken',
+  ] as const
+
+  let bestPath: string | null = null
+  let bestDepth = Infinity
+  let bestNameIndex = Infinity
+
+  for (const path of paths) {
+    const segments = path.split('.')
+    const lastSegment = segments[segments.length - 1]?.toLowerCase()
+    if (!lastSegment) continue
+
+    const nameIndex = TOKEN_NAMES.indexOf(lastSegment as (typeof TOKEN_NAMES)[number])
+    if (nameIndex === -1) continue
+
+    const depth = segments.length
+    if (depth < bestDepth || (depth === bestDepth && nameIndex < bestNameIndex)) {
+      bestPath = path
+      bestDepth = depth
+      bestNameIndex = nameIndex
+    }
+  }
+
+  return bestPath
 }
