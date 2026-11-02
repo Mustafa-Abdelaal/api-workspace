@@ -47,15 +47,17 @@ Check what's already running before starting anything new:
 ```
 docker compose ps
 curl -s -o /dev/null -w "%{http_code}\n" http://localhost:8010/api/health   # backend
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5174/             # frontend
+FE=$(docker compose port frontend 5173 2>/dev/null | sed 's/.*://'); echo "frontend port: ${FE:-none}"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:${FE:-5173}/      # frontend
 ```
 
 - If the `app` container isn't up: `docker compose up -d app` (it serves both the Laravel backend on
   :8010 and is where `docker compose exec app php artisan ...` runs).
-- If nothing answers on :5174: start Vite yourself in the background —
-  `cd frontend && nohup npm run dev -- --port 5174 --strictPort > <scratchpad>/vite-dev.log 2>&1 &` then
-  `disown`. Don't start a second instance if one already answers.
-- Only stop a dev server at the end if you were the one who started it this session.
+- The frontend is the `frontend` Docker service (Vite, Node 22); its host port is `FORWARD_VITE_PORT` (5173
+  by default, set in the root `.env`), which `docker compose port frontend 5173` prints. If it isn't up:
+  `docker compose up -d frontend` (the first start installs packages; wait until `docker compose ps` says
+  `healthy`). Use that port wherever this skill says `:5174`. Don't start a host `npm run dev` on top of it.
+- Only stop a container at the end if you were the one who started it this session.
 
 **Seed realistic test data**, don't reuse whatever's already in the dev DB (it accumulates cruft across
 sessions — see the CLAUDE.md Tooling Quirks section). Use plausible names/emails (`@example.com`), never

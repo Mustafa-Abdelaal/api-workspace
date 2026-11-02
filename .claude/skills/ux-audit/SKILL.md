@@ -102,9 +102,9 @@ report which journeys you skipped. Don't silently imply full coverage.
 
 ## 4. Run the audit
 
-1. **App up.** Follow `visual-guide` §2: check `docker compose ps` and `curl` `:8010/api/health` and `:5174`. If
-   Vite isn't on 5174, start it there in the background (port 5173 may be taken by another local service, so
-   don't trust a 404 on it). Stop only servers you started. Seed realistic data via tinker per `visual-guide`
+1. **App up.** Follow `visual-guide` §2: check `docker compose ps` and `curl` `:8010/api/health` and the
+   frontend port (`docker compose port frontend 5173`). If the `frontend` service isn't up, `docker compose up -d
+   frontend`. Stop only containers you started. Seed realistic data via tinker per `visual-guide`
    §2, enough to test scale (≈3 projects, nested folders, 50+ endpoints, 2 environments, a suite with history)
    plus a read-only member (roles are owner/backend/frontend/qa, and edit rights are the role default unless
    `edit_override` is set, per ADR 025, so use `qa` or `edit_override=false`). Use `firstOrCreate` with stable names

@@ -26,9 +26,12 @@ export default defineConfig(({ mode }) => ({
     },
   },
   server: {
+    // Bind-mounted sources inside Docker (Windows hosts) don't emit file events: poll instead.
+    watch: process.env.VITE_USE_POLLING === 'true' ? { usePolling: true } : undefined,
     proxy: {
       '/api': {
-        target: 'http://localhost:8010',
+        // Docker's frontend service points this at the compose network (http://app:8000).
+        target: process.env.VITE_PROXY_TARGET ?? 'http://localhost:8010',
         changeOrigin: true,
       },
     },

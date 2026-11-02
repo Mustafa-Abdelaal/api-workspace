@@ -1,19 +1,47 @@
+# Everything the project needs to run and test, with nothing installed on the host but Docker:
+#   app        Laravel API (php artisan serve)          http://localhost:8010
+#   scheduler  Laravel scheduler (prunes expired local environments and old tokens)
+#   mysql      database (dev data + a separate PHPUnit database)
+#   frontend   Vite dev server (Node 22, same as CI)    http://localhost:5173
+#   e2e        Playwright release-gate suite (Chromium + Firefox); only runs on request:
+#                docker compose run --rm e2e
+# See README.md "Local Development".
+
+x-php-build: &php-build
+  context: .
+  dockerfile: docker/php/Dockerfile
+
 services:
   app:
-    build:
-      context: .
-      dockerfile: docker/php/Dockerfile
+    build: *php-build
+    image: api-workspace-app
     container_name: api-workspace-app
     working_dir: /var/www/html
     volumes:
       - ./backend:/var/www/html
     ports:
       - "${FORWARD_APP_PORT:-8010}:8000"
-      - "${FORWARD_VITE_PORT:-5173}:5173"
     env_file:
       - ./backend/.env
     depends_on:
-      - mysql
+      mysql:
+        condition: service_healthy
+    networks:
+      - app
+
+  scheduler:
+    build: *php-build
+    image: api-workspace-app
+    container_name: api-workspace-scheduler
+    working_dir: /var/www/html
+    command: php artisan schedule:work
+    volumes:
+      - ./backend:/var/www/html
+    env_file:
+      - ./backend/.env
+    depends_on:
+      mysql:
+        condition: service_healthy
     networks:
       - app
 
@@ -31,11 +59,81 @@ services:
       - "${FORWARD_DB_PORT:-3310}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
     networks:
       - app
+
+  # The whole repository is mounted (not just frontend/) because vitest reads the shared fixtures in
+  # backend/tests/Fixtures. node_modules lives in a named volume, so the Linux packages installed
+  # here never mix with whatever the host has. Dependencies install automatically when
+  # package-lock.json changes (docker/node/entrypoint.sh).
+  frontend:
+    build:
+      context: ./docker/node
+      target: dev
+    image: api-workspace-frontend
+    container_name: api-workspace-frontend
+    working_dir: /workspace/frontend
+    command: npm run dev -- --host 0.0.0.0 --port 5173 --strictPort
+    environment:
+      VITE_API_BASE_URL: /api
+      # Vite's /api proxy reaches the API over the compose network, not through the host port.
+      VITE_PROXY_TARGET: http://app:8000
+      # Set to true when file changes on the bind mount don't reach the container (Windows).
+      VITE_USE_POLLING: ${VITE_USE_POLLING:-false}
+    volumes:
+      - .:/workspace
+      - frontend-node-modules:/workspace/frontend/node_modules
+    ports:
+      # Loopback only: the dev server serves repository files and must not be reachable from the LAN.
+      - "127.0.0.1:${FORWARD_VITE_PORT:-5173}:5173"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173/').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 120
+    depends_on:
+      - app
+    networks:
+      - app
+
+  # Shares the frontend container's network, so the browser sees the app at http://localhost:5173
+  # exactly as on a developer machine; the API is http://app:8000/api. Start the stack first
+  # (`docker compose up -d`, then `docker compose exec app php artisan migrate:fresh --seed`).
+  e2e:
+    profiles: [e2e]
+    build:
+      context: ./docker/node
+      target: e2e
+      args:
+        PLAYWRIGHT_VERSION: ${PLAYWRIGHT_VERSION:-1.60.0}
+    image: api-workspace-e2e
+    working_dir: /workspace
+    command: npx playwright test --project=chromium
+    network_mode: "service:frontend"
+    ipc: host
+    environment:
+      PLAYWRIGHT_BASE_URL: http://localhost:5173
+      PLAYWRIGHT_NO_WEBSERVER: "1"
+      API_BASE_URL: http://app:8000/api
+      CI: ${CI:-}
+    volumes:
+      - .:/workspace
+      - root-node-modules:/workspace/node_modules
+      - frontend-node-modules:/workspace/frontend/node_modules
+    depends_on:
+      frontend:
+        condition: service_healthy
 
 networks:
   app:
 
 volumes:
   mysql-data:
+  frontend-node-modules:
+  root-node-modules:

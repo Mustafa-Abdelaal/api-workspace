@@ -15,6 +15,8 @@ process.env.API_BASE_URL = process.env.API_BASE_URL ?? 'http://localhost:8010/ap
  *   docker compose up -d
  *   docker compose exec app php artisan migrate:fresh --seed
  *   # frontend dev server starts automatically via webServer below
+ *
+ * Without installing anything on the host: `docker compose run --rm e2e` (see README.md).
  */
 export default defineConfig({
   testDir: './e2e',
@@ -43,6 +45,18 @@ export default defineConfig({
 
   projects: [
     {
+      // Playwright's own Chromium: what the Docker `e2e` service runs, and the choice for any machine
+      // without Brave installed.
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Docker's default seccomp profile blocks Chromium's sandbox; keep it on everywhere else.
+        launchOptions: {
+          args: process.env.PLAYWRIGHT_NO_WEBSERVER ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
+        },
+      },
+    },
+    {
       name: 'brave',
       use: {
         ...devices['Desktop Chrome'],
@@ -59,11 +73,14 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'npm run dev',
-    cwd: './frontend',
-    url: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  // The Docker `e2e` service reaches the already-running `frontend` service instead.
+  webServer: process.env.PLAYWRIGHT_NO_WEBSERVER
+    ? undefined
+    : {
+        command: 'npm run dev',
+        cwd: './frontend',
+        url: process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5173',
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
 });

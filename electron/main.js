@@ -64,7 +64,7 @@ function createWindow() {
   const isDev = !app.isPackaged
 
   if (isDev) {
-    // Dev: load from Vite dev server (run `npm run dev` in /frontend first)
+    // Dev: load from Vite dev server (`docker compose up -d frontend` first)
     win.loadURL('http://localhost:5173').catch(() => {
       // Fallback if Vite isn't running yet
       win.loadURL('http://localhost:5174')

@@ -68,8 +68,8 @@ A unified API contract workspace where every endpoint explicitly declares its re
 │   └── package.json              electron-builder config (mac/win/linux targets)
 │
 ├── e2e/                      Playwright release-gate E2E specs (root-level, cross-cutting)
-├── docker/                   Dockerfiles for local dev
-├── docker-compose.yml        app + mysql services
+├── docker/                   Dockerfiles and init files for local dev (php, node + Playwright, mysql)
+├── docker-compose.yml        app, scheduler, mysql, frontend services + the on-demand e2e service
 └── docs/
     ├── product-vision.md
     ├── rules/                 Canonical engineering rules (architecture, backend, frontend, testing, naming, UI)
@@ -137,7 +137,7 @@ $table->foreignUlid('project_id')->constrained()->cascadeOnDelete();
 **Prerequisites:** Docker, Docker Compose.
 
 ```bash
-# Start all services (app + mysql)
+# Start all services (app, scheduler, mysql, frontend)
 docker compose up -d
 
 # Install PHP deps (first run only, if vendor/ isn't already present)
@@ -158,12 +158,15 @@ docker compose exec app php artisan test --filter=ProjectControllerTest
 
 The API is available at `http://localhost:8010/api`.
 
-**Ports (configurable via `backend/.env`):**
+**Ports (override with `FORWARD_*_PORT` in a root `.env` file next to `docker-compose.yml`):**
 
-| Service | Host Port |
-|---------|-----------|
-| App     | 8010      |
-| MySQL   | 3310      |
+| Service  | Host Port | Variable            |
+|----------|-----------|---------------------|
+| App      | 8010      | `FORWARD_APP_PORT`  |
+| Frontend | 5173      | `FORWARD_VITE_PORT` |
+| MySQL    | 3310      | `FORWARD_DB_PORT`   |
+
+Besides the API, `docker compose up -d` starts a **scheduler** (`php artisan schedule:work`), which runs the hourly cleanup of expired private `local` environments and the daily cleanup of expired API tokens — without it nothing expires in development. MySQL creates two databases the first time its volume is made: your development data and `api_workspace_test`, which PHPUnit uses. If your volume predates that, create the test database once: `docker compose exec mysql mysql -uroot -psecret -e "CREATE DATABASE IF NOT EXISTS api_workspace_test"`.
 
 **Registration is invite-only by default.** Set `REGISTRATION_ENABLED=true` in `backend/.env` to allow public self-registration; otherwise new users are created via `/admin/users` by an existing admin. This single flag is the source of truth for both the `/api/auth/register` endpoint and the self-registration link on the login screen (fetched at runtime via `GET /api/config`) — no frontend env var or rebuild needed to toggle it.
 
@@ -171,19 +174,26 @@ The API is available at `http://localhost:8010/api`.
 
 ### Frontend (React + Vite)
 
-**Prerequisites:** Node.js, npm. The backend must be running (see above) for API calls to succeed.
+**Prerequisites:** Docker, Docker Compose — nothing else. The frontend runs in the `frontend` service on Node 22 (the version CI uses), so everyone gets the same Node, npm and package versions.
 
 ```bash
-cd frontend
-npm install
-
-# Start the Vite dev server (proxies /api → http://localhost:8010)
-npm run dev
+docker compose up -d        # starts the API and the Vite dev server (installs npm packages on first start)
 ```
 
-The dev server runs at `http://localhost:5173` and hot-reloads on file changes.
+The dev server runs at `http://localhost:5173` and hot-reloads on file changes; inside the container it proxies `/api` to the `app` service. Packages live in a Docker volume (`frontend-node-modules`), so a `node_modules` folder on your machine is never used by the container. They reinstall automatically when `package-lock.json` changes; `docker compose down -v` throws them away along with the database. On Windows, if edits don't trigger reloads, set `VITE_USE_POLLING=true` in the root `.env`.
 
-Other useful frontend scripts (run from `frontend/`):
+Run any frontend command inside the same container:
+
+```bash
+docker compose exec frontend npm run test:run     # Vitest
+docker compose exec frontend npm run lint         # ESLint
+docker compose exec frontend npx tsc -b           # type-check
+docker compose run --rm frontend npm run build    # production build → frontend/dist (no dev server needed)
+```
+
+The first `docker compose up` creates an empty `node_modules` folder in `frontend/` (and in the repo root), owned by root on Linux. To use your own Node afterwards, delete them first (`sudo rm -r frontend/node_modules node_modules`), then `npm install`. Prefer your own Node? Use Node 22 (`.nvmrc`; `nvm use`) and run `npm install` / `npm run dev` from `frontend/`. Stop the `frontend` service first or set a different `FORWARD_VITE_PORT`, since both want port 5173. `scripts/verify.sh` and the git hooks use the host's Node.
+
+Other useful frontend scripts (run from `frontend/`, or through `docker compose exec frontend`):
 
 ```bash
 npm run build           # Type-check (tsc -b) + production build → frontend/dist
@@ -204,14 +214,28 @@ Frontend env vars (`frontend/.env`):
 
 ### Root-level release-gate E2E
 
-The repo root has its own `package.json` for a Playwright suite that exercises the full stack end-to-end (both backend and frontend must be running):
+The repo root has its own `package.json` for a Playwright suite that exercises the full stack end-to-end (both backend and frontend must be running).
+
+**In Docker (nothing to install, same browsers for everyone):**
+
+```bash
+docker compose up -d
+docker compose exec app php artisan migrate:fresh --seed   # wipes the development database
+docker compose run --rm e2e                                  # Chromium, whole suite
+docker compose run --rm e2e npx playwright test --project=firefox auth.spec.ts   # any Playwright arguments
+```
+
+The `e2e` service (image with Playwright's Chromium and Firefox) shares the frontend container's network, so the browser opens `http://localhost:5173` as on a developer machine and the tests call the API at `http://app:8000/api`. Reports land in `e2e-report/` and `test-results/`. The image holds the browsers for one Playwright version (`PLAYWRIGHT_VERSION`, default 1.60.0); after bumping `@playwright/test`, rebuild with `PLAYWRIGHT_VERSION=<new version> docker compose build e2e`. Some specs call `https://httpbin.org`, so the container needs internet access.
+
+**On your machine** (needs Node 22; the `brave` project needs Brave at `/snap/bin/brave`):
 
 ```bash
 npm install
-npm run test:release-gate         # chromium
-npm run test:release-gate:brave   # brave
-npm run test:release-gate:firefox # firefox
-npm run test:release-gate:report  # open the last HTML report
+npm run test:release-gate -- --project=chromium   # recommended; the plain script also runs brave
+npm run test:release-gate           # all projects (brave must be installed)
+npm run test:release-gate:brave     # brave
+npm run test:release-gate:firefox   # firefox
+npm run test:release-gate:report    # open the last HTML report
 ```
 
 ---
@@ -234,14 +258,14 @@ npm run test:release-gate:report  # open the last HTML report
 Two processes, in two terminals:
 
 ```bash
-# Terminal 1 — frontend dev server
-cd frontend && npm run dev
+# Terminal 1 — frontend dev server (the `frontend` Docker service; already running after `docker compose up -d`)
+docker compose up -d frontend
 
 # Terminal 2 — Electron shell (loads http://localhost:5173)
 npm run electron:dev   # from repo root — runs `cd electron && npm start`
 ```
 
-The backend (`docker compose up -d`) must also be running for API calls to succeed.
+The backend (`docker compose up -d`) must also be running for API calls to succeed. Electron looks for the dev server on port 5173, then 5174, so keep `FORWARD_VITE_PORT` at one of those (the default is 5173).
 
 ### Building/exporting the desktop app
 
@@ -461,7 +485,7 @@ scripts/verify.sh --staged   # what's staged (this is what pre-commit runs)
 scripts/verify.sh --full     # everything: Pint, Larastan, PHPUnit, ESLint, tsc -b, full vitest, e2e tsc
 ```
 
-- Backend checks need the containers up (`docker compose up -d`); Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
+- Backend checks need the containers up (`docker compose up -d`); frontend checks run with the host's Node (use Node 22) and need `npm install` in `frontend/`; Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
 - Frontend checks run `nice`d, and vitest's worker count follows the host: up to cores − 1 when it's idle, fewer when cores are busy, and capped by free memory (about 600 MB per worker, 1.5 GB kept free), so a run shares a machine that's also running other projects. `VERIFY_TEST_WORKERS=<n>` sets the count yourself. Only one run happens at a time; another waits for it.
 - `npm install` at the repo root enables the hooks (`git config core.hooksPath .githooks`). `pre-commit` runs `verify.sh --staged` — or reuses the last green `verify.sh` (`--changed`) run when the staged files are exactly the tree it checked (nothing unstaged, no untracked files under `frontend/`, `backend/` or `e2e/`, nothing edited since), and says so; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
 - AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the Stop-hook verification and the guard that blocks hook bypasses and destructive commands. The Stop hook checks only sessions that changed code files (`backend/`, `frontend/`, `e2e/`, root JS/TS config), judged from the edit tools and shell commands in that session's transcript (a best-effort read that leans towards checking), not from the shared working tree; a session that only read files or edited docs is not checked.

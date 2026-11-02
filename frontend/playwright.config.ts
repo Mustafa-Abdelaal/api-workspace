@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const DEV_URL = 'http://localhost:5174';
+const DEV_URL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:5174';
 
 export default defineConfig({
   testDir: './tests/e2e',
@@ -22,6 +22,16 @@ export default defineConfig({
   },
 
   projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Docker's default seccomp profile blocks Chromium's sandbox; keep it on everywhere else.
+        launchOptions: {
+          args: process.env.PLAYWRIGHT_NO_WEBSERVER ? ['--no-sandbox', '--disable-dev-shm-usage'] : [],
+        },
+      },
+    },
     {
       name: 'brave',
       use: {
@@ -49,10 +59,12 @@ export default defineConfig({
     },
   ],
 
-  webServer: {
-    command: 'npm run dev',
-    url: DEV_URL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 30_000,
-  },
+  webServer: process.env.PLAYWRIGHT_NO_WEBSERVER
+    ? undefined
+    : {
+        command: 'npm run dev',
+        url: DEV_URL,
+        reuseExistingServer: !process.env.CI,
+        timeout: 30_000,
+      },
 });
