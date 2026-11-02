@@ -314,6 +314,8 @@ per-environment override" pattern the prose guide describes:
 
 ![The Local environment expanded, showing one variable: "timeout" = "5"](images/project-management/28-env-variable-local.png)
 
+When the project has **Project variables**, an expanded environment also lists each one it doesn't set, muted with a **Project default** tag and a **Set for** button; a value the environment sets over one is tagged **Custom here**, shows the default it replaces and has **Reset to project default**.
+
 ### Secret masking
 
 Add a variable whose name looks like it holds a secret — `token`, `password`, `key`, etc. — and it

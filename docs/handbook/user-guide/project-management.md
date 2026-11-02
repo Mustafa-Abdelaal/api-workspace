@@ -257,7 +257,14 @@ Practical example: set a global default like `timeout = 30`, then override it to
 
 ### Project variables (shared by every environment)
 
-At the top of the **Project** tab, under the Base URL row, the **Project variables** list shows variables that have a single value shared across every environment in the project. Members with edit rights can add, rename, edit and remove these variables in place. An environment that sets its own value for the same key uses that instead — the environment value takes precedence. Members without edit rights see the list read-only. Secret-like keys (containing `token`, `secret`, `password`, `key`, `auth`, `credential`) are masked with a reveal toggle.
+At the top of the **Project** tab, under the Base URL row, the **Project variables** list shows variables that have a single value shared across every environment in the project. Members with edit rights can add, rename, edit and remove these variables in place. An environment that sets its own value for the same key uses that instead — the environment value takes precedence; an environment value left empty uses the project value. Members without edit rights see the list read-only. Secret-like keys (containing `token`, `secret`, `password`, `key`, `auth`, `credential`) are masked with a reveal toggle.
+
+Expand an environment and it lists **every** project variable it doesn't set, so you can see and change them in one place:
+
+- A project variable the environment doesn't set (or leaves empty) shows muted, with a **Project default** tag and the project value. Members with edit rights click **Set for \<environment\>** (the pencil icon), type a value and press Enter to give just that environment its own value; an empty value, or Escape, changes nothing.
+- A variable the environment sets over a project value is tagged **Custom here**, with a line under it, "Project default: ...", showing the value it replaces (credential-like ones as dots). **Reset to project default** (the circular-arrow icon) empties the environment's value, so it uses the project value again. It never deletes the variable: the **×** button does that, and removes the key from every environment.
+- A variable that exists only in the environment (no project variable with that key) has no tag. Adding a variable whose name matches a project variable you haven't set here sets it for this environment.
+- **Use my own value** / **Overridden by you** (below) are your personal value, not the environment's: they appear on default rows as well, for members who can't edit too, who see the defaults read-only.
 
 ### Overriding a shared variable just for you
 

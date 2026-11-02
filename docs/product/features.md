@@ -46,7 +46,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Selected environment per person**, remembered across devices (F18). A member's first environment is picked for them (first non-production), so the first Send resolves. (UX-env-unselected-first-run) (project-management)
 - **Global variables per account; personal overrides per environment or all** — use your own values without changing the team's; added from **Override a shared variable** or a row's **Use my own value**, by members without edit rights too. (VAR-01, ADR 036, VAR-OVERRIDE-ADD)
 - **Inline `{{variable}}` chips**, resolved/empty/unresolved (amber when defined but empty, with a non-blocking note after Send, UX-variable-empty-resolves-green), combobox autocomplete; secret-like values masked in the hover popover, override field and suggestions, with click-to-reveal. (endpoints, UX-variable-chip-secret-shown)
-- **Project variables**: one value per key for every environment, managed at the top of the Project tab (UX-project-variable-copies). (project-management)
+- **Project variables**: one value per key for every environment, managed at the top of the Project tab; an expanded environment lists the project defaults it doesn't set (**Project default**, **Set for** the environment) and tags its own values **Custom here** with the default they replace and **Reset to project default**, which empties the value and never deletes the key (UX-project-variable-copies). (project-management)
 
 ## Workflows (concurrency QA)
 - **Endpoint-backed steps with per-step threads and delay**; setup-then-race pattern; per-thread and batch assertions (structured rows). (scenario-suite)

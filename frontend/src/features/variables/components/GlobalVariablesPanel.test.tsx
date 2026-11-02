@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -1765,6 +1765,266 @@ describe('GlobalVariablesPanel', () => {
       )
       const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
       await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
+    })
+  })
+
+  // ── Project defaults inside an environment ────────────────────────────────
+
+  describe('project defaults in an environment', () => {
+    interface Served {
+      envRows: EnvironmentVariable[]
+      posts: unknown[]
+      puts: Array<{ id: string; body: unknown }>
+      deletes: string[]
+    }
+
+    /** One environment (Dev) plus the project's own variables; the environment's rows are stateful
+     *  so a save shows up in the refreshed list, as it does against the real API. */
+    function serve(projectVars: Array<{ key: string; value: string }>, envRows: EnvironmentVariable[] = []): Served {
+      const served: Served = { envRows: [...envRows], posts: [], puts: [], deletes: [] }
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [makeEnv('env-1', 'Dev')] })),
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({
+            data: projectVars.map((v, i) => ({ id: `pv-${i}`, project_id: 'proj-1', ...v, created_at: '', updated_at: '' })),
+          }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () => HttpResponse.json({ data: served.envRows })),
+        http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+          const body = (await request.json()) as { key: string; value: string | null }
+          served.posts.push(body)
+          const row = makeEnvVar('ev-new', body.key, body.value)
+          served.envRows = [...served.envRows, row]
+          return HttpResponse.json({ data: row }, { status: 201 })
+        }),
+        http.put(`${API}/environment-variables/:id`, async ({ params, request }) => {
+          const body = (await request.json()) as { value?: string | null }
+          served.puts.push({ id: params.id as string, body })
+          served.envRows = served.envRows.map((r) => (r.id === params.id ? { ...r, ...body } : r))
+          return HttpResponse.json({ data: served.envRows.find((r) => r.id === params.id) })
+        }),
+        http.delete(`${API}/environment-variables/:id`, ({ params }) => {
+          served.deletes.push(params.id as string)
+          return new HttpResponse(null, { status: 204 })
+        }),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      return served
+    }
+
+    /** Opens the Project tab and expands Dev; returns the expanded environment's own body, so
+     *  queries never pick up the Project variables list above it (it has inputs with the same names). */
+    async function openDev(user: ReturnType<typeof userEvent.setup>) {
+      renderPanel()
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await user.click(await screen.findByRole('button', { name: 'Expand' }))
+      return screen.findByRole('region', { name: 'Variables in Dev' })
+    }
+
+    const REGION = [{ key: 'region', value: 'eu' }]
+
+    beforeEach(() => {
+      resetUIStore()
+    })
+
+    it('lists a project variable the environment does not set as Project default', async () => {
+      const user = userEvent.setup()
+      serve(REGION)
+      const body = await openDev(user)
+
+      expect(await within(body).findByText('region')).toBeInTheDocument()
+      expect(within(body).getByText('eu')).toBeInTheDocument()
+      expect(within(body).getByText('Project default')).toBeInTheDocument()
+      expect(within(body).queryByDisplayValue('region')).not.toBeInTheDocument()
+      // The Project variables list above keeps its own editable name field.
+      expect(screen.getAllByDisplayValue('region')).toHaveLength(1)
+    })
+
+    it('an empty environment row for a project key shows as Project default, not as an empty row', async () => {
+      const user = userEvent.setup()
+      serve(REGION, [makeEnvVar('ev-1', 'region', null)])
+      const body = await openDev(user)
+
+      expect(await within(body).findByText('Project default')).toBeInTheDocument()
+      expect(body.querySelectorAll('[data-variable-key="region"]')).toHaveLength(1)
+      expect(within(body).queryByRole('textbox', { name: 'Variable name' })).not.toBeInTheDocument()
+      expect(within(body).queryByText('Custom here')).not.toBeInTheDocument()
+    })
+
+    it('a value set here is tagged Custom here and shows the default it replaces', async () => {
+      const user = userEvent.setup()
+      serve(REGION, [makeEnvVar('ev-1', 'region', 'us')])
+      const body = await openDev(user)
+
+      expect(await within(body).findByText('Custom here')).toBeInTheDocument()
+      expect(within(body).getByText('Project default: eu')).toBeInTheDocument()
+      expect(within(body).getByDisplayValue('us')).toBeInTheDocument()
+      expect(within(body).queryByText('Project default')).not.toBeInTheDocument()
+    })
+
+    it('Set for creates the environment value', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION)
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us{Enter}')
+
+      await waitFor(() => expect(served.posts).toEqual([{ key: 'region', value: 'us' }]))
+      expect(await within(body).findByText('Custom here')).toBeInTheDocument()
+      expect(within(body).getByText('Project default: eu')).toBeInTheDocument()
+      // The row changed kind; focus moved onto it instead of falling to the page.
+      await waitFor(() => expect(within(body).getByRole('textbox', { name: 'Variable name' })).toHaveFocus())
+    })
+
+    it('Set for does not pull focus back from a field the editor has already moved to', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION)
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us')
+      // Click into another field (the Project variables list's name field) before the save finishes.
+      const other = screen.getByDisplayValue('region')
+      await user.click(other)
+
+      await waitFor(() => expect(served.posts).toEqual([{ key: 'region', value: 'us' }]))
+      expect(await within(body).findByText('Custom here')).toBeInTheDocument()
+      expect(other).toHaveFocus()
+    })
+
+    it('Escape followed by the blur of the unmounting field does not save what was cancelled', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION)
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      const input = within(body).getByRole('textbox', { name: 'Variable value' })
+      await user.type(input, 'us')
+      // A real browser also blurs the field as it unmounts; jsdom does not, so fire both.
+      act(() => {
+        fireEvent.keyDown(input, { key: 'Escape' })
+        fireEvent.blur(input)
+      })
+
+      await waitFor(() => expect(within(body).queryByRole('textbox', { name: 'Variable value' })).not.toBeInTheDocument())
+      expect(served.posts).toEqual([])
+      expect(served.puts).toEqual([])
+    })
+
+    it('Set for updates the hidden empty row instead of creating a second one', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION, [makeEnvVar('ev-1', 'region', null)])
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us{Enter}')
+
+      await waitFor(() => expect(served.puts).toEqual([{ id: 'ev-1', body: { value: 'us' } }]))
+      expect(served.posts).toEqual([])
+      expect(await within(body).findByText('Custom here')).toBeInTheDocument()
+    })
+
+    it('Set for with an empty value saves nothing and hands focus back to the button', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION)
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), '{Enter}')
+
+      await waitFor(() => expect(within(body).queryByRole('textbox', { name: 'Variable value' })).not.toBeInTheDocument())
+      expect(within(body).getByText('Project default')).toBeInTheDocument()
+      await waitFor(() => expect(within(body).getByRole('button', { name: 'Set region for Dev' })).toHaveFocus())
+      expect(served.posts).toEqual([])
+      expect(served.puts).toEqual([])
+    })
+
+    it('Escape cancels Set for without saving what was typed', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION)
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us{Escape}')
+
+      await waitFor(() => expect(within(body).queryByRole('textbox', { name: 'Variable value' })).not.toBeInTheDocument())
+      expect(within(body).getByText('Project default')).toBeInTheDocument()
+      await waitFor(() => expect(within(body).getByRole('button', { name: 'Set region for Dev' })).toHaveFocus())
+      expect(served.posts).toEqual([])
+      expect(served.puts).toEqual([])
+    })
+
+    it('Reset to project default clears the value and never deletes the key', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION, [makeEnvVar('ev-1', 'region', 'us')])
+      const body = await openDev(user)
+
+      await user.click(await within(body).findByRole('button', { name: 'Reset region to project default' }))
+
+      await waitFor(() => expect(served.puts).toEqual([{ id: 'ev-1', body: { value: null } }]))
+      expect(served.deletes).toEqual([])
+      expect(await within(body).findByText('Project default')).toBeInTheDocument()
+      expect(within(body).queryByText('Custom here')).not.toBeInTheDocument()
+      await waitFor(() => expect(within(body).getByRole('button', { name: 'Set region for Dev' })).toHaveFocus())
+    })
+
+    it('a member without edit rights sees Use my own value on a default row but no Set for or Reset', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [mockProject('qa')] })))
+      serve(REGION, [makeEnvVar('ev-1', 'region', null)])
+      const body = await openDev(user)
+
+      expect(await within(body).findByText('Project default')).toBeInTheDocument()
+      expect(within(body).getByRole('button', { name: 'Use my own value for region' })).toBeInTheDocument()
+      expect(within(body).queryByRole('button', { name: 'Set region for Dev' })).not.toBeInTheDocument()
+      expect(within(body).queryByRole('button', { name: 'Reset region to project default' })).not.toBeInTheDocument()
+    })
+
+    it('a secret-like project default is masked until revealed', async () => {
+      const user = userEvent.setup()
+      serve([{ key: 'api_token', value: 's3cret' }])
+      const body = await openDev(user)
+
+      await within(body).findByText('Project default')
+      expect(within(body).queryByText('s3cret')).not.toBeInTheDocument()
+      await user.click(within(body).getByRole('button', { name: 'Show variable value' }))
+      expect(within(body).getByText('s3cret')).toBeInTheDocument()
+    })
+
+    it('a secret-like default replaced here never shows the project secret', async () => {
+      const user = userEvent.setup()
+      serve([{ key: 'api_token', value: 's3cret' }], [makeEnvVar('ev-1', 'api_token', 'mine')])
+      const body = await openDev(user)
+
+      expect(await within(body).findByText('Custom here')).toBeInTheDocument()
+      expect(within(body).queryByText(/s3cret/)).not.toBeInTheDocument()
+    })
+
+    it('Add Variable with a key that matches a hidden empty row updates that row', async () => {
+      const user = userEvent.setup()
+      const served = serve(REGION, [makeEnvVar('ev-1', 'region', null)])
+      const body = await openDev(user)
+      await within(body).findByText('Project default')
+
+      await user.click(within(body).getByRole('button', { name: /^add variable$/i }))
+      await user.type(within(body).getByRole('textbox', { name: 'Variable name' }), 'region')
+      await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us{Enter}')
+
+      await waitFor(() => expect(served.puts).toEqual([{ id: 'ev-1', body: { value: 'us' } }]))
+      expect(served.posts).toEqual([])
+    })
+
+    it('a prefilled key that is a project default is focused, not added as a pending row', async () => {
+      serve(REGION)
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      useUIStore.getState().focusVariablesPanelOnKey('region', 'proj-1')
+      renderPanel()
+
+      const body = await screen.findByRole('region', { name: 'Variables in Dev' })
+      await within(body).findByText('Project default')
+      expect(within(body).queryByRole('textbox', { name: 'Variable name' })).not.toBeInTheDocument()
+      await waitFor(() => expect(within(body).getByRole('button', { name: 'Set region for Dev' })).toHaveFocus())
     })
   })
 })

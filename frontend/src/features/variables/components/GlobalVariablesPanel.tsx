@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus } from 'lucide-react'
+import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus, PencilLine, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastApiError, toastSaveError } from '@/lib/toastError'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
@@ -1032,14 +1032,109 @@ function OverrideRowAction({
   )
 }
 
+/** What a secret-like project value looks like where it is only mentioned (never the real value). */
+function describeProjectValue(key: string, value: string): string {
+  if (!value) return '(empty)'
+  return looksSecretLike(key) ? '•'.repeat(Math.min(value.length, 12)) : value
+}
+
+const TAG_CLASS = 'shrink-0 text-[10px] px-1 rounded border'
+
+/** A project variable this environment doesn't set (no row, or an empty one): the project value
+ *  shown muted with a "Project default" tag. Editors get "Set for <environment>", which turns the
+ *  value into an input; a value typed there is saved by `onSave`, an empty one saves nothing. */
+function DefaultVariableRow({
+  projectKey,
+  projectValue,
+  envName,
+  canEdit,
+  overrideAction,
+  onSave,
+}: {
+  projectKey: string
+  projectValue: string
+  envName: string
+  canEdit: boolean
+  overrideAction: ReactNode
+  onSave: (key: string, value: string) => void
+}) {
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState('')
+  const setButtonRef = useRef<HTMLButtonElement>(null)
+  // Set once the editor has been saved or cancelled, so the blur that follows its unmounting
+  // does not save a second time (or save what Escape cancelled).
+  const closedRef = useRef(false)
+  // The input replaces the value; hand focus back to the Set-for button when nothing was saved.
+  useFocusOnClose(editing, setButtonRef)
+  const secretLike = looksSecretLike(projectKey)
+
+  function open() {
+    closedRef.current = false
+    setDraft('')
+    setEditing(true)
+  }
+
+  function close(save: boolean) {
+    if (closedRef.current) return
+    closedRef.current = true
+    setEditing(false)
+    if (save && draft.trim()) onSave(projectKey, draft)
+  }
+
+  return (
+    <div data-variable-key={projectKey} className="flex items-center gap-1">
+      <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-muted-foreground truncate" title={projectKey}>{projectKey}</span>
+      {editing ? (
+        <Input
+          autoFocus
+          className="flex-1 h-7 font-mono text-xs"
+          placeholder={secretLike ? 'value' : projectValue || 'value'}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => close(true)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); close(true) }
+            else if (e.key === 'Escape') { e.preventDefault(); close(false) }
+          }}
+          aria-label="Variable value"
+        />
+      ) : secretLike && projectValue ? (
+        <MaskedVariableValue value={projectValue} />
+      ) : (
+        <span className="flex-1 h-7 min-w-0 flex items-center truncate font-mono text-xs text-muted-foreground" title={projectValue}>
+          {projectValue || '(empty)'}
+        </span>
+      )}
+      <span className={`${TAG_CLASS} text-muted-foreground border-border`}>Project default</span>
+      {canEdit && (
+        <Button
+          ref={setButtonRef}
+          variant="ghost"
+          size="sm"
+          className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+          onClick={open}
+          title={`Set for ${envName}: give this environment its own value`}
+          aria-label={`Set ${projectKey} for ${envName}`}
+        >
+          <PencilLine className="w-3 h-3" />
+        </Button>
+      )}
+      {overrideAction}
+    </div>
+  )
+}
+
 /** `prefill` is one request to show a key here (a new object each time, so picking the same
  *  variable again scrolls to it and focuses it again). */
 function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: boolean; prefill?: { key: string } }) {
   const envId = env.id
   const [pending, setPending] = useState<PendingVar[]>([])
+  // A row that just changed kind (Set for / Reset): focus it once the refreshed list renders it.
+  const [focusAfterChange, setFocusAfterChange] = useState<{ key: string; kind: 'own' | 'default' } | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
-  const { data: vars = [], isLoading } = useEnvironmentVariableList(envId)
+  const { data: vars = [], isLoading: envVarsLoading, isFetching: envVarsFetching } = useEnvironmentVariableList(envId)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { data: projectVars = [], isLoading: projectVarsLoading } = useProjectVariableList(selectedProjectId)
   const focusVariableOverride = useUIStore((s) => s.focusVariableOverride)
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
   const createOverride = useCreateVariableOverride(selectedProjectId ?? '')
@@ -1060,6 +1155,21 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
 
+  // Default vs custom is decided by `usesProjectDefault` alone — the rule Send uses — so this
+  // list never disagrees with what a request resolves. Own rows are the environment's real
+  // values; a row left empty for a project key is hidden and its project value listed instead.
+  const projectKeys = useMemo(() => new Set(projectVars.map((v) => v.key.trim())), [projectVars])
+  const ownRows = useMemo(() => vars.filter((v) => !usesProjectDefault(v.key, v.value, projectKeys)), [vars, projectKeys])
+  const hiddenRowIds = useMemo(
+    () => new Map(vars.filter((v) => usesProjectDefault(v.key, v.value, projectKeys)).map((v) => [v.key.trim(), v.id])),
+    [vars, projectKeys],
+  )
+  const defaultRows = useMemo(() => {
+    const ownKeys = new Set(ownRows.map((v) => v.key.trim()))
+    return projectVars.filter((pv) => pv.key.trim() && !ownKeys.has(pv.key.trim()))
+  }, [projectVars, ownRows])
+  const isLoading = envVarsLoading || projectVarsLoading
+
   // Arriving from an unresolved-variable error's clickable key (Phase 6.2 impeccable
   // critique) — seed a ready-to-type row for it, unless it's already defined here.
   // Waits for `isLoading` to settle before deciding: `vars` used to be reliably warm
@@ -1069,11 +1179,12 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
   // mirror (2026-09-12) and no longer touches environment data at all, that warm cache
   // is gone — `vars` can genuinely still be `[]` (query in flight) the first time this
   // effect fires, which raced a duplicate pending row in for an already-committed key.
-  // A key already defined here (a Search everywhere result) is scrolled to and focused instead.
+  // A key already listed here — one of the environment's own values or a project default
+  // (a Search everywhere result) — is scrolled to and focused instead.
   useEffect(() => {
     if (!prefill || isLoading) return
     const prefillKey = prefill.key
-    if (vars.some((v) => v.key === prefillKey)) {
+    if (ownRows.some((v) => v.key === prefillKey) || defaultRows.some((pv) => pv.key === prefillKey)) {
       focusVariableRow(rootRef.current, prefillKey)
       return
     }
@@ -1083,10 +1194,41 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
     // eslint-disable-next-line react-hooks/exhaustive-deps -- fire once per prefill request (or once isLoading flips false), not on every `vars`/`pending` change thereafter
   }, [prefill, canEdit, isLoading])
 
+  // After Set for / Reset the row changes kind and the control that had focus unmounts: once the
+  // refreshed list shows the row in its new kind, move focus onto it — but only if focus is
+  // still lost (on the page body) or inside this list: someone who has already moved on to
+  // another field keeps typing there, not into the key of the row that just appeared. The
+  // request is dropped once the list has settled without showing the row (a failed refetch).
+  useEffect(() => {
+    if (!focusAfterChange) return
+    const rows = focusAfterChange.kind === 'own' ? ownRows : defaultRows
+    if (!rows.some((r) => r.key.trim() === focusAfterChange.key)) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: drops a request the refreshed list never honoured
+      if (!envVarsFetching) setFocusAfterChange(null)
+      return
+    }
+    const active = document.activeElement
+    if (active == null || active === document.body || rootRef.current?.contains(active)) {
+      focusVariableRow(rootRef.current, focusAfterChange.key)
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-shot: clears the request once it has been honoured
+    setFocusAfterChange(null)
+  }, [focusAfterChange, ownRows, defaultRows, envVarsFetching])
+
   function addPending() { setPending((p) => [...p, { id: crypto.randomUUID(), key: '', value: '' }]) }
   function removePending(id: string) { setPending((p) => p.filter((r) => r.id !== id)) }
   function updatePending(id: string, patch: Partial<Omit<PendingVar, 'id'>>) {
     setPending((p) => p.map((r) => r.id === id ? { ...r, ...patch } : r))
+  }
+  /** Saves a value for `key` in this environment: fills the hidden empty row when there is one
+   *  (a second row with the same key would be rejected), otherwise creates the row. */
+  function saveValue(key: string, value: string | null, onSuccess: () => void) {
+    const hiddenId = hiddenRowIds.get(key)
+    // mutateAsync, not mutate(…, { onSuccess }): TanStack runs a per-call onSuccess only for the
+    // latest call on a mutation, so a second save in flight would leave this one's callback unrun.
+    // The hook's own onError already shows the failure.
+    const saved = hiddenId ? update.mutateAsync({ id: hiddenId, payload: { value } }) : create.mutateAsync({ key, value })
+    saved.then(onSuccess, () => undefined)
   }
   function commitPending(id: string) {
     const row = pending.find((r) => r.id === id)
@@ -1100,57 +1242,101 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
       removePending(id)
       return
     }
-    create.mutate(
-      { key, value: row.value || null },
-      { onSuccess: () => removePending(id) },
-    )
+    saveValue(key, row.value || null, () => removePending(id))
+  }
+  function setForEnvironment(key: string, value: string) {
+    saveValue(key, value, () => setFocusAfterChange({ key, kind: 'own' }))
+  }
+  // Never deletes: removing the key would remove it from every environment. An empty value
+  // makes this environment use the project value again.
+  function resetToProjectDefault(rowId: string, key: string) {
+    update.mutate({ id: rowId, payload: { value: null } }, { onSuccess: () => setFocusAfterChange({ key, kind: 'default' }) })
   }
 
   if (isLoading) return <p className="text-xs text-muted-foreground px-2 py-1">Loading…</p>
 
+  /** The "Custom here" tag, and under the row the project value it replaces. */
+  const customTag = <span className={`${TAG_CLASS} text-primary border-primary/40`}>Custom here</span>
+  const replacedDefault = (key: string) => {
+    const projectVar = projectVars.find((pv) => pv.key.trim() === key.trim())
+    if (!projectVar) return null
+    return (
+      <p className="ml-[8.25rem] pl-1 text-[11px] text-muted-foreground truncate">
+        {`Project default: ${describeProjectValue(key, projectVar.value ?? '')}`}
+      </p>
+    )
+  }
+
   return (
     <div ref={rootRef} className="flex flex-col gap-1 py-1">
-      {vars.length === 0 && pending.length === 0 && (
+      {ownRows.length === 0 && defaultRows.length === 0 && pending.length === 0 && (
         <p className="text-xs text-muted-foreground px-1 py-1">No variables yet.</p>
       )}
-      {!canEdit && vars.map((v) => (
-        <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
-          <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
-          {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
-          <MaskedVariableValue value={v.value ?? ''} />
-          {overrideAction(v.key)}
+      {!canEdit && ownRows.map((v) => (
+        <div key={v.id} data-variable-key={v.key}>
+          <div className="flex items-center gap-1">
+            <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
+            {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+            <MaskedVariableValue value={v.value ?? ''} />
+            {projectKeys.has(v.key.trim()) && customTag}
+            {overrideAction(v.key)}
+          </div>
+          {replacedDefault(v.key)}
         </div>
       ))}
-      {canEdit && vars.map((v) => (
-        <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
-          <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
-            onBlur={(e) => {
-              if (e.target.value === v.key) return
-              // `baseUrl` is reserved (see isReservedBaseUrlKey) — renaming to it here
-              // would make this row vanish (filtered out of the list) rather than
-              // become the base URL override it used to. Revert instead of silently
-              // dropping the rename.
-              if (isReservedBaseUrlKey(e.target.value)) {
-                toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
-                e.target.value = v.key
-                return
-              }
-              update.mutate({ id: v.id, payload: { key: e.target.value } })
-            }}
-            aria-label="Variable name" />
-          {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
-          <EditableVariableValue
-            initialValue={v.value ?? ''}
-            onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
-            suggestions={variableSuggestions}
-            secretLike={looksSecretLike(v.key)}
-          />
-          {overrideAction(v.key)}
-          <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-            onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
-            <X className="w-3 h-3" />
-          </Button>
+      {canEdit && ownRows.map((v) => (
+        <div key={v.id} data-variable-key={v.key}>
+          <div className="flex items-center gap-1">
+            <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
+              onBlur={(e) => {
+                if (e.target.value === v.key) return
+                // `baseUrl` is reserved (see isReservedBaseUrlKey) — renaming to it here
+                // would make this row vanish (filtered out of the list) rather than
+                // become the base URL override it used to. Revert instead of silently
+                // dropping the rename.
+                if (isReservedBaseUrlKey(e.target.value)) {
+                  toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+                  e.target.value = v.key
+                  return
+                }
+                update.mutate({ id: v.id, payload: { key: e.target.value } })
+              }}
+              aria-label="Variable name" />
+            {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+            <EditableVariableValue
+              initialValue={v.value ?? ''}
+              onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
+              suggestions={variableSuggestions}
+              secretLike={looksSecretLike(v.key)}
+            />
+            {projectKeys.has(v.key.trim()) && customTag}
+            {overrideAction(v.key)}
+            {projectKeys.has(v.key.trim()) && (
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
+                onClick={() => resetToProjectDefault(v.id, v.key.trim())}
+                title={`Reset to project default: ${env.name} uses the project value again`}
+                aria-label={`Reset ${v.key} to project default`}>
+                <RotateCcw className="w-3 h-3" />
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+              onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
+              <X className="w-3 h-3" />
+            </Button>
+          </div>
+          {replacedDefault(v.key)}
         </div>
+      ))}
+      {defaultRows.map((pv) => (
+        <DefaultVariableRow
+          key={`default-${pv.key}`}
+          projectKey={pv.key.trim()}
+          projectValue={pv.value ?? ''}
+          envName={env.name}
+          canEdit={canEdit}
+          overrideAction={overrideAction(pv.key.trim())}
+          onSave={setForEnvironment}
+        />
       ))}
       {canEdit && pending.map((pr) => (
         <div
@@ -1448,7 +1634,7 @@ function ProjectTab() {
                 )}
               </div>
               {isExpanded && (
-                <div className="px-2 pb-1 bg-muted/10">
+                <div className="px-2 pb-1 bg-muted/10" role="region" aria-label={`Variables in ${env.name}`}>
                   <EnvVariables
                     env={env}
                     canEdit={canEdit}
