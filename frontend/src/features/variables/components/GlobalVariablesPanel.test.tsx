@@ -1608,6 +1608,63 @@ describe('GlobalVariablesPanel', () => {
     toastSuccess.mockRestore()
   })
 
+  it('removing a variable in a private local environment says so and only re-creates that one row on Undo', async () => {
+    const user = userEvent.setup()
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const deleted: string[] = []
+    const created: unknown[] = []
+    const puts: string[] = []
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-local', 'Mine'), is_local: true }, makeEnv('env-2', 'Staging')] }),
+      ),
+      http.get(`${API}/environments/env-local/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('evl', 'host', 'localhost'), environment_id: 'env-local' }] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev2', 'host', 'staging.example.com'), environment_id: 'env-2' }] }),
+      ),
+      http.delete(`${API}/environment-variables/evl`, () => {
+        deleted.push('evl')
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.post(`${API}/environments/env-local/variables`, async ({ request }) => {
+        created.push(await request.json())
+        return HttpResponse.json({ data: makeEnvVar('evl-new', 'host', 'localhost') }, { status: 201 })
+      }),
+      http.put(`${API}/environment-variables/:id`, ({ params }) => {
+        puts.push(String(params.id))
+        return HttpResponse.json({ data: makeEnvVar('ev2', 'host', 'x') })
+      }),
+    )
+
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Expand' }).length).toBe(2))
+    await user.click(screen.getAllByRole('button', { name: 'Expand' })[0])
+    await waitFor(() => expect(screen.getByDisplayValue('host')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /from every environment/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove host' }))
+
+    await waitFor(() => expect(deleted).toEqual(['evl']))
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('Removed "host"', expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) })),
+    )
+    const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "host"')
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(created).toEqual([{ key: 'host', value: 'localhost', is_secret: null }]))
+    // Shared rows were never deleted, so Undo must not write their values back (give a wrongly
+    // sent follow-up PUT time to arrive).
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(puts).toEqual([])
+    toastSuccess.mockRestore()
+  })
+
   it('collapses accordion when the expanded env is deleted via confirmation', async () => {
     const user = userEvent.setup()
     server.use(
@@ -1764,6 +1821,8 @@ describe('GlobalVariablesPanel', () => {
     expect(environmentSwitch).toHaveAttribute('aria-pressed', 'false')
     // aria-disabled, not disabled: still reachable by keyboard, and a click changes nothing.
     expect(environmentSwitch).toHaveAttribute('aria-disabled', 'true')
+    expect(environmentSwitch).toHaveClass('opacity-50', 'cursor-not-allowed')
+    expect(projectSwitch).not.toHaveClass('opacity-50')
     expect(environmentSwitch).toHaveAttribute('title', expect.stringContaining('the project variable, another environment or your override'))
     environmentSwitch.focus()
     expect(environmentSwitch).toHaveFocus()

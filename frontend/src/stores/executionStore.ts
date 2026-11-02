@@ -16,8 +16,8 @@ export interface TabExecution {
   /** The user stopped the last Send: the tab shows what it showed before that Send, with a
    * neutral "stopped" notice instead of a failure. Cleared by the next Send. */
   stopped?: boolean
-  /** The extraction rules that were on the tab when the last Send ran (they run on Send only),
-   * so the Extractions tab can tell a rule that saved its value from one added or edited since. */
+  /** The extraction rules whose value the last Send saved (they run on Send only), so the
+   * Extractions tab can tell a rule that saved from one added, edited or not saved since. */
   lastAppliedRules?: ChainRule[]
 }
 
@@ -29,7 +29,9 @@ export interface CredentialKeys {
 interface ExecutionState {
   tabs: Record<string, TabExecution>
   setLoading: (tabId: string) => void
-  setSuccess: (tabId: string, response: ExecutionResponse, appliedRules?: ChainRule[]) => void
+  setSuccess: (tabId: string, response: ExecutionResponse) => void
+  /** Records the extraction rules whose value the last Send actually saved. */
+  setAppliedRules: (tabId: string, rules: ChainRule[]) => void
   setError: (tabId: string, error: string) => void
   /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
   setStopped: (tabId: string, previous: TabExecution | undefined) => void
@@ -55,12 +57,17 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       },
     })),
 
-  setSuccess: (tabId, response, appliedRules = []) =>
+  setSuccess: (tabId, response) =>
     set((s) => ({
       tabs: {
         ...s.tabs,
-        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: appliedRules },
+        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: [] },
       },
+    })),
+
+  setAppliedRules: (tabId, rules) =>
+    set((s) => ({
+      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], lastAppliedRules: rules } },
     })),
 
   setError: (tabId, error) =>

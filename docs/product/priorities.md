@@ -55,10 +55,10 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 45 | UX-sync-enrich-unmatched-step | P2 | M | proposed | Found by the product review of UX-sync-postman-enrich-import: bring the requests enrich left out in as hand-made endpoints in one step, instead of re-running the import with Enrich unticked. |
 | 46 | UX-sync-enrich-script-rules | P2 | S | proposed | Found by the product review of UX-sync-postman-enrich-import: carry each request's token-script Extractions rules onto the matched endpoint when it has none for that variable. |
 | 43 | UX-contract-empty-state-synced | P3 | S | proposed | Found by the UX-sync-missing-response-contracts review: the Contract view of a synced endpoint with no response Resource says a passive "No Resource linked"; say the code defines no response shape yet and link to the saved examples. |
-| 47 | OPENAPI-FORM-BODY-RAW | P1 | S | proposed | Found by the product review of the row 12–15 batch: stored `form` bodies from the OpenAPI importer should open in Raw when the rows would round them (Rule 14; `openingBodyMode` only re-checks `raw` bodies). |
-| 48 | ENV-NONE-SERVER-SELECTION | P3 | S | proposed | Found by the same review: save "No Environment" as the account's selection on the server so it survives logout. |
-| 49 | EXTRACT-ENV-VARIABLES-COMPONENT | P2 | S | proposed | Found by the same review: extract `EnvVariables` out of `GlobalVariablesPanel.tsx` (1700+ lines). |
-| 50 | UX-endpoint-rename-icon-f2 | P3 | S | proposed | Found by the same review: a visible Rename icon and F2 to rename an endpoint. |
+| 47 | OPENAPI-FORM-BODY-RAW | P1 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: stored `form` bodies from the OpenAPI importer should open in Raw when the rows would round them (Rule 14; `openingBodyMode` only re-checks `raw` bodies). |
+| 48 | ENV-NONE-SERVER-SELECTION | P3 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: save "No Environment" as the account's selection on the server so it survives logout. |
+| 49 | EXTRACT-ENV-VARIABLES-COMPONENT | P2 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: extract `EnvVariables` out of `GlobalVariablesPanel.tsx` (1700+ lines). |
+| 50 | UX-endpoint-rename-icon-f2 | P3 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: a visible Rename icon and F2 to rename an endpoint. |
 
 ## Waiting on the owner
 

@@ -40,19 +40,16 @@ function mockProjectEnvironments(ids: string[]) {
   )
 }
 
-/** `appliedRules` are the rules the last Send ran with; omit them for a response the rules never saw. */
+/** `appliedRules` are the rules the last Send saved; omit them for a response the rules never saved. */
 function seedResponse(body: string, appliedRules?: ChainRule[]) {
-  useExecutionStore.getState().setSuccess(
-    TAB_ID,
-    {
-      status: 200,
-      statusText: 'OK',
-      headers: { 'content-type': 'application/json' },
-      body,
-      durationMs: 10,
-    },
-    appliedRules,
-  )
+  useExecutionStore.getState().setSuccess(TAB_ID, {
+    status: 200,
+    statusText: 'OK',
+    headers: { 'content-type': 'application/json' },
+    body,
+    durationMs: 10,
+  })
+  if (appliedRules) useExecutionStore.getState().setAppliedRules(TAB_ID, appliedRules)
 }
 
 function makeRule(overrides: Partial<ChainRule> = {}): ChainRule {

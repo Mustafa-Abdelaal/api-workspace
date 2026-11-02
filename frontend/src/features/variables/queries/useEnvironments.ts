@@ -152,20 +152,25 @@ interface RemovedEnvironmentKey {
 }
 
 /** Re-creates a removed key: one create (the server adds the key, empty, to the other
- *  environments, as it does for any new key), then each other environment's value is put back. */
+ *  environments, as it does for any new key), then each other environment's value is put back.
+ *  Every environment is tried even if one fails; the first failure is thrown afterwards. */
 async function restoreRemovedKey(envId: string, removed: RemovedEnvironmentKey): Promise<void> {
   await createEnvironmentVariable(envId, { key: removed.key, value: removed.value, is_secret: removed.is_secret })
-  await Promise.all(
+  const outcomes = await Promise.allSettled(
     removed.siblings.map(async (sibling) => {
       const row = (await listEnvironmentVariables(sibling.envId)).find((r) => r.key === removed.key)
       if (row) await updateEnvironmentVariable(row.id, { value: sibling.value })
     }),
   )
+  const failed = outcomes.find((o): o is PromiseRejectedResult => o.status === 'rejected')
+  if (failed) throw failed.reason
 }
 
-/** Removes the key from every environment (the server does that), then offers Undo. `siblingEnvIds`
- *  are the project's other environments, read before the delete so Undo can put their values back. */
-export function useDeleteEnvironmentVariable(envId: string, siblingEnvIds: string[] = []) {
+/** Deletes an environment variable, then offers Undo. In a shared environment the server removes
+ *  the key from every environment: `siblingEnvIds` (the project's other environments) are read
+ *  before the delete so Undo can put their values back. A private `local` environment mirrors no
+ *  other one, so there `siblingEnvIds` is empty and only that one row goes (and comes back). */
+export function useDeleteEnvironmentVariable(envId: string, siblingEnvIds: string[] = [], isLocal = false) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: async (row: EnvironmentVariable): Promise<RemovedEnvironmentKey> => {
@@ -194,14 +199,13 @@ export function useDeleteEnvironmentVariable(envId: string, siblingEnvIds: strin
     },
     onSuccess: (removed) => {
       void queryClient.invalidateQueries({ queryKey: ['environment-variables'] })
-      toast.success(`Removed "${removed.key}" from every environment`, {
+      toast.success(isLocal ? `Removed "${removed.key}"` : `Removed "${removed.key}" from every environment`, {
         action: {
           label: 'Undo',
           onClick: () => {
-            restoreRemovedKey(envId, removed).then(
-              () => { void queryClient.invalidateQueries({ queryKey: ['environment-variables'] }) },
-              (error: unknown) => { toastApiError(error) },
-            )
+            restoreRemovedKey(envId, removed)
+              .catch((error: unknown) => { toastApiError(error) })
+              .finally(() => { void queryClient.invalidateQueries({ queryKey: ['environment-variables'] }) })
           },
         },
       })

@@ -736,21 +736,21 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 **Recommended shape:** copy each such rule onto the matched endpoint when it has no rule for that variable yet; never replace an existing one.
 
 ### OPENAPI-FORM-BODY-RAW Open stored `form` bodies from the OpenAPI importer in Raw when the rows would round them
-**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P1. **Size:** S.
+**Status:** proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P1. **Size:** S.
 **Problem:** Rule 14 says a body the rows cannot hold opens in Raw, but `openingBodyMode` only re-checks stored `raw` bodies, so a stored `form` body from the OpenAPI importer opens in Form even when the rows would round a value.
 **Recommended shape:** run the same can-the-rows-hold-it check for `form` bodies before opening them in Form.
 
 ### ENV-NONE-SERVER-SELECTION Save "No Environment" as the account's selection on the server
-**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P3. **Size:** S.
+**Status:** proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P3. **Size:** S.
 **Problem:** the account's selected environment is stored on the server, but choosing "No Environment" is not, so it does not survive logout.
 **Recommended shape:** store "none" as an explicit selection next to the environment id.
 
 ### EXTRACT-ENV-VARIABLES-COMPONENT Extract EnvVariables out of GlobalVariablesPanel.tsx
-**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P2. **Size:** S.
+**Status:** proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P2. **Size:** S.
 **Problem:** `GlobalVariablesPanel.tsx` is over 1700 lines, with `EnvVariables`, `DefaultVariableRow` and the Secret switch inside it.
 **Recommended shape:** move them to their own files in `features/variables/components/`, no behaviour change.
 
 ### UX-endpoint-rename-icon-f2 A visible Rename icon and F2 for endpoints
-**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P3. **Size:** S.
+**Status:** proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P3. **Size:** S.
 **Problem:** Rename is in the **…** and right-click menus and on double-click, but has no icon beside the row and no F2 shortcut.
 **Recommended shape:** a Rename icon on the open row and F2 on the focused row.

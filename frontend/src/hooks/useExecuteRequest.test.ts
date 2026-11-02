@@ -125,17 +125,53 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
   })
 
-  it('records the extraction rules it ran with, so the Extractions tab can tell a saved rule from one added since', async () => {
-    server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc' } })))
-    seedDraft()
+  describe('records which extraction rules a Send actually saved (the Extractions tab says "Saved" for them)', () => {
     const rule = { id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'global' as const }
-    useUIStore.setState({ chainRules: { [TAB_ID]: [rule] } })
-    seedGlobals([])
 
-    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
-    await act(async () => { await result.current.execute() })
+    beforeEach(() => {
+      server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc' } })))
+      seedDraft()
+    })
 
-    expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([rule])
+    it('records a rule whose value was written', async () => {
+      useUIStore.setState({ chainRules: { [TAB_ID]: [rule] } })
+      seedGlobals([])
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+      await act(async () => { await result.current.execute() })
+
+      expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([rule])
+      expect(mockGlobalVariables.map(({ key, value }) => ({ key, value }))).toEqual([{ key: 'token', value: 'abc' }])
+    })
+
+    it('does not record an environment rule when no environment was selected at Send time', async () => {
+      useUIStore.setState({ chainRules: { [TAB_ID]: [{ ...rule, scope: 'env' }] }, activeEnvironmentId: null })
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+      await act(async () => { await result.current.execute() })
+
+      expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([])
+    })
+
+    it('does not record a project rule when no project was selected at Send time', async () => {
+      useUIStore.setState({ chainRules: { [TAB_ID]: [{ ...rule, scope: 'project' }] }, selectedProjectId: null })
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+      await act(async () => { await result.current.execute() })
+
+      expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([])
+    })
+
+    it('does not record a rule whose save failed', async () => {
+      useUIStore.setState({ chainRules: { [TAB_ID]: [rule] } })
+      seedGlobals([])
+      server.use(http.post(`${API}/global-variables`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+
+      const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+      await act(async () => { await result.current.execute() })
+
+      expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([])
+    })
   })
 
   it('sets executionStore status to error when fetch rejects (status 0)', async () => {

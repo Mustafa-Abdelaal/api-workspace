@@ -164,6 +164,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setSuccess = useExecutionStore((s) => s.setSuccess)
   const setError = useExecutionStore((s) => s.setError)
   const setStopped = useExecutionStore((s) => s.setStopped)
+  const setAppliedRules = useExecutionStore((s) => s.setAppliedRules)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
@@ -475,7 +476,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (result.response.status === 0) {
       setError(tabId, result.response.statusText)
     } else {
-      setSuccess(tabId, result.response, chainRules)
+      setSuccess(tabId, result.response)
     }
 
     // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's
@@ -537,6 +538,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       }
 
       if (parsed !== null) {
+        // Only a rule whose value was actually written counts as applied (the Extractions tab says
+        // "Saved" for it): one skipped for want of an environment/project, or whose save failed, does not.
+        const dispatched: { rule: ChainRule; saved: Promise<unknown> }[] = []
         for (const rule of chainRules) {
           if (!rule.jsonPath.trim() || !rule.variableKey.trim()) continue
           const extracted = resolveJsonPath(parsed, rule.jsonPath)
@@ -544,21 +548,26 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
           const key = rule.variableKey.trim()
           if (rule.scope === 'global') {
-            upsertGlobalVariable.mutate({ key, value: extracted })
+            dispatched.push({ rule, saved: upsertGlobalVariable.mutateAsync({ key, value: extracted }) })
           } else if (rule.scope === 'project') {
             if (selectedProjectId) {
-              upsertProjectVariable.mutate({ key, value: extracted })
+              dispatched.push({ rule, saved: upsertProjectVariable.mutateAsync({ key, value: extracted }) })
             } else {
               console.warn('[chain] Extraction scope "project" skipped — no project selected')
             }
           } else if (rule.scope === 'env') {
             if (activeEnvironmentId) {
-              upsertEnvVariable.mutate({ key, value: extracted })
+              dispatched.push({ rule, saved: upsertEnvVariable.mutateAsync({ key, value: extracted }) })
             } else {
               console.warn('[chain] Extraction scope "env" skipped — no active environment')
             }
           }
         }
+        const outcomes = await Promise.allSettled(dispatched.map((d) => d.saved))
+        setAppliedRules(
+          tabId,
+          dispatched.filter((_, i) => outcomes[i].status === 'fulfilled').map((d) => d.rule),
+        )
       }
     }
   }, [
@@ -572,6 +581,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     chainRules,
     setLoading,
     setSuccess,
+    setAppliedRules,
     setError,
     setStopped,
     setLastExecutedRequest,

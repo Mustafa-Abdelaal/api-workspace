@@ -1024,7 +1024,8 @@ function SecretSwitch({ secret, forced, otherCopies = 'another variable', variab
     <Button
       variant="ghost"
       size="sm"
-      className={`h-7 w-7 p-0 shrink-0 hover:text-foreground ${secret ? 'text-primary' : 'text-muted-foreground'}`}
+      // A forced lock must look inert (Button only dims `disabled`, not `aria-disabled`): dimmed, no hover colour, no press movement.
+      className={`h-7 w-7 p-0 shrink-0 ${secret ? 'text-primary' : 'text-muted-foreground'} ${forced ? 'opacity-50 cursor-not-allowed hover:bg-transparent hover:text-muted-foreground active:translate-y-0' : 'hover:text-foreground'}`}
       // aria-disabled, not disabled: the lock stays keyboard-focusable so its tooltip's reason can be reached.
       onClick={() => { if (!forced) onChange(!secret) }}
       aria-disabled={forced || undefined}
@@ -1230,7 +1231,12 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const { data: projectEnvironments = [] } = useEnvironmentList(selectedProjectId)
-  const remove = useDeleteEnvironmentVariable(envId, projectEnvironments.filter((e) => e.id !== envId).map((e) => e.id))
+  // A private `local` environment mirrors no other: removing a key there removes only that row.
+  const remove = useDeleteEnvironmentVariable(
+    envId,
+    env.is_local ? [] : projectEnvironments.filter((e) => e.id !== envId).map((e) => e.id),
+    env.is_local,
+  )
 
   // Default vs custom is decided by `usesProjectDefault` alone — the rule Send uses — so this
   // list never disagrees with what a request resolves. Own rows are the environment's real
@@ -1402,8 +1408,8 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
             )}
             <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
               onClick={() => remove.mutate(v)}
-              title={`Remove ${v.key} from every environment`}
-              aria-label={`Remove ${v.key} from every environment`}>
+              title={env.is_local ? `Remove ${v.key}` : `Remove ${v.key} from every environment`}
+              aria-label={env.is_local ? `Remove ${v.key}` : `Remove ${v.key} from every environment`}>
               <X className="w-3 h-3" />
             </Button>
           </div>
