@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { ExecutionStatus, ExecutionResponse, ExecutionRequest } from '@/types/execution'
+import type { ChainRule } from '@/types/chain'
 
 export interface TabExecution {
   status: ExecutionStatus
@@ -15,6 +16,9 @@ export interface TabExecution {
   /** The user stopped the last Send: the tab shows what it showed before that Send, with a
    * neutral "stopped" notice instead of a failure. Cleared by the next Send. */
   stopped?: boolean
+  /** The extraction rules that were on the tab when the last Send ran (they run on Send only),
+   * so the Extractions tab can tell a rule that saved its value from one added or edited since. */
+  lastAppliedRules?: ChainRule[]
 }
 
 export interface CredentialKeys {
@@ -25,7 +29,7 @@ export interface CredentialKeys {
 interface ExecutionState {
   tabs: Record<string, TabExecution>
   setLoading: (tabId: string) => void
-  setSuccess: (tabId: string, response: ExecutionResponse) => void
+  setSuccess: (tabId: string, response: ExecutionResponse, appliedRules?: ChainRule[]) => void
   setError: (tabId: string, error: string) => void
   /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
   setStopped: (tabId: string, previous: TabExecution | undefined) => void
@@ -51,9 +55,12 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       },
     })),
 
-  setSuccess: (tabId, response) =>
+  setSuccess: (tabId, response, appliedRules = []) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false } },
+      tabs: {
+        ...s.tabs,
+        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: appliedRules },
+      },
     })),
 
   setError: (tabId, error) =>
@@ -72,6 +79,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedRequest: previous?.lastExecutedRequest ?? null,
           lastExecutedCredentialKeys: previous?.lastExecutedCredentialKeys ?? null,
           lastExecutedBodySecrets: previous?.lastExecutedBodySecrets ?? null,
+          lastAppliedRules: previous?.lastAppliedRules,
           stopped: true,
         },
       },

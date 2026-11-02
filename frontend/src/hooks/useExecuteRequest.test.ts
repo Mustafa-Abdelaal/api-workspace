@@ -125,6 +125,19 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
   })
 
+  it('records the extraction rules it ran with, so the Extractions tab can tell a saved rule from one added since', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ data: { token: 'abc' } })))
+    seedDraft()
+    const rule = { id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'global' as const }
+    useUIStore.setState({ chainRules: { [TAB_ID]: [rule] } })
+    seedGlobals([])
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useExecutionStore.getState().tabs[TAB_ID].lastAppliedRules).toEqual([rule])
+  })
+
   it('sets executionStore status to error when fetch rejects (status 0)', async () => {
     const original = globalThis.fetch
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network down'))

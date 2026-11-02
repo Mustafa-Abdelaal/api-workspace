@@ -141,13 +141,70 @@ export function useUpdateEnvironmentVariable(envId: string) {
   })
 }
 
-export function useDeleteEnvironmentVariable(envId: string) {
+/** What deleting one environment variable took away: the server removes the key from every
+ *  environment of the project, so Undo needs each other environment's value as well. */
+interface RemovedEnvironmentKey {
+  key: string
+  value: string | null
+  is_secret: boolean | null
+  /** The other environments that held a non-empty value for the key. */
+  siblings: { envId: string; value: string }[]
+}
+
+/** Re-creates a removed key: one create (the server adds the key, empty, to the other
+ *  environments, as it does for any new key), then each other environment's value is put back. */
+async function restoreRemovedKey(envId: string, removed: RemovedEnvironmentKey): Promise<void> {
+  await createEnvironmentVariable(envId, { key: removed.key, value: removed.value, is_secret: removed.is_secret })
+  await Promise.all(
+    removed.siblings.map(async (sibling) => {
+      const row = (await listEnvironmentVariables(sibling.envId)).find((r) => r.key === removed.key)
+      if (row) await updateEnvironmentVariable(row.id, { value: sibling.value })
+    }),
+  )
+}
+
+/** Removes the key from every environment (the server does that), then offers Undo. `siblingEnvIds`
+ *  are the project's other environments, read before the delete so Undo can put their values back. */
+export function useDeleteEnvironmentVariable(envId: string, siblingEnvIds: string[] = []) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (id: string) => deleteEnvironmentVariable(id),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
-      toast.success('Variable removed')
+    mutationFn: async (row: EnvironmentVariable): Promise<RemovedEnvironmentKey> => {
+      const siblings = await Promise.all(
+        siblingEnvIds.map(async (id) => {
+          try {
+            const rows = await queryClient.fetchQuery({
+              queryKey: environmentVariableQueryKey(id),
+              queryFn: () => listEnvironmentVariables(id),
+              staleTime: 0,
+            })
+            const value = rows.find((r) => r.key === row.key)?.value
+            return value ? { envId: id, value } : null
+          } catch {
+            return null
+          }
+        }),
+      )
+      await deleteEnvironmentVariable(row.id)
+      return {
+        key: row.key,
+        value: row.value,
+        is_secret: row.is_secret ?? null,
+        siblings: siblings.filter((s): s is { envId: string; value: string } => s !== null),
+      }
+    },
+    onSuccess: (removed) => {
+      void queryClient.invalidateQueries({ queryKey: ['environment-variables'] })
+      toast.success(`Removed "${removed.key}" from every environment`, {
+        action: {
+          label: 'Undo',
+          onClick: () => {
+            restoreRemovedKey(envId, removed).then(
+              () => { void queryClient.invalidateQueries({ queryKey: ['environment-variables'] }) },
+              (error: unknown) => { toastApiError(error) },
+            )
+          },
+        },
+      })
     },
     onError: (error) => { toastApiError(error) },
   })

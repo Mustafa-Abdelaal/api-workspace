@@ -475,7 +475,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (result.response.status === 0) {
       setError(tabId, result.response.statusText)
     } else {
-      setSuccess(tabId, result.response)
+      setSuccess(tabId, result.response, chainRules)
     }
 
     // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's

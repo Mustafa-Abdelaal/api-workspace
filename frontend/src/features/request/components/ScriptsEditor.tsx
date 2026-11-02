@@ -82,8 +82,23 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
     }
   }, [lastBody])
 
+  // Rules run on Send only (useExecuteRequest.ts): a rule counts as saved only when it was on the
+  // tab, unchanged, when the last Send ran. One added or edited since has found a value but not saved it.
+  const appliedRules = useExecutionStore((s) => s.tabs[tabId]?.lastAppliedRules)
+  function ranOnLastSend(rule: ChainRule): boolean {
+    return (
+      appliedRules?.some(
+        (a) =>
+          a.id === rule.id &&
+          a.jsonPath === rule.jsonPath &&
+          a.variableKey === rule.variableKey &&
+          a.scope === rule.scope,
+      ) ?? false
+    )
+  }
+
   // Compute a result line for a single rule.
-  function ruleResult(rule: ChainRule): { tone: 'ok' | 'warn'; text: string } | null {
+  function ruleResult(rule: ChainRule): { tone: 'ok' | 'pending' | 'warn'; text: string } | null {
     if (!rule.jsonPath.trim() || !rule.variableKey.trim()) return null
     if (parsedLastBody.kind === 'none') return null
     if (parsedLastBody.kind === 'notJson') {
@@ -97,7 +112,10 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
       if (rule.scope === 'project' && !projectIdForRules) {
         return { tone: 'warn', text: 'Found, but no project is selected, so it can\'t be saved.' }
       }
-      return { tone: 'ok', text: 'Found in the last response.' }
+      const key = rule.variableKey.trim()
+      return ranOnLastSend(rule)
+        ? { tone: 'ok', text: `Saved to ${key} on the last Send.` }
+        : { tone: 'pending', text: `Found in the last response. Send again to save it to ${key}.` }
     }
     return { tone: 'warn', text: `No value at ${rule.jsonPath} in the last response.` }
   }
@@ -265,12 +283,16 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
                         'text-[11px] pl-2',
                         result.tone === 'ok'
                           ? 'text-emerald-700 dark:text-emerald-400'
-                          : 'text-amber-700 dark:text-amber-400',
+                          : result.tone === 'pending'
+                            ? 'text-muted-foreground'
+                            : 'text-amber-700 dark:text-amber-400',
                       )}
                     >
                       <span className="flex items-center gap-1">
                         {result.tone === 'ok' ? (
                           <Check className="h-[11px] w-[11px] shrink-0" aria-hidden data-testid="check-icon" />
+                        ) : result.tone === 'pending' ? (
+                          <Info className="h-[11px] w-[11px] shrink-0" aria-hidden data-testid="info-icon" />
                         ) : (
                           <TriangleAlert className="h-[11px] w-[11px] shrink-0" aria-hidden data-testid="alert-icon" />
                         )}

@@ -258,6 +258,7 @@ function GlobalTab() {
                 secretLike={isSecretKey(v.key)}
                 variableKey={v.key}
                 ownSecret={rowSecret(v)}
+                otherCopies="a project variable, an environment variable or your override"
                 onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } })}
               />
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -453,6 +454,8 @@ function VariableOverridesSection({
                 secretLike={isSecretKey(o.key)}
                 variableKey={o.key}
                 ownSecret={rowSecret(o)}
+                otherCopies="the shared project or environment variable"
+
                 onSecretChange={(secret) => update.mutate({ id: o.id, payload: { is_secret: secret } })}
                 placeholder="blank = use shared value"
                 // Remounted when a focus request names this row, so `autoFocus` also reaches a row already on screen.
@@ -832,6 +835,7 @@ function ProjectVariablesSection({
                 secretLike={isSecretKey(v.key)}
                 variableKey={v.key}
                 ownSecret={rowSecret(v)}
+                otherCopies="an environment's variable or your override"
                 onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } }, { onError: (error) => { toastApiError(error) } })}
               />
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
@@ -842,7 +846,17 @@ function ProjectVariablesSection({
                     ?? (row?.previousElementSibling?.hasAttribute('data-variable-key') ? row.previousElementSibling : null)
                   const target = sibling?.querySelector<HTMLElement>('input, button') ?? addButtonRef.current
                   target?.focus()
-                  remove.mutate(v.id, { onError: (error) => { toastApiError(error) } })
+                  // Removing a project variable makes every environment that used it resolve to empty,
+                  // so the toast offers Undo: it re-creates the variable with the same value and Secret switch.
+                  const restore = { key: v.key, value: v.value, is_secret: v.is_secret ?? null }
+                  remove.mutate(v.id, {
+                    onSuccess: () => {
+                      toast.success(`Removed "${v.key}"`, {
+                        action: { label: 'Undo', onClick: () => create.mutate(restore, { onError: (error) => { toastApiError(error) } }) },
+                      })
+                    },
+                    onError: (error) => { toastApiError(error) },
+                  })
                 }} aria-label="Remove variable">
                 <X className="w-3 h-3" />
               </Button>
@@ -922,6 +936,7 @@ function EditableVariableValue({
   onSecretChange,
   variableKey,
   ownSecret,
+  otherCopies,
   placeholder = 'value',
   autoFocus = false,
 }: {
@@ -942,12 +957,14 @@ function EditableVariableValue({
   onSecretChange?: (secret: boolean) => void
   variableKey?: string
   ownSecret?: boolean
+  /** Where the same name can still be secret (for the lock's tooltip when this row is off but still hidden). */
+  otherCopies?: string
 }) {
   const [value, setValue] = useState(initialValue)
   const [revealed, setRevealed] = useState(autoFocus)
   const own = ownSecret ?? secretLike === true
   const secretSwitch = onSecretChange && (
-    <SecretSwitch secret={own} forced={!own && secretLike === true} variableKey={variableKey ?? ''} onChange={onSecretChange} />
+    <SecretSwitch secret={own} forced={!own && secretLike === true} otherCopies={otherCopies} variableKey={variableKey ?? ''} onChange={onSecretChange} />
   )
 
   if (secretLike && !revealed) {
@@ -1002,18 +1019,19 @@ function EditableVariableValue({
  *  in History, Examples, Workflow runs and exports; off, it shows as typed, whatever the name.
  *  `forced`: this row is off but the same name is still secret elsewhere (another scope's switch,
  *  or a copy never switched with a credential-like name), so pressing it here would change nothing. */
-function SecretSwitch({ secret, forced, variableKey, onChange }: { secret: boolean; forced: boolean; variableKey: string; onChange: (secret: boolean) => void }) {
+function SecretSwitch({ secret, forced, otherCopies = 'another variable', variableKey, onChange }: { secret: boolean; forced: boolean; otherCopies?: string; variableKey: string; onChange: (secret: boolean) => void }) {
   return (
     <Button
       variant="ghost"
       size="sm"
       className={`h-7 w-7 p-0 shrink-0 hover:text-foreground ${secret ? 'text-primary' : 'text-muted-foreground'}`}
-      onClick={() => onChange(!secret)}
-      disabled={forced}
+      // aria-disabled, not disabled: the lock stays keyboard-focusable so its tooltip's reason can be reached.
+      onClick={() => { if (!forced) onChange(!secret) }}
+      aria-disabled={forced || undefined}
       aria-pressed={secret}
       aria-label={`Secret: ${variableKey}`}
       title={forced
-        ? 'Still hidden: another variable with this name is secret (or was never switched and its name looks like a credential). Switch that one off too.'
+        ? `Still hidden: ${otherCopies} with this name is secret (or was never switched and its name looks like a credential). Switch that one off too.`
         : secret
           ? 'Secret: hidden here and masked in History, Examples, Workflow runs and exports. Click to show it normally.'
           : 'Not secret: shown as typed. Click to hide it here and mask it in History, Examples, Workflow runs and exports.'}
@@ -1170,7 +1188,7 @@ function DefaultVariableRow({
           size="sm"
           className="h-7 w-7 p-0 shrink-0 text-muted-foreground hover:text-foreground"
           onClick={open}
-          title={`Set for ${envName}: give this environment its own value`}
+          title={`Set for ${envName}: a shared value the whole team uses`}
           aria-label={`Set ${projectKey} for ${envName}`}
         >
           <PencilLine className="w-3 h-3" />
@@ -1211,7 +1229,8 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
   const isSecretKey = useSecretKeyTest(selectedProjectId, vars)
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
-  const remove = useDeleteEnvironmentVariable(envId)
+  const { data: projectEnvironments = [] } = useEnvironmentList(selectedProjectId)
+  const remove = useDeleteEnvironmentVariable(envId, projectEnvironments.filter((e) => e.id !== envId).map((e) => e.id))
 
   // Default vs custom is decided by `usesProjectDefault` alone — the rule Send uses — so this
   // list never disagrees with what a request resolves. Own rows are the environment's real
@@ -1368,6 +1387,7 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
               secretLike={isSecretKey(v.key)}
               variableKey={v.key}
               ownSecret={rowSecret(v)}
+              otherCopies="the project variable, another environment or your override"
               onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } })}
             />
             {projectKeys.has(v.key.trim()) && customTag}
@@ -1381,7 +1401,9 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
               </Button>
             )}
             <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-              onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
+              onClick={() => remove.mutate(v)}
+              title={`Remove ${v.key} from every environment`}
+              aria-label={`Remove ${v.key} from every environment`}>
               <X className="w-3 h-3" />
             </Button>
           </div>

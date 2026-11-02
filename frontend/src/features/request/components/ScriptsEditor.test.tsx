@@ -40,14 +40,19 @@ function mockProjectEnvironments(ids: string[]) {
   )
 }
 
-function seedResponse(body: string) {
-  useExecutionStore.getState().setSuccess(TAB_ID, {
-    status: 200,
-    statusText: 'OK',
-    headers: { 'content-type': 'application/json' },
-    body,
-    durationMs: 10,
-  })
+/** `appliedRules` are the rules the last Send ran with; omit them for a response the rules never saw. */
+function seedResponse(body: string, appliedRules?: ChainRule[]) {
+  useExecutionStore.getState().setSuccess(
+    TAB_ID,
+    {
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'application/json' },
+      body,
+      durationMs: 10,
+    },
+    appliedRules,
+  )
 }
 
 function makeRule(overrides: Partial<ChainRule> = {}): ChainRule {
@@ -398,17 +403,51 @@ describe('ScriptsEditor', () => {
       useAuthStore.setState({ token: 'valid-token', user: mockUser })
     })
 
-    it('shows "Found in the last response." in green, without the value, when the selected environment is the project\'s', async () => {
-      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+    it('says the value was saved on the last Send, in green and without the value, when the rule ran then', async () => {
+      const rule = makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })
+      seedRules([rule])
       useUIStore.setState({ activeEnvironmentId: 'env-1', selectedProjectId: mockProjects[0].id })
-      seedResponse('{"data":{"token":"abc"}}')
+      seedResponse('{"data":{"token":"abc"}}', [rule])
       mockProjectEnvironments(['env-1'])
       render()
 
       const row = screen.getByRole('listitem')
-      expect(await within(row).findByText('Found in the last response.')).toBeInTheDocument()
+      expect(await within(row).findByText('Saved to token on the last Send.')).toBeInTheDocument()
       expect(row).not.toHaveTextContent('abc')
       expect(within(row).getByTestId('check-icon')).toBeInTheDocument()
+    })
+
+    it('says to Send again for a rule added after the last Send, with no green check', async () => {
+      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })])
+      useUIStore.setState({ activeEnvironmentId: 'env-1', selectedProjectId: mockProjects[0].id })
+      seedResponse('{"data":{"token":"abc"}}', [])
+      mockProjectEnvironments(['env-1'])
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(
+        await within(row).findByText('Found in the last response. Send again to save it to token.'),
+      ).toBeInTheDocument()
+      expect(within(row).queryByTestId('check-icon')).not.toBeInTheDocument()
+      expect(within(row).queryByText(/saved to/i)).not.toBeInTheDocument()
+    })
+
+    it('goes back to "Send again" when a rule that ran on the last Send is edited afterwards', async () => {
+      const user = userEvent.setup()
+      const rule = makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'env' })
+      seedRules([rule])
+      useUIStore.setState({ activeEnvironmentId: 'env-1', selectedProjectId: mockProjects[0].id })
+      seedResponse('{"data":{"token":"abc","other":"x"}}', [rule])
+      mockProjectEnvironments(['env-1'])
+      render()
+
+      const row = screen.getByRole('listitem')
+      expect(await within(row).findByText('Saved to token on the last Send.')).toBeInTheDocument()
+      await user.clear(within(row).getByRole('textbox', { name: 'Variable key' }))
+      await user.type(within(row).getByRole('textbox', { name: 'Variable key' }), 'session')
+      expect(
+        await within(row).findByText('Found in the last response. Send again to save it to session.'),
+      ).toBeInTheDocument()
     })
 
     it('shows "No value at <path> in the last response." in amber when path does not match', () => {
@@ -477,14 +516,15 @@ describe('ScriptsEditor', () => {
     })
 
     it('judges the saved scope by the endpoint\'s own project, not the globally selected one', async () => {
-      seedRules([makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'project' })])
+      const rule = makeRule({ id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'project' })
+      seedRules([rule])
       // The open tab belongs to the first project while the top bar points elsewhere.
       useUIStore.setState({ selectedProjectId: null, activeEnvironmentId: 'env-1' })
-      seedResponse('{"data":{"token":"abc"}}')
+      seedResponse('{"data":{"token":"abc"}}', [rule])
       render()
 
       const row = screen.getByRole('listitem')
-      expect(await within(row).findByText('Found in the last response.')).toBeInTheDocument()
+      expect(await within(row).findByText('Saved to token on the last Send.')).toBeInTheDocument()
     })
 
     it('shows "no environment is selected" when the selected environment belongs to another project', async () => {
@@ -496,7 +536,7 @@ describe('ScriptsEditor', () => {
 
       const row = screen.getByRole('listitem')
       expect(await within(row).findByText("Found, but no environment is selected, so it can't be saved.")).toBeInTheDocument()
-      expect(within(row).queryByText('Found in the last response.')).not.toBeInTheDocument()
+      expect(within(row).queryByText(/found in the last response|saved to/i)).not.toBeInTheDocument()
     })
   })
 })

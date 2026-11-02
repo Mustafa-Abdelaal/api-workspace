@@ -703,11 +703,11 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 | UX-row-actions-hover-only ⚑ | P2 | S | Both | Rename/favorite/duplicate/delete only on hover; no endpoint Rename. **Decided 2026-10-26: A — SHIPPED 2026-11-01.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-phantom-unsaved | P2 | S | Both | Body dirty check compares text: a compact JSON body reads Unsaved on open. Compare JSON semantically. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-response-tree-wrapped-list | P2 | S | Both | `{data:[…]}` items open collapsed ("4 fields"); add a one-line preview, quote strings. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-extract-template-path | P2 | S | Both | Token template inserts `$.token` and silently matches nothing; pick the detected path, show each rule's result. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-extract-template-path | P2 | S | Both | Token template inserts `$.token` and silently matches nothing; pick the detected path, show each rule's result. **SHIPPED 2026-11-02** (each rule says whether the last Send saved it, or to Send again). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-auth-strip-shows-saved | P2 | S | Both | Summary card shows saved auth ("None · inherited") while the Auth tab has Bearer. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-contract-save-wrapped-list | P2 | M | Beginner | Save-as-Resource on `{data:[…]}`: "0 fields", disabled Create, duplicate resources; offer List-of-item inside data. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-variable-copies ⚑ | P2 | M | Both | Project tab variables are per-environment copies that then vanish from view. **Decided 2026-10-26: A with the user's additions — SHIPPED 2026-11-02** (see § ⚑ DECIDED 2026-10-26). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-palette-focus | P2 | S | Power | Search everywhere doesn't preselect its result; focus lands on the env selector after opening. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -734,3 +734,23 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 **Status:** proposed. **Found:** 2026-10-29 by the product review of UX-sync-postman-enrich-import. **Level:** P2. **Size:** S.
 **Problem:** a Postman request's test script that saves a response value (a login token) imports as an Extractions rule in the plain import, but the enrich import leaves it out (it is named under **Not brought over**), so the chain stops at the synced login endpoint.
 **Recommended shape:** copy each such rule onto the matched endpoint when it has no rule for that variable yet; never replace an existing one.
+
+### OPENAPI-FORM-BODY-RAW Open stored `form` bodies from the OpenAPI importer in Raw when the rows would round them
+**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P1. **Size:** S.
+**Problem:** Rule 14 says a body the rows cannot hold opens in Raw, but `openingBodyMode` only re-checks stored `raw` bodies, so a stored `form` body from the OpenAPI importer opens in Form even when the rows would round a value.
+**Recommended shape:** run the same can-the-rows-hold-it check for `form` bodies before opening them in Form.
+
+### ENV-NONE-SERVER-SELECTION Save "No Environment" as the account's selection on the server
+**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P3. **Size:** S.
+**Problem:** the account's selected environment is stored on the server, but choosing "No Environment" is not, so it does not survive logout.
+**Recommended shape:** store "none" as an explicit selection next to the environment id.
+
+### EXTRACT-ENV-VARIABLES-COMPONENT Extract EnvVariables out of GlobalVariablesPanel.tsx
+**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P2. **Size:** S.
+**Problem:** `GlobalVariablesPanel.tsx` is over 1700 lines, with `EnvVariables`, `DefaultVariableRow` and the Secret switch inside it.
+**Recommended shape:** move them to their own files in `features/variables/components/`, no behaviour change.
+
+### UX-endpoint-rename-icon-f2 A visible Rename icon and F2 for endpoints
+**Status:** proposed. **Found:** 2026-11-02 by the product review of the row 12–15 batch. **Level:** P3. **Size:** S.
+**Problem:** Rename is in the **…** and right-click menus and on double-click, but has no icon beside the row and no F2 shortcut.
+**Recommended shape:** a Rename icon on the open row and F2 on the focused row.

@@ -867,8 +867,10 @@ describe('GlobalVariablesPanel', () => {
     })
   })
 
-  it('removing a project variable deletes it', async () => {
+  it('removing a project variable deletes it and offers Undo that re-creates it with the same value and Secret switch', async () => {
     const user = userEvent.setup()
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const created: unknown[] = []
     let deleteCalled = false
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
@@ -876,9 +878,13 @@ describe('GlobalVariablesPanel', () => {
       ),
       http.get(`${API}/projects/proj-1/variables`, () =>
         HttpResponse.json({
-          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'abc', created_at: '', updated_at: '' }],
+          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'abc', is_secret: true, created_at: '', updated_at: '' }],
         }),
       ),
+      http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
+        created.push(await request.json())
+        return HttpResponse.json({ data: { id: 'pv-2', project_id: 'proj-1', key: 'region', value: 'abc', created_at: '', updated_at: '' } }, { status: 201 })
+      }),
       http.delete(`${API}/project-variables/pv-1`, () => {
         deleteCalled = true
         return new HttpResponse(null, { status: 204 })
@@ -895,6 +901,20 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(deleteCalled).toBe(true))
     // The removed row is going away: with no other row, focus lands on Add Project Variable.
     expect(screen.getByRole('button', { name: 'Add Project Variable' })).toHaveFocus()
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        'Removed "region"',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "region"')
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(created).toEqual([{ key: 'region', value: 'abc', is_secret: true }]))
+    toastSuccess.mockRestore()
   })
 
   it('Add Project Variable is enabled with no environments', async () => {
@@ -1529,19 +1549,33 @@ describe('GlobalVariablesPanel', () => {
     expect(capturedBody).toEqual(expect.objectContaining({ key: 'token', value: 'abc123' }))
   })
 
-  it('Remove variable inside an environment fires a delete mutation', async () => {
+  it('an environment variable\'s × is labelled as removing the key from every environment, deletes it and offers Undo that restores every environment\'s value', async () => {
     const user = userEvent.setup()
-    let deleteCalled = false
+    const toastSuccess = vi.spyOn(toast, 'success')
+    const deleted: string[] = []
+    const created: unknown[] = []
+    const updated: { id: string; body: unknown }[] = []
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'Staging')] }),
       ),
       http.get(`${API}/environments/env-1/variables`, () =>
-        HttpResponse.json({ data: [makeEnvVar('ev1', 'host', 'localhost')] }),
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev1', 'host', 'localhost'), is_secret: true }] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev2', 'host', 'staging.example.com'), environment_id: 'env-2' }] }),
       ),
       http.delete(`${API}/environment-variables/ev1`, () => {
-        deleteCalled = true
+        deleted.push('ev1')
         return new HttpResponse(null, { status: 204 })
+      }),
+      http.post(`${API}/environments/env-1/variables`, async ({ request }) => {
+        created.push(await request.json())
+        return HttpResponse.json({ data: makeEnvVar('ev1-new', 'host', 'localhost') }, { status: 201 })
+      }),
+      http.put(`${API}/environment-variables/ev2`, async ({ request }) => {
+        updated.push({ id: 'ev2', body: await request.json() })
+        return HttpResponse.json({ data: makeEnvVar('ev2', 'host', 'staging.example.com') })
       }),
     )
 
@@ -1550,11 +1584,28 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await user.click(screen.getAllByRole('button', { name: 'Expand' })[0])
     await waitFor(() => expect(screen.getByDisplayValue('host')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Remove variable' }))
+    const remove = screen.getByRole('button', { name: 'Remove host from every environment' })
+    expect(remove).toHaveAttribute('title', 'Remove host from every environment')
+    await user.click(remove)
 
-    await waitFor(() => expect(deleteCalled).toBe(true))
+    await waitFor(() => expect(deleted).toEqual(['ev1']))
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        'Removed "host" from every environment',
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
+      ),
+    )
+    const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "host" from every environment')
+    const [, options] = call as Parameters<typeof toast.success>
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
+    action.onClick(undefined)
+
+    await waitFor(() => expect(updated).toHaveLength(1))
+    expect(created).toEqual([{ key: 'host', value: 'localhost', is_secret: true }])
+    expect(updated[0].body).toEqual({ value: 'staging.example.com' })
+    toastSuccess.mockRestore()
   })
 
   it('collapses accordion when the expanded env is deleted via confirmation', async () => {
@@ -1681,8 +1732,9 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.getByRole('button', { name: 'Secret: authorId' })).toHaveAttribute('aria-pressed', 'false')
   })
 
-  it('an environment row switched off stays hidden and its switch is disabled while the same name is Secret in the project (VAR-SECRET-FLAG)', async () => {
+  it('an environment row switched off stays hidden and its switch is inert but focusable, naming the other copy, while the same name is Secret in the project (VAR-SECRET-FLAG)', async () => {
     const user = userEvent.setup()
+    const savedBodies: unknown[] = []
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
         HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
@@ -1693,6 +1745,10 @@ describe('GlobalVariablesPanel', () => {
       http.get(`${API}/environments/env-1/variables`, () =>
         HttpResponse.json({ data: [{ ...makeEnvVar('ev1', 'pin', '4821'), is_secret: false }] }),
       ),
+      http.put(`${API}/environment-variables/ev1`, async ({ request }) => {
+        savedBodies.push(await request.json())
+        return HttpResponse.json({ data: makeEnvVar('ev1', 'pin', '4821') })
+      }),
     )
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
@@ -1706,7 +1762,14 @@ describe('GlobalVariablesPanel', () => {
     expect(projectSwitch).toHaveAttribute('aria-pressed', 'true')
     expect(projectSwitch).toBeEnabled()
     expect(environmentSwitch).toHaveAttribute('aria-pressed', 'false')
-    expect(environmentSwitch).toBeDisabled()
+    // aria-disabled, not disabled: still reachable by keyboard, and a click changes nothing.
+    expect(environmentSwitch).toHaveAttribute('aria-disabled', 'true')
+    expect(environmentSwitch).toHaveAttribute('title', expect.stringContaining('the project variable, another environment or your override'))
+    environmentSwitch.focus()
+    expect(environmentSwitch).toHaveFocus()
+    await user.click(environmentSwitch)
+    expect(savedBodies).toEqual([])
+    expect(environmentSwitch).toHaveAttribute('aria-pressed', 'false')
   })
 
   it('the Secret switch on an environment variable saves is_secret for the row, masking it at once', async () => {
@@ -1964,6 +2027,10 @@ describe('GlobalVariablesPanel', () => {
       const served = serve(REGION)
       const body = await openDev(user)
 
+      expect(await within(body).findByRole('button', { name: 'Set region for Dev' })).toHaveAttribute(
+        'title',
+        'Set for Dev: a shared value the whole team uses',
+      )
       await user.click(await within(body).findByRole('button', { name: 'Set region for Dev' }))
       await user.type(within(body).getByRole('textbox', { name: 'Variable value' }), 'us{Enter}')
 
