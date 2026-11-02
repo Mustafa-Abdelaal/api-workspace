@@ -113,7 +113,7 @@ export function useEnvironmentVariableList(envId: string | null) {
 export function useCreateEnvironmentVariable(envId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { key: string; value: string | null }) =>
+    mutationFn: (payload: { key: string; value: string | null; is_secret?: boolean | null }) =>
       createEnvironmentVariable(envId, payload),
     onSuccess: () => {
       // The backend propagates a newly-added key to every sibling environment in the
@@ -130,10 +130,11 @@ export function useCreateEnvironmentVariable(envId: string) {
 export function useUpdateEnvironmentVariable(envId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null; is_secret?: boolean | null } }) =>
       updateEnvironmentVariable(id, payload),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
+    onSuccess: (_data, { payload }) => {
+      // The Secret switch belongs to the key, so the server sets it on every environment's row (VAR-SECRET-FLAG).
+      void queryClient.invalidateQueries({ queryKey: payload.is_secret !== undefined ? ['environment-variables'] : environmentVariableQueryKey(envId) })
       toast.success('Variable saved')
     },
     onError: (error) => { toastApiError(error) },

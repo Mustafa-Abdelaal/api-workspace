@@ -4,6 +4,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { usesProjectDefault } from '@/lib/interpolation'
 
 export interface VariableSuggestion {
@@ -12,6 +13,9 @@ export interface VariableSuggestion {
   /** `'workflow'` is a name an earlier Workflow step extracts (WF-06) — only Workflow step
    * fields ever offer it; this hook never returns one. */
   scope: 'workflow' | 'session' | 'override' | 'env' | 'project' | 'global'
+  /** Whether the value is masked wherever suggestions show it (the Secret switch, else the name
+   *  guess — `useSecretKeyTest`). Absent on a hand-made suggestion: `isSecretSuggestion` then guesses. */
+  secret?: boolean
 }
 
 /**
@@ -40,6 +44,7 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
   const { data: projectVars = [] } = useProjectVariableList(resolvedProjectId)
   const { data: envVars = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { globalRows: globalVariables, overrideRows } = usePersonalVariableScopes(resolvedProjectId)
+  const isSecret = useSecretKeyTest(resolvedProjectId)
 
   return useMemo(() => {
     const seen = new Set<string>()
@@ -49,7 +54,7 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       const k = key.trim()
       if (!k || seen.has(k)) continue
       seen.add(k)
-      suggestions.push({ key: k, value, scope: 'session' })
+      suggestions.push({ key: k, value, scope: 'session', secret: isSecret(k) })
     }
 
     for (const v of overrideRows) {
@@ -58,7 +63,7 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       // it isn't the winning entry for its key yet.
       if (!k || !v.value || seen.has(k)) continue
       seen.add(k)
-      suggestions.push({ key: k, value: v.value, scope: 'override' })
+      suggestions.push({ key: k, value: v.value, scope: 'override', secret: isSecret(k) })
     }
 
     // An empty environment value defers to the project variable of the same key (Send's rule).
@@ -67,23 +72,23 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       const k = v.key.trim()
       if (!k || seen.has(k) || usesProjectDefault(k, v.value, projectKeys)) continue
       seen.add(k)
-      suggestions.push({ key: k, value: v.value ?? '', scope: 'env' })
+      suggestions.push({ key: k, value: v.value ?? '', scope: 'env', secret: isSecret(k) })
     }
 
     for (const v of projectVars) {
       const k = v.key.trim()
       if (!k || seen.has(k)) continue
       seen.add(k)
-      suggestions.push({ key: k, value: v.value ?? '', scope: 'project' })
+      suggestions.push({ key: k, value: v.value ?? '', scope: 'project', secret: isSecret(k) })
     }
 
     for (const v of globalVariables) {
       const k = v.key.trim()
       if (!k || seen.has(k)) continue
       seen.add(k)
-      suggestions.push({ key: k, value: v.value ?? '', scope: 'global' })
+      suggestions.push({ key: k, value: v.value ?? '', scope: 'global', secret: isSecret(k) })
     }
 
     return suggestions
-  }, [sessionOverrides, overrideRows, globalVariables, projectVars, envVars])
+  }, [sessionOverrides, overrideRows, globalVariables, projectVars, envVars, isSecret])
 }

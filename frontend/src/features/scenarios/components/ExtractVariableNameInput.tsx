@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
-import { looksSecretLike } from '@/lib/headerDedupe'
+import { isSecretSuggestion } from '@/lib/secretVariables'
 import type { VariableExtractionScope } from '@/types/scenario'
 
 /** A variable an extract rule can write to: a name this workflow already extracts, or an
@@ -10,6 +10,8 @@ export interface ExtractTarget {
   key: string
   value: string
   scope: VariableExtractionScope
+  /** Masked in the pick-list (the Secret switch, else the name guess). */
+  secret?: boolean
 }
 
 const TARGET_GROUPS: Array<{ scope: ExtractTarget['scope']; label: string }> = [
@@ -151,7 +153,7 @@ export function ExtractVariableNameInput({
                     <span className="font-mono shrink-0">{item.key}</span>
                     {item.value && (
                       <span className="text-muted-foreground truncate text-[10px]">
-                        {looksSecretLike(item.key) ? '••••••••' : item.value}
+                        {isSecretSuggestion(item) ? '••••••••' : item.value}
                       </span>
                     )}
                   </div>

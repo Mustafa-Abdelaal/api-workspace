@@ -28,6 +28,7 @@ import { useUpsertGlobalVariable, variableOverrideQueryKey } from '@/features/va
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { hasLoginAutomation as loginLogsIn } from '@/lib/authAreas'
@@ -116,6 +117,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
   const { globalScope, overrideScope } = usePersonalVariableScopes(selectedProjectId)
+  const isSecretKey = useSecretKeyTest(selectedProjectId)
 
   // Chain-rule upsert mutations (write back to the API)
   const upsertProjectVariable = useUpsertProjectVariable(selectedProjectId)
@@ -258,6 +260,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       baseUrl: projectBaseUrl,
       baseUrlDisabled,
       extraQueryParams,
+      isSecretKey,
       defaultContentType,
     })
     // The params are interpolated above, before the builder sees them, so their empty
@@ -286,6 +289,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     baseUrlDisabled,
     queryParams,
     pathParams,
+    isSecretKey,
   ])
 
   // Every `{{key}}`/`{pathParam}` still unresolved after interpolation across the whole

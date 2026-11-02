@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { Eye, EyeOff, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
-import { looksSecretLike } from '@/lib/headerDedupe'
+import { isSecretInSuggestions } from '@/lib/secretVariables'
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import {
@@ -47,9 +47,9 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [rect, setRect] = useState<DOMRect | null>(null)
   const [open, setOpen] = useState(false)
-  // A credential-looking name is masked until the user asks, like the Variables panel
+  // A secret (the Secret switch, else a credential-looking name) is masked until the user asks, like the Variables panel
   // (owner preference 10): hovering is how people find the override field, often mid-screen-share.
-  const secretLike = looksSecretLike(varKey)
+  const secretLike = isSecretInSuggestions(suggestions, varKey)
   const [revealed, setRevealed] = useState(false)
   const concealed = secretLike && !revealed
 

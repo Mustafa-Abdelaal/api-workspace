@@ -28,6 +28,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useUIStore } from '@/lib/store'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
@@ -200,6 +201,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const upsertGlobalVariable = useUpsertGlobalVariable()
   const { globalScope, overrideScope } = usePersonalVariableScopes(suite.project_id)
+  const isSecretKey = useSecretKeyTest(suite.project_id)
   // Scoped to this suite's own project, not the app's global top-bar selection — a suite
   // belonging to a different project than whatever's currently focused must never silently
   // borrow a foreign project's environment variables (Phase 6.2 P0-5/P0-6).
@@ -708,6 +710,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           finishedRun.threadVariables,
           secretKeys,
           finishedRun.sentCredentials ?? [],
+          undefined,
+          isSecretKey,
         )
         persistRun({
           steps: shared.steps,

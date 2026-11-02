@@ -1640,6 +1640,103 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.queryByDisplayValue('super-secret-value')).not.toBeInTheDocument()
   })
 
+  it('masks an environment variable switched to Secret even though its name looks harmless (VAR-SECRET-FLAG)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev1', 'pin', '4821'), is_secret: true }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('pin')).toBeInTheDocument())
+    expect(screen.queryByDisplayValue('4821')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Secret: pin' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('shows an environment variable switched to not secret although its name looks like a credential', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev1', 'authorId', '42'), is_secret: false }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getByDisplayValue('42')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Secret: authorId' })).toHaveAttribute('aria-pressed', 'false')
+  })
+
+  it('an environment row switched off stays hidden and its switch is disabled while the same name is Secret in the project (VAR-SECRET-FLAG)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'pv1', project_id: 'proj-1', key: 'pin', value: '1111', is_secret: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('ev1', 'pin', '4821'), is_secret: false }] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Secret: pin' })).toHaveLength(2))
+    expect(screen.queryByDisplayValue('4821')).not.toBeInTheDocument()
+    const [projectSwitch, environmentSwitch] = screen.getAllByRole('button', { name: 'Secret: pin' })
+    expect(projectSwitch).toHaveAttribute('aria-pressed', 'true')
+    expect(projectSwitch).toBeEnabled()
+    expect(environmentSwitch).toHaveAttribute('aria-pressed', 'false')
+    expect(environmentSwitch).toBeDisabled()
+  })
+
+  it('the Secret switch on an environment variable saves is_secret for the row, masking it at once', async () => {
+    const user = userEvent.setup()
+    const saved: unknown[] = []
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'pin', '4821')] }),
+      ),
+      http.put(`${API}/environment-variables/ev1`, async ({ request }) => {
+        const body = (await request.json()) as { is_secret: boolean }
+        saved.push(body)
+        return HttpResponse.json({ data: { ...makeEnvVar('ev1', 'pin', '4821'), ...body } })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await waitFor(() => expect(screen.getByDisplayValue('4821')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Secret: pin' }))
+
+    await waitFor(() => expect(saved).toEqual([{ is_secret: true }]))
+  })
+
   it('does not mask a non-secret-like environment variable value', async () => {
     const user = userEvent.setup()
     server.use(

@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { EnvironmentVariable } from '@/types/variable'
 import {
   detectFileType,
   buildImportPlan,
@@ -2909,7 +2910,7 @@ describe('executeImport — placeholder variables', () => {
   function environment(id: string, name: string) {
     return { id, project_id: PROJECT, name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
   }
-  function envVariable(environmentId: string, key: string, value: string | null = 'set') {
+  function envVariable(environmentId: string, key: string, value: string | null = 'set'): EnvironmentVariable {
     return { id: `ev-${environmentId}-${key}`, environment_id: environmentId, key, value, created_at: '', updated_at: '' }
   }
   function projectVariable(key: string, value: string | null = 'set') {
@@ -2958,7 +2959,8 @@ describe('executeImport — placeholder variables', () => {
     vi.mocked(createEnvironmentVariable).mockImplementation(fakeCreateEnvironmentVariable)
     vi.mocked(updateEnvironmentVariable).mockImplementation(async (id, payload) => {
       const row = [...store.values()].flat().find((r) => r.id === id)!
-      row.value = payload.value ?? null
+      if ('value' in payload) row.value = payload.value ?? null
+      if ('is_secret' in payload) row.is_secret = payload.is_secret
       return row
     })
     let createdEnvironments = 0
@@ -3583,6 +3585,23 @@ describe('executeImport — placeholder variables', () => {
         await executeImport(buildImportPlan(null, [makeEnvFile('Staging', [{ key: 'password', value: 's', type: 'secret' }])]), { mode: 'existing', projectId: PROJECT }, (label) => steps.push(label))
 
         expect(steps).toContain('Environment "Staging" · 1 secret value saved as your override')
+      })
+
+      it('switches a Postman secret key to Secret so its values are masked (VAR-SECRET-FLAG)', async () => {
+        givenEnvironments({ Staging: [] })
+
+        await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(createEnvironmentVariable).toHaveBeenCalledWith(expect.anything(), { key: 'password', value: null, is_secret: true })
+      })
+
+      it('switches an existing key to Secret when the file says it is a secret', async () => {
+        givenEnvironments({ Staging: [['password', 'team-value']] })
+
+        await executeImport(buildImportPlan(null, [secretFile('Staging')]), { mode: 'existing', projectId: PROJECT }, () => {})
+
+        expect(updateEnvironmentVariable).toHaveBeenCalledWith(expect.anything(), { is_secret: true })
+        expect(valuesIn('Staging')).toEqual({ password: 'team-value', host: 'h' })
       })
 
       it('saves no override where the environment already has a shared value', async () => {

@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useUIStore } from '@/lib/store'
 import { useVariableScopes } from '@/hooks/useVariableScopes'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { buildHistoryRestore } from '@/lib/historyRestore'
@@ -32,6 +33,7 @@ export function useRestoreFromHistory({
 }: UseRestoreFromHistoryOptions): (entry: JournalEntry) => { pathMatched: boolean; pathVariablesChanged: boolean } | null {
   const projectId = tab?.projectId || null
   const scopes = useVariableScopes(projectId)
+  const isSecretKey = useSecretKeyTest(projectId)
   const { data: projectDefaultHeaders } = useProjectDefaultHeaders(tab?.projectId ?? '')
   const restoreDraftFromHistory = useUIStore((s) => s.restoreDraftFromHistory)
 
@@ -67,8 +69,9 @@ export function useRestoreFromHistory({
       injectedHeaderKeys: [...(projectDefaultHeaders ?? []).map((h) => h.key), ...injected.headers],
       injectedQueryKeys: injected.query,
       resolve: (template) => interpolate(template, scopes),
+      isSecretKey,
     })
     restoreDraftFromHistory(tab.id, restore)
     return { pathMatched: restore.pathMatched, pathVariablesChanged: restore.pathVariablesChanged }
-  }, [tab, endpoint, projectDefaultAuthType, projectDefaultAuthConfig, scopes, projectDefaultHeaders, restoreDraftFromHistory])
+  }, [tab, endpoint, projectDefaultAuthType, projectDefaultAuthConfig, scopes, projectDefaultHeaders, restoreDraftFromHistory, isSecretKey])
 }

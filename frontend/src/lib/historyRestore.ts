@@ -3,6 +3,7 @@ import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { holdsMaskedValue, redactSharedRequestBody, secretVariableValues } from '@/lib/scenarioRunRedaction'
 import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import type { SecretKeyTest } from '@/lib/secretVariables'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
 import type { JournalEntry } from '@/types/execution'
@@ -51,6 +52,8 @@ export interface HistoryRestoreInput {
   injectedQueryKeys: string[]
   /** Resolves a `{{template}}` against the tab's current variable scopes. */
   resolve: (template: string) => string
+  /** Which variable names are secrets (`useSecretKeyTest`); the name guess when omitted. */
+  isSecretKey?: SecretKeyTest
 }
 
 export interface HistoryRestore {
@@ -263,7 +266,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         return value === reference ? null : value
       }
       const sameOnceMasked = !!current.body && holdsMaskedValue(recordedBody) &&
-        redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup)) === recordedBody
+        redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup, input.isSecretKey)) === recordedBody
       body = sameOnceMasked ? current.body : keepTemplate(current.body, recordedBody)
     }
   }

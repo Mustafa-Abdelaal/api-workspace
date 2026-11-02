@@ -20,7 +20,7 @@ The user answered these through `/product-owner` on 2026-10-26 and handed the qu
   - "Override" here means the environment's shared value. Personal overrides keep their own marker (**Overridden by you**), so the two never look alike.
   - Existing copies aren't migrated: they stay as the environment values they already are.
 - **UX-sync-folder-fragmentation → A:** sync doesn't make a folder for a tag with only one endpoint; the endpoint goes into the parent folder (or the project root). A tag gets its folder back once it has two. On the next push, a sync-made folder left empty this way is removed as sync already does (ADR 037), and folder placement stays source-layer (ADR 038).
-- **VAR-SECRET-FLAG → promoted** (the user's go-ahead for the variable storage change).
+- [x] **VAR-SECRET-FLAG → promoted, SHIPPED 2026-11-02** (the user's go-ahead for the variable storage change): a **Secret** lock on every variable row; unswitched variables keep the name guess.
 - **UX-restricted-notice-what-you-can-do → promoted.**
 - **Every open S row of the UX Audit Queue → promoted** (*"Small audit fixes"*). M rows not otherwise decided stay in the queue (UX-contract-save-wrapped-list).
 
@@ -83,7 +83,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** each notice gets one line saying what the member can still do on that surface (the component's optional `children` line), for example on Workflows "You can still run them and extract values; your values go to your own overrides".
 
 ### VAR-SECRET-FLAG A real "secret" switch on variables instead of the name-based guess
-**Status:** promoted 2026-10-26, with the owner's go-ahead for the storage change (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P2. **Size:** M.
+**Status:** SHIPPED 2026-11-02 (`is_secret` nullable boolean on the four variable tables; a **Secret** lock on every row; one test `buildSecretKeyTest` read by the panel, suggestions, chips, Compare, History and Examples bodies, Workflow runs and the Postman export; null keeps the name guess). Decided while building: the switch belongs to the key for shared environment variables (set on every shared environment, never switched off in a private `local` one), Secret wins over not-secret for the same key in another scope, and a copy never switched keeps its name-based mask while another copy is off (so a shared "not secret" cannot unmask your own override), a new row has no switch until the lock is pressed. Was promoted 2026-10-26, with the owner's go-ahead for the storage change (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of HIST-MASK-REQ. **Level:** P2. **Size:** M.
 **Problem:** which variables are masked (Variables panel, Workflow run History, now the request body in History and Examples) is guessed from the name (`looksSecretLike`: token, secret, password, auth, key, credential). It flags `authorId` and `keyword` as secrets and misses a secret with an ordinary name (`{{pin}}`, `{{otp}}`).
 **Recommended shape:** a **Secret** switch on each variable row (environment, project, global and personal override), defaulting from the current name rule so nothing changes on day one; every masking path reads the switch instead of the name.
 

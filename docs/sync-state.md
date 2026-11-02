@@ -2,7 +2,12 @@
 
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
-last_synced_commit: 239703e
+last_synced_commit: a3217fd
+<!-- 2026-11-02 (VAR-SECRET-FLAG): advanced 239703e..a3217fd; every code commit in the range carries its own Docs: line
+     (the one "none" is the Docker image change, no user-visible effect). The Secret switch commit on top carries its
+     own README (Variables panel bullet, Workflow "Credentials stay masked"), user and technical project-management
+     (Secret switch, export), technical scenario-suite, features.md, feedback.md, backlog, priorities and
+     stale-screenshots edits. -->
 <!-- 2026-10-29 (UX-auth-tab-switch-inline + UX-area-picker-owner-labels): advanced 1168ec4..239703e; 239703e
      (UX-history-no-sender) carries its own docs. The uncommitted slices on top (the Auth tab's inherited name as a login
      menu; owner labels in the area folder picker) carry their own README (auth areas bullet), user and technical

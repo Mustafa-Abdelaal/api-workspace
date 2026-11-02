@@ -7,6 +7,8 @@ use App\Models\EnvironmentVariable;
 use App\Models\Project;
 use App\Models\ProjectMember;
 use App\Models\User;
+use App\Services\EnvironmentService;
+use App\Services\EnvironmentVariableService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -525,5 +527,233 @@ class EnvironmentVariableControllerTest extends TestCase
         $variable = EnvironmentVariable::factory()->create();
 
         $this->deleteJson("/api/environment-variables/{$variable->id}")->assertStatus(401);
+    }
+
+    // -------------------------------------------------------------------------
+    // Secret switch (VAR-SECRET-FLAG)
+    // -------------------------------------------------------------------------
+
+    public function test_secret_flag_defaults_to_null_and_is_stored_when_sent(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$envA->id}/variables", ['key' => 'keyword', 'value' => 'x'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', null);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$envA->id}/variables", ['key' => 'pin', 'value' => '1234', 'is_secret' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', true);
+
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envA->id, 'key' => 'pin', 'is_secret' => true]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'pin', 'is_secret' => true, 'value' => null]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'keyword', 'is_secret' => null]);
+    }
+
+    public function test_update_secret_flag_follows_the_key_to_sibling_environments_and_can_be_cleared(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $a = EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'otp', 'value' => '1']);
+        EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'otp', 'value' => '2']);
+
+        $this->actingAs($user)
+            ->putJson("/api/environment-variables/{$a->id}", ['is_secret' => true])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_secret', true)
+            ->assertJsonPath('data.value', '1');
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'otp', 'is_secret' => true, 'value' => '2']);
+
+        $this->actingAs($user)
+            ->putJson("/api/environment-variables/{$a->id}", ['is_secret' => null])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_secret', null);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'otp', 'is_secret' => null]);
+    }
+
+    public function test_a_new_environment_inherits_the_secret_flag_of_existing_keys(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'otp', 'is_secret' => true]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'authorId', 'is_secret' => false]);
+
+        $response = $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/environments", ['name' => 'QA'])
+            ->assertStatus(201);
+
+        $newId = $response->json('data.id');
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $newId, 'key' => 'otp', 'is_secret' => true]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $newId, 'key' => 'authorId', 'is_secret' => false]);
+    }
+
+    public function test_a_new_local_environment_is_seeded_with_secret_or_unswitched_never_not_secret(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $member->id]);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        // Every shared copy of `api_token` was switched to "not secret" by another editor.
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'api_token', 'is_secret' => false]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'api_token', 'is_secret' => false]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'pin', 'is_secret' => true]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'pin', 'is_secret' => false]);
+
+        $local = app(EnvironmentService::class)->findOrCreateLocalForImport($project, $member);
+
+        $this->assertSame($member->id, $local->owner_id);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'api_token', 'is_secret' => null]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'pin', 'is_secret' => true]);
+    }
+
+    public function test_secret_flag_must_be_a_boolean(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/environments/{$environment->id}/variables", ['key' => 'pin', 'is_secret' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['is_secret']);
+    }
+
+    public function test_switching_a_shared_variable_off_never_changes_a_members_private_local_row(): void
+    {
+        $owner = User::factory()->create();
+        $member = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->create(['project_id' => $project->id, 'user_id' => $member->id]);
+        $shared = Environment::factory()->create(['project_id' => $project->id]);
+        $local = Environment::factory()->create(['project_id' => $project->id, 'owner_id' => $member->id]);
+        $sharedRow = EnvironmentVariable::factory()->create(['environment_id' => $shared->id, 'key' => 'api_key', 'is_secret' => true]);
+        $localSecret = EnvironmentVariable::factory()->create(['environment_id' => $local->id, 'key' => 'api_key', 'value' => 'private', 'is_secret' => true]);
+        $localUnswitched = EnvironmentVariable::factory()->create(['environment_id' => $local->id, 'key' => 'token', 'value' => 'private-2', 'is_secret' => null]);
+        $sharedToken = EnvironmentVariable::factory()->create(['environment_id' => $shared->id, 'key' => 'token', 'is_secret' => true]);
+
+        $this->actingAs($owner)->putJson("/api/environment-variables/{$sharedRow->id}", ['is_secret' => false])->assertStatus(200);
+        $this->actingAs($owner)->putJson("/api/environment-variables/{$sharedToken->id}", ['is_secret' => false])->assertStatus(200);
+
+        // The members' own rows keep their Secret and their unswitched state; their values are untouched.
+        $this->assertDatabaseHas('environment_variables', ['id' => $localSecret->id, 'is_secret' => true, 'value' => 'private']);
+        $this->assertDatabaseHas('environment_variables', ['id' => $localUnswitched->id, 'is_secret' => null, 'value' => 'private-2']);
+
+        // Switching ON does reach the private row: it can only hide more.
+        $this->actingAs($owner)->putJson("/api/environment-variables/{$sharedToken->id}", ['is_secret' => true])->assertStatus(200);
+        $this->assertDatabaseHas('environment_variables', ['id' => $localUnswitched->id, 'is_secret' => true]);
+    }
+
+    public function test_a_new_key_reaches_a_local_environment_only_as_secret_or_unswitched(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $shared = Environment::factory()->create(['project_id' => $project->id]);
+        $local = Environment::factory()->create(['project_id' => $project->id, 'owner_id' => $owner->id]);
+
+        $this->actingAs($owner)
+            ->postJson("/api/environments/{$shared->id}/variables", ['key' => 'sandbox_key', 'value' => 'x', 'is_secret' => false])
+            ->assertStatus(201);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'sandbox_key', 'is_secret' => null]);
+
+        $this->actingAs($owner)
+            ->postJson("/api/environments/{$shared->id}/variables", ['key' => 'pin', 'value' => 'x', 'is_secret' => true])
+            ->assertStatus(201);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'pin', 'is_secret' => true]);
+    }
+
+    public function test_a_local_environments_switch_does_not_mirror_to_shared_environments(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $shared = Environment::factory()->create(['project_id' => $project->id]);
+        $local = Environment::factory()->create(['project_id' => $project->id, 'owner_id' => $owner->id]);
+        $sharedRow = EnvironmentVariable::factory()->create(['environment_id' => $shared->id, 'key' => 'otp', 'is_secret' => null]);
+        $localRow = EnvironmentVariable::factory()->create(['environment_id' => $local->id, 'key' => 'otp']);
+
+        $this->actingAs($owner)
+            ->putJson("/api/environment-variables/{$localRow->id}", ['is_secret' => true])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_secret', true);
+
+        $this->assertDatabaseHas('environment_variables', ['id' => $sharedRow->id, 'is_secret' => null]);
+    }
+
+    public function test_the_secret_switch_does_not_reach_another_projects_environments(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $otherProject = $this->createOwnedProject($user);
+        $env = Environment::factory()->create(['project_id' => $project->id]);
+        $otherEnv = Environment::factory()->create(['project_id' => $otherProject->id]);
+        $row = EnvironmentVariable::factory()->create(['environment_id' => $env->id, 'key' => 'otp']);
+        $otherRow = EnvironmentVariable::factory()->create(['environment_id' => $otherEnv->id, 'key' => 'otp', 'is_secret' => null]);
+
+        $this->actingAs($user)->putJson("/api/environment-variables/{$row->id}", ['is_secret' => true])->assertStatus(200);
+
+        $this->assertDatabaseHas('environment_variables', ['id' => $otherRow->id, 'is_secret' => null]);
+    }
+
+    public function test_a_read_only_member_cannot_switch_a_variable(): void
+    {
+        $owner = User::factory()->create();
+        $frontend = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        ProjectMember::factory()->frontend()->create(['project_id' => $project->id, 'user_id' => $frontend->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $variable = EnvironmentVariable::factory()->create(['environment_id' => $environment->id, 'is_secret' => null]);
+
+        $this->actingAs($frontend)
+            ->putJson("/api/environment-variables/{$variable->id}", ['is_secret' => false])
+            ->assertStatus(404);
+        $this->assertDatabaseHas('environment_variables', ['id' => $variable->id, 'is_secret' => null]);
+    }
+
+    public function test_import_paths_copy_the_keys_secret_switch_to_the_rows_they_create(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $local = Environment::factory()->create(['project_id' => $project->id, 'owner_id' => $owner->id]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'pin', 'is_secret' => true]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'sandbox_key', 'is_secret' => false]);
+
+        $service = app(EnvironmentVariableService::class);
+        $service->createInEveryEnvironmentForImport($project, 'pin', null);
+        $service->createInEveryEnvironmentForImport($project, 'sandbox_key', null);
+
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'pin', 'is_secret' => true]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'pin', 'is_secret' => true]);
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $envB->id, 'key' => 'sandbox_key', 'is_secret' => false]);
+        // A private local environment never receives "not secret".
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'sandbox_key', 'is_secret' => null]);
+
+        $service->fillIfEmptyForImport($local, 'host_pin', 'x');
+        $this->assertDatabaseHas('environment_variables', ['environment_id' => $local->id, 'key' => 'host_pin', 'is_secret' => null]);
+    }
+
+    public function test_a_rename_that_collides_with_a_sibling_row_keeps_the_secret_switch(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $envA = Environment::factory()->create(['project_id' => $project->id]);
+        $envB = Environment::factory()->create(['project_id' => $project->id]);
+        $a = EnvironmentVariable::factory()->create(['environment_id' => $envA->id, 'key' => 'old_pin', 'is_secret' => true]);
+        EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'old_pin', 'is_secret' => true]);
+        $bNew = EnvironmentVariable::factory()->create(['environment_id' => $envB->id, 'key' => 'new_pin', 'is_secret' => null]);
+
+        $this->actingAs($user)->putJson("/api/environment-variables/{$a->id}", ['key' => 'new_pin'])->assertStatus(200);
+        $this->assertDatabaseHas('environment_variables', ['id' => $bNew->id, 'is_secret' => true]);
+        $this->assertDatabaseMissing('environment_variables', ['environment_id' => $envB->id, 'key' => 'old_pin']);
     }
 }

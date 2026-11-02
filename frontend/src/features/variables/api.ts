@@ -19,7 +19,7 @@ export async function listProjectVariables(projectId: string): Promise<ProjectVa
 
 export async function createProjectVariable(
   projectId: string,
-  payload: { key: string; value: string | null },
+  payload: { key: string; value: string | null; is_secret?: boolean | null },
 ): Promise<ProjectVariable> {
   const res = await apiFetch<PVResponse>(`/projects/${projectId}/variables`, {
     method: 'POST',
@@ -30,7 +30,7 @@ export async function createProjectVariable(
 
 export async function updateProjectVariable(
   id: string,
-  payload: { key?: string; value?: string | null },
+  payload: { key?: string; value?: string | null; is_secret?: boolean | null },
 ): Promise<ProjectVariable> {
   const res = await apiFetch<PVResponse>(`/project-variables/${id}`, {
     method: 'PUT',
@@ -54,7 +54,7 @@ export async function listGlobalVariables(): Promise<GlobalVariable[]> {
 }
 
 export async function createGlobalVariable(
-  payload: { key: string; value: string | null },
+  payload: { key: string; value: string | null; is_secret?: boolean | null },
 ): Promise<GlobalVariable> {
   const res = await apiFetch<GVResponse>('/global-variables', {
     method: 'POST',
@@ -65,7 +65,7 @@ export async function createGlobalVariable(
 
 export async function updateGlobalVariable(
   id: string,
-  payload: { key?: string; value?: string | null },
+  payload: { key?: string; value?: string | null; is_secret?: boolean | null },
 ): Promise<GlobalVariable> {
   const res = await apiFetch<GVResponse>(`/global-variables/${id}`, {
     method: 'PUT',
@@ -90,7 +90,7 @@ export async function listVariableOverrides(projectId: string): Promise<Variable
 
 export async function createVariableOverride(
   projectId: string,
-  payload: { key: string; value: string | null; environment_id?: string | null },
+  payload: { key: string; value: string | null; is_secret?: boolean | null; environment_id?: string | null },
 ): Promise<VariableOverride> {
   const res = await apiFetch<VOResponse>(`/projects/${projectId}/variable-overrides`, {
     method: 'POST',
@@ -101,7 +101,7 @@ export async function createVariableOverride(
 
 export async function updateVariableOverride(
   id: string,
-  payload: { key?: string; value?: string | null; environment_id?: string | null },
+  payload: { key?: string; value?: string | null; is_secret?: boolean | null; environment_id?: string | null },
 ): Promise<VariableOverride> {
   const res = await apiFetch<VOResponse>(`/variable-overrides/${id}`, {
     method: 'PUT',
@@ -167,7 +167,7 @@ export async function listEnvironmentVariables(envId: string): Promise<Environme
 
 export async function createEnvironmentVariable(
   envId: string,
-  payload: { key: string; value: string | null },
+  payload: { key: string; value: string | null; is_secret?: boolean | null },
 ): Promise<EnvironmentVariable> {
   const res = await apiFetch<EVResponse>(`/environments/${envId}/variables`, {
     method: 'POST',
@@ -178,7 +178,7 @@ export async function createEnvironmentVariable(
 
 export async function updateEnvironmentVariable(
   id: string,
-  payload: { key?: string; value?: string | null },
+  payload: { key?: string; value?: string | null; is_secret?: boolean | null },
 ): Promise<EnvironmentVariable> {
   const res = await apiFetch<EVResponse>(`/environment-variables/${id}`, {
     method: 'PUT',

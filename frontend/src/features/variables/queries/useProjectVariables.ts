@@ -40,7 +40,7 @@ export function useProjectVariableList(projectId: string | null) {
 export function useCreateProjectVariable(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { key: string; value: string | null }) =>
+    mutationFn: (payload: { key: string; value: string | null; is_secret?: boolean | null }) =>
       createProjectVariable(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(projectId) })
@@ -51,7 +51,7 @@ export function useCreateProjectVariable(projectId: string) {
 export function useUpdateProjectVariable(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null; is_secret?: boolean | null } }) =>
       updateProjectVariable(id, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: projectVariableQueryKey(projectId) })

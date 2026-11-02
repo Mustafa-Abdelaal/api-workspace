@@ -1,5 +1,6 @@
 import { authInjectionKeys, resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { REDACTED_HEADER_VALUE, looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
+import type { SecretKeyTest } from '@/lib/secretVariables'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import type { ExecutionRequest } from '@/types/execution'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -92,8 +93,14 @@ export function workflowSecretVariableKeys(
 }
 
 /** Whether a run variable is masked in the Run view and stored as `[redacted]` in History. */
-export function isSecretThreadVariable(key: string, workflowSecretKeys: Set<string>): boolean {
-  return looksSecretLike(key) || workflowSecretKeys.has(key)
+export function isSecretThreadVariable(
+  key: string,
+  workflowSecretKeys: Set<string>,
+  /** The project's Secret switches (`useSecretKeyTest`); without it the name decides. A credential the
+   *  workflow's own steps send (`workflowSecretKeys`) stays masked whatever the switch says. */
+  isSecretKey: SecretKeyTest = looksSecretLike,
+): boolean {
+  return workflowSecretKeys.has(key) || isSecretKey(key)
 }
 
 /** The credential values a dispatched step request carried — its `Authorization` header and the
@@ -207,15 +214,19 @@ export function redactSharedResponseBody(body: string, sentValues: Iterable<stri
   return values.length === 0 ? body : maskBody(body, values)
 }
 
-/** The value of every `{{key}}` in `templates` whose name looks like a credential (`looksSecretLike`:
+/** The value of every `{{key}}` in `templates` whose name is a secret (the Secret switch, else `looksSecretLike`:
  *  `{{password}}`, `{{apiKey}}`), as `lookup` resolves it — what a request body sent in their place,
  *  so the shared copy can mask it (HIST-MASK-REQ). An unresolved or empty one contributes nothing. */
-export function secretVariableValues(templates: Iterable<string>, lookup: (key: string) => string | null): string[] {
+export function secretVariableValues(
+  templates: Iterable<string>,
+  lookup: (key: string) => string | null,
+  isSecretKey: SecretKeyTest = looksSecretLike,
+): string[] {
   const keys = new Set<string>()
   for (const template of templates) referencedKeys(template, keys)
   const values: string[] = []
   for (const key of keys) {
-    if (!looksSecretLike(key)) continue
+    if (!isSecretKey(key)) continue
     const value = lookup(key)
     if (value) values.push(value)
   }
@@ -377,10 +388,11 @@ export function redactRunForHistory(
   workflowSecretKeys: Set<string>,
   sentValues: Iterable<string>,
   cache?: RunRedactionCache,
+  isSecretKey?: SecretKeyTest,
 ): { steps: ScenarioStepRun[]; threadVariables: Record<string, string> } {
   const secrets = new Set<string>(sentValues)
   for (const [key, value] of Object.entries(threadVariables)) {
-    if (isSecretThreadVariable(key, workflowSecretKeys)) secrets.add(value)
+    if (isSecretThreadVariable(key, workflowSecretKeys, isSecretKey)) secrets.add(value)
   }
   for (const step of steps) {
     let fieldValues = cache?.fieldValues.get(step)
@@ -404,7 +416,7 @@ export function redactRunForHistory(
     threadVariables: Object.fromEntries(
       Object.entries(threadVariables).map(([key, value]) => [
         key,
-        isSecretThreadVariable(key, workflowSecretKeys) ? REDACTED_HEADER_VALUE : maskPlain(value, values),
+        isSecretThreadVariable(key, workflowSecretKeys, isSecretKey) ? REDACTED_HEADER_VALUE : maskPlain(value, values),
       ]),
     ),
     steps: steps.map((step) => {

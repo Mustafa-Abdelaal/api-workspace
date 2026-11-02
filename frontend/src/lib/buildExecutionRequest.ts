@@ -4,6 +4,7 @@ import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/
 import type { AuthConfig } from '@/lib/authInjector'
 import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { secretVariableValues } from '@/lib/scenarioRunRedaction'
+import type { SecretKeyTest } from '@/lib/secretVariables'
 import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
 import type { ExecutionRequest } from '@/types/execution'
@@ -84,6 +85,8 @@ export interface BuildExecutionRequestInput {
    * of its own. Defaults to `'application/json'` — pass `'application/x-www-form-urlencoded'`
    * when `rawBody` was serialized as `key=value&...` rather than JSON. */
   defaultContentType?: string
+  /** Which variable names are secrets (`useSecretKeyTest`); the name guess when omitted. */
+  isSecretKey?: SecretKeyTest
 }
 
 export interface BuiltExecutionRequest {
@@ -136,6 +139,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     baseUrlDisabled = false,
     extraQueryParams,
     defaultContentType = 'application/json',
+    isSecretKey,
   } = input
 
   // Flattened once here (rather than accepted as a separate parameter) so it can never
@@ -187,7 +191,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     ? urlencodedRows.flatMap((row) => [row.key, row.value])
     : rawBody ? [rawBody] : []
   const bodySecretValues = secretVariableValues(bodyTemplates, (key) =>
-    Object.prototype.hasOwnProperty.call(flatVariableMap, key) ? flatVariableMap[key] : null)
+    Object.prototype.hasOwnProperty.call(flatVariableMap, key) ? flatVariableMap[key] : null, isSecretKey)
 
   // Explicit header keys (any state) suppress matching project defaults. Dedup first so
   // a duplicate project-default row (Phase 6.2 P0-2) can't put the same header key on

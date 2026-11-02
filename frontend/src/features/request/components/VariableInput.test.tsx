@@ -19,6 +19,11 @@ const SUGGESTIONS: VariableSuggestion[] = [
   { key: 'override', value: 'session-val',              scope: 'session' },
 ]
 
+const SWITCHED: VariableSuggestion[] = [
+  { key: 'pin',      value: '482913',    scope: 'global', secret: true },
+  { key: 'authorId', value: 'author-77', scope: 'global', secret: false },
+]
+
 // Stateful wrapper — required because VariableInput is a controlled component.
 // Tests that pass vi.fn() as onChange would never update the value prop, preventing
 // autocomplete state from advancing correctly.
@@ -87,6 +92,16 @@ describe('VariableInput', () => {
     await user.type(input, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
 
     expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument()
+  })
+
+  it('follows the Secret switch over the name in the suggestions (VAR-SECRET-FLAG)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ControlledInput suggestions={SWITCHED} />)
+    await user.type(screen.getByRole('combobox', { name: 'Test input' }), '{{{{')
+
+    expect(screen.getByRole('option', { name: /pin/ })).toHaveTextContent('pin••••••••')
+    expect(screen.queryByText('482913')).not.toBeInTheDocument()
+    expect(screen.getByText('author-77')).toBeInTheDocument()
   })
 
   it('masks the value of a secret-like variable in the suggestions (UX-variable-chip-secret-shown)', async () => {
@@ -347,6 +362,21 @@ describe('VariableInput', () => {
       renderWithProviders(<ControlledInput initialValue="{{baseUrl}}" chips />)
       await user.hover(screen.getByText('{{baseUrl}}'))
       expect(await screen.findByText('baseUrl = https://api.example.com')).toBeInTheDocument()
+    })
+
+    it('masks a value in the hover tooltip from its Secret switch, not its name (VAR-SECRET-FLAG)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{pin}} {{authorId}}" suggestions={SWITCHED} chips />)
+      await user.hover(screen.getByText('{{pin}}'))
+      expect(await screen.findByText('pin = ••••••')).toBeInTheDocument()
+      expect(screen.queryByText('pin = 482913')).not.toBeInTheDocument()
+    })
+
+    it('shows a value switched to not secret in the hover tooltip although its name looks like a credential (VAR-SECRET-FLAG)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledInput initialValue="{{authorId}}" suggestions={SWITCHED} chips />)
+      await user.hover(screen.getByText('{{authorId}}'))
+      expect(await screen.findByText('authorId = author-77')).toBeInTheDocument()
     })
 
     it('masks a secret-like value in the hover tooltip until the user reveals it (UX-variable-chip-secret-shown)', async () => {

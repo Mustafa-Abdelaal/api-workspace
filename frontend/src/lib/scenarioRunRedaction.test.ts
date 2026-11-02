@@ -1,3 +1,4 @@
+import { buildSecretKeyTest } from '@/lib/secretVariables'
 import { describe, expect, it } from 'vitest'
 import {
   createRunRedactionCache,
@@ -290,6 +291,33 @@ describe('redactSharedRequestBody (HIST-MASK-REQ)', () => {
     expect(redactSharedRequestBody('', [])).toBe('')
     expect(redactSharedRequestBody('{"name":"ada","password":""}', [])).toBe('{"name":"ada","password":""}')
     expect(redactSharedRequestBody('plain text body', [])).toBe('plain text body')
+  })
+})
+
+describe('the Secret switch in masking (VAR-SECRET-FLAG)', () => {
+  const isSecretKey = buildSecretKeyTest([
+    { key: 'pin', is_secret: true },
+    { key: 'authorId', is_secret: false },
+  ])
+
+  it('masks the value of a variable switched to Secret in a request body, and not one switched off', () => {
+    const values: Record<string, string> = { pin: '482913', authorId: 'author-77', password: 'hunter22' }
+    const lookup = (key: string) => values[key] ?? null
+    expect(secretVariableValues(['{"pin":"{{pin}}","by":"{{authorId}}","password":"{{password}}"}'], lookup, isSecretKey))
+      .toEqual(['482913', 'hunter22'])
+  })
+
+  it('treats a run variable as secret from the switch, keeps workflow credentials secret, and unmasks only on an explicit off', () => {
+    expect(isSecretThreadVariable('pin', new Set(), isSecretKey)).toBe(true)
+    expect(isSecretThreadVariable('authorId', new Set(), isSecretKey)).toBe(false)
+    expect(isSecretThreadVariable('authorId', new Set(['authorId']), isSecretKey)).toBe(true)
+    expect(isSecretThreadVariable('cartId', new Set(), isSecretKey)).toBe(false)
+    expect(isSecretThreadVariable('apiToken', new Set(), isSecretKey)).toBe(true)
+  })
+
+  it('stores a Secret run variable as [redacted] in the History copy', () => {
+    const shared = redactRunForHistory([], { pin: '482913', authorId: 'a-1' }, new Set(), [], undefined, isSecretKey)
+    expect(shared.threadVariables).toEqual({ pin: '[redacted]', authorId: 'a-1' })
   })
 })
 

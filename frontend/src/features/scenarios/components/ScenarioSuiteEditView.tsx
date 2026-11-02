@@ -40,6 +40,7 @@ import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useEnvironmentBaseUrls, useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
@@ -169,6 +170,7 @@ export function ScenarioSuiteEditView({
   const upsertGlobalVariable = useUpsertGlobalVariable()
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: projectVarRows = [] } = useProjectVariableList(projectId)
+  const isSecretKey = useSecretKeyTest(projectId)
   const upsertEnvVariable = useUpsertEnvironmentVariable(activeEnvironmentId, projectId)
   const upsertProjectVariable = useUpsertProjectVariable(projectId)
   // Workflow-local values (WF-06) this workflow extracted this session, from a Run or a Send here.
@@ -279,11 +281,11 @@ export function ScenarioSuiteEditView({
         const key = v.key.trim()
         if (!key || seen.has(key)) continue
         seen.add(key)
-        targets.push({ key, value: v.value ?? '', scope })
+        targets.push({ key, value: v.value ?? '', scope, secret: isSecretKey(key) })
       }
     }
     return targets
-  }, [form?.steps, workflowValues, envVarRows, projectVarRows, globalVariables])
+  }, [form?.steps, workflowValues, envVarRows, projectVarRows, globalVariables, isSecretKey])
 
   // What a step's path resolves to under the viewer's environment (shown on each card), and
   // every environment's Base URL, which a step picked before steps stored their path may still

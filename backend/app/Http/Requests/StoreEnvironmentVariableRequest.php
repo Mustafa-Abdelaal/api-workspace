@@ -16,6 +16,7 @@ class StoreEnvironmentVariableRequest extends FormRequest
         return [
             'key' => ['required', 'string', 'max:255'],
             'value' => ['nullable', 'string'],
+            'is_secret' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 }

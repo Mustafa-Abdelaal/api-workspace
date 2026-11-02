@@ -3,6 +3,9 @@ export interface ProjectVariable {
   project_id: string
   key: string
   value: string | null
+  /** The Secret switch (VAR-SECRET-FLAG): `true` always masked, `false` never masked, `null` or absent not set —
+   *  the name decides (`looksSecretLike`). */
+  is_secret?: boolean | null
   created_at: string
   updated_at: string
 }
@@ -13,6 +16,9 @@ export interface GlobalVariable {
   id: string
   key: string
   value: string | null
+  /** The Secret switch (VAR-SECRET-FLAG): `true` always masked, `false` never masked, `null` or absent not set —
+   *  the name decides (`looksSecretLike`). */
+  is_secret?: boolean | null
   created_at: string
   updated_at: string
 }
@@ -27,6 +33,9 @@ export interface VariableOverride {
   environment_id: string | null
   key: string
   value: string | null
+  /** The Secret switch (VAR-SECRET-FLAG): `true` always masked, `false` never masked, `null` or absent not set —
+   *  the name decides (`looksSecretLike`). */
+  is_secret?: boolean | null
   created_at: string
   updated_at: string
 }
@@ -53,6 +62,9 @@ export interface EnvironmentVariable {
   environment_id: string
   key: string
   value: string | null
+  /** The Secret switch (VAR-SECRET-FLAG): `true` always masked, `false` never masked, `null` or absent not set —
+   *  the name decides (`looksSecretLike`). */
+  is_secret?: boolean | null
   created_at: string
   updated_at: string
 }

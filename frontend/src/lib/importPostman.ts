@@ -2237,7 +2237,9 @@ export async function executeImport(
       if (!key || isReservedBaseUrlKey(key)) continue
       const row = rows.get(lower)
       if (v.secret) {
-        if (!row) rows.set(lower, await createEnvironmentVariable(env.id, { key, value: null }))
+        // A Postman `secret` stays a secret here (VAR-SECRET-FLAG): the key is switched to Secret, never off.
+        if (!row) rows.set(lower, await createEnvironmentVariable(env.id, { key, value: null, is_secret: true }))
+        else if (row.is_secret !== true) rows.set(lower, await updateEnvironmentVariable(row.id, { is_secret: true }))
         // Fill only: not when the environment already had a shared value, or this user an override
         // with a value — this environment's own, or an all-environments one it would shadow (ADR 036 §3).
         if (!v.value || env.valued.has(lower)) continue

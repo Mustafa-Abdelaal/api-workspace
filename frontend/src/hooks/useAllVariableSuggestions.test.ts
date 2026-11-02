@@ -41,7 +41,31 @@ describe('useAllVariableSuggestions', () => {
     setMockGlobalVariables([{ key: 'apiKey', value: 'secret' }])
     const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
     await waitFor(() =>
-      expect(result.current).toContainEqual({ key: 'apiKey', value: 'secret', scope: 'global' }),
+      expect(result.current).toContainEqual({ key: 'apiKey', value: 'secret', scope: 'global', secret: true }),
+    )
+  })
+
+  it('marks a suggestion secret from its Secret switch, not only from its name (VAR-SECRET-FLAG)', async () => {
+    setMockGlobalVariables([
+      { key: 'pin', value: '1234', is_secret: true },
+      { key: 'authorId', value: '42', is_secret: false },
+      { key: 'host', value: 'h', is_secret: null },
+    ])
+    const { result } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => {
+      expect(result.current).toContainEqual({ key: 'pin', value: '1234', scope: 'global', secret: true })
+      expect(result.current).toContainEqual({ key: 'authorId', value: '42', scope: 'global', secret: false })
+      expect(result.current).toContainEqual({ key: 'host', value: 'h', scope: 'global', secret: false })
+    })
+  })
+
+  it('keeps a credential-named session value masked when every saved copy says "not secret" (VAR-SECRET-FLAG)', async () => {
+    useUIStore.setState({ sessionOverrides: { api_token: 'my-own-token' } })
+    setMockGlobalVariables([{ key: 'api_token', value: 'shared', is_secret: false }])
+    const { result, queryClient } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined())
+    await waitFor(() =>
+      expect(result.current).toContainEqual({ key: 'api_token', value: 'my-own-token', scope: 'session', secret: true }),
     )
   })
 
@@ -162,7 +186,7 @@ describe('useAllVariableSuggestions', () => {
       expect(queryClient.getQueryData(environmentVariableQueryKey(ENV_ID))).toBeDefined()
     })
     await waitFor(() => {
-      expect(result.current.filter((s) => s.key === 'host')).toEqual([{ key: 'host', value: 'proj-host', scope: 'project' }])
+      expect(result.current.filter((s) => s.key === 'host')).toEqual([{ key: 'host', value: 'proj-host', scope: 'project', secret: false }])
     })
   })
 

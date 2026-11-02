@@ -121,11 +121,12 @@ function mockTimestamps() {
 }
 
 /** Seeds the signed-in user's Global variables from plain key/value pairs. */
-export function setMockGlobalVariables(rows: Array<{ key: string; value: string | null }>) {
+export function setMockGlobalVariables(rows: Array<{ key: string; value: string | null; is_secret?: boolean | null }>) {
   mockGlobalVariables = rows.map((r, i) => ({
     id: `01JRTEST000000GVAR${String(i + 1).padStart(7, '0')}`,
     key: r.key,
     value: r.value,
+    is_secret: r.is_secret ?? null,
     ...mockTimestamps(),
   }))
 }
@@ -133,7 +134,7 @@ export function setMockGlobalVariables(rows: Array<{ key: string; value: string 
 /** Seeds the signed-in user's Variable Overrides for one project. */
 export function setMockVariableOverrides(
   projectId: string,
-  rows: Array<{ key: string; value: string | null; environment_id?: string | null }>,
+  rows: Array<{ key: string; value: string | null; environment_id?: string | null; is_secret?: boolean | null }>,
 ) {
   mockVariableOverrides = [
     ...mockVariableOverrides.filter((o) => o.project_id !== projectId),
@@ -143,6 +144,7 @@ export function setMockVariableOverrides(
       environment_id: r.environment_id ?? null,
       key: r.key,
       value: r.value,
+      is_secret: r.is_secret ?? null,
       ...mockTimestamps(),
     })),
   ]
@@ -1300,7 +1302,7 @@ export const handlers = [
     if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    const body = (await request.json()) as { key: string; value: string | null }
+    const body = (await request.json()) as { key: string; value: string | null; is_secret?: boolean | null }
     if (mockGlobalVariables.some((v) => v.key === body.key)) {
       return HttpResponse.json(
         { message: 'The key has already been taken.', errors: { key: ['The key has already been taken.'] } },
@@ -1311,6 +1313,7 @@ export const handlers = [
       id: `01JRTEST000000GVARNEW${String(mockGlobalVariables.length + 1).padStart(4, '0')}`,
       key: body.key,
       value: body.value ?? null,
+      is_secret: body.is_secret ?? null,
       ...mockTimestamps(),
     }
     mockGlobalVariables = [...mockGlobalVariables, created]
@@ -1320,7 +1323,7 @@ export const handlers = [
   http.put(`${API}/global-variables/:id`, async ({ params, request }) => {
     const existing = mockGlobalVariables.find((v) => v.id === params.id)
     if (!existing) return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
-    const body = (await request.json()) as { key?: string; value?: string | null }
+    const body = (await request.json()) as { key?: string; value?: string | null; is_secret?: boolean | null }
     const updated: GlobalVariable = { ...existing, ...body }
     mockGlobalVariables = mockGlobalVariables.map((v) => (v.id === updated.id ? updated : v))
     return HttpResponse.json({ data: updated })
@@ -1342,13 +1345,14 @@ export const handlers = [
     if (!request.headers.get('Authorization')?.startsWith('Bearer ')) {
       return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
     }
-    const body = (await request.json()) as { key: string; value: string | null; environment_id?: string | null }
+    const body = (await request.json()) as { key: string; value: string | null; is_secret?: boolean | null; environment_id?: string | null }
     const created: VariableOverride = {
       id: `01JRTEST000000VOVRNEW${String(mockVariableOverrides.length + 1).padStart(4, '0')}`,
       project_id: params.projectId as string,
       environment_id: body.environment_id ?? null,
       key: body.key,
       value: body.value ?? null,
+      is_secret: body.is_secret ?? null,
       ...mockTimestamps(),
     }
     mockVariableOverrides = [...mockVariableOverrides, created]
@@ -1358,7 +1362,7 @@ export const handlers = [
   http.put(`${API}/variable-overrides/:id`, async ({ params, request }) => {
     const existing = mockVariableOverrides.find((o) => o.id === params.id)
     if (!existing) return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
-    const body = (await request.json()) as { value?: string | null; environment_id?: string | null }
+    const body = (await request.json()) as { value?: string | null; is_secret?: boolean | null; environment_id?: string | null }
     const updated: VariableOverride = { ...existing, ...body }
     mockVariableOverrides = mockVariableOverrides.map((o) => (o.id === updated.id ? updated : o))
     return HttpResponse.json({ data: updated })

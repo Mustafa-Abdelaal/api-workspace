@@ -124,6 +124,26 @@ describe('EnvironmentComparisonDialog', () => {
     expect(screen.getByText('abc123secret')).toBeInTheDocument()
   })
 
+  it('masks a key switched to Secret whatever its name, and shows one switched to not secret (VAR-SECRET-FLAG)', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [
+          { ...makeEnvVar('v1', 'pin', '482913'), is_secret: true },
+          { ...makeEnvVar('v2', 'authorId', 'author-77'), is_secret: false },
+        ] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () => HttpResponse.json({ data: [] })),
+    )
+    renderDialog()
+
+    await waitFor(() => expect(screen.getByText('author-77')).toBeInTheDocument())
+    expect(screen.queryByText('482913')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Reveal secret values' }))
+    expect(screen.getByText('482913')).toBeInTheDocument()
+  })
+
   it('does not show a reveal toggle when no variable key looks secret-like', async () => {
     server.use(
       http.get(`${API}/environments/env-1/variables`, () =>

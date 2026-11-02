@@ -1,5 +1,5 @@
 import { useState, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
-import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus, PencilLine, RotateCcw } from 'lucide-react'
+import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, LockOpen, UserRoundPen, UserRoundPlus, PencilLine, RotateCcw } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastApiError, toastSaveError } from '@/lib/toastError'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
@@ -38,7 +38,8 @@ import {
   useDeleteEnvironmentVariable,
 } from '@/features/variables/queries/useEnvironments'
 import { ApiError } from '@/lib/api'
-import { looksSecretLike } from '@/lib/headerDedupe'
+import { isSecretSuggestion, rowSecret } from '@/lib/secretVariables'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import {
   useProjectVariableList,
   useCreateProjectVariable,
@@ -71,6 +72,7 @@ type PanelTab = 'global' | 'project'
  *  back to the first one: the backend keeps every environment of a project on the same
  *  key set, so any one of them lists them all. */
 function useOverridableVariables(projectId: string | null): { variables: VariableSuggestion[]; isLoading: boolean } {
+  const isSecretKey = useSecretKeyTest(projectId)
   const { environmentId } = useGoverningEnvironment(projectId)
   const { data: environments = [], isLoading: environmentsLoading } = useEnvironmentList(projectId)
   const { data: envVars = [], isLoading: envVarsLoading } = useEnvironmentVariableList(environmentId ?? environments[0]?.id ?? null)
@@ -85,16 +87,16 @@ function useOverridableVariables(projectId: string | null): { variables: Variabl
       const k = v.key.trim()
       if (!k || seen.has(k) || usesProjectDefault(k, v.value, projectKeys)) continue
       seen.add(k)
-      out.push({ key: k, value: v.value ?? '', scope: 'env' })
+      out.push({ key: k, value: v.value ?? '', scope: 'env', secret: isSecretKey(k) })
     }
     for (const v of projectVars) {
       const k = v.key.trim()
       if (!k || seen.has(k)) continue
       seen.add(k)
-      out.push({ key: k, value: v.value ?? '', scope: 'project' })
+      out.push({ key: k, value: v.value ?? '', scope: 'project', secret: isSecretKey(k) })
     }
     return out
-  }, [envVars, projectVars])
+  }, [envVars, projectVars, isSecretKey])
   return { variables, isLoading: environmentsLoading || envVarsLoading || projectVarsLoading }
 }
 
@@ -120,6 +122,7 @@ function GlobalTab() {
   const { data: globals = [], isLoading } = useGlobalVariableList()
   const { data: overrides = [] } = useVariableOverrideList(selectedProjectId)
   const variableSuggestions = useAllVariableSuggestions()
+  const isSecretKey = useSecretKeyTest(selectedProjectId)
   const { variables: overridable, isLoading: overridableLoading } = useOverridableVariables(selectedProjectId)
 
   // Arrived from a Search everywhere result: scroll to that row and focus it, once.
@@ -252,7 +255,10 @@ function GlobalTab() {
                 initialValue={v.value ?? ''}
                 onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
                 suggestions={variableSuggestions}
-                secretLike={looksSecretLike(v.key)}
+                secretLike={isSecretKey(v.key)}
+                variableKey={v.key}
+                ownSecret={rowSecret(v)}
+                onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } })}
               />
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
                 onClick={() => remove.mutate(v.id)} aria-label="Remove variable">
@@ -352,6 +358,7 @@ function VariableOverridesSection({
   onRequestFocus: (key: string, environmentId: string | null) => void
 }) {
   const variableSuggestions = useAllVariableSuggestions()
+  const isSecretKey = useSecretKeyTest(projectId)
   const { data: environments = [] } = useEnvironmentList(projectId)
   // A new override applies in the environment you have selected, like the `{{variable}}` hover field;
   // your private `local` environment is yours alone, so there it applies in all environments.
@@ -443,7 +450,10 @@ function VariableOverridesSection({
                 initialValue={o.value ?? ''}
                 onCommit={(value) => update.mutate({ id: o.id, payload: { value: value || null } })}
                 suggestions={variableSuggestions}
-                secretLike={looksSecretLike(o.key)}
+                secretLike={isSecretKey(o.key)}
+                variableKey={o.key}
+                ownSecret={rowSecret(o)}
+                onSecretChange={(secret) => update.mutate({ id: o.id, payload: { is_secret: secret } })}
                 placeholder="blank = use shared value"
                 // Remounted when a focus request names this row, so `autoFocus` also reaches a row already on screen.
                 key={isFocusTarget ? `focus-${focusedOverride.n}` : 'value'}
@@ -607,8 +617,8 @@ function OverrideSharedVariablePicker({
                 onClick={() => pick(v)}
               >
                 <span className="font-mono font-medium truncate shrink-0 max-w-[55%]">{v.key}</span>
-                <span className="ml-auto font-mono text-muted-foreground truncate" title={looksSecretLike(v.key) ? undefined : v.value}>
-                  {v.value ? (looksSecretLike(v.key) ? '•'.repeat(Math.min(v.value.length, 12)) : v.value) : '(empty)'}
+                <span className="ml-auto font-mono text-muted-foreground truncate" title={isSecretSuggestion(v) ? undefined : v.value}>
+                  {v.value ? (isSecretSuggestion(v) ? '•'.repeat(Math.min(v.value.length, 12)) : v.value) : '(empty)'}
                 </span>
               </div>
             ))}
@@ -724,6 +734,7 @@ function ProjectVariablesSection({
 }) {
   const { data: projectVars = [], isLoading, isError, isFetching } = useProjectVariableList(projectId)
   const variableSuggestions = useAllVariableSuggestions()
+  const isSecretKey = useSecretKeyTest(projectId)
   const create = useCreateProjectVariable(projectId)
   const update = useUpdateProjectVariable(projectId)
   const remove = useDeleteProjectVariable(projectId)
@@ -818,7 +829,10 @@ function ProjectVariablesSection({
                 initialValue={v.value ?? ''}
                 onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } }, { onError: (error) => { toastApiError(error) } })}
                 suggestions={variableSuggestions}
-                secretLike={looksSecretLike(v.key)}
+                secretLike={isSecretKey(v.key)}
+                variableKey={v.key}
+                ownSecret={rowSecret(v)}
+                onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } }, { onError: (error) => { toastApiError(error) } })}
               />
               <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
                 onClick={(e) => {
@@ -905,6 +919,9 @@ function EditableVariableValue({
   onCommit,
   suggestions,
   secretLike,
+  onSecretChange,
+  variableKey,
+  ownSecret,
   placeholder = 'value',
   autoFocus = false,
 }: {
@@ -916,11 +933,22 @@ function EditableVariableValue({
   autoFocus?: boolean
   /** Mask this row behind a reveal toggle by default (2026-08-20 UX audit P2-11) —
    *  matches the Headers tab's Authorization mask/reveal pattern. Still editable
-   *  once revealed; this only gates the at-rest display. */
+   *  once revealed; this only gates the at-rest display. It is the row's Secret switch,
+   *  or the name guess when the variable has none (VAR-SECRET-FLAG). */
   secretLike?: boolean
+  /** Shows the Secret switch for this row (the variable's name labels it); called with the value the user
+   *  switched it to. The switch shows and saves the row's own state (`rowSecret`), while `secretLike` is the
+   *  combined result across scopes, so a row that is off but still hidden says why instead of looking broken. */
+  onSecretChange?: (secret: boolean) => void
+  variableKey?: string
+  ownSecret?: boolean
 }) {
   const [value, setValue] = useState(initialValue)
   const [revealed, setRevealed] = useState(autoFocus)
+  const own = ownSecret ?? secretLike === true
+  const secretSwitch = onSecretChange && (
+    <SecretSwitch secret={own} forced={!own && secretLike === true} variableKey={variableKey ?? ''} onChange={onSecretChange} />
+  )
 
   if (secretLike && !revealed) {
     const masked = value ? '•'.repeat(Math.min(value.length, 24)) : ''
@@ -936,6 +964,7 @@ function EditableVariableValue({
         >
           <Eye size={12} />
         </Button>
+        {secretSwitch}
       </span>
     )
   }
@@ -964,7 +993,33 @@ function EditableVariableValue({
           <EyeOff size={12} />
         </Button>
       )}
+      {secretSwitch}
     </span>
+  )
+}
+
+/** The Secret switch on a variable row (VAR-SECRET-FLAG): on, the value is hidden here and masked
+ *  in History, Examples, Workflow runs and exports; off, it shows as typed, whatever the name.
+ *  `forced`: this row is off but the same name is still secret elsewhere (another scope's switch,
+ *  or a copy never switched with a credential-like name), so pressing it here would change nothing. */
+function SecretSwitch({ secret, forced, variableKey, onChange }: { secret: boolean; forced: boolean; variableKey: string; onChange: (secret: boolean) => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={`h-7 w-7 p-0 shrink-0 hover:text-foreground ${secret ? 'text-primary' : 'text-muted-foreground'}`}
+      onClick={() => onChange(!secret)}
+      disabled={forced}
+      aria-pressed={secret}
+      aria-label={`Secret: ${variableKey}`}
+      title={forced
+        ? 'Still hidden: another variable with this name is secret (or was never switched and its name looks like a credential). Switch that one off too.'
+        : secret
+          ? 'Secret: hidden here and masked in History, Examples, Workflow runs and exports. Click to show it normally.'
+          : 'Not secret: shown as typed. Click to hide it here and mask it in History, Examples, Workflow runs and exports.'}
+    >
+      {secret ? <Lock size={12} /> : <LockOpen size={12} />}
+    </Button>
   )
 }
 
@@ -1033,9 +1088,9 @@ function OverrideRowAction({
 }
 
 /** What a secret-like project value looks like where it is only mentioned (never the real value). */
-function describeProjectValue(key: string, value: string): string {
+function describeProjectValue(secret: boolean, value: string): string {
   if (!value) return '(empty)'
-  return looksSecretLike(key) ? '•'.repeat(Math.min(value.length, 12)) : value
+  return secret ? '•'.repeat(Math.min(value.length, 12)) : value
 }
 
 const TAG_CLASS = 'shrink-0 text-[10px] px-1 rounded border'
@@ -1046,6 +1101,7 @@ const TAG_CLASS = 'shrink-0 text-[10px] px-1 rounded border'
 function DefaultVariableRow({
   projectKey,
   projectValue,
+  secretLike,
   envName,
   canEdit,
   overrideAction,
@@ -1053,6 +1109,8 @@ function DefaultVariableRow({
 }: {
   projectKey: string
   projectValue: string
+  /** The project variable is a secret (its Secret switch, else its name). */
+  secretLike: boolean
   envName: string
   canEdit: boolean
   overrideAction: ReactNode
@@ -1066,7 +1124,6 @@ function DefaultVariableRow({
   const closedRef = useRef(false)
   // The input replaces the value; hand focus back to the Set-for button when nothing was saved.
   useFocusOnClose(editing, setButtonRef)
-  const secretLike = looksSecretLike(projectKey)
 
   function open() {
     closedRef.current = false
@@ -1151,6 +1208,7 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
       <OverrideRowAction variableKey={key} envId={envId} envName={env.name} overrides={overrides} onCreate={createOwnValue} />
     )
   const variableSuggestions = useAllVariableSuggestions()
+  const isSecretKey = useSecretKeyTest(selectedProjectId, vars)
   const create = useCreateEnvironmentVariable(envId)
   const update = useUpdateEnvironmentVariable(envId)
   const remove = useDeleteEnvironmentVariable(envId)
@@ -1262,7 +1320,7 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
     if (!projectVar) return null
     return (
       <p className="ml-[8.25rem] pl-1 text-[11px] text-muted-foreground truncate">
-        {`Project default: ${describeProjectValue(key, projectVar.value ?? '')}`}
+        {`Project default: ${describeProjectValue(isSecretKey(key), projectVar.value ?? '')}`}
       </p>
     )
   }
@@ -1307,7 +1365,10 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
               initialValue={v.value ?? ''}
               onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } })}
               suggestions={variableSuggestions}
-              secretLike={looksSecretLike(v.key)}
+              secretLike={isSecretKey(v.key)}
+              variableKey={v.key}
+              ownSecret={rowSecret(v)}
+              onSecretChange={(secret) => update.mutate({ id: v.id, payload: { is_secret: secret } })}
             />
             {projectKeys.has(v.key.trim()) && customTag}
             {overrideAction(v.key)}
@@ -1332,6 +1393,7 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
           key={`default-${pv.key}`}
           projectKey={pv.key.trim()}
           projectValue={pv.value ?? ''}
+          secretLike={isSecretKey(pv.key.trim())}
           envName={env.name}
           canEdit={canEdit}
           overrideAction={overrideAction(pv.key.trim())}

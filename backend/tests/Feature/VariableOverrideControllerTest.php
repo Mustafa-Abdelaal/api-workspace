@@ -435,4 +435,42 @@ class VariableOverrideControllerTest extends TestCase
 
         $this->deleteJson("/api/variable-overrides/{$override->id}")->assertStatus(401);
     }
+
+    // -------------------------------------------------------------------------
+    // Secret switch (VAR-SECRET-FLAG)
+    // -------------------------------------------------------------------------
+
+    public function test_secret_flag_is_null_by_default_stored_when_sent_and_updatable(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", ['key' => 'keyword', 'value' => 'x'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', null);
+
+        $id = $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", ['key' => 'pin', 'value' => '1', 'is_secret' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', true)
+            ->json('data.id');
+
+        $this->actingAs($user)
+            ->putJson("/api/variable-overrides/{$id}", ['is_secret' => false])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_secret', false);
+        $this->assertDatabaseHas('variable_overrides', ['id' => $id, 'is_secret' => false, 'value' => '1']);
+    }
+
+    public function test_secret_flag_must_be_a_boolean(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/variable-overrides", ['key' => 'pin', 'is_secret' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['is_secret']);
+    }
 }

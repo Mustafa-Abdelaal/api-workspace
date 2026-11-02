@@ -5,6 +5,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
@@ -80,6 +81,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // shown here so a click on Run is never the first place this suite's governing environment
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
+  const isSecretKey = useSecretKeyTest(suite.project_id)
   // WF-ANY-01 — a member who may not edit the project saves env/project extractions to their
   // own override (see `useUpsertEnvironmentVariable`); the variable summary marks those.
   const { data: projects } = useProjectList()
@@ -96,9 +98,9 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const maskedSteps = useMemo(
     () =>
       run && run.status !== 'blocked'
-        ? redactRunForHistory(run.steps, run.threadVariables, secretKeys, run.sentCredentials ?? [], redactionCache).steps
+        ? redactRunForHistory(run.steps, run.threadVariables, secretKeys, run.sentCredentials ?? [], redactionCache, isSecretKey).steps
         : [],
-    [run, secretKeys, redactionCache],
+    [run, secretKeys, redactionCache, isSecretKey],
   )
   // A step's relative URL as this run will send it (UX-workflow-step-host-frozen).
   const urlContext = useWorkflowUrlContext(suite.project_id)
@@ -492,7 +494,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                   key={key}
                   name={key}
                   value={value}
-                  secret={isSecretThreadVariable(key, secretKeys)}
+                  secret={isSecretThreadVariable(key, secretKeys, isSecretKey)}
                   personal={personalKeys.has(key)}
                 />
               ))}
@@ -534,6 +536,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
 
         <ScenarioRunHistorySection
+          isSecretKey={isSecretKey}
           suiteId={suite.id}
           suiteName={suite.name}
           skippedStepIds={skippedStepIds}

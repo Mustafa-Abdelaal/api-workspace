@@ -16,6 +16,7 @@ class UpdateEnvironmentVariableRequest extends FormRequest
         return [
             'key' => ['sometimes', 'required', 'string', 'max:255'],
             'value' => ['sometimes', 'nullable', 'string'],
+            'is_secret' => ['sometimes', 'nullable', 'boolean'],
         ];
     }
 }

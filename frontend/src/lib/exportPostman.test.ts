@@ -467,6 +467,32 @@ describe('buildPostmanEnvironments', () => {
     expect(withCredentials[0].values[1]).toEqual({ key: 'accessToken', value: 'tok', type: 'secret', enabled: true })
   })
 
+  it('follows the Secret switch over the name: a switched-on key is blank and typed secret, a switched-off one is written as is', () => {
+    const switched: PostmanExportEnvironment[] = [{
+      name: 'Staging',
+      variables: [
+        { key: 'pin', value: '4821', is_secret: true },
+        { key: 'authorId', value: '42', is_secret: false },
+        { key: 'accessToken', value: 'tok', is_secret: null },
+      ],
+    }]
+    const files = buildPostmanEnvironments(source({ environments: switched }), { includeVariableValues: true })
+    expect(files[0].values).toEqual([
+      { key: 'pin', value: '', type: 'secret', enabled: true },
+      { key: 'authorId', value: '42', type: 'default', enabled: true },
+      { key: 'accessToken', value: '', type: 'secret', enabled: true },
+    ])
+    const withCredentials = buildPostmanEnvironments(source({ environments: switched }), { includeVariableValues: true, includeCredentialValues: true })
+    expect(withCredentials[0].values[0]).toEqual({ key: 'pin', value: '4821', type: 'secret', enabled: true })
+  })
+
+  it('leaves a switched-on project variable out of the collection values unless credentials are asked for', () => {
+    const vars = [{ ...variable('pin', '4821'), is_secret: true }, { ...variable('authorId', '42'), is_secret: false }]
+    const col = buildPostmanCollection(source({ variables: vars }), { includeVariableValues: true })
+    expect(col.variable).toContainEqual({ key: 'pin', value: '' })
+    expect(col.variable).toContainEqual({ key: 'authorId', value: '42' })
+  })
+
   it('writes every value empty by default', () => {
     const [staging] = buildPostmanEnvironments(source({ environments }), NO_VALUES)
     expect(staging.values.map((v) => v.value)).toEqual(['', '', ''])

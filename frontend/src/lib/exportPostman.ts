@@ -5,7 +5,7 @@ import { listEnvironmentVariables, listEnvironments, listProjectVariables } from
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
-import { looksSecretLike } from '@/lib/headerDedupe'
+import { buildSecretKeyTest, type SecretKeyTest } from '@/lib/secretVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -116,16 +116,15 @@ export interface PostmanExportSource {
 
 export interface PostmanExportEnvironment {
   name: string
-  variables: Array<{ key: string; value: string | null }>
+  variables: Array<{ key: string; value: string | null; is_secret?: boolean | null }>
 }
 
 export interface PostmanExportOptions {
-  /** Off by default: variables carry no secret flag, so their values stay out of the files
-   *  unless the user opts in. Covers project and environment variables alike. The project's
+  /** Off by default: their values stay out of the files unless the user opts in. Covers project and environment variables alike. The project's
    *  Base URL is always written — it is project configuration, not a variable. */
   includeVariableValues: boolean
   /** Off by default, and only with `includeVariableValues`: a variable whose name looks like a
-   *  credential (`looksSecretLike`) is still written empty unless this is on too. */
+   *  secret (switched to Secret, else a credential-looking name) is still written empty unless this is on too. */
   includeCredentialValues?: boolean
 }
 
@@ -149,21 +148,26 @@ export async function loadPostmanExportSource(project: Project): Promise<Postman
 function exportedEnvironments(environments: Environment[], variables: EnvironmentVariable[][]): PostmanExportEnvironment[] {
   return environments.flatMap((env, i) => env.is_local
     ? []
-    : [{ name: env.name, variables: variables[i].map((v) => ({ key: v.key, value: v.value })) }])
+    : [{ name: env.name, variables: variables[i].map((v) => ({ key: v.key, value: v.value, is_secret: v.is_secret })) }])
 }
 
 // ── Variable values ───────────────────────────────────────────────────────────
 
+/** The Secret switches of the project's shared variables, falling back to the name guess. */
+function exportSecretKeyTest(source: PostmanExportSource): SecretKeyTest {
+  return buildSecretKeyTest(source.variables, ...source.environments.map((env) => env.variables))
+}
+
 /** Returns what a variable's value is written as: empty unless values were asked for, and
- *  empty for a credential-looking name unless those were asked for too. A variable the Base URL
+ *  empty for a secret (switched to Secret, else a credential-looking name) unless those were asked for too. A variable the Base URL
  *  template names (`{{apiHost}}`) is written like the Base URL itself — always, unless its name
  *  looks like a credential — so each environment file still says where its requests go. Unless
  *  credentials were asked for, such a host loses any `user:password@` it carries. */
-function valueWriter(project: Project, options: PostmanExportOptions): (key: string, value: string | null) => string {
+function valueWriter(project: Project, options: PostmanExportOptions, isSecretKey: SecretKeyTest): (key: string, value: string | null) => string {
   const hostKeys = new Set(extractUrlTokens(project.base_url ?? '').vars.map((key) => key.toLowerCase()))
   const withCredentials = options.includeVariableValues && options.includeCredentialValues === true
   return (key, value) => {
-    if (looksSecretLike(key)) return withCredentials ? (value ?? '') : ''
+    if (isSecretKey(key)) return withCredentials ? (value ?? '') : ''
     const isHost = hostKeys.has(key.toLowerCase())
     if (!options.includeVariableValues && !isHost) return ''
     return isHost && !withCredentials ? stripUserinfo(value ?? '') : (value ?? '')
@@ -402,7 +406,8 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
   // exports (any case) isn't repeated. Each environment's values go in its own environment
   // file; the collection carries a value only when every environment holds the same one and
   // the name doesn't look like a credential (ADR 032, export amendment 2026-10-22).
-  const exportedValue = valueWriter(project, options)
+  const isSecretKey = exportSecretKeyTest(source)
+  const exportedValue = valueWriter(project, options, isSecretKey)
   const projectVariables = variables.filter((v) => !isReservedBaseUrlKey(v.key))
   const exportedKeys = new Set(projectVariables.map((v) => v.key.toLowerCase()))
   const environmentOnlyKeys = environments.flatMap((env) => env.variables.map((v) => v.key)).filter((key) => {
@@ -427,15 +432,15 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
     variable: [
       ...(hasBaseUrl ? [{ key: 'baseUrl', value: baseUrl }] : []),
       ...projectVariables.map((v) => ({ key: v.key, value: exportedValue(v.key, v.value) })),
-      ...environmentOnlyKeys.map((key) => ({ key, value: exportedValue(key, sharedEnvironmentValue(key, environments)) })),
+      ...environmentOnlyKeys.map((key) => ({ key, value: exportedValue(key, sharedEnvironmentValue(key, environments, isSecretKey)) })),
     ],
   }
 }
 
 /** The value every environment holds for `key` (any case), when they all hold the same,
  *  non-empty one and the name doesn't look like a credential; `null` otherwise. */
-function sharedEnvironmentValue(key: string, environments: PostmanExportEnvironment[]): string | null {
-  if (looksSecretLike(key)) return null
+function sharedEnvironmentValue(key: string, environments: PostmanExportEnvironment[], isSecretKey: SecretKeyTest): string | null {
+  if (isSecretKey(key)) return null
   const lower = key.toLowerCase()
   const values = environments.map((env) => env.variables.find((v) => v.key.toLowerCase() === lower)?.value ?? '')
   return values.length > 0 && values[0] !== '' && values.every((v) => v === values[0]) ? values[0] : null
@@ -444,10 +449,11 @@ function sharedEnvironmentValue(key: string, environments: PostmanExportEnvironm
 // ── Environments ──────────────────────────────────────────────────────────────
 
 /** One Postman environment file per shared environment, holding its own values under the same
- *  rules as the collection's (`valueWriter`). A credential-looking name is typed `secret`, so
+ *  rules as the collection's (`valueWriter`). A secret (switched to Secret, else a credential-looking name) is typed `secret`, so
  *  Postman masks it and Postboy's import keeps its value private to whoever imports it. */
 export function buildPostmanEnvironments(source: PostmanExportSource, options: PostmanExportOptions): PostmanEnvironmentFile[] {
-  const exportedValue = valueWriter(source.project, options)
+  const isSecretKey = exportSecretKeyTest(source)
+  const exportedValue = valueWriter(source.project, options, isSecretKey)
   return source.environments.map((env) => ({
     name: env.name,
     values: env.variables
@@ -455,7 +461,7 @@ export function buildPostmanEnvironments(source: PostmanExportSource, options: P
       .map((v) => ({
         key: v.key,
         value: exportedValue(v.key, v.value),
-        type: looksSecretLike(v.key) ? 'secret' as const : 'default' as const,
+        type: isSecretKey(v.key) ? 'secret' as const : 'default' as const,
         enabled: true as const,
       })),
     _postman_variable_scope: 'environment',

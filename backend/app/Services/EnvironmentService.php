@@ -65,17 +65,30 @@ class EnvironmentService extends BaseService
      * environments are read: a member's local keys stay private (ADR 037 §3). */
     private function seedVariableKeysFromSiblings(Project $project, Environment $environment): void
     {
-        $existingKeys = EnvironmentVariable::query()
+        $existing = EnvironmentVariable::query()
             ->whereIn('environment_id', $project->environments()->whereNull('owner_id')->where('id', '!=', $environment->id)->pluck('id'))
-            ->distinct()
-            ->pluck('key');
+            ->get(['key', 'is_secret'])
+            ->groupBy('key');
 
-        if ($existingKeys->isEmpty()) {
+        if ($existing->isEmpty()) {
             return;
         }
 
+        // The Secret switch is a property of the key (VAR-SECRET-FLAG): a copy keeps it. True wins, and
+        // "not secret" is copied only when every shared copy says so, so no copy loses a name-based mask.
+        // A member's private local environment only ever receives `true`: another member's "not secret"
+        // must never unmask what that member keeps there.
+        $private = $environment->owner_id !== null;
         $environment->variables()->createMany(
-            $existingKeys->map(fn (string $key) => ['key' => $key, 'value' => null])->all()
+            $existing->map(function ($rows, $key) use ($private) {
+                $flag = $rows->contains('is_secret', true) ? true : ($rows->every(fn ($row) => $row->getAttribute('is_secret') === false) ? false : null);
+
+                return [
+                    'key' => (string) $key,
+                    'value' => null,
+                    'is_secret' => $private && $flag !== true ? null : $flag,
+                ];
+            })->values()->all()
         );
     }
 

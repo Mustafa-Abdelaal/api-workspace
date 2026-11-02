@@ -20,6 +20,8 @@ class VariableOverrideResource extends JsonResource
             'environment_id' => $override->getAttribute('environment_id'),
             'key' => $this->key,
             'value' => $this->value,
+            // Null = not set: the client guesses from the name (VAR-SECRET-FLAG).
+            'is_secret' => $override->getAttribute('is_secret'),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

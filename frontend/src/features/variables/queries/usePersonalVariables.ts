@@ -40,7 +40,7 @@ export function useGlobalVariableList() {
 export function useCreateGlobalVariable() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { key: string; value: string | null }) => createGlobalVariable(payload),
+    mutationFn: (payload: { key: string; value: string | null; is_secret?: boolean | null }) => createGlobalVariable(payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: globalVariableQueryKey })
       toast.success('Variable saved')
@@ -52,7 +52,7 @@ export function useCreateGlobalVariable() {
 export function useUpdateGlobalVariable() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { key?: string; value?: string | null; is_secret?: boolean | null } }) =>
       updateGlobalVariable(id, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: globalVariableQueryKey })
@@ -113,7 +113,7 @@ export function useVariableOverrideList(projectId: string | null) {
 export function useCreateVariableOverride(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (payload: { key: string; value: string | null; environment_id?: string | null }) =>
+    mutationFn: (payload: { key: string; value: string | null; is_secret?: boolean | null; environment_id?: string | null }) =>
       createVariableOverride(projectId, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })
@@ -125,7 +125,7 @@ export function useCreateVariableOverride(projectId: string) {
 export function useUpdateVariableOverride(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: { value?: string | null; environment_id?: string | null } }) =>
+    mutationFn: ({ id, payload }: { id: string; payload: { value?: string | null; is_secret?: boolean | null; environment_id?: string | null } }) =>
       updateVariableOverride(id, payload),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: variableOverrideQueryKey(projectId) })

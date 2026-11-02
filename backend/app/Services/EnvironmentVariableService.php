@@ -35,7 +35,7 @@ class EnvironmentVariableService extends BaseService
         $this->validateBeforeCreate($environment, $dto);
 
         $variable = $environment->variables()->create($dto->toArray());
-        $this->propagateKeyToSiblings($environment, $dto->key);
+        $this->propagateKeyToSiblings($environment, $dto->key, $variable->getAttribute('is_secret'));
 
         return $variable;
     }
@@ -60,6 +60,9 @@ class EnvironmentVariableService extends BaseService
 
         if (array_key_exists('key', $data) && $data['key'] !== $oldKey) {
             $this->renameKeyOnSiblings($environmentVariable->environment, $oldKey, $data['key']);
+        }
+        if (array_key_exists('is_secret', $data)) {
+            $this->setSecretOnSiblings($environmentVariable->environment, $environmentVariable->key, $environmentVariable->getAttribute('is_secret'));
         }
 
         return $environmentVariable;
@@ -88,10 +91,15 @@ class EnvironmentVariableService extends BaseService
             return false;
         }
 
-        $existing = $this->getQuery()->whereIn('environment_id', $environmentIds)->where('key', $key)->get(['environment_id', 'key']);
+        $existing = $this->getQuery()->whereIn('environment_id', $environmentIds)->where('key', $key)->get(['environment_id', 'key', 'is_secret']);
         $spelling = $existing->contains('key', $key) ? $key : ($existing->first()->key ?? $key);
+        $shared = $project->environments()->whereNull('owner_id')->pluck('id');
+        $sharedFlag = $this->mergedSecretFlag($existing->whereIn('environment_id', $shared)->pluck('is_secret'));
+        $localIds = $project->environments()->whereNotNull('owner_id')->pluck('id');
         foreach ($environmentIds->diff($existing->pluck('environment_id')) as $environmentId) {
-            $this->getQuery()->create(['environment_id' => $environmentId, 'key' => $spelling, 'value' => $value]);
+            // The key's Secret switch is copied (VAR-SECRET-FLAG); a private local environment only ever receives `true`.
+            $flag = $localIds->contains($environmentId) && $sharedFlag !== true ? null : $sharedFlag;
+            $this->getQuery()->create(['environment_id' => $environmentId, 'key' => $spelling, 'value' => $value, 'is_secret' => $flag]);
         }
 
         return true;
@@ -102,7 +110,7 @@ class EnvironmentVariableService extends BaseService
     public function createInLocalEnvironmentForImport(Environment $environment, string $key, ?string $value): void
     {
         if (! $this->getQuery()->where('environment_id', $environment->id)->where('key', $key)->exists()) {
-            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value]);
+            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value, 'is_secret' => $this->importedSecretFlag($environment, $key)]);
         }
     }
 
@@ -113,10 +121,35 @@ class EnvironmentVariableService extends BaseService
         /** @var EnvironmentVariable|null $variable */
         $variable = $this->getQuery()->where('environment_id', $environment->id)->where('key', $key)->first();
         if ($variable === null) {
-            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value]);
+            $this->getQuery()->create(['environment_id' => $environment->id, 'key' => $key, 'value' => $value, 'is_secret' => $this->importedSecretFlag($environment, $key)]);
         } elseif ($variable->value === null || $variable->value === '') {
             $variable->update(['value' => $value]);
         }
+    }
+
+    /** The Secret switch a row created by an import path starts with (VAR-SECRET-FLAG): the key's
+     *  switch across the project's shared environments; a private local environment only ever gets `true`. */
+    private function importedSecretFlag(Environment $environment, string $key): ?bool
+    {
+        $flag = $this->mergedSecretFlag(
+            $this->getQuery()
+                ->whereIn('environment_id', $environment->project->environments()->whereNull('owner_id')->pluck('id'))
+                ->where('key', $key)
+                ->pluck('is_secret')
+        );
+
+        return $environment->owner_id !== null && $flag !== true ? null : $flag;
+    }
+
+    /** One switch for the copies of a key: Secret if any copy is, "not secret" only when every copy says so
+     *  (no copy loses a name-based mask), else not set. */
+    private function mergedSecretFlag(\Illuminate\Support\Collection $flags): ?bool
+    {
+        if ($flags->contains(fn ($flag) => $flag === true)) {
+            return true;
+        }
+
+        return $flags->isNotEmpty() && $flags->every(fn ($flag) => $flag === false) ? false : null;
     }
 
     /** The environments whose key set mirrors `$environment`'s: every other environment of the
@@ -134,16 +167,36 @@ class EnvironmentVariableService extends BaseService
     /** Keeps every environment in the project holding the same set of variable keys
      * (mirrors EnvironmentService::seedVariableKeysFromSiblings for the reverse
      * direction): a key added to one environment is added to its siblings too,
-     * with an empty value — values always stay per-environment. */
-    private function propagateKeyToSiblings(Environment $environment, string $key): void
+     * with an empty value — values always stay per-environment. The Secret switch is copied
+     * to shared siblings; a member's private local environment only ever receives `true`
+     * (VAR-SECRET-FLAG): another member's "not secret" must never unmask what that member keeps there. */
+    private function propagateKeyToSiblings(Environment $environment, string $key, ?bool $isSecret = null): void
     {
-        $siblingIds = $environment->project->environments()
+        $siblings = $environment->project->environments()
             ->whereIn('id', $this->mirroredSiblingIds($environment))
             ->whereDoesntHave('variables', fn ($q) => $q->where('key', $key))
-            ->pluck('id');
+            ->get(['id', 'owner_id']);
 
-        foreach ($siblingIds as $siblingId) {
-            EnvironmentVariable::create(['environment_id' => $siblingId, 'key' => $key, 'value' => null]);
+        foreach ($siblings as $sibling) {
+            $flag = $sibling->owner_id === null || $isSecret === true ? $isSecret : null;
+            EnvironmentVariable::create(['environment_id' => $sibling->id, 'key' => $key, 'value' => null, 'is_secret' => $flag]);
+        }
+    }
+
+    /** The Secret switch belongs to the key, like the key set itself (VAR-SECRET-FLAG): switching it
+     * on one environment's variable switches it on the same key in every other shared environment.
+     * A member's private local environment is only ever switched ON: an editor's "not secret" (or a
+     * cleared switch) must not unmask a value that member keeps there, nor overwrite a Secret they set. */
+    private function setSecretOnSiblings(Environment $environment, string $key, ?bool $isSecret): void
+    {
+        $mirrored = $this->mirroredSiblingIds($environment);
+        $shared = Environment::query()->whereIn('id', $mirrored)->whereNull('owner_id')->pluck('id');
+
+        EnvironmentVariable::query()->whereIn('environment_id', $shared)->where('key', $key)->update(['is_secret' => $isSecret]);
+
+        if ($isSecret === true) {
+            $local = Environment::query()->whereIn('id', $mirrored)->whereNotNull('owner_id')->pluck('id');
+            EnvironmentVariable::query()->whereIn('environment_id', $local)->where('key', $key)->update(['is_secret' => true]);
         }
     }
 
@@ -162,6 +215,10 @@ class EnvironmentVariableService extends BaseService
             }
 
             if ($sibling->variables()->where('key', $newKey)->exists()) {
+                // The surviving row keeps its place, and a Secret from either copy is kept (VAR-SECRET-FLAG).
+                if ($existing->getAttribute('is_secret') === true) {
+                    $sibling->variables()->where('key', $newKey)->update(['is_secret' => true]);
+                }
                 $existing->delete();
             } else {
                 $existing->update(['key' => $newKey]);

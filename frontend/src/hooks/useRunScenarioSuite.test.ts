@@ -11,6 +11,7 @@ import { environmentListQueryKey } from '@/features/variables/queries/useEnviron
 import { mockUser, mockProjects, mockGlobalVariables, setMockGlobalVariables, mockVariableOverrides, setMockVariableOverrides, authAreasHandler, makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import type { ScenarioSuite } from '@/types/scenario'
 import { computeRunOutcome } from '@/lib/scenarioRunOutcome'
@@ -1171,6 +1172,42 @@ describe('useRunScenarioSuite', () => {
     // The whole `Authorization` value it sent is masked where a response echoes it.
     expect(capturedBody?.steps[1].threads[0].responseBody).toBe('{"echo":"[redacted]"}')
     expect(capturedBody?.steps[1].assertionResults?.perThread[0][0].label).toContain('[redacted]')
+  })
+
+  it('saves a run variable masked in History when its Secret switch is on, though its name looks harmless (VAR-SECRET-FLAG)', async () => {
+    const pinSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [
+        { ...suite.steps[0], extract: [
+          { jsonPath: 'data.pin', variableKey: 'pin', scope: 'workflow' },
+          { jsonPath: 'data.cart', variableKey: 'cartId', scope: 'workflow' },
+        ] },
+        suite.steps[1],
+      ],
+    }
+    let capturedBody: { thread_variables: Record<string, string> } | undefined
+    server.use(
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'pv1', project_id: 'proj-1', key: 'pin', value: '', is_secret: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(STEP_ONE_URL, () => HttpResponse.json({ data: { pin: '482913', cart: 'cart-77' } }, { status: 200 })),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+      http.post(`${API}/scenario-suites/:suiteId/runs`, async ({ request }) => {
+        capturedBody = (await request.json()) as typeof capturedBody
+        return HttpResponse.json({ data: { id: 'run-1' } }, { status: 201 })
+      }),
+    )
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(pinSuite))
+    await waitFor(() => expect(queryClient.getQueryData(projectVariableQueryKey('proj-1'))).toBeDefined())
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    await waitFor(() => expect(capturedBody).toBeDefined())
+    expect(result.current.run?.threadVariables.pin).toBe('482913')
+    expect(capturedBody?.thread_variables).toEqual({ pin: '[redacted]', cartId: 'cart-77' })
   })
 
   it('persists the name of the environment the run used (ADR 037 §6.2)', async () => {

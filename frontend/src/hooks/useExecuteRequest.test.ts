@@ -488,6 +488,67 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].lastExecutedBodySecrets).toEqual(['pw1', 'live-api-key-9'])
   })
 
+  /** Sends a form body of `{{key}}` to TEST_URL in proj-1 and returns the request body History persisted. */
+  async function sendSecretBodyAndReadHistory(key: string, waitFor_: (queryClient: QueryClient) => Promise<void>) {
+    let historyBody: { request_body: string | null } | null = null
+    server.use(
+      http.post(TEST_URL, () => HttpResponse.json({ ok: true })),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { request_body: string | null }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'POST', url: TEST_URL,
+            request_headers: {}, request_body: historyBody.request_body, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'form' },
+      formRows: { [TAB_ID]: [{ id: 'r1', key, value: `{{${key}}}`, enabled: true }] },
+    })
+    const { queryClient, result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001', projectId: 'proj-1' }),
+    )
+    await waitFor_(queryClient)
+    await act(async () => { await result.current.execute() })
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    return JSON.parse(historyBody!.request_body!) as Record<string, string>
+  }
+
+  it('masks the body value of a variable switched to Secret although its name looks harmless (VAR-SECRET-FLAG)', async () => {
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeEnvVar('pin', '482913'), is_secret: true }] }),
+      ),
+    )
+    activateEnvironment('env-1')
+
+    const saved = await sendSecretBodyAndReadHistory('pin', (queryClient) =>
+      waitFor(() => expect(queryClient.getQueryData(environmentVariableQueryKey('env-1'))).toBeDefined()))
+
+    expect(saved).toEqual({ pin: '[redacted]' })
+  })
+
+  it("keeps a private override of a shared 'not secret' key masked in History: the editor's switch must not unmask your own copy (VAR-SECRET-FLAG)", async () => {
+    seedGlobals([])
+    setMockVariableOverrides('proj-1', [{ key: 'api_key', value: 'my-real-key-123' }])
+    server.use(
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [{ ...makeProjectVar('api_key', 'public-sandbox-key'), is_secret: false }] }),
+      ),
+    )
+
+    const saved = await sendSecretBodyAndReadHistory('api_key', async (queryClient) => {
+      await waitFor(() => expect(queryClient.getQueryData(variableOverrideQueryKey('proj-1'))).toBeDefined())
+      await waitFor(() => expect(queryClient.getQueryData(projectVariableQueryKey('proj-1'))).toBeDefined())
+    })
+
+    expect(saved).toEqual({ api_key: '[redacted]' })
+  })
+
   it("masks the response's credentials in shared history: Set-Cookie, a token-named header, body tokens and an echoed credential (HIST-MASK)", async () => {
     let historyBody: { response_headers: Record<string, string>; response_body: string } | null = null
     server.use(

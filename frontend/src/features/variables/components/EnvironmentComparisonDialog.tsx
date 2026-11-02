@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQueries } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { looksSecretLike } from '@/lib/headerDedupe'
+import { buildSecretKeyTest } from '@/lib/secretVariables'
 import { usesProjectDefault } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import {
@@ -59,6 +59,8 @@ export function EnvironmentComparisonDialog({ environments, projectId, open, onO
 
   const rows = useMemo(() => {
     const byEnv = envResults.map((r) => r.data ?? [])
+    // A key switched to Secret in the project or in any compared environment is masked in every column.
+    const isSecretKey = buildSecretKeyTest(projectVars, ...byEnv)
     const projectKeys = new Set(projectVars.map((v) => v.key.trim()))
     const projectValues = new Map(projectVars.map((v) => [v.key.trim(), v.value ?? '']))
     const keys = new Set<string>()
@@ -66,7 +68,7 @@ export function EnvironmentComparisonDialog({ environments, projectId, open, onO
     projectVars.forEach((v) => keys.add(v.key.trim()))
     const sortedKeys = Array.from(keys).sort((a, b) => a.localeCompare(b))
     return sortedKeys.map((key) => {
-      const secretLike = looksSecretLike(key)
+      const secretLike = isSecretKey(key)
       const projectValue = projectValues.get(key) ?? null
       const hasProjectValue = projectKeys.has(key)
       const envValues = byEnv.map((vars) => vars.find((v) => v.key === key)?.value ?? null)

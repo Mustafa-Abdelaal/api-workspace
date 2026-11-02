@@ -8,6 +8,7 @@ import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunL
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { looksSecretLike } from '@/lib/headerDedupe'
+import type { SecretKeyTest } from '@/lib/secretVariables'
 import { redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { saveTextFile, scenarioRunExportJson, scenarioRunFileName, scenarioRunJUnitXml } from '@/lib/scenarioRunExport'
 import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
@@ -30,6 +31,8 @@ interface ScenarioRunHistorySectionProps {
   canReRunFailedSteps?: boolean
   isRunning?: boolean
   onReRunFailedSteps?: (stepIds: string[]) => void
+  /** The project's Secret switches (`useSecretKeyTest`); the name guess when omitted. */
+  isSecretKey?: SecretKeyTest
 }
 
 /**
@@ -63,7 +66,6 @@ function isStepFailed(step: ScenarioStepRun): boolean {
 }
 
 const NO_SKIPPED_STEPS: ReadonlySet<string> = new Set()
-
 interface ScenarioRunHistoryRowProps {
   run: ScenarioRun
   suiteName: string
@@ -76,6 +78,7 @@ interface ScenarioRunHistoryRowProps {
   canReRunFailedSteps: boolean
   isRunning: boolean
   onReRunFailedSteps: (stepIds: string[]) => void
+  isSecretKey: SecretKeyTest
 }
 
 function ScenarioRunHistoryRow({
@@ -88,6 +91,7 @@ function ScenarioRunHistoryRow({
   canReRunFailedSteps,
   isRunning,
   onReRunFailedSteps,
+  isSecretKey,
 }: ScenarioRunHistoryRowProps) {
   const [expanded, setExpanded] = useState(false)
   const fraction = stepPassFraction(run.steps)
@@ -220,7 +224,7 @@ function ScenarioRunHistoryRow({
               {/* Runs saved since UX-workflow-secrets-in-run-history store credentials as
                   [redacted]; an older run's credential-like value is at least masked on screen. */}
               {Object.entries(run.thread_variables).map(([key, value]) => (
-                <ThreadVariableChip key={key} name={key} value={value} secret={looksSecretLike(key)} />
+                <ThreadVariableChip key={key} name={key} value={value} secret={isSecretKey(key)} />
               ))}
             </div>
           )}
@@ -278,6 +282,7 @@ export function ScenarioRunHistorySection({
   canReRunFailedSteps = true,
   isRunning = false,
   onReRunFailedSteps = () => {},
+  isSecretKey = looksSecretLike,
 }: ScenarioRunHistorySectionProps) {
   const { data: runs, isLoading, isError } = useScenarioRunList(suiteId)
   const [selectedRunIds, setSelectedRunIds] = useState<string[]>([])
@@ -372,6 +377,7 @@ export function ScenarioRunHistorySection({
                 canReRunFailedSteps={canReRunFailedSteps}
                 isRunning={isRunning}
                 onReRunFailedSteps={onReRunFailedSteps}
+                isSecretKey={isSecretKey}
               />
             ))}
           </div>

@@ -212,4 +212,40 @@ class GlobalVariableControllerTest extends TestCase
 
         $this->deleteJson("/api/global-variables/{$variable->id}")->assertStatus(401);
     }
+
+    // -------------------------------------------------------------------------
+    // Secret switch (VAR-SECRET-FLAG)
+    // -------------------------------------------------------------------------
+
+    public function test_secret_flag_is_null_by_default_stored_when_sent_and_updatable(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/global-variables', ['key' => 'keyword', 'value' => 'x'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', null);
+
+        $id = $this->actingAs($user)
+            ->postJson('/api/global-variables', ['key' => 'pin', 'value' => '1', 'is_secret' => true])
+            ->assertStatus(201)
+            ->assertJsonPath('data.is_secret', true)
+            ->json('data.id');
+
+        $this->actingAs($user)
+            ->putJson("/api/global-variables/{$id}", ['is_secret' => false])
+            ->assertStatus(200)
+            ->assertJsonPath('data.is_secret', false);
+        $this->assertDatabaseHas('global_variables', ['id' => $id, 'is_secret' => false, 'value' => '1']);
+    }
+
+    public function test_secret_flag_must_be_a_boolean(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->postJson('/api/global-variables', ['key' => 'pin', 'is_secret' => 'maybe'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['is_secret']);
+    }
 }
