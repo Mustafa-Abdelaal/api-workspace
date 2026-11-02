@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { interpolate, buildVariableMap, buildOverrideMap, applicableOverrides, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl, isReservedBaseUrlKey } from './interpolation'
+import { interpolate, buildVariableMap, buildOverrideMap, applicableOverrides, unwrapVariableKey, resolveBaseUrlSource, resolveEffectiveBaseUrl, isReservedBaseUrlKey, buildEnvironmentScope, usesProjectDefault } from './interpolation'
 import type { NamedVariableScopes } from './interpolation'
 
 // ── Core substitution ─────────────────────────────────────────────────────────
@@ -306,5 +306,44 @@ describe('applicableOverrides', () => {
       { id: 'c', environment_id: 'env-stg' },
     ]
     expect(applicableOverrides(rows, 'env-stg').map((r) => r.id)).toEqual(['c', 'a'])
+  })
+})
+
+describe('usesProjectDefault', () => {
+  const projectKeys = new Set(['token'])
+
+  it('is true for an empty or missing environment value when the project defines the key', () => {
+    expect(usesProjectDefault('token', null, projectKeys)).toBe(true)
+    expect(usesProjectDefault('token', '', projectKeys)).toBe(true)
+    expect(usesProjectDefault(' token ', undefined, projectKeys)).toBe(true)
+  })
+
+  it('is false when the environment has a value or the project does not define the key', () => {
+    expect(usesProjectDefault('token', 'e', projectKeys)).toBe(false)
+    expect(usesProjectDefault('token', ' ', projectKeys)).toBe(false)
+    expect(usesProjectDefault('token', '0', projectKeys)).toBe(false)
+    expect(usesProjectDefault('other', null, projectKeys)).toBe(false)
+  })
+})
+
+describe('buildEnvironmentScope', () => {
+  it('lets the project value apply when the environment value is null', () => {
+    const env = buildEnvironmentScope([{ key: 'token', value: null }], [{ key: 'token', value: 'p' }])
+    const project = buildVariableMap([{ key: 'token', value: 'p' }])
+    expect(interpolate('{{token}}', [env, project])).toBe('p')
+  })
+
+  it('keeps an empty value when the project has no variable of that key', () => {
+    expect(buildEnvironmentScope([{ key: 'token', value: '' }], [])).toEqual({ token: '' })
+  })
+
+  it('keeps the environment value over the project value', () => {
+    const env = buildEnvironmentScope([{ key: 'token', value: 'e' }], [{ key: 'token', value: 'p' }])
+    const project = buildVariableMap([{ key: 'token', value: 'p' }])
+    expect(interpolate('{{token}}', [env, project])).toBe('e')
+  })
+
+  it('matches a project key written with surrounding spaces', () => {
+    expect(buildEnvironmentScope([{ key: 'token', value: null }], [{ key: ' token ', value: 'p' }])).toEqual({})
   })
 })

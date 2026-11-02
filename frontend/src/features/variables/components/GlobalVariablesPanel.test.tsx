@@ -45,7 +45,7 @@ function makeEnv(id: string, name: string): Environment {
   return { id, project_id: 'proj-1', name, is_active: false, is_local: false, expires_at: null, created_at: '', updated_at: '' }
 }
 
-function makeEnvVar(id: string, key: string, value: string): EnvironmentVariable {
+function makeEnvVar(id: string, key: string, value: string | null): EnvironmentVariable {
   return { id, environment_id: 'env-1', key, value, created_at: '', updated_at: '' }
 }
 
@@ -361,6 +361,31 @@ describe('GlobalVariablesPanel', () => {
       )
       await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
       expect(within(section).getByRole('combobox', { name: 'Where your password applies' })).toHaveTextContent('Staging')
+    })
+
+    it('Override a shared variable lists the project value for an environment variable left empty', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+        http.get(`${API}/environments/env-1/variables`, () =>
+          HttpResponse.json({ data: [makeEnvVar('ev1', 'greeting', null)] }),
+        ),
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({
+            data: [{ id: 'pv1', project_id: 'proj-1', key: 'greeting', value: 'hello', created_at: '', updated_at: '' }],
+          }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+      renderPanel()
+      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+
+      await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
+      const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
+      await waitFor(() => expect(within(listbox).getByText('hello')).toBeInTheDocument())
+      expect(within(listbox).getAllByRole('option')).toHaveLength(1)
     })
 
     it('Override a shared variable applies in all environments when none is selected', async () => {

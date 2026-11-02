@@ -10,7 +10,7 @@ import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useRefreshAuthToken, type RefreshAuthTokenResult } from '@/hooks/useRefreshAuthToken'
 import { activeLoginOf, defaultLoginOf, hasLoginAutomation, loginAuthConfig, switcherArea } from '@/lib/authAreas'
-import { buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { useUIStore } from '@/lib/store'
 import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
@@ -76,7 +76,7 @@ export function useLoginSwitch(projectId: string | null) {
   const scopes = useMemo(() => [
     sessionOverrides,
     overrideScope,
-    buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+    buildEnvironmentScope(envVarRows, projectVarRows),
     buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
     globalScope,
   ], [sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope])

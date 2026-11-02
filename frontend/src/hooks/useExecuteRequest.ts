@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { formRowsToObject } from '@/lib/serializeBody'
-import { interpolate, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
+import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -200,7 +200,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // waiting for this hook's own rows to reflect it on next render.
     const sessionScope = sessionOverrides
     const userOverrideScope = fresh?.overrideRows ? buildOverrideMap(fresh.overrideRows, activeEnvironmentId) : overrideScope
-    const envScope = buildVariableMap((fresh?.envVarRows ?? envVarRows).map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const envScope = buildEnvironmentScope(fresh?.envVarRows ?? envVarRows, projectVarRows)
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const scopes = [...(fresh?.probe ? [fresh.probe] : []), sessionScope, userOverrideScope, envScope, projectScope, globalScope]
 
@@ -343,7 +343,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const currentScopes = [
         sessionOverrides,
         overrideScope,
-        buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        buildEnvironmentScope(envVarRows, projectVarRows),
         buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
         globalScope,
       ]
@@ -383,7 +383,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const currentScopes = [
         sessionOverrides,
         overrideScope,
-        buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+        buildEnvironmentScope(envVarRows, projectVarRows),
         buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
         globalScope,
       ]

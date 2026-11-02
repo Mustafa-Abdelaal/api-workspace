@@ -43,7 +43,7 @@ import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
-import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildVariableMap } from '@/lib/interpolation'
+import { resolveEffectiveBaseUrl, resolveBaseUrlSource, buildEnvironmentScope, buildVariableMap } from '@/lib/interpolation'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { canEditProject } from '@/lib/permissions'
 import { ApiError } from '@/lib/api'
@@ -521,7 +521,7 @@ export function WorkspacePage() {
     [sessionOverrides, displayGlobalScope],
   )
   const baseUrlScopeList = useMemo(() => {
-    const envScope = buildVariableMap(displayBaseUrlEnvVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const envScope = buildEnvironmentScope(displayBaseUrlEnvVars, displayBaseUrlProjectVars)
     const projectScope = buildVariableMap(displayBaseUrlProjectVars.map((v) => ({ key: v.key, value: v.value ?? '' })))
     return [baseUrlScopes.session, displayOverrideScope, envScope, projectScope, baseUrlScopes.global]
   }, [baseUrlScopes, displayOverrideScope, displayBaseUrlEnvVars, displayBaseUrlProjectVars])

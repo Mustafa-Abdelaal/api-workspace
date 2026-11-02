@@ -979,6 +979,44 @@ describe('useRunScenarioSuite', () => {
     expect(result.current.run?.unresolvedVariables).toEqual(['couponToken'])
   })
 
+  it('an empty environment value falls back to the project variable of the same key in a run', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ id: 'env-1', project_id: 'proj-1', name: 'Env', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'ev1', environment_id: 'env-1', key: 'greeting', value: null, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [{ id: 'pv1', project_id: 'proj-1', key: 'greeting', value: 'hello', created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/projects/proj-1/default-headers`, () => HttpResponse.json({ data: [] })),
+      http.get(STEP_ONE_URL, ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({ ok: true }, { status: 200 })
+      }),
+      http.get(STEP_TWO_URL, () => HttpResponse.json({ ok: true }, { status: 200 })),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    const greetingSuite: ScenarioSuite = {
+      ...suite,
+      thread_count: 1,
+      steps: [{ ...suite.steps[0], url: `${STEP_ONE_URL}?g={{greeting}}` }, suite.steps[1]],
+    }
+
+    const { result, queryClient } = renderHookWithProviders(() => useRunScenarioSuite(greetingSuite))
+    await waitFor(() => {
+      expect(queryClient.getQueryData(['project-variables', 'proj-1'])).toBeDefined()
+      expect(queryClient.getQueryData(['environment-variables', 'env-1'])).toBeDefined()
+    })
+    await act(async () => {
+      await result.current.execute()
+    })
+
+    expect(capturedUrl).toContain('g=hello')
+  })
+
   it("does not resolve variables from a foreign project's active environment (cross-project leak guard)", async () => {
     // `env-2` belongs to a different project than this suite ('proj-1') — the globally
     // selected `activeEnvironmentId` must not silently govern a suite from another project.

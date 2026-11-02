@@ -139,6 +139,33 @@ describe('useAllVariableSuggestions', () => {
     })
   })
 
+  it('an empty environment value shows the project value', async () => {
+    seedProject()
+    seedEnv()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/environments`, () =>
+        HttpResponse.json({ data: [{ id: ENV_ID, project_id: PROJECT_ID, name: 'Env', is_active: true, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/projects/${PROJECT_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'pv1', project_id: PROJECT_ID, key: 'host', value: 'proj-host', created_at: '', updated_at: '' },
+        ] }),
+      ),
+      http.get(`${API}/environments/${ENV_ID}/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'ev1', environment_id: ENV_ID, key: 'host', value: null, created_at: '', updated_at: '' },
+        ] }),
+      ),
+    )
+    const { result, queryClient } = renderHookWithProviders(() => useAllVariableSuggestions())
+    await waitFor(() => {
+      expect(queryClient.getQueryData(environmentVariableQueryKey(ENV_ID))).toBeDefined()
+    })
+    await waitFor(() => {
+      expect(result.current.filter((s) => s.key === 'host')).toEqual([{ key: 'host', value: 'proj-host', scope: 'project' }])
+    })
+  })
+
   // ── Deduplication ─────────────────────────────────────────────────────────
 
   it('deduplicates keys — env wins over global for same key', () => {

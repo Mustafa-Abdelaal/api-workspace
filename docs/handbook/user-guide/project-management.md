@@ -247,7 +247,7 @@ flowchart LR
 |---|---|---|
 | **Session** | This browser tab only, cleared when you close it | A value typed into a variable's hover field while no project is selected (Scratchpad) |
 | **Your overrides** | Your own account, per project and optionally per environment — only you can see or use them | Swapping a shared value for your own, e.g. logging in as yourself instead of the team's shared test user (see below) |
-| **Environment** | Server-side, tied to whichever environment is active, shared with the team | Things that differ per stage — per-stage tokens, feature flags. `baseUrl` is reserved here — it's the project's own Base URL field (see §2), not a per-environment value. |
+| **Environment** | Server-side, tied to whichever environment is active, shared with the team | Things that differ per stage — per-stage tokens, feature flags. `baseUrl` is reserved here — it's the project's own Base URL field (see §2), not a per-environment value. An environment value left empty uses the project variable of the same name, when there is one. |
 | **Project** | Server-side, shared across every environment in the project | Things that don't change between Local/Staging/Production but are specific to this API |
 | **Global** | Your own account — only you can see or use them | Personal defaults you want everywhere, in every project |
 

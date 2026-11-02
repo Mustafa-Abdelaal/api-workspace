@@ -8,7 +8,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useUIStore } from '@/lib/store'
-import { buildOverrideMap, buildVariableMap, isReservedBaseUrlKey, resolveEffectiveBaseUrl } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildOverrideMap, buildVariableMap, isReservedBaseUrlKey, resolveEffectiveBaseUrl } from '@/lib/interpolation'
 import { combineBaseAndPath, hasUnresolvedVariable } from '@/lib/urlUtils'
 import type { StepUrlContext } from '@/lib/stepDraft'
 import type { EnvironmentBaseUrl } from '@/lib/scratchpadSave'
@@ -27,6 +27,15 @@ function rowsToScope(rows: Array<{ key: string; value: string | null }>): Record
   return buildVariableMap(rows.filter((v) => !isReservedBaseUrlKey(v.key)).map((v) => ({ key: v.key, value: v.value ?? '' })))
 }
 
+/** `rowsToScope` for an environment: an empty value the project also defines is left out, so the
+ *  project variable applies (`buildEnvironmentScope`). */
+function rowsToEnvironmentScope(
+  rows: Array<{ key: string; value: string | null }>,
+  projectRows: Array<{ key: string; value: string | null }>,
+): Record<string, string> {
+  return buildEnvironmentScope(rows.filter((v) => !isReservedBaseUrlKey(v.key)), projectRows)
+}
+
 /** What a Workflow on `projectId` resolves step URLs against: the project's Base URL and the
  * same scope list a run uses (Session → overrides → governing environment → Project → Global,
  * `useRunScenarioSuite`), so the URL the card and the Run plan show is the one a run sends to
@@ -42,7 +51,7 @@ export function useWorkflowUrlContext(projectId: string): StepUrlContext {
   return useMemo(
     () => ({
       projectBaseUrl,
-      scopes: [sessionOverrides, overrideScope, rowsToScope(envVarRows), rowsToScope(projectVarRows), globalScope],
+      scopes: [sessionOverrides, overrideScope, rowsToEnvironmentScope(envVarRows, projectVarRows), rowsToScope(projectVarRows), globalScope],
     }),
     [projectBaseUrl, sessionOverrides, overrideScope, envVarRows, projectVarRows, globalScope],
   )
@@ -94,7 +103,7 @@ export function useEnvironmentBaseUrlEntries(
       if (!rows) return
       candidates.push({
         environmentId: env.id,
-        base: resolveEffectiveBaseUrl(projectBaseUrl, [buildOverrideMap(overrideRows, env.id), rowsToScope(rows), projectScope, globalScope]),
+        base: resolveEffectiveBaseUrl(projectBaseUrl, [buildOverrideMap(overrideRows, env.id), rowsToEnvironmentScope(rows, projectVarRows), projectScope, globalScope]),
       })
     })
     const entries: EnvironmentBaseUrl[] = []

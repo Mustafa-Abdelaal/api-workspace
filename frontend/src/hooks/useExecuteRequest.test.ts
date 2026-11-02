@@ -48,7 +48,7 @@ function makeProjectVar(key: string, value: string): ProjectVariable {
   return { id: `pv-${key}`, project_id: 'proj-1', key, value, created_at: '', updated_at: '' }
 }
 
-function makeEnvVar(key: string, value: string): EnvironmentVariable {
+function makeEnvVar(key: string, value: string | null): EnvironmentVariable {
   return { id: `ev-${key}`, environment_id: 'env-1', key, value, created_at: '', updated_at: '' }
 }
 
@@ -1370,6 +1370,47 @@ describe('useExecuteRequest', () => {
     await act(async () => { await result.current.execute() })
 
     expect(capturedHeader).toBe('env-ap')
+  })
+
+  it('an empty environment value falls back to the project variable of the same key', async () => {
+    let capturedHeader: string | null = null
+    server.use(
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({ data: [makeProjectVar('token', 'proj-token')] }),
+      ),
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('token', null)] }),
+      ),
+      http.get(TEST_URL, ({ request }) => {
+        capturedHeader = request.headers.get('Authorization')
+        return HttpResponse.json({})
+      }),
+    )
+
+    useUIStore.setState({
+      requestDrafts: {
+        [TAB_ID]: {
+          method: 'GET',
+          url: TEST_URL,
+          headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer {{token}}', enabled: true }],
+          body: '',
+        },
+      },
+    })
+    activateEnvironment('env-1')
+
+    const { queryClient, result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await waitFor(() => {
+      const d = queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey('env-1'))
+      expect(d?.length).toBeGreaterThan(0)
+    })
+    await waitFor(() => {
+      expect(queryClient.getQueryData(projectVariableQueryKey('proj-1'))).toBeDefined()
+    })
+
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedHeader).toBe('Bearer proj-token')
   })
 
   it('uses global scope when no active environment is set', async () => {

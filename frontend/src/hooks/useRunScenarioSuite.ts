@@ -6,7 +6,7 @@ import { listFieldsForEndpoint, listFieldsForResource } from '@/features/fields/
 import { fieldListForEndpointQueryKey, fieldListForResourceQueryKey } from '@/features/fields/queries/useFieldList'
 import { listEndpoints } from '@/features/endpoints/api'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
-import { buildOverrideMap, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildOverrideMap, buildVariableMap, unwrapVariableKey } from '@/lib/interpolation'
 import { buildExecutionRequest, type BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { evaluateBatchAssertions, evaluatePerThreadAssertions, type SchemaContract, type SchemaContractsByResourceId } from '@/lib/scenarioAssertions'
 import { buildResponseRoot, withBuiltinFieldLists } from '@/lib/responseContract'
@@ -290,8 +290,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   // the blocked-run banner reflect a just-fixed variable on dialog reopen without requiring
   // another Run click (Phase 6.2 P0-5 stale-banner follow-up).
   const envScope = useMemo(
-    () => buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
-    [envVarRows],
+    () => buildEnvironmentScope(envVarRows, projectVarRows),
+    [envVarRows, projectVarRows],
   )
   const projectScope = useMemo(
     () => buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
@@ -586,10 +586,9 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
           governingEnvironmentId,
         ),
         env: governingEnvironmentId
-          ? buildVariableMap(
-              (queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(governingEnvironmentId)) ?? envVarRows).map(
-                (v) => ({ key: v.key, value: v.value ?? '' }),
-              ),
+          ? buildEnvironmentScope(
+              queryClient.getQueryData<EnvironmentVariable[]>(environmentVariableQueryKey(governingEnvironmentId)) ?? envVarRows,
+              projectVarRows,
             )
           : envScope,
       })

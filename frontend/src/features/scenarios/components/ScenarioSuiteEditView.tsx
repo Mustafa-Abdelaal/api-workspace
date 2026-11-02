@@ -31,7 +31,7 @@ import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { listFieldsForDTO } from '@/features/fields/api'
 import { fieldListForDTOQueryKey } from '@/features/fields/queries/useFieldList'
 import { dispatch } from '@/lib/requestDispatcher'
-import { buildVariableMap } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildVariableMap, usesProjectDefault } from '@/lib/interpolation'
 import { buildExecutionRequest } from '@/lib/buildExecutionRequest'
 import { useUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
@@ -205,9 +205,10 @@ export function ScenarioSuiteEditView({
       seen.add(key)
       suggestions.push({ key, value: v.value, scope: 'override' })
     }
+    const projectKeys = new Set(projectVarRows.map((v) => v.key.trim()))
     for (const v of envVarRows) {
       const key = v.key.trim()
-      if (!key || seen.has(key)) continue
+      if (!key || seen.has(key) || usesProjectDefault(key, v.value, projectKeys)) continue
       seen.add(key)
       suggestions.push({ key, value: v.value ?? '', scope: 'env' })
     }
@@ -583,7 +584,7 @@ export function ScenarioSuiteEditView({
     // step still extracts into workflow scope count, the same rule as this step's chips and the
     // Run's pre-flight: a stale value can't shadow a variable the rule now writes to, and a
     // step can't read what only a later step extracts.
-    const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+    const envScope = buildEnvironmentScope(envVarRows, projectVarRows)
     const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
     const pool = useScenarioRunStore.getState().workflowVariables[tabId] ?? NO_WORKFLOW_VALUES
     const steps = form?.steps ?? []

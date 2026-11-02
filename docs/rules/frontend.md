@@ -170,6 +170,8 @@ When resolving `{{varName}}` in a URL, header, or any value field, apply this pr
 4. **Project variables** — from the backend, keyed by `selectedProjectId`
 5. **Global variables** — per-user server state (`/api/global-variables`, ADR 024)
 
+An environment row with an empty value is left out of the environment scope when the project has a variable of the same key, so the project value applies (`buildEnvironmentScope` / `usesProjectDefault`, `lib/interpolation.ts`); build every environment scope through `buildEnvironmentScope`, never `buildVariableMap`. With no project variable of that key the empty value still resolves to `''`.
+
 `sessionOverrides` is stored in Zustand only — never in `localStorage` or any backend. Interpolation is the pure `interpolate()` (`lib/interpolation.ts`); new resolvers get their scopes from `usePersonalVariableScopes(projectId)`, never by reading the queries directly (review rule FE-02).
 
 ### Variable Autocomplete

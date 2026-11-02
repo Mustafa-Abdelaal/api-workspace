@@ -4,6 +4,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
+import { usesProjectDefault } from '@/lib/interpolation'
 
 export interface VariableSuggestion {
   key: string
@@ -60,9 +61,11 @@ export function useAllVariableSuggestions(projectId?: string): VariableSuggestio
       suggestions.push({ key: k, value: v.value, scope: 'override' })
     }
 
+    // An empty environment value defers to the project variable of the same key (Send's rule).
+    const projectKeys = new Set(projectVars.map((v) => v.key.trim()))
     for (const v of envVars) {
       const k = v.key.trim()
-      if (!k || seen.has(k)) continue
+      if (!k || seen.has(k) || usesProjectDefault(k, v.value, projectKeys)) continue
       seen.add(k)
       suggestions.push({ key: k, value: v.value ?? '', scope: 'env' })
     }

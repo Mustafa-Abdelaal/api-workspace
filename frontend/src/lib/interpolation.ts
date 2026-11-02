@@ -169,6 +169,44 @@ export function buildVariableMap(
   return map
 }
 
+/**
+ * True when an environment variable's value is "not set here" and the project defines the same
+ * key, so the project variable is the value that applies. Environments mirror each other's keys
+ * (adding a key to one adds it, empty, to its siblings), so an empty environment value means
+ * "use the default", never "resolve to an empty string". With no project variable of that key an
+ * empty value stays what it is. This is the one place that decides it — Send (via
+ * `buildEnvironmentScope`), the suggestions and the override picker all call it.
+ */
+export function usesProjectDefault(
+  key: string,
+  envValue: string | null | undefined,
+  projectKeys: ReadonlySet<string>,
+): boolean {
+  return !envValue && projectKeys.has(key.trim())
+}
+
+/**
+ * Builds the Active-environment scope from an environment's rows: like `buildVariableMap`, but a
+ * row for which `usesProjectDefault` is true is left out, so the project scope below it supplies
+ * the value. Use it for every environment scope; project and global scopes keep using
+ * `buildVariableMap`.
+ */
+export function buildEnvironmentScope(
+  envRows: Array<{ key: string; value: string | null }>,
+  projectRows: Array<{ key: string; value: string | null }>,
+): Record<string, string> {
+  const projectKeys = new Set<string>()
+  for (const row of projectRows) {
+    const k = row.key.trim()
+    if (k) projectKeys.add(k)
+  }
+  return buildVariableMap(
+    envRows
+      .filter((v) => !usesProjectDefault(v.key, v.value, projectKeys))
+      .map((v) => ({ key: v.key, value: v.value ?? '' })),
+  )
+}
+
 /** The user's Variable Overrides that apply in `environmentId` (`null` = no environment
  *  selected), in priority order: that environment's own overrides first, then the
  *  all-environments ones (`environment_id` null or absent). Overrides of other

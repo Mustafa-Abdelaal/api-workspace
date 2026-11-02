@@ -3,7 +3,7 @@ import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff,
 import { toast } from 'sonner'
 import { toastSaveError } from '@/lib/toastError'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
-import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
+import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey, usesProjectDefault } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import { Input } from '@/components/ui/input'
@@ -74,9 +74,11 @@ function useOverridableVariables(projectId: string | null): { variables: Variabl
   const variables = useMemo(() => {
     const seen = new Set<string>()
     const out: VariableSuggestion[] = []
+    // An empty environment value defers to the project variable of the same key, as Send does.
+    const projectKeys = new Set(projectVars.map((v) => v.key.trim()))
     for (const v of envVars) {
       const k = v.key.trim()
-      if (!k || seen.has(k)) continue
+      if (!k || seen.has(k) || usesProjectDefault(k, v.value, projectKeys)) continue
       seen.add(k)
       out.push({ key: k, value: v.value ?? '', scope: 'env' })
     }

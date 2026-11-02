@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
-import { interpolate, buildVariableMap, resolveEffectiveBaseUrl, unwrapVariableKey } from '@/lib/interpolation'
+import { interpolate, buildEnvironmentScope, buildVariableMap, resolveEffectiveBaseUrl, unwrapVariableKey } from '@/lib/interpolation'
 import { combineBaseAndPath } from '@/lib/urlUtils'
 import { dispatch } from '@/lib/requestDispatcher'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -97,7 +97,7 @@ export function useRefreshAuthToken({
     setError(null)
 
     try {
-      const envScope = buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
+      const envScope = buildEnvironmentScope(envVarRows, projectVarRows)
       const projectScope = buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' })))
       const scopes = [sessionOverrides, overrideScope, envScope, projectScope, globalScope]
 

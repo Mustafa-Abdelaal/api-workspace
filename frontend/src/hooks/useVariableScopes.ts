@@ -4,7 +4,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
 import { useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
-import { buildVariableMap } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildVariableMap } from '@/lib/interpolation'
 
 /** The full variable scope chain for a project, in resolution order — Session → your
  *  overrides → governing Environment → Project → Global — the same chain
@@ -22,7 +22,7 @@ export function useVariableScopes(projectId: string | null): Array<Record<string
     () => [
       sessionOverrides,
       overrideScope,
-      buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+      buildEnvironmentScope(envVarRows, projectVarRows),
       buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
       globalScope,
     ],

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
-import { buildVariableMap } from '@/lib/interpolation'
+import { buildEnvironmentScope, buildVariableMap } from '@/lib/interpolation'
 import { dispatch, DISPATCH_CANCELLED_MESSAGE } from '@/lib/requestDispatcher'
 import { redactSharedResponseHeaders, redactTokenExchange } from '@/lib/headerDedupe'
 import {
@@ -110,7 +110,7 @@ export function useOAuth2Token({ projectId, endpointId }: UseOAuth2TokenOptions)
     const scopes = [
       sessionOverrides,
       overrideScope,
-      buildVariableMap(envVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
+      buildEnvironmentScope(envVarRows, projectVarRows),
       buildVariableMap(projectVarRows.map((v) => ({ key: v.key, value: v.value ?? '' }))),
       globalScope,
     ]
