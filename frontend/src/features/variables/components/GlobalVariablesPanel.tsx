@@ -1,7 +1,7 @@
-import { useState, useEffect, useId, useMemo, useRef } from 'react'
+import { useState, useEffect, useId, useMemo, useRef, type ReactNode } from 'react'
 import { X, Plus, ChevronRight, ChevronDown, Columns3, Globe, Info, Eye, EyeOff, AlertTriangle, Lock, UserRoundPen, UserRoundPlus } from 'lucide-react'
 import { toast } from 'sonner'
-import { toastSaveError } from '@/lib/toastError'
+import { toastApiError, toastSaveError } from '@/lib/toastError'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { isBaseUrlNearMiss, isReservedBaseUrlKey, unwrapVariableKey, usesProjectDefault } from '@/lib/interpolation'
 import { Button } from '@/components/ui/button'
@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { EnvironmentComparisonDialog } from './EnvironmentComparisonDialog'
 import {
@@ -35,11 +36,15 @@ import {
   useCreateEnvironmentVariable,
   useUpdateEnvironmentVariable,
   useDeleteEnvironmentVariable,
-  useCreateVariableInAllEnvironments,
 } from '@/features/variables/queries/useEnvironments'
 import { ApiError } from '@/lib/api'
 import { looksSecretLike } from '@/lib/headerDedupe'
-import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
+import {
+  useProjectVariableList,
+  useCreateProjectVariable,
+  useUpdateProjectVariable,
+  useDeleteProjectVariable,
+} from '@/features/variables/queries/useProjectVariables'
 import {
   useGlobalVariableList,
   useCreateGlobalVariable,
@@ -705,77 +710,188 @@ function BaseUrlInput({
   )
 }
 
-// ── Bulk "Add Variable" — seeds a variable into every environment at once ─────
+// ── Project variables section (one value shared by every environment) ────────
 
-function AddVariableToAllEnvironments({ environments, canEdit }: { environments: Environment[]; canEdit: boolean }) {
+function ProjectVariablesSection({
+  projectId,
+  canEdit,
+  actions,
+}: {
+  projectId: string
+  canEdit: boolean
+  /** Rendered right-aligned on the footer row, next to Add Project Variable (the Compare button). */
+  actions?: ReactNode
+}) {
+  const { data: projectVars = [], isLoading, isError, isFetching } = useProjectVariableList(projectId)
+  const variableSuggestions = useAllVariableSuggestions()
+  const create = useCreateProjectVariable(projectId)
+  const update = useUpdateProjectVariable(projectId)
+  const remove = useDeleteProjectVariable(projectId)
   const [adding, setAdding] = useState(false)
   const [draft, setDraft] = useState({ key: '', value: '' })
-  const create = useCreateVariableInAllEnvironments(environments)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+  // Set by Escape so the blur that follows the pending row unmounting does not commit it.
+  const cancelledRef = useRef(false)
+  // The pending row replaces the Add button; hand focus back to it when the row closes.
+  useFocusOnClose(adding, addButtonRef)
 
-  if (!canEdit) return null
-
-  function commit() {
-    const key = draft.key.trim()
-    // `baseUrl` is reserved (see isReservedBaseUrlKey) — a row created here would be
-    // filtered out of every environment's variable list immediately, which would look
-    // like the row silently vanished. Explain instead of letting that happen.
-    if (key && isReservedBaseUrlKey(key)) {
-      toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
-    } else if (key) {
-      create.mutate({ key, value: draft.value || null })
-    }
+  function closePending() {
     setAdding(false)
     setDraft({ key: '', value: '' })
   }
 
-  if (!adding) {
-    return (
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 px-2 text-xs text-muted-foreground self-start flex items-center gap-1"
-        onClick={() => setAdding(true)}
-        disabled={environments.length === 0}
-        title={environments.length === 0 ? 'Add an environment first' : 'Creates this variable in every environment below'}
-      >
-        <Plus size={11} />
-        Add Variable
-      </Button>
-    )
+  function cancelPending() {
+    cancelledRef.current = true
+    closePending()
+  }
+
+  function commitPending() {
+    if (cancelledRef.current) return
+    const key = draft.key.trim()
+    if (!key) {
+      // Blank name = nothing to send.
+    } else if (isReservedBaseUrlKey(key)) {
+      // `baseUrl` is reserved (see isReservedBaseUrlKey) — a row created here would be
+      // filtered out of the list immediately, which would look like it silently vanished.
+      toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+    } else if (projectVars.some((v) => v.key === key)) {
+      toast.error(`"${key}" is already a project variable`)
+    } else {
+      create.mutate({ key, value: draft.value || null }, { onError: (error) => { toastApiError(error) } })
+    }
+    closePending()
   }
 
   return (
-    <div
-      className="flex items-center gap-1"
-      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commit() }}
-    >
-      <Input
-        className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
-        placeholder="variable_name"
-        value={draft.key}
-        autoFocus
-        onChange={(e) => setDraft((d) => ({ ...d, key: e.target.value }))}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-        aria-label="Variable name"
-      />
-      <Input
-        className="flex-1 h-7 font-mono text-xs"
-        placeholder="value (used to seed every environment)"
-        value={draft.value}
-        onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur() }}
-        aria-label="Variable value"
-      />
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-        onClick={() => { setAdding(false); setDraft({ key: '', value: '' }) }}
-        aria-label="Cancel add variable"
-      >
-        <X className="w-3 h-3" />
-      </Button>
-    </div>
+    <section aria-label="Project variables" className="flex flex-col gap-1 px-2 pt-2 pb-1 border-b border-border/50 shrink-0">
+      <div className="flex items-center gap-1 px-1">
+        <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide flex-1">Project variables</span>
+        <span title="One value shared by every environment. An environment that sets its own value uses that instead.">
+          <Info aria-hidden="true" className="h-3 w-3 text-muted-foreground cursor-default shrink-0" />
+          <span className="sr-only">One value shared by every environment. An environment that sets its own value uses that instead.</span>
+        </span>
+      </div>
+      {isLoading ? (
+        <p className="text-xs text-muted-foreground px-1 py-1">Loading…</p>
+      ) : isError ? (
+        <p className="text-xs text-destructive px-1 py-1">Couldn't load the project variables.</p>
+      ) : (
+        <>
+          {projectVars.length === 0 && !adding && !isFetching && !create.isPending && (
+            <p className="text-xs text-muted-foreground px-1 py-1">No project variables yet.</p>
+          )}
+          {!canEdit && projectVars.map((v) => (
+            <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
+              <span className="w-32 shrink-0 h-7 flex items-center font-mono text-[13px] font-medium text-foreground truncate" title={v.key}>{v.key}</span>
+              {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+              <MaskedVariableValue value={v.value ?? ''} />
+            </div>
+          ))}
+          {canEdit && projectVars.map((v) => (
+            <div key={v.id} data-variable-key={v.key} className="flex items-center gap-1">
+              <Input className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground" placeholder="variable_name" defaultValue={v.key} title={v.key}
+                onBlur={(e) => {
+                  if (e.target.value === v.key) return
+                  // Same guards as an environment row's rename: never send a blank key, and
+                  // `baseUrl` is reserved, so revert instead of silently dropping the rename.
+                  if (!e.target.value.trim()) {
+                    e.target.value = v.key
+                    return
+                  }
+                  if (isReservedBaseUrlKey(e.target.value)) {
+                    toast.error('"baseUrl" is reserved for the project\'s own Base URL — edit it in the Base URL field above, or in Project Settings.')
+                    e.target.value = v.key
+                    return
+                  }
+                  const input = e.target
+                  update.mutate({ id: v.id, payload: { key: input.value.trim() } }, {
+                    onError: (error) => {
+                      // The server refused the rename (e.g. it differs only by letter case): show the saved key again.
+                      input.value = v.key
+                      toastApiError(error)
+                    },
+                  })
+                }}
+                aria-label="Variable name" />
+              {isBaseUrlNearMiss(v.key) && <BaseUrlNearMissWarning variableKey={v.key} />}
+              <EditableVariableValue
+                initialValue={v.value ?? ''}
+                onCommit={(value) => update.mutate({ id: v.id, payload: { value: value || null } }, { onError: (error) => { toastApiError(error) } })}
+                suggestions={variableSuggestions}
+                secretLike={looksSecretLike(v.key)}
+              />
+              <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={(e) => {
+                  // The row is about to go: put focus on the next row (else the previous, else the Add button).
+                  const row = e.currentTarget.closest('[data-variable-key]')
+                  const sibling = (row?.nextElementSibling?.hasAttribute('data-variable-key') ? row.nextElementSibling : null)
+                    ?? (row?.previousElementSibling?.hasAttribute('data-variable-key') ? row.previousElementSibling : null)
+                  const target = sibling?.querySelector<HTMLElement>('input, button') ?? addButtonRef.current
+                  target?.focus()
+                  remove.mutate(v.id, { onError: (error) => { toastApiError(error) } })
+                }} aria-label="Remove variable">
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          ))}
+          {canEdit && adding && (
+            <div
+              className="flex items-center gap-1"
+              onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) commitPending() }}
+            >
+              <Input
+                className="w-32 shrink-0 h-7 font-mono text-[13px] font-medium text-foreground"
+                placeholder="variable_name"
+                value={draft.key}
+                autoFocus
+                onChange={(e) => setDraft((d) => ({ ...d, key: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  if (e.key === 'Escape') cancelPending()
+                }}
+                aria-label="Variable name"
+              />
+              <Input
+                className="flex-1 h-7 font-mono text-xs"
+                placeholder="value"
+                value={draft.value}
+                onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  if (e.key === 'Escape') cancelPending()
+                }}
+                aria-label="Variable value"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
+                onClick={cancelPending}
+                aria-label="Cancel add project variable"
+              >
+                <X className="w-3 h-3" />
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+      <div className="flex items-center justify-between gap-1">
+        {canEdit && !adding ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground flex items-center gap-1"
+            ref={addButtonRef}
+            onClick={() => { cancelledRef.current = false; setAdding(true) }}
+            title="Creates one variable shared by every environment"
+          >
+            <Plus size={11} />
+            Add Project Variable
+          </Button>
+        ) : <span />}
+        {actions}
+      </div>
+    </section>
   )
 }
 
@@ -1082,10 +1198,10 @@ function EnvVariables({ env, canEdit, prefill }: { env: Environment; canEdit: bo
 }
 
 // ── Project tab (environment-organized) ────────────────────────────────────────
-// Merges the former separate "Project" (flat, environment-independent variables)
-// and "Environments" tabs into one: every project variable now lives inside a
-// specific environment. "Add Variable" seeds the same key/value into every
-// environment at once; each environment's copy can then diverge independently.
+// Project variables (one value for every environment) live at the top under the
+// Base URL row, in ProjectVariablesSection. Below that, each environment lists
+// its own variables — an environment value left empty uses the project variable
+// of the same key. Add Environment remains at the bottom of the list.
 
 function ProjectTab() {
   const [expandedEnvId, setExpandedEnvId] = useState<string | null>(null)
@@ -1218,21 +1334,24 @@ function ProjectTab() {
         )}
       </div>
 
-      {/* Add Variable — seeds a variable into every environment below at once */}
-      <div className="px-2 pt-2 pb-1 border-b border-border/50 shrink-0 flex items-center justify-between gap-1">
-        <AddVariableToAllEnvironments environments={environments} canEdit={canEdit} />
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 shrink-0"
-          onClick={() => setCompareOpen(true)}
-          disabled={environments.length < 2}
-          title={environments.length < 2 ? 'Add a second environment to compare' : 'Compare variables across environments'}
-        >
-          <Columns3 size={11} />
-          Compare
-        </Button>
-      </div>
+      {/* Project variables — one value shared by every environment; Compare sits on its footer row */}
+      <ProjectVariablesSection
+        projectId={selectedProjectId}
+        canEdit={canEdit}
+        actions={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground gap-1 shrink-0"
+            onClick={() => setCompareOpen(true)}
+            disabled={environments.length < 2}
+            title={environments.length < 2 ? 'Add a second environment to compare' : 'Compare variables across environments'}
+          >
+            <Columns3 size={11} />
+            Compare
+          </Button>
+        }
+      />
 
       <div className="flex-1 overflow-y-auto">
         {environments.length === 0 && (

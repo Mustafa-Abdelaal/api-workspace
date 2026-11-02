@@ -293,11 +293,11 @@ workspace there. If a key already exists, your account's copy wins.
 </details>
 
 Switch to the **Project** tab. This is where the same Base URL field from the Overview tab is pinned
-at the top (editing it here updates that same field), followed by every environment in the project —
+at the top (editing it here updates that same field), then the **Project variables** list (one value shared by every environment), followed by every environment in the project —
 here, after renaming the two starter environments and adding a third, **Local**, **Production**, and
 **Staging**, with Local currently active (the filled green dot):
 
-![The Variables panel's Project tab: a pinned Base URL row, an Add Variable / Compare button row, and three environments — Local (active), Production, and Staging](images/project-management/27-environments-list.png)
+![The Variables panel's Project tab: a pinned Base URL row, an Add Project Variable / Compare row, and three environments — Local (active), Production, and Staging](images/project-management/27-environments-list.png)
 
 <details>
 <summary>⚙ Technical note</summary>

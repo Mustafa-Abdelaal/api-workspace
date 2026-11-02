@@ -617,61 +617,43 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.queryByLabelText('Project Base URL')).not.toBeInTheDocument()
   })
 
-  // ── Project tab — bulk "Add Variable" (seeds every environment) ──────────
+  // ── Project tab — Project variables (one value for every environment) ────────
 
-  it('Add Variable (top-level) is disabled when the project has no environments yet', async () => {
+  it('lists the project variables at the top of the Project tab', async () => {
     const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'abc', created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByText('No environments yet. Add one below.')).toBeInTheDocument())
-
-    expect(screen.getByRole('button', { name: /^add variable$/i })).toBeDisabled()
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    expect(await screen.findByDisplayValue('region')).toBeInTheDocument()
   })
 
-  it('Add Variable (top-level) creates the same key/value in every environment', async () => {
+  it('Add Project Variable creates one project variable', async () => {
     const user = userEvent.setup()
     const capturedBodies: Array<{ key: string; value: string | null }> = []
+    let envVarPostCalled = false
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
         HttpResponse.json({ data: [makeEnv('env-1', 'development'), makeEnv('env-2', 'production')] }),
       ),
-      http.post(`${API}/environments/:envId/variables`, async ({ request }) => {
+      http.post(`${API}/projects/proj-1/variables`, async ({ request }) => {
         const body = (await request.json()) as { key: string; value: string | null }
         capturedBodies.push(body)
-        return HttpResponse.json({ data: makeEnvVar('ev-new', body.key, body.value ?? '') }, { status: 201 })
+        return HttpResponse.json({ data: { id: 'pv-new', project_id: 'proj-1', ...body, created_at: '', updated_at: '' } }, { status: 201 })
       }),
-    )
-    useUIStore.setState({ selectedProjectId: 'proj-1' })
-    renderPanel()
-
-    await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('development')).toBeInTheDocument())
-
-    await user.click(screen.getByRole('button', { name: /^add variable$/i }))
-    await user.type(screen.getByLabelText('Variable name'), 'apiKey')
-    await user.type(screen.getByLabelText('Variable value'), 'secret-123')
-    await user.click(screen.getByText('Variables'))
-
-    await waitFor(() => expect(capturedBodies).toHaveLength(2))
-    expect(capturedBodies).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ key: 'apiKey', value: 'secret-123' }),
-      ]),
-    )
-    expect(new Set(capturedBodies.map((b) => b.key))).toEqual(new Set(['apiKey']))
-  })
-
-  it('does not fire a bulk create when the variable name is left blank', async () => {
-    const user = userEvent.setup()
-    let called = false
-    server.use(
-      http.get(`${API}/projects/proj-1/environments`, () =>
-        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
-      ),
       http.post(`${API}/environments/:envId/variables`, () => {
-        called = true
+        envVarPostCalled = true
         return HttpResponse.json({ data: makeEnvVar('ev-new', 'x', 'y') }, { status: 201 })
       }),
     )
@@ -679,11 +661,253 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('development')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: /^add variable$/i }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: /add project variable/i }))
+    await user.type(screen.getByLabelText('Variable name'), 'apiKey')
+    await user.type(screen.getByLabelText('Variable value'), 'secret-123')
     await user.click(screen.getByText('Variables'))
 
+    await waitFor(() => expect(capturedBodies).toHaveLength(1))
+    expect(capturedBodies[0]).toEqual({ key: 'apiKey', value: 'secret-123' })
+    expect(envVarPostCalled).toBe(false)
+  })
+
+  it('does not create a project variable when the name is left blank', async () => {
+    const user = userEvent.setup()
+    let called = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+      http.post(`${API}/projects/proj-1/variables`, () => {
+        called = true
+        return HttpResponse.json({ data: { id: 'pv-new', project_id: 'proj-1', key: 'x', value: 'y', created_at: '', updated_at: '' } }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /add project variable/i }))
+    await user.click(screen.getByText('Variables'))
+
+    // The pending row closes and the empty state is back only once the commit (and any request it
+    // would have started) has settled — only then is "nothing was sent" meaningful.
+    await waitFor(() => expect(screen.queryByLabelText('Variable name')).not.toBeInTheDocument())
+    expect(await screen.findByText('No project variables yet.')).toBeInTheDocument()
     expect(called).toBe(false)
+  })
+
+  it('hands focus back to Add Project Variable when the pending row is cancelled with Escape', async () => {
+    const user = userEvent.setup()
+    let called = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+      http.post(`${API}/projects/proj-1/variables`, () => {
+        called = true
+        return HttpResponse.json({ data: { id: 'pv-new', project_id: 'proj-1', key: 'x', value: 'y', created_at: '', updated_at: '' } }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /add project variable/i }))
+    await user.type(screen.getByLabelText('Variable name'), 'draft_key')
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add Project Variable' })).toHaveFocus())
+    expect(screen.queryByLabelText('Variable name')).not.toBeInTheDocument()
+    expect(called).toBe(false)
+  })
+
+  it('refuses a key that is already a project variable', async () => {
+    const user = userEvent.setup()
+    let called = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'abc', created_at: '', updated_at: '' }],
+        }),
+      ),
+      http.post(`${API}/projects/proj-1/variables`, () => {
+        called = true
+        return HttpResponse.json({ data: { id: 'pv-new', project_id: 'proj-1', key: 'region', value: 'def', created_at: '', updated_at: '' } }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    const toastError = vi.spyOn(toast, 'error')
+    await screen.findByDisplayValue('region')
+    await user.click(screen.getByRole('button', { name: /add project variable/i }))
+    // The existing project variable's key input comes first; the pending row's is the last one.
+    const nameInputs = await screen.findAllByLabelText('Variable name')
+    expect(nameInputs).toHaveLength(2)
+    await user.type(nameInputs[1], 'region')
+    await user.click(screen.getByText('Variables'))
+
+    await waitFor(() => expect(toastError).toHaveBeenCalledWith('"region" is already a project variable'))
+    expect(called).toBe(false)
+    toastError.mockRestore()
+  })
+
+  it('editing a project variable\'s value saves it', async () => {
+    const user = userEvent.setup()
+    const capturedBodies: Array<{ id: string; payload: { value?: string | null } }> = []
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'old', created_at: '', updated_at: '' }],
+        }),
+      ),
+      http.put(`${API}/project-variables/pv-1`, async ({ request }) => {
+        const body = (await request.json()) as { value?: string | null }
+        capturedBodies.push({ id: 'pv-1', payload: body })
+        return HttpResponse.json({ data: { id: 'pv-1', project_id: 'proj-1', key: 'region', value: body.value ?? '', created_at: '', updated_at: '' } })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    // Find the project variable's value input in the Project variables section (aria-labelledby="Project variables")
+    const projectVarsSection = screen.getByRole('region', { name: 'Project variables' })
+    const valueInput = within(projectVarsSection).getByRole('combobox', { name: 'Variable value' })
+    await waitFor(() => expect(valueInput).toHaveValue('old'))
+    await user.clear(valueInput)
+    await user.type(valueInput, 'new')
+    await user.tab()
+
+    await waitFor(() => expect(capturedBodies).toHaveLength(1))
+    expect(capturedBodies[0]).toEqual({ id: 'pv-1', payload: { value: 'new' } })
+  })
+
+  describe('renaming a project variable', () => {
+    function setup(putBodies: Array<{ key?: string }>) {
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+        ),
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({
+            data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'eu', created_at: '', updated_at: '' }],
+          }),
+        ),
+        http.put(`${API}/project-variables/pv-1`, async ({ request }) => {
+          const body = (await request.json()) as { key?: string }
+          putBodies.push(body)
+          return HttpResponse.json({ data: { id: 'pv-1', project_id: 'proj-1', key: body.key ?? 'region', value: 'eu', created_at: '', updated_at: '' } })
+        }),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1' })
+      renderPanel()
+    }
+
+    it('sends the trimmed new name', async () => {
+      const user = userEvent.setup()
+      const putBodies: Array<{ key?: string }> = []
+      setup(putBodies)
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      const keyInput = await screen.findByDisplayValue('region')
+      await user.clear(keyInput)
+      await user.type(keyInput, '  newName ')
+      await user.tab()
+
+      await waitFor(() => expect(putBodies).toHaveLength(1))
+      expect(putBodies[0]).toEqual({ key: 'newName' })
+    })
+
+    it('puts the old name back and sends nothing when the name is blanked', async () => {
+      const user = userEvent.setup()
+      const putBodies: Array<{ key?: string }> = []
+      setup(putBodies)
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      const keyInput = await screen.findByDisplayValue('region')
+      await user.clear(keyInput)
+      await user.type(keyInput, '   ')
+      await user.tab()
+
+      await waitFor(() => expect(keyInput).toHaveValue('region'))
+      expect(putBodies).toHaveLength(0)
+    })
+
+    it('refuses the reserved name baseUrl, tells the user and puts the old name back', async () => {
+      const user = userEvent.setup()
+      const putBodies: Array<{ key?: string }> = []
+      const toastError = vi.spyOn(toast, 'error')
+      setup(putBodies)
+
+      await user.click(screen.getByRole('tab', { name: 'Project' }))
+      const keyInput = await screen.findByDisplayValue('region')
+      await user.clear(keyInput)
+      await user.type(keyInput, 'baseUrl')
+      await user.tab()
+
+      await waitFor(() => expect(keyInput).toHaveValue('region'))
+      expect(toastError).toHaveBeenCalledWith(expect.stringContaining('"baseUrl" is reserved'))
+      expect(putBodies).toHaveLength(0)
+      toastError.mockRestore()
+    })
+  })
+
+  it('removing a project variable deletes it', async () => {
+    const user = userEvent.setup()
+    let deleteCalled = false
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'development')] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'abc', created_at: '', updated_at: '' }],
+        }),
+      ),
+      http.delete(`${API}/project-variables/pv-1`, () => {
+        deleteCalled = true
+        return new HttpResponse(null, { status: 204 })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByDisplayValue('region')).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Remove variable' }))
+
+    await waitFor(() => expect(deleteCalled).toBe(true))
+    // The removed row is going away: with no other row, focus lands on Add Project Variable.
+    expect(screen.getByRole('button', { name: 'Add Project Variable' })).toHaveFocus()
+  })
+
+  it('Add Project Variable is enabled with no environments', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Project variables')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Add Project Variable' })).not.toBeDisabled()
   })
 
   // ── Project tab — Environments list (rename/delete/activate) ─────────────
@@ -1122,10 +1346,8 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getAllByRole('button', { name: /add variable/i }).length).toBeGreaterThan(0))
-    // Two "Add Variable" affordances now exist (top-level bulk + this environment's own) —
-    // the environment-scoped one is the one inside the expanded accordion body.
-    const addButtons = screen.getAllByRole('button', { name: /^add variable$/i })
-    await user.click(addButtons[addButtons.length - 1])
+    // Only the environment's own "Add Variable" button matches (the Project tab's is "Add Project Variable").
+    await user.click(screen.getByRole('button', { name: /^add variable$/i }))
 
     // Pending row appears — no API call yet
     expect(capturedBody).toBeNull()
@@ -1289,8 +1511,8 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^add variable$/i }).length).toBeGreaterThan(0))
-    const addButtons = screen.getAllByRole('button', { name: /^add variable$/i })
-    await user.click(addButtons[addButtons.length - 1])
+    // Only the environment's own "Add Variable" button matches (the Project tab's is "Add Project Variable").
+    await user.click(screen.getByRole('button', { name: /^add variable$/i }))
 
     const nameInput = screen.getByRole('textbox', { name: 'Variable name' })
     await user.type(nameInput, 'token')
@@ -1453,6 +1675,11 @@ describe('GlobalVariablesPanel', () => {
         http.get(`${API}/projects/proj-1/environments`, () =>
           HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
         ),
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({
+            data: [{ id: 'pv-1', project_id: 'proj-1', key: 'apiKey', value: 'abc', created_at: '', updated_at: '' }],
+          }),
+        ),
       )
       useUIStore.setState({ selectedProjectId: 'proj-1' })
       renderPanel()
@@ -1461,8 +1688,13 @@ describe('GlobalVariablesPanel', () => {
       await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
       expect(screen.queryByDisplayValue('Staging')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^add variable$/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /add project variable/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /delete environment/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /add environment/i })).not.toBeInTheDocument()
+      // Project variable shows as text (read-only), not an input
+      expect(await screen.findByText('apiKey')).toBeInTheDocument()
+      expect(screen.queryByText('abc')).not.toBeInTheDocument()
+      expect(screen.queryByLabelText('Variable name')).not.toBeInTheDocument()
     })
 
     // Regression for Phase 5.12 Track 3: restricted-role read-only surfaces must

@@ -22,7 +22,7 @@ import {
   upsertVariableOverride,
   upsertVariableOverrideIn,
 } from '@/features/variables/queries/usePersonalVariables'
-import type { Environment, EnvironmentVariable } from '@/types/variable'
+import type { EnvironmentVariable } from '@/types/variable'
 
 export function environmentListQueryKey(projectId: string) {
   return ['environments', projectId] as const
@@ -225,47 +225,5 @@ export function useUpsertEnvironmentVariable(envId: string | null, projectId: st
         void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(envId) })
       }
     },
-  })
-}
-
-/**
- * Seeds the same key/value into every environment of a project at once — the
- * "Add Variable" convenience action on the merged Project tab (each environment
- * gets its own independent row afterward; this only sets the starting value).
- *
- * Creates are sequential, not parallel: the backend now propagates a newly-added
- * key to every sibling environment (with an empty value) as soon as the first
- * create lands, so a later environment in the loop may already have the key by
- * the time its turn comes up. When that happens, fall back to updating the
- * already-propagated row's value instead of creating a duplicate (which the
- * backend's per-environment key-uniqueness rule would reject with a 422).
- */
-export function useCreateVariableInAllEnvironments(environments: Environment[]) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: async (payload: { key: string; value: string | null }) => {
-      const results: EnvironmentVariable[] = []
-      for (const env of environments) {
-        try {
-          results.push(await createEnvironmentVariable(env.id, payload))
-        } catch {
-          const existing = (await listEnvironmentVariables(env.id)).find((v) => v.key === payload.key)
-          if (!existing) throw new Error(`Failed to seed variable "${payload.key}" in environment ${env.id}`)
-          results.push(await updateEnvironmentVariable(existing.id, { value: payload.value }))
-        }
-      }
-      return results
-    },
-    onSuccess: () => {
-      for (const env of environments) {
-        void queryClient.invalidateQueries({ queryKey: environmentVariableQueryKey(env.id) })
-      }
-      toast.success(
-        environments.length === 1
-          ? 'Variable added to 1 environment'
-          : `Variable added to ${environments.length} environments`,
-      )
-    },
-    onError: (error) => { toastApiError(error) },
   })
 }

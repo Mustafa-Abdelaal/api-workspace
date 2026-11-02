@@ -255,6 +255,10 @@ Global variables and your overrides are stored on your account, not in the brows
 
 Practical example: set a global default like `timeout = 30`, then override it to `timeout = 5` in just your Local environment for faster iteration — no need to touch or delete the global one.
 
+### Project variables (shared by every environment)
+
+At the top of the **Project** tab, under the Base URL row, the **Project variables** list shows variables that have a single value shared across every environment in the project. Members with edit rights can add, rename, edit and remove these variables in place. An environment that sets its own value for the same key uses that instead — the environment value takes precedence. Members without edit rights see the list read-only. Secret-like keys (containing `token`, `secret`, `password`, `key`, `auth`, `credential`) are masked with a reveal toggle.
+
 ### Overriding a shared variable just for you
 
 Say the team's environments hold a shared `username`/`password` that every request logs in with, but you want to test as your own account without handing your credentials to everyone else. That's a personal **override**: your own value for one of the project's shared variables, which only you get. There are two visible ways to add one, and members who can't edit the project can use both (their view-only notice on the **Project** tab points at them):
@@ -276,7 +280,7 @@ A variable whose name looks like it holds a secret (`token`, `secret`, `password
 
 Environments themselves are just named containers — "Local," "Staging," "Production" is a convention, not a fixed list. Create as many as you want, and only one is "active" at a time.
 
-Once you have two or more, the **Compare** button (next to Add Variable on the Project tab) opens a read-only table with one column per environment and one row per variable key across all of them. A key whose value differs between environments gets a small dot next to its name — a key that's simply missing from one environment (not every environment needs every variable) doesn't count as a difference. Secret-like values stay masked here too, with one "Reveal secret values" toggle for the whole table.
+Once you have two or more, the **Compare** button (next to Add Project Variable on the Project tab) opens a read-only table with one column per environment and one row per variable key across all of them. A key whose value differs between environments gets a small dot next to its name — a key that's simply missing from one environment (not every environment needs every variable) doesn't count as a difference. Secret-like values stay masked here too, with one "Reveal secret values" toggle for the whole table.
 
 ---
 
