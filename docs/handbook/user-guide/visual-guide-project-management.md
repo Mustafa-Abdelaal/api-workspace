@@ -347,10 +347,13 @@ mechanism (see `EnvironmentVariableService::propagateKeyToSiblings` and its neig
 
 ### Comparing environments
 
-With two or more environments, click **Compare** for a read-only table — one column per environment,
-one row per variable key, with a dot marking any key whose value differs:
+With two or more environments, click **Compare** for a read-only table — a **Project default** column,
+then one column per environment, and one row per variable key. An environment that doesn't set a
+project variable shows the project value in muted text with a **default** label; one that sets its own
+shows it with a **custom** label. A dot marks any key whose effective values differ — two environments
+both on the default never count as different:
 
-![The "Compare Environments" dialog: a table with columns Key / Local / Production / Staging, a "timeout" row showing 5 / 60 / — with a "values differ" dot, and a "token" row showing a masked value / — / —](images/project-management/32-compare-dialog.png)
+![The "Compare Environments" dialog: a table with columns Key / Local / Production / Staging (it now also has a Project default column and default/custom labels), a "timeout" row showing 5 / 60 / — with a "values differ" dot, and a "token" row showing a masked value / — / —](images/project-management/32-compare-dialog.png)
 
 Click **Reveal secret values** to unmask every secret-like row in the table at once:
 

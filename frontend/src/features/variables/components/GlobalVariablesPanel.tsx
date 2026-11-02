@@ -1683,6 +1683,7 @@ function ProjectTab() {
 
       <EnvironmentComparisonDialog
         environments={environments}
+        projectId={selectedProjectId}
         open={compareOpen}
         onOpenChange={setCompareOpen}
       />
