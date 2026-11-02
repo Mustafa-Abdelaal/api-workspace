@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from './endpointDraftDiff'
+import { parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import type { Endpoint } from '@/types/endpoint'
 
 function makeEndpoint(overrides: Partial<Endpoint> = {}): Endpoint {
@@ -170,6 +171,148 @@ describe('endpointDraftDiff', () => {
     const saved = savedFormStateFromEndpoint(endpoint)
 
     expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
+  it('shows no diff for a compact JSON body saved in Form mode', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"title":"","author":""}', body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'title', value: '', enabled: true },
+        { id: '2', key: 'author', value: '', enabled: true },
+      ],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+    expect(current.body).not.toBe(saved.body)
+  })
+
+  it('shows no diff for a compact Form body saved with body_mode null', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"title":"","author":""}', body_mode: null })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'title', value: '', enabled: true },
+        { id: '2', key: 'author', value: '', enabled: true },
+      ],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+    expect(current.body).not.toBe(saved.body)
+  })
+
+  it('still reports a changed value, an added key and reordered keys on a compact Form body', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"a":"1","b":"2"}', body_mode: 'form' })
+
+    const valueChanged = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'a', value: '9', enabled: true },
+        { id: '2', key: 'b', value: '2', enabled: true },
+      ],
+    })
+    expect(diffEndpointFormState(valueChanged, savedFormStateFromEndpoint(endpoint)).map((c) => c.field)).toEqual(['body'])
+
+    const keyAdded = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'a', value: '1', enabled: true },
+        { id: '2', key: 'b', value: '2', enabled: true },
+        { id: '3', key: 'c', value: '3', enabled: true },
+      ],
+    })
+    expect(diffEndpointFormState(keyAdded, savedFormStateFromEndpoint(endpoint)).map((c) => c.field)).toEqual(['body'])
+
+    const keyReordered = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [
+        { id: '1', key: 'b', value: '2', enabled: true },
+        { id: '2', key: 'a', value: '1', enabled: true },
+      ],
+    })
+    expect(diffEndpointFormState(keyReordered, savedFormStateFromEndpoint(endpoint)).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('compares a Form body that is not JSON as text', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: 'not json', body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [{ id: '1', key: 'a', value: '1', enabled: true }],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+
+    expect(diffEndpointFormState(current, saved).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('still reports whitespace-only differences in Raw mode', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"a":"1"}', body_mode: 'raw' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '{\n  "a": "1"\n}' },
+      bodyMode: 'raw',
+    })
+    const saved = savedFormStateFromEndpoint(endpoint, 'raw')
+
+    expect(diffEndpointFormState(current, saved).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('falls back to text comparison for empty and whitespace-only bodies in Form mode', () => {
+    // empty vs whitespace-only — text comparison sees them as different
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '', body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+
+    const endpointWs = makeEndpoint({ method: 'POST', auth_type: 'none', body: '   ', body_mode: 'form' })
+    const currentWs = buildCurrentFormState(endpointWs, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [],
+    })
+    const savedWs = savedFormStateFromEndpoint(endpointWs)
+    expect(diffEndpointFormState(currentWs, savedWs).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('reports a body change when a value changes type (string to number)', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"id":"1"}', body_mode: 'form' })
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [{ id: '1', key: 'id', value: '1', enabled: true, literal: true }],
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+    expect(diffEndpointFormState(current, saved).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('falls back to text comparison for a Form body with a number past JavaScript exact integer precision', () => {
+    // 20-digit number — survivesRows returns false, so defaultBodyMode returns 'raw'
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"id":12345678901234567891}', body_mode: 'form' })
+    // Build current rows the same way the editor does: parse the saved body into Form rows
+    // This produces a literal row with the rounded value (12345678901234567000)
+    const savedBodyRows = parseJsonBodyToFormRows(endpoint.body ?? '') ?? []
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: savedBodyRows,
+    })
+    const saved = savedFormStateFromEndpoint(endpoint)
+    // The saved body has a 20-digit number that doesn't survive rows;
+    // the current body serializes with the number rounded (12345678901234567000).
+    // Without the defaultBodyMode guard, the parsed values compare equal (both parse to 12345678901234567000),
+    // so the diff would be [] — incorrectly marking it as saved.
+    // With the guard, it falls back to text comparison and correctly reports a body change.
+    expect(diffEndpointFormState(current, saved).map((c) => c.field)).toEqual(['body'])
   })
 
   // ADR 038 §4: a source-managed endpoint's contract samples are sent, but only the team's

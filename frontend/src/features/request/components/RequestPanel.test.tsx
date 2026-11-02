@@ -822,6 +822,29 @@ describe('RequestPanel', () => {
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
   })
 
+  it('opens a compact JSON body saved in Form mode without marking the tab unsaved', async () => {
+    const endpointWithBody = { ...ep2, body: '{"email":"dispatcher@example.com","password":""}', body_mode: 'form' as const }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpointWithBody] })),
+    )
+
+    const user = userEvent.setup()
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+    await waitForEndpointLoaded()
+
+    await user.click(screen.getByRole('tab', { name: 'Body' }))
+
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    const emailInput = screen.getByDisplayValue('dispatcher@example.com')
+    expect(emailInput).toBeInTheDocument()
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
+
+    // Edit the email value
+    await user.clear(emailInput)
+    await user.type(emailInput, 'new@example.com')
+    await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('unsaved'))
+  })
+
   it('keeps a tab switched to Raw saved once it is saved from Raw', async () => {
     // Compact JSON: switching to Raw writes the rows back pretty-printed, a real change to save.
     const endpointWithBody = { ...ep2, body: '{"email":"dispatcher@example.com"}', body_mode: 'raw' as const }

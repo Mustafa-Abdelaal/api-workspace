@@ -21,7 +21,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **cURL**: edit as cURL, copy as cURL (in the Scratchpad too), import from cURL. (endpoints, UX-scratchpad-no-curl-copy)
 - **Save a quick request**: the Scratchpad's Save as Endpoint asks for a name, project and folder, inherits the project's auth, keeps the path relative to the Base URL and selects the environment that resolves the host it was sent to. It leaves out the Scratchpad's own Authorization header (and says so), so the project's auth is what gets sent; a full URL off the project's Base URL is saved with no auth, so the project's credentials never go to another host. (UX-scratchpad-save-flow)
 - **Readable responses**: JSON tree, non-JSON shown as-is with its type, response search. (endpoints)
-- **Unsaved/Saved indicator**, tabs with dirty dots and close-tab focus kept. (endpoints)
+- **Unsaved/Saved indicator**, tabs with dirty dots and close-tab focus kept. A body's whitespace alone no longer reads Unsaved; only a changed value, an added or removed key or a different key order counts (in Form mode; Raw compares the text exactly) (UX-phantom-unsaved). (endpoints)
 
 ## Auth
 - **Auth types** (Bearer, Basic, API key, OAuth 2.0 Client Credentials and Authorization Code with PKCE) on each login and endpoint; Inherit sends your active login in the endpoint's area, and a project without areas sends the *Default* login of *Everything else* (the old Project Default Auth); bulk reassign. (project-management §3a)

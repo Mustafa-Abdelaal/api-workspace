@@ -1,4 +1,4 @@
-import { openingBody, openingBodyMode, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { openingBody, openingBodyMode, serializeFormRowsToJson, serializeUrlencodedRowsToBody, defaultBodyMode } from '@/lib/serializeBody'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { pickPathParams } from '@/lib/urlTokens'
 import type {
@@ -201,6 +201,34 @@ function describeBody(body: string, mode: EndpointBodyMode): string {
   return `[${mode}] ${truncated}`
 }
 
+/**
+ * Returns true when the current and saved bodies are semantically equal.
+ * - If bodyMode differs, returns false (mode change is a real change).
+ * - If body strings are exactly equal, returns true (fast path).
+ * - Only in Form mode, and only when the saved body survives the rows
+ *   (i.e. `defaultBodyMode(saved.body) === 'form'`): parses both as JSON
+ *   and compares the parsed values. Returns false if either side is empty
+ *   or fails to parse.
+ * - Otherwise (Raw, Urlencoded, or a Form body that doesn't survive rows):
+ *   falls back to exact text comparison.
+ */
+function sameBody(current: EndpointFormState, saved: EndpointFormState): boolean {
+  if (current.bodyMode !== saved.bodyMode) return false
+  if (current.body === saved.body) return true
+  if (current.bodyMode !== 'form') return false
+  // Only compare semantically when the saved body can be represented exactly
+  // in Form mode (survivesRows). Otherwise fall back to exact text comparison.
+  if (defaultBodyMode(saved.body) !== 'form') return false
+  if (!current.body.trim() || !saved.body.trim()) return false
+  try {
+    const currentParsed: unknown = JSON.parse(current.body)
+    const savedParsed: unknown = JSON.parse(saved.body)
+    return JSON.stringify(currentParsed) === JSON.stringify(savedParsed)
+  } catch {
+    return false
+  }
+}
+
 /** Diffs two `EndpointFormState`s field-by-field, in Save-payload order — the single
  *  engine behind both the unsaved-changes dot (`changes.length > 0`) and its hover
  *  tooltip (the returned list, rendered as-is). */
@@ -245,7 +273,7 @@ export function diffEndpointFormState(current: EndpointFormState, saved: Endpoin
       after: describeAuth(current.authType, current.authConfig),
     })
   }
-  if (current.bodyMode !== saved.bodyMode || current.body !== saved.body) {
+  if (!sameBody(current, saved)) {
     changes.push({
       field: 'body',
       label: 'Body',
