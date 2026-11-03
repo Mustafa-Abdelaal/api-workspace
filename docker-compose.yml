@@ -3,6 +3,8 @@
 #   scheduler  Laravel scheduler (prunes expired local environments and old tokens)
 #   mysql      database (dev data + a separate PHPUnit database)
 #   frontend   Vite dev server (Node 22, same as CI)    http://localhost:5173
+#   frontend-check  one-off lint / type-check / unit-test runs for scripts/verify.sh (memory-capped, no ports):
+#                docker compose run --rm --no-deps -T frontend-check <command>
 #   e2e        Playwright release-gate suite (Chromium + Firefox); only runs on request:
 #                docker compose run --rm e2e
 # See README.md "Local Development".
@@ -101,6 +103,22 @@ services:
       - app
     networks:
       - app
+
+  # What scripts/verify.sh runs ESLint, tsc and Vitest in: the same image and packages as `frontend`,
+  # but no dev server, no port and no healthcheck, and capped in memory so a runaway test worker
+  # is killed inside its container instead of taking the host's other work with it.
+  frontend-check:
+    profiles: [check]
+    build:
+      context: ./docker/node
+      target: dev
+    image: api-workspace-frontend
+    working_dir: /workspace/frontend
+    mem_limit: ${VERIFY_MEM_LIMIT:-8g}
+    volumes:
+      - .:/workspace
+      - root-node-modules:/workspace/node_modules
+      - frontend-node-modules:/workspace/frontend/node_modules
 
   # Shares the frontend container's network, so the browser sees the app at http://localhost:5173
   # exactly as on a developer machine; the API is http://app:8000/api. Start the stack first

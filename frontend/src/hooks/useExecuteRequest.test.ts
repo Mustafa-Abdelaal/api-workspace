@@ -2294,6 +2294,11 @@ describe('useExecuteRequest', () => {
   // ── Login Token Automation: auto-refresh-if-empty, retry-once-on-401 ────────
 
   describe('Login Token Automation integration', () => {
+    // The auth areas the Send logs in with are an account-scoped endpoint; they need a signed-in user.
+    beforeEach(() => {
+      useAuthStore.setState({ token: mockToken, user: mockUser })
+    })
+
     const LOGIN_URL = 'https://api.example.com/login'
     const loginEndpoint = {
       id: 'endpoint-login',

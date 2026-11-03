@@ -477,18 +477,19 @@ The full reference is always available in-app via `?` or the keyboard icon in th
 
 ### Verification & Git Hooks
 
-`scripts/verify.sh` is the single verification entry point — the same script backs the git hooks, the AI agent's Stop hook, and the `quality-gate` skill; CI runs the same checks:
+`scripts/verify.sh` is the single verification entry point — the same script backs the git hooks and the `quality-gate` skill; CI runs the same checks. Each piece of code is checked once: a green run is recorded by the content of the code files (`backend/`, `frontend/`, `e2e/`, root JS/TS config), so docs and IDE files don't invalidate it, and a commit of exactly that code skips the checks.
 
 ```bash
-scripts/verify.sh            # only what you changed (vs HEAD + untracked): lint, types, related tests
+scripts/verify.sh --fix      # while you work: only what you changed (vs HEAD + untracked) — lint, types, related tests
 scripts/verify.sh --staged   # what's staged (this is what pre-commit runs)
-scripts/verify.sh --full     # everything: Pint, Larastan, PHPUnit, ESLint, tsc -b, full vitest, e2e tsc
+scripts/verify.sh --full --fix  # once, at the end of a feature: Pint, Larastan, all PHPUnit, ESLint, tsc -b, all Vitest, e2e tsc
 ```
 
-- Backend checks need the containers up (`docker compose up -d`); frontend checks run with the host's Node (use Node 22) and need `npm install` in `frontend/`; Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
-- Frontend checks run `nice`d, and vitest's worker count follows the host: up to cores − 1 when it's idle, fewer when cores are busy, and capped by free memory (about 600 MB per worker, 1.5 GB kept free), so a run shares a machine that's also running other projects. `VERIFY_TEST_WORKERS=<n>` sets the count yourself. Only one run happens at a time; another waits for it.
-- `npm install` at the repo root enables the hooks (`git config core.hooksPath .githooks`). `pre-commit` runs `verify.sh --staged` — or reuses the last green `verify.sh` (`--changed`) run when the staged files are exactly the tree it checked (nothing unstaged, no untracked files under `frontend/`, `backend/` or `e2e/`, nothing edited since), and says so; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
-- AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the Stop-hook verification and the guard that blocks hook bypasses and destructive commands. The Stop hook checks only sessions that changed code files (`backend/`, `frontend/`, `e2e/`, root JS/TS config), judged from the edit tools and shell commands in that session's transcript (a best-effort read that leans towards checking), not from the shared working tree; a session that only read files or edited docs is not checked.
+- **One full run per feature.** Commit slice by slice with the related checks only; run `--full` on the final code, and put `Feature: complete` on the last commit's message (`commit-msg` refuses it without a green full run on exactly that code). CI runs everything on the pull request as well.
+- Backend checks need the containers up (`docker compose up -d`). Frontend checks (ESLint, `tsc -b`, Vitest, the e2e type-check) run in the memory-capped `frontend-check` container — the host needs only Docker, no Node. Outside `--full`, PHPUnit runs only the test classes that changed or name a changed class (everything when a migration, factory, route or config changed). Larastan runs at level 5 against `backend/phpstan-baseline.neon` — fix new errors at source rather than regenerating the baseline.
+- Vitest runs files in a shared environment per worker (`isolate: false`; `src/test/setup.ts` unmounts trees and resets browser storage and every Zustand store between tests; a test undoes anything else it changes) and, under `verify.sh`, without JS stack frames (`VITEST_NO_STACK=1`: React's dev build captures one per element, about 40% of a page test). To debug a failure, run just that file normally: `docker compose run --rm --no-deps -T frontend-check npx vitest run <file>`; `VITEST_ISOLATE=1` gives each file its own environment again, to tell a shared-state failure from a real one. The worker count follows the host (up to cores − 1 when idle, capped by free memory); `VERIFY_TEST_WORKERS=<n>` sets it, `VERIFY_MEM_LIMIT` caps the container's memory (default 8g). Only one run happens at a time; another waits for it.
+- Enable the hooks once per clone: `git config core.hooksPath .githooks` (`npm install` at the repo root also does it, but isn't needed). `pre-commit` runs `verify.sh --staged`, or skips it when the staged code is exactly what a green run already checked, and says so; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
+- AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the guard that blocks hook bypasses and destructive commands. There is no end-of-turn check: the commit is the gate.
 
 ---
 

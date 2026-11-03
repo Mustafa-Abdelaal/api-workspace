@@ -14,3 +14,14 @@ if [ ${#missing[@]} -gt 0 ]; then
   echo "See CLAUDE.md §4a.10 for the format (Verification: / Decisions: / Docs:)." >&2
   exit 1
 fi
+
+# The commit that ends a feature says so (`Feature: complete`) and must be backed by the one full run per
+# feature: `scripts/verify.sh --full` on exactly the code being committed. Earlier commits of the
+# feature skip it; the pre-commit hook then ran only the checks on what they changed.
+if grep -q '^Feature: complete' "$MSG_FILE"; then
+  if ! "$(git rev-parse --show-toplevel)/scripts/verify.sh" --check-full; then
+    echo "commit-msg: 'Feature: complete' needs a green full run on exactly this code." >&2
+    echo "Run: scripts/verify.sh --full --fix   (then stage anything it formatted and commit again)" >&2
+    exit 1
+  fi
+fi

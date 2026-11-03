@@ -12,7 +12,7 @@ INPUT="$(cat)"
 TOOL="$(printf '%s' "$INPUT" | jq -r '.tool_name // ""')"
 
 # unattended_batch_run: true while a batch-run worker owns the tree (the coordinator's fresh
-# batch-worker-* marker from ANY session, expiring after 4h like stop-verify.sh). Nobody is there to answer a prompt.
+# batch-worker-* marker from ANY session, expiring after 4h). Nobody is there to answer a prompt.
 unattended_batch_run() {
   local gd
   gd="$(git -C "${CLAUDE_PROJECT_DIR:-.}" rev-parse --git-dir 2>/dev/null)" || return 1

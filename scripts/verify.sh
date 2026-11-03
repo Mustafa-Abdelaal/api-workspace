@@ -1,21 +1,34 @@
 #!/usr/bin/env bash
 # Single source of truth for mechanical verification. Called by:
-#   - .claude/hooks/stop-verify.sh   (every agent turn end, --changed --fix)
 #   - .githooks/pre-commit           (every commit, --staged)
+#   - .githooks/commit-msg           (--check-full, for a commit that ends a feature)
+#   - the agent, once per finished feature (--full --fix) and while working (default, --fix)
 #   - quality-gate / env-check skills (--full)
 #
-# Usage: scripts/verify.sh [--changed | --staged | --full] [--fix] [--quiet] [--plan] [--fingerprint]
+# Usage: scripts/verify.sh [--changed | --staged | --full] [--fix] [--quiet] [--plan] [--check-full]
 #   --changed  files modified vs HEAD + untracked (default)
 #   --staged   files in the git index
-#   --full     whole repo, all suites
+#   --full     whole repo, all suites (the one run per feature; records the pass commit-msg checks)
 #   --fix      auto-apply Pint formatting before checking (formatting only, never semantics)
 #   --quiet    print only failures and the final verdict
 #   --plan     print which suites the file set selects, run nothing
-#   --fingerprint  print the working-tree fingerprint the Stop hook caches passes under, run nothing
+#   --check-full  exit 0 only if the staged code is exactly the code the last green --full run checked
 #
-# Host-friendly: frontend checks run under `nice`, and vitest's worker count is sized from the host's
-# free memory and idle cores (see test_workers), so a run shares a busy machine instead of starving
-# it. VERIFY_TEST_WORKERS=<n> overrides the count.
+# A run is never repeated for code it already checked: a green run records the code files' content
+# (backend/, frontend/, e2e/ and the root JS/TS config, nothing else), and pre-commit skips a commit
+# whose staged code is exactly that. Docs, IDE settings and other notes don't count.
+#
+# Outside --full, backend tests are limited to the test classes that changed or that name a changed
+# class (the whole suite when a migration, factory, route, config or the test base changed, or when too
+# many tests are related, or a changed class has no test naming it). --full runs everything, once, at the
+# end of a feature.
+#
+# The frontend checks (ESLint, tsc, Vitest, the e2e type-check) run in the `frontend-check` container
+# (Node 22, memory-capped), so nothing needs installing on the host but Docker. Vitest runs with
+# VITEST_NO_STACK=1: no JS stack frames in failures (React's dev build captures one per element, about
+# 40% of a page test's time). To debug a failing file, run it without that:
+#   docker compose run --rm --no-deps -T frontend-check npx vitest run <file>
+# VERIFY_TEST_WORKERS=<n> sets the Vitest worker count; VERIFY_MEM_LIMIT the container's memory cap (8g).
 #
 # Exit 0 = all applicable checks passed. Exit 1 = at least one failed (details on stdout).
 # Checks that don't apply to the file set are skipped, never silently passed.
@@ -26,7 +39,7 @@ MODE=changed
 FIX=0
 QUIET=0
 PLAN=0
-FINGERPRINT=0
+CHECK_FULL=0
 for arg in "$@"; do
   case "$arg" in
     --changed) MODE=changed ;;
@@ -35,7 +48,7 @@ for arg in "$@"; do
     --fix) FIX=1 ;;
     --quiet) QUIET=1 ;;
     --plan) PLAN=1 ;;
-    --fingerprint) FINGERPRINT=1 ;;
+    --check-full) CHECK_FULL=1 ;;
     *) echo "verify.sh: unknown argument '$arg'" >&2; exit 2 ;;
   esac
 done
@@ -45,30 +58,35 @@ cd "$ROOT" || exit 2
 
 LOG_DIR="$(git rev-parse --git-dir)/verify-logs"
 mkdir -p "$LOG_DIR"
-# Shared with .claude/hooks/stop-verify.sh: a green --changed run here counts as a Stop-hook pass.
 STATE_DIR="$(git rev-parse --git-dir)/claude-verify"
 
-# The working tree's content, independent of the index: HEAD plus every changed or untracked path
-# with its mode and content hash (or "deleted"). Staging a new file therefore doesn't change it, so a
-# commit of exactly the checked tree can reuse the pass.
-fingerprint() {
-  {
-    git rev-parse HEAD 2>/dev/null
-    { git diff HEAD --name-only --no-renames -z 2>/dev/null; git ls-files --others --exclude-standard -z 2>/dev/null; } \
-      | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do
-        if [ -e "$f" ] || [ -L "$f" ]; then
-          printf '%s %s %s\n' "$f" "$(stat -c %a -- "$f")" "$(git hash-object --no-filters -- "$f")"
-        else
-          printf '%s deleted\n' "$f"
-        fi
-      done
-  } | sha1sum | cut -d' ' -f1
+# The code a verification run is about: what it can fail on. Nothing else (docs, .idea, notes) takes
+# part in deciding whether a green run still applies.
+CODE_PATHS=(backend frontend e2e playwright.config.ts tsconfig.json package.json package-lock.json)
+
+# The code files' content, hashed: the working tree's (tree_identity) or the index's (index_identity).
+# The same code gives the same identity in both, and across commits, so a run that checked the final
+# tree still counts once that tree is committed.
+tree_identity() {
+  local list
+  list="$(git ls-files -z -co --exclude-standard --deduplicate -- "${CODE_PATHS[@]}" 2>/dev/null \
+    | xargs -0 -r stat -c '%n' 2>/dev/null | LC_ALL=C sort)"
+  { [ -z "$list" ] || paste -d' ' <(printf '%s\n' "$list" | git hash-object --no-filters --stdin-paths) <(printf '%s\n' "$list"); } | sha1sum | cut -d' ' -f1
 }
-if [ $FINGERPRINT = 1 ]; then fingerprint; exit 0; fi
-# The tree this run checks, taken before the file set below is computed. A pass is recorded only if
-# the tree is still this at the end, so nothing added or edited while the run waits for the lock or
+index_identity() {
+  # Same lines as tree_identity ("<blob sha> <path>", ordered by path), from the index.
+  git -c core.quotePath=false ls-files -s -- "${CODE_PATHS[@]}" 2>/dev/null \
+    | awk -F'\t' '{ split($1, a, " "); print a[2] " " $2 }' | LC_ALL=C sort -k2 | sha1sum | cut -d' ' -f1
+}
+
+if [ $CHECK_FULL = 1 ]; then
+  [ -f "$STATE_DIR/last-full-pass" ] && [ "$(cat "$STATE_DIR/last-full-pass")" = "$(index_identity)" ]
+  exit $?
+fi
+# The code this run checks, taken before the file set below is computed. A pass is recorded only if
+# the code is still this at the end, so nothing added or edited while the run waits for the lock or
 # runs (in the background) is ever recorded as checked.
-FP_START="$(fingerprint)"
+FP_START="$(tree_identity)"
 
 # ---------------------------------------------------------------- file set
 # ALL_FILES (incl. deletions) decides which suites run — deleting a still-imported file must
@@ -122,14 +140,16 @@ fi
 # Read before any check runs, so the load is the host's and not this run's own (see test_workers).
 LOAD_AT_START="$(awk '{print int($1 + 0.5)}' /proc/loadavg 2>/dev/null || echo 0)"
 
-# A commit of exactly the tree the last green --changed run checked doesn't run it all again: no
-# unstaged edits (the index is the working tree), no untracked source a staged file could import
-# (a --changed run included it, a commit would not), and the same fingerprint as that pass.
-if [ "$MODE" = staged ] && git diff --quiet 2>/dev/null \
-  && [ -z "$(git ls-files --others --exclude-standard -- frontend backend e2e)" ] \
-  && [ -f "$STATE_DIR/last-pass" ] && [ "$(cat "$STATE_DIR/last-pass")" = "$(fingerprint)" ]; then
-  echo "verify: PASSED — the staged files are the tree the last green --changed run checked (not re-run)"
-  exit 0
+# A commit whose staged code is exactly what a green run checked doesn't run it all again: the last
+# green --changed or --full run (last-pass), or the feature's --full run (last-full-pass).
+if [ "$MODE" = staged ]; then
+  IDX="$(index_identity)"
+  for stamp in last-full-pass last-pass; do
+    if [ -f "$STATE_DIR/$stamp" ] && [ "$(cat "$STATE_DIR/$stamp")" = "$IDX" ]; then
+      echo "verify: PASSED — the staged code is exactly the code a green run already checked (not re-run)"
+      exit 0
+    fi
+  done
 fi
 
 if [ $RUN_BACKEND$RUN_FRONTEND$RUN_E2E = 000 ]; then
@@ -185,6 +205,15 @@ test_workers() {
   TEST_WORKERS_NOTE="load $load on $cores cores, ${avail_mb} MB free"
 }
 
+# A one-off command in the frontend-check container, at low priority. Extra docker flags (-e …) come
+# before the command, after a literal `--`.
+fe() {
+  local flags=()
+  while [ "$1" != "--" ]; do flags+=("$1"); shift; done
+  shift
+  docker compose run --rm --no-deps -T "${flags[@]}" frontend-check nice -n 10 "$@"
+}
+
 container_up() {
   docker compose ps --status running --services 2>/dev/null | grep -qx app
 }
@@ -193,6 +222,43 @@ strip_backend_prefix() { sed 's#^backend/##'; }
 strip_frontend_prefix() { sed 's#^frontend/##'; }
 
 # ---------------------------------------------------------------- backend
+# The test classes a change is about: the ones that changed, and those that name a changed class or are
+# called "<Class>Test". Sets BACKEND_TESTS (a PHPUnit --filter regex, empty = none found) and
+# BACKEND_ALL=1 when the whole suite is the honest answer: a change to what every test stands on
+# (migrations, factories, routes, config, the test base, composer) or too many related tests.
+select_backend_tests() {
+  BACKEND_TESTS=""; BACKEND_ALL=0
+  if printf '%s\n' "$ALL_FILES" | grep -Eq '^backend/(composer\.(json|lock)|phpunit\.xml|bootstrap/|config/|routes/|database/(migrations|factories|seeders)/|tests/(TestCase|bootstrap)\.php)'; then
+    BACKEND_ALL=1; return
+  fi
+  # A changed class no test names, and shared building blocks (base classes, providers, traits, test
+  # helpers), could affect anything: the whole suite is the only honest answer there.
+  if printf '%s\n' "$ALL_FILES" | grep -Eq '^backend/app/(Providers|Concerns|Traits|Support)/|^backend/app/.*/Base[A-Za-z]*\.php$'; then
+    BACKEND_ALL=1; return
+  fi
+  if printf '%s\n' "$ALL_FILES" | grep -E '^backend/tests/.+\.php$' | grep -vqE 'Test\.php$'; then
+    BACKEND_ALL=1; return
+  fi
+  local related=() f cls t found
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in
+      backend/tests/*Test.php) related+=("$(basename "$f" .php)") ;;
+      backend/app/*.php)
+        cls="$(basename "$f" .php)"; found=0
+        while IFS= read -r t; do
+          [ -n "$t" ] || continue
+          related+=("$(basename "$t" .php)"); found=1
+        done < <({ find backend/tests -name "${cls}Test.php"; grep -rlw --include='*Test.php' -- "$cls" backend/tests 2>/dev/null; } | sort -u)
+        if [ $found = 0 ]; then BACKEND_ALL=1; return; fi
+        ;;
+    esac
+  done <<< "$FILES"
+  mapfile -t related < <(printf '%s\n' "${related[@]}" | grep . | sort -u)
+  if [ "${#related[@]}" -gt 40 ]; then BACKEND_ALL=1; return; fi
+  [ "${#related[@]}" -gt 0 ] && BACKEND_TESTS="$(IFS='|'; echo "${related[*]}")"
+}
+
 if [ $RUN_BACKEND = 1 ]; then
   if ! container_up; then
     FAILED+=("backend (container down)")
@@ -204,11 +270,11 @@ if [ $RUN_BACKEND = 1 ]; then
       mapfile -t PINT_TARGETS < <(printf '%s\n' "$PHP_FILES" | grep . | strip_backend_prefix)
     fi
     if [ $FIX = 1 ] && { [ "$MODE" = full ] || [ ${#PINT_TARGETS[@]} -gt 0 ]; }; then
-      # Pint's own reformatting is part of the checked tree; any other change since the start is not,
+      # Pint's own reformatting is part of the checked code; any other change since the start is not,
       # so FP_START moves only if nothing else changed before Pint ran.
-      FP_BEFORE_PINT="$(fingerprint)"
+      FP_BEFORE_PINT="$(tree_identity)"
       docker compose exec -T app ./vendor/bin/pint "${PINT_TARGETS[@]}" >/dev/null 2>&1 || true
-      [ "$FP_BEFORE_PINT" = "$FP_START" ] && FP_START="$(fingerprint)"
+      [ "$FP_BEFORE_PINT" = "$FP_START" ] && FP_START="$(tree_identity)"
     fi
     if [ "$MODE" = full ] || [ ${#PINT_TARGETS[@]} -gt 0 ]; then
       run_check "pint" docker compose exec -T app ./vendor/bin/pint --test "${PINT_TARGETS[@]}"
@@ -219,51 +285,54 @@ if [ $RUN_BACKEND = 1 ]; then
       FAILED+=("phpstan (not installed)")
       echo "verify: phpstan missing — run: docker compose exec app composer install"
     fi
-    run_check "phpunit" docker compose exec -T app php artisan test --compact
+    if [ "$MODE" = full ]; then
+      run_check "phpunit" docker compose exec -T app php artisan test --compact
+    else
+      select_backend_tests
+      if [ $BACKEND_ALL = 1 ]; then
+        run_check "phpunit" docker compose exec -T app php artisan test --compact
+      elif [ -n "$BACKEND_TESTS" ]; then
+        run_check "phpunit (related)" docker compose exec -T app php artisan test --compact --filter="$BACKEND_TESTS"
+      else
+        [ $QUIET = 1 ] || echo "verify: phpunit … skipped — no test class names a changed class; the whole suite runs in the feature's --full run"
+      fi
+    fi
   fi
 fi
 
 # ---------------------------------------------------------------- frontend
 if [ $RUN_FRONTEND = 1 ]; then
-  if [ ! -d frontend/node_modules ]; then
-    FAILED+=("frontend (deps missing)")
-    echo "verify: frontend/node_modules missing — run: cd frontend && npm install"
+  if ! docker info >/dev/null 2>&1; then
+    FAILED+=("frontend (docker not running)")
+    echo "verify: the frontend checks run in the frontend-check container — start Docker"
   else
     mapfile -t FE_TARGETS < <(printf '%s\n' "$FE_SRC" | grep . | strip_frontend_prefix)
     if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
-      run_check "eslint" nice -n 10 bash -c 'cd frontend && npx eslint .'
+      run_check "eslint" fe -- npx eslint .
     else
-      run_check "eslint" nice -n 10 bash -c 'cd frontend && npx eslint --no-warn-ignored "$@"' _ "${FE_TARGETS[@]}"
+      run_check "eslint" fe -- npx eslint --no-warn-ignored "${FE_TARGETS[@]}"
     fi
     # tsc -b, never bare tsc: frontend/tsconfig.json is a composite root and bare tsc checks nothing.
-    run_check "tsc (frontend)" nice -n 10 bash -c 'cd frontend && npx tsc -b'
+    run_check "tsc (frontend)" fe -- npx tsc -b
     # Free memory is read now, after eslint and tsc have exited; the load was read at start.
     test_workers
     [ $QUIET = 1 ] || echo "verify: vitest workers: $WORKERS ($TEST_WORKERS_NOTE)"
-    # If memory still runs out, the test workers are the first thing killed: choom for the kernel's
-    # OOM killer, and a systemd scope of their own so systemd-oomd (which kills whole cgroups) picks
-    # that scope rather than the session that started the run.
-    LOW_PRIORITY=(nice -n 10)
-    command -v choom >/dev/null 2>&1 && LOW_PRIORITY=(choom -n 500 -- "${LOW_PRIORITY[@]}")
-    if command -v systemd-run >/dev/null 2>&1 && timeout 5 systemd-run --user --scope --quiet true >/dev/null 2>&1; then
-      LOW_PRIORITY=(systemd-run --user --scope --quiet -- "${LOW_PRIORITY[@]}")
-    fi
     if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
-      run_check "vitest" "${LOW_PRIORITY[@]}" bash -c 'cd frontend && npx vitest run --maxWorkers="$1"' _ "$WORKERS"
+      run_check "vitest" fe -e VITEST_NO_STACK=1 -- npx vitest run --maxWorkers="$WORKERS"
     else
       # Runs every test whose import graph reaches a changed file (changed test files included).
-      run_check "vitest (related)" "${LOW_PRIORITY[@]}" bash -c 'w="$1"; shift; cd frontend && npx vitest related --run --passWithNoTests --maxWorkers="$w" "$@"' _ "$WORKERS" "${FE_TARGETS[@]}"
+      run_check "vitest (related)" fe -e VITEST_NO_STACK=1 -- npx vitest related --run --passWithNoTests --maxWorkers="$WORKERS" "${FE_TARGETS[@]}"
     fi
   fi
 fi
 
 # ---------------------------------------------------------------- e2e typecheck
 if [ $RUN_E2E = 1 ]; then
-  if [ ! -d node_modules ]; then
-    FAILED+=("e2e (root deps missing)")
-    echo "verify: root node_modules missing — run: npm install"
+  if ! docker info >/dev/null 2>&1; then
+    FAILED+=("e2e (docker not running)")
+    echo "verify: the e2e type-check runs in the frontend-check container — start Docker"
   else
-    run_check "tsc (e2e)" npx tsc --noEmit -p tsconfig.json
+    run_check "tsc (e2e)" fe -w /workspace -e NPM_CI_FLAGS=--ignore-scripts -- npx tsc --noEmit -p tsconfig.json
   fi
 fi
 
@@ -271,14 +340,18 @@ fi
 if [ ${#FAILED[@]} -gt 0 ]; then
   echo "verify: FAILED — ${FAILED[*]}"
   [ ${#PASSED[@]} -gt 0 ] && echo "verify: passed — ${PASSED[*]}"
+  case " ${FAILED[*]} " in
+    *vitest*) echo "verify: Vitest ran without JS stack frames — to see them, re-run only the failing file: docker compose run --rm --no-deps -T frontend-check npx vitest run <file>" ;;
+  esac
   exit 1
 fi
 echo "verify: PASSED — ${PASSED[*]}"
-if [ "$MODE" = changed ]; then
-  if [ "$(fingerprint)" = "$FP_START" ]; then
+if [ "$MODE" = changed ] || [ "$MODE" = full ]; then
+  if [ "$(tree_identity)" = "$FP_START" ]; then
     mkdir -p "$STATE_DIR" && echo "$FP_START" > "$STATE_DIR/last-pass"
+    [ "$MODE" = full ] && echo "$FP_START" > "$STATE_DIR/last-full-pass"
   else
-    echo "verify: the tree changed during this run — the pass is not recorded; run it again on the final tree."
+    echo "verify: the code changed during this run — the pass is not recorded; run it again on the final code."
   fi
 fi
 exit 0

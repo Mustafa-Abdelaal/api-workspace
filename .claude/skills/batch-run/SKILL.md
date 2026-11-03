@@ -64,7 +64,7 @@ mkdir -p "$(dirname "$M")" && touch "$M"   # set
 rm -f "$M"                                  # clear
 ```
 
-While the marker exists, `.claude/hooks/stop-verify.sh` skips this session's own stop check, so it doesn't run on the worker's half-done tree. The worker verifies its own work, and pre-commit still gates every commit. Never leave the marker set while *you* would change the tree. A marker older than 4 hours is ignored.
+While the marker exists, `.claude/hooks/guard.sh` treats the run as unattended (nobody is there to answer a prompt). The worker verifies its own work with the related run, and pre-commit still gates every commit. Never leave the marker set while *you* would change the tree. A marker older than 4 hours is ignored.
 
 Worker prompt (fill in the `<…>` parts):
 
@@ -149,13 +149,12 @@ Keep only what the ledger needs: item → hash, review verdict and findings fixe
 
 - **FAILED item** (or a PARKED one with files in the tree): tell the worker to set its work aside with `git stash push -u -m "batch-run <id>: <reason>" -- <its files>`. The pathspec matters: it keeps the user's own untracked files out of the stash. Mark the item `failed`. Record the stash name, and any migration it applied to the dev DB, on *Needs you*. Never discard work.
 - **Same failure in two batches in a row** (a Sonnet failure that the Opus escalation in §2 step 1 fixed doesn't count; an item that failed on Opus too does) (environment, gates, a shared root cause): stop the run and report it. Don't burn the queue.
-- **Stop hook blocks you while a worker is running:** the marker is missing or stale. Set it (§1), reply with one line ("worker running on <batch>") and end the turn. Never act on the output.
 
 ## 4. Close the run
 
 After the last batch:
 
-1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 10 minutes), and clear the marker when it ends. Read only its tail.
+1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 5 minutes), and clear the marker when it ends. Read only its tail. This is the queue's one full run: the batches' commits ran only the related checks, so a failure here is fixed in a follow-up commit.
 2. `graphify update .`
 3. Clean up: restore any `keep` stash still in the ledger (§2 step 7, same overlap rule), and list on *Needs you* any that overlapped (`git stash list`); confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped, any Playwright browser gets closed, and `docker compose stop` runs if the containers were down when you started the run (step 6).
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.

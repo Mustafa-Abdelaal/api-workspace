@@ -19,10 +19,21 @@ use Tests\TestCase;
 // *Default* login, turns usernames and passwords that differ by environment into variables, and drops
 // the old storage; `postboy:migrate-auth-logins --dry-run` prints the copy first, and `down()` restores
 // the old storage from the Default login. These tests run the migration's `down()` and `up()` on the
-// test database (schema changes end the test's transaction, so the next test migrates afresh).
+// test database. A schema change commits the test's transaction, and Laravel then rebuilds the whole
+// database before the next test (about 20 seconds each); `tearDown()` puts the schema and the data back
+// by hand and opens a transaction again, so the rest of the suite carries on with the database it has.
 class AuthLoginsMigrationTest extends TestCase
 {
     use RefreshDatabase;
+
+    private ?Migration $laterMigration = null;
+
+    protected function tearDown(): void
+    {
+        $this->restoreDatabaseAfterSchemaChange();
+
+        parent::tearDown();
+    }
 
     public function test_copies_default_auth_and_automation_into_a_default_login_and_drops_the_old_storage(): void
     {
@@ -272,10 +283,50 @@ class AuthLoginsMigrationTest extends TestCase
             /** @var Migration $later */
             $later = require database_path('migrations/2026_10_28_000001_add_auth_login_to_scenario_steps_and_history.php');
             $later->down();
+            $this->laterMigration = $later;
         }
 
         /** @var Migration */
         return require database_path('migrations/2026_10_26_000002_create_auth_areas_and_logins.php');
+    }
+
+    /**
+     * Back to the schema `migrate:fresh` builds, with every table empty, and inside a transaction again so
+     * that Laravel's rollback at the end of the test has something to roll back and doesn't rebuild the
+     * database. If the schema can't be put back (the test failed half-way), the transaction stays closed
+     * and Laravel rebuilds the database for the next test, as it would have anyway.
+     */
+    private function restoreDatabaseAfterSchemaChange(): void
+    {
+        $connection = DB::connection();
+        $pdo = $connection->getPdo();
+        if ($pdo === null || $pdo->inTransaction()) {
+            return;
+        }
+
+        try {
+            if (! Schema::hasTable('auth_logins') && ! Schema::hasTable('environment_auth_configs')) {
+                return;
+            }
+            if (Schema::hasTable('environment_auth_configs')) {
+                $this->migration()->up();
+            }
+            if ($this->laterMigration !== null && ! Schema::hasColumn('scenario_steps', 'auth_login_id')) {
+                $this->laterMigration->up();
+            }
+
+            $connection->statement('SET FOREIGN_KEY_CHECKS=0');
+            foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+                if ($table !== 'migrations') {
+                    $connection->statement('DELETE FROM `'.$table.'`');
+                }
+            }
+            $connection->statement('SET FOREIGN_KEY_CHECKS=1');
+        } catch (\Throwable) {
+            return;
+        }
+
+        $pdo->beginTransaction();
     }
 
     private function oldConfig(Environment $environment, array $values): void
