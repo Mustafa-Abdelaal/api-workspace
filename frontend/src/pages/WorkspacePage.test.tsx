@@ -1,16 +1,16 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { useSearchParams } from 'react-router-dom'
 import { server } from '@/test/server'
-import { toast } from 'sonner'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples } from '@/test/handlers'
 import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { useExecutionStore } from '@/stores/executionStore'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -1397,6 +1397,9 @@ describe('WorkspacePage — Load into Run from History', () => {
     expect(draft.headers.map((h) => [h.key, h.value])).toEqual([['X-Trace', 'abc']])
     expect(useUIStore.getState().queryParamDrafts[ep1.id]).toEqual([{ key: 'page', value: '2', enabled: true }])
     expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+    expect(screen.getByText('Header X-Trace: added with the value abc')).toBeInTheDocument()
+    expect(screen.getByText("The Authorization header is hidden in History, so the endpoint's own auth is still used.")).toBeInTheDocument()
   })
 
   function historyEntry(url: string, headers: Record<string, string>) {
@@ -1440,9 +1443,8 @@ describe('WorkspacePage — Load into Run from History', () => {
     expect(useUIStore.getState().requestDrafts[ep1.id].headers.map((h) => h.key)).toEqual(['X-Trace'])
   })
 
-  it('warns when the recorded request went to a path the endpoint no longer has', async () => {
+  it('shows the different-path warning in the note instead of a toast', async () => {
     const user = userEvent.setup()
-    const warn = vi.spyOn(toast, 'warning')
     const url = 'https://api.example.com/v1/accounts/7'
     server.use(
       http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
@@ -1453,8 +1455,106 @@ describe('WorkspacePage — Load into Run from History', () => {
 
     await loadEntry(user, url)
 
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/different path/))
+    expect(screen.getByText(/different path/)).toBeInTheDocument()
     expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
-    warn.mockRestore()
+  })
+
+  it('shows nothing changed and no footer when the only recorded value is the kept auth header', async () => {
+    const user = userEvent.setup()
+    const url = 'https://api.example.com/v1/users'
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
+        HttpResponse.json({ data: [historyEntry(url, { Authorization: '[redacted]' })] })),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, url)
+
+    expect(screen.getByText('Loaded from History: nothing changed.')).toBeInTheDocument()
+    expect(screen.getByText("The Authorization header is hidden in History, so the endpoint's own auth is still used.")).toBeInTheDocument()
+    expect(screen.getByText('Nothing else was different.')).toBeInTheDocument()
+    expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
+    expect(screen.queryByText(/The response below is from your last Send/)).not.toBeInTheDocument()
+  })
+
+  it('says the response below is the last Send\'s when the tab already has one', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    act(() => useExecutionStore.getState().setSuccess(ep1.id, { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 }))
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+
+    expect(screen.getByText('The response below is from your last Send. Nothing is sent until you press Send.')).toBeInTheDocument()
+  })
+
+  it('keeps the restored draft when the endpoint is refetched with a newer updated_at (the load marks the tab unsaved)', async () => {
+    const user = userEvent.setup()
+    const rendered = renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    expect(useUIStore.getState().saveStatus[ep1.id]).not.toBe('unsaved')
+
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText('https://api.example.com/v1/users?page=2'))
+    act(() => {
+      rendered.queryClient.setQueryData(
+        endpointListQueryKey(projectId),
+        mockEndpoints.map((e) => (e.id === ep1.id ? { ...e, updated_at: '2030-01-01T00:00:00.000000Z' } : e)),
+      )
+    })
+    await user.click(screen.getByRole('button', { name: /Load into Run/ }))
+
+    expect(await screen.findByText('Parameter page: added with the value 2')).toBeInTheDocument()
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
+    expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users?page=2')
+    expect(screen.getByLabelText('Request URL')).toHaveValue('/users?page=2')
+  })
+
+  it('hides the note on Dismiss', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss the History load note' }))
+    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+  })
+
+  it('hides the note on the next Send', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+
+    act(() => useExecutionStore.getState().setLoading(ep1.id))
+    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+  })
+
+  it('stays hidden after a failed Send when the tab had no response at load time', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+
+    act(() => useExecutionStore.getState().setLoading(ep1.id))
+    act(() => useExecutionStore.getState().setError(ep1.id, 'Network error'))
+    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+  })
+
+  it('stays hidden after an error that never set loading (an unresolvable URL)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    act(() => useExecutionStore.getState().setError(ep1.id, 'Unresolved variable'))
+    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
   })
 })

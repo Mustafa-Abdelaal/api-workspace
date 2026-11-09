@@ -13,7 +13,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | # | Backlog ID(s) | Level | Size | Status | Why this rank |
 |--:|:--|:--|:--|:--|:--|
 | U1 | UX-response-fills-space | P1 | S | SHIPPED 2026-11-09 | A big response (a 500-item list) is read through a 288px window with empty space under it, however tall the area is. A bug with a small fix, and full screen (U5) needs it. |
-| U2 | UX-history-load-into-run-noop | P1 | S–M | proposed (design settled) | **Load into Run** looks like it does nothing (probably because only the masked token differed). Builds the "what changed" list that U4 reuses. |
+| U2 | UX-history-load-into-run-noop | P1 | S–M | SHIPPED 2026-11-09 | **Load into Run** looks like it does nothing (probably because only the masked token differed). Builds the "what changed" list that U4 reuses. |
 | U3 | UX-response-tree-readability | P1 | M | proposed (design settled) | Nesting is hard to read (the indent adds up level over level) and "4 items" labels confuse. Same screen as U1; replaces row 22 when it ships. |
 | U4 | UX-history-open-in-tab | P1 | L | proposed (design settled) | Postman's habit: read an old request and response beside the current tab and replay it, exactly or with today's settings, with every change listed. Reuses U2's list. |
 | U5 | UX-response-fullscreen | P1 | L | proposed (design settled) | Trying inputs against a big response without toggling in and out of a large view. After U1, best after U3. |
@@ -66,6 +66,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 48 | ENV-NONE-SERVER-SELECTION | P3 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: save "No Environment" as the account's selection on the server so it survives logout. |
 | 49 | EXTRACT-ENV-VARIABLES-COMPONENT | P2 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: extract `EnvVariables` out of `GlobalVariablesPanel.tsx` (1700+ lines). |
 | 50 | UX-endpoint-rename-icon-f2 | P3 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: a visible Rename icon and F2 to rename an endpoint. |
+| 51 | UX-urlbar-ctrl-l-steals-focus | P3 | S | proposed | Found by the U2 re-review: URLBar's Ctrl+L focus effect also runs when the URL bar mounts (once the counter is above 0), so it takes focus from whatever just mounted (e.g. the Load-into-Run note). Skip it on mount. |
 
 ## Waiting on the owner
 

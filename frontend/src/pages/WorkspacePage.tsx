@@ -29,6 +29,7 @@ import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
+import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
 import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
@@ -40,6 +41,8 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
+import type { RequestChangeLine } from '@/lib/requestChanges'
+import { useExecutionStore, type TabExecution } from '@/stores/executionStore'
 import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
 import { useProjectVariableList } from '@/features/variables/queries/useProjectVariables'
@@ -637,6 +640,22 @@ export function WorkspacePage() {
   })
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
+  /** At most one note; shown only while it belongs to the active tab and the tab's execution
+   *  state is still the very object that was current at load time — every Send, error, Stop
+   *  or clear writes a new one, so any of them hides the note. */
+  const [historyLoadNote, setHistoryLoadNote] = useState<{
+    tabId: string
+    lines: RequestChangeLine[]
+    pathWarnings: string[]
+    hasResponse: boolean
+    lastStatus: number | null
+    authIsLogin: boolean
+    executionAtLoad: TabExecution | undefined
+    /** A just-created note takes focus once. */
+    justLoaded: boolean
+  } | null>(null)
+  const activeTabExecution = useExecutionStore((s) => s.tabs[activeTab?.id ?? ''])
+  const markHistoryNoteFocused = useCallback(() => setHistoryLoadNote((n) => (n && n.justLoaded ? { ...n, justLoaded: false } : n)), [])
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
   const [isEndpointModalOpen, setIsEndpointModalOpen] = useState(false)
 
@@ -1060,7 +1079,26 @@ export function WorkspacePage() {
                 )}
 
                 <div className="flex-1 overflow-hidden flex flex-col">
-                  {viewMode === 'run' && requestPanel}
+                  {viewMode === 'run' && (
+                    <>
+                      {historyLoadNote != null
+                        && historyLoadNote.tabId === activeTab?.id
+                        // Still the execution state of the load — any later Send, error or Stop hides it.
+                        && activeTabExecution === historyLoadNote.executionAtLoad && (
+                          <HistoryLoadNote
+                            lines={historyLoadNote.lines}
+                            pathWarnings={historyLoadNote.pathWarnings}
+                            hasResponse={historyLoadNote.hasResponse}
+                            lastStatus={historyLoadNote.lastStatus}
+                            authIsLogin={historyLoadNote.authIsLogin}
+                            autoFocus={historyLoadNote.justLoaded}
+                            onFocused={markHistoryNoteFocused}
+                            onDismiss={() => setHistoryLoadNote(null)}
+                          />
+                        )}
+                      {requestPanel}
+                    </>
+                  )}
                   {viewMode === 'contract' && activeEndpoint && (
                     <ContractView endpoint={activeEndpoint} tabId={activeTab.id} canEdit={canEditActiveProject} />
                   )}
@@ -1074,11 +1112,32 @@ export function WorkspacePage() {
                       credentialKeys={activeEndpointCredentialKeys}
                       onLoadIntoRun={activeTab ? (entry) => {
                         const result = restoreFromHistory(entry)
-                        if (result && !result.pathMatched) {
-                          toast.warning('This request was sent to a different path than the endpoint has now — loaded it with the current path.')
-                        } else if (result?.pathVariablesChanged) {
-                          toast.warning('A variable in this endpoint’s path has a different value now than when this was sent, so Send will go to the new address.')
+                        if (!result) {
+                          // The endpoint is still loading its journal — can't rebase onto it yet.
+                          toast.warning('This request could not be loaded yet: the endpoint is still loading. Try again in a moment.')
+                          return
                         }
+                        // Response + status read here (in the click handler, not render) so the note
+                        // can detect a later Send and hide itself.
+                        const execution = useExecutionStore.getState().tabs[activeTab.id]
+                        const response = execution?.response ?? null
+                        const pathWarnings: string[] = []
+                        if (!result.pathMatched) {
+                          pathWarnings.push('This request was sent to a different path than the endpoint has now — loaded it with the current path.')
+                        }
+                        if (result.pathVariablesChanged) {
+                          pathWarnings.push("A variable in this endpoint's path has a different value now than when this was sent, so Send will go to the new address.")
+                        }
+                        setHistoryLoadNote({
+                          tabId: activeTab.id,
+                          lines: result.lines,
+                          pathWarnings,
+                          hasResponse: response != null,
+                          lastStatus: response?.status ?? null,
+                          authIsLogin: result.authIsLogin,
+                          executionAtLoad: execution,
+                          justLoaded: true,
+                        })
                         setViewMode('run')
                       } : undefined}
                     />

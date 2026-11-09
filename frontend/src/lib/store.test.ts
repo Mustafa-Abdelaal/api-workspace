@@ -225,11 +225,20 @@ describe('useUIStore.restoreDraftFromHistory', () => {
     urlencodedRows: [],
     pathMatched: true,
     pathVariablesChanged: false,
+    kept: [],
   }
 
-  it('no-ops when no draft exists for the tab', () => {
+  it('creates the draft when none exists for the tab', () => {
     useUIStore.getState().restoreDraftFromHistory('tab-x', restore)
-    expect(useUIStore.getState().requestDrafts['tab-x']).toBeUndefined()
+
+    const state = useUIStore.getState()
+    expect(state.requestDrafts['tab-x']).toMatchObject({
+      method: 'PUT',
+      url: '/users/:id?page=2',
+      headers: [{ id: 'h', key: 'X-Trace', value: 'abc', enabled: true }],
+      body: '{\n  "a": "b"\n}',
+    })
+    expect(state.queryParamDrafts['tab-x']).toEqual([{ key: 'page', value: '2', enabled: true }])
   })
 
   it('applies every restored field, keeping the body mode instead of forcing Raw', () => {

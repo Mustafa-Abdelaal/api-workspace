@@ -293,6 +293,70 @@ describe('buildHistoryRestore — body', () => {
   })
 })
 
+describe('buildHistoryRestore — kept hidden values', () => {
+  it("drops a masked Authorization the auth adds and records it as `auth`", () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { Authorization: '[redacted]' } }),
+      injectedHeaderKeys: ['Authorization'],
+      authHeaderKeys: ['Authorization'],
+    }))
+    expect(restore.headers).toEqual([])
+    expect(restore.kept).toEqual([{ location: 'header', name: 'Authorization', keptBy: 'auth' }])
+  })
+
+  it('records a masked query param the auth adds (no row of the user\'s own) as `auth`', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://api.example.com/v1/users/42?api_key=[redacted]' }),
+      injectedQueryKeys: ['api_key'],
+    }))
+    expect(restore.queryParams).toEqual([])
+    expect(restore.kept).toEqual([{ location: 'query', name: 'api_key', keptBy: 'auth' }])
+  })
+
+  it("keeps a masked header's own row and records `own-value`", () => {
+    const own = { id: 'h1', key: 'Cookie', value: 'sid={{sid}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ headers: { Cookie: '[redacted]' } }) }, { headers: [own] }))
+    expect(restore.headers).toEqual([own])
+    expect(restore.kept).toEqual([{ location: 'header', name: 'Cookie', keptBy: 'own-value' }])
+  })
+
+  it('records a masked project-default header as `default-header`', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { 'X-Team': '[redacted]' } }),
+      injectedHeaderKeys: ['X-Team'],
+      authHeaderKeys: [],
+    }))
+    expect(restore.headers).toEqual([])
+    expect(restore.kept).toEqual([{ location: 'header', name: 'X-Team', keptBy: 'default-header' }])
+  })
+
+  it('records a masked query with no row as `left-out`', () => {
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ url: 'https://api.example.com/v1/users/42?key=[redacted]' }) }))
+    expect(restore.queryParams).toEqual([])
+    expect(restore.kept).toEqual([{ location: 'query', name: 'key', keptBy: 'left-out' }])
+  })
+
+  it("keeps a masked form field's own row and records body `own-value`", () => {
+    const passwordRow = { id: 'r2', key: 'password', value: '{{password}}', enabled: true }
+    const restore = buildHistoryRestore(makeInput({ entry: makeEntry({ body: '{"email":"x","password":"[redacted]"}' }) }, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'email', value: 'x', enabled: true }, passwordRow],
+    }))
+    expect(restore.formRows.map((r) => [r.key, r.value])).toEqual([['email', 'x'], ['password', '{{password}}']])
+    expect(restore.kept).toEqual([{ location: 'body', name: 'password', keptBy: 'own-value' }])
+  })
+
+  it('records nothing kept for an unmasked recording', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ headers: { 'X-Trace': 'abc' }, body: '{"a":"1"}' }),
+    }, {
+      bodyMode: 'form',
+      formRows: [{ id: 'r1', key: 'a', value: '1', enabled: true }],
+    }))
+    expect(restore.kept).toEqual([])
+  })
+})
+
 describe('buildHistoryRestore — masked body credentials (HIST-MASK-REQ)', () => {
   const loginVars = { email: 'ada@example.com', password: 'hunter22' }
   const loginResolve = (template: string) => interpolate(template, [loginVars])

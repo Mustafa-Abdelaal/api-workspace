@@ -7,6 +7,7 @@ import type { SecretKeyTest } from '@/lib/secretVariables'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
 import type { JournalEntry } from '@/types/execution'
+import type { KeptHiddenValue } from './requestChanges'
 
 /**
  * Turns a recorded History entry back into an endpoint tab's draft ("Load into Run").
@@ -48,6 +49,10 @@ export interface HistoryRestoreInput {
   }
   /** Header names the request builder adds on its own: project defaults and auth. */
   injectedHeaderKeys: string[]
+  /** Header names the effective auth adds on its own (e.g. `Authorization`). A masked
+   *  header dropped because it's injected is `auth` when its key is here, otherwise
+   *  `default-header`. */
+  authHeaderKeys?: string[]
   /** Query-param names auth adds on its own (API key in query). */
   injectedQueryKeys: string[]
   /** Resolves a `{{template}}` against the tab's current variable scopes. */
@@ -74,6 +79,9 @@ export interface HistoryRestore {
    *  now resolves differently than when this was sent (e.g. another environment's
    *  baseUrl), so the next Send goes somewhere else. The caller should say so. */
   pathVariablesChanged: boolean
+  /** Recorded values that were intentionally not restored, with why — the caller turns
+   *  these into the "what it kept" lines of the History load note. */
+  kept: KeptHiddenValue[]
 }
 
 function escapeRegExp(text: string): string {
@@ -162,6 +170,9 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   const keepTemplate = (template: string | undefined, recorded: string): string =>
     template !== undefined && resolve(template) === recorded ? template : recorded
 
+  /** Recorded values the tab keeps instead of restoring, with why. */
+  const kept: KeptHiddenValue[] = []
+
   const recorded = splitUrl(entry.request.url)
 
   // ── Path ────────────────────────────────────────────────────────────────
@@ -188,17 +199,25 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   // ── Query ───────────────────────────────────────────────────────────────
   // An auth-injected param is dropped only when the user has no enabled row of their own
   // with that name — same rule as headers.
-  const recordedQuery = rawQueryPairs(recorded.query).filter(
-    (p) => p.key && (
-      current.queryParams.some((q) => q.enabled && q.key === p.key) ||
-      !input.injectedQueryKeys.some((k) => k === safeDecode(p.key))
-    ),
-  )
   const queryParams: QueryParamRow[] = [
-    ...recordedQuery.flatMap((p) => {
+    ...rawQueryPairs(recorded.query).filter((p) => p.key).flatMap((p) => {
       const existing = current.queryParams.find((q) => q.enabled && q.key === p.key)
+      if (!existing && input.injectedQueryKeys.some((k) => k === safeDecode(p.key))) {
+        // The auth adds this param again on Send, so it isn't restored as a row; a masked one
+        // is named in the note as kept.
+        if (p.value === REDACTED_HEADER_VALUE) kept.push({ location: 'query', name: p.key, keptBy: 'auth' })
+        return []
+      }
       // A masked credential was never stored — keep the user's own row, if any.
-      if (p.value === REDACTED_HEADER_VALUE) return existing ? [existing] : []
+      if (p.value === REDACTED_HEADER_VALUE) {
+        if (existing) {
+          kept.push({ location: 'query', name: p.key, keptBy: 'own-value' })
+          return [existing]
+        }
+        // No row of the user's own and nothing adding it: there's no row for it at all.
+        kept.push({ location: 'query', name: p.key, keptBy: 'left-out' })
+        return []
+      }
       return [{ key: p.key, value: keepTemplate(existing?.value, p.value), enabled: true }]
     }),
     // Rows that were disabled (so never sent) stay exactly as the user left them.
@@ -228,7 +247,10 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
           ...Object.entries(parsed).map(([key, value]) => {
             const existing = current.formRows.find((r) => r.enabled && r.key === key)
             // A masked credential was never stored — the user's own row (its `{{password}}`) is the best we have.
-            if (existing && holdsMaskedValue(value)) return existing
+            if (existing && holdsMaskedValue(value)) {
+              kept.push({ location: 'body', name: key, keptBy: 'own-value' })
+              return existing
+            }
             // Only text can keep the user's `{{variable}}` template; a typed value is restored as recorded.
             const row = typeof value === 'string'
               ? { id: crypto.randomUUID(), key, value: keepTemplate(existing?.value, value), enabled: true }
@@ -247,7 +269,10 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         urlencodedRows = [
           ...parseFormBody(recordedBody).filter((p) => p.key).map((p) => {
             const existing = current.urlencodedRows.find((r) => r.enabled && r.key === p.key)
-            if (existing && holdsMaskedValue(p.value)) return existing
+            if (existing && holdsMaskedValue(p.value)) {
+              kept.push({ location: 'body', name: p.key, keptBy: 'own-value' })
+              return existing
+            }
             return { id: existing?.id ?? crypto.randomUUID(), key: p.key, value: keepTemplate(existing?.value, p.value), enabled: true }
           }),
           ...disabledUrlencodedRows,
@@ -267,6 +292,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
       }
       const sameOnceMasked = !!current.body && holdsMaskedValue(recordedBody) &&
         redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup, input.isSecretKey)) === recordedBody
+      if (sameOnceMasked) kept.push({ location: 'body', name: '', keptBy: 'own-value' })
       body = sameOnceMasked ? current.body : keepTemplate(current.body, recordedBody)
     }
   }
@@ -282,8 +308,16 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
       // The real value was never stored — the user's own row (if any) is the best we have. With none,
       // a header the auth or a project default adds is left out (Send adds it again); any other keeps
       // the placeholder, so Send stops with a note naming it (UX-request-header-masking-gap).
-      if (existing) headers.push(existing)
-      else if (!input.injectedHeaderKeys.some((k) => sameKey(k, key))) {
+      if (existing) {
+        headers.push(existing)
+        kept.push({ location: 'header', name: key, keptBy: 'own-value' })
+      } else if (input.injectedHeaderKeys.some((k) => sameKey(k, key))) {
+        kept.push({
+          location: 'header',
+          name: key,
+          keptBy: input.authHeaderKeys?.some((a) => sameKey(a, key)) === true ? 'auth' : 'default-header',
+        })
+      } else {
         headers.push({ id: crypto.randomUUID(), key, value, enabled: true })
       }
       continue
@@ -314,5 +348,6 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     urlencodedRows,
     pathMatched,
     pathVariablesChanged,
+    kept,
   }
 }

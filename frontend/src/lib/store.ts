@@ -1605,14 +1605,17 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   restoreDraftFromHistory: (tabId, restore) => {
-    const { requestDrafts, queryParamDrafts, pathParamDrafts, bodyModes, formRows, urlencodedRows } = get()
+    const state = get()
+    const { requestDrafts, queryParamDrafts, pathParamDrafts, bodyModes, formRows, urlencodedRows } = state
     const existing = requestDrafts[tabId]
-    if (!existing) return
+    // No draft yet (a tab opened straight from History): create one from the restore so
+    // the load isn't a silent no-op. The hook builds "current" from the endpoint in this case.
+    const nextRequestDrafts = { ...requestDrafts }
+    nextRequestDrafts[tabId] = !existing
+      ? { method: restore.method ?? 'GET', url: restore.url, headers: restore.headers, body: restore.body }
+      : { ...existing, method: restore.method ?? existing.method, url: restore.url, headers: restore.headers, body: restore.body }
     set({
-      requestDrafts: {
-        ...requestDrafts,
-        [tabId]: { ...existing, method: restore.method ?? existing.method, url: restore.url, headers: restore.headers, body: restore.body },
-      },
+      requestDrafts: nextRequestDrafts,
       queryParamDrafts: { ...queryParamDrafts, [tabId]: restore.queryParams },
       pathParamDrafts: { ...pathParamDrafts, [tabId]: restore.pathParams },
       bodyModes: { ...bodyModes, [tabId]: restore.bodyMode },

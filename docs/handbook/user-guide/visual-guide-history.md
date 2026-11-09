@@ -85,8 +85,14 @@ default headers stay inherited rows rather than being copied in as headers of yo
 
 ![Close-up of the Run view's request panel after "Load into Run": the URL bar reads /health?region=eu-west with the Base URL chip on (reading localhost:8010/api), and the Params tab lists the restored region = eu-west row](images/history/08-load-into-run-result.png)
 
-This switches you back to the **Run** tab automatically. Nothing is sent yet — Load into Run only
-populates the draft; you still click **Send** to actually resend it.
+Load into Run switches you back to the **Run** tab and shows a note at the top of the request
+panel listing what changed (each value, from what it was to what it is now), what it kept and why (a masked
+`Authorization` header, a project default header, your own value), or that nothing changed.
+Hidden values are named but never shown. If your last send got 401 Unauthorized, the note also
+suggests logging in again through the login menu at the top (when the endpoint uses your login) or
+checking the credentials in the Auth tab. A long list scrolls inside the note. Dismiss the note with its
+× button, or it disappears on your next Send, a failed Send or a Stop. Nothing is sent yet — Load into Run only populates the draft;
+you still click **Send** to actually resend it.
 
 ---
 
