@@ -23,6 +23,10 @@ Add a rule when the owner decides something that will come up again. Keep the so
 10. **Secrets are masked wherever others can read them** (history, examples, run history, exports default to leaving credentials out). (UX-workflow-secrets-in-run-history, UX-examples-text-headers, UX-export-roundtrip.)
 11. **Guard destructive and production actions without nagging.** Confirm once per login before writing to production; safety nets for mass deletes. ("Let's increase the safety tolerance to 10 instead of 5", 2026-10-19; UX-env-prod-send-unguarded, 2026-10-15.)
 
+20. **Replay what was recorded, exactly, unless the user chooses today's settings, and list every difference in plain words.** Re-sending from History is faithful by default; using the current environment, login and headers is a visible choice, and a change list ("this parameter was changed from X to Y", hidden values named as hidden) shows what differs from the recording, for the user's own edits too. (*"exact/faithful replay but also give the option to use current environment configs … show them what changed … my biggest worry in the app is being confusing"*, 2026-11-09, UX-history-open-in-tab.)
+21. **A control that changes little or nothing says so and why.** An action that is a no-op or only partly applies (a masked value it can't bring back, a value already equal) tells the user what it did and didn't do, never a silent return to the same screen. (*"the history load did literally nothing!"*, 2026-11-09, UX-history-load-into-run-noop.)
+22. **A results area uses all the space it is given, and a focus mode keeps the controls beside it.** The response grows and shrinks with its area, and a full-screen response keeps the request editor on a side menu, so trying inputs never means leaving the large view. (2026-11-09, UX-response-fills-space, UX-response-fullscreen.)
+
 ## Sync
 
 12. **Code is the source of truth for synced endpoints; the team layer survives.** The contract, name, description and folder come from the backend; values, notes, auth and examples the team adds are never overwritten. (ADR 038, 2026-10-19.)

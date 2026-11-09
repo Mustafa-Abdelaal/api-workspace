@@ -28,3 +28,4 @@ The owner builds Postboy and uses it every day on their own work, so their setup
 3. **Nothing lost when switching from Postman.** Import and export round trips, environments, scripts' common patterns, Runner parity.
 4. **Personal vs shared.** What I do (environment choice, overrides, local pushes, test values) must never change what teammates see.
 5. **Hands-off.** The owner wants the product and its development to need as few manual steps as possible.
+6. **Big responses and replaying the past.** Real users read large lists (500 items), want to try inputs while the response stays in view, and go back to History for yesterday's working request, expecting to reuse it and to compare it with today's. See the 2026-11-09 rows in [feedback.md](feedback.md) and UX-response-fills-space … UX-response-fullscreen in `docs/backlog.md`.
