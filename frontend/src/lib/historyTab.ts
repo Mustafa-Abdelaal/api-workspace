@@ -1,8 +1,10 @@
 import { HTTP_METHODS } from '@/lib/constants'
 import { rawQueryPairs } from '@/lib/historyRestore'
-import { defaultBodyMode } from '@/lib/serializeBody'
+import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
+import { parseFormBody } from '@/lib/parseCurl'
+import type { RequestSnapshot } from '@/lib/requestChanges'
 import type { DraftSeedDefaults } from '@/lib/store'
-import type { RequestHeader } from '@/types/request'
+import type { FormBodyRow, RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { JournalEntry } from '@/types/execution'
 
@@ -49,15 +51,74 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
   }
 }
 
-/** The caption strip text for the History tab header. */
-export function recordedStripText(entry: JournalEntry): string {
+/** The request parts a What changed comparison reads — a History tab's live state, or the recording. The
+ *  parameters are read from the address (what Send appends), not from the Params rows, which only follow
+ *  the address while the Params tab is open. */
+export function requestSnapshotOf(parts: {
+  method: string | null
+  url: string
+  pathParams: Record<string, string>
+  headers: RequestHeader[]
+  bodyMode: 'form' | 'raw' | 'urlencoded'
+  body: string
+  formRows: FormBodyRow[]
+  urlencodedRows: FormBodyRow[]
+}): RequestSnapshot {
+  const { query } = splitUrl(parts.url)
+  return {
+    ...parts,
+    queryParams: rawQueryPairs(query).filter((p) => p.key).map((p) => ({ key: p.key, value: p.value, enabled: true })),
+  }
+}
+
+/** The recording as a What changed baseline: what `initDraft` holds for the tab on opening. */
+export function buildHistoryBaseline(entry: JournalEntry): RequestSnapshot {
+  const seed = buildHistoryDraftSeed(entry)
+  const bodyMode = seed.bodyMode ?? 'form'
+  const body = seed.body ?? ''
+  return requestSnapshotOf({
+    method: seed.method,
+    url: seed.url,
+    pathParams: {},
+    headers: seed.headers ?? [],
+    bodyMode,
+    body,
+    formRows: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [],
+    urlencodedRows: bodyMode === 'urlencoded' && body.trim()
+      ? parseFormBody(body).filter((p) => p.key).map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value, enabled: true }))
+      : [],
+  })
+}
+
+/** The tab's own Send, as the strip tells it. */
+export interface SentAgain {
+  /** ISO time the request went out. */
+  at: string
+  sending: boolean
+  /** The Send got no response. */
+  failed: boolean
+  /** What became of its History row; `null` while that is not known. */
+  saved: 'pending' | 'saved' | 'failed' | null
+}
+
+function clockTime(date: Date): string {
+  return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+/** The caption strip text for the History tab header. Says what is true of the tab now: the request
+ *  was not sent again, or it was and the result (and its History row) replaced the recorded one. */
+export function recordedStripText(entry: JournalEntry, again?: SentAgain | null): string {
   const date = new Date(entry.timestamp)
   const dayMonth = date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
-  const parts = [`Recorded ${dayMonth}, ${time}`]
+  const parts = [`Recorded ${dayMonth}, ${clockTime(date)}`]
   if (entry.senderName) parts.push(`sent by ${entry.senderName}`)
   if (entry.loginName) parts.push(`login ${entry.loginName}`)
-  parts.push('not sent again')
+  if (!again) parts.push('not sent again')
+  else if (again.sending) parts.push('sending again…')
+  else {
+    const saved = again.saved === 'saved' ? ' · saved to History' : again.saved === 'failed' ? ' · could not be saved to History' : ''
+    parts.push(`sent again at ${clockTime(new Date(again.at))}${again.failed ? ', no response' : ''}${saved}`)
+  }
   return parts.join(' · ')
 }
 

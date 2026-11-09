@@ -162,6 +162,19 @@ describe('describeRequestChanges — repeated names and line identity', () => {
   })
 })
 
+describe('describeRequestChanges — a row the recording masked', () => {
+  it('keeps a typed-over value hidden even when the name does not look like a credential', () => {
+    const lines = describeRequestChanges(
+      { ...base, headers: [header('X-Client', '[redacted]')] },
+      { ...base, headers: [header('X-Client', 'real-key-123')] },
+      [],
+    )
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ kind: 'changed', hidden: 'secret', from: null, to: null })
+    expect(changeLineText(lines[0])).not.toContain('real-key-123')
+  })
+})
+
 describe('describeRequestChanges — kept lines', () => {
   const keptAuth: KeptHiddenValue = { location: 'header', name: 'Authorization', keptBy: 'auth' }
   const keptLogin: KeptHiddenValue = { location: 'header', name: 'Authorization', keptBy: 'login' }

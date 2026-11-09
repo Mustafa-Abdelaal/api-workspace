@@ -68,7 +68,7 @@ export function useWorkflowUrlContext(projectId: string): StepUrlContext {
 export function useEnvironmentBaseUrlEntries(
   projectId: string,
   enabled: boolean,
-): { entries: EnvironmentBaseUrl[]; settled: boolean } {
+): { entries: EnvironmentBaseUrl[]; settled: boolean; unknownEnvironmentIds: string[] } {
   const { data: projects } = useProjectList()
   const projectBaseUrl = projects?.find((p) => p.id === projectId)?.base_url ?? ''
   const { data: environments = [], isSuccess: envListLoaded, isError: envListFailed } = useEnvironmentList(projectId)
@@ -114,7 +114,18 @@ export function useEnvironmentBaseUrlEntries(
     }
     return entries
   }, [enabled, projectBaseUrl, environments, overrideRows, projectVarRows, globalScope, envVarData])
-  return { entries, settled }
+  // The environments whose Base URL is not known (yet): their variables are still loading or failed to
+  // load, or a list every environment's Base URL resolves against (the projects, the personal and project
+  // variables) is. Empty when the project has no Base URL.
+  const sharedKnown = globals.isSuccess && overrides.isSuccess && projectVars.isSuccess
+  const unknownEnvironmentIds = useMemo(
+    () => {
+      if (!enabled || (projects !== undefined && !projectBaseUrl)) return []
+      return environments.filter((_, i) => projects === undefined || !sharedKnown || !envVarData[i]).map((env) => env.id)
+    },
+    [enabled, projects, projectBaseUrl, environments, sharedKnown, envVarData],
+  )
+  return { entries, settled, unknownEnvironmentIds }
 }
 
 /** The distinct Base URLs of `useEnvironmentBaseUrlEntries`. A step saved before endpoint steps

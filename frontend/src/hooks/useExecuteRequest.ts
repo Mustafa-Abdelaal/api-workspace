@@ -7,10 +7,11 @@ import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap,
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
+import { rawQueryPairs } from '@/lib/historyRestore'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -77,6 +78,12 @@ interface UseExecuteRequestOptions {
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
   projectId?: string | null
+  /** A History tab's Send, "as recorded": the request goes out exactly as the tab holds it. No Base
+   * URL is applied, no project default headers and no auth are added, no Login Token Automation
+   * runs; it is still saved to `endpointId`'s History. `authType`/`authConfig` here are the
+   * endpoint's own, used only to decide which credential names are masked in that History row
+   * (the tab's own auth is No Auth). */
+  recorded?: { authType: EndpointAuthType | undefined; authConfig: AuthConfig | null | undefined }
 }
 
 /** The controller of each tab's Send in flight, kept outside the hook: switching tabs remounts the
@@ -91,10 +98,13 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     endpointName,
     endpointId,
     projectBaseUrl = '',
-    baseUrlDisabled = false,
+    baseUrlDisabled: baseUrlOff = false,
     queryParams,
     projectId,
+    recorded,
   } = options
+  // As recorded, the address is used exactly as typed: the Base URL switch is off for good.
+  const baseUrlDisabled = baseUrlOff || !!recorded
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
@@ -115,7 +125,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // Server state — TanStack Query is the source of truth for project and env vars
   const { data: projectVarRows = [] } = useProjectVariableList(selectedProjectId)
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
-  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
+  const { data: allProjectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
+  // As recorded, the project's default headers are not added: the recorded headers already hold what they added.
+  const projectDefaultHeaders = useMemo(() => (recorded ? [] : allProjectDefaultHeaders), [recorded, allProjectDefaultHeaders])
   const { globalScope, overrideScope } = usePersonalVariableScopes(selectedProjectId)
   const isSecretKey = useSecretKeyTest(selectedProjectId)
 
@@ -138,7 +150,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // logs in once in its pre-flight instead.
   // Never for the login's own login endpoint, so a failing login can still be debugged by sending it.
   const automationLogin =
-    activeEnvironmentId && loginLogsIn(inherited.login) && endpointId !== inherited.login.login_endpoint_id ? inherited.login : null
+    !recorded && activeEnvironmentId && loginLogsIn(inherited.login) && endpointId !== inherited.login.login_endpoint_id ? inherited.login : null
   const { refresh: refreshAuthToken, refreshWithResult: logInWithAutomation } = useRefreshAuthToken({
     projectId: selectedProjectId,
     environmentId: activeEnvironmentId,
@@ -166,6 +178,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const setStopped = useExecutionStore((s) => s.setStopped)
   const setAppliedRules = useExecutionStore((s) => s.setAppliedRules)
   const setLastExecutedRequest = useExecutionStore((s) => s.setLastExecutedRequest)
+  const setHistorySave = useExecutionStore((s) => s.setHistorySave)
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
 
   const addEntry = useJournalStore((s) => s.addEntry)
@@ -176,10 +189,20 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // value). Deliberately not suppressed by the Base URL toggle the way injection is:
   // masking a name that wasn't sent is harmless, and the toggle may have changed since
   // the request being saved was sent.
-  const credentialKeys = useMemo(
-    () => authInjectionKeys(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig),
-    [authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig],
-  )
+  // A History tab also masks every header and parameter its recording held as `[redacted]`: those names
+  // were credentials when it was saved (a teammate's login is not this viewer's), and the user may type the
+  // real value back in, which must not be stored readable (SEC-03).
+  const recordedMasked = useExecutionStore((s) => (recorded ? s.recordedEntries[tabId] : undefined))
+  const credentialKeys = useMemo(() => {
+    if (!recorded) return authInjectionKeys(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+    const keys = authInjectionKeys(recorded.authType, recorded.authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+    if (!recordedMasked) return keys
+    const query = recordedMasked.request.url.split('?').slice(1).join('?').split('#')[0]
+    return {
+      headers: [...new Set([...keys.headers, ...Object.entries(recordedMasked.request.headers).filter(([, v]) => holdsMaskedValue(v)).map(([k]) => k)])],
+      query: [...new Set([...keys.query, ...rawQueryPairs(query).filter((p) => holdsMaskedValue(p.value)).map((p) => p.key)])],
+    }
+  }, [recorded, recordedMasked, authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig])
 
   const isLoading = tabExecution?.status === 'loading' || isFetchingOAuth2Token
   const status = tabExecution?.status ?? 'idle'
@@ -406,8 +429,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       }
     }
 
+    // A History tab's body fields the recording held as `[redacted]` are masked again in the History row, and
+    // the values typed over them are masked wherever the shared copies hold them, Save as Example's too (SEC-03).
+    const retypedBody = (sentBody: string | null) => maskRetypedBodyFields(recordedMasked?.request.body ?? null, sentBody)
     let request = built.request
-    let bodySecrets = built.bodySecretValues
+    let retyped = retypedBody(request.body)
+    let bodySecrets = [...built.bodySecretValues, ...retyped.replaced]
     const { unresolvedKeys } = built
 
     // Block entirely — zero dispatch — when any `{{variable}}`/`{pathParam}` is still
@@ -448,7 +475,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          bodySecrets = retryBuilt.bodySecretValues
+          retyped = retypedBody(request.body)
+          bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
           result = await dispatch(request, { signal: controller.signal })
         }
@@ -459,7 +487,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         const retryBuilt = buildRequest(readFreshVariableRows())
         if (retryBuilt && retryBuilt.unresolvedKeys.length === 0) {
           request = retryBuilt.request
-          bodySecrets = retryBuilt.bodySecretValues
+          retyped = retypedBody(request.body)
+          bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
           setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
           result = await dispatch(request, { signal: controller.signal })
         }
@@ -501,17 +530,27 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       // `request` above (and the client-only journal entry below) keep the real values.
       const shared = redactSharedRequest(request, credentialKeys)
       const sentValues = sentCredentialValues(request, credentialKeys)
-      createHistoryEntry.mutate({
+      const noResponse = result.response.status === 0
+      setHistorySave(tabId, { request, saved: 'pending', noResponse })
+      // A save that finishes after its tab closed records nothing: `clearTab` already dropped the tab's entry.
+      const saveSettled = (saved: 'saved' | 'failed') => {
+        if (useUIStore.getState().openTabs.some((t) => t.id === tabId)) setHistorySave(tabId, { request, saved, noResponse })
+      }
+      createHistoryEntry.mutateAsync({
         method: request.method,
         url: shared.url,
         request_headers: shared.headers,
-        request_body: redactSharedRequestBody(request.body, [...bodySecrets, ...sentValues]),
+        // A History tab's body field the recording held as `[redacted]` is masked again, whatever its name.
+        request_body: redactSharedRequestBody(retyped.body, [...bodySecrets, ...sentValues]),
         response_status_code: result.response.status,
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
-        response_body: redactSharedResponseBody(result.response.body, [...sentValues, ...bodySecrets]),
+        response_body: redactSharedResponseBody(maskEchoedValues(result.response.body, retyped.replaced), [...sentValues, ...bodySecrets]),
         duration_ms: result.response.durationMs,
         ...(sentLoginName ? { auth_login_name: sentLoginName } : {}),
-      })
+      }).then(
+        () => saveSettled('saved'),
+        () => saveSettled('failed'),
+      )
     } else {
       addEntry({
         id: crypto.randomUUID(),
@@ -585,9 +624,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setError,
     setStopped,
     setLastExecutedRequest,
+    setHistorySave,
     addEntry,
     createHistoryEntry,
     credentialKeys,
+    recordedMasked,
     authType,
     baseUrlDisabled,
     inherited,

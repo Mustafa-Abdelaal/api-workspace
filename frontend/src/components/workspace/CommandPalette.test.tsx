@@ -119,6 +119,18 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     expect(useUIStore.getState().sendActiveRequestTabId).toBe('ep-1')
   })
 
+  it('offers Send request for an open History tab too, since its Send sends as recorded', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    useUIStore.setState({
+      openTabs: [{ type: 'history', id: 'history:row-1', endpointId: 'ep-1', projectId: projectA.id }],
+      activeTabId: 'history:row-1',
+      requestDrafts: { 'history:row-1': { method: 'POST', url: 'https://api.example.com/orders', headers: [], body: '' } },
+    })
+    await user.click(await screen.findByRole('button', { name: /send request/i }))
+    expect(useUIStore.getState().sendActiveRequestTabId).toBe('history:row-1')
+  })
+
   it('offers Run workflow for the open Workflow tab and bumps the guarded run trigger for it', async () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects/${projectA.id}/scenario-suites`, () => HttpResponse.json({ data: mockScenarioSuites })))

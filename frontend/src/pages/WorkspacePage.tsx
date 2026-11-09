@@ -31,6 +31,7 @@ import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
 import { HistoryTabHeader } from '@/components/journal/HistoryTabHeader'
+import { HistoryTabChanges } from '@/components/journal/HistoryTabChanges'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -463,7 +464,7 @@ export function WorkspacePage() {
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
   // Example and History tabs run against their endpoint too (same base URL, auth and variables).
-  // A History tab is an editable scratch copy; Send is off in U4a.
+  // A History tab is an editable scratch copy: Send replays it as recorded, and its edits are never saved.
   const isRequestTab = activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'history'
   const { data: endpoints } = useEndpointList(isRequestTab ? (activeTab?.projectId ?? '') : '')
   const activeEndpoint = isRequestTab
@@ -471,9 +472,12 @@ export function WorkspacePage() {
     : undefined
   const activeProjectSynced = useProjectHasIntegration(activeEndpoint?.source ? activeEndpoint.project_id : '')
   const { data: activeEndpointExamples } = useExampleList(activeTab?.type === 'example' ? activeTab.endpointId : null)
-  // A History tab reads its row from the endpoint's History list (server state, never copied into a store).
+  // A History tab shows the recording it was opened with (`recordedEntries`: a Send from the tab can prune
+  // that row from the endpoint's History, and the tab must not lose it); a tab that has none reads its
+  // row from the endpoint's History list (server state).
   const activeHistory = useRequestHistoryList(activeTab?.type === 'history' ? activeTab.endpointId : null)
-  const activeHistoryEntry = activeHistory.data?.find((e) => e.id === activeTab?.historyEntryId)
+  const activeRecordedEntry = useExecutionStore((s) => (activeTab?.type === 'history' ? s.recordedEntries[activeTab.id] : undefined))
+  const activeHistoryEntry = activeRecordedEntry ?? activeHistory.data?.find((e) => e.id === activeTab?.historyEntryId)
 
   // Save status + the manual Save action live at this level (not just inside RequestPanel)
   // so the Run/Contract/Examples/History tab row below can show them directly — folding
@@ -931,11 +935,16 @@ export function WorkspacePage() {
     const tabId = historyTabId(entry.id)
     if (!useUIStore.getState().openTabs.some((t) => t.id === tabId)) {
       useUIStore.getState().initDraft(tabId, buildHistoryDraftSeed(entry))
+      const execution = useExecutionStore.getState()
+      // The recording is the What changed baseline, and its request is linked to the recorded response so
+      // Copy as cURL and the cURL preview use it until the tab sends one of its own.
+      execution.setRecordedEntry(tabId, entry)
       if (entry.status === 0) {
-        useExecutionStore.getState().setError(tabId, 'This request failed before a response arrived, so History has no response for it.')
+        execution.setError(tabId, 'This request failed before a response arrived, so History has no response for it.')
       } else {
-        useExecutionStore.getState().setSuccess(tabId, entry.response)
+        execution.setSuccess(tabId, entry.response)
       }
+      execution.setLastExecutedRequest(tabId, entry.request)
     }
     openTab({
       type: 'history',
@@ -1022,7 +1031,8 @@ export function WorkspacePage() {
                 </>
               ) : activeTab.type === 'history' ? (
                 <>
-                  <HistoryTabHeader endpoint={activeEndpoint} entry={activeHistoryEntry} />
+                  <HistoryTabHeader tabId={activeTab.id} endpoint={activeEndpoint} entry={activeHistoryEntry} />
+                  {activeHistoryEntry && <HistoryTabChanges tabId={activeTab.id} />}
                   <div className="flex-1 overflow-hidden flex flex-col">
                     {activeHistoryEntry ? (
                       requestPanel

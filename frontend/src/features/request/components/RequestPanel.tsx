@@ -7,6 +7,7 @@ import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { buildExampleDraftSeed } from '@/lib/exampleDraftSeed'
+import type { ProjectDefaultHeader } from '@/types/project'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -16,6 +17,8 @@ import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
+import { useReplayEnvironment } from '@/hooks/useReplayEnvironment'
+import { HistorySendTarget } from '@/components/journal/HistorySendTarget'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
 import { useIsSourceManaged, useKeepsSourceFields, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
@@ -43,7 +46,6 @@ import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { buildCurl } from '@/lib/buildCurl'
 import { curlSourceRequest, draftFromParsedCurl } from '@/lib/curlDraft'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
-import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
@@ -77,6 +79,7 @@ interface RequestPanelProps {
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
 const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
+const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
 
 export function RequestPanel({
   tab,
@@ -94,14 +97,15 @@ export function RequestPanel({
   // An Example's own tab: a request against `endpoint`, seeded from the example instead of
   // the endpoint's saved draft, and never diffed against / saved back to the endpoint.
   const isExampleTab = tab.type === 'example'
-  // A History tab: a request against `endpoint`, seeded from the recorded history entry,
-  // editable but never saved back to the endpoint, and never sent.
+  // A History tab: a request against `endpoint`, seeded from the recorded history entry, editable
+  // but never saved back to the endpoint. Send replays it as recorded (no Base URL, project default
+  // headers or auth added) and saves the result to the endpoint's own History.
   const isHistoryTab = tab.type === 'history'
   // A scratch copy of an endpoint or example — edits are never persisted.
   const isScratchCopy = isExampleTab || isHistoryTab
-  // The recorded row a History tab shows (cached: the tab header reads the same list); Save as Example keeps its request.
-  const historyList = useRequestHistoryList(isHistoryTab ? tab.endpointId : null)
-  const historyEntry = isHistoryTab ? historyList.data?.find((e) => e.id === tab.historyEntryId) : undefined
+  // The recorded row a History tab was opened from, kept by the tab (`recordedEntries`): Save as Example
+  // keeps its request until the tab sends one of its own.
+  const recordedEntry = useExecutionStore((s) => (isHistoryTab ? s.recordedEntries[tab.id] : undefined))
   const { data: examples } = useExampleList(isExampleTab ? tab.endpointId : null)
   const example = isExampleTab ? examples?.find((e) => e.id === tab.exampleId) : undefined
   // A source-managed endpoint's Form shows every request field: the team's saved value, else the
@@ -207,7 +211,13 @@ export function RequestPanel({
     [endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig],
   )
 
+  // A History tab sends as recorded; only the masking of the History row it saves follows the endpoint's own auth.
+  const replayAs = useMemo(
+    () => (isHistoryTab ? { authType: endpoint?.auth_type, authConfig: endpoint?.auth_config } : undefined),
+    [isHistoryTab, endpoint?.auth_type, endpoint?.auth_config],
+  )
   const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
+    recorded: replayAs,
     authType: sendAuthType,
     authConfig: sendAuthConfig,
     endpointName: endpoint?.name,
@@ -221,6 +231,9 @@ export function RequestPanel({
 
   const responseResult = useExecutionStore((s) => s.tabs[tab.id]?.response ?? null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tab.id]?.lastExecutedRequest ?? null)
+  // A History tab shows the recording until its first Send puts its own request in `lastExecutedRequest`
+  // (the recording is linked there on opening, so Copy as cURL and the preview use it until then).
+  const showsRecording = !!recordedEntry && lastExecutedRequest === recordedEntry.request
   // "Save as Resource" needs a shape to save — an HTML/text 2xx gets neither CTA
   // (2026-10-05 UX audit UX-response-extract-nonjson).
   const responseBody = responseResult?.body
@@ -282,15 +295,19 @@ export function RequestPanel({
   // (UX-env-prod-send-unguarded). The method is read from the store, not this render, so
   // Send from Edit as cURL (which calls this right after replacing the draft) sees the new one.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(tab.projectId)
+  // A History tab's Send goes to the address it holds, which can belong to another environment than the
+  // selected one: the guard asks about that one when it looks like production (owner preference 11), and
+  // falls back to the selected environment when the host names none; the tab names it before Send. While an
+  // environment's address is still loading or failed to load, a write asks as for production.
+  const replayAddress = isHistoryTab ? buildRequestPreview()?.request.url ?? null : null
+  const replayEnvironment = useReplayEnvironment(tab.projectId, replayAddress, isHistoryTab)
   const sendChecked = useCallback(() => {
     setSendBlocked(false)
     setRedactedPaused(false)
     const method = useUIStore.getState().requestDrafts[tab.id]?.method ?? 'GET'
-    guardProductionRun({ kind: 'send', method }, execute)
-  }, [execute, tab.id, guardProductionRun])
+    guardProductionRun({ kind: 'send', method }, execute, replayEnvironment.environmentName !== null || replayEnvironment.uncertain ? replayEnvironment : undefined)
+  }, [execute, tab.id, guardProductionRun, replayEnvironment])
   const handleSend = useCallback(() => {
-    // Editable scratch copy, Send off in U4a.
-    if (isHistoryTab) return
     if (unresolvedVariables.length > 0) {
       setSendBlocked(true)
       return
@@ -303,7 +320,7 @@ export function RequestPanel({
       return
     }
     sendChecked()
-  }, [isHistoryTab, unresolvedVariables, buildRequestPreview, sendChecked])
+  }, [unresolvedVariables, buildRequestPreview, sendChecked])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(tab.id, handleSend)
   const handleSendRef = useRef(handleSend)
@@ -435,7 +452,7 @@ export function RequestPanel({
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
         if (tryTriggerEasterEgg(draftUrl ?? '')) return
-        if (!isHistoryTab) handleSend()
+        handleSend()
       }
       if ((e.metaKey || e.ctrlKey) && e.key === 'e' && !isHistoryTab) {
         const target = e.target as Element
@@ -537,9 +554,12 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideSend={isHistoryTab} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab} />
             </div>
           </div>
+        )}
+        {!curlEditMode && isHistoryTab && (
+          <HistorySendTarget address={replayAddress} environmentName={replayEnvironment.uncertain ? null : replayEnvironment.environmentName} />
         )}
         {!curlEditMode && sourceHintId && (
           <NotSavedHint id={sourceHintId} className="px-3 py-1 border-b border-border/50 shrink-0">
@@ -688,7 +708,7 @@ export function RequestPanel({
             )}
             onClick={() => setSubTab(tab.id, 'auth')}
           >
-            Auth {baseUrlDisabled && (
+            Auth {(baseUrlDisabled || isHistoryTab) && (
               <span className="px-1 rounded bg-muted-foreground/20 text-muted-foreground text-[10px] font-mono">
                 off
               </span>
@@ -711,9 +731,15 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
+        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={isHistoryTab ? undefined : sendAuthType} authConfig={isHistoryTab ? undefined : sendAuthConfig} projectDefaultAuthType={isHistoryTab ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab ? undefined : projectDefaultAuthConfig} />}
         {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={isHistoryTab ? undefined : tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
+        {!curlEditMode && shownSubTab === 'auth' && isHistoryTab && (
+          <p className="p-3 text-xs text-muted-foreground">
+            Send as recorded adds no authentication. The request goes out with the headers and parameters it holds,
+            so a hidden credential is typed into its header or parameter on the Headers or Params tab.
+          </p>
+        )}
+        {!curlEditMode && shownSubTab === 'auth' && !isHistoryTab && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
         {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
       </div>
 
@@ -845,8 +871,9 @@ export function RequestPanel({
         endpointId={tab.endpointId}
         tabId={tab.id}
         contractSnapshot={contractSnapshot}
-        credentialKeys={historyEntry ? endpointCredentialKeys : credentialKeys}
-        prefill={historyEntry ? { request: historyEntry.request, response: historyEntry.response } : undefined}
+        credentialKeys={showsRecording ? endpointCredentialKeys : credentialKeys}
+        prefill={showsRecording && recordedEntry ? { request: recordedEntry.request, response: recordedEntry.response } : undefined}
+        recordedBody={!showsRecording && recordedEntry ? recordedEntry.request.body : null}
       />
 
       <ExtractResourceDialog

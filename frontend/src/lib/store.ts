@@ -15,6 +15,7 @@ import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
+import type { RequestSnapshot } from '@/lib/requestChanges'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -777,6 +778,10 @@ interface RequestState {
   /** Remove all request/response state for this tab. Called by closeTab. */
   clearDraft: (tabId: string) => void
 
+  /** Writes back the request parts of one History-tab Undo (`undoRequestChange`): only the parts
+   *  given change, and a missing draft is left alone. */
+  applyRequestPatch: (tabId: string, patch: Partial<Pick<RequestSnapshot, 'method' | 'url' | 'pathParams' | 'headers' | 'body' | 'bodyMode' | 'formRows' | 'urlencodedRows'>>) => void
+
   /** Unconditionally replace (or create) the draft for `tabId`. Used by CurlEditMode and Run Only. */
   replaceDraft: (tabId: string, draft: RequestDraft) => void
 
@@ -1341,6 +1346,30 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         ? current.filter((id) => id !== headerId)
         : [...current, headerId]
       return { disabledProjectHeaders: { ...s.disabledProjectHeaders, [tabId]: next } }
+    })
+  },
+
+  applyRequestPatch: (tabId, patch) => {
+    set((s) => {
+      const draft = s.requestDrafts[tabId]
+      if (!draft) return {}
+      const { pathParams, bodyMode, formRows, urlencodedRows, method, url, headers, body } = patch
+      return {
+        requestDrafts: {
+          ...s.requestDrafts,
+          [tabId]: {
+            ...draft,
+            ...(method !== undefined && method !== null ? { method: method as RequestDraft['method'] } : {}),
+            ...(url !== undefined ? { url } : {}),
+            ...(headers !== undefined ? { headers } : {}),
+            ...(body !== undefined ? { body } : {}),
+          },
+        },
+        ...(pathParams !== undefined ? { pathParamDrafts: { ...s.pathParamDrafts, [tabId]: pathParams } } : {}),
+        ...(bodyMode !== undefined ? { bodyModes: { ...s.bodyModes, [tabId]: bodyMode } } : {}),
+        ...(formRows !== undefined ? { formRows: { ...s.formRows, [tabId]: formRows } } : {}),
+        ...(urlencodedRows !== undefined ? { urlencodedRows: { ...s.urlencodedRows, [tabId]: urlencodedRows } } : {}),
+      }
     })
   },
 

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { ExecutionStatus, ExecutionResponse, ExecutionRequest } from '@/types/execution'
+import type { ExecutionStatus, ExecutionResponse, ExecutionRequest, JournalEntry } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 
 export interface TabExecution {
@@ -13,12 +13,23 @@ export interface TabExecution {
   /** The values the body's credential-named variables were sent as (`bodySecretValues`) —
    * Save as Example masks them in the stored request body (HIST-MASK-REQ). */
   lastExecutedBodySecrets?: string[] | null
+  /** When `lastExecutedRequest` was set (ISO time) — a History tab's strip says when it was sent again. */
+  lastExecutedAt?: string | null
   /** The user stopped the last Send: the tab shows what it showed before that Send, with a
    * neutral "stopped" notice instead of a failure. Cleared by the next Send. */
   stopped?: boolean
   /** The extraction rules whose value the last Send saved (they run on Send only), so the
    * Extractions tab can tell a rule that saved from one added, edited or not saved since. */
   lastAppliedRules?: ChainRule[]
+}
+
+/** What became of the History row one Send of a History tab tried to save, keyed to the request it sent
+ *  (`ExecutionRequest` identity), so the tab's strip never says it of a later, refused Send. */
+export interface HistorySave {
+  request: ExecutionRequest
+  saved: 'pending' | 'saved' | 'failed'
+  /** The Send got no response (a network failure), so the row records status 0. */
+  noResponse: boolean
 }
 
 export interface CredentialKeys {
@@ -28,6 +39,15 @@ export interface CredentialKeys {
 
 interface ExecutionState {
   tabs: Record<string, TabExecution>
+  /** A History tab's recording, kept for the tab's lifetime as the baseline its What changed list
+   * compares against. A copy of one History row, not server state to refetch: the row can be pruned
+   * from the endpoint's History (the 50-row cap) by the very Send the tab makes, and the tab must
+   * keep its baseline when that happens. Cleared with the tab (`clearTab`). */
+  recordedEntries: Record<string, JournalEntry>
+  setRecordedEntry: (tabId: string, entry: JournalEntry) => void
+  /** The latest History save of a tab's Send (`HistorySave`); cleared with the tab. */
+  historySaves: Record<string, HistorySave>
+  setHistorySave: (tabId: string, save: HistorySave) => void
   setLoading: (tabId: string) => void
   setSuccess: (tabId: string, response: ExecutionResponse) => void
   /** Records the extraction rules whose value the last Send actually saved. */
@@ -41,6 +61,12 @@ interface ExecutionState {
 
 export const useExecutionStore = create<ExecutionState>((set) => ({
   tabs: {},
+  recordedEntries: {},
+  historySaves: {},
+
+  setHistorySave: (tabId, save) => set((s) => ({ historySaves: { ...s.historySaves, [tabId]: save } })),
+
+  setRecordedEntry: (tabId, entry) => set((s) => ({ recordedEntries: { ...s.recordedEntries, [tabId]: entry } })),
 
   setLoading: (tabId) =>
     set((s) => ({
@@ -53,6 +79,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedRequest: s.tabs[tabId]?.lastExecutedRequest ?? null,
           lastExecutedCredentialKeys: s.tabs[tabId]?.lastExecutedCredentialKeys ?? null,
           lastExecutedBodySecrets: s.tabs[tabId]?.lastExecutedBodySecrets ?? null,
+          lastExecutedAt: s.tabs[tabId]?.lastExecutedAt ?? null,
         },
       },
     })),
@@ -86,6 +113,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedRequest: previous?.lastExecutedRequest ?? null,
           lastExecutedCredentialKeys: previous?.lastExecutedCredentialKeys ?? null,
           lastExecutedBodySecrets: previous?.lastExecutedBodySecrets ?? null,
+          lastExecutedAt: previous?.lastExecutedAt ?? null,
           lastAppliedRules: previous?.lastAppliedRules,
           stopped: true,
         },
@@ -101,6 +129,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedRequest: request,
           lastExecutedCredentialKeys: credentialKeys ?? null,
           lastExecutedBodySecrets: bodySecrets ?? null,
+          lastExecutedAt: new Date().toISOString(),
         },
       },
     })),
@@ -109,10 +138,14 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
     set((s) => {
       const next = { ...s.tabs }
       delete next[tabId]
-      return { tabs: next }
+      const recorded = { ...s.recordedEntries }
+      delete recorded[tabId]
+      const saves = { ...s.historySaves }
+      delete saves[tabId]
+      return { tabs: next, recordedEntries: recorded, historySaves: saves }
     }),
 }))
 
 export function resetExecutionStore() {
-  useExecutionStore.setState({ tabs: {} })
+  useExecutionStore.setState({ tabs: {}, recordedEntries: {}, historySaves: {} })
 }

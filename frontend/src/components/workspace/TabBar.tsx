@@ -299,7 +299,9 @@ function useHistoryTabInfo(tab: WorkspaceTab) {
   const { data: endpoints } = useEndpointList(isHistory ? tab.projectId : '')
   const { data: rows } = useRequestHistoryList(isHistory ? tab.endpointId : null)
   const endpoint = isHistory ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
-  const entry = isHistory ? rows?.find((r) => r.id === tab.historyEntryId) : undefined
+  // The recording the tab was opened with first: its row may be pruned from the History list by a Send from the tab.
+  const recorded = useExecutionStore((st) => (isHistory ? st.recordedEntries[tab.id] : undefined))
+  const entry = isHistory ? recorded ?? rows?.find((r) => r.id === tab.historyEntryId) : undefined
   const recordedMethod = entry?.method.toUpperCase() as HttpMethod | undefined
   const method = recordedMethod && HTTP_METHODS.includes(recordedMethod) ? recordedMethod : endpoint?.method
   const name = endpoint ? endpoint.name || endpoint.path : null

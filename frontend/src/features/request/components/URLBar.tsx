@@ -228,12 +228,11 @@ interface URLBarProps {
   onToggleBaseUrl?: () => void
   /** Id of a caption describing the URL field (e.g. the "Not saved: managed by sync" hint). */
   inputDescribedBy?: string
-  /** When true, the Send button is not rendered and Enter in the URL field does nothing.
-   * Used for History tabs (U4a) where the request is shown but never sent. */
-  hideSend?: boolean
+  /** A History tab's Send goes to the address exactly as typed: no Base URL chip, toggle or "→ base + path" preview. */
+  hideBaseUrl?: boolean
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideSend = false }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -274,10 +273,10 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
   // of the chip just disappearing and leaving the bare unresolvable path with no cue.
   // `wouldApplyBase` also gates the dedupe/preview below, which only make sense while a
   // Base URL is actually being combined with the path.
-  const wouldApplyBase = !baseUrlDisabled && !url.match(/^https?:\/\//)
+  const wouldApplyBase = !hideBaseUrl && !baseUrlDisabled && !url.match(/^https?:\/\//)
   // The chip itself stays visible while toggled off (regardless of the URL's own shape)
   // so its "off" state is always reachable to turn back on.
-  const showPrefix = wouldApplyBase || baseUrlDisabled
+  const showPrefix = !hideBaseUrl && (wouldApplyBase || baseUrlDisabled)
 
   // Display-only overlap fix: when the path already repeats the base URL's own path
   // segment (import artifact — see Track D), hide the duplicate while unfocused.
@@ -448,7 +447,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           }
         </button>
       ) : null}
-      {!hideSend && <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} />}
+      <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} />
     </div>
   )
 }

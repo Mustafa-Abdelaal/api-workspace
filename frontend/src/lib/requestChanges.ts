@@ -114,7 +114,8 @@ function changedLines(
     const index = afterCount.get(n) ?? 0
     afterCount.set(n, index + 1)
     const b = beforeByKey.get(n)?.[index]
-    const hidden = hiddenOf(row.value, row.key)
+    // A row the recording masked stays hidden once the user types its real value, whatever the name looks like.
+    const hidden = hiddenOf(row.value, row.key) ?? (b && holdsMaskedValue(b.value) ? 'secret' : null)
     const hdn = hidden !== null
     const base = { label: labelOf(row.key), location, key: row.key, index, hidden }
     if (!b) {
@@ -229,7 +230,8 @@ export function describeRequestChanges(before: RequestSnapshot, after: RequestSn
   } else if (before.bodyMode === 'raw') {
     if (before.body !== after.body) {
       // Either body may hold a typed credential, so the line prints neither when one does.
-      const hidden = hiddenOf(after.body, '') ?? (rawBodyHoldsCredentialField(before.body) || rawBodyHoldsCredentialField(after.body) ? 'secret' : null)
+      // A recorded body that held a `[redacted]` value keeps both hidden: the user may have typed the real value over it.
+      const hidden = hiddenOf(after.body, '') ?? (holdsMaskedValue(before.body) || rawBodyHoldsCredentialField(before.body) || rawBodyHoldsCredentialField(after.body) ? 'secret' : null)
       lines.push({
         kind: 'changed', label: 'Body', location: 'body', key: '', index: 0,
         from: hidden !== null ? null : before.body, to: hidden !== null ? null : after.body, hidden,
@@ -268,6 +270,8 @@ export function changeLineText(line: RequestChangeLine): string {
 
   // ── Masked value: `[redacted]` placeholder ─────────────────────────────
   if (hidden === 'masked') {
+    // A removed row holds nothing now, so there is no placeholder to type over.
+    if (kind === 'removed') return `${label}: removed (the value is hidden in History)`
     return `${label}: hidden in History, so it now holds [redacted]; type the real value before you send`
   }
 

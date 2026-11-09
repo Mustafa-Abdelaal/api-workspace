@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest'
 import {
   createRunRedactionCache,
   isSecretThreadVariable,
+  maskEchoedValues,
+  maskRetypedBodyFields,
   redactRunForHistory,
   redactSharedRequestBody,
   redactSharedResponseBody,
@@ -355,5 +357,79 @@ describe('restoreMaskedBodyFields (HIST-MASK-REQ)', () => {
     expect(restoreMaskedBodyFields(stored, null)).toBe(stored)
     const plain = { name: 'ada' }
     expect(restoreMaskedBodyFields(plain, { name: '{{name}}' })).toBe(plain)
+  })
+})
+
+describe('maskRetypedBodyFields', () => {
+  it('masks, along the same path, each JSON value the recording held as [redacted], keeping the rest', () => {
+    expect(maskRetypedBodyFields('{"a":{"pin":"[redacted]"},"b":"x"}', '{"a":{"pin":"12"},"b":"y"}')).toEqual({
+      body: '{"a":{"pin":"[redacted]"},"b":"y"}',
+      replaced: ['12'],
+    })
+    expect(maskRetypedBodyFields('[{"pin":"[redacted]"}]', '[{"pin":1234}]')).toEqual({ body: '[{"pin":"[redacted]"}]', replaced: ['1234'] })
+  })
+
+  it('masks in place, so big numbers, decimals, duplicate keys and layout stay as sent', () => {
+    const sent = '{\n    "pin": "4821",\n  "id": 12345678901234567890, "rate": 1.0, "id": 2\n}'
+    expect(maskRetypedBodyFields('{"pin":"[redacted]","id":1,"rate":1}', sent).body).toBe(
+      '{\n    "pin": "[redacted]",\n  "id": 12345678901234567890, "rate": 1.0, "id": 2\n}',
+    )
+  })
+
+  it('masks a form-encoded field by name, and a text body by the text around the placeholder, returning the values typed', () => {
+    expect(maskRetypedBodyFields('pin=[redacted]&n=1', 'n=2&pin=4821')).toEqual({ body: 'n=2&pin=[redacted]', replaced: ['4821'] })
+    expect(maskRetypedBodyFields('PIN [redacted] end', 'PIN 4821 end')).toEqual({ body: 'PIN [redacted] end', replaced: ['4821'] })
+    expect(maskRetypedBodyFields('a [redacted] b [redacted] c', 'a 1 b 2 b c')).toEqual({ body: 'a [redacted] b [redacted] c', replaced: ['1', '2 b'] })
+  })
+
+  it('leaves the body as sent when the recording masked nothing or the text no longer lines up', () => {
+    expect(maskRetypedBodyFields('{"a":"x"}', '{"a":"4821"}')).toEqual({ body: '{"a":"4821"}', replaced: [] })
+    expect(maskRetypedBodyFields('PIN [redacted] end', 'other 4821')).toEqual({ body: 'other 4821', replaced: [] })
+    expect(maskRetypedBodyFields('ab[redacted]ab', 'ab')).toEqual({ body: 'ab', replaced: [] })
+    expect(maskRetypedBodyFields(null, 'x')).toEqual({ body: 'x', replaced: [] })
+  })
+
+  it('never takes a typed null, true or false as a value to look for: a literal is not a secret', () => {
+    expect(maskRetypedBodyFields('{"pin":"[redacted]","a":"[redacted]","b":"[redacted]"}', '{"pin":null,"a":true,"b":false}')).toEqual({
+      body: '{"pin":"[redacted]","a":"[redacted]","b":"[redacted]"}',
+      replaced: [],
+    })
+    expect(maskRetypedBodyFields('{"pin":"[redacted]"}', '{"pin":"null"}').replaced).toEqual(['null'])
+  })
+
+  it('matches a text body that does not fit its recording in linear time, however its pieces repeat', () => {
+    const recorded = ['a b ', 'a b ', 'a b ', 'Z', 'a b '].join('[redacted]')
+    const sent = 'a b '.repeat(5000)
+    const started = performance.now()
+    expect(maskRetypedBodyFields(recorded, sent).body).toBe(sent)
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('maskEchoedValues', () => {
+  it('masks a whole JSON string or number equal to a retyped value, from 3 characters on', () => {
+    expect(maskEchoedValues('{"pin":"4821","n":4821,"note":"order 4821","id":48210,"x":"12"}', ['4821', '12'])).toBe(
+      '{"pin":"[redacted]","n":"[redacted]","note":"order 4821","id":48210,"x":"12"}',
+    )
+  })
+
+  it('never masks keys, and leaves a body that is not JSON as it is', () => {
+    expect(maskEchoedValues('{"4821":"a"}', ['4821'])).toBe('{"4821":"a"}')
+    expect(maskEchoedValues('pin 4821', ['4821'])).toBe('pin 4821')
+  })
+
+  it('leaves a whole null, true or false alone even when one is among the values', () => {
+    expect(maskEchoedValues('{"a":null,"b":true,"c":false,"d":"null"}', ['null', 'true', 'false'])).toBe(
+      '{"a":null,"b":true,"c":false,"d":"null"}',
+    )
+  })
+
+  it('masks many echoed matches in a big body in one pass, not one copy of the body per match', () => {
+    const body = JSON.stringify({ items: Array.from({ length: 20000 }, (_, i) => (i % 2 === 0 ? 'secret-pin-value' : `ordinary-text-value-${i}`)) })
+    const started = performance.now()
+    const masked = maskEchoedValues(body, ['secret-pin-value'])
+    expect(performance.now() - started).toBeLessThan(500)
+    expect(masked).not.toContain('secret-pin-value')
+    expect(masked.split('[redacted]').length - 1).toBe(10000)
   })
 })

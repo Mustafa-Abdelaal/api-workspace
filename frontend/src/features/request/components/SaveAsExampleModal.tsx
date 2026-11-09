@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import type { ExampleContractSnapshot } from '@/types/example'
 
@@ -32,9 +32,14 @@ interface SaveAsExampleModalProps {
    *  is stored, since every project member can read an Example. Also passed for a History
    *  prefill: entries recorded before API keys were masked in History still hold them. */
   credentialKeys?: { headers: string[]; query: string[] }
+  /** A History tab that has sent its own request: the body of the recording it was opened from. Each
+   *  field the recording held as `[redacted]` stays masked in the Example, whatever the user typed over
+   *  it and whatever its name or length, and the typed value is masked where the response echoes it
+   *  (SEC-03) — as in the History row that Send saved. */
+  recordedBody?: string | null
 }
 
-export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot, credentialKeys }: SaveAsExampleModalProps) {
+export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', prefill, contractSnapshot, credentialKeys, recordedBody = null }: SaveAsExampleModalProps) {
   const [name, setName] = useState('')
   const nameInputRef = useRef<HTMLInputElement>(null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[tabId]?.lastExecutedRequest ?? null)
@@ -63,11 +68,14 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
 
     // The body's credential fields (`password`…) and credential-named variables' values are masked
     // too (HIST-MASK-REQ); a History prefill was masked when it was recorded, which repeats harmlessly.
+    // A History tab's Send also keeps masked each body field its recording masked (SEC-03).
+    const retyped = maskRetypedBodyFields(prefill?.request ? null : recordedBody, sourceRequest?.body ?? null)
     const bodySecrets = [
       ...(!prefill?.request ? sentBodySecrets ?? [] : []),
       ...(executedRequest ? sentCredentialValues(executedRequest, maskKeys) : []),
+      ...retyped.replaced,
     ]
-    const sharedRequestBody = redactSharedRequestBody(sourceRequest?.body ?? null, bodySecrets)
+    const sharedRequestBody = redactSharedRequestBody(retyped.body, bodySecrets)
     let requestBody: Record<string, unknown> | null = null
     if (sharedRequestBody) {
       try {
@@ -84,7 +92,7 @@ export function SaveAsExampleModal({ open, onClose, endpointId, tabId = '', pref
     let responseBodyText: string | null = null
     const receivedBody = prefill?.response.body ?? result?.body
     const responseSource = receivedBody
-      ? redactSharedResponseBody(receivedBody, bodySecrets)
+      ? redactSharedResponseBody(maskEchoedValues(receivedBody, retyped.replaced), bodySecrets)
       : receivedBody
     if (responseSource?.trim()) {
       try {

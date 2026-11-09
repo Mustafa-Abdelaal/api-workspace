@@ -285,6 +285,212 @@ export function redactSharedRequestBody(body: string | null, secretValues: Itera
   return maskBody(fieldsMasked, values)
 }
 
+type JsonPath = Array<string | number>
+
+/** The path of every string leaf in `value` that holds the `[redacted]` placeholder. */
+function maskedLeafPaths(value: unknown, path: JsonPath = [], out: JsonPath[] = []): JsonPath[] {
+  if (typeof value === 'string') {
+    if (value.includes(REDACTED_HEADER_VALUE)) out.push(path)
+  } else if (Array.isArray(value)) {
+    value.forEach((item, i) => maskedLeafPaths(item, [...path, i], out))
+  } else if (value !== null && typeof value === 'object') {
+    for (const [key, item] of Object.entries(value)) maskedLeafPaths(item, [...path, key], out)
+  }
+  return out
+}
+
+const JSON_SPACE = new Set([' ', '\t', '\n', '\r'])
+
+/**
+ * The text span (`[start, end)`) of each value in valid JSON `text` that `select` picks, by its path and
+ * raw text, without re-encoding anything — so a body rewritten from these spans keeps its numbers,
+ * duplicate keys and layout exactly as written. Only called on text `JSON.parse` accepted.
+ */
+function jsonValueSpans(text: string, select: (path: JsonPath, raw: string) => boolean): Array<[number, number]> {
+  const spans: Array<[number, number]> = []
+  let i = 0
+  const skipSpace = () => {
+    while (i < text.length && JSON_SPACE.has(text[i])) i++
+  }
+  const skipString = () => {
+    i++
+    while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1
+    i++
+  }
+  const value = (path: JsonPath): void => {
+    skipSpace()
+    const start = i
+    const open = text[i]
+    if (open === '{' || open === '[') {
+      i++
+      skipSpace()
+      const close = open === '{' ? '}' : ']'
+      let index = 0
+      while (text[i] !== close) {
+        skipSpace()
+        let key: string | number = index++
+        if (open === '{') {
+          const keyStart = i
+          skipString()
+          key = JSON.parse(text.slice(keyStart, i)) as string
+          skipSpace()
+          i++ // the colon
+        }
+        value([...path, key])
+        skipSpace()
+        if (text[i] === ',') i++
+      }
+      i++
+    } else if (open === '"') {
+      skipString()
+    } else {
+      while (i < text.length && !JSON_SPACE.has(text[i]) && text[i] !== ',' && text[i] !== ']' && text[i] !== '}') i++
+    }
+    if (select(path, text.slice(start, i))) spans.push([start, i])
+  }
+  value([])
+  return spans
+}
+
+/** `text` with each span replaced by the `"[redacted]"` literal. Spans never overlap; built in one pass
+ *  (document order), so a body with many matches is copied once, not once per match. */
+function replaceSpans(text: string, spans: Array<[number, number]>): string {
+  const placeholder = JSON.stringify(REDACTED_HEADER_VALUE)
+  const pieces: string[] = []
+  let prev = 0
+  for (const [start, end] of [...spans].sort((a, b) => a[0] - b[0])) {
+    pieces.push(text.slice(prev, start), placeholder)
+    prev = end
+  }
+  pieces.push(text.slice(prev))
+  return pieces.join('')
+}
+
+/** A JSON value's raw text as the value it holds: a string decoded, anything else as written (`4821`). */
+function rawJsonValue(raw: string): string {
+  return raw.startsWith('"') ? decodeLiteral(raw) ?? raw : raw
+}
+
+/** The raw JSON literals: never a secret, so never a value to look for in a response. */
+const JSON_LITERALS = new Set(['null', 'true', 'false'])
+
+function decodeFormKey(key: string): string {
+  try {
+    return decodeURIComponent(key.replace(/\+/g, ' '))
+  } catch {
+    return key
+  }
+}
+
+/** Where `sent` holds `parts` in order with any text between them (the first at its start, the last at
+ *  its end), the text between each pair — found forward with `indexOf`, so a body that doesn't fit
+ *  costs linear time, never backtracking. `null` when it doesn't fit.
+ *  Limit: the first possible match of each part wins, so a typed value that itself contains the recorded
+ *  text following its placeholder is cut short there; the saved body is still masked correctly, only the
+ *  values searched for in the response echo (`replaced`) are affected. */
+function textBetweenParts(parts: string[], sent: string): string[] | null {
+  const first = parts[0]
+  const last = parts[parts.length - 1]
+  if (!sent.startsWith(first)) return null
+  const end = sent.length - last.length
+  if (end < first.length || !sent.endsWith(last)) return null
+  const between: string[] = []
+  let cursor = first.length
+  for (const part of parts.slice(1, -1)) {
+    const at = sent.indexOf(part, cursor)
+    if (at === -1 || at + part.length > end) return null
+    between.push(sent.slice(cursor, at))
+    cursor = at + part.length
+  }
+  between.push(sent.slice(cursor, end))
+  return between
+}
+
+export interface RetypedBody {
+  /** The sent body with each field the recording masked masked again. */
+  body: string | null
+  /** The values the user typed over those placeholders, as sent (already-masked ones left out): the
+   *  shared copies mask them wherever they appear (`redactSharedRequestBody`, `redactSharedResponseBody`,
+   *  `maskEchoedValues`). */
+  replaced: string[]
+}
+
+/**
+ * A History tab's sent body with every field its recording held as `[redacted]` masked again, so the
+ * real value the user typed over a placeholder is not stored readable in a shared copy — the History
+ * row or a saved Example (SEC-03): History masked those values because they were credentials, whatever
+ * their field is called now. JSON bodies (objects, lists, nested) are matched field by field along the
+ * same path and masked where they stand, so the rest of the body keeps its exact text; form-encoded
+ * bodies are matched by field name, and any other text by the recorded text around each placeholder
+ * (when the rest of the text is unchanged). The fields are masked whatever their length: a 4-digit PIN
+ * is still secret.
+ */
+export function maskRetypedBodyFields(recordedBody: string | null, sentBody: string | null): RetypedBody {
+  const unchanged: RetypedBody = { body: sentBody, replaced: [] }
+  if (!recordedBody || !sentBody || !recordedBody.includes(REDACTED_HEADER_VALUE)) return unchanged
+  const replaced: string[] = []
+  const keep = (value: string) => {
+    if (value && value !== REDACTED_HEADER_VALUE) replaced.push(value)
+  }
+  if (isJson(recordedBody) && isJson(sentBody)) {
+    const targets = new Set(maskedLeafPaths(JSON.parse(recordedBody)).map((path) => JSON.stringify(path)))
+    try {
+      const spans = jsonValueSpans(sentBody, (path, raw) => {
+        if (!targets.has(JSON.stringify(path)) || raw === JSON.stringify(REDACTED_HEADER_VALUE)) return false
+        keep(raw.startsWith('"') || !JSON_LITERALS.has(raw) ? rawJsonValue(raw) : '')
+        return true
+      })
+      return spans.length === 0 ? unchanged : { body: replaceSpans(sentBody, spans), replaced }
+    } catch {
+      // Unreachable for text `JSON.parse` accepted; never let masking stop a Send from being recorded.
+      return { body: JSON.stringify(REDACTED_HEADER_VALUE), replaced }
+    }
+  }
+  if (looksUrlencoded(recordedBody) && looksUrlencoded(sentBody)) {
+    const maskedKeys = new Set(
+      recordedBody.split('&').filter((pair) => pair.slice(pair.indexOf('=') + 1).includes(REDACTED_HEADER_VALUE))
+        .map((pair) => decodeFormKey(pair.slice(0, pair.indexOf('=')))),
+    )
+    const body = sentBody
+      .split('&')
+      .map((pair) => {
+        const eq = pair.indexOf('=')
+        if (eq === -1 || !maskedKeys.has(decodeFormKey(pair.slice(0, eq)))) return pair
+        keep(decodeFormKey(pair.slice(eq + 1)))
+        return `${pair.slice(0, eq)}=${REDACTED_HEADER_VALUE}`
+      })
+      .join('&')
+    return { body, replaced }
+  }
+  const parts = recordedBody.split(REDACTED_HEADER_VALUE)
+  const between = textBetweenParts(parts, sentBody)
+  if (!between) return unchanged
+  between.forEach(keep)
+  return { body: parts.join(REDACTED_HEADER_VALUE), replaced }
+}
+
+/** Retyped values shorter than this are not masked where a response echoes them (`maskEchoedValues`):
+ *  matching "42" as a whole value would hide ordinary counts and ids. */
+const MIN_ECHOED_VALUE_LENGTH = 3
+
+/**
+ * A JSON response body with every string or number value that equals one of `values` replaced by
+ * `[redacted]` — for the values a History tab's Send typed over masked fields (`RetypedBody.replaced`),
+ * which `redactSharedResponseBody` only searches for from 6 characters on. Only whole values match, so a
+ * 4-digit PIN echoed back as `"pin": "4821"` is masked while `48210` or `"order 4821"` is not; values
+ * under 3 characters, keys and non-JSON bodies are left as they are.
+ */
+export function maskEchoedValues(body: string, values: Iterable<string>): string {
+  const wanted = new Set([...values].filter((value) => value.length >= MIN_ECHOED_VALUE_LENGTH && !JSON_LITERALS.has(value)))
+  if (wanted.size === 0 || !isJson(body)) return body
+  try {
+    const spans = jsonValueSpans(body, (_path, raw) => !raw.startsWith('{') && !raw.startsWith('[') && wanted.has(rawJsonValue(raw)))
+    return spans.length === 0 ? body : replaceSpans(body, spans)
+  } catch {
+    return body
+  }
+}
+
 /** Whether a stored value (a string, or anything nested) holds a masked `[redacted]` placeholder. */
 export function holdsMaskedValue(value: unknown): boolean {
   if (typeof value === 'string') return value.includes(REDACTED_HEADER_VALUE)

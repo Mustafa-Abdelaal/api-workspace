@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { historyTabId, buildHistoryDraftSeed, recordedStripText } from './historyTab'
+import { historyTabId, buildHistoryDraftSeed, buildHistoryBaseline, requestSnapshotOf, recordedStripText } from './historyTab'
+import { describeRequestChanges } from './requestChanges'
 import type { JournalEntry } from '@/types/execution'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
@@ -145,5 +146,69 @@ describe('recordedStripText', () => {
     const text = recordedStripText(entry)
     expect(text).toMatch(/· not sent again$/)
     expect(text).toMatch(/\d{1,2}:\d{2}/) // contains a time like 14:02 or 16:02
+  })
+})
+
+describe('recordedStripText after a Send from the tab', () => {
+  const at = '2026-11-09T14:20:00Z'
+
+  it('says when it was sent again and that it is saved to History, never "not sent again"', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} · saved to History$/)
+    expect(text).not.toContain('not sent again')
+    expect(text).toContain('sent by Ana')
+  })
+
+  it('says it is sending while the request is in flight', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: true, failed: false, saved: null })
+    expect(text).toMatch(/sending again…$/)
+    expect(text).not.toContain('not sent again')
+  })
+
+  it('says there was no response when the send failed, and that it is still saved', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved' })
+    expect(text).toMatch(/no response · saved to History$/)
+  })
+
+  it('does not claim a History row the save failed to write', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'failed' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} · could not be saved to History$/)
+    expect(text).not.toContain('· saved to History')
+  })
+
+  it('says nothing about History while the save is still running', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'pending' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2}$/)
+  })
+})
+
+describe('buildHistoryBaseline', () => {
+  it('equals the request a freshly opened tab holds, so an untouched tab has no changes', () => {
+    const entry = makeEntry()
+    const baseline = buildHistoryBaseline(entry)
+    const seed = buildHistoryDraftSeed(entry)
+    const opened = requestSnapshotOf({
+      method: seed.method,
+      url: seed.url,
+      pathParams: {},
+      headers: seed.headers ?? [],
+      bodyMode: baseline.bodyMode,
+      body: seed.body ?? '',
+      formRows: baseline.formRows,
+      urlencodedRows: baseline.urlencodedRows,
+    })
+    expect(describeRequestChanges(baseline, opened, [])).toEqual([])
+    expect(baseline.queryParams).toEqual([{ key: 'page', value: '2', enabled: true }])
+    expect(baseline.bodyMode).toBe('form')
+    expect(baseline.formRows.map((r) => r.key)).toEqual(['name'])
+  })
+
+  it('reads the parameters from the address, so an edit made in the address bar shows', () => {
+    const entry = makeEntry()
+    const baseline = buildHistoryBaseline(entry)
+    const edited = requestSnapshotOf({ ...baseline, url: 'https://api.example.com/v1/users?page=3' })
+    const lines = describeRequestChanges(baseline, edited, [])
+    expect(lines).toHaveLength(1)
+    expect(lines[0]).toMatchObject({ kind: 'changed', location: 'query', key: 'page', from: '2', to: '3' })
   })
 })

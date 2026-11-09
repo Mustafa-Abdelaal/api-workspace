@@ -1613,7 +1613,7 @@ describe('WorkspacePage — History tabs', () => {
     await user.click(screen.getByRole('button', { name: /Open in new tab/ }))
   }
 
-  it('opens the recording in its own tab without calling the target host, with the strip, the response and no Send', async () => {
+  it('opens the recording in its own tab without calling the target host, with the strip, the response and Send ready', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
@@ -1623,7 +1623,7 @@ describe('WorkspacePage — History tabs', () => {
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
     expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
     expect(screen.getByLabelText('Request URL')).toHaveValue(url)
-    expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeInTheDocument()
     expect(await screen.findByText('200')).toBeInTheDocument()
     expect(await screen.findByText(/ok/)).toBeInTheDocument()
     expect(useExecutionStore.getState().tabs[tabId]?.response?.status).toBe(200)
@@ -1656,20 +1656,17 @@ describe('WorkspacePage — History tabs', () => {
     expect(await screen.findByRole('tab', { name: new RegExp(`History:.*History of ${ep1.name || ep1.path}`) })).toBeInTheDocument()
   })
 
-  it('does not send on Ctrl+Enter in the URL field and keeps the recorded response', async () => {
+  it('sends nothing on opening, and Copy as cURL uses the recorded request until the tab sends one of its own', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
     await openRowInNewTab(user)
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
 
-    const field = await screen.findByLabelText('Request URL')
-    await user.click(field)
-    await user.keyboard('{Control>}{Enter}{/Control}')
-
     expect(targetHostCalls).toBe(0)
     expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('success')
-    expect(useExecutionStore.getState().tabs[tabId]?.response?.status).toBe(200)
+    expect(useExecutionStore.getState().tabs[tabId]?.lastExecutedRequest).toBe(useExecutionStore.getState().recordedEntries[tabId].request)
+    expect(useExecutionStore.getState().tabs[tabId]?.lastExecutedRequest?.url).toBe(url)
   })
 
   it('does not open the cURL editor with Ctrl+E on a History tab', async () => {
@@ -1838,6 +1835,570 @@ describe('WorkspacePage — History tabs', () => {
       renderWithProviders(<WorkspacePage />)
 
       expect(await screen.findByText('Loading this History row…')).toBeInTheDocument()
+    })
+  })
+})
+
+// ── History tab → Send as recorded, What changed, production guard ───────────
+
+describe('WorkspacePage — History tab Send', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0]
+  const rowId = '01HISTORY0000000000000010'
+  const tabId = `history:${rowId}`
+  const url = 'https://api.example.com/v1/users?page=2'
+  const sendRow = {
+    id: rowId,
+    endpoint_id: ep1.id,
+    kind: 'request',
+    method: 'GET',
+    url,
+    request_headers: { 'X-Trace': 'abc' } as Record<string, string>,
+    request_body: null,
+    response_status_code: 200,
+    response_headers: { 'content-type': 'application/json' },
+    response_body: '{"ok":true}',
+    duration_ms: 12,
+    auth_login_name: 'Seller',
+    sent_by: 'user-ana',
+    sent_by_name: 'Ana',
+    created_at: '2026-11-08T14:02:00Z',
+  }
+  const historyUrl = 'http://localhost:8000/api/endpoints/:endpointId/history'
+  let historyRows: Array<Record<string, unknown>>
+  let historyGets: number
+  let saved: Array<Record<string, unknown>>
+  let targetCalls: Array<{ url: string; headers: Headers }>
+  let respond: () => Response | Promise<Response>
+
+  beforeEach(() => {
+    resetUIStore()
+    historyRows = [sendRow]
+    historyGets = 0
+    saved = []
+    targetCalls = []
+    respond = () => HttpResponse.json({ result: 'second' })
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId }],
+      activeTabId: ep1.id,
+      isCreatingProject: false,
+    })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    server.use(
+      http.get(historyUrl, () => {
+        historyGets += 1
+        return HttpResponse.json({ data: historyRows })
+      }),
+      http.post(historyUrl, async ({ request }) => {
+        const body = (await request.json()) as Record<string, unknown>
+        saved.push(body)
+        historyRows = [] // the 50-row cap can prune the very row the tab was opened from
+        return HttpResponse.json({ data: { id: 'new-row', endpoint_id: ep1.id, ...body, created_at: '2026-11-10T09:00:00Z' } }, { status: 201 })
+      }),
+      http.get(`${API}/projects/${projectId}/default-headers`, () =>
+        HttpResponse.json({ data: [{ id: 'dh1', project_id: projectId, key: 'X-Project-Default', value: 'yes', order: 0, created_at: '', updated_at: '' }] }),
+      ),
+      http.all('https://api.example.com/*', ({ request }) => {
+        targetCalls.push({ url: request.url, headers: request.headers })
+        return respond()
+      }),
+    )
+  })
+
+  async function openRowInNewTab(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText(url))
+    await user.click(screen.getByRole('button', { name: /Open in new tab/ }))
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+  }
+
+  async function renderAndOpen(user: ReturnType<typeof userEvent.setup>) {
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await screen.findByRole('button', { name: 'Send request' })
+  }
+
+  it('sends the recorded request with the edits the tab holds, to the recorded host, and adds nothing of its own', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    const endpointDraft = useUIStore.getState().requestDrafts[ep1.id]
+    expect(endpointDraft).toBeDefined()
+    const field = await screen.findByLabelText('Request URL')
+    await user.clear(field)
+    await user.type(field, `${url}&extra=1`)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].url).toBe(`${url}&extra=1`)
+    expect(targetCalls[0].headers.get('x-trace')).toBe('abc')
+    // As recorded: no project default header, no endpoint auth.
+    expect(targetCalls[0].headers.get('x-project-default')).toBeNull()
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
+
+    // The result replaces the recorded response in the tab.
+    expect(await screen.findByText(/second/)).toBeInTheDocument()
+
+    // Saved to the original endpoint's History, as if sent from it; the History list was read again.
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]).toMatchObject({ method: 'GET', url: `${url}&extra=1`, request_headers: { 'X-Trace': 'abc' }, response_status_code: 200 })
+    expect(saved[0].auth_login_name).toBeUndefined()
+    await waitFor(() => expect(historyGets).toBeGreaterThan(1))
+
+    // Nothing is saved to the endpoint: its draft and save status are as before, and the tab keeps its own.
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toEqual(endpointDraft)
+    expect(useUIStore.getState().saveStatus[ep1.id]).not.toBe('unsaved')
+    expect(useUIStore.getState().saveStatus[tabId]).toBeUndefined()
+    expect(useUIStore.getState().requestDrafts[tabId].url).toBe(`${url}&extra=1`)
+  })
+
+  it('tells the truth in the strip after the Send, and keeps the recording as the What changed baseline', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    expect(await screen.findByText(/not sent again/)).toBeInTheDocument()
+    act(() => useUIStore.getState().setDraftUrl(tabId, `${url}&extra=1`))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+    expect(screen.queryByText(/not sent again/)).not.toBeInTheDocument()
+    expect(screen.getByText('Parameter extra: added with the value 1')).toBeInTheDocument()
+    // The row the Send pruned is gone from History, but the tab still shows its request.
+    await waitFor(() => expect(historyGets).toBeGreaterThan(1))
+    expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Request URL')).toHaveValue(`${url}&extra=1`)
+    // Copy as cURL now uses the request just sent.
+    expect(useExecutionStore.getState().tabs[tabId]?.lastExecutedRequest?.url).toBe(`${url}&extra=1`)
+  })
+
+  it('sends on Ctrl+Enter too', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+
+    await user.click(await screen.findByLabelText('Request URL'))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    await waitFor(() => expect(saved).toHaveLength(1))
+  })
+
+  it('stops a Send that still holds a masked value, names it, and sends and saves nothing', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...sendRow, request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' } }]
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent('Authorization')
+    expect(note).toHaveTextContent('[redacted]')
+    expect(targetCalls).toHaveLength(0)
+    expect(saved).toHaveLength(0)
+    expect(screen.getByText(/not sent again/)).toBeInTheDocument()
+  })
+
+  it('shows an error result in the tab and still saves the attempt to History', async () => {
+    const user = userEvent.setup()
+    respond = () => HttpResponse.error()
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error'))
+    expect(await screen.findByText(/no response · saved to History/)).toBeInTheDocument()
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].response_status_code).toBe(0)
+  })
+
+  it('shows Stop and "sending again…" while the request is in flight', async () => {
+    const user = userEvent.setup()
+    respond = () => new Promise<Response>(() => {})
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByRole('button', { name: 'Stop request' })).toBeInTheDocument()
+    expect(screen.getByText(/sending again…/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Stop request' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop request' })).not.toBeInTheDocument())
+    expect(saved).toHaveLength(0)
+    expect(screen.getByText(/not sent again/)).toBeInTheDocument()
+  })
+
+  it('shows no project default headers and no Auth editor, since Send adds neither, and no Base URL chip', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    act(() => useUIStore.getState().setDraftUrl(tabId, '/v1/users'))
+    expect(screen.queryByLabelText('No base URL set')).not.toBeInTheDocument()
+
+    await user.click((await screen.findAllByRole('tab', { name: /^Headers/ }))[0])
+    expect(await screen.findByDisplayValue('X-Trace')).toBeInTheDocument()
+    expect(screen.queryByText('X-Project-Default')).not.toBeInTheDocument()
+    expect(screen.queryByDisplayValue('X-Project-Default')).not.toBeInTheDocument()
+
+    await user.click(screen.getAllByRole('tab', { name: /^Auth/ })[0])
+    expect(screen.getByText(/Send as recorded adds no authentication/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Bearer Token' })).not.toBeInTheDocument()
+  })
+
+  it('masks a value typed over a recorded [redacted] one, even for names the current login would not mask', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...sendRow, url: `${url}&api_key=[redacted]`, request_headers: { 'X-Client': '[redacted]', 'X-Trace': 'abc' } }]
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText(/page=2&api_key=/))
+    await user.click(screen.getByRole('button', { name: /Open in new tab/ }))
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+    await screen.findByRole('button', { name: 'Send request' })
+    const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
+    act(() => {
+      useUIStore.getState().setHeadersBulk(tabId, [{ id: 'c1', key: 'X-Client', value: 'REAL-HEADER-KEY', enabled: true }, trace])
+      useUIStore.getState().setDraftUrl(tabId, `${url}&api_key=REAL-QUERY-KEY`)
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].url).toContain('api_key=REAL-QUERY-KEY')
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].url).toContain('api_key=[redacted]')
+    expect(saved[0].request_headers).toMatchObject({ 'X-Client': '[redacted]', 'X-Trace': 'abc' })
+    expect(JSON.stringify(saved[0])).not.toContain('REAL-')
+  })
+
+  it('masks a body field typed over a recorded [redacted] one in Form, whatever its name and length', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...sendRow, method: 'POST', request_body: '{"card_pin":"[redacted]","name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
+    await renderAndOpen(user)
+    await waitFor(() => expect(useUIStore.getState().formRows[tabId]?.some((r) => r.key === 'card_pin')).toBe(true))
+    const pin = useUIStore.getState().formRows[tabId].find((r) => r.key === 'card_pin')!
+    act(() => useUIStore.getState().updateFormRow(tabId, pin.id, { value: '4821' }))
+
+    expect(await screen.findByText('Body field card_pin: changed (the value is not shown)')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(JSON.parse(saved[0].request_body as string)).toEqual({ card_pin: '[redacted]', name: 'Alice' })
+    expect(JSON.stringify(saved[0])).not.toContain('4821')
+  })
+
+  it('keeps a retyped body field masked in an Example saved after Send, and where the response echoes it', async () => {
+    const user = userEvent.setup()
+    let example: Record<string, unknown> | null = null
+    server.use(http.post('http://localhost:8000/api/endpoints/:endpointId/examples', async ({ request }) => {
+      example = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ data: { id: 'ex-1', endpoint_id: ep1.id, ...example } }, { status: 201 })
+    }))
+    respond = () => HttpResponse.json({ pin: '4821', count: 48210 })
+    historyRows = [{ ...sendRow, method: 'POST', request_body: '{"card_pin":"[redacted]","name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
+    await renderAndOpen(user)
+    await waitFor(() => expect(useUIStore.getState().formRows[tabId]?.some((r) => r.key === 'card_pin')).toBe(true))
+    const pin = useUIStore.getState().formRows[tabId].find((r) => r.key === 'card_pin')!
+    act(() => useUIStore.getState().updateFormRow(tabId, pin.id, { value: '4821' }))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(JSON.parse(saved[0].response_body as string)).toEqual({ pin: '[redacted]', count: 48210 })
+
+    await user.click(await screen.findByRole('button', { name: 'Save as example' }))
+    await user.type(await screen.findByLabelText('Example name'), 'Retyped')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(example).not.toBeNull())
+    const stored = example as unknown as Record<string, unknown>
+    expect(stored.request_body).toEqual({ card_pin: '[redacted]', name: 'Alice' })
+    expect(stored.response_body).toEqual({ pin: '[redacted]', count: 48210 })
+    expect(JSON.stringify(stored)).not.toMatch(/"4821"/)
+  })
+
+  it('masks a long retyped body value wherever the response echoes it in the History row', async () => {
+    const user = userEvent.setup()
+    respond = () => HttpResponse.json({ received: 'you sent sk_live_abc123 as the code' })
+    historyRows = [{ ...sendRow, method: 'POST', request_body: '{"code":"[redacted]"}', request_headers: { 'Content-Type': 'application/json' } }]
+    await renderAndOpen(user)
+    await waitFor(() => expect(useUIStore.getState().formRows[tabId]?.some((r) => r.key === 'code')).toBe(true))
+    const code = useUIStore.getState().formRows[tabId].find((r) => r.key === 'code')!
+    act(() => useUIStore.getState().updateFormRow(tabId, code.id, { value: 'sk_live_abc123' }))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(JSON.parse(saved[0].response_body as string)).toEqual({ received: 'you sent [redacted] as the code' })
+    expect(JSON.stringify(saved[0])).not.toContain('sk_live_abc123')
+  })
+
+  it('masks a body field typed over a recorded [redacted] one in a Raw list body, and What changed prints neither body', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...sendRow, method: 'POST', request_body: '[{"card_pin":"[redacted]"}]', request_headers: { 'Content-Type': 'application/json' } }]
+    await renderAndOpen(user)
+    await waitFor(() => expect(useUIStore.getState().bodyModes[tabId]).toBe('raw'))
+    act(() => useUIStore.getState().setDraftBody(tabId, '[{"card_pin":"4821"}]'))
+
+    expect(await screen.findByText('Body: changed (the value is not shown)')).toBeInTheDocument()
+    expect(screen.getByRole('list', { name: 'What changed' })).not.toHaveTextContent('4821')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(JSON.parse(saved[0].request_body as string)).toEqual([{ card_pin: '[redacted]' }])
+  })
+
+  it('does not say it saved to History when the save failed', async () => {
+    const user = userEvent.setup()
+    server.use(http.post(historyUrl, () => HttpResponse.json({ message: 'The url must not be greater than 2048 characters.' }, { status: 422 })))
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · could not be saved to History/)).toBeInTheDocument()
+    expect(screen.queryByText(/· saved to History/)).not.toBeInTheDocument()
+  })
+
+  it('does not blame an earlier Send for a later one refused before it went out', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+
+    act(() => useUIStore.getState().setDraftUrl(tabId, '/v1/users'))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error'))
+    expect(screen.getByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+    expect(screen.queryByText(/no response/)).not.toBeInTheDocument()
+    expect(targetCalls).toHaveLength(1)
+  })
+
+  describe('production guard', () => {
+    // Each environment's host comes from its own `origin` variable, as a project Base URL of `{{origin}}` resolves it.
+    const baseUrlProject = { ...mockProjects[0], base_url: '{{origin}}' }
+
+    beforeEach(() => {
+      historyRows = [{ ...sendRow, method: 'POST', request_body: '{"name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
+      server.use(
+        http.get(`${API}/projects`, () => HttpResponse.json({ data: [baseUrlProject, ...mockProjects.slice(1)] })),
+        http.get(`${API}/projects/${projectId}/environments`, () =>
+          HttpResponse.json({ data: [
+            { id: 'env-prod', project_id: projectId, name: 'Production', is_active: false, created_at: '', updated_at: '' },
+            { id: 'env-stg', project_id: projectId, name: 'Staging', is_active: false, created_at: '', updated_at: '' },
+          ] }),
+        ),
+        http.get(`${API}/environments/env-prod/variables`, () =>
+          HttpResponse.json({ data: [{ id: 'v0', environment_id: 'env-prod', key: 'origin', value: 'https://api.example.com', is_secret: false, created_at: '', updated_at: '' }] }),
+        ),
+        http.get(`${API}/environments/env-stg/variables`, () =>
+          HttpResponse.json({ data: [{ id: 'v1', environment_id: 'env-stg', key: 'origin', value: 'https://staging.example.com', is_secret: false, created_at: '', updated_at: '' }] }),
+        ),
+      )
+    })
+
+    it('names the address and the environment that owns its host before Send, and asks before a write to production', async () => {
+      const user = userEvent.setup()
+      await renderAndOpen(user)
+
+      expect(await screen.findByText('https://api.example.com/v1/users')).toBeInTheDocument()
+      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+      expect(dialog).toHaveTextContent('This POST request can change real data there.')
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      expect(targetCalls).toHaveLength(0)
+      expect(saved).toHaveLength(0)
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+      await user.click(await screen.findByRole('button', { name: 'Send to production' }))
+      await waitFor(() => expect(targetCalls).toHaveLength(1))
+    })
+
+    it('judges the address Send will use, not the selected environment: a non-production address sends straight away', async () => {
+      const user = userEvent.setup()
+      // The selected environment is Production, but the edited address belongs to Staging's host.
+      useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+      await renderAndOpen(user)
+      const staging = 'https://staging.example.com/v1/users'
+      server.use(http.all('https://staging.example.com/*', ({ request }) => {
+        targetCalls.push({ url: request.url, headers: request.headers })
+        return respond()
+      }))
+      act(() => useUIStore.getState().setDraftUrl(tabId, staging))
+
+      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Staging environment)'))
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() => expect(targetCalls).toHaveLength(1))
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    })
+
+    it('asks when the host is shared with a production environment, even while another one is selected', async () => {
+      const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/${projectId}/environments`, () =>
+          HttpResponse.json({ data: [
+            { id: 'env-prod', project_id: projectId, name: 'Production', is_active: false, created_at: '', updated_at: '' },
+            { id: 'env-box', project_id: projectId, name: 'Sandbox', is_active: false, created_at: '', updated_at: '' },
+            { id: 'env-stg', project_id: projectId, name: 'Staging', is_active: false, created_at: '', updated_at: '' },
+          ] }),
+        ),
+        http.get(`${API}/environments/env-box/variables`, () =>
+          HttpResponse.json({ data: [{ id: 'v2', environment_id: 'env-box', key: 'origin', value: 'https://api.example.com', is_secret: false, created_at: '', updated_at: '' }] }),
+        ),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      await renderAndOpen(user)
+      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toBeInTheDocument()
+      expect(targetCalls).toHaveLength(0)
+    })
+
+    it('asks while a production environment’s address is still loading, even with another one selected', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(`${API}/environments/env-prod/variables`, () => new Promise<Response>(() => {})))
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      await renderAndOpen(user)
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
+      expect(dialog).toHaveTextContent('This request might go to “Production”')
+      expect(screen.getByText(/Send goes to/)).not.toHaveTextContent('environment)')
+      expect(targetCalls).toHaveLength(0)
+    })
+
+    it('asks when a production environment’s address failed to load', async () => {
+      const user = userEvent.setup()
+      let prodLoads = 0
+      server.use(http.get(`${API}/environments/env-prod/variables`, () => {
+        prodLoads += 1
+        return HttpResponse.json({ message: 'Server error' }, { status: 500 })
+      }))
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      await renderAndOpen(user)
+      await waitFor(() => expect(prodLoads).toBeGreaterThan(0))
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)) })
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toHaveTextContent('might go to “Production”')
+      expect(targetCalls).toHaveLength(0)
+    })
+
+    it('finds the environment by host name, whatever the scheme or port', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      await renderAndOpen(user)
+      act(() => useUIStore.getState().setDraftUrl(tabId, 'http://api.example.com:8443/v1/users'))
+
+      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toHaveTextContent('“Production” looks like production.')
+    })
+  })
+
+  describe('production guard without a Base URL', () => {
+    it('falls back to the selected environment when no environment owns the address', async () => {
+      const user = userEvent.setup()
+      historyRows = [{ ...sendRow, method: 'POST', request_body: '{"name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
+      server.use(
+        http.get(`${API}/projects/${projectId}/environments`, () =>
+          HttpResponse.json({ data: [
+            { id: 'env-prod', project_id: projectId, name: 'Production', is_active: false, created_at: '', updated_at: '' },
+            { id: 'env-stg', project_id: projectId, name: 'Staging', is_active: false, created_at: '', updated_at: '' },
+          ] }),
+        ),
+      )
+      useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+      await renderAndOpen(user)
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toBeInTheDocument()
+      expect(targetCalls).toHaveLength(0)
+    })
+  })
+
+  describe('What changed', () => {
+    it('shows nothing while the request is as recorded, even with a body in Form', async () => {
+      const user = userEvent.setup()
+      historyRows = [{ ...sendRow, method: 'POST', request_body: '{"name":"Alice","age":3}', request_headers: { 'Content-Type': 'application/json' } }]
+      await renderAndOpen(user)
+      await user.click((await screen.findAllByRole('tab', { name: /^Body/ }))[0])
+      await screen.findByDisplayValue('name')
+
+      expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument()
+    })
+
+    it('lists an edit and a removed header, and Undo puts each back', async () => {
+      const user = userEvent.setup()
+      await renderAndOpen(user)
+      const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
+      act(() => {
+        useUIStore.getState().setDraftUrl(tabId, `${url}&extra=1`)
+        useUIStore.getState().removeHeader(tabId, trace.id)
+      })
+
+      const list = await screen.findByRole('list', { name: 'What changed' })
+      expect(within(list).getByText('Parameter extra: added with the value 1')).toBeInTheDocument()
+      expect(within(list).getByText('Header X-Trace: removed (was abc)')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: /^Undo: Parameter extra:/ }))
+      expect(useUIStore.getState().requestDrafts[tabId].url).toBe(url)
+      expect(screen.queryByText('Parameter extra: added with the value 1')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: /^Undo: Header X-Trace:/ }))
+      expect(useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')?.value).toBe('abc')
+      await waitFor(() => expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument())
+    })
+
+    it('names a hidden value as hidden and never prints it, and Undo brings the placeholder back', async () => {
+      const user = userEvent.setup()
+      historyRows = [{ ...sendRow, request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' } }]
+      await renderAndOpen(user)
+      const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
+      act(() => useUIStore.getState().setHeadersBulk(tabId, [
+        { id: 'a1', key: 'Authorization', value: 'Bearer SECRET-TOKEN-123', enabled: true },
+        trace,
+      ]))
+
+      expect(await screen.findByText('Header Authorization: changed (the value is not shown)')).toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('SECRET-TOKEN-123')
+
+      await user.click(screen.getByRole('button', { name: /^Undo: Header Authorization:/ }))
+      expect(useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'Authorization')?.value).toBe('[redacted]')
+
+      act(() => useUIStore.getState().setHeadersBulk(tabId, [trace]))
+      expect(await screen.findByText('Header Authorization: removed (the value is hidden in History)')).toBeInTheDocument()
+    })
+
+    it('does not list a header row that has no name yet, as Send ignores it', async () => {
+      const user = userEvent.setup()
+      await renderAndOpen(user)
+      const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
+      act(() => useUIStore.getState().setHeadersBulk(tabId, [trace, { id: 'blank', key: '', value: '', enabled: true }]))
+
+      expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument()
+    })
+
+    it('moves keyboard focus on after an Undo: to the next Undo, then to the address field', async () => {
+      const user = userEvent.setup()
+      await renderAndOpen(user)
+      act(() => useUIStore.getState().setDraftUrl(tabId, `${url}&a=1&b=2`))
+      const list = await screen.findByRole('list', { name: 'What changed' })
+      expect(within(list).getAllByRole('button')).toHaveLength(2)
+
+      await user.click(within(list).getByRole('button', { name: /^Undo: Parameter a:/ }))
+      await waitFor(() => expect(within(screen.getByRole('list', { name: 'What changed' })).getAllByRole('button')).toHaveLength(1))
+      expect(screen.getByRole('button', { name: /^Undo: Parameter b:/ })).toHaveFocus()
+
+      await user.click(screen.getByRole('button', { name: /^Undo: Parameter b:/ }))
+      await waitFor(() => expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument())
+      expect(screen.getByLabelText('Request URL')).toHaveFocus()
     })
   })
 })

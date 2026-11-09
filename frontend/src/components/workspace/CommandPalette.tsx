@@ -93,7 +93,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const runSuite = runSuites?.find((s) => s.id === runSuiteId)
 
   const canSend =
-    activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'scratchpad'
+    activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'scratchpad' || activeTab?.type === 'history'
   const activeEnvironment = environments.find((e) => e.id === activeEnvironmentId)
 
   // Switch login (ADR 039 §6): what the top-bar switcher does, once the project has several logins.
