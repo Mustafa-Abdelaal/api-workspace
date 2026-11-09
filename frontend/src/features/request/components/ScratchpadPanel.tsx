@@ -277,7 +277,7 @@ export function ScratchpadPanel() {
             Response
           </span>
         </div>
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 min-h-0 overflow-auto flex flex-col">
           <ResponseViewer tabId={TAB_ID} />
         </div>
         {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only

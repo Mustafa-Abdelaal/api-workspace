@@ -117,12 +117,12 @@ export function ResponseBodyView({
   return (
     <>
       {bodyMode === 'raw' || !body ? (
-        <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-words">
+        <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words">
           {!body ? '(empty response)' : parsed?.ok ? renderHighlightedJson(body) : body}
         </pre>
       ) : parsed && parsed.ok ? (
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-1">
+        <div className="flex flex-col gap-1 flex-1 min-h-24">
+          <div className="flex items-center gap-1 shrink-0">
             <input
               className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
               placeholder="Search response…"
@@ -155,9 +155,9 @@ export function ResponseBodyView({
           />
         </div>
       ) : (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1 flex-1 min-h-24">
           <NonJsonBodyLabel contentType={contentType} />
-          <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto max-h-72 whitespace-pre-wrap break-words">
+          <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0 whitespace-pre-wrap break-words">
             {body}
           </pre>
         </div>
@@ -184,7 +184,7 @@ const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, ...t
     )
   }
   return (
-    <div className="bg-muted/30 rounded p-2 overflow-auto max-h-72" aria-label="Response tree">
+    <div className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
       {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
           reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
       <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} {...treeProps} />

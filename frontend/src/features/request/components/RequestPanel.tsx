@@ -809,7 +809,7 @@ export function RequestPanel({
           </div>
         )}
         <OAuth2SignInNotice className="px-3 py-1.5 border-b border-border/50 shrink-0" />
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 min-h-0 overflow-auto flex flex-col">
           <ResponseViewer
             tabId={tab.id}
             endpoint={endpoint}

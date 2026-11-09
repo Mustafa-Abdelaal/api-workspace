@@ -191,7 +191,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   return (
     <>
       {liveRegion}
-      <div className="flex flex-col gap-2 p-2">
+      <div className="flex flex-col gap-2 p-2 flex-1 min-h-0">
         {stopped && stoppedNote('response')}
         <div className="flex items-center gap-3 text-xs">
           <span

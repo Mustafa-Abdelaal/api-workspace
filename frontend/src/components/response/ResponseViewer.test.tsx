@@ -558,4 +558,27 @@ describe('ResponseViewer', () => {
       expect(screen.queryByLabelText(/drift violations/i)).not.toBeInTheDocument(),
     )
   })
+
+  // ── Response area fills space (U1) ───────────────────────────────────────────
+
+  it('result root takes the remaining height — has flex-1 and min-h-0', () => {
+    seedResponse(ok())
+    render()
+    const root = screen.getByLabelText('Response status code').closest('.flex-col')
+    expect(root).toHaveClass('flex-1')
+    expect(root).toHaveClass('min-h-0')
+  })
+
+  it('Headers table wrapper takes the remaining height — has flex-1 min-h-24 overflow-auto and not max-h-72', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ headers: { 'x-request-id': 'abc-123' } }))
+    render()
+    await user.click(screen.getByRole('tab', { name: /Headers/ }))
+    const headerCell = screen.getByText('x-request-id')
+    const wrapper = headerCell.closest('.flex-1')
+    expect(wrapper).toHaveClass('flex-1')
+    expect(wrapper).toHaveClass('min-h-24')
+    expect(wrapper).toHaveClass('overflow-auto')
+    expect(wrapper).not.toHaveClass('max-h-72')
+  })
 })

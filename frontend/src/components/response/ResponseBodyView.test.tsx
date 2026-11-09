@@ -159,4 +159,47 @@ describe('ResponseBodyView', () => {
       expect(screen.getByText('count:')).toBeInTheDocument()
     })
   })
+
+  // ── Response area fills space (U1) ───────────────────────────────────────────
+
+  it('raw body fills the area — pre has flex-1 min-h-24 overflow-auto and not max-h-72', () => {
+    const { container } = renderWithProviders(
+      <ResponseBodyView body='{"hello":"world"}' bodyMode="raw" />,
+    )
+    const pre = container.querySelector('pre')
+    expect(pre).toHaveClass('flex-1')
+    expect(pre).toHaveClass('min-h-24')
+    expect(pre).not.toHaveClass('min-h-0')
+    expect(pre).toHaveClass('overflow-auto')
+    expect(pre).not.toHaveClass('max-h-72')
+  })
+
+  it('response tree fills the area — Response tree box has flex-1 min-h-0 overflow-auto and not max-h-72, and its wrapper has min-h-24', () => {
+    const { container } = renderWithProviders(
+      <ResponseBodyView body='{"hello":"world"}' bodyMode="pretty" />,
+    )
+    const treeBox = container.querySelector('[aria-label="Response tree"]')
+    expect(treeBox).toHaveClass('flex-1')
+    expect(treeBox).toHaveClass('min-h-0')
+    expect(treeBox).toHaveClass('overflow-auto')
+    expect(treeBox).not.toHaveClass('max-h-72')
+    const searchInput = screen.getByLabelText('Search response body')
+    const wrapper = searchInput.closest('.min-h-24')
+    expect(wrapper).toHaveClass('flex-1')
+    expect(wrapper).toHaveClass('min-h-24')
+  })
+
+  it('non-JSON body fills the area — Pretty mode on HTML text, pre has flex-1 min-h-0 overflow-auto and not max-h-72, and its wrapper has min-h-24', () => {
+    const { container } = renderWithProviders(
+      <ResponseBodyView body="<html>not json</html>" bodyMode="pretty" contentType="text/html" />,
+    )
+    const pre = container.querySelector('pre')
+    expect(pre).toHaveClass('flex-1')
+    expect(pre).toHaveClass('min-h-0')
+    expect(pre).toHaveClass('overflow-auto')
+    expect(pre).not.toHaveClass('max-h-72')
+    const label = screen.getByText('HTML response · text/html')
+    const wrapper = label.closest('.flex-1')
+    expect(wrapper).toHaveClass('min-h-24')
+  })
 })

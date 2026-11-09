@@ -14,7 +14,7 @@ export function ResponseHeadersView({ headers }: ResponseHeadersViewProps) {
   }
 
   return (
-    <div className="overflow-auto max-h-72">
+    <div className="overflow-auto flex-1 min-h-24">
       <table className="w-full text-xs font-mono table-fixed">
         <colgroup>
           <col className="w-[35%]" />

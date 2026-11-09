@@ -93,6 +93,56 @@ test('GET request executes and shows 200 response', async ({
   assertProxiedFlight(requests, 'httpbin.org');
 });
 
+test('response tree grows when the divider is dragged up', async ({
+  endpointPage: page,
+  project,
+  endpoint,
+}) => {
+  const requests = collectRequests(page);
+
+  await expandProject(page, project.name);
+  await openEndpoint(page, endpoint.method, endpoint.path);
+
+  await page.getByRole('button', { name: 'Send request' }).click();
+
+  const statusLabel = page.getByLabel('Response status code');
+  await statusLabel.waitFor({ state: 'visible', timeout: 40_000 });
+  await expect(statusLabel).toContainText('200');
+
+  assertProxiedFlight(requests, 'httpbin.org');
+
+  // Drag the divider up to make the response area taller
+  const divider = page.getByTitle('Drag to resize', { exact: true });
+  const dividerBox = await divider.boundingBox();
+  expect(dividerBox).not.toBeNull();
+
+  const responseTree = page.getByLabel('Response tree');
+  await responseTree.waitFor({ state: 'visible', timeout: 10_000 });
+  const treeBefore = await responseTree.boundingBox();
+  expect(treeBefore).not.toBeNull();
+
+  if (dividerBox) {
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, dividerBox.y + dividerBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(dividerBox.x + dividerBox.width / 2, 140, { steps: 10 });
+    await page.mouse.up();
+  }
+
+  const treeAfter = await responseTree.boundingBox();
+  expect(treeAfter).not.toBeNull();
+
+  // (a) the tree grew taller after dragging the divider up
+  expect(treeAfter!.height).toBeGreaterThan(treeBefore!.height);
+
+  // (b) the tree's bottom edge is within a few px of the Response pane's bottom edge
+  const pane = page.locator('.flex-1.flex.flex-col.overflow-hidden.border-t.border-border').filter({ has: page.getByText('Response', { exact: true }) });
+  const paneBox = await pane.boundingBox();
+  expect(paneBox).not.toBeNull();
+  const treeBottom = treeAfter!.y + treeAfter!.height;
+  const paneBottom = paneBox!.y + paneBox!.height;
+  expect(treeBottom).toBeGreaterThanOrEqual(paneBottom - 8);
+});
+
 // ── POST ──────────────────────────────────────────────────────────────────────
 
 test('POST request with body executes and shows 200 response', async ({
