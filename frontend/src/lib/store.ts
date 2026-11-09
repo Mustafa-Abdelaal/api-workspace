@@ -249,7 +249,8 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
   // entirely rather than needing a "was this real suite deleted since" reconciliation pass.
   // Example tabs are excluded too: a throwaway request seeded from the example, whose
   // draft is in-memory only — reopening the example re-seeds it fresh.
-  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario' && t.type !== 'example')))
+  // History tabs are also excluded: they are a scratch view of a recorded row, not persisted.
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario' && t.type !== 'example' && t.type !== 'history')))
   if (activeTabId != null) {
     localStorage.setItem(keys.activeTab, activeTabId)
   } else {
@@ -540,15 +541,20 @@ export type ProjectSettingsSubTab = 'overview' | 'auth' | 'headers' | 'members' 
 export interface WorkspaceTab {
   /** Discriminates endpoint tabs from project-settings/scratchpad/scenario (Workflow) tabs,
    *  and from an Example's own tab (`example`) — a request tab against its endpoint, seeded
-   *  from the example, whose edits are never saved back to the endpoint. */
-  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example'
+   *  from the example, whose edits are never saved back to the endpoint.
+   *  A History tab (`history`) shows a recorded request/response in its own tab, editable
+   *  but never saved; its id is `historyTabId(entryId)` (`lib/historyTab.ts`). */
+  type: 'endpoint' | 'project' | 'scratchpad' | 'scenario' | 'example' | 'history'
   /** For endpoint tabs: endpointId. For project tabs: projectId. For example tabs:
-   *  `exampleTabId(exampleId)` (`lib/exampleDraftSeed.ts`). */
+   *  `exampleTabId(exampleId)` (`lib/exampleDraftSeed.ts`). For history tabs:
+   *  `historyTabId(entryId)` (`lib/historyTab.ts`). */
   id: string
-  /** For endpoint and example tabs: the endpoint's id. Empty string for project tabs. */
+  /** For endpoint, example and history tabs: the endpoint's id. Empty string for project tabs. */
   endpointId: string
   /** Example tabs only: the example this tab was opened from. */
   exampleId?: string
+  /** History tabs only: the journal entry this tab was opened from. */
+  historyEntryId?: string
   /** Needed to invalidate / resolve the correct endpoint list query. */
   projectId: string
   /** Display label for project tabs (project name). */
@@ -1233,7 +1239,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   closeEndpointTabs: (endpointId) => {
     const ids = get().openTabs
-      .filter((t) => t.id === endpointId || (t.type === 'example' && t.endpointId === endpointId))
+      .filter((t) => t.id === endpointId || (t.type === 'example' && t.endpointId === endpointId) || (t.type === 'history' && t.endpointId === endpointId))
       .map((t) => t.id)
     for (const id of ids) get().closeTab(id)
   },

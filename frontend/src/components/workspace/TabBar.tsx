@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
-import { BookOpen, ChevronDown, Settings, Terminal, X, Zap } from 'lucide-react'
+import { BookOpen, ChevronDown, History, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -8,6 +8,8 @@ import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/quer
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { canEditProject } from '@/lib/permissions'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
+import { formatTimestamp } from '@/components/journal/journalUtils'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { exampleListQueryKey } from '@/features/examples/queries/useExampleMutations'
 import { HTTP_METHODS } from '@/lib/constants'
@@ -290,6 +292,21 @@ function useExampleTabInfo(tab: WorkspaceTab) {
   return { example, endpoint, method }
 }
 
+// A History tab (opened from a History row). No unsaved dot: its edits are a scratch copy
+// that is never saved back to the endpoint. The row comes from the endpoint's History list (TanStack cache).
+function useHistoryTabInfo(tab: WorkspaceTab) {
+  const isHistory = tab.type === 'history'
+  const { data: endpoints } = useEndpointList(isHistory ? tab.projectId : '')
+  const { data: rows } = useRequestHistoryList(isHistory ? tab.endpointId : null)
+  const endpoint = isHistory ? endpoints?.find((e) => e.id === tab.endpointId) : undefined
+  const entry = isHistory ? rows?.find((r) => r.id === tab.historyEntryId) : undefined
+  const recordedMethod = entry?.method.toUpperCase() as HttpMethod | undefined
+  const method = recordedMethod && HTTP_METHODS.includes(recordedMethod) ? recordedMethod : endpoint?.method
+  const name = endpoint ? endpoint.name || endpoint.path : null
+  const label = name ? (entry ? `${name} \u00B7 ${formatTimestamp(entry.timestamp)}` : `History of ${name}`) : null
+  return { endpoint, entry, method, label }
+}
+
 function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { example, endpoint, method } = useExampleTabInfo(tab)
   const title = example && endpoint ? `Example of ${endpoint.name || endpoint.path}` : undefined
@@ -331,6 +348,57 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
             <span className="sr-only">Example: </span>
             {method && <MethodBadge method={method} className="w-auto" />}
             <span className="max-w-32 truncate" title={example.name}>{example.name}</span>
+            <StatusDot tabId={tab.id} />
+          </>
+        ) : (
+          <span className="text-muted-foreground italic">Loading…</span>
+        )}
+      </div>
+    </TabShell>
+  )
+}
+
+function HistoryTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  const { method, label } = useHistoryTabInfo(tab)
+  const title = label ?? undefined
+
+  return (
+    <TabShell
+      closeButton={
+        <TabCloseButton
+          tabId={tab.id}
+          label={label ? `History: ${label}` : 'History tab'}
+          onClose={onClose}
+          className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
+        />
+      }
+    >
+      <div
+        role="tab"
+        aria-selected={isActive}
+        tabIndex={0}
+        title={title}
+        className={cn(
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'rounded-t-md text-xs select-none transition-colors',
+          'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          isActive
+            ? cn(
+                'bg-background text-foreground border border-b-2 -mb-px z-10',
+                method ? METHOD_BOTTOM_BORDER[method] : 'border-b-border',
+                'border-l-border border-r-border border-t-border',
+              )
+            : 'text-muted-foreground border-r border-border/70 group-hover:bg-muted/40 group-hover:text-muted-foreground',
+        )}
+        onClick={() => onActivate(tab.id)}
+        onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
+      >
+        {label ? (
+          <>
+            <History size={11} className="shrink-0 text-muted-foreground" />
+            <span className="sr-only">History: </span>
+            {method && <MethodBadge method={method} className="w-auto" />}
+            <span className="max-w-40 truncate">{label}</span>
             <StatusDot tabId={tab.id} />
           </>
         ) : (
@@ -487,6 +555,8 @@ function TabItem({
     content = <ScenarioTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else if (tab.type === 'example') {
     content = <ExampleTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
+  } else if (tab.type === 'history') {
+    content = <HistoryTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   } else {
     content = <EndpointTabItem tab={tab} isActive={isActive} onActivate={onActivate} onClose={onClose} />
   }
@@ -538,6 +608,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   const { data: suites } = useScenarioSuiteList(tab.type === 'scenario' ? tab.projectId : '')
   const suite = tab.type === 'scenario' ? suites?.find((s) => s.id === tab.id) : undefined
   const exampleInfo = useExampleTabInfo(tab)
+  const historyInfo = useHistoryTabInfo(tab)
 
   let icon: ReactNode = null
   let label = 'Loading…'
@@ -553,6 +624,9 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   } else if (tab.type === 'example') {
     icon = <BookOpen size={11} className="shrink-0 text-muted-foreground" />
     if (exampleInfo.example) label = exampleInfo.example.name
+  } else if (tab.type === 'history') {
+    icon = <History size={11} className="shrink-0 text-muted-foreground" />
+    label = historyInfo.label ?? 'History'
   } else if (endpoint) {
     icon = <MethodBadge method={endpoint.method} className="w-auto" />
     label = endpoint.name || endpoint.path

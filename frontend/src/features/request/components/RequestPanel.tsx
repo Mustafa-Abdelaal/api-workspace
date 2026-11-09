@@ -43,6 +43,7 @@ import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { buildCurl } from '@/lib/buildCurl'
 import { curlSourceRequest, draftFromParsedCurl } from '@/lib/curlDraft'
 import { SaveAsExampleModal } from './SaveAsExampleModal'
+import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { ExtractResourceDialog } from '@/features/resources/components/ExtractResourceDialog'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { CurlEditMode } from './CurlEditMode'
@@ -93,20 +94,28 @@ export function RequestPanel({
   // An Example's own tab: a request against `endpoint`, seeded from the example instead of
   // the endpoint's saved draft, and never diffed against / saved back to the endpoint.
   const isExampleTab = tab.type === 'example'
+  // A History tab: a request against `endpoint`, seeded from the recorded history entry,
+  // editable but never saved back to the endpoint, and never sent.
+  const isHistoryTab = tab.type === 'history'
+  // A scratch copy of an endpoint or example — edits are never persisted.
+  const isScratchCopy = isExampleTab || isHistoryTab
+  // The recorded row a History tab shows (cached: the tab header reads the same list); Save as Example keeps its request.
+  const historyList = useRequestHistoryList(isHistoryTab ? tab.endpointId : null)
+  const historyEntry = isHistoryTab ? historyList.data?.find((e) => e.id === tab.historyEntryId) : undefined
   const { data: examples } = useExampleList(isExampleTab ? tab.endpointId : null)
   const example = isExampleTab ? examples?.find((e) => e.id === tab.exampleId) : undefined
   // A source-managed endpoint's Form shows every request field: the team's saved value, else the
   // contract's sample (ADR 038 §4). An Example's tab keeps the example's own body.
-  const managed = useIsSourceManaged(isExampleTab ? null : endpoint)
+  const managed = useIsSourceManaged(isScratchCopy ? null : endpoint)
   useContractSampleMerge(tab.id, tab.endpointId, managed)
   // Whether `managed` is settled: an imported endpoint's answer waits for the project's
   // integrations, so the Body editor doesn't seed DTO fields as team values in the meantime.
-  const integrations = useProjectIntegrations(!isExampleTab && endpoint?.source ? tab.projectId : '')
-  const managedKnown = isExampleTab || (endpoint !== undefined && (!endpoint.source || integrations.isSuccess || integrations.isError))
-  const fieldNotes = isExampleTab ? null : endpoint?.field_notes ?? null
+  const integrations = useProjectIntegrations(!isScratchCopy && endpoint?.source ? tab.projectId : '')
+  const managedKnown = isScratchCopy || (endpoint !== undefined && (!endpoint.source || integrations.isSuccess || integrations.isError))
+  const fieldNotes = isScratchCopy ? null : endpoint?.field_notes ?? null
   // The diff follows what Save writes: an imported endpoint keeps sync's method, path and query
   // keys until its project is known to have no integration (useSaveEndpointDraft does the same).
-  const keepsSourceFields = useKeepsSourceFields(isExampleTab ? null : endpoint)
+  const keepsSourceFields = useKeepsSourceFields(isScratchCopy ? null : endpoint)
 
   const initDraft = useUIStore((s) => s.initDraft)
   const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
@@ -139,7 +148,7 @@ export function RequestPanel({
   const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
-  const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, isExampleTab ? undefined : endpoint)
+  const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, isScratchCopy ? undefined : endpoint)
 
   // Phase 6.2 P2-7 — same data sources EndpointSummaryCard/ContractView already warm for
   // this tab (docs/rules/frontend.md "EndpointSummaryCard Rules") — a cache hit in the
@@ -191,6 +200,12 @@ export function RequestPanel({
   const inherited = useInheritedAuth(tab.projectId, endpoint?.id)
   const projectDefaultAuthType = inherited.authType
   const projectDefaultAuthConfig = inherited.authConfig
+  // A History tab's own auth is seeded to No Auth, so Save as Example from one masks by the
+  // endpoint's own auth (as the History row does): a row still holding an API key in its URL is masked.
+  const endpointCredentialKeys = useMemo(
+    () => authInjectionKeys(endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig),
+    [endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig],
+  )
 
   const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     authType: sendAuthType,
@@ -220,7 +235,7 @@ export function RequestPanel({
   const resourceActionsAllowed = canEdit && !endpointManaged
   // Only a response with something in it is worth an example (204s and empty 2xx bodies are not).
   const responseHasBody = !!responseBody?.trim()
-  const exampleNudgeCandidate = responseIs2xx && responseHasBody && !isExampleTab && !!endpoint && !endpoint.resource_id && !resourceActionsAllowed
+  const exampleNudgeCandidate = responseIs2xx && responseHasBody && !isScratchCopy && !!endpoint && !endpoint.resource_id && !resourceActionsAllowed
   const { data: endpointExamples } = useExampleList(exampleNudgeCandidate && !contractNudgeDismissed ? tab.endpointId : null)
 
   const [saveModalOpen, setSaveModalOpen] = useState(false)
@@ -274,6 +289,8 @@ export function RequestPanel({
     guardProductionRun({ kind: 'send', method }, execute)
   }, [execute, tab.id, guardProductionRun])
   const handleSend = useCallback(() => {
+    // Editable scratch copy, Send off in U4a.
+    if (isHistoryTab) return
     if (unresolvedVariables.length > 0) {
       setSendBlocked(true)
       return
@@ -286,7 +303,7 @@ export function RequestPanel({
       return
     }
     sendChecked()
-  }, [unresolvedVariables, buildRequestPreview, sendChecked])
+  }, [isHistoryTab, unresolvedVariables, buildRequestPreview, sendChecked])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(tab.id, handleSend)
   const handleSendRef = useRef(handleSend)
@@ -337,6 +354,9 @@ export function RequestPanel({
 
   useEffect(() => {
     if (!endpoint) return
+    // For history tabs, the draft is seeded from the history entry in the click handler (WorkspacePage),
+    // not from the endpoint. The seed effect returns early for history tabs.
+    if (isHistoryTab) return
     // Sanitize before this touches anything else: a row with a null key/value (seen in
     // the wild — nothing on the backend rejects it, UpdateEndpointRequest only checks
     // `headers`/`query_params` are arrays, not each item's shape) used to reach
@@ -396,7 +416,7 @@ export function RequestPanel({
     // No-ops on its own when the tab has unsaved local edits or the endpoint's
     // `updated_at` hasn't actually moved since this tab's draft was last seeded.
     syncDraftFromServer(tab.id, { ...seedDefaults, updatedAt: endpoint.updated_at })
-  }, [tab.id, endpoint, isExampleTab, example, exampleInjectedHeaderKeys, initDraft, syncDraftFromServer])
+  }, [tab.id, endpoint, isExampleTab, isHistoryTab, example, exampleInjectedHeaderKeys, initDraft, syncDraftFromServer])
 
   // No more autosave (2026-08-30) — persistence requires the explicit Save button/
   // Ctrl+S below (`saveEndpointDraft`), which sends every endpoint-owned field at
@@ -404,20 +424,20 @@ export function RequestPanel({
   // being flagged by each editor individually — skipped mid-save so this doesn't
   // fight the in-flight 'saving' status `useSaveEndpointDraft` sets.
   useEffect(() => {
-    if (!endpoint || isExampleTab || saveStatus === 'saving') return
+    if (!endpoint || isScratchCopy || saveStatus === 'saving') return
     const next = formChanges.length > 0 ? 'unsaved' : 'saved'
     if (saveStatus !== next) setSaveStatus(tab.id, next)
     setDraftChanges(tab.id, formChanges)
-  }, [endpoint, isExampleTab, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
+  }, [endpoint, isScratchCopy, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
         e.preventDefault()
         if (tryTriggerEasterEgg(draftUrl ?? '')) return
-        handleSend()
+        if (!isHistoryTab) handleSend()
       }
-      if ((e.metaKey || e.ctrlKey) && e.key === 'e') {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'e' && !isHistoryTab) {
         const target = e.target as Element
         const inRequestArea = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
         if (inRequestArea) {
@@ -440,7 +460,7 @@ export function RequestPanel({
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
-  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, canEdit])
+  }, [handleSend, draftUrl, saveStatus, saveEndpointDraft, canEdit, isHistoryTab])
 
   function handleDragStart(e: React.MouseEvent) {
     isDraggingRef.current = true
@@ -475,7 +495,7 @@ export function RequestPanel({
   if (draftMethod === undefined) return null
 
   const activeMethod = draftMethod
-  const showContractNudge = canSaveAsResource && resourceActionsAllowed && !endpoint.resource_id && !contractNudgeDismissed
+  const showContractNudge = canSaveAsResource && resourceActionsAllowed && !isHistoryTab && !endpoint.resource_id && !contractNudgeDismissed
   // Once the team has a real example of its own, there is nothing left to nudge; the generated
   // "From contract" ones every push rewrites don't count. Waits for the list so it never flashes.
   const showExampleNudge =
@@ -517,7 +537,7 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={() => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideSend={isHistoryTab} />
             </div>
           </div>
         )}
@@ -692,7 +712,7 @@ export function RequestPanel({
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
         {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={projectDefaultHeaders} authType={sendAuthType} authConfig={sendAuthConfig} projectDefaultAuthType={projectDefaultAuthType} projectDefaultAuthConfig={projectDefaultAuthConfig} />}
-        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
+        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={isHistoryTab ? undefined : tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
         {!curlEditMode && shownSubTab === 'auth' && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
         {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
       </div>
@@ -733,7 +753,7 @@ export function RequestPanel({
               <>
                 {/* Hidden while the banner below offers the same action, so one action never
                     shows as two buttons (2026-10-05 UX audit UX-response-duplicate-extract-cta). */}
-                {canSaveAsResource && resourceActionsAllowed && !showContractNudge && (
+                {canSaveAsResource && resourceActionsAllowed && !isHistoryTab && !showContractNudge && (
                   <button
                     className={cn(
                       'h-7 px-2 text-xs rounded-sm transition-colors inline-flex items-center gap-1.5',
@@ -825,7 +845,8 @@ export function RequestPanel({
         endpointId={tab.endpointId}
         tabId={tab.id}
         contractSnapshot={contractSnapshot}
-        credentialKeys={credentialKeys}
+        credentialKeys={historyEntry ? endpointCredentialKeys : credentialKeys}
+        prefill={historyEntry ? { request: historyEntry.request, response: historyEntry.response } : undefined}
       />
 
       <ExtractResourceDialog

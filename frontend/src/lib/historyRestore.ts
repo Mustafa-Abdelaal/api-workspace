@@ -145,7 +145,7 @@ export function matchPathTemplate(
 
 /** `a=b&c=d` split into raw pairs — no decoding, matching how the URL bar and ParamsEditor
  *  hold query values (Send appends the draft URL's query string as-is). */
-function rawQueryPairs(query: string): Array<{ key: string; value: string }> {
+export function rawQueryPairs(query: string): Array<{ key: string; value: string }> {
   return query.split('&').filter(Boolean).map((part) => {
     const eq = part.indexOf('=')
     return eq === -1 ? { key: part, value: '' } : { key: part.slice(0, eq), value: part.slice(eq + 1) }

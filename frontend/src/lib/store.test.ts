@@ -208,6 +208,46 @@ describe('useUIStore — Example tabs', () => {
   })
 })
 
+describe('useUIStore — History tabs', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  const historyTab = { type: 'history' as const, id: 'history:01HIST', endpointId: '01EP', projectId: '01PR', historyEntryId: '01HIST' }
+
+  it('a history tab is not written to the tabs localStorage key', () => {
+    useUIStore.getState().openTab({ type: 'endpoint', id: '01EP', endpointId: '01EP', projectId: '01PR' })
+    useUIStore.getState().openTab(historyTab)
+
+    const persisted = Object.keys(localStorage)
+      .filter((k) => k.startsWith('postboy:open-tabs:'))
+      .flatMap((k) => JSON.parse(localStorage.getItem(k) ?? '[]') as { id: string }[])
+    expect(persisted.map((t) => t.id)).toContain('01EP')
+    expect(persisted.map((t) => t.id)).not.toContain(historyTab.id)
+  })
+
+  it('closeEndpointTabs closes history tabs of that endpoint', () => {
+    const endpointTab = { type: 'endpoint' as const, id: '01EP', endpointId: '01EP', projectId: '01PR' }
+    const otherTab = { type: 'endpoint' as const, id: '01OTHER', endpointId: '01OTHER', projectId: '01PR' }
+    useUIStore.getState().openTab(endpointTab)
+    useUIStore.getState().openTab(otherTab)
+    useUIStore.getState().openTab(historyTab)
+
+    useUIStore.getState().closeEndpointTabs('01EP')
+
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual(['01OTHER'])
+  })
+
+  it('openTab of an open history tab id only focuses it (tab count unchanged)', () => {
+    useUIStore.getState().openTab(historyTab)
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+
+    useUIStore.getState().openTab(historyTab)
+    expect(useUIStore.getState().openTabs).toHaveLength(1)
+    expect(useUIStore.getState().activeTabId).toBe(historyTab.id)
+  })
+})
+
 describe('useUIStore.restoreDraftFromHistory', () => {
   beforeEach(() => {
     resetUIStore()

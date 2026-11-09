@@ -50,7 +50,7 @@ describe('JournalRow — Save as Example', () => {
     mockServerHistory()
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -76,7 +76,7 @@ describe('JournalRow — Save as Example', () => {
       }),
     )
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} credentialKeys={{ headers: ['X-Key'], query: [] }} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} credentialKeys={{ headers: ['X-Key'], query: [] }} onOpenInTab={vi.fn()} />)
     await user.click(await screen.findByRole('button', { expanded: false }))
     await user.click(screen.getByTitle('Save as Example'))
     await user.type(screen.getByLabelText('Example name'), 'Old')
@@ -108,7 +108,7 @@ describe('JournalRow — Save as Example', () => {
       response: { status: 200, statusText: 'OK', headers: {}, body: '{"token":"abc"}', durationMs: 55 },
     })
 
-    renderWithProviders(<RequestJournal standalone />)
+    renderWithProviders(<RequestJournal standalone onOpenInTab={vi.fn()} />)
 
     const rowButton = screen.getByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -120,7 +120,7 @@ describe('JournalRow — Save as Example', () => {
     mockServerHistory()
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -134,7 +134,7 @@ describe('JournalRow — Save as Example', () => {
     mockServerHistory()
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -147,7 +147,7 @@ describe('JournalRow — Save as Example', () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -163,7 +163,7 @@ describe('JournalRow — Save as Example', () => {
     mockServerHistory({ response_body: '' })
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -175,7 +175,7 @@ describe('JournalRow — Save as Example', () => {
     mockServerHistory()
     const user = userEvent.setup()
 
-    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={vi.fn()} />)
 
     const rowButton = await screen.findByRole('button', { expanded: false })
     await user.click(rowButton)
@@ -186,6 +186,66 @@ describe('JournalRow — Save as Example', () => {
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('JournalRow — Open in new tab', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('shows Open in new tab button when expanded and calls onOpenInTab once with the entry', async () => {
+    mockServerHistory()
+    const onOpenInTab = vi.fn()
+    const user = userEvent.setup()
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={onOpenInTab} />)
+
+    const rowButton = await screen.findByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    const openInTabButton = screen.getByTitle('Open this request and its response in a new tab, without sending it')
+    expect(openInTabButton).toBeInTheDocument()
+
+    await user.click(openInTabButton)
+
+    expect(onOpenInTab).toHaveBeenCalledTimes(1)
+    expect(onOpenInTab).toHaveBeenCalledWith(expect.objectContaining({ id: 'hist-1' }))
+  })
+
+  it('does not show Open in new tab button for an oauth2_token row', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-token', endpoint_id: ENDPOINT_ID, kind: 'oauth2_token', method: 'POST', url: 'https://auth.test/token',
+            request_headers: { Authorization: '[redacted]' }, request_body: 'grant_type=client_credentials', response_status_code: 200,
+            response_headers: {}, response_body: '{"access_token":"[redacted]"}', duration_ms: 5, created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    const onOpenInTab = vi.fn()
+    const user = userEvent.setup()
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={onOpenInTab} />)
+
+    expect(await screen.findByText('Token request')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { expanded: false }))
+
+    expect(screen.queryByTitle('Open this request and its response in a new tab, without sending it')).not.toBeInTheDocument()
+  })
+
+  it('does not show Open in new tab button when onOpenInTab prop is not provided', async () => {
+    mockServerHistory()
+    const user = userEvent.setup()
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+
+    const rowButton = await screen.findByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.queryByTitle('Open this request and its response in a new tab, without sending it')).not.toBeInTheDocument()
   })
 })
 

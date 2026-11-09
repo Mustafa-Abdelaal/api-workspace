@@ -96,6 +96,21 @@ you still click **Send** to actually resend it.
 
 ---
 
+## 4a. "Open in new tab" — reading a past request without touching your endpoint tab
+
+Click **Open in new tab** on an expanded entry (next to **Load into Run**) to open that one request in a tab of its own. Nothing is sent: the tab shows what History recorded, so it costs no request to the API and nothing reaches the endpoint.
+
+- The tab has a clock-style **History** icon and is named after the endpoint and the time it was sent, so it can't be mistaken for the live endpoint tab. Opening the same entry again focuses the tab you already have.
+- The request editor shows the recorded request as it went out: method, full address, **Params**, **Headers**, **Body** (in Form when it fits) and **Auth** set to No Auth, because the recorded headers already hold what the auth added. Below it is the recorded response with its status, time, body and headers.
+- A strip above the request says `Recorded 8 Nov, 14:02 · sent by Ana · login Seller · not sent again` (rows from before History named the sender or login leave those parts out) and, on the right, that edits here aren't saved to the endpoint, with an **Open endpoint** button.
+- Masked values stay masked. A recorded `Authorization` header still reads `[redacted]` — it is never filled back in.
+- You can edit anything in the tab to try it out. The edits live only in this tab: they are never saved to the endpoint, so the endpoint's own tab shows no unsaved change. There is no **Send** in this tab yet, and Ctrl+Enter in the address does nothing.
+- Closing the tab and opening the same entry again brings back your earlier edits (the draft is kept on purpose), while the response is the recorded one again.
+- If History no longer holds the entry (it keeps the latest 50 per endpoint, or it was cleared), the tab says *This History row is no longer available* with an **Open endpoint** button; if the entry can't be loaded it says so with **Retry**.
+- A token request row has no **Open in new tab**. History tabs close when you reload the page.
+
+---
+
 ## 5. "Save as Example" — keeping a response as a reference
 
 From an expanded history entry, click **Save as Example** to turn that captured request/response

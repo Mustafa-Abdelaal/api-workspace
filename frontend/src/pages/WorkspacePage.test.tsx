@@ -1558,3 +1558,286 @@ describe('WorkspacePage — Load into Run from History', () => {
     expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
   })
 })
+
+// ── History → Open in new tab ───────────────────────────────────────────────
+
+describe('WorkspacePage — History tabs', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0]
+  const rowId = '01HISTORY0000000000000009'
+  const tabId = `history:${rowId}`
+  const url = 'https://api.example.com/v1/users?page=2'
+  const row = {
+    id: rowId,
+    endpoint_id: ep1.id,
+    kind: 'request',
+    method: 'GET',
+    url,
+    request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' },
+    request_body: null,
+    response_status_code: 200,
+    response_headers: { 'content-type': 'application/json' },
+    response_body: '{"ok":true}',
+    duration_ms: 12,
+    auth_login_name: 'Seller',
+    sent_by: 'user-ana',
+    sent_by_name: 'Ana',
+    created_at: '2026-11-08T14:02:00Z',
+  }
+  const historyUrl = 'http://localhost:8000/api/endpoints/:endpointId/history'
+  let targetHostCalls = 0
+
+  beforeEach(() => {
+    resetUIStore()
+    targetHostCalls = 0
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [{ type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId }],
+      activeTabId: ep1.id,
+      isCreatingProject: false,
+    })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    server.use(
+      http.get(historyUrl, () => HttpResponse.json({ data: [row] })),
+      http.all('https://api.example.com/*', () => {
+        targetHostCalls += 1
+        return HttpResponse.json({})
+      }),
+    )
+  })
+
+  async function openRowInNewTab(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText(url))
+    await user.click(screen.getByRole('button', { name: /Open in new tab/ }))
+  }
+
+  it('opens the recording in its own tab without calling the target host, with the strip, the response and no Send', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await openRowInNewTab(user)
+
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Request URL')).toHaveValue(url)
+    expect(screen.queryByRole('button', { name: 'Send request' })).not.toBeInTheDocument()
+    expect(await screen.findByText('200')).toBeInTheDocument()
+    expect(await screen.findByText(/ok/)).toBeInTheDocument()
+    expect(useExecutionStore.getState().tabs[tabId]?.response?.status).toBe(200)
+    expect(targetHostCalls).toBe(0)
+  })
+
+  it('shows the History icon, the screen-reader prefix and the endpoint-and-time label on the tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await openRowInNewTab(user)
+
+    const historyTab = await screen.findByRole('tab', { name: new RegExp(`History:.*${ep1.name || ep1.path} \u00B7 `) })
+    expect(historyTab).toBeInTheDocument()
+    expect(historyTab.querySelector('svg.lucide-history')).not.toBeNull()
+  })
+
+  it('falls back to "History of <endpoint>" on the tab while its row is not in the list', async () => {
+    server.use(http.get(historyUrl, () => HttpResponse.json({ data: [] })))
+    useUIStore.setState({
+      openTabs: [
+        { type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId },
+        { type: 'history' as const, id: tabId, endpointId: ep1.id, projectId, historyEntryId: rowId },
+      ],
+      activeTabId: tabId,
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    expect(await screen.findByRole('tab', { name: new RegExp(`History:.*History of ${ep1.name || ep1.path}`) })).toBeInTheDocument()
+  })
+
+  it('does not send on Ctrl+Enter in the URL field and keeps the recorded response', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    const field = await screen.findByLabelText('Request URL')
+    await user.click(field)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+
+    expect(targetHostCalls).toBe(0)
+    expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('success')
+    expect(useExecutionStore.getState().tabs[tabId]?.response?.status).toBe(200)
+  })
+
+  it('does not open the cURL editor with Ctrl+E on a History tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    await user.click(await screen.findByLabelText('Request URL'))
+    await user.keyboard('{Control>}e{/Control}')
+
+    expect(screen.queryByRole('button', { name: /Apply & Exit/ })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Request URL')).toBeInTheDocument()
+  })
+
+  it('offers no way to write the endpoint contract from a History tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+    expect(await screen.findByText('200')).toBeInTheDocument()
+
+    expect(screen.queryByText('Save this response shape as your contract?')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
+  })
+
+  it('Save as Example from a History tab keeps the recorded request, not only the response', async () => {
+    const user = userEvent.setup()
+    let saved: Record<string, unknown> | null = null
+    server.use(http.post('http://localhost:8000/api/endpoints/:endpointId/examples', async ({ request }) => {
+      saved = (await request.json()) as Record<string, unknown>
+      return HttpResponse.json({ data: { id: 'ex-1', endpoint_id: ep1.id, ...saved } }, { status: 201 })
+    }))
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    await user.click(await screen.findByRole('button', { name: 'Save as example' }))
+    await user.type(await screen.findByLabelText('Example name'), 'From history')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(saved).not.toBeNull())
+    expect(saved).toMatchObject({
+      name: 'From history',
+      request_method: 'GET',
+      request_url: url,
+      response_status_code: 200,
+    })
+    expect((saved as unknown as { request_headers: Record<string, string> }).request_headers['X-Trace']).toBe('abc')
+  })
+
+  it('opens the same row again by focusing its tab, not by adding another', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    act(() => useUIStore.getState().setActiveTab(ep1.id))
+    await openRowInNewTab(user)
+
+    expect(useUIStore.getState().openTabs.filter((t) => t.type === 'history')).toHaveLength(1)
+    expect(useUIStore.getState().activeTabId).toBe(tabId)
+  })
+
+  it('keeps the masked Authorization value masked in the Headers tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    await user.click((await screen.findAllByRole('tab', { name: /^Headers/ }))[0])
+
+    expect(await screen.findByDisplayValue('Authorization')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('[redacted]')).toBeInTheDocument()
+    expect(useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'Authorization')?.value).toBe('[redacted]')
+  })
+
+  it("keeps edits in the tab's own draft and leaves the endpoint's draft and save status alone", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    const endpointDraft = useUIStore.getState().requestDrafts[ep1.id]
+    const endpointStatus = useUIStore.getState().saveStatus[ep1.id]
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+
+    const field = await screen.findByLabelText('Request URL')
+    await user.clear(field)
+    await user.type(field, 'https://api.example.com/v1/other')
+
+    expect(useUIStore.getState().requestDrafts[tabId].url).toBe('https://api.example.com/v1/other')
+    expect(useUIStore.getState().requestDrafts[ep1.id]).toEqual(endpointDraft)
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe(endpointStatus)
+    expect(useUIStore.getState().saveStatus[tabId]).toBeUndefined()
+    expect(targetHostCalls).toBe(0)
+  })
+
+  it('has no Open in new tab on a token request row', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(historyUrl, () => HttpResponse.json({ data: [{ ...row, kind: 'oauth2_token' }] })))
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await user.click(screen.getByRole('tab', { name: 'History' }))
+    await user.click(await screen.findByText(url))
+
+    expect(screen.queryByRole('button', { name: /Open in new tab/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the failure message for a row that never got a response', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(historyUrl, () => HttpResponse.json({ data: [{ ...row, response_status_code: 0 }] })))
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await openRowInNewTab(user)
+
+    expect((await screen.findAllByText(/failed before a response arrived/)).length).toBeGreaterThan(0)
+    expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error')
+  })
+
+  describe('with a tab already open', () => {
+    beforeEach(() => {
+      useUIStore.setState({
+        openTabs: [
+          { type: 'endpoint' as const, id: ep1.id, endpointId: ep1.id, projectId },
+          { type: 'history' as const, id: tabId, endpointId: ep1.id, projectId, historyEntryId: rowId },
+        ],
+        activeTabId: tabId,
+      })
+    })
+
+    it('says the row is no longer available when History no longer holds it', async () => {
+      server.use(http.get(historyUrl, () => HttpResponse.json({ data: [] })))
+      renderWithProviders(<WorkspacePage />)
+
+      expect(await screen.findByText(/This History row is no longer available/)).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Open endpoint' }).length).toBeGreaterThan(0)
+    })
+
+    it('says the row could not be loaded on a server error and Retry loads it again', async () => {
+      const user = userEvent.setup()
+      let calls = 0
+      server.use(http.get(historyUrl, () => {
+        calls += 1
+        return calls === 1 ? HttpResponse.json({ message: 'boom' }, { status: 500 }) : HttpResponse.json({ data: [row] })
+      }))
+      renderWithProviders(<WorkspacePage />)
+
+      expect(await screen.findByText(/This History row could not be loaded/, undefined, { timeout: 5000 })).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: 'Retry' }))
+
+      expect(await screen.findByText(/not sent again/)).toBeInTheDocument()
+    })
+
+    it('shows a loading line while History is still loading', async () => {
+      server.use(http.get(historyUrl, async () => {
+        await new Promise(() => {})
+        return HttpResponse.json({ data: [] })
+      }))
+      renderWithProviders(<WorkspacePage />)
+
+      expect(await screen.findByText('Loading this History row…')).toBeInTheDocument()
+    })
+  })
+})

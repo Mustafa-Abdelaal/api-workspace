@@ -30,6 +30,9 @@ import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeade
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
+import { HistoryTabHeader } from '@/components/journal/HistoryTabHeader'
+import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
+import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
 import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
@@ -52,6 +55,7 @@ import { canEditProject } from '@/lib/permissions'
 import { ApiError } from '@/lib/api'
 import type { Project } from '@/types/project'
 import type { Endpoint } from '@/types/endpoint'
+import type { JournalEntry } from '@/types/execution'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
@@ -458,14 +462,18 @@ export function WorkspacePage() {
   }, [sidebarWidth, setSidebarWidth])
 
   // Fetch the full endpoint object for the active tab (data is cached from TabBar/sidebar)
-  // Example tabs run against their endpoint too (same base URL, auth and variables).
-  const isRequestTab = activeTab?.type === 'endpoint' || activeTab?.type === 'example'
+  // Example and History tabs run against their endpoint too (same base URL, auth and variables).
+  // A History tab is an editable scratch copy; Send is off in U4a.
+  const isRequestTab = activeTab?.type === 'endpoint' || activeTab?.type === 'example' || activeTab?.type === 'history'
   const { data: endpoints } = useEndpointList(isRequestTab ? (activeTab?.projectId ?? '') : '')
   const activeEndpoint = isRequestTab
     ? endpoints?.find((e) => e.id === activeTab?.endpointId)
     : undefined
   const activeProjectSynced = useProjectHasIntegration(activeEndpoint?.source ? activeEndpoint.project_id : '')
   const { data: activeEndpointExamples } = useExampleList(activeTab?.type === 'example' ? activeTab.endpointId : null)
+  // A History tab reads its row from the endpoint's History list (server state, never copied into a store).
+  const activeHistory = useRequestHistoryList(activeTab?.type === 'history' ? activeTab.endpointId : null)
+  const activeHistoryEntry = activeHistory.data?.find((e) => e.id === activeTab?.historyEntryId)
 
   // Save status + the manual Save action live at this level (not just inside RequestPanel)
   // so the Run/Contract/Examples/History tab row below can show them directly — folding
@@ -900,9 +908,9 @@ export function WorkspacePage() {
         resolvedBaseUrl={resolvedBaseUrl}
         displayBaseUrl={displayBaseUrl}
         displayBaseUrlSource={displayBaseUrlSource}
-        onNavigateToContract={activeTab.type === 'example' ? openActiveEndpointTab : () => setViewMode('contract')}
+        onNavigateToContract={activeTab.type === 'example' || activeTab.type === 'history' ? openActiveEndpointTab : () => setViewMode('contract')}
         onNavigateToContractField={(resourceId, fieldName) => {
-          if (activeTab.type === 'example') {
+          if (activeTab.type === 'example' || activeTab.type === 'history') {
             openActiveEndpointTab()
             return
           }
@@ -914,6 +922,29 @@ export function WorkspacePage() {
       />
     </VariableOverrideProjectContext.Provider>
   )
+
+  // "Open in new tab" on a History row: the recording becomes the new tab's own draft and
+  // response (keyed by the tab id, never the endpoint's), written here once and only when the
+  // tab is not already open — no network call, and reopening just focuses the tab.
+  const openHistoryRowInTab = (entry: JournalEntry) => {
+    if (!activeTab) return
+    const tabId = historyTabId(entry.id)
+    if (!useUIStore.getState().openTabs.some((t) => t.id === tabId)) {
+      useUIStore.getState().initDraft(tabId, buildHistoryDraftSeed(entry))
+      if (entry.status === 0) {
+        useExecutionStore.getState().setError(tabId, 'This request failed before a response arrived, so History has no response for it.')
+      } else {
+        useExecutionStore.getState().setSuccess(tabId, entry.response)
+      }
+    }
+    openTab({
+      type: 'history',
+      id: tabId,
+      endpointId: entry.endpointId ?? activeTab.endpointId,
+      projectId: activeTab.projectId,
+      historyEntryId: entry.id,
+    })
+  }
 
   return (
     <WorkspaceErrorBoundary>
@@ -988,6 +1019,43 @@ export function WorkspacePage() {
                 <>
                   <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />
                   <div className="flex-1 overflow-hidden flex flex-col">{requestPanel}</div>
+                </>
+              ) : activeTab.type === 'history' ? (
+                <>
+                  <HistoryTabHeader endpoint={activeEndpoint} entry={activeHistoryEntry} />
+                  <div className="flex-1 overflow-hidden flex flex-col">
+                    {activeHistoryEntry ? (
+                      requestPanel
+                    ) : activeHistory.isError ? (
+                      <div className="flex-1 flex flex-col items-center justify-center gap-2 px-3 text-center">
+                        <p className="text-xs text-muted-foreground">This History row could not be loaded.</p>
+                        <button
+                          type="button"
+                          className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors"
+                          onClick={() => void activeHistory.refetch()}
+                        >
+                          Retry
+                        </button>
+                      </div>
+                    ) : activeHistory.isSuccess ? (
+                      <div className="flex-1 flex flex-col items-center justify-center gap-2 px-3 text-center">
+                        <p className="text-xs text-muted-foreground">This History row is no longer available. History keeps the latest 50 requests per endpoint.</p>
+                        {activeEndpoint && (
+                          <button
+                            type="button"
+                            className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors"
+                            onClick={openActiveEndpointTab}
+                          >
+                            Open endpoint
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="flex-1 flex items-center justify-center px-3 text-center">
+                        <p className="text-xs text-muted-foreground">Loading this History row…</p>
+                      </div>
+                    )}
+                  </div>
                 </>
               ) : (
               <>
@@ -1110,6 +1178,7 @@ export function WorkspacePage() {
                       standalone
                       endpointId={activeTab?.endpointId}
                       credentialKeys={activeEndpointCredentialKeys}
+                      onOpenInTab={activeTab ? openHistoryRowInTab : undefined}
                       onLoadIntoRun={activeTab ? (entry) => {
                         const result = restoreFromHistory(entry)
                         if (!result) {

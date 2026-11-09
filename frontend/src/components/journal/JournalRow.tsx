@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpFromLine, Check, Copy } from 'lucide-react'
+import { ArrowUpFromLine, Check, Copy, SquareArrowOutUpRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
@@ -11,12 +11,13 @@ interface JournalRowProps {
   entry: JournalEntry
   endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
+  onOpenInTab?: (entry: JournalEntry) => void
   credentialKeys?: { headers: string[]; query: string[] }
   /** Name who sent it on the row; set once the endpoint's History holds more than one sender. */
   senderLabel?: string | null
 }
 
-export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys, senderLabel }: JournalRowProps) {
+export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, credentialKeys, senderLabel }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -80,16 +81,29 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, credentialKeys, s
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                 Request
               </span>
-              {canLoadIntoRun && (
-                <button
-                  className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  onClick={(e) => { e.stopPropagation(); onLoadIntoRun?.(entry) }}
-                  title="Load into Run tab"
-                >
-                  <ArrowUpFromLine size={11} />
-                  Load into Run
-                </button>
-              )}
+              <div className="flex items-center gap-1.5">
+                {/* Open in new tab — hidden for token requests and when no handler is provided */}
+                {!isTokenRequest && onOpenInTab && (
+                  <button
+                    className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={(e) => { e.stopPropagation(); onOpenInTab(entry) }}
+                    title="Open this request and its response in a new tab, without sending it"
+                  >
+                    <SquareArrowOutUpRight size={11} />
+                    Open in new tab
+                  </button>
+                )}
+                {canLoadIntoRun && (
+                  <button
+                    className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    onClick={(e) => { e.stopPropagation(); onLoadIntoRun?.(entry) }}
+                    title="Load into Run tab"
+                  >
+                    <ArrowUpFromLine size={11} />
+                    Load into Run
+                  </button>
+                )}
+              </div>
             </div>
             <div className="mt-1 flex flex-col gap-1">
               <div className="flex gap-2 text-xs font-mono">

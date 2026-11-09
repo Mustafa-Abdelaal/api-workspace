@@ -22,6 +22,7 @@ interface RequestJournalProps {
   standalone?: boolean
   endpointId?: string
   onLoadIntoRun?: (entry: JournalEntry) => void
+  onOpenInTab?: (entry: JournalEntry) => void
   /** The endpoint's credential header/query names, masked when an entry is saved as an
    *  Example — covers entries recorded before API keys were masked in History. */
   credentialKeys?: { headers: string[]; query: string[] }
@@ -49,7 +50,7 @@ function SenderFilter({ value, onChange }: { value: SenderView; onChange: (v: Se
   )
 }
 
-export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun, credentialKeys }: RequestJournalProps) {
+export function RequestJournal({ defaultOpen = false, standalone = false, endpointId, onLoadIntoRun, onOpenInTab, credentialKeys }: RequestJournalProps) {
   // Scratchpad tabs (no endpointId) have no server-side scope to persist history
   // against and keep using the client-only journal (Phase 6.2 P1-9).
   const localEntries = useJournalStore((s) => s.entries)
@@ -135,7 +136,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
               </div>
             ) : (
               visible.map((entry) => (
-                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
+                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} onOpenInTab={onOpenInTab} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
               ))
             )
           )}
@@ -218,7 +219,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
               </div>
             ) : (
               visible.map((entry) => (
-                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
+                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} onOpenInTab={onOpenInTab} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
               ))
             )
           )}
