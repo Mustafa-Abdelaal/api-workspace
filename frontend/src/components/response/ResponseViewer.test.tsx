@@ -302,9 +302,14 @@ describe('ResponseViewer', () => {
 
   it('expands every nested node when Expand all is clicked', async () => {
     const user = userEvent.setup()
-    // depth-2 nesting so the innermost key is not auto-expanded by default (useState(depth < 2))
+    // small bodies open every level by default (open-all limit), so collapse first to
+    // prove Expand all re-opens the innermost node
     seedResponse(ok({ body: '{"a":{"b":{"c":{"deep":"value"}}}}' }))
     render()
+
+    expect(screen.getByText((c) => c.includes('deep'))).toBeInTheDocument()
+
+    await user.click(screen.getByLabelText('Collapse all'))
 
     expect(screen.queryByText((c) => c.includes('deep'))).not.toBeInTheDocument()
 

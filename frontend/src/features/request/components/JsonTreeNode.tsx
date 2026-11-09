@@ -15,11 +15,64 @@ import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
  * §19/§20 "closes the last open edge of the Run↔Contract loop"). */
 const CONTRACT_FIELD_MAX_DEPTH = 2
 
-// Static lookup keeps Tailwind's class scanner happy — inline styles are forbidden.
-const DEPTH_CLASSES = ['pl-0', 'pl-4', 'pl-8', 'pl-12', 'pl-16', 'pl-20', 'pl-24', 'pl-28'] as const
+/** Wraps the first case-insensitive occurrence of `query` in `text` with a `<mark>`. No-op
+ *  (returns `text` verbatim) when `query` is empty or absent from `text`. */
+function renderHighlighted(text: string, query: string): ReactNode {
+  if (!query) return text
+  const idx = text.toLowerCase().indexOf(query)
+  if (idx === -1) return text
+  return (
+    <>
+      {text.slice(0, idx)}
+      <mark className="bg-yellow-500/40 text-inherit rounded-[1px]">{text.slice(idx, idx + query.length)}</mark>
+      {text.slice(idx + query.length)}
+    </>
+  )
+}
 
-function depthClass(depth: number): string {
-  return DEPTH_CLASSES[Math.min(depth, DEPTH_CLASSES.length - 1)] ?? 'pl-28'
+/** Last path segment, stripped of any trailing array index — `data.items[0].id` → `id`,
+ * `tags[0]` → `tags`. Used to pre-fill the "Use as variable" key field. */
+function suggestedVariableKey(path: string): string {
+  const lastSegment = path.split('.').pop() ?? path
+  return lastSegment.replace(/\[\d+\]$/, '') || 'value'
+}
+
+/** Quotes now mark text, so `"null"` and `null` already differ; every non-text value is still
+ * semibold (null italic) and carries its type as a `title`, a second cue besides colour. */
+function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: string }) {
+  if (value === null) {
+    return (
+      <span title="null" className="text-muted-foreground font-mono text-xs italic font-semibold">
+        {renderHighlighted('null', filterQuery)}
+      </span>
+    )
+  }
+  if (typeof value === 'string') {
+    return (
+      <span title="text" className="text-green-800 dark:text-green-400 font-mono text-xs">
+        {/* Quotes are aria-hidden so screen readers read the bare value and value queries
+            (e.g. getByText('Alice')) still match; textContent stays `"Alice"`. */}
+        <span aria-hidden="true">"</span>
+        {renderHighlighted(value, filterQuery)}
+        <span aria-hidden="true">"</span>
+      </span>
+    )
+  }
+  if (typeof value === 'number') {
+    return (
+      <span title="number" className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold">
+        {renderHighlighted(String(value), filterQuery)}
+      </span>
+    )
+  }
+  if (typeof value === 'boolean') {
+    return (
+      <span title="true/false" className="text-yellow-700 dark:text-yellow-400 font-mono text-xs font-semibold">
+        {renderHighlighted(value ? 'true' : 'false', filterQuery)}
+      </span>
+    )
+  }
+  return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
 }
 
 interface JsonTreeNodeProps {
@@ -52,78 +105,13 @@ interface JsonTreeNodeProps {
   /** Overrides `CONTRACT_FIELD_MAX_DEPTH`: a response under `data` has one more level before the fields. */
   contractMaxDepth?: number
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
-}
-
-/** Wraps the first case-insensitive occurrence of `query` in `text` with a `<mark>`. No-op
- *  (returns `text` verbatim) when `query` is empty or absent from `text`. */
-function renderHighlighted(text: string, query: string): ReactNode {
-  if (!query) return text
-  const idx = text.toLowerCase().indexOf(query)
-  if (idx === -1) return text
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="bg-yellow-500/40 text-inherit rounded-[1px]">{text.slice(idx, idx + query.length)}</mark>
-      {text.slice(idx + query.length)}
-    </>
-  )
-}
-
-/** Last path segment, stripped of any trailing array index — `data.items[0].id` → `id`,
- * `tags[0]` → `tags`. Used to pre-fill the "Use as variable" key field. */
-function suggestedVariableKey(path: string): string {
-  const lastSegment = path.split('.').pop() ?? path
-  return lastSegment.replace(/\[\d+\]$/, '') || 'value'
-}
-
-/** Without JSON quotes, colour alone would separate the text `"null"` from a real `null`, so
- * every non-text value is also semibold (null italic) and carries its type as a `title`. */
-function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: string }) {
-  if (value === null) {
-    return (
-      <span title="null" className="text-muted-foreground font-mono text-xs italic font-semibold">
-        {renderHighlighted('null', filterQuery)}
-      </span>
-    )
-  }
-  if (typeof value === 'string') {
-    return (
-      <span title="text" className="text-green-800 dark:text-green-400 font-mono text-xs">
-        {value === '' ? <span className="italic text-muted-foreground">(empty)</span> : renderHighlighted(value, filterQuery)}
-      </span>
-    )
-  }
-  if (typeof value === 'number') {
-    return (
-      <span title="number" className="text-blue-700 dark:text-blue-400 font-mono text-xs font-semibold">
-        {renderHighlighted(String(value), filterQuery)}
-      </span>
-    )
-  }
-  if (typeof value === 'boolean') {
-    return (
-      <span title="true/false" className="text-yellow-700 dark:text-yellow-400 font-mono text-xs font-semibold">
-        {renderHighlighted(value ? 'true' : 'false', filterQuery)}
-      </span>
-    )
-  }
-  return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
-}
-
-function CollapsedSummary({ value }: { value: Record<string, unknown> | unknown[] }) {
-  if (Array.isArray(value)) {
-    return (
-      <span className="text-muted-foreground font-mono text-xs">
-        {value.length} {value.length === 1 ? 'item' : 'items'}
-      </span>
-    )
-  }
-  const count = Object.keys(value).length
-  return (
-    <span className="text-muted-foreground font-mono text-xs">
-      {count} {count === 1 ? 'field' : 'fields'}
-    </span>
-  )
+  /** When this node is the last child of its parent, no trailing comma is rendered. Defaults to
+   * true so the root node (which has no parent) never gets one. */
+  last?: boolean
+  /** Nodes at or below this depth auto-expand on mount; forwarded to children unchanged. Default 2,
+   * matching today's depth-based behaviour. ResponseBodyView passes Infinity for bodies up to
+   * OPEN_ALL_LIMIT_BYTES so normal-size responses open fully. */
+  defaultOpenDepth?: number
 }
 
 export function JsonTreeNode({
@@ -140,12 +128,14 @@ export function JsonTreeNode({
   resourceFieldNames,
   contractMaxDepth = CONTRACT_FIELD_MAX_DEPTH,
   onNavigateToContractField,
+  last = true,
+  defaultOpenDepth = 2,
 }: JsonTreeNodeProps) {
   const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
 
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
-  const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < 2))
+  const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < defaultOpenDepth))
 
   // Reacts only when expandToken itself changes (an Expand/Collapse-all click) on an
   // already-mounted node — freshly mounted nodes pick up the target via the initializer above,
@@ -158,18 +148,29 @@ export function JsonTreeNode({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- expandTarget is only meaningful alongside a new expandToken
   }, [expandToken])
 
+  // ── Leaf ─────────────────────────────────────────────────────────────────────
+
   if (value === null || typeof value !== 'object') {
     if (trimmedFilter && !jsonValueMatchesQuery(value, keyName, trimmedFilter)) {
       return null
     }
     return (
-      <div className={cn('group flex items-center gap-1', depthClass(depth))}>
+      <div className="group flex items-center gap-1">
+        {/* Fixed 24px gutter so leaf keys line up with container rows whose gutter is the fold button. */}
+        <span aria-hidden="true" className="w-6 h-6 shrink-0" />
         {keyName !== undefined && (
           <span className="text-foreground font-mono text-xs shrink-0">
-            {renderHighlighted(keyName, trimmedFilter)}:
+            <span aria-hidden="true">"</span>
+            {renderHighlighted(keyName, trimmedFilter)}
+            <span aria-hidden="true">"</span>
+            :
           </span>
         )}
-        <LeafValue value={value} filterQuery={trimmedFilter} />
+        {/* Value and its trailing comma live in one span so the row's gap-1 never puts a space before the comma. */}
+        <span className="font-mono text-xs">
+          <LeafValue value={value} filterQuery={trimmedFilter} />
+          {!last && <span className="text-muted-foreground">,</span>}
+        </span>
         {path && (
           <>
             <CopyValueButton value={value === null ? 'null' : String(value)} label="value" />
@@ -182,21 +183,23 @@ export function JsonTreeNode({
             />
             {resourceId && onNavigateToContractField && keyName !== undefined &&
               depth <= contractMaxDepth && resourceFieldNames?.has(keyName) && (
-              <button
-                type="button"
-                className="shrink-0 w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-                onClick={() => onNavigateToContractField(resourceId, keyName)}
-                aria-label="View in contract"
-                title={`View "${keyName}" in the Contract tab`}
-              >
-                <Layers size={10} />
-              </button>
-            )}
+                <button
+                  type="button"
+                  className="shrink-0 w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                  onClick={() => onNavigateToContractField(resourceId, keyName)}
+                  aria-label="View in contract"
+                  title={`View "${keyName}" in the Contract tab`}
+                >
+                  <Layers size={10} />
+                </button>
+              )}
           </>
         )}
       </div>
     )
   }
+
+  // ── Container (object or array) ──────────────────────────────────────────────
 
   // A list item has no display key: it shows its value alone, in order (Postman doesn't number them).
   const entries: { displayKey?: string; path: string; value: unknown }[] = Array.isArray(value)
@@ -224,38 +227,71 @@ export function JsonTreeNode({
   // Force-expand while a filter is active so a match below is actually visible — matching
   // is worthless if the branch that contains it stays collapsed to its summary line.
   const isExpanded = trimmedFilter ? true : expanded
+  const isEmpty = visibleEntries.length === 0
+  const isArray = Array.isArray(value)
+  const openBracket = isArray ? '[' : '{'
+  const closeBracket = isArray ? ']' : '}'
+  const emptyBracket = isArray ? '[]' : '{}'
+  const foldedBracket = isArray ? '[…]' : '{…}'
+  const comma = !last && <span className="text-muted-foreground">,</span>
+
+  // The gutter column: a fold button on rows that can fold, otherwise a blank 24px span so
+  // every row's key starts at the same x.
+  const gutter = isEmpty ? (
+    <span aria-hidden="true" className="w-6 h-6 shrink-0" />
+  ) : (
+    // type="button" is required: the tree also renders inside the Workflow edit form, where a
+    // default submit button saved the workflow (bug WF-02).
+    <button
+      type="button"
+      onClick={() => setExpanded((e) => !e)}
+      aria-expanded={isExpanded}
+      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}`}
+      disabled={!!trimmedFilter}
+      className={cn(
+        'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
+        trimmedFilter && 'opacity-50',
+      )}
+    >
+      {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+    </button>
+  )
+
+  const keySpan = keyName !== undefined && (
+    <span className="text-foreground font-mono text-xs shrink-0">
+      <span aria-hidden="true">"</span>
+      {renderHighlighted(keyName, trimmedFilter)}
+      <span aria-hidden="true">"</span>
+      :
+    </span>
+  )
 
   return (
-    <div className={depthClass(depth)}>
+    <div>
       <div className="group flex items-center gap-1">
-        {/* type="button": the tree also renders inside the Workflow Edit view's <form> (a
-            step's dry-run response) — a submit button there saved the workflow and swapped to Run (WF-02). */}
-        <button
-          type="button"
-          onClick={() => setExpanded((e) => !e)}
-          aria-expanded={isExpanded}
-          aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}`}
-          disabled={!!trimmedFilter}
-          className={cn(
-            'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
-            trimmedFilter && 'opacity-50',
-          )}
-        >
-          {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-        </button>
-        {keyName !== undefined && (
-          <span className="text-foreground font-mono text-xs">{renderHighlighted(keyName, trimmedFilter)}:</span>
-        )}
-        {/* An unlabeled list item keeps its count while open, so its row isn't a bare arrow. */}
-        {(!isExpanded || (keyName === undefined && depth > 0)) && (
-          <CollapsedSummary value={value as Record<string, unknown> | unknown[]} />
+        {gutter}
+        {keySpan}
+        {isEmpty ? (
+          <span className="font-mono text-xs text-muted-foreground">
+            {emptyBracket}
+            {comma}
+          </span>
+        ) : isExpanded ? (
+          <span className="font-mono text-xs text-muted-foreground">{openBracket}</span>
+        ) : (
+          <span className="font-mono text-xs text-muted-foreground">
+            {foldedBracket}
+            {comma}
+          </span>
         )}
         {path && <CopyValueButton value={path} label="JSON path" />}
       </div>
 
-      {isExpanded && (
-        <div>
-          {visibleEntries.map((entry) => (
+      {isExpanded && !isEmpty && (
+        // One even indent step per nesting level; the border-l guide line runs under the
+        // parent's arrow and every level adds the same ~17px (ml-3 + pl-1).
+        <div className="ml-3 pl-1 border-l border-border">
+          {visibleEntries.map((entry, i) => (
             <JsonTreeNode
               key={entry.path}
               value={entry.value}
@@ -266,6 +302,8 @@ export function JsonTreeNode({
               path={entry.path}
               projectId={projectId}
               environmentId={environmentId}
+              last={i === visibleEntries.length - 1}
+              defaultOpenDepth={defaultOpenDepth}
               filterQuery={childFilter || undefined}
               resourceId={resourceId}
               resourceFieldNames={resourceFieldNames}
@@ -273,6 +311,16 @@ export function JsonTreeNode({
               onNavigateToContractField={onNavigateToContractField}
             />
           ))}
+        </div>
+      )}
+
+      {isExpanded && !isEmpty && (
+        <div className="group flex items-center gap-1">
+          <span aria-hidden="true" className="w-6 h-6 shrink-0" />
+          <span className="font-mono text-xs text-muted-foreground">
+            {closeBracket}
+            {comma}
+          </span>
         </div>
       )}
     </div>

@@ -39,6 +39,9 @@ function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
 // paths behind an explicit opt-in past this size instead of reaching for a
 // virtualization dependency, per the audit's own recommended fix.
 const LARGE_BODY_THRESHOLD_BYTES = 300_000
+// A third of the large-response gate: bodies up to ~100 KB open every level of the tree,
+// larger ones open two levels (and anything over 300 KB is still gated behind the opt-in).
+const OPEN_ALL_LIMIT_BYTES = LARGE_BODY_THRESHOLD_BYTES / 3
 
 // HTML and text responses are legitimate, so a body that isn't JSON is only a warning when
 // the server claimed JSON (2026-10-05 UX audit UX-response-nonjson-warning).
@@ -92,6 +95,9 @@ export function ResponseBodyView({
   // UX audit UX-perf-response-search-reparse).
   const byteSize = useMemo(() => new TextEncoder().encode(body).length, [body])
   const isLarge = byteSize > LARGE_BODY_THRESHOLD_BYTES
+  // Open every level for bodies up to the open-all limit; two levels above it (the large-body
+  // gate at 300 KB still comes first and blocks rendering entirely unless the user opts in).
+  const defaultOpenDepth = byteSize <= OPEN_ALL_LIMIT_BYTES ? Number.POSITIVE_INFINITY : 2
   const renderBody = !isLarge || forceRenderLarge
   const parsed = useMemo(() => (renderBody && body ? parseJSON(body) : null), [renderBody, body])
   // The input keeps the typed text; the tree filters on a deferred copy, so a slow filter
@@ -151,6 +157,7 @@ export function ResponseBodyView({
             resourceId={resourceId}
             resourceFieldNames={resourceFieldNames}
             contractMaxDepth={contractMaxDepth}
+            defaultOpenDepth={defaultOpenDepth}
             onNavigateToContractField={onNavigateToContractField}
           />
         </div>
@@ -170,6 +177,9 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
   value: unknown
   /** The deferred search text as typed; trimmed and lowercased here. */
   query: string
+  /** Depth up to which the tree auto-expands on mount: Infinity (everything open) for bodies up to
+   * OPEN_ALL_LIMIT_BYTES, otherwise the default two levels. Forwarded to the root JsonTreeNode. */
+  defaultOpenDepth?: number
 }
 
 /** Memoized so a keystroke's urgent render (which still carries the previous deferred

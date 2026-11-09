@@ -24,8 +24,8 @@ describe('JsonTreeNode', () => {
 
   it('auto-expands the first two depths and leaves deeper nodes collapsed', () => {
     renderWithProviders(<JsonTreeNode value={DEEP_VALUE} />)
-    expect(screen.getByText('a:')).toBeInTheDocument()
-    expect(screen.getByText('b:')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"a":')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"b":')).toBeInTheDocument()
     expect(screen.queryByText((c) => c.includes('deep'))).not.toBeInTheDocument()
   })
 
@@ -33,9 +33,11 @@ describe('JsonTreeNode', () => {
     const user = userEvent.setup()
     renderWithProviders(<JsonTreeNode value={DEEP_VALUE} />)
 
-    await user.click(screen.getByText('b:').closest('div')!.querySelector('button')!)
+    await user.click(
+      screen.getByText((_, el) => el?.textContent === '"b":').closest('div')!.querySelector('button')!,
+    )
 
-    expect(screen.getByText('c:')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"c":')).toBeInTheDocument()
   })
 
   // ── expandToken / expandTarget (Expand all / Collapse all) ─────────────────
@@ -48,17 +50,17 @@ describe('JsonTreeNode', () => {
 
     rerender(<JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={true} />)
 
-    expect(screen.getByText('c:')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"c":')).toBeInTheDocument()
     expect(screen.getByText((c) => c.includes('deep'))).toBeInTheDocument()
     expect(screen.getByText('value')).toBeInTheDocument()
   })
 
-  it('shows strings without JSON quotes and marks an empty string', () => {
+  it('shows strings quoted with JSON quotes and an empty string as ""', () => {
     renderWithProviders(<JsonTreeNode value={{ status: 'ok', note: '' }} path="x" />)
 
-    expect(screen.getByText('ok')).toBeInTheDocument()
-    expect(screen.queryByText('"ok"')).not.toBeInTheDocument()
-    expect(screen.getByText('(empty)')).toBeInTheDocument()
+    const texts = screen.getAllByTitle('text').map((el) => el.textContent)
+    expect(texts).toEqual(['"ok"', '""'])
+    expect(screen.queryByText('(empty)')).not.toBeInTheDocument()
   })
 
   it('tells the text "null"/"true"/"42" apart from the real null, boolean and number', () => {
@@ -67,7 +69,7 @@ describe('JsonTreeNode', () => {
     )
 
     const texts = screen.getAllByTitle('text').map((el) => el.textContent)
-    expect(texts).toEqual(['null', 'true', '42'])
+    expect(texts).toEqual(['"null"', '"true"', '"42"'])
     expect(screen.getByTitle('null')).toHaveClass('italic', 'font-semibold')
     expect(screen.getByTitle('true/false')).toHaveClass('font-semibold')
     expect(screen.getByTitle('number')).toHaveClass('font-semibold')
@@ -88,7 +90,7 @@ describe('JsonTreeNode', () => {
 
     rerender(<JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={false} />)
 
-    expect(screen.queryByText('b:')).not.toBeInTheDocument()
+    expect(screen.queryByText((_, el) => el?.textContent === '"b":')).not.toBeInTheDocument()
   })
 
   it('does not re-apply an unchanged expandToken to a node manually re-toggled afterward', async () => {
@@ -97,15 +99,15 @@ describe('JsonTreeNode', () => {
     const { rerender } = renderWithProviders(
       <JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={false} />,
     )
-    expect(screen.queryByText('a:')).not.toBeInTheDocument()
+    expect(screen.queryByText((_, el) => el?.textContent === '"a":')).not.toBeInTheDocument()
 
     // Manually re-expand the root via its own toggle — no new expandToken involved
     await user.click(screen.getByRole('button', { name: 'Expand response' }))
-    expect(screen.getByText('a:')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"a":')).toBeInTheDocument()
 
     // Re-rendering with the same (unchanged) token/target must not stomp the manual toggle
     rerender(<JsonTreeNode value={DEEP_VALUE} expandToken={1} expandTarget={false} />)
-    expect(screen.getByText('a:')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"a":')).toBeInTheDocument()
   })
 
   it('names each disclosure button after its own node and reports its state', () => {
@@ -120,19 +122,21 @@ describe('JsonTreeNode', () => {
     expect(screen.getByRole('button', { name: 'Collapse data.items[1]' })).toBeInTheDocument()
   })
 
-  it('shows list items unnumbered and counts fields in the words the Form uses (UI-09, WF-03)', async () => {
+  it('shows list items unnumbered and a folded branch instead of field counts', async () => {
     const user = userEvent.setup()
     renderWithProviders(<JsonTreeNode value={{ tags: ['a'], owner: { id: 1, name: 'x', role: 'y' } }} />)
     expect(screen.getByText('a')).toBeInTheDocument()
     expect(screen.queryByText(/item \d/i)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Collapse owner' }))
-    expect(screen.getByText('3 fields')).toBeInTheDocument()
+    expect(screen.getByText('{…}')).toBeInTheDocument()
+    expect(screen.queryByText(/\d+ fields?/)).not.toBeInTheDocument()
   })
 
-  it('keeps an open list item\'s field count beside its arrow, since it has no key to show', () => {
+  it('renders an open unlabeled list item as a bare bracket with no count', () => {
     renderWithProviders(<JsonTreeNode value={{ items: [{ id: 1, sku: 'A' }] }} expandToken={0} expandTarget={true} />)
     const itemRow = screen.getByRole('button', { name: 'Collapse items[0]' }).parentElement as HTMLElement
-    expect(itemRow).toHaveTextContent('2 fields')
+    expect(itemRow).toHaveTextContent('{')
+    expect(screen.queryByText(/fields/)).not.toBeInTheDocument()
   })
 
   it('keeps the leaf actions at the standard 24px hit target', () => {
@@ -225,15 +229,15 @@ describe('JsonTreeNode', () => {
 
     it('renders normally when filterQuery is empty', () => {
       renderWithProviders(<JsonTreeNode value={TREE} filterQuery="" />)
-      expect(screen.getByText('user:')).toBeInTheDocument()
-      expect(screen.getByText('count:')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"user":')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
     })
 
     it('hides branches with no matching key or value anywhere below them', () => {
       renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" />)
-      expect(screen.getByText('name:')).toBeInTheDocument()
-      expect(screen.queryByText('count:')).not.toBeInTheDocument()
-      expect(screen.queryByText('active:')).not.toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"name":')).toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"active":')).not.toBeInTheDocument()
     })
 
     it('force-expands a collapsed container that contains a match', () => {
@@ -245,7 +249,7 @@ describe('JsonTreeNode', () => {
       // (highlighting), so match on the element's real textContent rather than getByText's
       // default direct-text-child-only comparison — RTL's own recommended pattern for text
       // split across elements.
-      expect(screen.getByText((_, el) => el?.textContent === 'needle:')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"needle":')).toBeInTheDocument()
       expect(screen.getByText('found')).toBeInTheDocument()
     })
 
@@ -263,17 +267,17 @@ describe('JsonTreeNode', () => {
 
     it('matches on key name, not just value', () => {
       renderWithProviders(<JsonTreeNode value={{ token: 'xyz', other: 'abc' }} filterQuery="token" />)
-      expect(screen.getByText((_, el) => el?.textContent === 'token:')).toBeInTheDocument()
-      expect(screen.queryByText('other:')).not.toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"token":')).toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"other":')).not.toBeInTheDocument()
     })
 
     it('shows every field of a container whose own key matched, even ones that do not themselves match', () => {
       renderWithProviders(<JsonTreeNode value={TREE} filterQuery="user" />)
       // Searching "user" matches the "user" container's own key — its unrelated children
       // (name, email) should still all render, not just ones that also contain "user".
-      expect(screen.getByText('name:')).toBeInTheDocument()
-      expect(screen.getByText('email:')).toBeInTheDocument()
-      expect(screen.queryByText('count:')).not.toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"name":')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"email":')).toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
     })
 
     it('highlights the matched substring in a leaf value', () => {
@@ -284,7 +288,9 @@ describe('JsonTreeNode', () => {
 
     it('disables manual collapse while a filter is active', () => {
       renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" />)
-      const toggle = screen.getByText('user:').closest('div')!.querySelector('button')!
+      const toggle = screen
+        .getByText((_, el) => el?.textContent === '"user":')
+        .closest('div')!.querySelector('button')!
       expect(toggle).toBeDisabled()
     })
 
@@ -369,6 +375,95 @@ describe('JsonTreeNode', () => {
         />,
       )
       expect(screen.getByRole('button', { name: 'View in contract' })).toBeInTheDocument()
+    })
+  })
+
+  // ── Raw JSON rows (U3) ──────────────────────────────────────────────────────
+
+  describe('raw JSON rows', () => {
+    it('renders quoted keys and strings, commas, and closing brackets without count words', () => {
+      renderWithProviders(
+        <JsonTreeNode value={{ name: 'Al', n: 1, tags: ['x'] }} expandToken={0} expandTarget={true} />,
+      )
+      // the "name": row reads "name":"Al",
+      expect(screen.getByText((_, el) => el?.textContent === '"name":"Al",')).toBeInTheDocument()
+      // the root closing } row has no comma (target the row div, not the lone } span)
+      expect(screen.getByText((_, el) => el?.tagName === 'DIV' && el?.textContent === '}')).toBeInTheDocument()
+      // the ] closing row is a sibling of the "tags": row
+      const tagsRow = screen.getByText((_, el) => el?.textContent === '"tags":[').closest('div')!
+      const closeRow = screen.getByText((_, el) => el?.tagName === 'DIV' && el?.textContent === ']').closest('div')!
+      expect(closeRow.parentElement).toBe(tagsRow.parentElement)
+    })
+
+    it('renders empty object, empty array and empty string as {} [] "" with no fold arrow', () => {
+      renderWithProviders(<JsonTreeNode value={{ o: {}, l: [], s: '' }} expandToken={0} expandTarget={true} />)
+      // o and l are not last so they carry a trailing comma; s is last so it does not
+      expect(screen.getByText((_, el) => el?.textContent === '{},')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '[],')).toBeInTheDocument()
+      expect(screen.getAllByTitle('text').map((el) => el.textContent)).toEqual(['""'])
+      expect(screen.queryByRole('button', { name: 'Expand o' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Collapse o' })).not.toBeInTheDocument()
+    })
+
+    it('shows a folded list as […] when collapsed', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={{ tags: ['x'] }} />)
+      await user.click(screen.getByRole('button', { name: 'Collapse tags' }))
+      expect(screen.getByText((_, el) => el?.textContent === '[…]')).toBeInTheDocument()
+    })
+  })
+
+  // ── Indent and guides (U3) ─────────────────────────────────────────────────
+
+  describe('indent and guides', () => {
+    it('indents one even step per nesting level with a fixed gutter and a guide line', () => {
+      renderWithProviders(<JsonTreeNode value={{ a: { b: { c: 1 } } }} expandToken={0} expandTarget={true} />)
+      const row = (textContent: string) =>
+        screen.getByText((_, node) => node?.textContent === textContent).parentElement as HTMLElement
+      const aRow = row('"a":')
+      const bRow = row('"b":')
+      const cRow = row('"c":')
+
+      const borderLAbove = (el: HTMLElement) => {
+        const out: HTMLElement[] = []
+        for (let p = el.parentElement; p; p = p.parentElement) {
+          if (p.classList.contains('border-l')) out.push(p)
+        }
+        return out
+      }
+
+      expect(borderLAbove(bRow)).toHaveLength(2)
+      expect(borderLAbove(cRow)).toHaveLength(3)
+      for (const el of [...borderLAbove(bRow), ...borderLAbove(cRow)]) {
+        expect(el).toHaveClass('ml-3', 'pl-1', 'border-l', 'border-border')
+      }
+      expect(document.querySelector('.pl-8, .pl-12')).toBeNull()
+
+      // a leaf row's first child is the blank gutter span
+      expect(cRow.firstElementChild).toHaveAttribute('aria-hidden', 'true')
+      expect(cRow.firstElementChild).toHaveClass('w-6', 'h-6')
+      // a container row's first child is its fold button
+      expect(aRow.firstElementChild?.tagName).toBe('BUTTON')
+    })
+  })
+
+  // ── defaultOpenDepth (U3) ──────────────────────────────────────────────────
+
+  describe('defaultOpenDepth', () => {
+    it('opens every level when defaultOpenDepth is Infinity', () => {
+      renderWithProviders(<JsonTreeNode value={DEEP_VALUE} defaultOpenDepth={Infinity} />)
+      expect(screen.getByText((_, el) => el?.textContent === '"deep":')).toBeInTheDocument()
+      expect(screen.getByText('value')).toBeInTheDocument()
+    })
+
+    it('keeps deeper nodes collapsed with the default depth-2 limit', () => {
+      renderWithProviders(<JsonTreeNode value={DEEP_VALUE} />)
+      expect(screen.queryByText((_, el) => el?.textContent === '"deep":')).not.toBeInTheDocument()
+    })
+
+    it('lets Collapse all win over defaultOpenDepth', () => {
+      renderWithProviders(<JsonTreeNode value={DEEP_VALUE} defaultOpenDepth={Infinity} expandToken={0} expandTarget={false} />)
+      expect(screen.queryByText((_, el) => el?.textContent === '"a":')).not.toBeInTheDocument()
     })
   })
 })

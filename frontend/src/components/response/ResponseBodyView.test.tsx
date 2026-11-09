@@ -94,6 +94,29 @@ describe('ResponseBodyView', () => {
     expect(screen.queryByText(/rendering it fully may be slow/)).not.toBeInTheDocument()
   })
 
+  // ── Open-all limit (U3) ───────────────────────────────────────────────────
+
+  it('opens every nested item for a body under the open-all limit', () => {
+    const body = JSON.stringify({ data: Array.from({ length: 500 }, (_, i) => ({ id: i })) })
+    const { container } = renderWithProviders(<ResponseBodyView body={body} bodyMode="pretty" />)
+    const idKeys = Array.from(container.querySelectorAll('span')).filter((el) => el.textContent === '"id":')
+    expect(idKeys).toHaveLength(500)
+    expect(container.querySelectorAll('button[aria-label^="Collapse data["]')).toHaveLength(500)
+  })
+
+  it('opens only two levels for a 100 KB–300 KB body and collapses the items', () => {
+    const body = JSON.stringify(
+      { data: Array.from({ length: 500 }, (_, i) => ({ id: i, note: 'x'.repeat(250) })) },
+    )
+    const byteSize = new TextEncoder().encode(body).length
+    expect(byteSize).toBeGreaterThanOrEqual(100_000)
+    expect(byteSize).toBeLessThanOrEqual(300_000)
+
+    renderWithProviders(<ResponseBodyView body={body} bodyMode="pretty" />)
+    expect(screen.getAllByRole('button', { name: /^Expand data\[/ })).toHaveLength(500)
+    expect(screen.queryByText((_, el) => el?.textContent === '"id":')).not.toBeInTheDocument()
+  })
+
   // ── Search within body (2026-08-20 UX audit §21/§23) ──────────────────────
 
   describe('search', () => {
@@ -115,8 +138,8 @@ describe('ResponseBodyView', () => {
 
       await user.type(screen.getByLabelText('Search response body'), 'alice')
 
-      expect(screen.getByText('email:')).toBeInTheDocument()
-      expect(screen.queryByText('count:')).not.toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"email":')).toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
     })
 
     it('shows a "no matches" message instead of an empty tree when nothing matches', async () => {
@@ -156,7 +179,7 @@ describe('ResponseBodyView', () => {
       await user.click(screen.getByRole('button', { name: 'Clear search' }))
 
       expect(screen.getByLabelText('Search response body')).toHaveValue('')
-      expect(screen.getByText('count:')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
     })
   })
 

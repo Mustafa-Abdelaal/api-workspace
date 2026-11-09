@@ -14,7 +14,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 |--:|:--|:--|:--|:--|:--|
 | U1 | UX-response-fills-space | P1 | S | SHIPPED 2026-11-09 | A big response (a 500-item list) is read through a 288px window with empty space under it, however tall the area is. A bug with a small fix, and full screen (U5) needs it. |
 | U2 | UX-history-load-into-run-noop | P1 | S–M | SHIPPED 2026-11-09 | **Load into Run** looks like it does nothing (probably because only the masked token differed). Builds the "what changed" list that U4 reuses. |
-| U3 | UX-response-tree-readability | P1 | M | proposed (design settled) | Nesting is hard to read (the indent adds up level over level) and "4 items" labels confuse. Same screen as U1; replaces row 22 when it ships. |
+| U3 | UX-response-tree-readability | P1 | M | SHIPPED 2026-11-09 | Nesting is hard to read (the indent adds up level over level) and "4 items" labels confuse. Same screen as U1; replaces row 22. |
 | U4 | UX-history-open-in-tab | P1 | L | proposed (design settled) | Postman's habit: read an old request and response beside the current tab and replay it, exactly or with today's settings, with every change listed. Reuses U2's list. |
 | U5 | UX-response-fullscreen | P1 | L | proposed (design settled) | Trying inputs against a big response without toggling in and out of a large view. After U1, best after U3. |
 | 1 | HIST-MASK B | P0 | S–M | SHIPPED 2026-10-26 | History rows, Examples and Workflow runs saved before 2026-10-22/24 still show tokens and passwords to every member, and the Postman export carries example bodies out. A one-off migration, approved by the owner. |
@@ -38,7 +38,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 19 | UX-workflow-run-view-scan, UX-workflow-expected-status-red | P2 | M | promoted | QA can't see a run's verdict at a glance; expected 409s show red. Core to the concurrency pillar. |
 | 20 | UX-workflow-dryrun-chain, UX-workflow-step-required-markers | P2 | M | promoted | Building a chain needs guesswork today. |
 | 21 | UX-workflow-rerun-failed-chains, UX-workflow-compare-shallow | P2 | M | promoted | Extracting workflows can't re-run a failed step. |
-| 22 | UX-response-tree-wrapped-list | P2 | S | promoted (2026-10-26); superseded by U3 when it ships | Laravel's `{data:[…]}` lists, the owner's normal response shape, open collapsed. (Its M sibling UX-contract-save-wrapped-list still waits, see below.) |
+| 22 | UX-response-tree-wrapped-list | P2 | S | promoted (2026-10-26); superseded by U3, shipped 2026-11-09 | Laravel's `{data:[…]}` lists, the owner's normal response shape, open collapsed. (Its M sibling UX-contract-save-wrapped-list still waits, see below.) |
 | 23 | UX-postman-history-global (B) | P2 | M | promoted (⚑ B) | Postman's "what did I send" habit. After row 8, so "My recent sends" can use the recorded sender. |
 | 24 | UX-import-preview-names, UX-import-folder-order, UX-import-existing-project-defaults, UX-import-feedback-gaps, UX-import-descriptions, UX-openapi-import-preview-paths, UX-curl-import-form-file, UX-import-dto-field-writes | P2 | S–M | promoted | The import flow is the first thing a Postman switcher meets. |
 | 25 | UX-postman-first-run-import, UX-export-findability, UX-postman-terminology-map | P2 | S | promoted | First-week Postman switchers. |
