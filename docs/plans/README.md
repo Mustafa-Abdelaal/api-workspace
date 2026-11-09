@@ -21,6 +21,12 @@ The normal way to run it is `/batch-run --free <items>` (the `free-agent-run` sk
 
 `/plan-for-free-agent <N>` writes plans ahead of time into `queue.md`; `/free-agent-run` can then run them.
 
+## Watching, stopping and the progress file
+
+- The runner watches the agent itself: a model with no sign of life (no output, no tree or progress-file change, no tool command still running) for 10 minutes (4 when the last thing the log printed is a provider error) is stopped and the next model resumes from the progress file. Every model together gets 90 minutes per item for the agent phase; the runner's own checks (`verify.sh`) come on top, and `--status` shows `phase=verify` with a fresh heartbeat while they run. OpenCode runs with a private server, so nothing of it outlives the run and the background service is never started.
+- `scripts/free-agent-run.sh --status [<id>]` says whether a run is alive, how long it has been quiet, whether a test run is going, how many tasks are ticked and its last action. `scripts/free-agent-run.sh --ensure-idle` stops leftover OpenCode runs and the background service and must print `IDLE` before anyone touches the working tree. It stops every `opencode run` and the background service an open OpenCode window uses, and a runner refuses to start while any is up: close your own OpenCode window before an unattended run.
+- The **progress file** (`.git/free-agent/<id>.progress.md`, never committed) turns the plan's Steps into tick boxes. The agent ticks each task as it finishes, records every difference from the plan and what it found; a resumed run, a pickup worker and the reviewer all start from it.
+
 ## Plan header lines the runner reads
 
 ```

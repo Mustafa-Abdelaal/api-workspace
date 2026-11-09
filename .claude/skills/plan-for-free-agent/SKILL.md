@@ -38,8 +38,13 @@ Write docs/plans/<id>.md using the template. Rules:
   decide it yourself from precedent and write it there too. The implementer cannot ask anyone.
 - Copy the 5–10 rules that matter for this item verbatim into "Rules that matter here" with their
   source file. Do not just point at CLAUDE.md: the implementer's attention is short.
-- Steps are bottom-up and name the file and the change, not the code. Tests are named, with what
-  each asserts (values and persistence, not only status codes or "renders").
+- Steps are **small tasks**, because the runner turns every numbered line under `## Steps` into a tick box the
+  free agent ticks as it goes (and a stalled run is resumed at the first unticked box). One task = one
+  change in one file (or one test), small enough to finish and check in a few minutes, bottom-up, each on a
+  line starting `N. `. Say where it is done: `N. <file> — <change> (done when: <the check that proves it>)`.
+  Aim for 6–14 tasks; more means the item should be split. Tasks name the file and the change, not the code.
+  Tests are their own tasks, named, with what each asserts (values and persistence, not only status codes or
+  "renders").
 - "Acceptance" is a walk a reviewer can do in the live app: which role, which clicks, what must be
   visible, including the empty, loading and error states.
 - "Docs to update" lists the exact files feature-development §7 requires: Rule 11 docs, the phase's done-checklist boxes, `docs/product/features.md` and the `feedback.md` outcome, `docs/stale-screenshots.md`. Every file listed there goes into `Touches:` too, so the runner doesn't flag it as outside the plan.
@@ -78,7 +83,8 @@ Size: S | M | L    UI: yes | no
 <path(s) of the closest existing feature and which parts to mirror: structure, hooks, test layout>
 
 ## Steps
-1. <file> — <what to change, in order, bottom-up>
+1. <file> — <one change, in order, bottom-up> (done when: <the check>)
+2. <test file> — <the tests of step 1, each with what it asserts> (done when: they pass)
 
 ## Tests
 - <test file>: <test name> — <what it asserts>
