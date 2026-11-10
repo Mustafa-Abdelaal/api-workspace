@@ -1,13 +1,11 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
-import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
+import { useUIStore, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
-import { BODY_METHODS } from '@/lib/constants'
 import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { buildExampleDraftSeed } from '@/lib/exampleDraftSeed'
-import type { ProjectDefaultHeader } from '@/types/project'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -25,14 +23,11 @@ import { useEnvironmentBaseUrlEntries } from '@/hooks/useWorkflowBaseUrls'
 import { describeAuthSource, describeCurrentSettings, hostnameOf, queryNamesOf } from '@/lib/historySettings'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
-import { useIsSourceManaged, useKeepsSourceFields, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
+import { useIsSourceManaged, useKeepsSourceFields } from '@/features/projects/queries/useProjectIntegrations'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
-import { HeadersEditor } from './HeadersEditor'
-import { BodyEditor } from './BodyEditor'
-import { ScriptsEditor } from './ScriptsEditor'
-import { ParamsEditor } from './ParamsEditor'
+import { RequestEditors } from './RequestEditors'
 import { EmptyVariablesNote } from './EmptyVariablesNote'
 import { RedactedPlaceholderNote } from './RedactedPlaceholderNote'
 import { redactedPlaceholderFields } from '@/lib/redactedPlaceholderFields'
@@ -42,7 +37,6 @@ import { getParamsBasePath } from '@/lib/urlUtils'
 import { openingBodyMode } from '@/lib/serializeBody'
 import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from '@/lib/endpointDraftDiff'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
-import { AuthPanel } from './AuthPanel'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ArrowRight, X, AlertTriangle, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
@@ -57,7 +51,6 @@ import type { ParsedCurl } from '@/lib/parseCurl'
 import { responseSnapshotOf } from '@/lib/exampleContractDrift'
 import type { ExampleContractSnapshot } from '@/types/example'
 import type { BaseUrlSource } from '@/lib/interpolation'
-import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
 import { chainRulesFromEndpoint } from '@/lib/chainRules'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -83,7 +76,6 @@ interface RequestPanelProps {
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
 const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
-const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
 
 export function RequestPanel({
   tab,
@@ -116,11 +108,6 @@ export function RequestPanel({
   // contract's sample (ADR 038 §4). An Example's tab keeps the example's own body.
   const managed = useIsSourceManaged(isScratchCopy ? null : endpoint)
   useContractSampleMerge(tab.id, tab.endpointId, managed)
-  // Whether `managed` is settled: an imported endpoint's answer waits for the project's
-  // integrations, so the Body editor doesn't seed DTO fields as team values in the meantime.
-  const integrations = useProjectIntegrations(!isScratchCopy && endpoint?.source ? tab.projectId : '')
-  const managedKnown = isScratchCopy || (endpoint !== undefined && (!endpoint.source || integrations.isSuccess || integrations.isError))
-  const fieldNotes = isScratchCopy ? null : endpoint?.field_notes ?? null
   // The diff follows what Save writes: an imported endpoint keeps sync's method, path and query
   // keys until its project is known to have no integration (useSaveEndpointDraft does the same).
   const keepsSourceFields = useKeepsSourceFields(isScratchCopy ? null : endpoint)
@@ -145,8 +132,6 @@ export function RequestPanel({
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
-  // initDraft records the opening default; this fallback only covers the render before it.
-  const subTab = useUIStore((s) => s.activeSubTab[tab.id] ?? defaultRequestSubTab(s.requestDrafts[tab.id]?.method ?? 'GET'))
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
@@ -276,7 +261,6 @@ export function RequestPanel({
   const [curlCopied, setCurlCopied] = useState(false)
   const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
   const [curlEditMode, setCurlEditMode] = useState(false)
-  const [draftParamCount, setDraftParamCount] = useState(0)
   // Set only by a Send attempt that was actually blocked (mirrors the Workflow runner's
   // `run.status === 'blocked'` — the banner appears in response to a click, not proactively
   // on every unresolved variable, since a always-on warning already lives in TopBar's badge).
@@ -589,10 +573,6 @@ export function RequestPanel({
     !contractNudgeDismissed &&
     endpointExamples !== undefined &&
     !endpointExamples.some((e) => !e.generated)
-  const showBody = BODY_METHODS.has(activeMethod)
-  // The stored pick survives a method change; only what's shown falls back to Params while
-  // the method can't carry a body, so a POST→GET→POST round trip lands back on Body.
-  const shownSubTab = subTab === 'body' && !showBody ? 'params' : subTab
   // A source-managed endpoint's method and path are sync's: tried here for Send, never saved
   // (ADR 038 §2, F24-RUN). The hint names sync's values once the tab shows other ones.
   const sourceHintId = managed ? `${tab.id}-source-not-saved` : undefined
@@ -722,114 +702,8 @@ export function RequestPanel({
           />
         )}
 
-        {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
-        {!curlEditMode && <div
-          className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
-          role="tablist" onKeyDown={handleTablistKeyDown}
-          aria-label="Request sections"
-        >
-          <button
-            role="tab"
-            aria-selected={shownSubTab === 'params'}
-            className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
-              shownSubTab === 'params'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-            )}
-            onClick={() => setSubTab(tab.id, 'params')}
-          >
-            Params
-            {draftParamCount > 0 && (
-              <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">
-                {draftParamCount}
-              </span>
-            )}
-          </button>
-          <button
-            role="tab"
-            aria-selected={shownSubTab === 'headers'}
-            className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-              shownSubTab === 'headers'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-            )}
-            onClick={() => setSubTab(tab.id, 'headers')}
-          >
-            Headers
-          </button>
-          <button
-            role="tab"
-            aria-selected={shownSubTab === 'body'}
-            disabled={!showBody}
-            className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-              'disabled:opacity-40 disabled:cursor-default',
-              shownSubTab === 'body'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-            )}
-            onClick={() => { if (showBody) setSubTab(tab.id, 'body') }}
-          >
-            Body
-          </button>
-          <button
-            role="tab"
-            aria-selected={shownSubTab === 'auth'}
-            className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
-              shownSubTab === 'auth'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-            )}
-            onClick={() => setSubTab(tab.id, 'auth')}
-          >
-            Auth {(baseUrlDisabled || (isHistoryTab && !sendsCurrent)) && (
-              <span className="px-1 rounded bg-muted-foreground/20 text-muted-foreground text-[10px] font-mono">
-                off
-              </span>
-            )}
-          </button>
-          <button
-            role="tab"
-            aria-selected={shownSubTab === 'scripts'}
-            className={cn(
-              'px-2.5 h-6 rounded text-xs font-medium transition-colors',
-              shownSubTab === 'scripts'
-                ? 'bg-muted text-foreground'
-                : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
-            )}
-            onClick={() => setSubTab(tab.id, 'scripts')}
-          >
-            Extractions
-          </button>
-        </div>}
-
-        {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab && !sendsCurrent ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={isHistoryTab ? (sendsCurrent ? endpoint.auth_type : undefined) : sendAuthType} authConfig={isHistoryTab ? (sendsCurrent ? endpoint.auth_config : undefined) : sendAuthConfig} projectDefaultAuthType={isHistoryTab && !sendsCurrent ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab && !sendsCurrent ? undefined : projectDefaultAuthConfig} replacedHeaderIds={replacedByCurrentSettings.headerIds} />}
-        {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={isHistoryTab ? undefined : tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && shownSubTab === 'auth' && isHistoryTab && !sendsCurrent && (
-          <p className="p-3 text-xs text-muted-foreground">
-            Send as recorded adds no authentication. The request goes out with the headers and parameters it holds,
-            so a hidden credential is typed into its header or parameter on the Headers or Params tab.
-          </p>
-        )}
-        {!curlEditMode && shownSubTab === 'auth' && sendsCurrent && (
-          <p className="p-3 text-xs text-muted-foreground">
-            {baseUrlDisabled
-              ? 'The Base URL is switched off for this request, so no authentication is added.'
-              : (() => {
-                  const source = describeAuthSource(endpoint.auth_type, inherited)
-                  return source
-                    ? `Send uses ${source}, as the endpoint's own tab does. Its token is never shown here. Change the authentication on the endpoint's tab or in Project Settings; nothing is saved from this tab.`
-                    : "This endpoint adds no authentication, so Send adds none. A credential is typed into a header or parameter on the Headers or Params tab."
-                })()}
-          </p>
-        )}
-        {!curlEditMode && shownSubTab === 'auth' && !isHistoryTab && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
-        {!curlEditMode && shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
+        {/* ── Sub-tab strip + editors (shared with the full-screen side menu) ── */}
+        <RequestEditors tab={tab} endpoint={endpoint} onNavigateToContract={onNavigateToContract} replacedHeaderIds={replacedByCurrentSettings.headerIds} hidden={curlEditMode} />
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}
