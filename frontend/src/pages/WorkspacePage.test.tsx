@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore, setChosenNoEnvironment } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples, mockResources } from '@/test/handlers'
 import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -747,6 +747,137 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     expect(screen.getByRole('tablist', { name: 'Endpoint view mode' }).parentElement).not.toContainElement(description)
   })
 
+  it('hides the sidebar, tab bar, tab row, summary card and Variables panel while the response is full screen, and brings them back', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ globalVariablesPanelOpen: true })
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    expect(screen.getByRole('tablist', { name: 'Endpoint view mode' })).toBeVisible()
+    expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Endpoint view mode' })).not.toBeInTheDocument()
+    expect(screen.queryByText('List all users')).not.toBeInTheDocument()
+    expect(document.querySelector('aside')).toHaveAttribute('hidden')
+    expect(screen.queryByRole('tablist', { name: 'Open endpoints' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('separator', { name: 'Resize variables panel' })).not.toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+
+    expect(screen.getByRole('tablist', { name: 'Endpoint view mode' })).toBeInTheDocument()
+    expect(screen.getByText('List all users')).toBeInTheDocument()
+    expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument()
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+    expect(screen.getByRole('separator', { name: 'Resize variables panel' })).toBeInTheDocument()
+  })
+
+  it('leaves full screen when the Variables panel is asked for', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    act(() => { useUIStore.getState().toggleGlobalVariablesPanel() })
+
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+    expect(screen.getByRole('separator', { name: 'Resize variables panel' })).toBeInTheDocument()
+  })
+
+  it('leaves full screen first when Ctrl+K asks for the sidebar search, so the search is not opened in a hidden sidebar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    await user.keyboard('{Control>}k{/Control}')
+
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+    expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
+  })
+
+  it('the top bar Variables button leaves full screen and shows the panel when the panel was already open', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ globalVariablesPanelOpen: true })
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    const toggle = screen.getByRole('button', { name: 'Toggle variables panel' })
+    // The panel is hidden in full screen, so it is not announced as open.
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+
+    await user.click(toggle)
+
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined()
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
+    expect(screen.getByRole('separator', { name: 'Resize variables panel' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('leaves full screen for every request to show the Variables panel, also when the panel was already open', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ globalVariablesPanelOpen: true })
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    act(() => { useUIStore.getState().showGlobalVariablesPanel() })
+
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined()
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+    expect(await screen.findByRole('tablist', { name: 'Endpoint view mode' })).toBeVisible()
+  })
+
+  it('leaves full screen when a response field\'s "View in contract" is followed, so Run shows the chrome again', async () => {
+    const user = userEvent.setup()
+    const withResource = { ...ep1, resource_id: mockResources[0].id }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: mockEndpoints.filter((e) => e.project_id === ep1.project_id).map((e) => (e.id === ep1.id ? withResource : e)) }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    act(() => useExecutionStore.getState().setSuccess(ep1.id, { status: 200, statusText: 'OK', headers: {}, body: '{"name":"Alice"}', durationMs: 5 }))
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
+
+    await user.click(await screen.findByRole('button', { name: 'View in contract' }))
+
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+    // The field's manager opens over the Contract view; closing it is part of walking back.
+    await screen.findByRole('dialog')
+    await user.keyboard('{Escape}')
+    const viewModes = await screen.findByRole('tablist', { name: 'Endpoint view mode' })
+    expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
+
+    await user.click(within(viewModes).getByRole('tab', { name: /run/i }))
+
+    expect(screen.getByRole('tablist', { name: 'Endpoint view mode' })).toBeVisible()
+    expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
+  })
+
+  it('keeps the Variables panel mounted but hidden in full screen, so its unsaved rows survive', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ globalVariablesPanelOpen: true })
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    const handle = document.querySelector('[aria-label="Resize variables panel"]')
+    expect(handle).not.toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+
+    expect(document.querySelector('[aria-label="Resize variables panel"]')).toBe(handle)
+    expect(handle?.closest('[hidden]')).not.toBeNull()
+  })
+
   it('the Base URL chip\'s "Set a Base URL in Project Settings" link lands on Overview with the Base URL field focused (2026-10-11 UX audit)', async () => {
     // The project's settings were last left on Members — the link must still land on Overview.
     useUIStore.setState({ activeProjectSettingsSubTab: { [projectId]: 'members' } })
@@ -1336,6 +1467,25 @@ describe('WorkspacePage — Example tabs', () => {
     expect(screen.queryByRole('tablist', { name: 'Endpoint view mode' })).not.toBeInTheDocument()
   })
 
+  it('full screen on an Example tab hides its header and the workspace chrome and shows the request editors once', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    expect(await screen.findByText('Edits here aren’t saved to the endpoint')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
+    expect(screen.queryByText('Edits here aren’t saved to the endpoint')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Open endpoints' })).not.toBeInTheDocument()
+    expect(document.querySelector('aside')).toHaveAttribute('hidden')
+    expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
+
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText('Edits here aren’t saved to the endpoint')).toBeInTheDocument()
+    expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
+  })
+
   it('closes an Example tab whose example no longer exists', async () => {
     server.use(http.get('http://localhost:8000/api/endpoints/:endpointId/examples', () => HttpResponse.json({ data: [] })))
     renderWithProviders(<WorkspacePage />)
@@ -1628,6 +1778,27 @@ describe('WorkspacePage — History tabs', () => {
     expect(await screen.findByText(/ok/)).toBeInTheDocument()
     expect(useExecutionStore.getState().tabs[tabId]?.response?.status).toBe(200)
     expect(targetHostCalls).toBe(0)
+  })
+
+  it('full screen on a History tab hides its header and the chrome, keeps the Send target note and shows the editors once', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    await openRowInNewTab(user)
+    await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
+    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
+    expect(screen.queryByText(/sent by Ana · login Seller · not sent again/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Open endpoints' })).not.toBeInTheDocument()
+    expect(document.querySelector('aside')).toHaveAttribute('hidden')
+    expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
+    expect(screen.getByText(/Send goes to/)).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
   })
 
   it('shows the History icon, the screen-reader prefix and the endpoint-and-time label on the tab', async () => {

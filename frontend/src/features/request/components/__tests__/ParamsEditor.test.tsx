@@ -392,3 +392,34 @@ describe('ParamsEditor — what the document says about each param (UX-run-query
     expect(screen.getAllByPlaceholderText('value')).toHaveLength(2)
   })
 })
+
+describe('ParamsEditor — rows checked against the address when it mounts', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('writes nothing when the address and the stored rows match, including a value with "&" and no "="', () => {
+    const rows = [
+      { key: 'q', value: 'Tom & Jerry', enabled: true },
+      { key: 'limit', value: '10', enabled: true },
+    ]
+    seedDraft('/users?q=Tom & Jerry&limit=10')
+    useUIStore.setState({ queryParamDrafts: { [tabId]: rows } })
+
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    expect(useUIStore.getState().queryParamDrafts[tabId]).toBe(rows)
+    expect(useUIStore.getState().requestDrafts[tabId].url).toBe('/users?q=Tom & Jerry&limit=10')
+  })
+
+  it('still takes the address when it was edited while Params was closed', () => {
+    seedDraft('/users?limit=25')
+    useUIStore.setState({ queryParamDrafts: { [tabId]: [{ key: 'limit', value: '10', enabled: true }] } })
+
+    renderWithProviders(<ParamsEditor endpoint={baseEndpoint} projectId={projectId} tabId={tabId} />)
+
+    expect(screen.getByDisplayValue('25')).toBeInTheDocument()
+    expect(useUIStore.getState().queryParamDrafts[tabId]).toEqual([{ key: 'limit', value: '25', enabled: true }])
+  })
+})

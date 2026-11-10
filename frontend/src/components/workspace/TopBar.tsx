@@ -53,8 +53,10 @@ export function TopBar() {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
 
-  const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen)
+  // The panel is hidden in a full-screen response, so it does not count as open there.
+  const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen && !(s.activeTabId && s.responseFullScreen[s.activeTabId]))
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const showGlobalVariablesPanel = useUIStore((s) => s.showGlobalVariablesPanel)
   const unresolvedVariables = useUnresolvedVariablesForActiveRequest()
 
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
@@ -222,7 +224,7 @@ export function TopBar() {
 
   function handleEnvChange(value: string | null) {
     if (value === NEW_ENV_VALUE) {
-      if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+      showGlobalVariablesPanel()
       setGlobalVariablesPanelTab('project')
       return
     }

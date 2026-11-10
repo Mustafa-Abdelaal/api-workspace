@@ -52,7 +52,7 @@ function parseQueryString(url: string): Omit<ParamsEditorRow, 'id'>[] {
 }
 
 // No encoding so {{variable}} tokens survive the round-trip.
-function serializeRows(rows: ParamsEditorRow[]): string {
+function serializeRows(rows: QueryParamRow[]): string {
   return rows
     .filter((r) => r.enabled && (r.key ?? '').trim())
     .map((r) => `${(r.key ?? '').trim()}=${r.value ?? ''}`)
@@ -83,9 +83,30 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
     setPathParamDraft(tabId, { ...pathParamDraft, [key]: value })
   }
 
-  const [rows, setRows] = useState<ParamsEditorRow[]>(() =>
-    (queryParamDraft ?? endpoint?.query_params ?? []).map((p) => ({ ...p, id: crypto.randomUUID() })),
-  )
+  // The address can change while this editor is unmounted (the full-screen response's slim bar edits it with the
+  // side menu closed), and nothing re-reads it on mount. So the rows are checked against the address once, here:
+  // when its enabled params differ from the draft's, the address wins and only the disabled rows are kept.
+  const [initial] = useState(() => {
+    const base = queryParamDraft ?? endpoint?.query_params ?? []
+    const urlRows = parseQueryString(draftUrl)
+    // Only a draft the store holds is checked: without one the rows come from the saved endpoint, not from an edit.
+    // The stored rows go through the same write-out-and-split first: a value holding `&` without an `=` after it
+    // (q = "Tom & Jerry") does not survive that round trip, and would otherwise look like an edit of the address.
+    const stale = queryParamDraft !== undefined
+      && serializeRows(urlRows) !== serializeRows(parseQueryString(`?${serializeRows(base)}`))
+    const reconciled = stale ? [...urlRows, ...base.filter((p) => !p.enabled)] : base
+    return { rows: reconciled.map((p) => ({ ...p, id: crypto.randomUUID() })), stale }
+  })
+  const [rows, setRows] = useState<ParamsEditorRow[]>(initial.rows)
+
+  // A Save or Send before any row is touched must read the same params the rows show.
+  useEffect(() => {
+    if (initial.stale && endpoint) {
+      setQueryParamDraft(tabId, initial.rows.map(({ key, value, enabled }) => ({ key, value, enabled })))
+    }
+    // Mount only: `initial` is fixed for this mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // Tracks whether the last draftUrl change originated from rows (to break the sync loop).
   const sourceRef = useRef<'rows' | null>(null)

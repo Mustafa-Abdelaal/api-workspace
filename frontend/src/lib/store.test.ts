@@ -1016,6 +1016,71 @@ describe('legacy global variables', () => {
   })
 })
 
+describe('useUIStore — full-screen response', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  const epTab = { type: 'endpoint' as const, id: '01EP', endpointId: '01EP', projectId: '01PR' }
+  const otherTab = { type: 'endpoint' as const, id: '01OTHER', endpointId: '01OTHER', projectId: '01OTHERPR' }
+
+  function enterFullScreenOnBoth() {
+    useUIStore.getState().openTab(epTab)
+    useUIStore.getState().openTab(otherTab)
+    useUIStore.getState().setResponseFullScreen(epTab.id, true)
+    useUIStore.getState().setResponseFullScreen(otherTab.id, true)
+  }
+
+  it('is per tab, and turning it off removes the entry', () => {
+    useUIStore.getState().setResponseFullScreen('a', true)
+    useUIStore.getState().setResponseFullScreen('b', true)
+    useUIStore.getState().setResponseFullScreen('a', false)
+    expect(useUIStore.getState().responseFullScreen).toEqual({ b: true })
+  })
+
+  it('closing the tab leaves full screen for that tab only', () => {
+    enterFullScreenOnBoth()
+    useUIStore.getState().closeTab(epTab.id)
+    expect(useUIStore.getState().responseFullScreen).toEqual({ [otherTab.id]: true })
+  })
+
+  it('removing a project\'s tabs and reconciling removed projects both drop it', () => {
+    enterFullScreenOnBoth()
+    useUIStore.getState().clearProjectTabs(otherTab.projectId)
+    expect(useUIStore.getState().responseFullScreen).toEqual({ [epTab.id]: true })
+
+    enterFullScreenOnBoth()
+    useUIStore.getState().reconcileTabsWithProjects([epTab.projectId])
+    expect(useUIStore.getState().responseFullScreen).toEqual({ [epTab.id]: true })
+  })
+
+  it('logging out and signing in forget it, and resetUIStore too', () => {
+    enterFullScreenOnBoth()
+    clearSessionOnLogout()
+    expect(useUIStore.getState().responseFullScreen).toEqual({})
+
+    useUIStore.getState().setResponseFullScreen('x', true)
+    loadUIStoreForUser('user-1')
+    expect(useUIStore.getState().responseFullScreen).toEqual({})
+
+    useUIStore.getState().setResponseFullScreen('x', true)
+    resetUIStore()
+    expect(useUIStore.getState().responseFullScreen).toEqual({})
+  })
+
+  it('keeps the side menu choice for the session and its width in localStorage', () => {
+    useUIStore.getState().setResponseSideMenuOpen(false)
+    useUIStore.getState().setResponseSideMenuWidth(450)
+    expect(useUIStore.getState().responseSideMenuOpen).toBe(false)
+    expect(localStorage.getItem('responseSideMenuWidth')).toBe('450')
+
+    resetUIStore()
+    expect(useUIStore.getState().responseSideMenuOpen).toBe(true)
+    expect(useUIStore.getState().responseSideMenuWidth).toBe(380)
+    expect(localStorage.getItem('responseSideMenuWidth')).toBeNull()
+  })
+})
+
 // Recently opened endpoints fill the "no project selected" empty state for a
 // returning user (2026-08-20 UX audit §21) — must survive a page reload, dedupe
 // by endpointId (moving the reopened entry to the front), and cap at 8 entries.

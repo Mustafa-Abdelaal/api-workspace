@@ -121,6 +121,9 @@ document.documentElement.classList.toggle('dark', _storedTheme === 'dark')
 
 const _storedVariablesPanelWidth = Number(localStorage.getItem('variablesPanelWidth') || '340')
 const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256')
+/** The full-screen response's request side menu (width in px, drag-resized like the Variables panel). */
+export const RESPONSE_SIDE_MENU_DEFAULT_WIDTH = 380
+const _storedResponseSideMenuWidth = Number(localStorage.getItem('responseSideMenuWidth') || String(RESPONSE_SIDE_MENU_DEFAULT_WIDTH))
 // No stored height → null: the request pane takes REQUEST_PANE_DEFAULT_HEIGHT of the run view
 // (40/60, user decision 2026-10-15 on UX-request-response-split) instead of the old fixed 400px,
 // which left a GET's empty Params area outweighing the response on shorter windows. A height the
@@ -140,6 +143,11 @@ export type FieldColumnWidths = Record<FieldColumnSide, Partial<Record<FieldColu
 const FIELD_COLUMN_WIDTHS_KEY = 'postboy:field-column-widths'
 
 /** A copy of a per-tab record without `key`. */
+/** The full-screen flags with the active tab's cleared: every way into the Variables panel starts by leaving full screen. */
+function _leaveActiveFullScreen(s: { activeTabId: string | null; responseFullScreen: Record<string, boolean> }): Record<string, boolean> {
+  return s.activeTabId && s.responseFullScreen[s.activeTabId] ? _without(s.responseFullScreen, s.activeTabId) : s.responseFullScreen
+}
+
 function _without<T>(record: Record<string, T>, key: string): Record<string, T> {
   const next = { ...record }
   delete next[key]
@@ -684,6 +692,19 @@ interface RequestState {
   setHistorySendMode: (tabId: string, mode: HistorySendMode) => void
 
   /**
+   * Tabs whose response is shown full screen (the workspace chrome out of the way, the request editors in a side
+   * menu), keyed by tabId. Ephemeral UI state: dropped when the tab closes and on logout, never persisted.
+   */
+  responseFullScreen: Record<string, boolean>
+  setResponseFullScreen: (tabId: string, on: boolean) => void
+  /** Whether the full-screen response's request side menu is open: one choice for the session, shared by every tab. */
+  responseSideMenuOpen: boolean
+  setResponseSideMenuOpen: (open: boolean) => void
+  /** The side menu's width in px, persisted to localStorage key `responseSideMenuWidth`. */
+  responseSideMenuWidth: number
+  setResponseSideMenuWidth: (width: number) => void
+
+  /**
    * Initialise a draft for `tabId` using the endpoint's defaults. Also seeds
    * `queryParamDrafts`/`authDrafts` (below) when provided, so every endpoint-owned
    * field a manual Save persists together lives in the store from tab-open,
@@ -941,7 +962,10 @@ type PanelTab = 'global' | 'project'
 
 interface VariableState {
   globalVariablesPanelOpen: boolean
+  /** Toggles the panel; in a full-screen response (where the panel is hidden) it leaves full screen and shows the panel instead. */
   toggleGlobalVariablesPanel: () => void
+  /** Opens the panel and leaves the active tab's full-screen response, so the request is always visible. */
+  showGlobalVariablesPanel: () => void
   globalVariablesPanelTab: PanelTab
   setGlobalVariablesPanelTab: (tab: PanelTab) => void
   /** One-shot payload: the exact `{{key}}` a user just clicked from an unresolved-variable
@@ -1237,6 +1261,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       ...reseed,
       // A reopened History tab starts as recorded.
       historySendModes: _without(get().historySendModes, id),
+      responseFullScreen: _without(get().responseFullScreen, id),
     })
   },
 
@@ -1251,7 +1276,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const remaining = openTabs.filter((t) => t.projectId !== projectId)
     const nextActiveId = remaining.find((t) => t.id === activeTabId)?.id ?? remaining[0]?.id ?? null
     _persistTabs(remaining, nextActiveId)
-    set({ openTabs: remaining, activeTabId: nextActiveId })
+    const removedIds = new Set(openTabs.filter((t) => t.projectId === projectId).map((t) => t.id))
+    set({
+      openTabs: remaining,
+      activeTabId: nextActiveId,
+      responseFullScreen: Object.fromEntries(Object.entries(get().responseFullScreen).filter(([id]) => !removedIds.has(id))),
+    })
   },
 
   closeEndpointTabs: (endpointId) => {
@@ -1278,6 +1308,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
     const nextBaseUrlDisabled = { ...get().baseUrlDisabled }
     const nextHistorySendModes = { ...get().historySendModes }
+    const nextResponseFullScreen = { ...get().responseFullScreen }
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
@@ -1296,6 +1327,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextDisabledProjectHeaders[id]
       delete nextBaseUrlDisabled[id]
       delete nextHistorySendModes[id]
+      delete nextResponseFullScreen[id]
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
       delete nextPendingScenarioSeed[id]
@@ -1323,6 +1355,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       disabledProjectHeaders: nextDisabledProjectHeaders,
       baseUrlDisabled: nextBaseUrlDisabled,
       historySendModes: nextHistorySendModes,
+      responseFullScreen: nextResponseFullScreen,
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
       pendingScenarioSeed: nextPendingScenarioSeed,
@@ -1396,6 +1429,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   historySendModes: {},
   setHistorySendMode: (tabId, mode) => {
     set((s) => ({ historySendModes: { ...s.historySendModes, [tabId]: mode } }))
+  },
+
+  responseFullScreen: {},
+  setResponseFullScreen: (tabId, on) => {
+    set((s) => ({ responseFullScreen: on ? { ...s.responseFullScreen, [tabId]: true } : _without(s.responseFullScreen, tabId) }))
+  },
+  responseSideMenuOpen: true,
+  setResponseSideMenuOpen: (open) => set({ responseSideMenuOpen: open }),
+  responseSideMenuWidth: _storedResponseSideMenuWidth,
+  setResponseSideMenuWidth: (width) => {
+    localStorage.setItem('responseSideMenuWidth', String(width))
+    set({ responseSideMenuWidth: width })
   },
 
   initDraft: (tabId, defaults) => {
@@ -1993,7 +2038,15 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   globalVariablesPanelOpen: false,
 
   toggleGlobalVariablesPanel: () => {
-    set((s) => ({ globalVariablesPanelOpen: !s.globalVariablesPanelOpen }))
+    set((s) => {
+      const leaving = _leaveActiveFullScreen(s)
+      return leaving !== s.responseFullScreen
+        ? { globalVariablesPanelOpen: true, responseFullScreen: leaving }
+        : { globalVariablesPanelOpen: !s.globalVariablesPanelOpen }
+    })
+  },
+  showGlobalVariablesPanel: () => {
+    set((s) => ({ globalVariablesPanelOpen: true, responseFullScreen: _leaveActiveFullScreen(s) }))
   },
 
   globalVariablesPanelTab: 'global',
@@ -2002,29 +2055,32 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   pendingVariableKeyToFocus: null,
   pendingVariableEnvironmentIdToFocus: null,
   focusVariablesPanelOnKey: (key, projectId, environmentId) =>
-    set({
+    set((s) => ({
+      responseFullScreen: _leaveActiveFullScreen(s),
       globalVariablesPanelOpen: true,
       globalVariablesPanelTab: 'project',
       pendingVariableKeyToFocus: key,
       pendingVariableEnvironmentIdToFocus: environmentId ?? null,
       selectedProjectId: projectId,
-    }),
+    })),
   clearPendingVariableKeyToFocus: () => set({ pendingVariableKeyToFocus: null, pendingVariableEnvironmentIdToFocus: null }),
   pendingGlobalVariableKeyToFocus: null,
   focusGlobalVariable: (key) =>
-    set({
+    set((s) => ({
+      responseFullScreen: _leaveActiveFullScreen(s),
       globalVariablesPanelOpen: true,
       globalVariablesPanelTab: 'global',
       pendingGlobalVariableKeyToFocus: key,
-    }),
+    })),
   clearPendingGlobalVariableKeyToFocus: () => set({ pendingGlobalVariableKeyToFocus: null }),
   pendingOverrideToFocus: null,
   focusVariableOverride: (key, environmentId) =>
-    set({
+    set((s) => ({
+      responseFullScreen: _leaveActiveFullScreen(s),
       globalVariablesPanelOpen: true,
       globalVariablesPanelTab: 'global',
       pendingOverrideToFocus: { key, environmentId },
-    }),
+    })),
   clearPendingOverrideToFocus: () => set({ pendingOverrideToFocus: null }),
 
   // ── Environment State ───────────────────────────────────────────────────────
@@ -2170,6 +2226,7 @@ export function loadUIStoreForUser(userId: string): void {
     recentSearchQueries: _readPersistedRecentSearches(userId),
     contractHealthLastViewedAt: _readPersistedContractHealthLastViewed(userId),
     productionRunConfirmed: false,
+    responseFullScreen: {},
   })
   // Workflow runs and workflow-local values (WF-06) hold the previous user's responses and tokens.
   resetScenarioRunStore()
@@ -2201,6 +2258,7 @@ export function clearSessionOnLogout(): void {
     productionRunConfirmed: false,
     // History tab ids do not depend on the user: the next person's tab must open as recorded.
     historySendModes: {},
+    responseFullScreen: {},
   })
   resetScenarioRunStore()
   // The login switcher's failures name the previous person's attempts (ADR 039 §6).
@@ -2217,6 +2275,7 @@ export function resetUIStore() {
   localStorage.removeItem('theme')
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
+  localStorage.removeItem('responseSideMenuWidth')
   localStorage.removeItem('postboy:request-response-split')
   localStorage.removeItem(FIELD_COLUMN_WIDTHS_KEY)
   localStorage.removeItem(_keys.tabs)
@@ -2236,6 +2295,9 @@ export function resetUIStore() {
     disabledProjectHeaders: {},
     baseUrlDisabled: {},
     historySendModes: {},
+    responseFullScreen: {},
+    responseSideMenuOpen: true,
+    responseSideMenuWidth: RESPONSE_SIDE_MENU_DEFAULT_WIDTH,
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,

@@ -365,6 +365,7 @@ export function WorkspacePage() {
   const openTabs = useUIStore((s) => s.openTabs)
   const activeTabId = useUIStore((s) => s.activeTabId)
   const toggleGlobalVariablesPanel = useUIStore((s) => s.toggleGlobalVariablesPanel)
+  const showGlobalVariablesPanel = useUIStore((s) => s.showGlobalVariablesPanel)
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const triggerSidebarSearch = useUIStore((s) => s.triggerSidebarSearch)
@@ -626,9 +627,9 @@ export function WorkspacePage() {
   // `global`-scope win needs the separate "Global" tab (audit F-B2 — the CTA used to
   // always open "Project" regardless of which scope actually won).
   const handleOpenBaseUrlVariable = useCallback(() => {
-    if (!globalVariablesPanelOpen) toggleGlobalVariablesPanel()
+    showGlobalVariablesPanel()
     setGlobalVariablesPanelTab(displayBaseUrlSource === 'global' ? 'global' : 'project')
-  }, [globalVariablesPanelOpen, toggleGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
+  }, [showGlobalVariablesPanel, setGlobalVariablesPanelTab, displayBaseUrlSource])
 
   // What `inherit` sends for the active endpoint: the viewer's active login in its area (ADR 039),
   // resolved the way `useExecuteRequest` resolves it.
@@ -651,6 +652,19 @@ export function WorkspacePage() {
   })
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
+  // The response shown full screen (UX-response-fullscreen): the sidebar, tab bar, tab headers and Variables panel
+  // step aside, and RequestPanel keeps the request bar, the response and the editors' side menu. Only the views
+  // that have a RequestPanel qualify, so a stale flag can never hide the chrome around a view with no way out.
+  const setResponseFullScreen = useUIStore((s) => s.setResponseFullScreen)
+  const fullScreenFlag = useUIStore((s) => (activeTab ? s.responseFullScreen[activeTab.id] ?? false : false))
+  const fullScreen = fullScreenFlag && !!activeTab
+    && ((activeTab.type === 'endpoint' && viewMode === 'run') || activeTab.type === 'example' || (activeTab.type === 'history' && !!activeHistoryEntry))
+  // Every way into the Variables panel (its top bar toggle, the "set in Variables" and "define this variable" links,
+  // "New environment…") leaves full screen in the store, since the panel is not shown there.
+  /** The sidebar is hidden in full screen, so a shortcut that acts on it (search, Workflows, new project) leaves first. */
+  const leaveFullScreenForChrome = useCallback(() => {
+    if (fullScreen && activeTab) setResponseFullScreen(activeTab.id, false)
+  }, [fullScreen, activeTab, setResponseFullScreen])
   /** At most one note; shown only while it belongs to the active tab and the tab's execution
    *  state is still the very object that was current at load time — every Send, error, Stop
    *  or clear writes a new one, so any of them hides the note. */
@@ -740,6 +754,7 @@ export function WorkspacePage() {
           toggleTheme()
         } else if (e.shiftKey && e.code === 'KeyN') {
           e.preventDefault()
+          leaveFullScreenForChrome()
           setIsCreatingProject(true)
         }
         return
@@ -750,6 +765,7 @@ export function WorkspacePage() {
       // Ctrl+K — focus sidebar endpoint search
       if (!e.shiftKey && e.key === 'k') {
         e.preventDefault()
+        leaveFullScreenForChrome()
         triggerSidebarSearch()
         return
       }
@@ -773,6 +789,7 @@ export function WorkspacePage() {
       // Ctrl+Shift+S — scroll the sidebar to the Workflows section
       if (e.shiftKey && e.key === 'S') {
         e.preventDefault()
+        leaveFullScreenForChrome()
         triggerScenarioPanel()
         return
       }
@@ -838,6 +855,7 @@ export function WorkspacePage() {
     setActiveTab,
     triggerUrlBarFocus,
     triggerScenarioPanel,
+    leaveFullScreenForChrome,
     triggerRunActiveScenarioSuite,
     formatDraftBody,
     environments,
@@ -911,8 +929,14 @@ export function WorkspacePage() {
         resolvedBaseUrl={resolvedBaseUrl}
         displayBaseUrl={displayBaseUrl}
         displayBaseUrlSource={displayBaseUrlSource}
-        onNavigateToContract={activeTab.type === 'example' || activeTab.type === 'history' ? openActiveEndpointTab : () => setViewMode('contract')}
+        // Going to the contract leaves full screen, or the Run view tab would put the user straight back in it.
+        onNavigateToContract={() => {
+          setResponseFullScreen(activeTab.id, false)
+          if (activeTab.type === 'example' || activeTab.type === 'history') openActiveEndpointTab()
+          else setViewMode('contract')
+        }}
         onNavigateToContractField={(resourceId, fieldName) => {
+          setResponseFullScreen(activeTab.id, false)
           if (activeTab.type === 'example' || activeTab.type === 'history') {
             openActiveEndpointTab()
             return
@@ -962,7 +986,7 @@ export function WorkspacePage() {
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Sidebar — inline flex sibling once there's room for it */}
         {!sidebarOverlay && (
-          <aside className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
+          <aside hidden={fullScreen} className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
             {sidebarBody}
           </aside>
         )}
@@ -970,7 +994,7 @@ export function WorkspacePage() {
         {/* Sidebar — collapsed to an overlay/drawer below the shell's minimum center
             width (P0-1). A slim edge tab reopens it without permanently stealing space
             from the center column the way a flex sibling would. */}
-        {sidebarOverlay && !sidebarDrawerOpen && (
+        {sidebarOverlay && !sidebarDrawerOpen && !fullScreen && (
           <button
             type="button"
             onClick={() => setSidebarDrawerOpen(true)}
@@ -981,7 +1005,7 @@ export function WorkspacePage() {
             <PanelLeft size={12} />
           </button>
         )}
-        {sidebarOverlay && sidebarDrawerOpen && (
+        {sidebarOverlay && sidebarDrawerOpen && !fullScreen && (
           <>
             <div
               className="absolute inset-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
@@ -1004,7 +1028,10 @@ export function WorkspacePage() {
         <main className="flex-1 min-w-0 flex overflow-hidden">
           {/* Center column */}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-            <TabBar />
+            {/* Stays mounted (its shortcuts and scroll position) while the response is full screen. */}
+            <div hidden={fullScreen} className="contents">
+              <TabBar />
+            </div>
             {unsavedTabCloseDialog}
 
             {activeTab ? (
@@ -1025,12 +1052,12 @@ export function WorkspacePage() {
                 </LazyLoadBoundary>
               ) : activeTab.type === 'example' ? (
                 <>
-                  <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />
+                  {!fullScreen && <ExampleTabHeader tab={activeTab} endpoint={activeEndpoint} />}
                   <div className="flex-1 overflow-hidden flex flex-col">{requestPanel}</div>
                 </>
               ) : activeTab.type === 'history' ? (
                 <>
-                  <HistoryTabHeader tabId={activeTab.id} endpoint={activeEndpoint} entry={activeHistoryEntry} />
+                  {!fullScreen && <HistoryTabHeader tabId={activeTab.id} endpoint={activeEndpoint} entry={activeHistoryEntry} />}
                   <div className="flex-1 overflow-hidden flex flex-col">
                     {activeHistoryEntry ? (
                       requestPanel
@@ -1068,7 +1095,7 @@ export function WorkspacePage() {
               ) : (
               <>
                 {/* View mode toggle */}
-                <div className="@container h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background">
+                <div hidden={fullScreen} className="@container h-8 shrink-0 flex items-center gap-0.5 px-3 border-b border-border bg-background">
                   {/* Only the four tabs are the tablist — the source badges and the save cluster
                       beside them aren't tabs (A11Y-06). */}
                   <div role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Endpoint view mode" className="shrink-0 flex items-center gap-0.5">
@@ -1135,7 +1162,7 @@ export function WorkspacePage() {
                 </div>
 
                 {/* Contract summary card — visible in Run mode only */}
-                {viewMode === 'run' && activeEndpoint && (
+                {viewMode === 'run' && activeEndpoint && !fullScreen && (
                   <EndpointSummaryCard
                     endpoint={activeEndpoint}
                     tabId={activeTab.id}
@@ -1157,7 +1184,8 @@ export function WorkspacePage() {
                 <div className="flex-1 overflow-hidden flex flex-col">
                   {viewMode === 'run' && (
                     <>
-                      {historyLoadNote != null
+                      {!fullScreen
+                        && historyLoadNote != null
                         && historyLoadNote.tabId === activeTab?.id
                         // Still the execution state of the load — any later Send, error or Stop hides it.
                         && activeTabExecution === historyLoadNote.executionAtLoad && (
@@ -1247,7 +1275,7 @@ export function WorkspacePage() {
               overlaying below MIN_CENTER_WIDTH is what keeps the center column
               usable instead. */}
           {globalVariablesPanelOpen && (
-            <div className="flex shrink-0" style={{ width: variablesPanelWidth }}>
+            <div hidden={fullScreen} className="flex shrink-0" style={{ width: variablesPanelWidth }}>
               {variablesBody}
             </div>
           )}
