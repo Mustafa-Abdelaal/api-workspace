@@ -5,7 +5,7 @@ import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { buildHistoryRestore } from '@/lib/historyRestore'
-import { describeRequestChanges, type RequestChangeLine } from '@/lib/requestChanges'
+import { describeRequestChanges, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { interpolate } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { WorkspaceTab } from '@/lib/store'
@@ -26,13 +26,13 @@ interface UseRestoreFromHistoryOptions {
  *  variables, and applies it. Returns whether the recorded URL matched the endpoint's
  *  path (when it didn't, the current path was kept) and whether a `{{variable}}` in the
  *  path now resolves differently — the caller should say so in either case — plus the
- *  change/kept lines the load note lists. */
+ *  change/kept lines, and the tab as it was before the load (what the editors mark changes against). */
 export function useRestoreFromHistory({
   tab,
   endpoint,
   projectDefaultAuthType,
   projectDefaultAuthConfig,
-}: UseRestoreFromHistoryOptions): (entry: JournalEntry) => { pathMatched: boolean; pathVariablesChanged: boolean; lines: RequestChangeLine[]; authIsLogin: boolean } | null {
+}: UseRestoreFromHistoryOptions): (entry: JournalEntry) => { pathMatched: boolean; pathVariablesChanged: boolean; lines: RequestChangeLine[]; authIsLogin: boolean; before: RequestSnapshot } | null {
   const projectId = tab?.projectId || null
   const scopes = useVariableScopes(projectId)
   const isSecretKey = useSecretKeyTest(projectId)
@@ -106,6 +106,6 @@ export function useRestoreFromHistory({
     if (lines.some((line) => line.kind !== 'kept')) {
       setSaveStatus(tab.id, 'unsaved')
     }
-    return { pathMatched: restore.pathMatched, pathVariablesChanged: restore.pathVariablesChanged, lines, authIsLogin: effectiveAuthType === 'inherit' }
+    return { pathMatched: restore.pathMatched, pathVariablesChanged: restore.pathVariablesChanged, lines, authIsLogin: effectiveAuthType === 'inherit', before }
   }, [tab, endpoint, projectDefaultAuthType, projectDefaultAuthConfig, scopes, projectDefaultHeaders, restoreDraftFromHistory, setSaveStatus, isSecretKey])
 }

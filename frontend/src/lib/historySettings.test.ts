@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   describeAuthSource,
   describeCurrentSettings,
-  describeCurrentSettingsOffer,
-  describeSettingsAdded,
+  defaultHistoryAuthMode,
   hostnameOf,
-  pausedFieldsReplacedBy,
+  originKeyOf,
+  ownTokenAuth,
+  recordingHoldsHiddenCredential,
   queryNamesOf,
   replacedHiddenHeaders,
   swapAddress,
@@ -86,19 +87,6 @@ describe('withoutReplacedQuery', () => {
   })
 })
 
-describe('describeSettingsAdded', () => {
-  it('names only what is really added', () => {
-    expect(describeSettingsAdded('your Seller login', true)).toBe("It goes with your Seller login's authentication and the project's default headers.")
-    expect(describeSettingsAdded('your login', false)).toBe("It goes with your login's authentication.")
-    expect(describeSettingsAdded("the endpoint's own authentication", false)).toBe("It goes with the endpoint's own authentication.")
-    expect(describeSettingsAdded(null, true)).toBe("It goes with the project's default headers.")
-  })
-
-  it('says nothing is added when nothing is', () => {
-    expect(describeSettingsAdded(null, false)).toBe('Nothing is added from your settings.')
-  })
-})
-
 describe('describeAuthSource', () => {
   it('names the login, never a token', () => {
     expect(describeAuthSource('inherit', { authType: 'bearer', login: { name: 'Seller' } })).toBe('your Seller login')
@@ -176,21 +164,44 @@ describe('describeCurrentSettings', () => {
     expect(queryNamesOf('https://a.test/x')).toEqual([])
   })
 
-  it('keeps the paused fields the current settings would replace, by header name (any case) and query name', () => {
-    const fields = [
-      { name: 'authorization', location: 'headers' as const },
-      { name: 'X-Client', location: 'headers' as const },
-      { name: 'api_key', location: 'params' as const },
-      { name: 'password', location: 'body' as const },
-    ]
-    expect(pausedFieldsReplacedBy(fields, { headerNames: ['Authorization'], queryNames: ['api_key'] }).map((f) => f.name)).toEqual(['authorization', 'api_key'])
-    expect(pausedFieldsReplacedBy(fields, { headerNames: [], queryNames: [] })).toEqual([])
+  it('knows a recording holds a hidden credential in a header or a query parameter', () => {
+    expect(recordingHoldsHiddenCredential({ url: 'https://a.test/x', headers: { Authorization: '[redacted]' } })).toBe(true)
+    expect(recordingHoldsHiddenCredential({ url: 'https://a.test/x?api_key=[redacted]&page=2', headers: {} })).toBe(true)
+    expect(recordingHoldsHiddenCredential({ url: 'https://a.test/x?page=2', headers: { Accept: 'application/json' } })).toBe(false)
   })
 
-  it('words the offer from what the current settings add', () => {
-    expect(describeCurrentSettingsOffer('your Seller login', true, false)).toBe("Or send it with your current settings, which add your Seller login's authentication instead.")
-    expect(describeCurrentSettingsOffer("the endpoint's own authentication", true, true)).toBe("Or send it with your current settings, which add the endpoint's own authentication and the project's default headers instead.")
-    expect(describeCurrentSettingsOffer(null, true, false)).toBe('Or send it with your current settings, which add authentication instead.')
-    expect(describeCurrentSettingsOffer(null, false, true)).toBe("Or send it with your current settings, which add the project's default headers instead.")
+  it('defaults to the current login for a hidden credential, to a token of their own without a login, and to nothing otherwise', () => {
+    expect(defaultHistoryAuthMode({ hiddenCredential: true, loginAvailable: true })).toBe('login')
+    expect(defaultHistoryAuthMode({ hiddenCredential: true, loginAvailable: false })).toBe('own')
+    expect(defaultHistoryAuthMode({ hiddenCredential: false, loginAvailable: true })).toBe('none')
+    expect(defaultHistoryAuthMode({ hiddenCredential: false, loginAvailable: false })).toBe('none')
+  })
+
+  it('reads scheme, host and effective port, so another port or another scheme is another server', () => {
+    expect(originKeyOf('https://Staging.Example.com/v1')).toBe('https://staging.example.com:443')
+    expect(originKeyOf('https://staging.example.com:443/v1')).toBe('https://staging.example.com:443')
+    expect(originKeyOf('http://staging.example.com/v1')).toBe('http://staging.example.com:80')
+    expect(originKeyOf('http://staging.example.com/v1')).not.toBe(originKeyOf('https://staging.example.com/v1'))
+    expect(originKeyOf('https://staging.example.com:8443/v1')).toBe('https://staging.example.com:8443')
+    expect(originKeyOf('/v1/users')).toBeNull()
+    expect(originKeyOf('{{origin}}/v1')).toBeNull()
+    expect(originKeyOf('ftp://a.test/x')).toBeNull()
+  })
+
+  it('keeps an own token to the token types: Inherit and No Auth send nothing', () => {
+    expect(ownTokenAuth('bearer', { type: 'bearer', token: 'x' })).toEqual({ authType: 'bearer', authConfig: { type: 'bearer', token: 'x' } })
+    // OAuth 2.0 counts only with a token variable of its own: without one it reads the project login's default variable.
+    expect(ownTokenAuth('oauth2', { type: 'oauth2' })).toEqual({ authType: 'none', authConfig: null })
+    expect(ownTokenAuth('oauth2', { type: 'oauth2', token_variable: '{{oauth2_access_token}}' }).authType).toBe('none')
+    expect(ownTokenAuth('oauth2', { type: 'oauth2', token_variable: ' ' }).authType).toBe('none')
+    expect(ownTokenAuth('oauth2', { type: 'oauth2', token_variable: '{{my_tab_token}}' }).authType).toBe('oauth2')
+    // An empty form sends nothing, and so replaces nothing the recording hid.
+    expect(ownTokenAuth('bearer', { type: 'bearer' })).toEqual({ authType: 'none', authConfig: null })
+    expect(ownTokenAuth('basic', { type: 'basic', username: ' ' }).authType).toBe('none')
+    expect(ownTokenAuth('basic', { type: 'basic', password: 'p' }).authType).toBe('basic')
+    expect(ownTokenAuth('api_key', { type: 'api_key', keyVariable: '{{key}}' }).authType).toBe('api_key')
+    expect(ownTokenAuth('inherit', { type: 'bearer' })).toEqual({ authType: 'none', authConfig: null })
+    expect(ownTokenAuth('none', null)).toEqual({ authType: 'none', authConfig: null })
+    expect(ownTokenAuth(undefined, null)).toEqual({ authType: 'none', authConfig: null })
   })
 })

@@ -8,13 +8,17 @@ import type { ProjectDefaultHeader } from '@/types/project'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useIsSourceManaged, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
-import { describeAuthSource } from '@/lib/historySettings'
+import { useHistoryAuth } from '@/hooks/useHistoryAuth'
+import { ownTokenAuth } from '@/lib/historySettings'
+import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
+import { ChangedDot } from '@/components/journal/ChangeMarks'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ScriptsEditor } from './ScriptsEditor'
 import { ParamsEditor } from './ParamsEditor'
 import { AuthPanel } from './AuthPanel'
+import { HistoryAuthPanel } from './HistoryAuthPanel'
 
 const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
 
@@ -23,7 +27,7 @@ interface RequestEditorsProps {
   /** The tab's endpoint, already loaded (the Run view and the full-screen side menu both wait for it). */
   endpoint: Endpoint
   onNavigateToContract?: () => void
-  /** Header rows the History tab's current settings replaced (from `useExecuteRequest`), marked in the Headers table. */
+  /** Header rows the History tab's chosen auth or default headers replaced (from `useExecuteRequest`), marked in the Headers table. */
   replacedHeaderIds?: string[]
   /** Renders nothing while true, but stays mounted so the Params count survives (cURL edit mode replaces the editors). */
   hidden?: boolean
@@ -51,6 +55,9 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
   const authDraft = useUIStore((s) => s.authDrafts[tab.id])
   const sendsCurrent = useUIStore((s) => isHistoryTab && (s.historySendModes[tab.id] ?? 'recorded') === 'current')
   const [draftParamCount, setDraftParamCount] = useState(0)
+  // A History tab's credential choice and what differs from its recording (both null/idle in every other tab).
+  const historyAuth = useHistoryAuth(tab, isHistoryTab ? endpoint : undefined)
+  const marks = useChangeMarks()
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   // Send uses the auth the Auth tab shows, unsaved edits included.
@@ -69,6 +76,12 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
   const fieldNotes = isScratchCopy ? null : endpoint.field_notes ?? null
 
   if (hidden || draftMethod === undefined) return null
+
+  // The auth the Headers table previews: a History tab's is the one its Send carries (none, the endpoint's own
+  // with the active login, or the one set in the tab); any other tab's is what its Auth tab shows.
+  const historyOwn = ownTokenAuth(sendAuthType, sendAuthConfig)
+  const historyHeaderAuthType = !isHistoryTab ? sendAuthType : historyAuth.sendAuth === 'login' ? endpoint.auth_type : historyAuth.sendAuth === 'own' ? historyOwn.authType : undefined
+  const historyHeaderAuthConfig = !isHistoryTab ? sendAuthConfig : historyAuth.sendAuth === 'login' ? endpoint.auth_config : historyAuth.sendAuth === 'own' ? historyOwn.authConfig : undefined
 
   const showBody = BODY_METHODS.has(draftMethod)
   // The stored pick survives a method change; only what's shown falls back to Params while
@@ -95,6 +108,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
           onClick={() => setSubTab(tab.id, 'params')}
         >
           Params
+          {marks?.sections.params && <ChangedDot />}
           {draftParamCount > 0 && (
             <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">
               {draftParamCount}
@@ -105,7 +119,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
           role="tab"
           aria-selected={shownSubTab === 'headers'}
           className={cn(
-            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
             shownSubTab === 'headers'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
@@ -113,13 +127,14 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
           onClick={() => setSubTab(tab.id, 'headers')}
         >
           Headers
+          {marks?.sections.headers && <ChangedDot />}
         </button>
         <button
           role="tab"
           aria-selected={shownSubTab === 'body'}
           disabled={!showBody}
           className={cn(
-            'px-2.5 h-6 rounded text-xs font-medium transition-colors',
+            'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
             'disabled:opacity-40 disabled:cursor-default',
             shownSubTab === 'body'
               ? 'bg-muted text-foreground'
@@ -128,6 +143,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
           onClick={() => { if (showBody) setSubTab(tab.id, 'body') }}
         >
           Body
+          {marks?.sections.body && <ChangedDot />}
         </button>
         <button
           role="tab"
@@ -140,11 +156,13 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
           )}
           onClick={() => setSubTab(tab.id, 'auth')}
         >
-          Auth {(baseUrlDisabled || (isHistoryTab && !sendsCurrent)) && (
+          Auth{' '}
+          {!isHistoryTab && baseUrlDisabled && (
             <span className="px-1 rounded bg-muted-foreground/20 text-muted-foreground text-[10px] font-mono">
               off
             </span>
           )}
+          {marks?.sections.auth && <ChangedDot />}
         </button>
         <button
           role="tab"
@@ -163,26 +181,9 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
 
       {/* ── Sub-tab content ─────────────────────────────────────────────── */}
       {shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
-      {shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab && !sendsCurrent ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={isHistoryTab ? (sendsCurrent ? endpoint.auth_type : undefined) : sendAuthType} authConfig={isHistoryTab ? (sendsCurrent ? endpoint.auth_config : undefined) : sendAuthConfig} projectDefaultAuthType={isHistoryTab && !sendsCurrent ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab && !sendsCurrent ? undefined : inherited.authConfig} replacedHeaderIds={replacedHeaderIds} />}
+      {shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab && !sendsCurrent ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={historyHeaderAuthType} authConfig={historyHeaderAuthConfig} projectDefaultAuthType={isHistoryTab && historyAuth.sendAuth === 'none' ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab && historyAuth.sendAuth === 'none' ? undefined : inherited.authConfig} replacedHeaderIds={replacedHeaderIds} />}
       {shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={draftMethod} endpointId={isHistoryTab ? undefined : tab.endpointId} endpointName={endpoint.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
-      {shownSubTab === 'auth' && isHistoryTab && !sendsCurrent && (
-        <p className="p-3 text-xs text-muted-foreground">
-          Send as recorded adds no authentication. The request goes out with the headers and parameters it holds,
-          so a hidden credential is typed into its header or parameter on the Headers or Params tab.
-        </p>
-      )}
-      {shownSubTab === 'auth' && sendsCurrent && (
-        <p className="p-3 text-xs text-muted-foreground">
-          {baseUrlDisabled
-            ? 'The Base URL is switched off for this request, so no authentication is added.'
-            : (() => {
-                const source = describeAuthSource(endpoint.auth_type, inherited)
-                return source
-                  ? `Send uses ${source}, as the endpoint's own tab does. Its token is never shown here. Change the authentication on the endpoint's tab or in Project Settings; nothing is saved from this tab.`
-                  : "This endpoint adds no authentication, so Send adds none. A credential is typed into a header or parameter on the Headers or Params tab."
-              })()}
-        </p>
-      )}
+      {shownSubTab === 'auth' && isHistoryTab && <HistoryAuthPanel tab={tab} endpoint={endpoint} auth={historyAuth} />}
       {shownSubTab === 'auth' && !isHistoryTab && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}
       {shownSubTab === 'scripts' && <ScriptsEditor tabId={tab.id} endpoint={endpoint} />}
     </>

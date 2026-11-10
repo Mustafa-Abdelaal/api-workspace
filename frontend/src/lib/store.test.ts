@@ -1014,6 +1014,16 @@ describe('legacy global variables', () => {
 
     expect(useUIStore.getState().historySendModes).toEqual({})
   })
+
+  it('clearSessionOnLogout forgets which credential History tabs chose', () => {
+    useUIStore.getState().setHistoryAuthMode('history:row-1', 'own')
+    useUIStore.getState().setHistoryAuthMode('history:row-2', 'none')
+    expect(useUIStore.getState().historyAuthModes).toEqual({ 'history:row-1': 'own', 'history:row-2': 'none' })
+
+    clearSessionOnLogout()
+
+    expect(useUIStore.getState().historyAuthModes).toEqual({})
+  })
 })
 
 describe('useUIStore — full-screen response', () => {

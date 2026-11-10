@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { historyTabId, buildHistoryDraftSeed, buildHistoryBaseline, requestSnapshotOf, recordedStripText } from './historyTab'
+import { historyTabId, buildHistoryDraftSeed, buildHistoryBaseline, requestSnapshotOf, recordedFacts, sentAgainOf } from './historyTab'
 import { describeRequestChanges } from './requestChanges'
 import type { JournalEntry } from '@/types/execution'
 
@@ -56,11 +56,11 @@ describe('buildHistoryDraftSeed', () => {
     expect(authHeader?.value).toBe('[redacted]')
   })
 
-  it('authType none, authConfig null', () => {
+  it('seeds an empty Bearer as the tab\'s own auth, which sends nothing until a token is typed', () => {
     const entry = makeEntry()
     const seed = buildHistoryDraftSeed(entry)
-    expect(seed.authType).toBe('none')
-    expect(seed.authConfig).toBeNull()
+    expect(seed.authType).toBe('bearer')
+    expect(seed.authConfig).toEqual({ type: 'bearer' })
   })
 
   it('JSON object body -> form', () => {
@@ -106,91 +106,56 @@ describe('buildHistoryDraftSeed', () => {
   })
 })
 
-describe('recordedStripText', () => {
-  it('with sender and login', () => {
-    const entry = makeEntry()
-    const text = recordedStripText(entry)
-    expect(text).toContain('Recorded')
+describe('recordedFacts', () => {
+  it('is the time, the sender and the login, with no sentences around them', () => {
+    const text = recordedFacts(makeEntry())
     expect(text).toMatch(/\d{1,2}:\d{2}/) // contains a time like 14:02 or 16:02
-    expect(text).toContain('sent by Ana')
-    expect(text).toContain('login Seller')
-    expect(text).toMatch(/not sent again$/)
+    expect(text).toMatch(/· Ana · Seller$/)
+    expect(text).not.toMatch(/sent by|login|Recorded|not sent again/)
   })
 
-  it('without sender', () => {
-    const entry = makeEntry({ senderName: null, senderId: null })
-    const text = recordedStripText(entry)
-    expect(text).not.toContain('sent by')
-    expect(text).toContain('login Seller')
-    expect(text).toMatch(/not sent again$/)
-  })
-
-  it('without login', () => {
-    const entry = makeEntry({ loginName: null })
-    const text = recordedStripText(entry)
-    expect(text).toContain('sent by Ana')
-    expect(text).not.toContain('login')
-    expect(text).toMatch(/not sent again$/)
-  })
-
-  it('without sender or login', () => {
-    const entry = makeEntry({ senderName: null, senderId: null, loginName: null })
-    const text = recordedStripText(entry)
-    expect(text).not.toContain('sent by')
-    expect(text).not.toContain('login')
-    expect(text).toMatch(/not sent again$/)
-  })
-
-  it('always ends with · not sent again and contains a time', () => {
-    const entry = makeEntry()
-    const text = recordedStripText(entry)
-    expect(text).toMatch(/· not sent again$/)
-    expect(text).toMatch(/\d{1,2}:\d{2}/) // contains a time like 14:02 or 16:02
+  it('leaves out a sender or a login the recording does not have', () => {
+    expect(recordedFacts(makeEntry({ senderName: null, senderId: null }))).toMatch(/\d{1,2}:\d{2} · Seller$/)
+    expect(recordedFacts(makeEntry({ loginName: null }))).toMatch(/\d{1,2}:\d{2} · Ana$/)
+    expect(recordedFacts(makeEntry({ senderName: null, senderId: null, loginName: null }))).toMatch(/^[^·]+\d{1,2}:\d{2}$/)
   })
 })
 
-describe('recordedStripText after a Send from the tab', () => {
+describe('sentAgainOf after a Send from the tab', () => {
   const at = '2026-11-09T14:20:00Z'
 
-  it('says when it was sent again and that it is saved to History, never "not sent again"', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved', settings: 'recorded' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded · saved to History$/)
-    expect(text).not.toContain('not sent again')
-    expect(text).toContain('sent by Ana')
+  it('has a short label with the time, and the whole sentence for the tooltip', () => {
+    const sent = sentAgainOf({ at, sending: false, failed: false, saved: 'saved', settings: 'recorded' })
+    expect(sent.label).toMatch(/^Sent \d{1,2}:\d{2}$/)
+    expect(sent.detail).toMatch(/Sent again at \d{1,2}:\d{2} as recorded · saved to History$/)
+    expect(sent.problem).toBe(false)
   })
 
   it('says it is sending while the request is in flight', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: true, failed: false, saved: null, settings: 'recorded' })
-    expect(text).toMatch(/sending again…$/)
-    expect(text).not.toContain('not sent again')
+    expect(sentAgainOf({ at, sending: true, failed: false, saved: null, settings: 'recorded' })).toEqual({ label: 'Sending', detail: 'Sending again…', problem: false })
   })
 
-  it('says there was no response when the send failed, and that it is still saved', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved', settings: 'recorded' })
-    expect(text).toMatch(/no response · saved to History$/)
+  it('flags a Send that got no response, and that it is still saved', () => {
+    const sent = sentAgainOf({ at, sending: false, failed: true, saved: 'saved', settings: 'recorded' })
+    expect(sent.detail).toMatch(/no response · saved to History$/)
+    expect(sent.problem).toBe(true)
   })
 
   it('does not claim a History row the save failed to write', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'failed', settings: 'recorded' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded · could not be saved to History$/)
-    expect(text).not.toContain('· saved to History')
+    const sent = sentAgainOf({ at, sending: false, failed: false, saved: 'failed', settings: 'recorded' })
+    expect(sent.detail).toMatch(/as recorded · could not be saved to History$/)
+    expect(sent.detail).not.toContain('· saved to History')
+    expect(sent.problem).toBe(true)
   })
 
   it('says nothing about History while the save is still running', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'pending', settings: 'recorded' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded$/)
+    expect(sentAgainOf({ at, sending: false, failed: false, saved: 'pending', settings: 'recorded' }).detail).toMatch(/as recorded$/)
   })
 
-  it('says it went out with the current settings, and still never calls it a recorded Send', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved', settings: 'current' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} with your current settings · saved to History$/)
-    expect(text).not.toContain('as recorded')
-    expect(text).not.toContain('not sent again')
-  })
-
-  it('keeps the mode word before the no-response note', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved', settings: 'current' })
-    expect(text).toMatch(/with your current settings, no response · saved to History$/)
+  it('says it went to the current environment, never "as recorded"', () => {
+    const sent = sentAgainOf({ at, sending: false, failed: false, saved: 'saved', settings: 'current' })
+    expect(sent.detail).toMatch(/to the current environment · saved to History$/)
+    expect(sent.detail).not.toContain('as recorded')
   })
 })
 

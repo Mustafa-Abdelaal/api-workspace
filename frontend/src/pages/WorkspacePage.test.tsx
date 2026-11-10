@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, act, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -12,6 +12,7 @@ import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useExecutionStore } from '@/stores/executionStore'
 import { WorkspacePage } from './WorkspacePage'
+import { toast } from 'sonner'
 
 const API = 'http://localhost:8000/api'
 
@@ -1571,7 +1572,9 @@ describe('WorkspacePage — Load into Run from History', () => {
     )
   })
 
-  it("restores the entry onto the endpoint's own path, without the base URL or the redacted auth header", async () => {
+  const loadChip = () => screen.queryByRole('button', { name: /from loading\. Revert all/ })
+
+  it("restores the entry onto the endpoint's own path, without the base URL or the redacted auth header, and says so with one chip", async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
@@ -1585,9 +1588,15 @@ describe('WorkspacePage — Load into Run from History', () => {
     expect(draft.headers.map((h) => [h.key, h.value])).toEqual([['X-Trace', 'abc']])
     expect(useUIStore.getState().queryParamDrafts[ep1.id]).toEqual([{ key: 'page', value: '2', enabled: true }])
     expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
-    expect(screen.getByText('Header X-Trace: added with the value abc')).toBeInTheDocument()
-    expect(screen.getByText("The Authorization header is hidden in History, so the endpoint's own auth is still used.")).toBeInTheDocument()
+    // One chip with the count; the sentences are in its hover, never on screen as a list.
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
+    const hover = screen.getByTitle(/Parameter page: added with the value 2/)
+    expect(hover).toHaveAttribute('title', expect.stringContaining('Header X-Trace: added with the value abc'))
+    expect(hover).toHaveAttribute('title', expect.stringContaining("The Authorization header is hidden in History, so the endpoint's own auth is still used."))
+    // Screen readers hear the summary; nothing of it is visible as a line or a list.
+    expect(screen.getByText(/^Loaded from History\./)).toHaveClass('sr-only')
+    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+    expect(screen.queryByText(/The response below is from your last Send/)).not.toBeInTheDocument()
   })
 
   function historyEntry(url: string, headers: Record<string, string>) {
@@ -1631,7 +1640,7 @@ describe('WorkspacePage — Load into Run from History', () => {
     expect(useUIStore.getState().requestDrafts[ep1.id].headers.map((h) => h.key)).toEqual(['X-Trace'])
   })
 
-  it('shows the different-path warning in the note instead of a toast', async () => {
+  it('marks the different-path warning with an icon and its sentence on hover, instead of a toast or a line', async () => {
     const user = userEvent.setup()
     const url = 'https://api.example.com/v1/accounts/7'
     server.use(
@@ -1643,37 +1652,28 @@ describe('WorkspacePage — Load into Run from History', () => {
 
     await loadEntry(user, url)
 
-    expect(screen.getByText(/different path/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/different path/)).toBeInTheDocument()
+    expect(screen.queryByText(/different path/, { selector: 'p, div' })).not.toBeInTheDocument()
     expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
   })
 
-  it('shows nothing changed and no footer when the only recorded value is the kept auth header', async () => {
+  it('shows no chip but says what happened when the only recorded value is the kept auth header', async () => {
     const user = userEvent.setup()
     const url = 'https://api.example.com/v1/users'
     server.use(
       http.get('http://localhost:8000/api/endpoints/:endpointId/history', () =>
         HttpResponse.json({ data: [historyEntry(url, { Authorization: '[redacted]' })] })),
     )
+    const info = vi.spyOn(toast, 'info')
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
 
     await loadEntry(user, url)
 
-    expect(screen.getByText('Loaded from History: no changes, but some hidden values were kept.')).toBeInTheDocument()
-    expect(screen.getByText("The Authorization header is hidden in History, so the endpoint's own auth is still used.")).toBeInTheDocument()
+    expect(info).toHaveBeenCalledWith('Loaded. Hidden values were kept.')
+    expect(loadChip()).not.toBeInTheDocument()
     expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
-    expect(screen.queryByText(/The response below is from your last Send/)).not.toBeInTheDocument()
-  })
-
-  it('says the response below is the last Send\'s when the tab already has one', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<WorkspacePage />)
-    await screen.findByRole('combobox', { name: 'HTTP method' })
-    act(() => useExecutionStore.getState().setSuccess(ep1.id, { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 5 }))
-
-    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
-
-    expect(screen.getByText('The response below is from your last Send. Nothing is sent until you press Send.')).toBeInTheDocument()
+    info.mockRestore()
   })
 
   it('keeps the restored draft when the endpoint is refetched with a newer updated_at (the load marks the tab unsaved)', async () => {
@@ -1692,57 +1692,84 @@ describe('WorkspacePage — Load into Run from History', () => {
     })
     await user.click(screen.getByRole('button', { name: /Load into Run/ }))
 
-    expect(await screen.findByText('Parameter page: added with the value 2')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
     expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
     expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users?page=2')
     expect(screen.getByLabelText('Request URL')).toHaveValue('/users?page=2')
   })
 
-  it('hides the note on Dismiss', async () => {
+  it('marks a value the load replaced with the old one struck through and a revert control, and the chip puts it all back', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
+    act(() => useUIStore.getState().setDraftUrl(ep1.id, '/users?page=1'))
 
     await loadEntry(user, 'https://api.example.com/v1/users?page=2')
-    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Dismiss the History load note' }))
-    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+    await user.click((await screen.findAllByRole('tab', { name: /^Params/ }))[0])
+    const revert = await screen.findByRole('button', { name: 'Revert parameter page' })
+    const row = revert.closest('.group\\/mark') as HTMLElement
+    expect(within(row).getByTitle('1')).toHaveClass('line-through')
+    // A load compares against the tab as it was: nothing here says "the recording".
+    expect(screen.getByRole('tab', { name: /^Params.*changed from the tab before the load/ })).toBeInTheDocument()
+    expect(within(row).getByText('Changed from the tab before the load, was 1')).toBeInTheDocument()
+    expect(revert).toHaveAttribute('title', 'Back to the value in the tab before the load')
+    expect(screen.queryByText(/the recording/)).not.toBeInTheDocument()
+
+    await user.click(revert)
+    await waitFor(() => expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users?page=1'))
+
+    act(() => useUIStore.getState().setDraftUrl(ep1.id, '/users?page=7'))
+    await user.click(await screen.findByRole('button', { name: /from loading\. Revert all/ }))
+    expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users?page=1')
   })
 
-  it('hides the note on the next Send', async () => {
+  it('clears the marks on Dismiss', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
 
     await loadEntry(user, 'https://api.example.com/v1/users?page=2')
-    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss the History load mark' }))
+    expect(loadChip()).not.toBeInTheDocument()
+  })
+
+  it('clears the marks on the next Send', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+
+    await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
 
     act(() => useExecutionStore.getState().setLoading(ep1.id))
-    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+    expect(loadChip()).not.toBeInTheDocument()
   })
 
-  it('stays hidden after a failed Send when the tab had no response at load time', async () => {
+  it('stays cleared after a failed Send', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
 
     await loadEntry(user, 'https://api.example.com/v1/users?page=2')
-    expect(screen.getByText('Parameter page: added with the value 2')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
 
     act(() => useExecutionStore.getState().setLoading(ep1.id))
     act(() => useExecutionStore.getState().setError(ep1.id, 'Network error'))
-    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+    expect(loadChip()).not.toBeInTheDocument()
   })
 
-  it('stays hidden after an error that never set loading (an unresolvable URL)', async () => {
+  it('stays cleared after an error that never set loading (an unresolvable URL)', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
 
     await loadEntry(user, 'https://api.example.com/v1/users?page=2')
+    expect(await screen.findByRole('button', { name: '2 changes from loading. Revert all' })).toBeInTheDocument()
     act(() => useExecutionStore.getState().setError(ep1.id, 'Unresolved variable'))
-    expect(screen.queryByText('Parameter page: added with the value 2')).not.toBeInTheDocument()
+    expect(loadChip()).not.toBeInTheDocument()
   })
 })
 
@@ -1808,7 +1835,9 @@ describe('WorkspacePage — History tabs', () => {
     await openRowInNewTab(user)
 
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
-    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
+    // The facts are short: when, who, which login. Whether it was sent again is a chip, once it has been.
+    expect(await screen.findByTitle(/^Recorded .*· Ana · Seller$/)).toBeInTheDocument()
+    expect(screen.queryByText(/sent by Ana|not sent again/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Request URL')).toHaveValue(url)
     expect(screen.getByRole('button', { name: 'Send request' })).toBeInTheDocument()
     expect(await screen.findByText('200')).toBeInTheDocument()
@@ -1817,25 +1846,25 @@ describe('WorkspacePage — History tabs', () => {
     expect(targetHostCalls).toBe(0)
   })
 
-  it('full screen on a History tab hides its header and the chrome, keeps the Send target note and shows the editors once', async () => {
+  it('full screen on a History tab hides its header and the chrome, keeps the send choice and shows the editors once', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await screen.findByRole('combobox', { name: 'HTTP method' })
     await openRowInNewTab(user)
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(tabId))
-    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/^Recorded .*· Ana · Seller$/)).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Full screen' }))
 
     expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
-    expect(screen.queryByText(/sent by Ana · login Seller · not sent again/)).not.toBeInTheDocument()
+    expect(screen.queryByTitle(/^Recorded .*· Ana · Seller$/)).not.toBeInTheDocument()
     expect(screen.queryByRole('tablist', { name: 'Open endpoints' })).not.toBeInTheDocument()
     expect(document.querySelector('aside')).toHaveAttribute('hidden')
     expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
-    expect(screen.getByText(/Send goes to/)).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: 'Send to' })).toBeInTheDocument()
 
     await user.keyboard('{Escape}')
-    expect(await screen.findByText(/sent by Ana · login Seller · not sent again/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/^Recorded .*· Ana · Seller$/)).toBeInTheDocument()
   })
 
   it('shows the History icon, the screen-reader prefix and the endpoint-and-time label on the tab', async () => {
@@ -1997,7 +2026,7 @@ describe('WorkspacePage — History tabs', () => {
 
     await openRowInNewTab(user)
 
-    expect((await screen.findAllByText(/failed before a response arrived/)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText(/No response recorded/)).length).toBeGreaterThan(0)
     expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error')
   })
 
@@ -2016,7 +2045,7 @@ describe('WorkspacePage — History tabs', () => {
       server.use(http.get(historyUrl, () => HttpResponse.json({ data: [] })))
       renderWithProviders(<WorkspacePage />)
 
-      expect(await screen.findByText(/This History row is no longer available/)).toBeInTheDocument()
+      expect(await screen.findByText('Row no longer in History')).toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: 'Open endpoint' }).length).toBeGreaterThan(0)
     })
 
@@ -2029,10 +2058,10 @@ describe('WorkspacePage — History tabs', () => {
       }))
       renderWithProviders(<WorkspacePage />)
 
-      expect(await screen.findByText(/This History row could not be loaded/, undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(await screen.findByText('Couldn’t load this row', undefined, { timeout: 5000 })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Retry' }))
 
-      expect(await screen.findByText(/not sent again/)).toBeInTheDocument()
+      expect(await screen.findByTitle(/^Recorded /)).toBeInTheDocument()
     })
 
     it('shows a loading line while History is still loading', async () => {
@@ -2042,7 +2071,7 @@ describe('WorkspacePage — History tabs', () => {
       }))
       renderWithProviders(<WorkspacePage />)
 
-      expect(await screen.findByText('Loading this History row…')).toBeInTheDocument()
+      expect(await screen.findByText('Loading…')).toBeInTheDocument()
     })
   })
 })
@@ -2166,14 +2195,15 @@ describe('WorkspacePage — History tab Send', () => {
   it('tells the truth in the strip after the Send, and keeps the recording as the What changed baseline', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
-    expect(await screen.findByText(/not sent again/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/^Recorded /)).toBeInTheDocument()
+    expect(screen.queryByTitle(/^Sent again/)).not.toBeInTheDocument()
     act(() => useUIStore.getState().setDraftUrl(tabId, `${url}&extra=1`))
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
-    expect(screen.queryByText(/not sent again/)).not.toBeInTheDocument()
-    expect(screen.getByText('Parameter extra: added with the value 1')).toBeInTheDocument()
+    expect(await screen.findByTitle(/^Sent again at \d{1,2}:\d{2} as recorded · saved to History$/)).toBeInTheDocument()
+    // The chip still counts the edit against the recording, which a Send never moves.
+    expect(screen.getByRole('button', { name: '1 change from the recording. Revert all' }).getAttribute('title')).toContain('Parameter extra: added with the value 1')
     // The row the Send pruned is gone from History, but the tab still shows its request.
     await waitFor(() => expect(historyGets).toBeGreaterThan(1))
     expect(screen.queryByText(/no longer available/)).not.toBeInTheDocument()
@@ -2205,7 +2235,7 @@ describe('WorkspacePage — History tab Send', () => {
     expect(note).toHaveTextContent('[redacted]')
     expect(targetCalls).toHaveLength(0)
     expect(saved).toHaveLength(0)
-    expect(screen.getByText(/not sent again/)).toBeInTheDocument()
+    expect(screen.queryByTitle(/^Sent again/)).not.toBeInTheDocument()
   })
 
   it('shows an error result in the tab and still saves the attempt to History', async () => {
@@ -2216,12 +2246,12 @@ describe('WorkspacePage — History tab Send', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error'))
-    expect(await screen.findByText(/no response · saved to History/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/no response · saved to History$/)).toBeInTheDocument()
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0].response_status_code).toBe(0)
   })
 
-  it('shows Stop and "sending again…" while the request is in flight', async () => {
+  it('shows Stop and a Sending chip while the request is in flight', async () => {
     const user = userEvent.setup()
     respond = () => new Promise<Response>(() => {})
     await renderAndOpen(user)
@@ -2229,14 +2259,14 @@ describe('WorkspacePage — History tab Send', () => {
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     expect(await screen.findByRole('button', { name: 'Stop request' })).toBeInTheDocument()
-    expect(screen.getByText(/sending again…/)).toBeInTheDocument()
+    expect(screen.getByTitle('Sending again…')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Stop request' }))
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop request' })).not.toBeInTheDocument())
     expect(saved).toHaveLength(0)
-    expect(screen.getByText(/not sent again/)).toBeInTheDocument()
+    expect(screen.queryByTitle(/^Sent again|^Sending again/)).not.toBeInTheDocument()
   })
 
-  it('shows no project default headers and no Auth editor, since Send adds neither, and no Base URL chip', async () => {
+  it('shows no project default headers and no token form while it sends as recorded, and no Base URL chip', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
     act(() => useUIStore.getState().setDraftUrl(tabId, '/v1/users'))
@@ -2248,7 +2278,8 @@ describe('WorkspacePage — History tab Send', () => {
     expect(screen.queryByDisplayValue('X-Project-Default')).not.toBeInTheDocument()
 
     await user.click(screen.getAllByRole('tab', { name: /^Auth/ })[0])
-    expect(screen.getByText(/Send as recorded adds no authentication/)).toBeInTheDocument()
+    // The Auth tab is a real control (never disabled): the recording held no credential, so it adds none.
+    expect(within(screen.getByRole('radiogroup', { name: 'Send with' })).getByRole('radio', { name: 'No auth' })).toBeChecked()
     expect(screen.queryByRole('button', { name: 'Bearer Token' })).not.toBeInTheDocument()
   })
 
@@ -2286,7 +2317,9 @@ describe('WorkspacePage — History tab Send', () => {
     const pin = useUIStore.getState().formRows[tabId].find((r) => r.key === 'card_pin')!
     act(() => useUIStore.getState().updateFormRow(tabId, pin.id, { value: '4821' }))
 
-    expect(await screen.findByText('Body field card_pin: changed (the value is not shown)')).toBeInTheDocument()
+    await user.click((await screen.findAllByRole('tab', { name: /^Body/ }))[0])
+    expect(await screen.findByText('Changed from the recording; the old value is hidden')).toBeInTheDocument()
+    expect(document.body.textContent).not.toContain('4821')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(saved).toHaveLength(1))
@@ -2345,8 +2378,9 @@ describe('WorkspacePage — History tab Send', () => {
     await waitFor(() => expect(useUIStore.getState().bodyModes[tabId]).toBe('raw'))
     act(() => useUIStore.getState().setDraftBody(tabId, '[{"card_pin":"4821"}]'))
 
-    expect(await screen.findByText('Body: changed (the value is not shown)')).toBeInTheDocument()
-    expect(screen.getByRole('list', { name: 'What changed' })).not.toHaveTextContent('4821')
+    const chip = await screen.findByRole('button', { name: '1 change from the recording. Revert all' })
+    expect(chip.getAttribute('title')).toContain('Body: changed (the value is not shown)')
+    expect(chip.getAttribute('title')).not.toContain('4821')
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(saved).toHaveLength(1))
@@ -2360,22 +2394,22 @@ describe('WorkspacePage — History tab Send', () => {
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · could not be saved to History/)).toBeInTheDocument()
-    expect(screen.queryByText(/· saved to History/)).not.toBeInTheDocument()
+    expect(await screen.findByTitle(/^Sent again at \d{1,2}:\d{2} as recorded · could not be saved to History$/)).toBeInTheDocument()
+    expect(screen.queryByTitle(/· saved to History/)).not.toBeInTheDocument()
   })
 
   it('does not blame an earlier Send for a later one refused before it went out', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
     await user.click(screen.getByRole('button', { name: 'Send request' }))
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
+    expect(await screen.findByTitle(/^Sent again at \d{1,2}:\d{2} as recorded · saved to History$/)).toBeInTheDocument()
 
     act(() => useUIStore.getState().setDraftUrl(tabId, '/v1/users'))
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error'))
-    expect(screen.getByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
-    expect(screen.queryByText(/no response/)).not.toBeInTheDocument()
+    expect(screen.getByTitle(/^Sent again at \d{1,2}:\d{2} as recorded · saved to History$/)).toBeInTheDocument()
+    expect(screen.queryByTitle(/no response/)).not.toBeInTheDocument()
     expect(targetCalls).toHaveLength(1)
   })
 
@@ -2406,8 +2440,7 @@ describe('WorkspacePage — History tab Send', () => {
       const user = userEvent.setup()
       await renderAndOpen(user)
 
-      expect(await screen.findByText('https://api.example.com/v1/users')).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      expect(await screen.findByTitle('Send goes to the Production environment')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
@@ -2433,7 +2466,7 @@ describe('WorkspacePage — History tab Send', () => {
       }))
       act(() => useUIStore.getState().setDraftUrl(tabId, staging))
 
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Staging environment)'))
+      expect(await screen.findByTitle('Send goes to the Staging environment')).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
       await waitFor(() => expect(targetCalls).toHaveLength(1))
@@ -2456,7 +2489,7 @@ describe('WorkspacePage — History tab Send', () => {
       )
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       await renderAndOpen(user)
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      expect(await screen.findByTitle('Send goes to the Production environment')).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -2474,7 +2507,7 @@ describe('WorkspacePage — History tab Send', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
       expect(dialog).toHaveTextContent('This request might go to “Production”')
-      expect(screen.getByText(/Send goes to/)).not.toHaveTextContent('environment)')
+      expect(screen.queryByTitle(/^Send goes to the .* environment$/)).not.toBeInTheDocument()
       expect(targetCalls).toHaveLength(0)
     })
 
@@ -2502,7 +2535,7 @@ describe('WorkspacePage — History tab Send', () => {
       await renderAndOpen(user)
       act(() => useUIStore.getState().setDraftUrl(tabId, 'http://api.example.com:8443/v1/users'))
 
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      expect(await screen.findByTitle('Send goes to the Production environment')).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
       expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toHaveTextContent('“Production” looks like production.')
@@ -2531,18 +2564,21 @@ describe('WorkspacePage — History tab Send', () => {
     })
   })
 
-  describe('What changed', () => {
-    it('shows nothing while the request is as recorded, even with a body in Form', async () => {
+  describe('what differs from the recording', () => {
+    const revertAllChip = () => screen.queryByRole('button', { name: /from the recording\. Revert all/ })
+
+    it('marks nothing while the request is as recorded, even with a body in Form', async () => {
       const user = userEvent.setup()
       historyRows = [{ ...sendRow, method: 'POST', request_body: '{"name":"Alice","age":3}', request_headers: { 'Content-Type': 'application/json' } }]
       await renderAndOpen(user)
       await user.click((await screen.findAllByRole('tab', { name: /^Body/ }))[0])
       await screen.findByDisplayValue('name')
 
-      expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument()
+      expect(revertAllChip()).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Revert row/ })).not.toBeInTheDocument()
     })
 
-    it('lists an edit and a removed header, and Undo puts each back', async () => {
+    it('marks a removed header as a ghost row with an always-visible restore, and an added parameter by its edge', async () => {
       const user = userEvent.setup()
       await renderAndOpen(user)
       const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
@@ -2551,20 +2587,31 @@ describe('WorkspacePage — History tab Send', () => {
         useUIStore.getState().removeHeader(tabId, trace.id)
       })
 
-      const list = await screen.findByRole('list', { name: 'What changed' })
-      expect(within(list).getByText('Parameter extra: added with the value 1')).toBeInTheDocument()
-      expect(within(list).getByText('Header X-Trace: removed (was abc)')).toBeInTheDocument()
+      const chip = await screen.findByRole('button', { name: '2 changes from the recording. Revert all' })
+      expect(chip.getAttribute('title')).toContain('Parameter extra: added with the value 1')
+      expect(chip.getAttribute('title')).toContain('Header X-Trace: removed (was abc)')
+      // No list of sentences on the page.
+      expect(screen.queryByText('Header X-Trace: removed (was abc)')).not.toBeInTheDocument()
+      expect(screen.queryByRole('list', { name: 'What changed' })).not.toBeInTheDocument()
 
-      await user.click(screen.getByRole('button', { name: /^Undo: Parameter extra:/ }))
-      expect(useUIStore.getState().requestDrafts[tabId].url).toBe(url)
-      expect(screen.queryByText('Parameter extra: added with the value 1')).not.toBeInTheDocument()
-
-      await user.click(screen.getByRole('button', { name: /^Undo: Header X-Trace:/ }))
+      await user.click((await screen.findAllByRole('tab', { name: /^Headers/ }))[0])
+      const restore = await screen.findByRole('button', { name: 'Restore X-Trace' })
+      expect(restore.closest('div')).toHaveTextContent('X-Trace')
+      await user.click(restore)
       expect(useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')?.value).toBe('abc')
-      await waitFor(() => expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Restore X-Trace' })).not.toBeInTheDocument()
+      // The control went with the ghost row: focus is on a neighbour that stays (here the Add Header button), not the page.
+      expect(document.activeElement).not.toBe(document.body)
+      expect(screen.getByRole('button', { name: 'Add Header' })).toHaveFocus()
+
+      await user.click(screen.getByRole('button', { name: '1 change from the recording. Revert all' }))
+      expect(useUIStore.getState().requestDrafts[tabId].url).toBe(url)
+      // The chip went with the last change: focus is on the address field, not lost.
+      await waitFor(() => expect(screen.getByLabelText('Request URL')).toHaveFocus())
+      expect(revertAllChip()).not.toBeInTheDocument()
     })
 
-    it('names a hidden value as hidden and never prints it, and Undo brings the placeholder back', async () => {
+    it('marks a hidden value with a lock, never prints it, and the revert brings the placeholder back', async () => {
       const user = userEvent.setup()
       historyRows = [{ ...sendRow, request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' } }]
       await renderAndOpen(user)
@@ -2574,39 +2621,29 @@ describe('WorkspacePage — History tab Send', () => {
         trace,
       ]))
 
-      expect(await screen.findByText('Header Authorization: changed (the value is not shown)')).toBeInTheDocument()
+      await user.click((await screen.findAllByRole('tab', { name: /^Headers/ }))[0])
+      expect(await screen.findByText('Changed from the recording; the old value is hidden')).toBeInTheDocument()
       expect(document.body.textContent).not.toContain('SECRET-TOKEN-123')
+      for (const el of document.querySelectorAll('[title]')) expect(el.getAttribute('title')).not.toContain('SECRET-TOKEN-123')
 
-      await user.click(screen.getByRole('button', { name: /^Undo: Header Authorization:/ }))
+      await user.click(screen.getByRole('button', { name: 'Revert header Authorization' }))
       expect(useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'Authorization')?.value).toBe('[redacted]')
+      // Focus stays in the row it was in instead of falling to the page.
+      await waitFor(() => expect(document.activeElement).not.toBe(document.body))
 
       act(() => useUIStore.getState().setHeadersBulk(tabId, [trace]))
-      expect(await screen.findByText('Header Authorization: removed (the value is hidden in History)')).toBeInTheDocument()
+      const ghost = await screen.findByRole('button', { name: 'Restore Authorization' })
+      expect(ghost.closest('div')).toHaveTextContent('hidden')
     })
 
-    it('does not list a header row that has no name yet, as Send ignores it', async () => {
+    it('does not mark a header row that has no name yet, as Send ignores it', async () => {
       const user = userEvent.setup()
+      historyRows = [{ ...sendRow, request_headers: { 'X-Trace': 'abc' } }]
       await renderAndOpen(user)
       const trace = useUIStore.getState().requestDrafts[tabId].headers.find((h) => h.key === 'X-Trace')!
       act(() => useUIStore.getState().setHeadersBulk(tabId, [trace, { id: 'blank', key: '', value: '', enabled: true }]))
 
-      expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument()
-    })
-
-    it('moves keyboard focus on after an Undo: to the next Undo, then to the address field', async () => {
-      const user = userEvent.setup()
-      await renderAndOpen(user)
-      act(() => useUIStore.getState().setDraftUrl(tabId, `${url}&a=1&b=2`))
-      const list = await screen.findByRole('list', { name: 'What changed' })
-      expect(within(list).getAllByRole('button')).toHaveLength(2)
-
-      await user.click(within(list).getByRole('button', { name: /^Undo: Parameter a:/ }))
-      await waitFor(() => expect(within(screen.getByRole('list', { name: 'What changed' })).getAllByRole('button')).toHaveLength(1))
-      expect(screen.getByRole('button', { name: /^Undo: Parameter b:/ })).toHaveFocus()
-
-      await user.click(screen.getByRole('button', { name: /^Undo: Parameter b:/ }))
-      await waitFor(() => expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument())
-      expect(screen.getByLabelText('Request URL')).toHaveFocus()
+      expect(revertAllChip()).not.toBeInTheDocument()
     })
   })
 })

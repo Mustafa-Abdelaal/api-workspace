@@ -43,8 +43,10 @@ export function buildHistoryDraftSeed(entry: JournalEntry): DraftSeedDefaults {
     headers: recordedHeaders,
     queryParams,
     pathParams: {},
-    authType: 'none',
-    authConfig: null,
+    // An empty Bearer: it sends nothing until a token is typed, and is what the Auth tab's "My own token"
+    // form opens on, so that choice never falls back to the endpoint's own auth.
+    authType: 'bearer',
+    authConfig: { type: 'bearer' },
     body: entry.request.body ?? '',
     bodyMode,
     chainRules: [],
@@ -107,22 +109,27 @@ function clockTime(date: Date): string {
   return date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-/** The caption strip text for the History tab header. Says what is true of the tab now: the request
- *  was not sent again, or it was and the result (and its History row) replaced the recorded one. */
-export function recordedStripText(entry: JournalEntry, again?: SentAgain | null): string {
+/** The facts about a recording, short: `10 Nov, 14:02 · Ana · Seller` (when, who sent it when a teammate has,
+ *  and the login it was sent with). Nothing about whether it was sent again: that is `sentAgainOf`. */
+export function recordedFacts(entry: JournalEntry): string {
   const date = new Date(entry.timestamp)
   const dayMonth = date.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-  const parts = [`Recorded ${dayMonth}, ${clockTime(date)}`]
-  if (entry.senderName) parts.push(`sent by ${entry.senderName}`)
-  if (entry.loginName) parts.push(`login ${entry.loginName}`)
-  if (!again) parts.push('not sent again')
-  else if (again.sending) parts.push('sending again…')
-  else {
-    const saved = again.saved === 'saved' ? ' · saved to History' : again.saved === 'failed' ? ' · could not be saved to History' : ''
-    const withSettings = again.settings === 'current' ? ' with your current settings' : ' as recorded'
-    parts.push(`sent again at ${clockTime(new Date(again.at))}${withSettings}${again.failed ? ', no response' : ''}${saved}`)
-  }
+  const parts = [`${dayMonth}, ${clockTime(date)}`]
+  if (entry.senderName) parts.push(entry.senderName)
+  if (entry.loginName) parts.push(entry.loginName)
   return parts.join(' · ')
+}
+
+/** What the tab's own Send came to, for the header's small chip: the chip's `label`, and the whole sentence
+ *  (shown on hover and read by screen readers). `problem` is set when it got no response or its History row
+ *  could not be saved. */
+export function sentAgainOf(again: SentAgain): { label: string; detail: string; problem: boolean } {
+  if (again.sending) return { label: 'Sending', detail: 'Sending again…', problem: false }
+  const time = clockTime(new Date(again.at))
+  const withSettings = again.settings === 'current' ? ' to the current environment' : ' as recorded'
+  const saved = again.saved === 'saved' ? ' · saved to History' : again.saved === 'failed' ? ' · could not be saved to History' : ''
+  const detail = `Sent again at ${time}${withSettings}${again.failed ? ', no response' : ''}${saved}`
+  return { label: `Sent ${time}`, detail, problem: again.failed || again.saved === 'failed' }
 }
 
 function splitUrl(url: string): { path: string; query: string } {

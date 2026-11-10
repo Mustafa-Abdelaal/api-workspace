@@ -53,7 +53,9 @@ describe('Scratchpad — full-screen response', () => {
     await waitFor(() => expect(region).toHaveFocus())
     expect(isFullScreen()).toBe(true)
     expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
-    expect(screen.getByText('Esc to exit')).toBeInTheDocument()
+    // Esc is in the button's tooltip, not on screen.
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('title', 'Leave full screen (Esc)')
+    expect(screen.queryByText('Esc to exit')).not.toBeInTheDocument()
     expect(within(region).getByRole('combobox', { name: 'HTTP method' })).toBeInTheDocument()
     expect(within(region).getByRole('combobox', { name: 'Request URL' })).toHaveValue('https://example.com/live-test?page=1')
     expect(within(region).getByRole('button', { name: 'Send request' })).toBeInTheDocument()
@@ -327,6 +329,6 @@ describe('Scratchpad — full-screen response', () => {
     useUIStore.getState().setResponseFullScreen('some-other-tab', true)
     await renderPanel()
     expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Esc to exit')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Exit full screen' })).not.toBeInTheDocument()
   })
 })

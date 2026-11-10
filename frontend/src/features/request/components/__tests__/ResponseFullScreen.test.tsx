@@ -52,7 +52,9 @@ describe('Full-screen response', () => {
     await waitFor(() => expect(region).toHaveFocus())
     expect(isFullScreen()).toBe(true)
     expect(screen.getByRole('button', { name: 'Exit full screen' })).toBeInTheDocument()
-    expect(screen.getByText('Esc to exit')).toBeInTheDocument()
+    // Esc is in the button's tooltip, not on screen.
+    expect(screen.getByRole('button', { name: 'Exit full screen' })).toHaveAttribute('title', 'Leave full screen (Esc)')
+    expect(screen.queryByText('Esc to exit')).not.toBeInTheDocument()
     // The slim bar keeps the method, the address and Send.
     expect(within(region).getByRole('combobox', { name: 'HTTP method' })).toBeInTheDocument()
     expect(within(region).getByRole('button', { name: 'Send request' })).toBeInTheDocument()
@@ -124,6 +126,28 @@ describe('Full-screen response', () => {
     await user.click(input)
     await user.keyboard('{Escape}')
     expect(isFullScreen()).toBe(true)
+  })
+
+  it('leaves focus alone when Esc is pressed in a field of an open dialog: the dialog owns it', async () => {
+    const user = userEvent.setup()
+    await renderPanel()
+    await user.click(fullScreenButton())
+    const region = screen.getByRole('region', { name: 'Response full screen' })
+
+    const dialog = document.createElement('div')
+    dialog.setAttribute('role', 'dialog')
+    const field = document.createElement('input')
+    field.setAttribute('aria-label', 'Example name')
+    dialog.appendChild(field)
+    document.body.appendChild(dialog)
+    field.focus()
+    await user.keyboard('{Escape}')
+
+    // Not pulled out to the region behind the dialog, and full screen is not left.
+    expect(field).toHaveFocus()
+    expect(region).not.toHaveFocus()
+    expect(isFullScreen()).toBe(true)
+    dialog.remove()
   })
 
   it('leaves on Esc from a checkbox or radio, but only leaves the field from a text input', async () => {
@@ -376,6 +400,6 @@ describe('Full-screen response', () => {
     useUIStore.getState().setResponseFullScreen('some-other-tab', true)
     await renderPanel()
     expect(screen.queryByRole('region', { name: 'Response full screen' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Esc to exit')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Exit full screen' })).not.toBeInTheDocument()
   })
 })

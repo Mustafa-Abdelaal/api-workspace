@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -60,13 +60,17 @@ describe('RequestEditors', () => {
     expect(useUIStore.getState().activeSubTab[endpointTab.id]).toBe('body')
   })
 
-  it('names what a History tab sends on its Auth sub-tab, and marks the tab off when it sends as recorded', () => {
+  it('gives a History tab a real Auth control, never an "off" badge or a disabled tab', () => {
     seedDraft(historyTab.id, 'GET')
     useUIStore.setState({ activeSubTab: { [historyTab.id]: 'auth' } })
     renderWithProviders(<RequestEditors tab={historyTab} endpoint={endpoint} />)
 
-    expect(screen.getByText(/Send as recorded adds no authentication/)).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: /^Auth/ })).toHaveTextContent('off')
+    const group = screen.getByRole('radiogroup', { name: 'Send with' })
+    expect(within(group).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Endpoint\'s auth', 'My own token', 'No auth'])
+    expect(screen.getByRole('tab', { name: /^Auth/ })).not.toHaveTextContent('off')
+    expect(screen.getByRole('tab', { name: /^Auth/ })).toBeEnabled()
+    // No recording to read yet, so nothing is hidden and nothing is added until the user picks.
+    expect(within(group).getByRole('radio', { name: 'No auth' })).toBeChecked()
   })
 
   it('renders nothing while hidden, and nothing before the tab has a draft', () => {

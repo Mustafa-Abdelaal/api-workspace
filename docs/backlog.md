@@ -840,3 +840,14 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 **Status:** proposed. **Found:** 2026-11-10 by the accessibility review of the response tree follow-ups. **Level:** P3. **Size:** M.
 **Problem:** every value row of the response tree is its own tab stop and its own labelled group (named by its JSON path), so on a 3,000-row response a keyboard user tabs through thousands of stops and a screen reader announces a group per row.
 **Recommended shape:** the tree becomes one tab stop with roving focus (Up/Down move between rows, Left/Right fold and unfold, Enter or the row's action keys reach Copy value, Copy JSON path and Use as variable), the way a file tree works, and the per-row group labels go away.
+
+
+### UX-history-tab-raw-body-inline-diff Show a changed Raw body in a History tab, and after Load into Run, as a text diff
+**Status:** proposed. **Found:** 2026-11-10 by the product review of the in-place change marks. **Level:** P3. **Size:** M.
+**Problem:** a changed row in Form or a header is marked in place with the old value struck through, but a Raw body is one text: today it gets a dot on the Body tab and a revert control in the toolbar, so the user sees *that* it changed, not *where*.
+**Recommended shape:** a read-only inline diff of the Raw body against the recording (removed text struck through, added text highlighted) behind a small *Changes* toggle in the Raw editor's toolbar. Hidden values stay hidden (a body holding a credential field or `[redacted]` shows no text, only the lock).
+
+### UX-history-tab-login-mismatch Say when a History row was recorded with another login than the current one
+**Status:** proposed. **Found:** 2026-11-10 by the product review of the History tab's Auth tab. **Level:** P2. **Size:** S.
+**Problem:** the tab now sends the current login by default, but the row may have been recorded with another one (recorded as Seller, current Buyer), and the 403 or empty answer that follows reads as a bug in the replay. The first half is in place (the Auth sub-tab's dot); the comparison is not.
+**Recommended shape:** next to the login's name on the Auth tab, an amber dot with the tooltip *Recorded with Seller* when the recorded login differs from the active one, and a one-click switch to the recorded login when it still exists.

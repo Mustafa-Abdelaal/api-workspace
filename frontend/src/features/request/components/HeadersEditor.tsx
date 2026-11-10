@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { X, Plus, Lock, Eye, EyeOff, TriangleAlert } from 'lucide-react'
+import { X, Plus, Lock, Eye, EyeOff, TriangleAlert, KeyRound } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
@@ -18,6 +18,8 @@ import type { EndpointAuthType } from '@/types/endpoint'
 import type { AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
+import { ChangedValue, GhostRow, RevertButton, CHANGED_ROW_CLASS } from '@/components/journal/ChangeMarks'
 
 interface HeadersEditorProps {
   tabId: string
@@ -29,9 +31,9 @@ interface HeadersEditorProps {
   authConfig?: AuthConfig | null
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
-  /** A History tab's Use current settings: the rows (by id) holding a hidden value that the login's auth or a
-   *  project default header replaces. They are not sent, so they neither hide the default nor stand in for the
-   *  login's credential, and each says it is replaced. */
+  /** A History tab: the rows (by id) holding a hidden value that the chosen auth or a project default header
+   *  replaces. They are not sent, so they neither hide the default nor stand in for the credential, and each
+   *  carries a key icon saying the login sends it instead. */
   replacedHeaderIds?: string[]
 }
 
@@ -190,6 +192,8 @@ export function HeadersEditor({
 
   // Fetched once at this level and passed down — avoids redundant hook calls per row.
   const suggestions = useAllVariableSuggestions(projectId)
+  // A History tab marks what differs from its recording on the row (null in every other tab).
+  const marks = useChangeMarks()
 
   // Shared with `ScenarioStepCard.tsx` — dedupes duplicate project-default rows
   // and suppresses any whose key an endpoint-specific header already overrides
@@ -231,7 +235,7 @@ export function HeadersEditor({
       {/* Auth-derived header — locked read-only row, managed via Auth tab */}
       {authHeaderRow && (
         <>
-          <div className="group flex items-center gap-2 min-w-0">
+          <div className={cn('group/mark group flex items-center gap-2 min-w-0', marks?.authChanged && CHANGED_ROW_CLASS)} title={marks?.authChanged ? `Not in ${marks?.baselineName}` : undefined}>
             <div className="w-4 h-4 shrink-0" />
             <span
               className="flex-1 min-w-0 h-7 font-mono text-xs text-muted-foreground flex items-center px-2 rounded border border-dashed border-yellow-400/20 truncate select-none"
@@ -280,7 +284,7 @@ export function HeadersEditor({
             const isDisabled = disabledProjectHeaders.includes(ph.id)
             const isOverridden = !isDisabled && overriddenDefaultKey === normalizeHeaderKey(ph.key)
             return (
-              <div key={ph.id} className="group flex items-center gap-2 min-w-0">
+              <div key={ph.id} className={cn('group/mark group flex items-center gap-2 min-w-0', marks?.defaultHeadersSwapped && !isDisabled && CHANGED_ROW_CLASS)}>
                 <Checkbox
                   checked={!isDisabled}
                   onCheckedChange={() => toggleDisabledProjectHeader(tabId, ph.id)}
@@ -412,13 +416,16 @@ export function HeadersEditor({
           {headers.map((header) => {
             const note = findFieldNote(fieldNotes, 'header', header.key)
             const noteId = note ? fieldNoteId(`${tabId}-header`, header.id) : undefined
+            const mark = marks ? lineForRow(marks.lines, 'header', header, headers, true) : null
             return (
             <div key={header.id} className="flex flex-col gap-0.5 min-w-0">
             <div
               className={cn(
-                'group flex items-center gap-2 min-w-0 transition-opacity',
+                'group/mark group flex items-center gap-2 min-w-0 transition-opacity',
                 (!header.enabled || replacedHeaderIds.includes(header.id)) && 'opacity-50',
+                mark && CHANGED_ROW_CLASS,
               )}
+              title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
             >
               <Checkbox
                 id={`header-enabled-${header.id}`}
@@ -439,6 +446,7 @@ export function HeadersEditor({
                 />
               </div>
               <div className="flex-1 min-w-0 h-7 flex items-center gap-1 px-2 rounded border border-input bg-input/30">
+                {mark && <ChangedValue line={mark} />}
                 <VariableInput
                   value={header.value}
                   onChange={(value) => handleUpdateHeader(header.id, { value })}
@@ -452,15 +460,16 @@ export function HeadersEditor({
                 <CopyValueButton value={header.value} />
               </div>
               {replacedHeaderIds.includes(header.id) && (
-                <span
-                  className="text-[10px] text-muted-foreground shrink-0 text-right select-none"
-                  title="This value is hidden in History. Your current settings send this header themselves, so this row is not sent."
-                >
-                  replaced
+                <span className="shrink-0 text-muted-foreground" title="Hidden in History. Sent with your login instead, so this row is not sent.">
+                  <KeyRound size={11} aria-hidden="true" />
+                  <span className="sr-only">Hidden in History; not sent, your login sends this header instead</span>
                 </span>
               )}
               {header.enabled && isForbiddenHeaderName(header.key) && (
                 <ForbiddenHeaderWarning headerKey={header.key} />
+              )}
+              {marks && mark && mark.kind !== 'added' && (
+                <RevertButton label={`Revert header ${header.key}`} onClick={() => marks.revert(mark)} />
               )}
               <Button
                 variant="ghost"
@@ -476,6 +485,10 @@ export function HeadersEditor({
             </div>
             )
           })}
+
+          {marks && ghostLines(marks.lines, 'header', headers, true).map((line) => (
+            <GhostRow key={`${line.key}:${line.index}`} line={line} onRestore={() => marks.revert(line)} />
+          ))}
 
           <Button
             variant="ghost"

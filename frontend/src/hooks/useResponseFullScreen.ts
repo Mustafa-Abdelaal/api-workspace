@@ -52,15 +52,17 @@ export function useResponseFullScreen(tabId: string, container: RefObject<HTMLEl
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || escapeOwnedInside) return
       if (e.target instanceof Element && e.target.closest('[role="combobox"][aria-expanded="true"]')) return
+      // An open dialog or menu owns Esc, even with the cursor in one of its own fields: focus must not be
+      // pulled out from under it to the region behind.
+      const openPopup = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
+        .some((el) => !el.closest('[hidden]'))
+      if (openPopup) return
       // Esc while typing in a field only leaves the field (the way it does in other apps), focus going back to
       // the region; the next Esc leaves full screen.
       if (isEditableTarget(e.target)) {
         container.current?.focus()
         return
       }
-      const openPopup = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
-        .some((el) => !el.closest('[hidden]'))
-      if (openPopup) return
       // In a narrow window the side menu lies over the response: the first Esc closes it, the next leaves.
       if (narrowWindow && sideMenuOpen) {
         closeSideMenu()

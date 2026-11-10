@@ -16,7 +16,7 @@ import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
 import type { RequestSnapshot } from '@/lib/requestChanges'
-import type { HistorySendMode } from '@/lib/historySettings'
+import type { HistoryAuthMode, HistorySendMode } from '@/lib/historySettings'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -690,6 +690,13 @@ interface RequestState {
    */
   historySendModes: Record<string, HistorySendMode>
   setHistorySendMode: (tabId: string, mode: HistorySendMode) => void
+  /**
+   * What credential a History tab's Send carries, keyed by tabId. Absent means the default, which the tab works
+   * out from its recording (`defaultHistoryAuthMode`); an entry is the user's own choice and is never overridden.
+   * Ephemeral, like `historySendModes`.
+   */
+  historyAuthModes: Record<string, HistoryAuthMode>
+  setHistoryAuthMode: (tabId: string, mode: HistoryAuthMode) => void
 
   /**
    * Tabs whose response is shown full screen (the workspace chrome out of the way, the request editors in a side
@@ -1261,6 +1268,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       ...reseed,
       // A reopened History tab starts as recorded.
       historySendModes: _without(get().historySendModes, id),
+      historyAuthModes: _without(get().historyAuthModes, id),
       responseFullScreen: _without(get().responseFullScreen, id),
     })
   },
@@ -1308,6 +1316,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
     const nextBaseUrlDisabled = { ...get().baseUrlDisabled }
     const nextHistorySendModes = { ...get().historySendModes }
+    const nextHistoryAuthModes = { ...get().historyAuthModes }
     const nextResponseFullScreen = { ...get().responseFullScreen }
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
@@ -1327,6 +1336,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextDisabledProjectHeaders[id]
       delete nextBaseUrlDisabled[id]
       delete nextHistorySendModes[id]
+      delete nextHistoryAuthModes[id]
       delete nextResponseFullScreen[id]
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
@@ -1355,6 +1365,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       disabledProjectHeaders: nextDisabledProjectHeaders,
       baseUrlDisabled: nextBaseUrlDisabled,
       historySendModes: nextHistorySendModes,
+      historyAuthModes: nextHistoryAuthModes,
       responseFullScreen: nextResponseFullScreen,
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
@@ -1429,6 +1440,10 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   historySendModes: {},
   setHistorySendMode: (tabId, mode) => {
     set((s) => ({ historySendModes: { ...s.historySendModes, [tabId]: mode } }))
+  },
+  historyAuthModes: {},
+  setHistoryAuthMode: (tabId, mode) => {
+    set((s) => ({ historyAuthModes: { ...s.historyAuthModes, [tabId]: mode } }))
   },
 
   responseFullScreen: {},
@@ -2258,6 +2273,7 @@ export function clearSessionOnLogout(): void {
     productionRunConfirmed: false,
     // History tab ids do not depend on the user: the next person's tab must open as recorded.
     historySendModes: {},
+    historyAuthModes: {},
     responseFullScreen: {},
   })
   resetScenarioRunStore()
@@ -2295,6 +2311,7 @@ export function resetUIStore() {
     disabledProjectHeaders: {},
     baseUrlDisabled: {},
     historySendModes: {},
+    historyAuthModes: {},
     responseFullScreen: {},
     responseSideMenuOpen: true,
     responseSideMenuWidth: RESPONSE_SIDE_MENU_DEFAULT_WIDTH,

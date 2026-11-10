@@ -16,6 +16,8 @@ import { NotSavedHint } from './NotSavedHint'
 import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
 import type { Endpoint, QueryParamRow } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
+import { ChangedValue, GhostRow, RevertButton, CHANGED_ROW_CLASS } from '@/components/journal/ChangeMarks'
 
 interface ParamsEditorRow extends QueryParamRow {
   id: string
@@ -101,6 +103,8 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
     return { rows: reconciled.map((p) => ({ ...p, id: crypto.randomUUID() })), stale }
   })
   const [rows, setRows] = useState<ParamsEditorRow[]>(initial.rows)
+  // A History tab marks what differs from its recording on the row (null in every other tab).
+  const marks = useChangeMarks()
 
   // A Save or Send before any row is touched must read the same params the rows show.
   useEffect(() => {
@@ -284,6 +288,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
           {/* Rows */}
           <div className="flex flex-col gap-0.5 px-2 py-2">
             {rows.map((row) => {
+              const mark = marks ? lineForRow(marks.lines, 'query', row, rows) : null
               const note = findFieldNote(fieldNotes, 'query', row.key ?? '')
               const noteId = note ? fieldNoteId(`${tabId}-query`, row.id) : undefined
               const doc = docsByKey.get(row.key ?? '')
@@ -297,7 +302,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
               const placeholder = doc?.example ? `e.g. ${doc.example}` : doc?.default_value ? `default: ${doc.default_value}` : 'value'
               return (
               <div key={row.id} className="flex flex-col gap-0.5">
-              <div className="flex items-center gap-1">
+              <div className={cn('group/mark flex items-center gap-1', mark && CHANGED_ROW_CLASS)} title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}>
                 <input
                   type="checkbox"
                   checked={row.enabled}
@@ -320,7 +325,8 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                   {doc && <FieldFlags required={doc.required} nullable={false} side="request" className="shrink-0" />}
                 </div>
                 {allowed ? (
-                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50')}>
+                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50', mark && 'flex items-center gap-1 [&>:last-child]:min-w-0 [&>:last-child]:flex-1')}>
+                    {mark && <ChangedValue line={mark} />}
                     <EnumValueInput
                       value={row.value ?? ''}
                       onChange={(v) => updateRow(row.id, { value: v })}
@@ -333,7 +339,8 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                     />
                   </div>
                 ) : (
-                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50')}>
+                  <div className={cn('flex-1 min-w-0', !row.enabled && 'opacity-50', mark && 'flex items-center gap-1 [&>:last-child]:min-w-0 [&>:last-child]:flex-1')}>
+                    {mark && <ChangedValue line={mark} />}
                     <VariableInput
                       className="h-7 bg-transparent border border-border/50 rounded text-xs font-mono px-2 transition-colors shadow-none"
                       placeholder={placeholder}
@@ -344,6 +351,9 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                       aria-describedby={describedBy}
                     />
                   </div>
+                )}
+                {marks && mark && mark.kind !== 'added' && (
+                  <RevertButton label={`Revert parameter ${row.key ?? ''}`} onClick={() => marks.revert(mark)} />
                 )}
                 <button
                   className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
@@ -370,6 +380,10 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
               </div>
               )
             })}
+
+            {marks && ghostLines(marks.lines, 'query', rows).map((line) => (
+              <GhostRow key={`${line.key}:${line.index}`} line={line} onRestore={() => marks.revert(line)} />
+            ))}
 
             <button
               className="self-start flex items-center gap-1 mt-1 h-7 px-1 text-xs text-muted-foreground hover:text-foreground transition-colors"

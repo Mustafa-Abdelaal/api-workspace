@@ -1,12 +1,81 @@
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import { holdsMaskedValue } from '@/lib/scenarioRunRedaction'
 import type { EndpointAuthType } from '@/types/endpoint'
+import type { AuthConfig } from '@/lib/authInjector'
+import { unwrapVariableKey } from '@/lib/interpolation'
+import { DEFAULT_OAUTH2_TOKEN_VARIABLE } from '@/lib/oauth2'
 import type { RequestHeader } from '@/types/request'
 
-/** What a History tab's Send goes out with. As recorded: exactly the request the tab holds, to the address it
- *  holds. Current settings: the selected environment's address, the active login's auth and the project's
- *  default headers are swapped in. Per tab, never saved to the endpoint. */
+/** Where a History tab's Send goes and which headers it adds. As recorded: exactly the request the tab holds,
+ *  to the address it holds. Current: the selected environment's address and the project's default headers are
+ *  swapped in. The credential is a separate choice (`HistoryAuthMode`). Per tab, never saved to the endpoint. */
 export type HistorySendMode = 'recorded' | 'current'
+
+/** The credential a History tab's Send carries, apart from where it goes. `login`: the endpoint's own auth
+ *  with the active login, as the endpoint's tab sends it. `own`: an auth the user sets in this tab (a token of
+ *  their own). `none`: nothing is added, only the headers and parameters the tab holds. */
+export type HistoryAuthMode = 'login' | 'own' | 'none'
+
+/** The origin of an absolute http(s) address as scheme, host name and effective port, lower case
+ *  (`https://api.example.com:443`; a default port is filled in, so `https://a.test` and `https://a.test:443` are
+ *  one origin, and `http://a.test` is another), or `null` for anything else. The login is judged by this, not by
+ *  the host name alone: another port or another scheme is another server (a token in cleartext). */
+export function originKeyOf(url: string): string | null {
+  try {
+    const parsed = new URL(url)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    if (!parsed.hostname) return null
+    const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80')
+    return `${parsed.protocol}//${parsed.hostname.toLowerCase()}:${port}`
+  } catch {
+    return null
+  }
+}
+
+/** The auth types a token of the user's own can be (the History tab's Auth form offers exactly these). */
+export const OWN_TOKEN_TYPES: EndpointAuthType[] = ['bearer', 'basic', 'api_key', 'oauth2']
+
+/** Whether an own-token draft holds anything to send yet: a Bearer token, a Basic username or password, an API
+ *  key variable, or an OAuth 2.0 form that names its own token variable. An OAuth 2.0 form with no variable
+ *  reads the default one (`oauth2_access_token`), which is where the project's own OAuth 2.0 login keeps its
+ *  token, and Send only fetches when that variable is empty: it would send the project's token to any host. So
+ *  OAuth 2.0 counts only with a variable of its own. */
+function holdsOwnCredential(authType: EndpointAuthType, config: AuthConfig | null | undefined): boolean {
+  if (authType === 'oauth2') {
+    const variable = unwrapVariableKey(config?.token_variable ?? '')
+    return variable !== '' && variable !== DEFAULT_OAUTH2_TOKEN_VARIABLE
+  }
+  if (!config) return false
+  if (authType === 'bearer') return !!(config.token?.trim() || config.tokenVariable?.trim())
+  if (authType === 'basic') return !!(config.username?.trim() || config.password?.trim())
+  return !!config.keyVariable?.trim()
+}
+
+/** What a History tab's own-token choice sends: the tab's auth draft when it is one of the own-token types and
+ *  holds something to send, and nothing when it is `inherit` (the project's login, which is a different choice),
+ *  `none`, or an empty form (so an own token nobody has typed into neither sends a credential nor replaces the
+ *  hidden one the recording holds). */
+export function ownTokenAuth(authType: EndpointAuthType | undefined, authConfig: AuthConfig | null | undefined): { authType: EndpointAuthType | undefined; authConfig: AuthConfig | null | undefined } {
+  return authType && OWN_TOKEN_TYPES.includes(authType) && holdsOwnCredential(authType, authConfig)
+    ? { authType, authConfig }
+    : { authType: 'none', authConfig: null }
+}
+
+/** Whether a recorded request holds a hidden credential: a header or query parameter that History masked as
+ *  `[redacted]`. Such a request cannot authenticate as it stands. */
+export function recordingHoldsHiddenCredential(request: { url: string; headers: Record<string, string> }): boolean {
+  if (Object.values(request.headers).some((value) => holdsMaskedValue(value))) return true
+  const query = request.url.split('#')[0].split('?').slice(1).join('?')
+  return query.split('&').some((part) => holdsMaskedValue(part.slice(part.indexOf('=') + 1)))
+}
+
+/** What a History tab sends as its credential until the user picks one: the current login when the recording's
+ *  own credential is hidden and a login can be sent (a hidden credential replayed as it stands is a certain 401),
+ *  else an auth of the user's own in this tab, nothing for a recording that carried no credential. */
+export function defaultHistoryAuthMode(input: { hiddenCredential: boolean; loginAvailable: boolean }): HistoryAuthMode {
+  if (!input.hiddenCredential) return 'none'
+  return input.loginAvailable ? 'login' : 'own'
+}
 
 /** Why Use current settings did not swap the address: the recorded host belongs to none of the project's
  *  environments (so it is kept), or the selected environment has no address to swap in. */
@@ -95,37 +164,6 @@ export function describeAuthSource(
     return inherited.login ? `your ${inherited.login.name} login` : 'your login'
   }
   return "the endpoint's own authentication"
-}
-
-/** The sentence under a History tab's address saying what Send adds with the current settings: only what is
- *  really added (authentication from `describeAuthSource`, none when the Base URL is switched off; the
- *  project's enabled default headers), or that nothing is. */
-export function describeSettingsAdded(authSource: string | null, hasDefaultHeaders: boolean): string {
-  const parts: string[] = []
-  if (authSource) parts.push(authSource.startsWith('your ') ? `${authSource}'s authentication` : authSource)
-  if (hasDefaultHeaders) parts.push("the project's default headers")
-  return parts.length === 0 ? 'Nothing is added from your settings.' : `It goes with ${parts.join(' and ')}.`
-}
-
-/** The hidden-value fields of a paused Send that the current settings would replace: a header named like one
- *  the login's authentication or a project default header sends, or a query parameter named like the login's
- *  API key (`replaced` is what `useExecuteRequest` reports for the current settings). */
-export function pausedFieldsReplacedBy<F extends { name: string; location: 'body' | 'headers' | 'params' }>(
-  fields: F[],
-  replaced: { headerNames: string[]; queryNames: string[] },
-): F[] {
-  const headers = new Set(replaced.headerNames.map((name) => normalizeHeaderKey(name)))
-  return fields.filter((f) =>
-    (f.location === 'headers' && headers.has(normalizeHeaderKey(f.name))) || (f.location === 'params' && replaced.queryNames.includes(f.name)))
-}
-
-/** The sentence a paused Send offers as the way out of a hidden credential: the current settings add the
- *  login's authentication (named by `authSource`, `describeAuthSource`) and/or the project's default headers. */
-export function describeCurrentSettingsOffer(authSource: string | null, addsAuth: boolean, addsDefaultHeaders: boolean): string {
-  const parts: string[] = []
-  if (addsAuth) parts.push(authSource ? (authSource.startsWith('your ') ? `${authSource}'s authentication` : authSource) : 'authentication')
-  if (addsDefaultHeaders) parts.push("the project's default headers")
-  return `Or send it with your current settings, which add ${parts.join(' and ')} instead.`
 }
 
 function addressOnly(url: string): string {

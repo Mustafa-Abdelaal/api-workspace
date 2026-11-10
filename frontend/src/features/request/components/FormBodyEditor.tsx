@@ -17,6 +17,8 @@ import type { FormRowKind } from '@/lib/serializeBody'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { Field } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
+import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
+import { ChangedValueLine, GhostRow, CHANGED_ROW_CLASS } from '@/components/journal/ChangeMarks'
 
 const EMPTY_ROWS: FormBodyRow[] = []
 
@@ -62,6 +64,8 @@ export function FormBodyEditor({
   const updateFormRow = useUIStore((s) => s.updateFormRow)
   const removeFormRow = useUIStore((s) => s.removeFormRow)
   const variableSuggestions = useAllVariableSuggestions(projectId)
+  // A History tab marks what differs from its recording on the row (null in every other tab).
+  const marks = useChangeMarks()
 
   const [dialogOpen, setDialogOpen] = useState(false)
 
@@ -162,13 +166,17 @@ export function FormBodyEditor({
     // The contract's example, else its default, shows in an empty value.
     const placeholder = meta?.example ? `e.g. ${meta.example}` : meta?.default_value ? `default: ${meta.default_value}` : 'value'
     const hintIndent = depth === 0 ? 'pl-8' : 'pl-12'
+    // A History tab marks a top-level row that differs from its recording (nested fields travel with their row).
+    const mark = marks && depth === 0 ? lineForRow(marks.lines, 'body', row, rows) : null
     return (
       <Fragment key={row.id}>
         <div
           className={cn(
-            'grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
+            'group/mark grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
             (dimmed || !row.enabled) && 'opacity-50',
+            mark && CHANGED_ROW_CLASS,
           )}
+          title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
         >
           {/* Enabled toggle */}
           <input
@@ -308,6 +316,7 @@ export function FormBodyEditor({
             </button>
           )}
         </div>
+        {marks && mark && <ChangedValueLine line={mark} label={`Revert row ${row.key}`} onRevert={() => marks.revert(mark)} />}
         {/* The contract's description of the field, then a warning, then the team's note */}
         {description && hintId && (
           <p id={hintId} className={cn('flex items-start gap-1 pr-2 pb-1 text-[11px] leading-snug text-muted-foreground', hintIndent)}>
@@ -372,6 +381,9 @@ export function FormBodyEditor({
 
       {/* Rows */}
       {rows.map((row) => renderRow(row, [], 0, false))}
+      {marks && ghostLines(marks.lines, 'body', rows).map((line) => (
+        <GhostRow key={`${line.key}:${line.index}`} line={line} onRestore={() => marks.revert(line)} />
+      ))}
 
       {/* Footer actions */}
       <div className="flex items-center gap-2 px-2 py-2">

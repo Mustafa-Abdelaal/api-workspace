@@ -7,7 +7,6 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { authAreasHandler, makeAuthArea, makeAuthLogin, mockUser, mockProjects, mockEndpoints } from '@/test/handlers'
-import { useExecutionStore } from '@/stores/executionStore'
 import { WorkspacePage } from './WorkspacePage'
 
 const API = 'http://localhost:8000/api'
@@ -22,7 +21,7 @@ beforeAll(async () => {
   ])
 }, 30_000)
 
-describe('WorkspacePage — History tab, Use current settings', () => {
+describe('WorkspacePage — History tab, where Send goes and which credential it carries', () => {
   const projectId = mockProjects[0].id
   const ep1 = mockEndpoints[0]
   const rowId = '01HISTORY0000000000000020'
@@ -114,63 +113,162 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     await screen.findByRole('button', { name: 'Send request' })
   }
 
-  const choice = (name: string) => screen.getByRole('radio', { name })
-  const switchToCurrent = async (user: ReturnType<typeof userEvent.setup>) => {
-    await user.click(choice('Use current settings'))
-    await screen.findByRole('list', { name: 'Current settings swapped in' })
+  const destination = (name: string) => within(screen.getByRole('radiogroup', { name: 'Send to' })).getByRole('radio', { name })
+  const credential = (name: string) => within(screen.getByRole('radiogroup', { name: 'Send with' })).getByRole('radio', { name })
+  const openAuthTab = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getAllByRole('tab', { name: /^Auth/ })[0])
+    await screen.findByRole('radiogroup', { name: 'Send with' })
   }
+  const switchToCurrentEnvironment = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(destination('Current environment'))
+    await waitFor(() => expect(useUIStore.getState().historySendModes[tabId]).toBe('current'))
+  }
+  const sendsTo = (address: string) => screen.findByText(new RegExp(`^Send goes to ${address.replace(/[.?]/g, '\\$&')}`))
 
-  it('offers the two ways to send above Send, as recorded by default', async () => {
+  it('counts the login that replaces a hidden credential as one change, marked on the Auth tab', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
 
-    const group = screen.getByRole('radiogroup', { name: 'Send with' })
-    expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['recorded', 'current'])
-    expect(choice('As recorded')).toBeChecked()
-    expect(choice('Use current settings')).not.toBeChecked()
-    expect(within(group).getByRole('radio', { name: 'As recorded' }).closest('label')).toHaveAttribute('title', expect.stringMatching(/exactly as it was sent then/))
-    expect(await screen.findByText('https://staging.example.com/v1/users')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Current settings swapped in' })).not.toBeInTheDocument()
+    const chip = await screen.findByRole('button', { name: '1 change from the recording. Revert all' })
+    expect(chip.getAttribute('title')).toMatch(/Authorization: hidden in History; now sent with your Seller login/)
+    expect(screen.getAllByRole('tab', { name: /^Auth.*changed from the recording/ }).length).toBeGreaterThan(0)
   })
 
-  it('moves the choice with the arrow keys and keeps the focus on it', async () => {
+  it('opens sending to the recorded address, with the current login in place of the credential History hid', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
 
-    choice('As recorded').focus()
-    await user.keyboard('{ArrowRight}')
+    expect(destination('As recorded')).toBeChecked()
+    expect(destination('Current environment')).not.toBeChecked()
+    expect(screen.getByTitle('Send goes to the Staging environment')).toBeInTheDocument()
+    // Nothing differs from the recording in the address, so no strip and no sentences explaining it.
+    expect(screen.queryByText(/^Send goes to https/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Edits here aren’t saved to the endpoint', { selector: 'p, div' })).not.toBeInTheDocument()
 
-    expect(choice('Use current settings')).toBeChecked()
-    expect(choice('Use current settings')).toHaveFocus()
-    expect(useUIStore.getState().historySendModes[tabId]).toBe('current')
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('Current login')).toBeChecked())
+    expect(credential('Current login')).toBeEnabled()
+    expect(credential('My own token')).not.toBeChecked()
+    expect(credential('No auth')).not.toBeChecked()
   })
 
-  it('says each swap in plain words, names the new address and its environment, and never prints the token', async () => {
+  it('sends the recorded address with the current login, so a hidden Authorization no longer ends in a 401, and saves the row masked', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
-    await switchToCurrent(user)
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('Current login')).toBeChecked())
 
-    const list = screen.getByRole('list', { name: 'Current settings swapped in' })
-    await waitFor(() => expect(list).toHaveTextContent('(Production)'))
-    const lines = within(list).getAllByRole('listitem').map((li) => li.textContent)
-    expect(lines).toEqual([
-      'Address: changed from https://staging.example.com/v1/users (Staging) to https://api.example.com/v1/users (Production)',
-      'Authorization: hidden in History; now sent with your Seller login',
-      "Header X-Tenant: added from your project's default headers",
-    ])
-    expect(screen.getByText(/Send goes to/)).toHaveTextContent('https://api.example.com/v1/users (the Production environment)')
-    expect(screen.getByText(/Send goes to/)).toHaveTextContent("It goes with your Seller login's authentication and the project's default headers.")
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    // The recorded address is kept: the login never moved the request to the selected (Production) environment.
+    expect(targetCalls[0].url).toBe('https://staging.example.com/v1/users?page=2')
+    expect(targetCalls[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
+    expect(targetCalls[0].headers.get('x-trace')).toBe('abc')
+    expect(targetCalls[0].headers.get('x-tenant')).toBeNull()
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0]).toMatchObject({
+      url: 'https://staging.example.com/v1/users?page=2',
+      auth_login_name: 'Seller',
+      request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' },
+    })
+    expect(JSON.stringify(saved[0])).not.toContain(TOKEN)
+    expect(document.body.textContent).not.toContain(TOKEN)
+  })
+
+  it('stays As recorded for a recording that held no credential, and adds none', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    expect(credential('No auth')).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].url).toBe('https://staging.example.com/v1/users?page=2')
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
+  })
+
+  it('lets the user pick the credential: their own token is sent as typed and saved masked, and the pick sticks', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('Current login')).toBeChecked())
+
+    await user.click(credential('My own token'))
+    const token = await screen.findByLabelText('Bearer token')
+    await user.type(token, 'MY-OWN-TOKEN')
+    expect(useUIStore.getState().historyAuthModes[tabId]).toBe('own')
+    // The pick is the user's own: a later change elsewhere never moves it back to the default.
+    await user.click(destination('Current environment'))
+    expect(credential('My own token')).toBeChecked()
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBe('Bearer MY-OWN-TOKEN')
+    await waitFor(() => expect(saved).toHaveLength(1))
+    expect(saved[0].request_headers).toMatchObject({ Authorization: '[redacted]' })
+    expect(JSON.stringify(saved[0])).not.toContain('MY-OWN-TOKEN')
+    // Never saved to the endpoint's own draft.
+    expect(useUIStore.getState().authDrafts[ep1.id]?.authType).not.toBe('bearer')
+  })
+
+  it('sends nothing as a credential on No auth, and then the hidden header stops Send', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    await user.click(credential('No auth'))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent('Authorization')
+    expect(note).toHaveTextContent('[redacted]')
+    // One line: a button to send it anyway, and no second button offering anything else.
+    expect(within(note).getAllByRole('button').map((b) => b.textContent)).toEqual(['Authorization', 'Send anyway'])
+    expect(targetCalls).toHaveLength(0)
+    expect(saved).toHaveLength(0)
+  })
+
+  it('never hands the login to a recorded address that is none of the environments', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' } }]
+    await renderAndOpen(user, 'https://other.test/v1/users')
+    await openAuthTab(user)
+
+    // The login is offered but cannot be picked for this address; the default falls to a token of their own.
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+    expect(credential('Current login')).toBeDisabled()
+    expect(credential('Current login').closest('label')).toHaveAttribute('title', expect.stringMatching(/only sent to an address of one of your environments/))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent('Authorization')
+    expect(targetCalls).toHaveLength(0)
+
+    // An own-token default nobody has typed into sends nothing of the project's: Send anyway sends the recorded text only.
+    await user.click(within(note).getByRole('button', { name: 'Send anyway' }))
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBe('[redacted]')
+    expect(targetCalls[0].headers.get('authorization')).not.toContain(TOKEN)
+  })
+
+  it('swaps in the selected environment and the default headers on Current environment, marking the address and counting the change', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await switchToCurrentEnvironment(user)
+
+    // The address that differs from the recording is shown struck through, then the new one, in a strip.
+    expect(await sendsTo('https://api.example.com/v1/users')).toHaveTextContent('not https://staging.example.com/v1/users as recorded')
+    expect(screen.getByTitle('Send goes to the Production environment')).toBeInTheDocument()
+    const chip = screen.getByRole('button', { name: /changes? from the recording\. Revert all/ })
+    expect(chip.getAttribute('title')).toMatch(/Address: changed from https:\/\/staging\.example\.com\/v1\/users \(Staging\) to https:\/\/api\.example\.com\/v1\/users \(Production\)/)
+    expect(chip.getAttribute('title')).toMatch(/Authorization: hidden in History; now sent with your Seller login/)
+    expect(chip.getAttribute('title')).toMatch(/Header X-Tenant: added from your project's default headers/)
     expect(document.body.textContent).not.toContain(TOKEN)
     expect(document.body.textContent).not.toContain('acme')
-  })
-
-  it('sends to the selected environment with the login, the default headers, and the recorded headers, and saves the row with the login name and no token', async () => {
-    const user = userEvent.setup()
-    await renderAndOpen(user)
-    await switchToCurrent(user)
-    await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('api.example.com'))
-    const endpointDraft = useUIStore.getState().requestDrafts[ep1.id]
-    const endpointExecution = useExecutionStore.getState().tabs[ep1.id]
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -179,117 +277,248 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(targetCalls[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
     expect(targetCalls[0].headers.get('x-tenant')).toBe('acme')
     expect(targetCalls[0].headers.get('x-trace')).toBe('abc')
-
-    expect(await screen.findByText(/second/)).toBeInTheDocument()
     await waitFor(() => expect(saved).toHaveLength(1))
     expect(saved[0]).toMatchObject({
-      method: 'GET',
       url: 'https://api.example.com/v1/users?page=2',
       auth_login_name: 'Seller',
       request_headers: { Authorization: '[redacted]', 'X-Tenant': 'acme', 'X-Trace': 'abc' },
     })
     expect(JSON.stringify(saved[0])).not.toContain(TOKEN)
+  })
 
-    // The strip says which way it went, and the token is nowhere on the page.
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} with your current settings · saved to History/)).toBeInTheDocument()
-    expect(document.body.textContent).not.toContain(TOKEN)
+  it('says it went to the current environment in the Sent chip, and keeps saying it after the choice changes', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await switchToCurrentEnvironment(user)
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    const chip = await screen.findByTitle(/^Sent again at \d{1,2}:\d{2} to the current environment · saved to History$/)
+    expect(chip).toHaveTextContent(/^Sent \d{1,2}:\d{2}$/)
 
-    // The endpoint's own draft, save status and last Send are untouched; the mode is not saved to it.
-    expect(useUIStore.getState().requestDrafts[ep1.id]).toEqual(endpointDraft)
-    expect(useUIStore.getState().saveStatus[ep1.id]).not.toBe('unsaved')
-    expect(useExecutionStore.getState().tabs[ep1.id]).toEqual(endpointExecution)
+    await user.click(destination('As recorded'))
+
+    expect(destination('As recorded')).toBeChecked()
+    expect(screen.getByTitle(/^Sent again at \d{1,2}:\d{2} to the current environment/)).toBeInTheDocument()
   })
 
   it('keeps a same-name recorded header ahead of the project default, and the recorded value when it is not hidden', async () => {
     const user = userEvent.setup()
     historyRows = [{ ...baseRow, request_headers: { 'X-Tenant': 'recorded-tenant', 'X-Trace': 'abc' } }]
     await renderAndOpen(user)
-    await switchToCurrent(user)
-    await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('api.example.com'))
+    await switchToCurrentEnvironment(user)
+    await sendsTo('https://api.example.com/v1/users')
 
-    expect(screen.queryByText(/X-Tenant/)).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(targetCalls).toHaveLength(1))
     expect(targetCalls[0].headers.get('x-tenant')).toBe('recorded-tenant')
-    expect(targetCalls[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
   })
 
-  it('switches back with one Undo: the lines go, and Send goes as recorded again, with no login', async () => {
+  it('never sends the login to a recorded address that is none of the environments, not even with Current environment on', async () => {
     const user = userEvent.setup()
-    await renderAndOpen(user)
-    await switchToCurrent(user)
-
-    await user.click(screen.getByRole('button', { name: /Switch back to As recorded/ }))
-
-    expect(choice('As recorded')).toBeChecked()
-    // The button went with its section: focus lands on the always-visible As recorded choice, not <body>.
-    await waitFor(() => expect(choice('As recorded')).toHaveFocus())
-    expect(screen.queryByRole('list', { name: 'Current settings swapped in' })).not.toBeInTheDocument()
-    expect(screen.queryByText('What changed from the recording')).not.toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('https://staging.example.com/v1/users'))
-  })
-
-  it('keeps a recorded address that is none of the environments and says so', async () => {
-    const user = userEvent.setup()
-    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { 'X-Trace': 'abc' } }]
+    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { Authorization: '[redacted]', 'X-Trace': 'abc' } }]
     await renderAndOpen(user, 'https://other.test/v1/users')
-    await switchToCurrent(user)
+    await switchToCurrentEnvironment(user)
+    await openAuthTab(user)
 
-    await waitFor(() =>
-      expect(screen.getByRole('list', { name: 'Current settings swapped in' })).toHaveTextContent("Address: your recorded address isn't one of your environments, so it is kept"),
-    )
+    // Current environment keeps this address, so the default does not flip to the login: it stays on a token of their own.
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+    expect(credential('Current login')).toBeDisabled()
+    expect(credential('Current login')).not.toBeChecked()
+    expect(credential('Current login').closest('label')).toHaveAttribute('title', expect.stringMatching(/this address is not one/))
+    // An amber mark says the address was kept, in words only on hover.
+    expect(screen.getByTitle(/^Address kept: its host is not one of your environments/)).toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Send anyway' }))
 
     await waitFor(() => expect(targetCalls).toHaveLength(1))
     expect(targetCalls[0].url).toBe('https://other.test/v1/users')
-    // The login and the default header are still swapped in.
-    expect(targetCalls[0].headers.get('authorization')).toBe(`Bearer ${TOKEN}`)
+    // The project's token never left: only the literal hidden placeholder the recording held goes out.
+    expect(targetCalls[0].headers.get('authorization')).toBe('[redacted]')
+    expect(targetCalls[0].headers.get('authorization')).not.toContain(TOKEN)
+    // The default header is still swapped in: the user chose Current environment.
     expect(targetCalls[0].headers.get('x-tenant')).toBe('acme')
   })
 
-  it('says nothing was swapped when the current settings match the recording', async () => {
+  it('adds no credential for such an address when the recording held none, and the login stays unavailable', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({ activeEnvironmentId: 'env-stg' })
-    historyRows = [{ ...baseRow, request_headers: { 'X-Tenant': 'acme', 'X-Trace': 'abc', Authorization: `Bearer ${TOKEN}` } }]
-    server.use(http.get(`${API}/projects/${projectId}/endpoints`, () =>
-      HttpResponse.json({ data: mockEndpoints.filter((e) => e.project_id === projectId).map((e) => ({ ...e, auth_type: 'none' })) }),
-    ))
-    await renderAndOpen(user)
-    await user.click(choice('Use current settings'))
+    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user, 'https://other.test/v1/users')
+    await switchToCurrentEnvironment(user)
+    await openAuthTab(user)
+    expect(credential('Current login')).toBeDisabled()
 
-    expect(await screen.findByText(/Your current settings change nothing here/)).toBeInTheDocument()
-    // The line under the address names only what is really added: the endpoint has no authentication.
-    const target = screen.getByText(/Send goes to/)
-    expect(target).toHaveTextContent("It goes with the project's default headers.")
-    expect(target).not.toHaveTextContent(/login|authentication/)
-    expect(screen.queryByRole('button', { name: /Switch back to As recorded/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
   })
 
-  it('shows the swapped-in defaults and login on the Headers and Auth tabs, and the replaced hidden row', async () => {
+  it('says Not sent when a picked login can no longer go to the address, and sends no authorization then', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    await user.click(credential('Current login'))
+    expect(credential('Current login')).toBeChecked()
+
+    act(() => useUIStore.getState().setDraftUrl(tabId, 'https://other.test/v1/users'))
+
+    expect(await screen.findByText('Not sent')).toBeInTheDocument()
+    server.use(http.all('https://other.test/*', ({ request }) => {
+      targetCalls.push({ url: request.url, headers: request.headers })
+      return HttpResponse.json({})
+    }))
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
+  })
+
+  it('sends nothing of the project when the own-token draft was left on Inherit', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { Authorization: '[redacted]' } }]
+    await renderAndOpen(user, 'https://other.test/v1/users')
+    act(() => useUIStore.getState().setAuthDraft(tabId, 'inherit', { type: 'inherit' } as never))
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await user.click(within(await screen.findByRole('alert')).getByRole('button', { name: 'Send anyway' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBe('[redacted]')
+  })
+
+  it('judges the login by scheme as well: http on an environment\'s https host is another origin, and so is https on an http one', async () => {
+    const user = userEvent.setup()
+    // Cleartext: the same host name and the default port, but not the environment's scheme.
+    historyRows = [{ ...baseRow, url: 'http://staging.example.com/v1/users', request_headers: { Authorization: '[redacted]' } }]
+    await renderAndOpen(user, 'http://staging.example.com/v1/users')
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+    expect(credential('Current login')).toBeDisabled()
+  })
+
+  it('judges the login by scheme the other way round: an https address on an environment that is http', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectId}/environments`, () =>
+        HttpResponse.json({ data: [...environments, { id: 'env-dev', project_id: projectId, name: 'Dev', is_active: false, created_at: '', updated_at: '' }] }),
+      ),
+      originOf('env-dev', 'http://dev.example.com'),
+    )
+    historyRows = [{ ...baseRow, url: 'https://dev.example.com/v1/users', request_headers: { Authorization: '[redacted]' } }]
+    await renderAndOpen(user, 'https://dev.example.com/v1/users')
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+    expect(credential('Current login')).toBeDisabled()
+  })
+
+  it('does not read the project login\'s default OAuth 2.0 token for an own-token form that names no variable', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/environments/env-prod/variables`, () =>
+        HttpResponse.json({ data: [
+          { id: 'v-prod', environment_id: 'env-prod', key: 'origin', value: 'https://api.example.com', is_secret: false, created_at: '', updated_at: '' },
+          { id: 'v-tok', environment_id: 'env-prod', key: 'oauth2_access_token', value: 'STORED-DEFAULT-TOKEN', is_secret: true, created_at: '', updated_at: '' },
+        ] }),
+      ),
+    )
+    historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user, 'https://other.test/v1/users')
+    act(() => {
+      useUIStore.getState().setHistoryAuthMode(tabId, 'own')
+      useUIStore.getState().setAuthDraft(tabId, 'oauth2', { type: 'oauth2', grant_type: 'client_credentials' } as never)
+    })
+    server.use(http.all('https://other.test/*', ({ request }) => {
+      targetCalls.push({ url: request.url, headers: request.headers })
+      return HttpResponse.json({})
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
+    expect(document.body.textContent).not.toContain('STORED-DEFAULT-TOKEN')
+  })
+
+  it('holds the login to the final address: a session override that sends the swapped address elsewhere keeps the login at home', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
-    await switchToCurrent(user)
+    await switchToCurrentEnvironment(user)
+    await openAuthTab(user)
+    await waitFor(() => expect(credential('Current login')).toBeChecked())
+    // A session value for {{origin}} (the Base URL) now points the swapped address at a server nobody listed.
+    act(() => useUIStore.setState({ sessionOverrides: { origin: 'https://evil.test' } }))
+    server.use(http.all('https://evil.test/*', ({ request }) => {
+      targetCalls.push({ url: request.url, headers: request.headers })
+      return HttpResponse.json({})
+    }))
+
+    expect(await screen.findByText('Not sent')).toBeInTheDocument()
+    expect(screen.getByTitle(/^Address kept: it is not one of your environments \(by scheme, host and port\)/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    // The hidden Authorization is still in the request, so Send pauses on it and names it rather than sending the login.
+    const note = await screen.findByRole('alert')
+    await user.click(within(note).getByRole('button', { name: 'Send anyway' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].url).toContain('https://evil.test/')
+    expect(targetCalls[0].headers.get('authorization')).toBe('[redacted]')
+    expect(targetCalls[0].headers.get('authorization')).not.toContain(TOKEN)
+  })
+
+  it('holds the login to the final address after interpolation too: `h{{rest}}` that becomes another server', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user)
+    await switchToCurrentEnvironment(user)
+    await openAuthTab(user)
+    await user.click(credential('Current login'))
+    act(() => {
+      useUIStore.getState().setDraftUrl(tabId, 'h{{rest}}')
+      useUIStore.setState({ sessionOverrides: { rest: 'ttps://other.test/v1/users' } })
+    })
+    server.use(http.all('https://other.test/*', ({ request }) => {
+      targetCalls.push({ url: request.url, headers: request.headers })
+      return HttpResponse.json({})
+    }))
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(targetCalls).toHaveLength(1))
+    expect(targetCalls[0].url).toContain('other.test')
+    expect(targetCalls[0].headers.get('authorization')).toBeNull()
+  })
+
+  it('judges the login by host and port: the same host name on another port is another server', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, url: 'https://staging.example.com:8443/v1/users', request_headers: { Authorization: '[redacted]' } }]
+    await renderAndOpen(user, 'https://staging.example.com:8443/v1/users')
+    await openAuthTab(user)
+
+    await waitFor(() => expect(credential('My own token')).toBeChecked())
+    expect(credential('Current login')).toBeDisabled()
+  })
+
+  it('shows the swapped-in default header and the login on the Headers tab, and the replaced hidden row with a key icon', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await switchToCurrentEnvironment(user)
 
     await user.click((await screen.findAllByRole('tab', { name: /^Headers/ }))[0])
     expect(await screen.findByText('X-Tenant')).toBeInTheDocument()
     expect(screen.getByLabelText('Project-inherited auth header')).toBeInTheDocument()
-    expect(screen.getByText('replaced')).toBeInTheDocument()
+    expect(screen.getByText(/Hidden in History; not sent, your login sends this header instead/)).toBeInTheDocument()
+    expect(screen.queryByText('replaced')).not.toBeInTheDocument()
     expect(screen.queryByText(TOKEN)).not.toBeInTheDocument()
-
-    await user.click(screen.getAllByRole('tab', { name: /^Auth/ })[0])
-    expect(screen.getByText(/Send uses your Seller login/)).toBeInTheDocument()
-    expect(screen.queryByText(/Send as recorded adds no authentication/)).not.toBeInTheDocument()
-
-    await user.click(choice('As recorded'))
-    expect(screen.getByText(/Send as recorded adds no authentication/)).toBeInTheDocument()
   })
 
-  it('masks a value typed over another hidden header, and prints neither it nor the token in What changed or the saved row', async () => {
+  it('masks a value typed over another hidden header, and prints neither it nor the token in the chip or the saved row', async () => {
     const user = userEvent.setup()
     historyRows = [{ ...baseRow, request_headers: { Authorization: '[redacted]', 'X-Client': '[redacted]', 'X-Trace': 'abc' } }]
     await renderAndOpen(user)
-    await switchToCurrent(user)
+    await switchToCurrentEnvironment(user)
     const draft = useUIStore.getState().requestDrafts[tabId]
     const client = draft.headers.find((h) => h.key === 'X-Client')!
     act(() => useUIStore.getState().updateHeader(tabId, client.id, { value: 'REAL-CLIENT-KEY' }))
@@ -304,12 +533,12 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(JSON.stringify(saved[0])).not.toContain(TOKEN)
     expect(document.body.textContent).not.toContain('REAL-CLIENT-KEY')
     expect(document.body.textContent).not.toContain(TOKEN)
+    for (const el of document.querySelectorAll('[title]')) expect(el.getAttribute('title')).not.toContain('REAL-CLIENT-KEY')
   })
 
   it('sends a retyped Authorization as typed, saves it masked with no login name, and prints it nowhere', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
-    await switchToCurrent(user)
     const draft = useUIStore.getState().requestDrafts[tabId]
     const authorization = draft.headers.find((h) => h.key === 'Authorization')!
     act(() => useUIStore.getState().updateHeader(tabId, authorization.id, { value: 'Bearer TYPED-SECRET' }))
@@ -326,24 +555,10 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(document.body.textContent).not.toContain(TOKEN)
   })
 
-  it('has the strip follow the Send that was made, not the choice made after it', async () => {
-    const user = userEvent.setup()
-    await renderAndOpen(user)
-    await switchToCurrent(user)
-    await user.click(screen.getByRole('button', { name: 'Send request' }))
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} with your current settings · saved to History/)).toBeInTheDocument()
-
-    await user.click(choice('As recorded'))
-
-    expect(choice('As recorded')).toBeChecked()
-    expect(screen.getByText(/sent again at \d{1,2}:\d{2} with your current settings/)).toBeInTheDocument()
-  })
-
-  it('still stops a hidden header that nothing in the current settings replaces', async () => {
+  it('still stops a hidden header that the credential does not replace', async () => {
     const user = userEvent.setup()
     historyRows = [{ ...baseRow, request_headers: { 'X-Client': '[redacted]' } }]
     await renderAndOpen(user)
-    await switchToCurrent(user)
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -354,52 +569,117 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(saved).toHaveLength(0)
   })
 
-  it('offers Use current settings in the paused note when the hidden header is the login\'s own, and switches without sending', async () => {
+  it('marks a changed parameter in place: the old value struck through, an edge, a revert control, a dot on the tab and one chip', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, request_headers: { 'X-Trace': 'abc' } }]
+    await renderAndOpen(user)
+    await user.click((await screen.findAllByRole('tab', { name: /^Params/ }))[0])
+    expect(screen.queryByRole('button', { name: /^Revert parameter/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Revert all/ })).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().setDraftUrl(tabId, 'https://staging.example.com/v1/users?page=3'))
+
+    const revert = await screen.findByRole('button', { name: 'Revert parameter page' })
+    const row = revert.closest('.group\\/mark') as HTMLElement
+    expect(row).not.toBeNull()
+    expect(row.className).toContain('before:bg-amber-700')
+    expect(within(row).getByText('Changed from the recording, was 2')).toBeInTheDocument()
+    expect(within(row).getByTitle('2')).toHaveClass('line-through')
+    expect(screen.getByRole('tab', { name: /^Params.*changed from the recording/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '1 change from the recording. Revert all' })).toBeInTheDocument()
+    // No list of sentences on the page: the words live in the chip's tooltip only.
+    expect(screen.queryByText(/What changed/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Parameter page: changed from 2 to 3/)).not.toBeInTheDocument()
+
+    await user.click(revert)
+
+    await waitFor(() => expect(useUIStore.getState().requestDrafts[tabId].url).toBe('https://staging.example.com/v1/users?page=2'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Revert parameter page' })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /Revert all/ })).not.toBeInTheDocument()
+  })
+
+  it('offers one revert for a changed Raw body, outside the tab strip', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, method: 'POST', request_body: '[1,2]', request_headers: { 'Content-Type': 'application/json' } }]
+    await renderAndOpen(user)
+    await waitFor(() => expect(useUIStore.getState().bodyModes[tabId]).toBe('raw'))
+    act(() => useUIStore.getState().setDraftBody(tabId, '[1,2,3]'))
+
+    await user.click((await screen.findAllByRole('tab', { name: /^Body/ }))[0])
+    expect(screen.getByRole('tab', { name: /^Body.*changed from the recording/ })).toBeInTheDocument()
+    const revert = await screen.findByRole('button', { name: 'Revert body' })
+    expect(revert.closest('[role="tablist"]')).toBeNull()
+    await user.click(revert)
+
+    expect(useUIStore.getState().requestDrafts[tabId].body).toBe('[1,2]')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Revert body' })).not.toBeInTheDocument())
+  })
+
+  it('puts everything back with the chip: the address, the environment and the credential', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
+    await switchToCurrentEnvironment(user)
+    act(() => useUIStore.getState().setDraftUrl(tabId, 'https://staging.example.com/v1/users?page=9'))
+    await user.click(await screen.findByRole('button', { name: /changes? from the recording\. Revert all/ }))
+
+    expect(destination('As recorded')).toBeChecked()
+    expect(useUIStore.getState().requestDrafts[tabId].url).toBe(recordedUrl)
+    expect(useUIStore.getState().historyAuthModes[tabId]).toBe('none')
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Revert all/ })).not.toBeInTheDocument())
+  })
+
+  it('offers Log in again only after the tab\'s own Send that the current login sent got a 401, not for a recorded 401 shown on open', async () => {
+    const user = userEvent.setup()
+    server.use(http.all(/https:\/\/staging\.example\.com\/.*/, () => HttpResponse.json({ message: 'no' }, { status: 401 })))
+    historyRows = [{ ...baseRow, response_status_code: 401, response_body: '{"message":"Unauthenticated."}' }]
+    await renderAndOpen(user)
+    expect(await screen.findByText('401')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Log in again' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    const note = await screen.findByRole('alert')
-    expect(note).toHaveTextContent('Authorization')
-    await waitFor(() => expect(note).toHaveTextContent("Or send it with your current settings, which add your Seller login's authentication instead."))
-    expect(within(note).getByRole('button', { name: 'Send anyway' })).toBeInTheDocument()
-
-    await user.click(within(note).getByRole('button', { name: 'Use current settings' }))
-
-    await waitFor(() => expect(choice('Use current settings')).toBeChecked())
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(targetCalls).toHaveLength(0)
-    expect(saved).toHaveLength(0)
+    const button = await screen.findByRole('button', { name: 'Log in again' })
+    expect(button).toHaveAttribute('title', 'Log in again, then press Send')
   })
 
-  it('does not offer Use current settings for a hidden header the current settings would not replace', async () => {
+  it('judges Log in again by what the last Send carried, not by the choice made after it', async () => {
     const user = userEvent.setup()
-    historyRows = [{ ...baseRow, request_headers: { 'X-Client': '[redacted]' } }]
+    server.use(http.all(/https:\/\/staging\.example\.com\/.*/, () => HttpResponse.json({ message: 'no' }, { status: 401 })))
+    historyRows = [{ ...baseRow, request_headers: { 'X-Trace': 'abc' } }]
     await renderAndOpen(user)
-
+    await openAuthTab(user)
+    await user.click(credential('Current login'))
     await user.click(screen.getByRole('button', { name: 'Send request' }))
+    expect(await screen.findByRole('button', { name: 'Log in again' })).toBeInTheDocument()
 
-    const note = await screen.findByRole('alert')
-    expect(note).toHaveTextContent('X-Client')
-    expect(within(note).queryByRole('button', { name: 'Use current settings' })).not.toBeInTheDocument()
-    expect(note).not.toHaveTextContent('Or send it with your current settings')
+    // Changing the choice afterwards does not change what that Send carried.
+    await user.click(credential('No auth'))
+    expect(screen.getByRole('button', { name: 'Log in again' })).toBeInTheDocument()
+
+    // A Send with no auth gets no Log in again, even if the login is picked again afterwards.
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Log in again' })).not.toBeInTheDocument())
+    await user.click(credential('Current login'))
+    expect(screen.queryByRole('button', { name: 'Log in again' })).not.toBeInTheDocument()
   })
 
-  it('resets to As recorded when the tab is closed and opened again', async () => {
+  it('resets to the defaults when the tab is closed and opened again', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
-    await switchToCurrent(user)
-    expect(useUIStore.getState().historySendModes[tabId]).toBe('current')
+    await switchToCurrentEnvironment(user)
+    await openAuthTab(user)
+    await user.click(credential('My own token'))
+    expect(useUIStore.getState().historyAuthModes[tabId]).toBe('own')
 
     act(() => useUIStore.getState().closeTab(tabId))
     expect(useUIStore.getState().historySendModes[tabId]).toBeUndefined()
+    expect(useUIStore.getState().historyAuthModes[tabId]).toBeUndefined()
     await user.click(screen.getByRole('tab', { name: 'History' }))
     await user.click(await screen.findByText(recordedUrl))
     await user.click(screen.getByRole('button', { name: /Open in new tab/ }))
-    await screen.findByRole('radiogroup', { name: 'Send with' })
+    await screen.findByRole('radiogroup', { name: 'Send to' })
 
-    expect(choice('As recorded')).toBeChecked()
+    expect(destination('As recorded')).toBeChecked()
   })
 
   describe('production guard', () => {
@@ -410,8 +690,8 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     it('asks before a write to the selected production environment, and sends nothing until confirmed', async () => {
       const user = userEvent.setup()
       await renderAndOpen(user)
-      await switchToCurrent(user)
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      await switchToCurrentEnvironment(user)
+      await screen.findByTitle('Send goes to the Production environment')
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       const dialog = await screen.findByRole('dialog', { name: 'Send to a production environment?' })
@@ -431,8 +711,8 @@ describe('WorkspacePage — History tab, Use current settings', () => {
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       historyRows = [{ ...baseRow, url: 'https://api.example.com/v1/users?page=2', method: 'POST', request_body: '{"name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
       await renderAndOpen(user, 'https://api.example.com/v1/users?page=2')
-      await switchToCurrent(user)
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Staging environment)'))
+      await switchToCurrentEnvironment(user)
+      await screen.findByTitle('Send goes to the Staging environment')
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -441,24 +721,24 @@ describe('WorkspacePage — History tab, Use current settings', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
-    it('does not ask for a read, and still asks as recorded for a recorded production address', async () => {
+    it('still asks as recorded for a recorded production address', async () => {
       const user = userEvent.setup()
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       historyRows = [{ ...baseRow, url: 'https://api.example.com/v1/users', method: 'POST', request_body: '{"name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
       await renderAndOpen(user, 'https://api.example.com/v1/users')
 
-      await waitFor(() => expect(screen.getByText(/Send goes to/)).toHaveTextContent('(the Production environment)'))
+      await screen.findByTitle('Send goes to the Production environment')
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toBeInTheDocument()
       expect(targetCalls).toHaveLength(0)
     })
 
-    it('asks while a production environment’s address is still loading, in the current settings too', async () => {
+    it('asks while a production environment’s address is still loading, on Current environment too', async () => {
       const user = userEvent.setup()
       server.use(http.get(`${API}/environments/env-prod/variables`, () => new Promise<Response>(() => {})))
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       await renderAndOpen(user)
-      await user.click(choice('Use current settings'))
+      await switchToCurrentEnvironment(user)
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -466,12 +746,12 @@ describe('WorkspacePage — History tab, Use current settings', () => {
       expect(targetCalls).toHaveLength(0)
     })
 
-    it('asks when a production environment’s address failed to load, in the current settings too', async () => {
+    it('asks when a production environment’s address failed to load, on Current environment too', async () => {
       const user = userEvent.setup()
       server.use(http.get(`${API}/environments/env-prod/variables`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       await renderAndOpen(user)
-      await user.click(choice('Use current settings'))
+      await switchToCurrentEnvironment(user)
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
@@ -484,7 +764,7 @@ describe('WorkspacePage — History tab, Use current settings', () => {
       server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: mockProjects })))
       historyRows = [{ ...baseRow, url: 'https://other.test/v1/users', method: 'POST', request_body: '{"name":"Alice"}', request_headers: { 'Content-Type': 'application/json' } }]
       await renderAndOpen(user, 'https://other.test/v1/users')
-      await user.click(choice('Use current settings'))
+      await switchToCurrentEnvironment(user)
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 

@@ -36,9 +36,11 @@ interface AuthPanelProps {
   inheritedLabel?: string | null
   /** The area behind `inheritedLabel`; with it the name is a menu to switch that area's login. */
   inheritedAreaId?: string | null
+  /** Only these auth types are offered (a History tab's own token has no use for Inherit or No Auth). */
+  allowedTypes?: EndpointAuthType[]
 }
 
-export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null, inheritedAreaId = null }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null, inheritedAreaId = null, allowedTypes }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
@@ -87,7 +89,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">Auth Type</Label>
         <div className="flex flex-wrap gap-1">
-          {AUTH_TYPES.map((t) => (
+          {AUTH_TYPES.filter((t) => !allowedTypes || allowedTypes.includes(t.value)).map((t) => (
             <button
               key={t.value}
               onClick={() => handleTypeChange(t.value)}

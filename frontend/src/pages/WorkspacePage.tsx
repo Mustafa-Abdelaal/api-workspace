@@ -27,10 +27,8 @@ import { ContractView } from '@/features/dtos/components/ContractView'
 import { ContractWorkflowUsage } from '@/features/dtos/components/ContractWorkflowUsage'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
-import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
-import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
 import { HistoryTabHeader } from '@/components/journal/HistoryTabHeader'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
@@ -45,7 +43,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
-import type { RequestChangeLine } from '@/lib/requestChanges'
+import type { RequestChangeLine, RequestSnapshot } from '@/lib/requestChanges'
 import { useExecutionStore, type TabExecution } from '@/stores/executionStore'
 import { toast } from 'sonner'
 import { useEnvironmentList, useActivateEnvironment, useEnvironmentVariableList } from '@/features/variables/queries/useEnvironments'
@@ -549,7 +547,6 @@ export function WorkspacePage() {
 
   // Ctrl/Cmd+Shift+E cycles through these — scoped to the project whose endpoint is active.
   const { data: environments = [] } = useEnvironmentList(selectedProjectId)
-  const { data: authAreas = [] } = useAuthAreas(selectedProjectId ?? '')
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
 
   // First-run clarity: with exactly one project in the workspace, open it automatically
@@ -668,23 +665,18 @@ export function WorkspacePage() {
   const leaveFullScreenForChrome = useCallback(() => {
     if (fullScreen && activeTab) setResponseFullScreen(activeTab.id, false)
   }, [fullScreen, activeTab, setResponseFullScreen])
-  /** At most one note; shown only while it belongs to the active tab and the tab's execution
-   *  state is still the very object that was current at load time — every Send, error, Stop
-   *  or clear writes a new one, so any of them hides the note. */
-  const [historyLoadNote, setHistoryLoadNote] = useState<{
+  /** At most one load mark; shown only while it belongs to the active tab and the tab's execution state is
+   *  still the very object that was current at load time: every Send, error, Stop or clear writes a new one,
+   *  so any of them clears the marks. `before` is the tab as it was before the load (the editors mark changes
+   *  against it); `kept` the hidden values the load kept instead of restoring. */
+  const [historyLoad, setHistoryLoad] = useState<{
     tabId: string
-    lines: RequestChangeLine[]
+    before: RequestSnapshot
+    kept: RequestChangeLine[]
     pathWarnings: string[]
-    hasResponse: boolean
-    lastStatus: number | null
-    authIsLogin: boolean
-    loginSwitcherShown: boolean
     executionAtLoad: TabExecution | undefined
-    /** A just-created note takes focus once. */
-    justLoaded: boolean
   } | null>(null)
   const activeTabExecution = useExecutionStore((s) => s.tabs[activeTab?.id ?? ''])
-  const markHistoryNoteFocused = useCallback(() => setHistoryLoadNote((n) => (n && n.justLoaded ? { ...n, justLoaded: false } : n)), [])
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
   const [isEndpointModalOpen, setIsEndpointModalOpen] = useState(false)
 
@@ -950,6 +942,11 @@ export function WorkspacePage() {
         }}
         onOpenBaseUrlSettings={handleOpenBaseUrlSettings}
         onOpenBaseUrlVariable={handleOpenBaseUrlVariable}
+        historyLoad={
+          activeTab.type === 'endpoint' && historyLoad != null && historyLoad.tabId === activeTab.id && activeTabExecution === historyLoad.executionAtLoad
+            ? { before: historyLoad.before, kept: historyLoad.kept, pathWarnings: historyLoad.pathWarnings, onDismiss: () => setHistoryLoad(null) }
+            : undefined
+        }
       />
     </VariableOverrideProjectContext.Provider>
   )
@@ -967,7 +964,7 @@ export function WorkspacePage() {
       // Copy as cURL and the cURL preview use it until the tab sends one of its own.
       execution.setRecordedEntry(tabId, entry)
       if (entry.status === 0) {
-        execution.setError(tabId, 'This request failed before a response arrived, so History has no response for it.')
+        execution.setError(tabId, 'No response recorded: the request failed before one arrived.')
       } else {
         execution.setSuccess(tabId, entry.response)
       }
@@ -1067,7 +1064,7 @@ export function WorkspacePage() {
                       requestPanel
                     ) : activeHistory.isError ? (
                       <div className="flex-1 flex flex-col items-center justify-center gap-2 px-3 text-center">
-                        <p className="text-xs text-muted-foreground">This History row could not be loaded.</p>
+                        <p className="text-xs text-muted-foreground">Couldn’t load this row</p>
                         <button
                           type="button"
                           className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors"
@@ -1078,7 +1075,7 @@ export function WorkspacePage() {
                       </div>
                     ) : activeHistory.isSuccess ? (
                       <div className="flex-1 flex flex-col items-center justify-center gap-2 px-3 text-center">
-                        <p className="text-xs text-muted-foreground">This History row is no longer available. History keeps the latest 50 requests per endpoint.</p>
+                        <p className="text-xs text-muted-foreground" title="History keeps the latest 50 requests per endpoint.">Row no longer in History</p>
                         {activeEndpoint && (
                           <button
                             type="button"
@@ -1091,7 +1088,7 @@ export function WorkspacePage() {
                       </div>
                     ) : (
                       <div className="flex-1 flex items-center justify-center px-3 text-center">
-                        <p className="text-xs text-muted-foreground">Loading this History row…</p>
+                        <p className="text-xs text-muted-foreground">Loading…</p>
                       </div>
                     )}
                   </div>
@@ -1188,23 +1185,6 @@ export function WorkspacePage() {
                 <div className="flex-1 overflow-hidden flex flex-col">
                   {viewMode === 'run' && (
                     <>
-                      {!fullScreen
-                        && historyLoadNote != null
-                        && historyLoadNote.tabId === activeTab?.id
-                        // Still the execution state of the load — any later Send, error or Stop hides it.
-                        && activeTabExecution === historyLoadNote.executionAtLoad && (
-                          <HistoryLoadNote
-                            lines={historyLoadNote.lines}
-                            pathWarnings={historyLoadNote.pathWarnings}
-                            hasResponse={historyLoadNote.hasResponse}
-                            lastStatus={historyLoadNote.lastStatus}
-                            authIsLogin={historyLoadNote.authIsLogin}
-                            loginSwitcherShown={historyLoadNote.loginSwitcherShown}
-                            autoFocus={historyLoadNote.justLoaded}
-                            onFocused={markHistoryNoteFocused}
-                            onDismiss={() => setHistoryLoadNote(null)}
-                          />
-                        )}
                       {requestPanel}
                     </>
                   )}
@@ -1224,32 +1204,27 @@ export function WorkspacePage() {
                         const result = restoreFromHistory(entry)
                         if (!result) {
                           // The endpoint is still loading its journal — can't rebase onto it yet.
-                          toast.warning('This request could not be loaded yet: the endpoint is still loading. Try again in a moment.')
+                          toast.warning('Endpoint still loading. Try again.')
                           return
                         }
-                        // Response + status read here (in the click handler, not render) so the note
-                        // can detect a later Send and hide itself.
+                        // Read here (in the click handler, not render) so a later Send can clear the marks.
                         const execution = useExecutionStore.getState().tabs[activeTab.id]
-                        const response = execution?.response ?? null
                         const pathWarnings: string[] = []
                         if (!result.pathMatched) {
-                          pathWarnings.push('This request was sent to a different path than the endpoint has now — loaded it with the current path.')
+                          pathWarnings.push('This request was sent to a different path than the endpoint has now; it was loaded with the current path.')
                         }
                         if (result.pathVariablesChanged) {
                           pathWarnings.push("A variable in this endpoint's path has a different value now than when this was sent, so Send will go to the new address.")
                         }
-                        setHistoryLoadNote({
-                          tabId: activeTab.id,
-                          lines: result.lines,
-                          pathWarnings,
-                          hasResponse: response != null,
-                          lastStatus: response?.status ?? null,
-                          authIsLogin: result.authIsLogin,
-                          // The top-bar login menu (LoginSwitcher) shows only from the second login on.
-                          loginSwitcherShown: authAreas.reduce((n, a) => n + a.logins.length, 0) > 1,
-                          executionAtLoad: execution,
-                          justLoaded: true,
-                        })
+                        const kept = result.lines.filter((line) => line.kind === 'kept')
+                        const changed = result.lines.length - kept.length
+                        if (changed === 0 && pathWarnings.length === 0) {
+                          // A load that changes nothing still says so (and why), never a silent return to the same screen.
+                          setHistoryLoad(null)
+                          toast.info(kept.length > 0 ? 'Loaded. Hidden values were kept.' : 'Loaded. Nothing changed.')
+                        } else {
+                          setHistoryLoad({ tabId: activeTab.id, before: result.before, kept, pathWarnings, executionAtLoad: execution })
+                        }
                         setViewMode('run')
                       } : undefined}
                     />

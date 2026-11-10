@@ -12,6 +12,8 @@ import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
+import { RevertButton } from '@/components/journal/ChangeMarks'
 
 const EMPTY_HEADERS: RequestHeader[] = []
 
@@ -53,6 +55,9 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   const bodyMode     = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const setBodyMode  = useUIStore((s) => s.setBodyMode)
   const draftHeaders = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
+  // A History tab marks a body (or its mode) that differs from the recording with a revert control in the strip.
+  const marks = useChangeMarks()
+  const wholeBodyChange = marks?.lines.find((l) => l.location === 'bodyMode' || (l.location === 'body' && l.key === '' && l.kind !== 'kept'))
 
   const dtoQuery = useDTOQuery(endpointId ?? '')
   const dto = dtoQuery.data
@@ -124,8 +129,9 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   return (
     <div className="flex flex-col gap-0">
       {/* Mode toggle strip */}
+      <div className="flex items-center px-2 pt-2 pb-1">
       <div
-        className="flex items-center gap-0 px-2 pt-2 pb-1"
+        className="flex items-center gap-0"
         role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Body input mode"
       >
@@ -168,6 +174,12 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         >
           Raw
         </button>
+      </div>
+      {marks && wholeBodyChange && (
+        <span className="group/mark ml-auto">
+          <RevertButton always label="Revert body" onClick={() => marks.revert(wholeBodyChange)} />
+        </span>
+      )}
       </div>
 
       {/* Form mode */}

@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { X } from 'lucide-react'
+import { Terminal, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { RESPONSE_SIDE_MENU_DEFAULT_WIDTH, useUIStore } from '@/lib/store'
 import type { WorkspaceTab } from '@/lib/store'
@@ -92,8 +92,10 @@ export function ResponseSideMenu({ id, tab, endpoint, overlay, curlEditMode, onN
         </div>
         <div className="flex-1 min-h-0 flex flex-col overflow-y-auto">
           {curlEditMode && (
-            <p className="p-3 text-xs text-muted-foreground">
-              The request is being edited as cURL in the bar above. Apply or cancel it to use these editors.
+            <p className="p-3 inline-flex items-center gap-1.5 text-xs text-muted-foreground" title="The request is being edited as cURL in the bar above. Apply or cancel it to use these editors.">
+              <Terminal size={12} aria-hidden="true" />
+              cURL edit open
+              <span className="sr-only">: the request is being edited as cURL in the bar above. Apply or cancel it to use these editors.</span>
             </p>
           )}
           {endpoint ? (

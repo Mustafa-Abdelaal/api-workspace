@@ -1,9 +1,12 @@
+import { Fragment } from 'react'
 import { Plus, X, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import type { FormBodyRow } from '@/types/request'
+import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
+import { ChangedValueLine, GhostRow, CHANGED_ROW_CLASS } from '@/components/journal/ChangeMarks'
 
 const EMPTY_ROWS: FormBodyRow[] = []
 
@@ -26,6 +29,8 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
   const removeUrlencodedRow     = useUIStore((s) => s.removeUrlencodedRow)
   const loadUrlencodedRowsFromForm = useUIStore((s) => s.loadUrlencodedRowsFromForm)
   const variableSuggestions = useAllVariableSuggestions(projectId)
+  // A History tab marks what differs from its recording on the row (null in every other tab).
+  const marks = useChangeMarks()
 
   const hasFormRows = formRows.some((r) => r.key.trim())
 
@@ -58,13 +63,17 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
       </div>
 
       {/* Rows */}
-      {rows.map((row) => (
+      {rows.map((row) => {
+        const mark = marks ? lineForRow(marks.lines, 'body', row, rows) : null
+        return (
+        <Fragment key={row.id}>
         <div
-          key={row.id}
           className={cn(
-            'grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
+            'group/mark grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
             !row.enabled && 'opacity-50',
+            mark && CHANGED_ROW_CLASS,
           )}
+          title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
         >
           {/* Enabled toggle */}
           <input
@@ -107,6 +116,12 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
             <X size={12} />
           </button>
         </div>
+        {marks && mark && <ChangedValueLine line={mark} label={`Revert row ${row.key}`} onRevert={() => marks.revert(mark)} />}
+        </Fragment>
+        )
+      })}
+      {marks && ghostLines(marks.lines, 'body', rows).map((line) => (
+        <GhostRow key={`${line.key}:${line.index}`} line={line} onRestore={() => marks.revert(line)} />
       ))}
 
       {/* Footer actions */}

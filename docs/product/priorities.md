@@ -71,6 +71,8 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 53 | UX-readable-json-matches-tree | P3 | S–M | proposed (only if the owner says yes) | Owner question: History rows and Examples read JSON through `JsonBlock`/ReadableJson; should they get the same raw-JSON look as the new response tree? |
 | 54 | UX-scratchpad-no-project-404s | P3 | S | proposed | Found in the live walk (it predates the full-screen work): the Scratchpad with no project selected requests `/api/projects//environments`, `/variables` and `/variable-overrides` and logs 404s; treat an empty project id like `null` in those hooks. |
 | 55 | UX-response-tree-roving-focus | P3 | M | proposed | Found by the accessibility review of the response tree follow-ups: every row is its own tab stop and labelled group, noisy on a 3,000-row response; make the tree one tab stop moved with the arrow keys. |
+| 56 | UX-history-tab-raw-body-inline-diff | P3 | M | proposed | Found by the product review of the in-place change marks: a changed Raw body in a History tab (and after Load into Run) only gets a dot and a revert; show a read-only inline text diff behind a toolbar toggle. |
+| 57 | UX-history-tab-login-mismatch | P2 | S | proposed | Found by the product review of the History tab's Auth tab: the tab sends the current login, but the row may have been recorded with another one; an amber dot *Recorded with Seller* and a one-click switch (users.md pain theme 6). |
 
 ## Waiting on the owner
 

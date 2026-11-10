@@ -20,7 +20,7 @@
                 "--browser",
                 "chromium",
                 "--executable-path",
-                "/home/mustafa/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome",
+                "/home/mustafa/.cache/ms-playwright/chromium-1252/chrome-linux64/chrome",
                 "--headless",
                 "--no-sandbox"
             ]

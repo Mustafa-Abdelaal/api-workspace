@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { ExecutionStatus, ExecutionResponse, ExecutionRequest, JournalEntry } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
+import type { HistoryAuthMode } from '@/lib/historySettings'
 
 export interface TabExecution {
   status: ExecutionStatus
@@ -33,6 +34,9 @@ export interface HistorySave {
   /** What the Send went out with: the request as recorded, or the current settings swapped in. The strip
    *  tells it, whatever the tab's choice is by then. */
   settings: 'recorded' | 'current'
+  /** The credential the Send really carried: the project's login, a token of the user's own, or none (also when
+   *  the login was held back from an address that is none of the project's environments). */
+  auth: HistoryAuthMode
 }
 
 export interface CredentialKeys {

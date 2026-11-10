@@ -1,9 +1,9 @@
-import { ArrowUpRight, History } from 'lucide-react'
+import { AlertTriangle, ArrowUpRight, Check, History, Loader2, Lock } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
 import type { JournalEntry } from '@/types/execution'
-import { recordedStripText, type SentAgain } from '@/lib/historyTab'
+import { recordedFacts, sentAgainOf, type SentAgain } from '@/lib/historyTab'
 
 interface HistoryTabHeaderProps {
   tabId: string
@@ -11,9 +11,10 @@ interface HistoryTabHeaderProps {
   entry: JournalEntry | undefined
 }
 
-/** The strip above a History tab's request panel — names the entry and its endpoint,
- *  says plainly whether the request was sent again (and when), and links back to the endpoint.
- *  Takes the place of the endpoint tab's Run/Contract/Examples/History row. */
+/** The thin strip above a History tab's request panel: the recording's facts (when, who, which login), a small
+ *  chip once the tab has sent the request again, a lock saying edits are not saved to the endpoint, and an icon
+ *  button back to the endpoint. The sentences live in tooltips. Takes the place of the endpoint tab's
+ *  Run/Contract/Examples/History row. */
 export function HistoryTabHeader({ tabId, endpoint, entry }: HistoryTabHeaderProps) {
   const openTab = useUIStore((s) => s.openTab)
   // The tab holds the recording's own request until its first Send replaces it (`lastExecutedRequest`
@@ -29,32 +30,46 @@ export function HistoryTabHeader({ tabId, endpoint, entry }: HistoryTabHeaderPro
     recorded && execution?.lastExecutedRequest && execution.lastExecutedRequest !== recorded.request
       ? { at: execution.lastExecutedAt ?? '', sending: execution.status === 'loading', failed: own?.noResponse ?? false, saved: own?.saved ?? null, settings: own?.settings ?? 'recorded' }
       : null
-  const stripText = entry ? recordedStripText(entry, sentAgain) : null
+  const sent = sentAgain ? sentAgainOf(sentAgain) : null
   const endpointLabel = endpoint ? endpoint.name || endpoint.path : null
+  const facts = entry ? recordedFacts(entry) : null
 
   return (
     <div className="h-8 shrink-0 flex items-center gap-2 px-3 border-b border-border bg-background min-w-0">
-      <History size={11} className="shrink-0 text-muted-foreground" />
+      <History size={11} className="shrink-0 text-muted-foreground" aria-hidden="true" />
       <span className="shrink-0 text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
         History
       </span>
-      {entry ? (
-        <span className="text-xs text-muted-foreground truncate" title={stripText ?? undefined}>
-          {stripText}
+      {facts ? (
+        <span className="text-xs text-muted-foreground truncate" title={`Recorded ${facts}`}>
+          {facts}
+          <span className="sr-only">{sent ? `. ${sent.detail}` : '. Not sent again'}</span>
         </span>
       ) : (
-        <span className="text-xs text-muted-foreground truncate">History of {endpointLabel ?? 'endpoint'}</span>
+        <span className="text-xs text-muted-foreground truncate">{endpointLabel ?? 'endpoint'}</span>
       )}
-      <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">Edits here aren’t saved to the endpoint</span>
+      {sent && (
+        <span
+          className={`shrink-0 inline-flex items-center gap-1 h-5 px-1.5 rounded border text-[10px] font-mono ${sent.problem ? 'border-amber-700/40 text-amber-800 dark:border-amber-400/40 dark:text-amber-400' : 'border-border text-muted-foreground'}`}
+          title={sent.detail}
+        >
+          {sent.problem ? <AlertTriangle size={10} aria-hidden="true" /> : sentAgain?.sending ? <Loader2 size={10} className="animate-spin" aria-hidden="true" /> : <Check size={10} aria-hidden="true" />}
+          {sent.label}
+        </span>
+      )}
+      <span className="ml-auto shrink-0 text-muted-foreground" title="Edits here aren’t saved to the endpoint">
+        <Lock size={11} aria-hidden="true" />
+        <span className="sr-only">Edits here aren’t saved to the endpoint</span>
+      </span>
       {endpoint && (
         <button
           type="button"
-          className="shrink-0 flex items-center gap-1 h-6 px-2 rounded text-[11px] font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
+          className="shrink-0 flex items-center justify-center h-6 w-6 rounded text-muted-foreground hover:text-foreground hover:bg-muted/50 transition-colors"
           onClick={() => openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: endpoint.project_id })}
-          title="Open the endpoint's own tab"
+          title="Open endpoint"
+          aria-label="Open endpoint"
         >
-          <ArrowUpRight size={11} />
-          Open endpoint
+          <ArrowUpRight size={12} aria-hidden="true" />
         </button>
       )}
     </div>

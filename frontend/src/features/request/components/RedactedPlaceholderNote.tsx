@@ -9,23 +9,27 @@ interface RedactedPlaceholderNoteProps {
   /** Opens the Run view's tab that holds the field. */
   onOpenField: (location: RedactedFieldLocation) => void
   onSendAnyway: () => void
-  /** A History tab sending as recorded, where the current settings would replace a paused field: the sentence
-   *  that says what they add, and the button that switches the tab to them (it never sends). */
-  currentSettingsOffer?: { sentence: string; onUse: () => void }
 }
+
+const EXPLANATION =
+  "History and Examples keep [redacted] in place of a password or token. Type the real value, or send it as it is. A History tab can also send with your current login: see its Auth tab."
 
 /**
  * The Run view's pause before a Send whose request still holds `[redacted]`, the placeholder a shared
  * copy (History, an Example) keeps in place of a password or token (UX-send-redacted-placeholder).
- * Names each field and opens its tab; **Send anyway** sends it as it is, for the rare request where
- * that text is meant.
+ * One line: names each field and opens its tab; **Send anyway** sends it as it is, for the rare request
+ * where that text is meant. The longer explanation is the tooltip.
  */
-export function RedactedPlaceholderNote({ fields, onOpenField, onSendAnyway, currentSettingsOffer }: RedactedPlaceholderNoteProps) {
+export function RedactedPlaceholderNote({ fields, onOpenField, onSendAnyway }: RedactedPlaceholderNoteProps) {
   return (
-    <div role="alert" className="flex items-start gap-2 rounded-sm border border-amber-600/40 bg-amber-600/10 px-3 py-2 mx-3 mb-2 dark:border-amber-400/40 dark:bg-amber-400/10">
-      <AlertTriangle size={14} className="mt-0.5 shrink-0 text-amber-800 dark:text-amber-400" />
-      <p className="flex-1 text-xs text-amber-800 dark:text-amber-400">
-        Not sent yet:{' '}
+    <div
+      role="alert"
+      title={EXPLANATION}
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-sm border border-amber-600/40 bg-amber-600/10 px-3 py-1.5 mx-3 mb-2 dark:border-amber-400/40 dark:bg-amber-400/10"
+    >
+      <AlertTriangle size={14} className="shrink-0 text-amber-800 dark:text-amber-400" aria-hidden="true" />
+      <p className="flex-1 basis-48 min-w-0 break-words text-xs text-amber-800 dark:text-amber-400">
+        Not sent:{' '}
         {fields.map((field, i) => (
           <span key={`${field.location}:${field.name}`}>
             {i > 0 && ', '}
@@ -39,20 +43,12 @@ export function RedactedPlaceholderNote({ fields, onOpenField, onSendAnyway, cur
             </button>
           </span>
         ))}{' '}
-        {fields.length === 1 ? 'still holds' : 'still hold'} <span className="font-mono">[redacted]</span>, the
-        placeholder History and Examples keep instead of a password or token. Type the real value, or send it as it is.
-        {currentSettingsOffer && <> {currentSettingsOffer.sentence}</>}
+        still <span className="font-mono">[redacted]</span>
+        <span className="sr-only">. {EXPLANATION}</span>
       </p>
-      <div className="flex shrink-0 items-center gap-1.5">
-        {currentSettingsOffer && (
-          <Button type="button" variant="outline" size="xs" onClick={currentSettingsOffer.onUse}>
-            Use current settings
-          </Button>
-        )}
-        <Button type="button" variant="outline" size="xs" onClick={onSendAnyway}>
-          Send anyway
-        </Button>
-      </div>
+      <Button type="button" variant="outline" size="xs" onClick={onSendAnyway}>
+        Send anyway
+      </Button>
     </div>
   )
 }

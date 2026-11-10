@@ -1340,7 +1340,7 @@ describe('RequestPanel', () => {
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
       const note = await screen.findByRole('alert')
-      expect(note).toHaveTextContent('Not sent yet: X-Session still holds [redacted]')
+      expect(note).toHaveTextContent('Not sent: X-Session still [redacted]')
       expect(within(note).getByRole('button', { name: 'X-Session' })).toBeInTheDocument()
       expect(sent).toEqual([])
 
@@ -1349,7 +1349,7 @@ describe('RequestPanel', () => {
 
       await user.click(screen.getByRole('button', { name: 'Send anyway' }))
       await waitFor(() => expect(sent).toEqual(['[redacted]']))
-      expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Not sent:/)).not.toBeInTheDocument()
     })
 
     it('clears the [redacted] note once the field has a real value, and sends without pausing', async () => {
@@ -1370,14 +1370,14 @@ describe('RequestPanel', () => {
       renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       await user.click(screen.getByRole('button', { name: 'Send request' }))
-      await screen.findByText(/Not sent yet/)
+      await screen.findByText(/Not sent:/)
 
       act(() =>
         useUIStore.setState((state) => ({
           requestDrafts: { ...state.requestDrafts, [ep1.id]: { ...state.requestDrafts[ep1.id], headers: [{ id: 'h1', key: 'X-Session', value: 'sess-123', enabled: true }] } },
         })),
       )
-      await waitFor(() => expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument())
+      await waitFor(() => expect(screen.queryByText(/Not sent:/)).not.toBeInTheDocument())
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
       await waitFor(() => expect(sent).toEqual(['sess-123']))
@@ -1852,7 +1852,7 @@ describe('RequestPanel', () => {
       await user.keyboard('{Control>}{Enter}{/Control}')
 
       await waitFor(() => expect(sent).toEqual(['sess-123']))
-      expect(screen.queryByText(/Not sent yet/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Not sent:/)).not.toBeInTheDocument()
     })
   })
 })
