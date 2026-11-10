@@ -651,7 +651,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     // A submit fires synchronously on the click, so this check needs no wait for a save request.
     const onSubmit = vi.fn()
     ;(screen.getByLabelText('Workflow name').closest('form') as HTMLFormElement).addEventListener('submit', onSubmit)
-    await userEvent.click(screen.getByRole('button', { name: 'Expand errors.name' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Expand errors.name (2 items)' }))
 
     expect(onSubmit).not.toHaveBeenCalled()
     expect(screen.getByText('Name is too short.')).toBeInTheDocument()

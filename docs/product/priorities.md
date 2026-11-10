@@ -70,6 +70,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 52 | UX-history-tab-compare-recorded | P2 | S–M | proposed | Found by the end-of-run product review of the History tab: after a Send the recorded response is replaced; a Now / Recorded switch lets the user compare yesterday's answer with today's (users.md pain theme 6). |
 | 53 | UX-readable-json-matches-tree | P3 | S–M | proposed (only if the owner says yes) | Owner question: History rows and Examples read JSON through `JsonBlock`/ReadableJson; should they get the same raw-JSON look as the new response tree? |
 | 54 | UX-scratchpad-no-project-404s | P3 | S | proposed | Found in the live walk (it predates the full-screen work): the Scratchpad with no project selected requests `/api/projects//environments`, `/variables` and `/variable-overrides` and logs 404s; treat an empty project id like `null` in those hooks. |
+| 55 | UX-response-tree-roving-focus | P3 | M | proposed | Found by the accessibility review of the response tree follow-ups: every row is its own tab stop and labelled group, noisy on a 3,000-row response; make the tree one tab stop moved with the arrow keys. |
 
 ## Waiting on the owner
 

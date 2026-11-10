@@ -18,6 +18,11 @@ function revealActions(path: string) {
   act(() => screen.getByRole('group', { name: path }).focus())
 }
 
+/** userEvent.setup() replaces navigator.clipboard with its own stub; put the mock back after calling it. */
+function restoreClipboardMock() {
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: writeTextMock }, configurable: true })
+}
+
 describe('JsonTreeNode', () => {
   beforeEach(() => {
     Object.defineProperty(navigator, 'clipboard', {
@@ -109,7 +114,7 @@ describe('JsonTreeNode', () => {
     expect(screen.queryByText((_, el) => el?.textContent === '"a":')).not.toBeInTheDocument()
 
     // Manually re-expand the root via its own toggle — no new expandToken involved
-    await user.click(screen.getByRole('button', { name: 'Expand response' }))
+    await user.click(screen.getByRole('button', { name: 'Expand response (1 field)' }))
     expect(screen.getByText((_, el) => el?.textContent === '"a":')).toBeInTheDocument()
 
     // Re-rendering with the same (unchanged) token/target must not stomp the manual toggle
@@ -236,6 +241,48 @@ describe('JsonTreeNode', () => {
       await user.tab()
       expect(screen.getByRole('group', { name: 'b' })).toHaveFocus()
       expect(within(screen.getByRole('group', { name: 'a' })).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('lets a keyboard user reach Copy JSON path on an empty {} or [] row, which has no fold button', async () => {
+      const user = userEvent.setup()
+      restoreClipboardMock()
+      renderWithProviders(<JsonTreeNode value={{ o: {}, l: [] }} expandToken={0} expandTarget={true} />)
+      await user.tab() // root fold button
+      await user.tab()
+      expect(screen.getByRole('group', { name: 'o' })).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
+      fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
+      expect(writeTextMock).toHaveBeenLastCalledWith('o')
+      await user.tab()
+      expect(screen.getByRole('group', { name: 'l' })).toHaveFocus()
+    })
+
+    it('lets a keyboard user reach Copy JSON path on a matching container while the search has text', async () => {
+      const user = userEvent.setup()
+      restoreClipboardMock()
+      renderWithProviders(<JsonTreeNode value={{ items: { a: 1 }, other: 2 }} filterQuery="items" />)
+      // The fold buttons are disabled while searching, so the matching row is its own tab stop.
+      const row = screen.getByRole('group', { name: 'items' })
+      await user.tab()
+      expect(row).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
+      fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
+      expect(writeTextMock).toHaveBeenLastCalledWith('items')
+    })
+
+    it('keeps the fold button as the only tab stop of a foldable container row when not searching', () => {
+      renderWithProviders(<JsonTreeNode value={{ items: { a: 1 } }} expandToken={0} expandTarget={true} />)
+      expect(screen.queryByRole('group', { name: 'items' })).not.toBeInTheDocument()
+    })
+
+    it('draws the focus ring of an action button inset, so a row that clips its overflow still shows it', () => {
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      revealActions('a')
+      for (const name of ['Copy value', 'Copy JSON path', 'Use as variable']) {
+        expect(screen.getByRole('button', { name })).toHaveClass('focus-visible:ring-inset')
+      }
     })
 
     it('keeps the actions mounted while the Use as variable popover is open, even after the pointer leaves', async () => {
@@ -473,6 +520,20 @@ describe('JsonTreeNode', () => {
       expect(screen.getAllByTitle('text').map((el) => el.textContent)).toEqual(['""'])
       expect(screen.queryByRole('button', { name: 'Expand o' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Collapse o' })).not.toBeInTheDocument()
+    })
+
+    it('puts the size of a folded marker in the fold button name, keeping the path', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={{ list: [1, 2, 3], one: { a: 1 }, many: { a: 1, b: 2 } }} />)
+      await user.click(screen.getByRole('button', { name: 'Collapse list' }))
+      await user.click(screen.getByRole('button', { name: 'Collapse one' }))
+      await user.click(screen.getByRole('button', { name: 'Collapse many' }))
+      expect(screen.getByRole('button', { name: 'Expand list (3 items)' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('button', { name: 'Expand one (1 field)' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Expand many (2 fields)' })).toBeInTheDocument()
+      // An open row's name carries no size.
+      await user.click(screen.getByRole('button', { name: 'Expand many (2 fields)' }))
+      expect(screen.getByRole('button', { name: 'Collapse many' })).toBeInTheDocument()
     })
 
     it('tells a folded marker apart only through a hover title, never visible text', async () => {

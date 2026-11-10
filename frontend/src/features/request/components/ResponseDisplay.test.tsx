@@ -230,7 +230,7 @@ describe('ResponseDisplay — dual-mode viewer', () => {
     expect(screen.getByText('{…}')).toBeInTheDocument()
 
     // Expand again
-    const expandUser = screen.getByRole('button', { name: 'Expand user' })
+    const expandUser = screen.getByRole('button', { name: 'Expand user (2 fields)' })
     expect(expandUser).toHaveAttribute('aria-expanded', 'false')
     await user.click(expandUser)
     expect(screen.getByText('Bob')).toBeInTheDocument()

@@ -835,3 +835,8 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 **Status:** proposed. **Found:** 2026-11-10 during the live walk of the full-screen response work; it predates those slices. **Level:** P3. **Size:** S.
 **Problem:** with no project selected, the Scratchpad's Params and Body editors are given `projectId=""`, and the variable hooks they use (`useEnvironmentList`, `useProjectVariableList`, the variable-overrides query) only skip a `null` id, so they request `/api/projects//environments`, `/variables` and `/variable-overrides` and log 404s in the console (21 in one run). Unchanged since before 2026-11-09 (`ScratchpadPanel` passed `projectId=""` already).
 **Recommended shape:** treat an empty id like `null` in those hooks' `enabled` (`!!projectId`), as `useAuthAreas` and `useProjectDefaultHeaders` already do.
+
+### UX-response-tree-roving-focus One tab stop for the response tree, moved with the arrow keys
+**Status:** proposed. **Found:** 2026-11-10 by the accessibility review of the response tree follow-ups. **Level:** P3. **Size:** M.
+**Problem:** every value row of the response tree is its own tab stop and its own labelled group (named by its JSON path), so on a 3,000-row response a keyboard user tabs through thousands of stops and a screen reader announces a group per row.
+**Recommended shape:** the tree becomes one tab stop with roving focus (Up/Down move between rows, Left/Right fold and unfold, Enter or the row's action keys reach Copy value, Copy JSON path and Use as variable), the way a file tree works, and the per-row group labels go away.

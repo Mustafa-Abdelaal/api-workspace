@@ -80,7 +80,8 @@ function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: 
  * big response has thousands of rows; mounting four buttons (one with three mutation hooks and
  * a popover) on every one of them froze "Expand all". State lives in each row, so moving
  * between rows re-renders two rows, not the tree. Focus is tracked on the row, which a keyboard
- * user reaches with Tab (leaf rows are tab stops; container rows have their fold button). */
+ * user reaches with Tab (leaf rows are tab stops; container rows have their fold button, or are tab stops
+ * themselves when that button can't take focus). */
 function useRowActions() {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
@@ -99,8 +100,14 @@ function useRowActions() {
   }
 }
 
-/** Reveal for a row action that is mounted only while its row is active: visible as soon as it mounts. */
-const ACTION_VISIBLE = 'opacity-100'
+/** Reveal for a row action that is mounted only while its row is active: visible as soon as it mounts. The focus
+ * ring is inset because a leaf row's `content-visibility:auto` clips anything drawn outside its box, and each
+ * button is exactly one row tall, so the browser's outside outline would show only left and right. */
+const ACTION_VISIBLE = 'opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring'
+
+/** A row that is itself a tab stop (a leaf row, or a container row with no focusable fold button), so a keyboard
+ * user can reach its actions: they mount when it gains focus. */
+const ROW_TAB_STOP = 'rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 interface JsonTreeNodeProps {
   value: unknown
@@ -190,7 +197,7 @@ export function JsonTreeNode({
       <div
         className={cn(
           'group flex items-start gap-1 min-h-6 [content-visibility:auto] [contain-intrinsic-size:auto_24px]',
-          path && 'rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          path && ROW_TAB_STOP,
         )}
         {...(path ? { tabIndex: 0, role: 'group', 'aria-label': path, ...rowHandlers } : {})}
       >
@@ -225,7 +232,10 @@ export function JsonTreeNode({
               depth <= contractMaxDepth && resourceFieldNames?.has(keyName) && (
                 <button
                   type="button"
-                  className="shrink-0 w-6 h-6 flex items-center justify-center opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                  className={cn(
+                    'shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
+                    ACTION_VISIBLE,
+                  )}
                   onClick={() => onNavigateToContractField(resourceId, keyName)}
                   aria-label="View in contract"
                   title={`View "${keyName}" in the Contract tab`}
@@ -277,6 +287,9 @@ export function JsonTreeNode({
     ? `${entries.length} ${entries.length === 1 ? 'item' : 'items'}`
     : `${entries.length} ${entries.length === 1 ? 'field' : 'fields'}`
   const comma = !last && <span className="text-muted-foreground">,</span>
+  // The fold button is the container row's tab stop. A row with no focusable fold button (an empty `{}`/`[]`,
+  // or any row while the search has text, which disables the button) is a tab stop itself, like a leaf row.
+  const rowIsTabStop = !!path && (isEmpty || !!trimmedFilter)
 
   // The gutter column: a fold button on rows that can fold, otherwise a blank 24px span so
   // every row's key starts at the same x.
@@ -289,7 +302,8 @@ export function JsonTreeNode({
       type="button"
       onClick={() => setExpanded((e) => !e)}
       aria-expanded={isExpanded}
-      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}`}
+      // A folded row's size is in its name too: the title on the `{…}` marker is for the mouse only.
+      aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}${isExpanded ? '' : ` (${foldedSummary})`}`}
       disabled={!!trimmedFilter}
       className={cn(
         'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
@@ -311,7 +325,11 @@ export function JsonTreeNode({
 
   return (
     <div>
-      <div className="group flex items-start gap-1 min-h-6" {...rowHandlers}>
+      <div
+        className={cn('group flex items-start gap-1 min-h-6', rowIsTabStop && ROW_TAB_STOP)}
+        {...rowHandlers}
+        {...(rowIsTabStop ? { tabIndex: 0, role: 'group', 'aria-label': path } : {})}
+      >
         {gutter}
         {keySpan}
         {isEmpty ? (
@@ -322,8 +340,8 @@ export function JsonTreeNode({
         ) : isExpanded ? (
           <span className="font-mono text-xs text-muted-foreground py-1">{openBracket}</span>
         ) : (
-          // The folded marker stays raw JSON; its size is only a hover tooltip, so a long list of
-          // `{…}` rows can still be told apart without changing what is shown.
+          // The folded marker stays raw JSON; its size is a hover tooltip for the mouse and part of the
+          // fold button's name for keyboard and screen-reader users.
           <span className="font-mono text-xs text-muted-foreground py-1" title={foldedSummary}>
             {foldedBracket}
             {comma}

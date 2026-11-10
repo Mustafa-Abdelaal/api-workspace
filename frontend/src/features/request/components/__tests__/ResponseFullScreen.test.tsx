@@ -126,6 +126,32 @@ describe('Full-screen response', () => {
     expect(isFullScreen()).toBe(true)
   })
 
+  it('leaves on Esc from a checkbox or radio, but only leaves the field from a text input', async () => {
+    const user = userEvent.setup()
+    await renderPanel()
+    await user.click(fullScreenButton())
+    const region = screen.getByRole('region', { name: 'Response full screen' })
+
+    const text = document.createElement('input')
+    text.type = 'text'
+    region.appendChild(text)
+    text.focus()
+    await user.keyboard('{Escape}')
+    expect(isFullScreen()).toBe(true)
+    expect(region).toHaveFocus()
+
+    for (const type of ['checkbox', 'radio']) {
+      const control = document.createElement('input')
+      control.type = type
+      region.appendChild(control)
+      control.focus()
+      await user.keyboard('{Escape}')
+      expect(isFullScreen(), type).toBe(false)
+      await user.click(fullScreenButton())
+    }
+    text.remove()
+  })
+
   it('keeps the side menu open or closed across leaving and entering again', async () => {
     const user = userEvent.setup()
     await renderPanel()
