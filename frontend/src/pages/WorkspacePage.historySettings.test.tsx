@@ -128,7 +128,7 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(within(group).getAllByRole('radio').map((r) => r.getAttribute('value'))).toEqual(['recorded', 'current'])
     expect(choice('As recorded')).toBeChecked()
     expect(choice('Use current settings')).not.toBeChecked()
-    expect(group).toHaveAccessibleDescription(/repeats exactly what was sent then/)
+    expect(within(group).getByRole('radio', { name: 'As recorded' }).closest('label')).toHaveAttribute('title', expect.stringMatching(/exactly as it was sent then/))
     expect(await screen.findByText('https://staging.example.com/v1/users')).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: 'Current settings swapped in' })).not.toBeInTheDocument()
   })
@@ -151,10 +151,10 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     await switchToCurrent(user)
 
     const list = screen.getByRole('list', { name: 'Current settings swapped in' })
-    await waitFor(() => expect(list).toHaveTextContent('(your Production environment) instead of'))
+    await waitFor(() => expect(list).toHaveTextContent('(Production)'))
     const lines = within(list).getAllByRole('listitem').map((li) => li.textContent)
     expect(lines).toEqual([
-      'Address: now https://api.example.com/v1/users (your Production environment) instead of https://staging.example.com/v1/users (your Staging environment)',
+      'Address: changed from https://staging.example.com/v1/users (Staging) to https://api.example.com/v1/users (Production)',
       'Authorization: hidden in History; now sent with your Seller login',
       "Header X-Tenant: added from your project's default headers",
     ])
@@ -352,6 +352,38 @@ describe('WorkspacePage — History tab, Use current settings', () => {
     expect(note).toHaveTextContent('[redacted]')
     expect(targetCalls).toHaveLength(0)
     expect(saved).toHaveLength(0)
+  })
+
+  it('offers Use current settings in the paused note when the hidden header is the login\'s own, and switches without sending', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent('Authorization')
+    await waitFor(() => expect(note).toHaveTextContent("Or send it with your current settings, which add your Seller login's authentication instead."))
+    expect(within(note).getByRole('button', { name: 'Send anyway' })).toBeInTheDocument()
+
+    await user.click(within(note).getByRole('button', { name: 'Use current settings' }))
+
+    await waitFor(() => expect(choice('Use current settings')).toBeChecked())
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(targetCalls).toHaveLength(0)
+    expect(saved).toHaveLength(0)
+  })
+
+  it('does not offer Use current settings for a hidden header the current settings would not replace', async () => {
+    const user = userEvent.setup()
+    historyRows = [{ ...baseRow, request_headers: { 'X-Client': '[redacted]' } }]
+    await renderAndOpen(user)
+
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    const note = await screen.findByRole('alert')
+    expect(note).toHaveTextContent('X-Client')
+    expect(within(note).queryByRole('button', { name: 'Use current settings' })).not.toBeInTheDocument()
+    expect(note).not.toHaveTextContent('Or send it with your current settings')
   })
 
   it('resets to As recorded when the tab is closed and opened again', async () => {

@@ -820,3 +820,18 @@ Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the u
 **Status:** proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P3. **Size:** S.
 **Problem:** Rename is in the **…** and right-click menus and on double-click, but has no icon beside the row and no F2 shortcut.
 **Recommended shape:** a Rename icon on the open row and F2 on the focused row.
+
+### UX-history-tab-compare-recorded Compare a History tab's new response with the recorded one
+**Status:** proposed. **Found:** 2026-11-10 by the end-of-run product review of the History tab (U4). **Level:** P2. **Size:** S–M.
+**Problem:** after a Send in a History tab the recorded response is replaced by the new one, so the user who went back to yesterday's request to see what changed can no longer see yesterday's answer next to today's.
+**Recommended shape:** a **Now | Recorded** switch on the tab's response (default Now after a Send) that shows either one, the recorded response kept in the tab for as long as it is open. Recorded in `docs/product/users.md` pain theme 6 (replaying the past and comparing it with today's).
+
+### UX-readable-json-matches-tree Should History rows and Examples read like the new response tree?
+**Status:** proposed, only if the owner says yes. **Found:** 2026-11-10 by the end-of-run product review of the response tree (U3). **Level:** P3. **Size:** S–M.
+**Problem:** the live response now draws as a raw-JSON-looking tree (even indent, guide lines), while History rows and Examples still show their bodies through `JsonBlock`/ReadableJson, so the same JSON looks different depending on where it is read.
+**Owner question:** should History rows and Examples get the same raw-JSON look as the response tree? Rule 13 (JSON is never the only view) stays either way.
+
+### UX-scratchpad-no-project-404s Opening the Scratchpad with no project selected fires 404 requests
+**Status:** proposed. **Found:** 2026-11-10 during the live walk of the full-screen response work; it predates those slices. **Level:** P3. **Size:** S.
+**Problem:** with no project selected, the Scratchpad's Params and Body editors are given `projectId=""`, and the variable hooks they use (`useEnvironmentList`, `useProjectVariableList`, the variable-overrides query) only skip a `null` id, so they request `/api/projects//environments`, `/variables` and `/variable-overrides` and log 404s in the console (21 in one run). Unchanged since before 2026-11-09 (`ScratchpadPanel` passed `projectId=""` already).
+**Recommended shape:** treat an empty id like `null` in those hooks' `enabled` (`!!projectId`), as `useAuthAreas` and `useProjectDefaultHeaders` already do.

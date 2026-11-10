@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { useUIStore } from '@/lib/store'
+import { isEditableTarget } from '@/lib/isEditableTarget'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 
 /** Below this window width the full-screen side menu lies over the response instead of squeezing it. */
@@ -44,12 +45,19 @@ export function useResponseFullScreen(tabId: string, container: RefObject<HTMLEl
   }, [fullScreen, container])
 
   // Esc leaves full screen, unless it is meant for something open inside: a dialog or menu, a suggestion list
-  // (those call preventDefault), the cURL preview or the cURL edit mode, which close on Esc themselves.
+  // (those call preventDefault), the cURL preview or the cURL edit mode, which close on Esc themselves, or the
+  // field being typed in (below).
   useEffect(() => {
     if (!fullScreen) return
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape' || e.defaultPrevented || escapeOwnedInside) return
       if (e.target instanceof Element && e.target.closest('[role="combobox"][aria-expanded="true"]')) return
+      // Esc while typing in a field only leaves the field (the way it does in other apps), focus going back to
+      // the region; the next Esc leaves full screen.
+      if (isEditableTarget(e.target)) {
+        container.current?.focus()
+        return
+      }
       const openPopup = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
         .some((el) => !el.closest('[hidden]'))
       if (openPopup) return
@@ -62,7 +70,7 @@ export function useResponseFullScreen(tabId: string, container: RefObject<HTMLEl
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [fullScreen, escapeOwnedInside, leaveFullScreen, closeSideMenu, narrowWindow, sideMenuOpen])
+  }, [fullScreen, escapeOwnedInside, container, leaveFullScreen, closeSideMenu, narrowWindow, sideMenuOpen])
 
   return {
     fullScreen,

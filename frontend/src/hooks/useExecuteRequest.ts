@@ -271,6 +271,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
   }, [draft, disabledProjectHeaders, projectDefaultAuthType, projectDefaultAuthConfig])
   const replacedByCurrentSettings = useMemo(() => replacedBy(chosenSettings), [replacedBy, chosenSettings])
+  // What the current settings would replace while the tab still sends as recorded (its own auth is No Auth then;
+  // the current settings use the endpoint's, `recorded.authType`): lets the `[redacted]` pause offer them as the
+  // way out of a hidden credential. Nothing when the tab already uses them (or is no History tab).
+  const replacedIfCurrentSettings = useMemo(
+    () => (asRecorded
+      ? replacedBy({ baseUrlDisabled: baseUrlOff, defaultHeaders: allProjectDefaultHeaders, authType: recorded?.authType, authConfig: recorded?.authConfig, swap: true })
+      : NO_REPLACED),
+    [asRecorded, replacedBy, baseUrlOff, allProjectDefaultHeaders, recorded?.authType, recorded?.authConfig],
+  )
   // The rows the chosen settings send: every one but the replaced.
   const chosenHeaders = useMemo<RequestHeader[]>(
     () => (draft?.headers ?? []).filter((h) => !replacedByCurrentSettings.headerIds.includes(h.id)),
@@ -749,5 +758,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [oauth2Config, fetchOAuth2Token],
   )
 
-  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token }
+  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, previewAsRecorded, replacedByCurrentSettings, replacedIfCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token }
 }

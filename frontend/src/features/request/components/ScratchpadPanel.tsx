@@ -251,7 +251,8 @@ export function ScratchpadPanel() {
           {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
               place ad-hoc requests get recorded since there's no server-side scope to
               log them against. */}
-          <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
+          {/* Part of the normal view: full screen gives the whole height to the response. */}
+          {!fullScreen && <RequestJournal onLoadIntoRun={handleLoadFromHistory} />}
         </div>
         {fullScreen && sideMenuOpen && (
           <ResponseSideMenu

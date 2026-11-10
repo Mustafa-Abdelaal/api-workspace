@@ -20,7 +20,8 @@ import { HistorySendTarget } from '@/components/journal/HistorySendTarget'
 import { HistorySendMode } from '@/components/journal/HistorySendMode'
 import { HistoryTabChanges } from '@/components/journal/HistoryTabChanges'
 import { useEnvironmentBaseUrlEntries } from '@/hooks/useWorkflowBaseUrls'
-import { describeAuthSource, describeCurrentSettings, hostnameOf, queryNamesOf } from '@/lib/historySettings'
+import { describeAuthSource, describeCurrentSettings, describeCurrentSettingsOffer, hostnameOf, pausedFieldsReplacedBy, queryNamesOf } from '@/lib/historySettings'
+import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
 import { useIsSourceManaged, useKeepsSourceFields } from '@/features/projects/queries/useProjectIntegrations'
@@ -224,7 +225,7 @@ export function RequestPanel({
       : undefined),
     [isHistoryTab, endpoint?.auth_type, endpoint?.auth_config, sendsCurrent, environmentHosts, hostsSettled],
   )
-  const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
+  const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, replacedIfCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     recorded: replayAs,
     authType: sendAuthType,
     authConfig: sendAuthConfig,
@@ -368,6 +369,11 @@ export function RequestPanel({
     setHistorySendMode(tab.id, 'recorded')
     requestAnimationFrame(() => containerRef.current?.querySelector<HTMLInputElement>('input[type="radio"][value="recorded"]')?.focus())
   }, [setHistorySendMode, tab.id])
+  // The paused note's way out: same switch as the choice above the address bar, focus on the radio it replaces.
+  const handleUseCurrent = useCallback(() => {
+    setHistorySendMode(tab.id, 'current')
+    requestAnimationFrame(() => containerRef.current?.querySelector<HTMLInputElement>('input[type="radio"][value="current"]')?.focus())
+  }, [setHistorySendMode, tab.id])
   const sendChecked = useCallback(() => {
     setSendBlocked(false)
     setRedactedPaused(false)
@@ -409,6 +415,20 @@ export function RequestPanel({
     (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
   )
   const redactedFields = redactedPaused ? redactedPlaceholderFields(draftAsCurlRequest) : []
+  // A History tab sending as recorded holds `[redacted]` for the login's own credential, which only the current
+  // settings can fill in: the note offers them (switching is the user's click; it never sends).
+  const replaceableFields = isHistoryTab && !sendsCurrent ? pausedFieldsReplacedBy(redactedFields, replacedIfCurrentSettings) : []
+  const authHeaderNames = new Set(endpointCredentialKeys.headers.map((name) => normalizeHeaderKey(name)))
+  const currentSettingsOffer = replaceableFields.length > 0
+    ? {
+        sentence: describeCurrentSettingsOffer(
+          addedAuthSource,
+          replaceableFields.some((f) => f.location === 'params' || authHeaderNames.has(normalizeHeaderKey(f.name))),
+          replaceableFields.some((f) => f.location === 'headers' && !authHeaderNames.has(normalizeHeaderKey(f.name))),
+        ),
+        onUse: handleUseCurrent,
+      }
+    : undefined
 
   async function handleCopyCurl() {
     const request = lastExecutedRequest ?? draftAsCurlRequest
@@ -693,6 +713,7 @@ export function RequestPanel({
             fields={redactedFields}
             onOpenField={(location) => showSubTab(location)}
             onSendAnyway={sendChecked}
+            currentSettingsOffer={currentSettingsOffer}
           />
         )}
 

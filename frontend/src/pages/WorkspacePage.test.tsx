@@ -1659,9 +1659,8 @@ describe('WorkspacePage — Load into Run from History', () => {
 
     await loadEntry(user, url)
 
-    expect(screen.getByText('Loaded from History: nothing changed.')).toBeInTheDocument()
+    expect(screen.getByText('Loaded from History: no changes, but some hidden values were kept.')).toBeInTheDocument()
     expect(screen.getByText("The Authorization header is hidden in History, so the endpoint's own auth is still used.")).toBeInTheDocument()
-    expect(screen.getByText('Nothing else was different.')).toBeInTheDocument()
     expect(useUIStore.getState().requestDrafts[ep1.id].url).toBe('/users')
     expect(screen.queryByText(/The response below is from your last Send/)).not.toBeInTheDocument()
   })

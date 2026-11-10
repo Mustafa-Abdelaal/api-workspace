@@ -274,7 +274,7 @@ describe('JournalRow — OAuth2 token request', () => {
     await user.click(screen.getByRole('button', { expanded: false }))
 
     expect(screen.queryByTitle('Save as Example')).not.toBeInTheDocument()
-    expect(screen.queryByTitle('Load into Run tab')).not.toBeInTheDocument()
+    expect(screen.queryByTitle("Copy this request's values into the endpoint's Run tab, replacing what is there")).not.toBeInTheDocument()
   })
 })
 

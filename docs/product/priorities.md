@@ -6,7 +6,7 @@ The product owner's ranking of open work. `batch-run` and `project-planning` tak
 
 Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and every open call on the *Waiting on the owner* list, and handed the queue to an overnight `/batch-run`: *"make sure you have everything listed in correct priority order in the backlog as I'll let the overnight run go through it one by one"*. Shipped rows were dropped (they live in `features.md` and the backlog). IDs are the backlog's own. **Status:** `promoted` = decided (⚑) or promoted by the user (2026-10-17 "our entire backlog", 2026-10-22 "sure do 1-2", 2026-10-26 § ⚑ DECIDED 2026-10-26 in `docs/backlog.md`); `proposed` = waits for the owner.
 
-**Added 2026-11-09 (rows U1–U5):** real-user feedback the owner brought, ranked above everything else. Designs settled the same day (`docs/backlog.md`, *Real-user feedback 2026-11-09*); status `proposed (design settled)`: they wait for the owner's build go-ahead, as ranking never promotes.
+**Added 2026-11-09 (rows U1–U5):** real-user feedback the owner brought, ranked above everything else. Designs settled the same day (`docs/backlog.md`, *Real-user feedback 2026-11-09*); they were built and shipped 2026-11-09/10 (the table rows below show each one's status).
 
 **For the batch run:** take rows top to bottom, starting with U1–U5. Rows 3–8 are one feature in dependency order; each is its own batch. Rows that share a module say so in *Why*.
 
@@ -67,6 +67,9 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | 49 | EXTRACT-ENV-VARIABLES-COMPONENT | P2 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: extract `EnvVariables` out of `GlobalVariablesPanel.tsx` (1700+ lines). |
 | 50 | UX-endpoint-rename-icon-f2 | P3 | S | proposed | Found during the review of the row-actions, first-run, token template, project variables and Secret switch work: a visible Rename icon and F2 to rename an endpoint. |
 | 51 | UX-urlbar-ctrl-l-steals-focus | P3 | S | proposed | Found by the U2 re-review: URLBar's Ctrl+L focus effect also runs when the URL bar mounts (once the counter is above 0), so it takes focus from whatever just mounted (e.g. the Load-into-Run note). Skip it on mount. |
+| 52 | UX-history-tab-compare-recorded | P2 | S–M | proposed | Found by the end-of-run product review of the History tab: after a Send the recorded response is replaced; a Now / Recorded switch lets the user compare yesterday's answer with today's (users.md pain theme 6). |
+| 53 | UX-readable-json-matches-tree | P3 | S–M | proposed (only if the owner says yes) | Owner question: History rows and Examples read JSON through `JsonBlock`/ReadableJson; should they get the same raw-JSON look as the new response tree? |
+| 54 | UX-scratchpad-no-project-404s | P3 | S | proposed | Found in the live walk (it predates the full-screen work): the Scratchpad with no project selected requests `/api/projects//environments`, `/variables` and `/variable-overrides` and logs 404s; treat an empty project id like `null` in those hooks. |
 
 ## Waiting on the owner
 

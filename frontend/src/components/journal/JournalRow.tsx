@@ -97,7 +97,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                   <button
                     className="flex items-center gap-1 h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
                     onClick={(e) => { e.stopPropagation(); onLoadIntoRun?.(entry) }}
-                    title="Load into Run tab"
+                    title="Copy this request's values into the endpoint's Run tab, replacing what is there"
                   >
                     <ArrowUpFromLine size={11} />
                     Load into Run

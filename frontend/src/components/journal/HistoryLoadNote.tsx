@@ -16,6 +16,9 @@ interface HistoryLoadNoteProps {
   /** Whether the tab's effective auth is the current login (`inherit`) — only then does the
    *  401 hint point at logging in again. */
   authIsLogin?: boolean
+  /** Whether the top-bar login menu is shown (the project has more than one login). With one login
+   *  the 401 hint points at the Auth tab instead, which is where its Log in again lives. */
+  loginSwitcherShown?: boolean
   /** True for a note that was just created by a load: it takes focus once, then calls `onFocused`. */
   autoFocus?: boolean
   onFocused?: () => void
@@ -27,7 +30,7 @@ interface HistoryLoadNoteProps {
  * what changed, what it kept and why (hidden values named, never shown), or that nothing
  * changed — so a load never looks like a silent no-op again (UX-history-load-into-run-noop).
  */
-export function HistoryLoadNote({ lines, pathWarnings, hasResponse, lastStatus, authIsLogin = true, autoFocus = false, onFocused, onDismiss }: HistoryLoadNoteProps) {
+export function HistoryLoadNote({ lines, pathWarnings, hasResponse, lastStatus, authIsLogin = true, loginSwitcherShown = true, autoFocus = false, onFocused, onDismiss }: HistoryLoadNoteProps) {
   const root = useRef<HTMLDivElement>(null)
   // Focus the note once, when a load creates it, so screen-reader users land on the summary —
   // not each time it re-mounts (switching tabs or views while it is up).
@@ -51,7 +54,7 @@ export function HistoryLoadNote({ lines, pathWarnings, hasResponse, lastStatus, 
   if (changeLines.length > 0) {
     summary = `Loaded from History: ${changeLines.length} ${changeLines.length === 1 ? 'change' : 'changes'}.`
   } else if (keptLines.length > 0) {
-    summary = 'Loaded from History: nothing changed.'
+    summary = 'Loaded from History: no changes, but some hidden values were kept.'
   } else {
     summary = 'Loaded from History. It matches your tab exactly, so nothing changed.'
   }
@@ -76,10 +79,7 @@ export function HistoryLoadNote({ lines, pathWarnings, hasResponse, lastStatus, 
         <div role="region" aria-label="History load details" tabIndex={0} className="flex max-h-40 flex-col gap-2 overflow-y-auto">
           {changeLines.length > 0 && <RequestChangeList lines={changeLines} label="What changed" />}
           {keptLines.length > 0 && (
-            <div className="flex flex-col gap-1">
-              <RequestChangeList lines={keptLines} label="Kept from your tab" />
-              <p className="text-xs text-muted-foreground">Nothing else was different.</p>
-            </div>
+            <RequestChangeList lines={keptLines} label="Kept from your tab" />
           )}
         </div>
       )}
@@ -97,7 +97,9 @@ export function HistoryLoadNote({ lines, pathWarnings, hasResponse, lastStatus, 
           {lastStatus === 401 && (
             <p className="text-xs text-muted-foreground">
               {authIsLogin
-                ? 'Your last Send got 401 Unauthorized: if your login has expired, choose Log in again in the login menu at the top.'
+                ? loginSwitcherShown
+                  ? 'Your last Send got 401 Unauthorized: if your login has expired, choose Log in again in the login menu at the top.'
+                  : "Your last Send got 401 Unauthorized: if your login has expired, open the Auth tab and choose Log in again from your login's name, or check its credentials in Project Settings → Auth."
                 : 'Your last Send got 401 Unauthorized: check the credentials in the Auth tab.'}
             </p>
           )}

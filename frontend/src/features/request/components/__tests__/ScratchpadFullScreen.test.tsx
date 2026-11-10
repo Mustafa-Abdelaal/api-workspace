@@ -104,6 +104,37 @@ describe('Scratchpad — full-screen response', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Full screen' })).toHaveFocus())
   })
 
+  it('uses the first Esc in a field only to leave the field, and the next one to leave full screen', async () => {
+    const user = userEvent.setup()
+    await renderPanel()
+    await user.click(fullScreenButton())
+    const url = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(url)
+    expect(url).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+
+    expect(isFullScreen()).toBe(true)
+    expect(url).not.toHaveFocus()
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+
+    expect(isFullScreen()).toBe(false)
+  })
+
+  it('hides the All Requests bar in full screen and brings it back on leaving', async () => {
+    const user = userEvent.setup()
+    await renderPanel()
+    expect(screen.getByText('All Requests')).toBeInTheDocument()
+
+    await user.click(fullScreenButton())
+    expect(screen.queryByText('All Requests')).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Exit full screen' }))
+    expect(screen.getByText('All Requests')).toBeInTheDocument()
+  })
+
   it('ignores Esc while a dialog is open, and when an Esc was already used', async () => {
     const user = userEvent.setup()
     await renderPanel()

@@ -27,6 +27,7 @@ import { ContractView } from '@/features/dtos/components/ContractView'
 import { ContractWorkflowUsage } from '@/features/dtos/components/ContractWorkflowUsage'
 import { ExampleManager } from '@/features/examples/components/ExampleManager'
 import { ExampleTabHeader } from '@/features/examples/components/ExampleTabHeader'
+import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
@@ -548,6 +549,7 @@ export function WorkspacePage() {
 
   // Ctrl/Cmd+Shift+E cycles through these — scoped to the project whose endpoint is active.
   const { data: environments = [] } = useEnvironmentList(selectedProjectId)
+  const { data: authAreas = [] } = useAuthAreas(selectedProjectId ?? '')
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
 
   // First-run clarity: with exactly one project in the workspace, open it automatically
@@ -676,6 +678,7 @@ export function WorkspacePage() {
     hasResponse: boolean
     lastStatus: number | null
     authIsLogin: boolean
+    loginSwitcherShown: boolean
     executionAtLoad: TabExecution | undefined
     /** A just-created note takes focus once. */
     justLoaded: boolean
@@ -1196,6 +1199,7 @@ export function WorkspacePage() {
                             hasResponse={historyLoadNote.hasResponse}
                             lastStatus={historyLoadNote.lastStatus}
                             authIsLogin={historyLoadNote.authIsLogin}
+                            loginSwitcherShown={historyLoadNote.loginSwitcherShown}
                             autoFocus={historyLoadNote.justLoaded}
                             onFocused={markHistoryNoteFocused}
                             onDismiss={() => setHistoryLoadNote(null)}
@@ -1241,6 +1245,8 @@ export function WorkspacePage() {
                           hasResponse: response != null,
                           lastStatus: response?.status ?? null,
                           authIsLogin: result.authIsLogin,
+                          // The top-bar login menu (LoginSwitcher) shows only from the second login on.
+                          loginSwitcherShown: authAreas.reduce((n, a) => n + a.logins.length, 0) > 1,
                           executionAtLoad: execution,
                           justLoaded: true,
                         })

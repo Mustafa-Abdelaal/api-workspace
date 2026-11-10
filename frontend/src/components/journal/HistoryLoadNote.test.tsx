@@ -33,7 +33,7 @@ describe('HistoryLoadNote', () => {
     expect(screen.getByText('Loaded from History: 1 change.')).toBeInTheDocument()
   })
 
-  it('shows kept lines and "Nothing else was different." when only values were kept', () => {
+  it('shows only the kept lines, with a headline that says values were kept, when nothing changed', () => {
     render(
       <HistoryLoadNote
         lines={[kept('header', 'Authorization', 'login')]}
@@ -43,9 +43,9 @@ describe('HistoryLoadNote', () => {
         onDismiss={vi.fn()}
       />,
     )
-    expect(screen.getByText('Loaded from History: nothing changed.')).toBeInTheDocument()
+    expect(screen.getByText('Loaded from History: no changes, but some hidden values were kept.')).toBeInTheDocument()
     expect(screen.getByText("The Authorization header is hidden in History, so your current login is still used.")).toBeInTheDocument()
-    expect(screen.getByText('Nothing else was different.')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing else was different.')).not.toBeInTheDocument()
     expect(screen.queryByText(/Your last Send got 401 Unauthorized/)).not.toBeInTheDocument()
   })
 
@@ -57,6 +57,12 @@ describe('HistoryLoadNote', () => {
   it('shows the 401 Log in again sentence only for a 401', () => {
     render(<HistoryLoadNote lines={[]} pathWarnings={[]} hasResponse={true} lastStatus={401} onDismiss={vi.fn()} />)
     expect(screen.getByText('Your last Send got 401 Unauthorized: if your login has expired, choose Log in again in the login menu at the top.')).toBeInTheDocument()
+  })
+
+  it('points the 401 hint at the Auth tab when the top-bar login menu is not shown (one login)', () => {
+    render(<HistoryLoadNote lines={[]} pathWarnings={[]} hasResponse={true} lastStatus={401} loginSwitcherShown={false} onDismiss={vi.fn()} />)
+    expect(screen.getByText(/open the Auth tab and choose Log in again from your login's name, or check its credentials in Project Settings → Auth/)).toBeInTheDocument()
+    expect(screen.queryByText(/login menu at the top/)).not.toBeInTheDocument()
   })
 
   it('omits the 401 sentence for a non-401 status', () => {

@@ -172,7 +172,7 @@ describe('RequestJournal', () => {
     const rowButton = screen.getByRole('button', { expanded: false })
     await user.click(rowButton)
 
-    expect(screen.getByTitle('Load into Run tab')).toBeInTheDocument()
+    expect(screen.getByTitle("Copy this request's values into the endpoint's Run tab, replacing what is there")).toBeInTheDocument()
   })
 
   it('calls onLoadIntoRun with the entry when Load into Run is clicked', async () => {
@@ -185,7 +185,7 @@ describe('RequestJournal', () => {
 
     const rowButton = screen.getByRole('button', { expanded: false })
     await user.click(rowButton)
-    await user.click(screen.getByTitle('Load into Run tab'))
+    await user.click(screen.getByTitle("Copy this request's values into the endpoint's Run tab, replacing what is there"))
 
     expect(onLoadIntoRun).toHaveBeenCalledOnce()
     expect(onLoadIntoRun).toHaveBeenCalledWith(expect.objectContaining({ id: entry.id }))
@@ -200,7 +200,7 @@ describe('RequestJournal', () => {
     const rowButton = screen.getByRole('button', { expanded: false })
     await user.click(rowButton)
 
-    expect(screen.queryByTitle('Load into Run tab')).not.toBeInTheDocument()
+    expect(screen.queryByTitle("Copy this request's values into the endpoint's Run tab, replacing what is there")).not.toBeInTheDocument()
   })
 
   // ── Live reactivity ───────────────────────────────────────────────────────

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   describeAuthSource,
   describeCurrentSettings,
+  describeCurrentSettingsOffer,
   describeSettingsAdded,
   hostnameOf,
+  pausedFieldsReplacedBy,
   queryNamesOf,
   replacedHiddenHeaders,
   swapAddress,
@@ -135,7 +137,7 @@ describe('describeCurrentSettings', () => {
 
   it('says each swap in plain words and prints no query string', () => {
     expect(describeCurrentSettings(base)).toEqual([
-      'Address: now https://example.com/api/users (your Production environment) instead of https://staging.example.com/api/users (your Staging environment)',
+      'Address: changed from https://staging.example.com/api/users (Staging) to https://example.com/api/users (Production)',
       'Authorization: hidden in History; now sent with your Seller login',
       "Header X-Tenant: added from your project's default headers",
     ])
@@ -172,5 +174,23 @@ describe('describeCurrentSettings', () => {
   it('reads query parameter names', () => {
     expect(queryNamesOf('https://a.test/x?a=1&b&c=%20#h')).toEqual(['a', 'b', 'c'])
     expect(queryNamesOf('https://a.test/x')).toEqual([])
+  })
+
+  it('keeps the paused fields the current settings would replace, by header name (any case) and query name', () => {
+    const fields = [
+      { name: 'authorization', location: 'headers' as const },
+      { name: 'X-Client', location: 'headers' as const },
+      { name: 'api_key', location: 'params' as const },
+      { name: 'password', location: 'body' as const },
+    ]
+    expect(pausedFieldsReplacedBy(fields, { headerNames: ['Authorization'], queryNames: ['api_key'] }).map((f) => f.name)).toEqual(['authorization', 'api_key'])
+    expect(pausedFieldsReplacedBy(fields, { headerNames: [], queryNames: [] })).toEqual([])
+  })
+
+  it('words the offer from what the current settings add', () => {
+    expect(describeCurrentSettingsOffer('your Seller login', true, false)).toBe("Or send it with your current settings, which add your Seller login's authentication instead.")
+    expect(describeCurrentSettingsOffer("the endpoint's own authentication", true, true)).toBe("Or send it with your current settings, which add the endpoint's own authentication and the project's default headers instead.")
+    expect(describeCurrentSettingsOffer(null, true, false)).toBe('Or send it with your current settings, which add authentication instead.')
+    expect(describeCurrentSettingsOffer(null, false, true)).toBe("Or send it with your current settings, which add the project's default headers instead.")
   })
 })

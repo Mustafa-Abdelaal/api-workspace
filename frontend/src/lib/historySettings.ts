@@ -107,13 +107,34 @@ export function describeSettingsAdded(authSource: string | null, hasDefaultHeade
   return parts.length === 0 ? 'Nothing is added from your settings.' : `It goes with ${parts.join(' and ')}.`
 }
 
+/** The hidden-value fields of a paused Send that the current settings would replace: a header named like one
+ *  the login's authentication or a project default header sends, or a query parameter named like the login's
+ *  API key (`replaced` is what `useExecuteRequest` reports for the current settings). */
+export function pausedFieldsReplacedBy<F extends { name: string; location: 'body' | 'headers' | 'params' }>(
+  fields: F[],
+  replaced: { headerNames: string[]; queryNames: string[] },
+): F[] {
+  const headers = new Set(replaced.headerNames.map((name) => normalizeHeaderKey(name)))
+  return fields.filter((f) =>
+    (f.location === 'headers' && headers.has(normalizeHeaderKey(f.name))) || (f.location === 'params' && replaced.queryNames.includes(f.name)))
+}
+
+/** The sentence a paused Send offers as the way out of a hidden credential: the current settings add the
+ *  login's authentication (named by `authSource`, `describeAuthSource`) and/or the project's default headers. */
+export function describeCurrentSettingsOffer(authSource: string | null, addsAuth: boolean, addsDefaultHeaders: boolean): string {
+  const parts: string[] = []
+  if (addsAuth) parts.push(authSource ? (authSource.startsWith('your ') ? `${authSource}'s authentication` : authSource) : 'authentication')
+  if (addsDefaultHeaders) parts.push("the project's default headers")
+  return `Or send it with your current settings, which add ${parts.join(' and ')} instead.`
+}
+
 function addressOnly(url: string): string {
   const cut = url.search(/[?#]/)
   return cut === -1 ? url : url.slice(0, cut)
 }
 
 function environmentSuffix(name: string | null): string {
-  return name === null ? '' : ` (your ${name} environment)`
+  return name === null ? '' : ` (${name})`
 }
 
 export interface CurrentSettingsInput {
@@ -149,7 +170,7 @@ export function describeCurrentSettings(input: CurrentSettingsInput): string[] {
   const recorded = addressOnly(input.recordedUrl)
   const current = addressOnly(input.currentUrl)
   if (current !== recorded) {
-    lines.push(`Address: now ${current}${environmentSuffix(input.currentEnvironment)} instead of ${recorded}${environmentSuffix(input.recordedEnvironment)}`)
+    lines.push(`Address: changed from ${recorded}${environmentSuffix(input.recordedEnvironment)} to ${current}${environmentSuffix(input.currentEnvironment)}`)
   } else if (input.addressNote === 'not-an-environment') {
     lines.push("Address: your recorded address isn't one of your environments, so it is kept")
   } else if (input.addressNote === 'no-current-address') {

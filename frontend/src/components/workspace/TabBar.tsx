@@ -516,7 +516,8 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
         <Terminal size={11} className="shrink-0 text-muted-foreground" />
-        <span className="italic max-w-32 truncate">Scratchpad</span>
+        {/* pr-1: the italic last letter overhangs its box, and `truncate` clips at the box. */}
+        <span className="italic max-w-32 truncate pr-1">Scratchpad</span>
       </div>
     </TabShell>
   )

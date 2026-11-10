@@ -26,7 +26,7 @@ export function RequestChangeList({
 
   if (!onUndo) {
     return (
-      <ul aria-label={label} className="list-disc list-inside text-xs text-muted-foreground sm:text-sm">
+      <ul aria-label={label} className="list-disc list-inside text-xs text-muted-foreground">
         {lines.map((line) => (
           <li key={changeLineKey(line)}>{changeLineText(line)}</li>
         ))}
