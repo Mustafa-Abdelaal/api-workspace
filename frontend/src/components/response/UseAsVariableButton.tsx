@@ -23,6 +23,8 @@ interface UseAsVariableButtonProps {
   projectId?: string | null
   environmentId?: string | null
   className?: string
+  /** Told when the popover opens or closes, so a parent that mounts this button only on hover can keep it mounted while the popover is open. */
+  onOpenChange?: (open: boolean) => void
 }
 
 const SCOPE_LABELS: Record<ChainRuleScope, string> = {
@@ -45,6 +47,7 @@ export function UseAsVariableButton({
   projectId,
   environmentId,
   className,
+  onOpenChange,
 }: UseAsVariableButtonProps) {
   const availableScopes: ChainRuleScope[] = [
     ...(environmentId ? (['env'] as const) : []),
@@ -64,6 +67,7 @@ export function UseAsVariableButton({
 
   function handleOpenChange(next: boolean) {
     setOpen(next)
+    onOpenChange?.(next)
     if (next) {
       setKey(sanitizeKey(suggestedKey))
       setScope(availableScopes[0] ?? 'global')
@@ -118,6 +122,7 @@ export function UseAsVariableButton({
     }
 
     setOpen(false)
+    onOpenChange?.(false)
   }
 
   return (

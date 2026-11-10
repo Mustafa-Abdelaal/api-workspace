@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
@@ -10,6 +10,13 @@ import { JsonTreeNode } from './JsonTreeNode'
 const DEEP_VALUE = { a: { b: { c: { deep: 'value' } } } }
 
 const writeTextMock = vi.fn().mockResolvedValue(undefined)
+
+/** The row actions mount only for the hovered/focused row; focus the leaf row named by its JSON path.
+ * Focus rather than hover: user-event's pointer moves send no `relatedTarget`, so moving onto a
+ * button inside the row reads as leaving it, which a real browser never does. */
+function revealActions(path: string) {
+  act(() => screen.getByRole('group', { name: path }).focus())
+}
 
 describe('JsonTreeNode', () => {
   beforeEach(() => {
@@ -139,10 +146,11 @@ describe('JsonTreeNode', () => {
     expect(screen.queryByText(/fields/)).not.toBeInTheDocument()
   })
 
-  it('keeps the leaf actions at the standard 24px hit target', () => {
+  it('keeps the leaf actions at the standard 24px hit target', async () => {
     renderWithProviders(
       <JsonTreeNode value={{ id: 42 }} expandToken={0} expandTarget={true} />,
     )
+    revealActions('id')
     for (const name of ['Copy value', 'Copy JSON path', 'Use as variable']) {
       const button = screen.getByRole('button', { name })
       expect(button).toHaveClass('w-6', 'h-6')
@@ -157,34 +165,89 @@ describe('JsonTreeNode', () => {
     expect(screen.queryByRole('button', { name: 'Copy JSON path' })).not.toBeInTheDocument()
   })
 
-  it('copies a leaf value and its JSON path built from the response root', () => {
+  it('copies a leaf value and its JSON path built from the response root', async () => {
     renderWithProviders(
       <JsonTreeNode value={{ data: { items: [{ id: 42 }] } }} expandToken={0} expandTarget={true} />,
     )
+    revealActions('data.items[0].id')
 
-    const copyValueButtons = screen.getAllByRole('button', { name: 'Copy value' })
-    const copyPathButtons = screen.getAllByRole('button', { name: 'Copy JSON path' })
-
-    fireEvent.click(copyValueButtons[copyValueButtons.length - 1]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy value' }))
     expect(writeTextMock).toHaveBeenLastCalledWith('42')
 
-    fireEvent.click(copyPathButtons[copyPathButtons.length - 1]!)
+    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
     expect(writeTextMock).toHaveBeenLastCalledWith('data.items[0].id')
   })
 
-  it('copies "null" for a null leaf value rather than an empty string', () => {
+  it('copies "null" for a null leaf value rather than an empty string', async () => {
     renderWithProviders(<JsonTreeNode value={{ nickname: null }} expandToken={0} expandTarget={true} />)
+    revealActions('nickname')
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy value' }))
     expect(writeTextMock).toHaveBeenCalledWith('null')
   })
 
-  it('lets a nested object/array node copy its own path without copying a value', () => {
+  it('lets a nested object/array node copy its own path without copying a value', async () => {
     renderWithProviders(<JsonTreeNode value={{ data: { items: [1] } }} expandToken={0} expandTarget={true} />)
 
-    // "data" (object) and "items" (array) each get exactly one path button, plus one for the leaf value "1".
-    expect(screen.getAllByRole('button', { name: 'Copy JSON path' })).toHaveLength(3)
-    expect(screen.getAllByRole('button', { name: 'Copy value' })).toHaveLength(1)
+    // The "data" object row offers its path, and no value to copy.
+    act(() => screen.getByRole('button', { name: 'Collapse data' }).focus())
+    expect(screen.getAllByRole('button', { name: 'Copy JSON path' })).toHaveLength(1)
+    expect(screen.queryByRole('button', { name: 'Copy value' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
+    expect(writeTextMock).toHaveBeenLastCalledWith('data')
+  })
+
+  // ── Row actions mount only for the active row (Expand all on a big response froze the UI) ──
+
+  describe('row actions', () => {
+    const TWO = { a: 1, b: 2 }
+
+    it('mounts no action buttons until a row is hovered or focused', () => {
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      expect(screen.queryByRole('button', { name: /^Copy / })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Use as variable' })).not.toBeInTheDocument()
+    })
+
+    it('shows the actions of the hovered row only, and removes them when the pointer leaves', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      const rowA = screen.getByRole('group', { name: 'a' })
+      await user.hover(rowA)
+      expect(within(rowA).getByRole('button', { name: 'Copy value' })).toBeInTheDocument()
+      expect(screen.getAllByRole('button', { name: 'Copy value' })).toHaveLength(1)
+      await user.unhover(rowA)
+      expect(screen.queryByRole('button', { name: 'Copy value' })).not.toBeInTheDocument()
+    })
+
+    it('makes a leaf row a tab stop whose focus reveals the actions, reachable by Tab', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      // root fold button, then row "a"
+      await user.tab()
+      await user.tab()
+      expect(screen.getByRole('group', { name: 'a' })).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
+      await user.tab()
+      expect(screen.getByRole('button', { name: 'Use as variable' })).toHaveFocus()
+      // next Tab leaves row "a": its actions go away and row "b" takes focus
+      await user.tab()
+      expect(screen.getByRole('group', { name: 'b' })).toHaveFocus()
+      expect(within(screen.getByRole('group', { name: 'a' })).queryByRole('button')).not.toBeInTheDocument()
+    })
+
+    it('keeps the actions mounted while the Use as variable popover is open, even after the pointer leaves', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      const rowA = screen.getByRole('group', { name: 'a' })
+      revealActions('a')
+      await user.click(screen.getByRole('button', { name: 'Use as variable' }))
+      expect(screen.getByLabelText('Variable key')).toBeInTheDocument()
+      await user.unhover(rowA)
+      expect(screen.getByLabelText('Variable key')).toBeInTheDocument()
+    })
   })
 
   // ── Use as variable (2026-08-20 UX audit P1-6 remainder) ────────────────────
@@ -201,6 +264,7 @@ describe('JsonTreeNode', () => {
         <JsonTreeNode value={{ data: { token: 'abc123' } }} expandToken={0} expandTarget={true} />,
       )
 
+      revealActions('data.token')
       await user.click(screen.getByRole('button', { name: 'Use as variable' }))
       expect(screen.getByLabelText('Variable key')).toHaveValue('token')
 
@@ -217,6 +281,7 @@ describe('JsonTreeNode', () => {
       const user = userEvent.setup()
       renderWithProviders(<JsonTreeNode value={{ id: 42 }} expandToken={0} expandTarget={true} />)
 
+      revealActions('id')
       await user.click(screen.getByRole('button', { name: 'Use as variable' }))
       expect(screen.getByLabelText('Variable scope')).toHaveTextContent('Global')
     })
@@ -304,7 +369,7 @@ describe('JsonTreeNode', () => {
   //    the Run↔Contract loop") ─────────────────────────────────────────────────
 
   describe('View in contract', () => {
-    it('renders the action on a leaf whose key matches a resource field name', () => {
+    it('renders the action on a leaf whose key matches a resource field name', async () => {
       const onNavigateToContractField = vi.fn()
       renderWithProviders(
         <JsonTreeNode
@@ -316,6 +381,7 @@ describe('JsonTreeNode', () => {
           onNavigateToContractField={onNavigateToContractField}
         />,
       )
+      revealActions('uptime')
       expect(screen.getByRole('button', { name: 'View in contract' })).toBeInTheDocument()
     })
 
@@ -332,11 +398,12 @@ describe('JsonTreeNode', () => {
           onNavigateToContractField={onNavigateToContractField}
         />,
       )
+      revealActions('uptime')
       await user.click(screen.getByRole('button', { name: 'View in contract' }))
       expect(onNavigateToContractField).toHaveBeenCalledWith('res_1', 'uptime')
     })
 
-    it('omits the action when the leaf key is not a known resource field', () => {
+    it('omits the action when the leaf key is not a known resource field', async () => {
       renderWithProviders(
         <JsonTreeNode
           value={{ uptime: 5 }}
@@ -347,10 +414,11 @@ describe('JsonTreeNode', () => {
           onNavigateToContractField={vi.fn()}
         />,
       )
+      revealActions('uptime')
       expect(screen.queryByRole('button', { name: 'View in contract' })).not.toBeInTheDocument()
     })
 
-    it('omits the action when no resourceId is given', () => {
+    it('omits the action when no resourceId is given', async () => {
       renderWithProviders(
         <JsonTreeNode
           value={{ uptime: 5 }}
@@ -360,10 +428,11 @@ describe('JsonTreeNode', () => {
           onNavigateToContractField={vi.fn()}
         />,
       )
+      revealActions('uptime')
       expect(screen.queryByRole('button', { name: 'View in contract' })).not.toBeInTheDocument()
     })
 
-    it('matches a field on an array-of-objects list response, up to the depth cap', () => {
+    it('matches a field on an array-of-objects list response, up to the depth cap', async () => {
       renderWithProviders(
         <JsonTreeNode
           value={[{ uptime: 5 }]}
@@ -374,6 +443,7 @@ describe('JsonTreeNode', () => {
           onNavigateToContractField={vi.fn()}
         />,
       )
+      revealActions('[0].uptime')
       expect(screen.getByRole('button', { name: 'View in contract' })).toBeInTheDocument()
     })
   })
@@ -403,6 +473,18 @@ describe('JsonTreeNode', () => {
       expect(screen.getAllByTitle('text').map((el) => el.textContent)).toEqual(['""'])
       expect(screen.queryByRole('button', { name: 'Expand o' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Collapse o' })).not.toBeInTheDocument()
+    })
+
+    it('tells a folded marker apart only through a hover title, never visible text', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={{ list: [1, 2, 3], one: { a: 1 }, many: { a: 1, b: 2 } }} />)
+      await user.click(screen.getByRole('button', { name: 'Collapse list' }))
+      await user.click(screen.getByRole('button', { name: 'Collapse one' }))
+      await user.click(screen.getByRole('button', { name: 'Collapse many' }))
+      expect(screen.getByTitle('3 items')).toHaveTextContent('[…],')
+      expect(screen.getByTitle('1 field')).toHaveTextContent('{…},')
+      expect(screen.getByTitle('2 fields')).toHaveTextContent('{…}')
+      expect(screen.queryByText(/fields|items/)).not.toBeInTheDocument()
     })
 
     it('shows a folded list as […] when collapsed', async () => {
@@ -435,7 +517,7 @@ describe('JsonTreeNode', () => {
       expect(borderLAbove(bRow)).toHaveLength(2)
       expect(borderLAbove(cRow)).toHaveLength(3)
       for (const el of [...borderLAbove(bRow), ...borderLAbove(cRow)]) {
-        expect(el).toHaveClass('ml-3', 'pl-1', 'border-l', 'border-border')
+        expect(el).toHaveClass('ml-3', 'pl-1', 'border-l', 'border-foreground/20')
       }
       expect(document.querySelector('.pl-8, .pl-12')).toBeNull()
 
@@ -444,6 +526,23 @@ describe('JsonTreeNode', () => {
       expect(cRow.firstElementChild).toHaveClass('w-6', 'h-6')
       // a container row's first child is its fold button
       expect(aRow.firstElementChild?.tagName).toBe('BUTTON')
+    })
+  })
+
+  // ── Long values (a wrapped value must not centre the key against its own height) ──
+
+  describe('row alignment', () => {
+    it('top-aligns the gutter, key and value of every row so a wrapping value keeps its key beside its first line', () => {
+      renderWithProviders(<JsonTreeNode value={{ data: 'x '.repeat(5000), list: [{ a: 1 }] }} expandToken={0} expandTarget={true} />)
+      const rows = [
+        screen.getByText((_, el) => el?.textContent === '"data":').parentElement,
+        screen.getByRole('button', { name: 'Collapse list' }).parentElement,
+        screen.getByRole('button', { name: 'Collapse list[0]' }).parentElement,
+      ]
+      for (const row of rows) {
+        expect(row).toHaveClass('items-start')
+        expect(row).not.toHaveClass('items-center')
+      }
     })
   })
 
