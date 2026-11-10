@@ -31,7 +31,6 @@ import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import { HistoryLoadNote } from '@/components/journal/HistoryLoadNote'
 import { HistoryTabHeader } from '@/components/journal/HistoryTabHeader'
-import { HistoryTabChanges } from '@/components/journal/HistoryTabChanges'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
@@ -1032,7 +1031,6 @@ export function WorkspacePage() {
               ) : activeTab.type === 'history' ? (
                 <>
                   <HistoryTabHeader tabId={activeTab.id} endpoint={activeEndpoint} entry={activeHistoryEntry} />
-                  {activeHistoryEntry && <HistoryTabChanges tabId={activeTab.id} />}
                   <div className="flex-1 overflow-hidden flex flex-col">
                     {activeHistoryEntry ? (
                       requestPanel

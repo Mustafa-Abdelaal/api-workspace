@@ -29,6 +29,10 @@ interface HeadersEditorProps {
   authConfig?: AuthConfig | null
   projectDefaultAuthType?: EndpointAuthType | null
   projectDefaultAuthConfig?: AuthConfig | null
+  /** A History tab's Use current settings: the rows (by id) holding a hidden value that the login's auth or a
+   *  project default header replaces. They are not sent, so they neither hide the default nor stand in for the
+   *  login's credential, and each says it is replaced. */
+  replacedHeaderIds?: string[]
 }
 
 /** `{{var}}`-wrap a bare variable name, but leave an already-templated value alone —
@@ -94,6 +98,7 @@ function getAuthHeaderRow(
 
 const EMPTY_HEADERS: RequestHeader[] = []
 const EMPTY_DISABLED: string[] = []
+const EMPTY_REPLACED: string[] = []
 
 /** Browsers silently drop this header when sent directly from a `fetch()` call — no
  * error, no warning, the row just never reaches the wire (audit F-H5). Rendered next
@@ -119,6 +124,7 @@ export function HeadersEditor({
   authConfig,
   projectDefaultAuthType,
   projectDefaultAuthConfig,
+  replacedHeaderIds = EMPTY_REPLACED,
 }: HeadersEditorProps) {
   const headers = useUIStore((s) => s.requestDrafts[tabId]?.headers ?? EMPTY_HEADERS)
   const addHeader = useUIStore((s) => s.addHeader)
@@ -190,14 +196,15 @@ export function HeadersEditor({
   // (Phase 6.2 P0-2/P1-3).
   // Only an enabled row replaces a default on the wire (`buildExecutionRequest.ts`), so only an
   // enabled row hides it here — e.g. the Postman import's turned-off multipart Content-Type.
-  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], headers.filter((h) => h.enabled))
+  const sentHeaders = headers.filter((h) => h.enabled && !replacedHeaderIds.includes(h.id))
+  const visibleProjectDefaults = getVisibleProjectDefaultHeaders(projectDefaultHeaders ?? [], sentHeaders)
 
   // Dispatch drops the derived auth header entirely when the user has typed their own
   // enabled `Authorization` row (`useExecuteRequest.ts`'s `hasAuthHeader`), so previewing
   // one here would claim a header that never reaches the wire — the same preview-vs-wire
   // divergence audit F-A7 flagged for `'inherit'`, in the opposite direction.
-  const hasExplicitAuthHeader = headers.some(
-    (h) => h.enabled && h.key.trim().toLowerCase() === 'authorization',
+  const hasExplicitAuthHeader = sentHeaders.some(
+    (h) => h.key.trim().toLowerCase() === 'authorization',
   )
   const derivedAuthRow = getAuthHeaderRow(authType, authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
   const authHeaderRow = hasExplicitAuthHeader && derivedAuthRow?.key.toLowerCase() === 'authorization'
@@ -410,7 +417,7 @@ export function HeadersEditor({
             <div
               className={cn(
                 'group flex items-center gap-2 min-w-0 transition-opacity',
-                !header.enabled && 'opacity-50',
+                (!header.enabled || replacedHeaderIds.includes(header.id)) && 'opacity-50',
               )}
             >
               <Checkbox
@@ -444,6 +451,14 @@ export function HeadersEditor({
                 />
                 <CopyValueButton value={header.value} />
               </div>
+              {replacedHeaderIds.includes(header.id) && (
+                <span
+                  className="text-[10px] text-muted-foreground shrink-0 text-right select-none"
+                  title="This value is hidden in History. Your current settings send this header themselves, so this row is not sent."
+                >
+                  replaced
+                </span>
+              )}
               {header.enabled && isForbiddenHeaderName(header.key) && (
                 <ForbiddenHeaderWarning headerKey={header.key} />
               )}

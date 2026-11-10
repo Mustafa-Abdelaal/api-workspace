@@ -30,6 +30,9 @@ export interface HistorySave {
   saved: 'pending' | 'saved' | 'failed'
   /** The Send got no response (a network failure), so the row records status 0. */
   noResponse: boolean
+  /** What the Send went out with: the request as recorded, or the current settings swapped in. The strip
+   *  tells it, whatever the tab's choice is by then. */
+  settings: 'recorded' | 'current'
 }
 
 export interface CredentialKeys {

@@ -27,7 +27,7 @@ export function HistoryTabHeader({ tabId, endpoint, entry }: HistoryTabHeaderPro
   const own = save && save.request === execution?.lastExecutedRequest ? save : null
   const sentAgain: SentAgain | null =
     recorded && execution?.lastExecutedRequest && execution.lastExecutedRequest !== recorded.request
-      ? { at: execution.lastExecutedAt ?? '', sending: execution.status === 'loading', failed: own?.noResponse ?? false, saved: own?.saved ?? null }
+      ? { at: execution.lastExecutedAt ?? '', sending: execution.status === 'loading', failed: own?.noResponse ?? false, saved: own?.saved ?? null, settings: own?.settings ?? 'recorded' }
       : null
   const stripText = entry ? recordedStripText(entry, sentAgain) : null
   const endpointLabel = endpoint ? endpoint.name || endpoint.path : null

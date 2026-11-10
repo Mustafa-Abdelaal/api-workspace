@@ -1963,7 +1963,7 @@ describe('WorkspacePage — History tab Send', () => {
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
     expect(screen.queryByText(/not sent again/)).not.toBeInTheDocument()
     expect(screen.getByText('Parameter extra: added with the value 1')).toBeInTheDocument()
     // The row the Send pruned is gone from History, but the tab still shows its request.
@@ -2152,7 +2152,7 @@ describe('WorkspacePage — History tab Send', () => {
 
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · could not be saved to History/)).toBeInTheDocument()
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · could not be saved to History/)).toBeInTheDocument()
     expect(screen.queryByText(/· saved to History/)).not.toBeInTheDocument()
   })
 
@@ -2160,13 +2160,13 @@ describe('WorkspacePage — History tab Send', () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
     await user.click(screen.getByRole('button', { name: 'Send request' }))
-    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+    expect(await screen.findByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
 
     act(() => useUIStore.getState().setDraftUrl(tabId, '/v1/users'))
     await user.click(screen.getByRole('button', { name: 'Send request' }))
 
     await waitFor(() => expect(useExecutionStore.getState().tabs[tabId]?.status).toBe('error'))
-    expect(screen.getByText(/sent again at \d{1,2}:\d{2} · saved to History/)).toBeInTheDocument()
+    expect(screen.getByText(/sent again at \d{1,2}:\d{2} as recorded · saved to History/)).toBeInTheDocument()
     expect(screen.queryByText(/no response/)).not.toBeInTheDocument()
     expect(targetCalls).toHaveLength(1)
   })

@@ -16,6 +16,7 @@ import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
 import type { RequestSnapshot } from '@/lib/requestChanges'
+import type { HistorySendMode } from '@/lib/historySettings'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -674,6 +675,15 @@ interface RequestState {
   toggleBaseUrlDisabled: (tabId: string) => void
 
   /**
+   * A History tab's send choice, keyed by tabId: `recorded` (absent, the default) or `current`, which swaps in
+   * the selected environment's address, the active login's auth and the project's default headers.
+   * Ephemeral UI state: dropped when the tab closes, so a reopened tab starts as recorded, and never
+   * saved to the endpoint.
+   */
+  historySendModes: Record<string, HistorySendMode>
+  setHistorySendMode: (tabId: string, mode: HistorySendMode) => void
+
+  /**
    * Initialise a draft for `tabId` using the endpoint's defaults. Also seeds
    * `queryParamDrafts`/`authDrafts` (below) when provided, so every endpoint-owned
    * field a manual Save persists together lives in the store from tab-open,
@@ -1225,6 +1235,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       activeTabId: nextActiveId,
       selectedProjectId: _projectIdForTab(next, nextActiveId) || get().selectedProjectId,
       ...reseed,
+      // A reopened History tab starts as recorded.
+      historySendModes: _without(get().historySendModes, id),
     })
   },
 
@@ -1265,6 +1277,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextUrlencodedRows = { ...get().urlencodedRows }
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
     const nextBaseUrlDisabled = { ...get().baseUrlDisabled }
+    const nextHistorySendModes = { ...get().historySendModes }
     const nextScenarioDrafts = { ...get().scenarioDrafts }
     const nextScenarioTabViewMode = { ...get().activeScenarioTabViewMode }
     const nextPendingScenarioSeed = { ...get().pendingScenarioSeed }
@@ -1282,6 +1295,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextUrlencodedRows[id]
       delete nextDisabledProjectHeaders[id]
       delete nextBaseUrlDisabled[id]
+      delete nextHistorySendModes[id]
       delete nextScenarioDrafts[id]
       delete nextScenarioTabViewMode[id]
       delete nextPendingScenarioSeed[id]
@@ -1308,6 +1322,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       urlencodedRows: nextUrlencodedRows,
       disabledProjectHeaders: nextDisabledProjectHeaders,
       baseUrlDisabled: nextBaseUrlDisabled,
+      historySendModes: nextHistorySendModes,
       scenarioDrafts: nextScenarioDrafts,
       activeScenarioTabViewMode: nextScenarioTabViewMode,
       pendingScenarioSeed: nextPendingScenarioSeed,
@@ -1376,6 +1391,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   baseUrlDisabled: {},
   toggleBaseUrlDisabled: (tabId) => {
     set((s) => ({ baseUrlDisabled: { ...s.baseUrlDisabled, [tabId]: !s.baseUrlDisabled[tabId] } }))
+  },
+
+  historySendModes: {},
+  setHistorySendMode: (tabId, mode) => {
+    set((s) => ({ historySendModes: { ...s.historySendModes, [tabId]: mode } }))
   },
 
   initDraft: (tabId, defaults) => {
@@ -2179,6 +2199,8 @@ export function clearSessionOnLogout(): void {
     contractHealthLastViewedAt: {},
     pendingBaseUrlFocusProjectId: null,
     productionRunConfirmed: false,
+    // History tab ids do not depend on the user: the next person's tab must open as recorded.
+    historySendModes: {},
   })
   resetScenarioRunStore()
   // The login switcher's failures name the previous person's attempts (ADR 039 §6).
@@ -2213,6 +2235,7 @@ export function resetUIStore() {
     requestDrafts: {},
     disabledProjectHeaders: {},
     baseUrlDisabled: {},
+    historySendModes: {},
     globalVariablesPanelOpen: false,
     globalVariablesPanelTab: 'global',
     pendingVariableKeyToFocus: null,

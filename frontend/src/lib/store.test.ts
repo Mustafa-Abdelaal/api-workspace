@@ -1004,6 +1004,16 @@ describe('legacy global variables', () => {
     loadUIStoreForUser('user-2')
     expect(useUIStore.getState().productionRunConfirmed).toBe(false)
   })
+
+  // History tab ids do not depend on the user: the next person's tab opens as recorded.
+  it('clearSessionOnLogout forgets which History tabs send with the current settings', () => {
+    useUIStore.getState().setHistorySendMode('history:row-1', 'current')
+    expect(useUIStore.getState().historySendModes).toEqual({ 'history:row-1': 'current' })
+
+    clearSessionOnLogout()
+
+    expect(useUIStore.getState().historySendModes).toEqual({})
+  })
 })
 
 // Recently opened endpoints fill the "no project selected" empty state for a

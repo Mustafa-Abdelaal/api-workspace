@@ -153,32 +153,44 @@ describe('recordedStripText after a Send from the tab', () => {
   const at = '2026-11-09T14:20:00Z'
 
   it('says when it was sent again and that it is saved to History, never "not sent again"', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} · saved to History$/)
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved', settings: 'recorded' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded · saved to History$/)
     expect(text).not.toContain('not sent again')
     expect(text).toContain('sent by Ana')
   })
 
   it('says it is sending while the request is in flight', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: true, failed: false, saved: null })
+    const text = recordedStripText(makeEntry(), { at, sending: true, failed: false, saved: null, settings: 'recorded' })
     expect(text).toMatch(/sending again…$/)
     expect(text).not.toContain('not sent again')
   })
 
   it('says there was no response when the send failed, and that it is still saved', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved' })
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved', settings: 'recorded' })
     expect(text).toMatch(/no response · saved to History$/)
   })
 
   it('does not claim a History row the save failed to write', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'failed' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2} · could not be saved to History$/)
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'failed', settings: 'recorded' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded · could not be saved to History$/)
     expect(text).not.toContain('· saved to History')
   })
 
   it('says nothing about History while the save is still running', () => {
-    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'pending' })
-    expect(text).toMatch(/sent again at \d{1,2}:\d{2}$/)
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'pending', settings: 'recorded' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} as recorded$/)
+  })
+
+  it('says it went out with the current settings, and still never calls it a recorded Send', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: false, saved: 'saved', settings: 'current' })
+    expect(text).toMatch(/sent again at \d{1,2}:\d{2} with your current settings · saved to History$/)
+    expect(text).not.toContain('as recorded')
+    expect(text).not.toContain('not sent again')
+  })
+
+  it('keeps the mode word before the no-response note', () => {
+    const text = recordedStripText(makeEntry(), { at, sending: false, failed: true, saved: 'saved', settings: 'current' })
+    expect(text).toMatch(/with your current settings, no response · saved to History$/)
   })
 })
 

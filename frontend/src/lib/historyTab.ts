@@ -99,6 +99,8 @@ export interface SentAgain {
   failed: boolean
   /** What became of its History row; `null` while that is not known. */
   saved: 'pending' | 'saved' | 'failed' | null
+  /** What it went out with: as recorded, or the current settings swapped in. */
+  settings: 'recorded' | 'current'
 }
 
 function clockTime(date: Date): string {
@@ -117,7 +119,8 @@ export function recordedStripText(entry: JournalEntry, again?: SentAgain | null)
   else if (again.sending) parts.push('sending again…')
   else {
     const saved = again.saved === 'saved' ? ' · saved to History' : again.saved === 'failed' ? ' · could not be saved to History' : ''
-    parts.push(`sent again at ${clockTime(new Date(again.at))}${again.failed ? ', no response' : ''}${saved}`)
+    const withSettings = again.settings === 'current' ? ' with your current settings' : ' as recorded'
+    parts.push(`sent again at ${clockTime(new Date(again.at))}${withSettings}${again.failed ? ', no response' : ''}${saved}`)
   }
   return parts.join(' · ')
 }

@@ -19,6 +19,10 @@ import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useReplayEnvironment } from '@/hooks/useReplayEnvironment'
 import { HistorySendTarget } from '@/components/journal/HistorySendTarget'
+import { HistorySendMode } from '@/components/journal/HistorySendMode'
+import { HistoryTabChanges } from '@/components/journal/HistoryTabChanges'
+import { useEnvironmentBaseUrlEntries } from '@/hooks/useWorkflowBaseUrls'
+import { describeAuthSource, describeCurrentSettings, hostnameOf, queryNamesOf } from '@/lib/historySettings'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
 import { useContractSampleMerge } from '@/hooks/useContractSampleMerge'
 import { useIsSourceManaged, useKeepsSourceFields, useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
@@ -150,6 +154,11 @@ export function RequestPanel({
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const baseUrlDisabled = useUIStore((s) => s.baseUrlDisabled[tab.id] ?? false)
   const toggleBaseUrlDisabled = useUIStore((s) => s.toggleBaseUrlDisabled)
+  const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tab.id])
+  // A History tab's send choice: as recorded (the default), or the current settings swapped in. Per tab.
+  const sendMode = useUIStore((s) => (isHistoryTab ? s.historySendModes[tab.id] ?? 'recorded' : 'recorded'))
+  const setHistorySendMode = useUIStore((s) => s.setHistorySendMode)
+  const sendsCurrent = isHistoryTab && sendMode === 'current'
 
   const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(tab.projectId)
   const { save: saveEndpointDraft } = useSaveEndpointDraft(tab.id, tab.projectId, isScratchCopy ? undefined : endpoint)
@@ -211,12 +220,23 @@ export function RequestPanel({
     [endpoint?.auth_type, endpoint?.auth_config, projectDefaultAuthType, projectDefaultAuthConfig],
   )
 
-  // A History tab sends as recorded; only the masking of the History row it saves follows the endpoint's own auth.
-  const replayAs = useMemo(
-    () => (isHistoryTab ? { authType: endpoint?.auth_type, authConfig: endpoint?.auth_config } : undefined),
-    [isHistoryTab, endpoint?.auth_type, endpoint?.auth_config],
+  // A History tab sends as recorded, unless the user chose the current settings: then its Send swaps in the
+  // endpoint's saved auth with the active login, the project's default headers and the selected environment's
+  // address for a recorded address on one of the project's environments. As recorded, the endpoint's auth only
+  // decides which credential names the History row it saves masks.
+  const { entries: environmentEntries, settled: environmentsSettled, unknownEnvironmentIds } = useEnvironmentBaseUrlEntries(tab.projectId, isHistoryTab)
+  const environmentHosts = useMemo(
+    () => [...new Set(environmentEntries.map((e) => hostnameOf(e.baseUrl)).filter((host): host is string => host !== null))],
+    [environmentEntries],
   )
-  const { execute, cancel, isLoading, buildRequestPreview, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
+  const hostsSettled = environmentsSettled && unknownEnvironmentIds.length === 0
+  const replayAs = useMemo(
+    () => (isHistoryTab
+      ? { authType: endpoint?.auth_type, authConfig: endpoint?.auth_config, ...(sendsCurrent ? { current: { environmentHosts, hostsSettled } } : {}) }
+      : undefined),
+    [isHistoryTab, endpoint?.auth_type, endpoint?.auth_config, sendsCurrent, environmentHosts, hostsSettled],
+  )
+  const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token } = useExecuteRequest(tab.id, {
     recorded: replayAs,
     authType: sendAuthType,
     authConfig: sendAuthConfig,
@@ -267,6 +287,7 @@ export function RequestPanel({
   const [redactedPaused, setRedactedPaused] = useState(false)
 
   const containerRef = useRef<HTMLDivElement>(null)
+  const requestPaneRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -299,8 +320,53 @@ export function RequestPanel({
   // selected one: the guard asks about that one when it looks like production (owner preference 11), and
   // falls back to the selected environment when the host names none; the tab names it before Send. While an
   // environment's address is still loading or failed to load, a write asks as for production.
-  const replayAddress = isHistoryTab ? buildRequestPreview()?.request.url ?? null : null
+  // Whichever way the tab sends, this is the address that goes out (with the current settings, the selected
+  // environment's), so the check judges it in both.
+  // Memoised on the builders, which change with every input a request is built from, so a memo here is never
+  // stale: building the request is the costly part and several parts of this render read it.
+  const currentPreview = useMemo(() => (isHistoryTab ? buildRequestPreview() : null), [isHistoryTab, buildRequestPreview])
+  const replayAddress = currentPreview?.request.url ?? null
   const replayEnvironment = useReplayEnvironment(tab.projectId, replayAddress, isHistoryTab)
+  // With the current settings, What changed names what was swapped in: the address the recording would have
+  // gone to against the one it now goes to, and where the credentials and default headers come from. Names
+  // only: a login's token, a default header's value and any query string are never printed.
+  const recordedPreview = useMemo(() => (sendsCurrent ? previewAsRecorded() : null), [sendsCurrent, previewAsRecorded])
+  const recordedEnvironment = useReplayEnvironment(tab.projectId, recordedPreview?.request.url ?? null, sendsCurrent)
+  const authKeys = useMemo(() => (baseUrlDisabled ? { headers: [], query: [] } : endpointCredentialKeys), [baseUrlDisabled, endpointCredentialKeys])
+  const recordedEnvironmentName = recordedEnvironment.uncertain ? null : recordedEnvironment.environmentName
+  const currentEnvironmentName = replayEnvironment.uncertain ? null : replayEnvironment.environmentName
+  // What the current settings add: no authentication with the Base URL switched off, and only the enabled default headers.
+  const addedAuthSource = baseUrlDisabled ? null : describeAuthSource(endpoint?.auth_type, inherited)
+  const enabledDefaultHeaderNames = useMemo(
+    () => projectDefaultHeaders.filter((h) => !(disabledProjectHeaders ?? []).includes(h.id)).map((h) => h.key),
+    [projectDefaultHeaders, disabledProjectHeaders],
+  )
+  const settingsLines = useMemo(() => (sendsCurrent && currentPreview && recordedPreview
+    ? describeCurrentSettings({
+        recordedUrl: recordedPreview.request.url,
+        currentUrl: currentPreview.request.url,
+        recordedEnvironment: recordedEnvironmentName,
+        currentEnvironment: currentEnvironmentName,
+        addressNote: currentPreview.addressNote,
+        authSource: addedAuthSource,
+        authHeaderNames: authKeys.headers,
+        authQueryNames: authKeys.query,
+        defaultHeaderNames: enabledDefaultHeaderNames,
+        replacedHeaderNames: replacedByCurrentSettings.headerNames,
+        replacedQueryNames: replacedByCurrentSettings.queryNames,
+        recordedHeaderNames: Object.keys(recordedPreview.request.headers),
+        currentHeaderNames: Object.keys(currentPreview.request.headers),
+        recordedQueryNames: queryNamesOf(recordedPreview.request.url),
+        currentQueryNames: queryNamesOf(currentPreview.request.url),
+      })
+    : []),
+  [sendsCurrent, currentPreview, recordedPreview, recordedEnvironmentName, currentEnvironmentName, addedAuthSource, authKeys, enabledDefaultHeaderNames, replacedByCurrentSettings])
+  // Switching back removes the What changed button that was focused: focus goes to the As recorded choice,
+  // which is always on screen, once it has re-rendered as the checked one.
+  const handleUseRecorded = useCallback(() => {
+    setHistorySendMode(tab.id, 'recorded')
+    requestAnimationFrame(() => containerRef.current?.querySelector<HTMLInputElement>('input[type="radio"][value="recorded"]')?.focus())
+  }, [setHistorySendMode, tab.id])
   const sendChecked = useCallback(() => {
     setSendBlocked(false)
     setRedactedPaused(false)
@@ -484,10 +550,13 @@ export function RequestPanel({
     e.preventDefault()
 
     function onMove(me: MouseEvent) {
-      if (!isDraggingRef.current || !containerRef.current) return
+      if (!isDraggingRef.current || !containerRef.current || !requestPaneRef.current) return
       const rect = containerRef.current.getBoundingClientRect()
-      const newHeight = me.clientY - rect.top
-      const clamped = Math.max(MIN_REQUEST_HEIGHT, Math.min(rect.height - MIN_RESPONSE_HEIGHT, newHeight))
+      // A History tab has its send choice and What changed above the request pane, so the pane's own top is
+      // the origin, not the container's.
+      const paneTop = requestPaneRef.current.getBoundingClientRect().top
+      const newHeight = me.clientY - paneTop
+      const clamped = Math.max(MIN_REQUEST_HEIGHT, Math.min(rect.height - (paneTop - rect.top) - MIN_RESPONSE_HEIGHT, newHeight))
       setRequestResponseSplit(clamped)
     }
 
@@ -532,8 +601,16 @@ export function RequestPanel({
 
   return (
     <div ref={containerRef} className="flex flex-col h-full">
+      {/* ── History tab: what Send goes out with, and what differs from the recording ──── */}
+      {isHistoryTab && (
+        <>
+          <HistorySendMode mode={sendMode} onChange={(mode) => setHistorySendMode(tab.id, mode)} />
+          <HistoryTabChanges tabId={tab.id} mode={sendMode} settingsLines={settingsLines} onUseRecorded={handleUseRecorded} />
+        </>
+      )}
       {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
+        ref={requestPaneRef}
         className="flex flex-col overflow-y-auto shrink-0"
         style={{ height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
       >
@@ -554,12 +631,12 @@ export function RequestPanel({
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} />
             </div>
           </div>
         )}
         {!curlEditMode && isHistoryTab && (
-          <HistorySendTarget address={replayAddress} environmentName={replayEnvironment.uncertain ? null : replayEnvironment.environmentName} />
+          <HistorySendTarget address={replayAddress} environmentName={currentEnvironmentName} mode={sendMode} authSource={addedAuthSource} hasDefaultHeaders={enabledDefaultHeaderNames.length > 0} />
         )}
         {!curlEditMode && sourceHintId && (
           <NotSavedHint id={sourceHintId} className="px-3 py-1 border-b border-border/50 shrink-0">
@@ -708,7 +785,7 @@ export function RequestPanel({
             )}
             onClick={() => setSubTab(tab.id, 'auth')}
           >
-            Auth {(baseUrlDisabled || isHistoryTab) && (
+            Auth {(baseUrlDisabled || (isHistoryTab && !sendsCurrent)) && (
               <span className="px-1 rounded bg-muted-foreground/20 text-muted-foreground text-[10px] font-mono">
                 off
               </span>
@@ -731,12 +808,24 @@ export function RequestPanel({
 
         {/* ── Sub-tab content ─────────────────────────────────────────────── */}
         {!curlEditMode && shownSubTab === 'params' && <ParamsEditor endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} fieldNotes={fieldNotes} sourceManaged={managed} onCountChange={setDraftParamCount} />}
-        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={isHistoryTab ? undefined : sendAuthType} authConfig={isHistoryTab ? undefined : sendAuthConfig} projectDefaultAuthType={isHistoryTab ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab ? undefined : projectDefaultAuthConfig} />}
+        {!curlEditMode && shownSubTab === 'headers' && <HeadersEditor tabId={tab.id} projectId={tab.projectId} fieldNotes={fieldNotes} projectDefaultHeaders={isHistoryTab && !sendsCurrent ? NO_DEFAULT_HEADERS : projectDefaultHeaders} authType={isHistoryTab ? (sendsCurrent ? endpoint.auth_type : undefined) : sendAuthType} authConfig={isHistoryTab ? (sendsCurrent ? endpoint.auth_config : undefined) : sendAuthConfig} projectDefaultAuthType={isHistoryTab && !sendsCurrent ? undefined : projectDefaultAuthType} projectDefaultAuthConfig={isHistoryTab && !sendsCurrent ? undefined : projectDefaultAuthConfig} replacedHeaderIds={replacedByCurrentSettings.headerIds} />}
         {!curlEditMode && shownSubTab === 'body' && <BodyEditor tabId={tab.id} method={activeMethod} endpointId={isHistoryTab ? undefined : tab.endpointId} endpointName={endpoint?.name} projectId={tab.projectId} managed={managedKnown ? managed : null} fieldNotes={fieldNotes} onNavigateToContract={onNavigateToContract} />}
-        {!curlEditMode && shownSubTab === 'auth' && isHistoryTab && (
+        {!curlEditMode && shownSubTab === 'auth' && isHistoryTab && !sendsCurrent && (
           <p className="p-3 text-xs text-muted-foreground">
             Send as recorded adds no authentication. The request goes out with the headers and parameters it holds,
             so a hidden credential is typed into its header or parameter on the Headers or Params tab.
+          </p>
+        )}
+        {!curlEditMode && shownSubTab === 'auth' && sendsCurrent && (
+          <p className="p-3 text-xs text-muted-foreground">
+            {baseUrlDisabled
+              ? 'The Base URL is switched off for this request, so no authentication is added.'
+              : (() => {
+                  const source = describeAuthSource(endpoint.auth_type, inherited)
+                  return source
+                    ? `Send uses ${source}, as the endpoint's own tab does. Its token is never shown here. Change the authentication on the endpoint's tab or in Project Settings; nothing is saved from this tab.`
+                    : "This endpoint adds no authentication, so Send adds none. A credential is typed into a header or parameter on the Headers or Params tab."
+                })()}
           </p>
         )}
         {!curlEditMode && shownSubTab === 'auth' && !isHistoryTab && <AuthPanel endpoint={endpoint} projectId={tab.projectId} tabId={tab.id} baseUrlDisabled={baseUrlDisabled} projectDefaultAuthType={projectDefaultAuthType} inheritedLabel={inherited.label} inheritedAreaId={inherited.area?.id ?? null} />}

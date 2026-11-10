@@ -3,16 +3,7 @@ import { useEnvironmentList } from '@/features/variables/queries/useEnvironments
 import { useEnvironmentBaseUrlEntries } from '@/hooks/useWorkflowBaseUrls'
 import { isProductionLikeEnvironment } from '@/lib/environmentName'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
-
-/** The host name alone: `http://` and `https://`, or another port, still belong to the same environment
- *  here, so the production check errs on the side of asking. */
-function hostnameOf(url: string): string | null {
-  try {
-    return new URL(url).hostname.toLowerCase() || null
-  } catch {
-    return null
-  }
-}
+import { hostnameOf } from '@/lib/historySettings'
 
 export interface ReplayEnvironment {
   /** The environment the address goes to, or (when `uncertain`) the production-like one it might go to. */

@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useUIStore } from '@/lib/store'
 import { BODY_METHODS } from '@/lib/constants'
 import { formRowsToObject } from '@/lib/serializeBody'
-import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap, unwrapVariableKey } from '@/lib/interpolation'
+import { interpolate, buildEnvironmentScope, buildVariableMap, buildOverrideMap, effectiveBaseUrlTemplate, unwrapVariableKey } from '@/lib/interpolation'
 import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dispatch } from '@/lib/requestDispatcher'
@@ -14,6 +14,8 @@ import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } 
 import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
+import { replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
+import type { AddressNote } from '@/lib/historySettings'
 import type { EndpointAuthType } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -35,7 +37,8 @@ import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { hasLoginAutomation as loginLogsIn } from '@/lib/authAreas'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import type { ChainRule } from '@/types/chain'
-import type { FormBodyRow } from '@/types/request'
+import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { ProjectDefaultHeader } from '@/types/project'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
 // First scope in the array wins — mirrors buildRequest's own [session, overrides, env,
@@ -62,6 +65,21 @@ const LOGIN_TOKEN_PROBE = 'postboyLoginTokenProbe7f3a'
 const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
 const EMPTY_DISABLED_HEADERS: string[] = []
+const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
+const NO_REPLACED = { headerIds: [] as string[], headerNames: [] as string[], queryNames: [] as string[] }
+
+/** What one way of sending uses: whether the Base URL (and with it, auth) applies, the project default headers
+ *  added, the auth, and whether Use current settings swaps its pieces into a History tab's recording. */
+interface SendSettings {
+  baseUrlDisabled: boolean
+  defaultHeaders: ProjectDefaultHeader[]
+  authType: EndpointAuthType | undefined
+  authConfig: AuthConfig | null | undefined
+  swap: boolean
+}
+
+/** The request `execute()` would dispatch, plus why Use current settings left the recorded address alone. */
+export type BuiltForSend = BuiltExecutionRequest & { addressNote: AddressNote | null }
 
 interface UseExecuteRequestOptions {
   authType?: EndpointAuthType
@@ -83,7 +101,15 @@ interface UseExecuteRequestOptions {
    * runs; it is still saved to `endpointId`'s History. `authType`/`authConfig` here are the
    * endpoint's own, used only to decide which credential names are masked in that History row
    * (the tab's own auth is No Auth). */
-  recorded?: { authType: EndpointAuthType | undefined; authConfig: AuthConfig | null | undefined }
+  recorded?: {
+    authType: EndpointAuthType | undefined
+    authConfig: AuthConfig | null | undefined
+    /** Use current settings: the tab's Send swaps in the selected environment's address (for a recorded
+     *  address whose host is one of `environmentHosts`), the endpoint's auth with the active login, and the
+     *  project's default headers, and a hidden recorded value they replace is left out of the request. The
+     *  Base URL stays on. Still saved to `endpointId`'s History, with the login's name. */
+    current?: { environmentHosts: string[]; hostsSettled: boolean }
+  }
 }
 
 /** The controller of each tab's Send in flight, kept outside the hook: switching tabs remounts the
@@ -93,8 +119,8 @@ const sendControllers = new Map<string, AbortController>()
 
 export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptions = {}) {
   const {
-    authType,
-    authConfig,
+    authType: authTypeOption,
+    authConfig: authConfigOption,
     endpointName,
     endpointId,
     projectBaseUrl = '',
@@ -103,8 +129,15 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectId,
     recorded,
   } = options
-  // As recorded, the address is used exactly as typed: the Base URL switch is off for good.
-  const baseUrlDisabled = baseUrlOff || !!recorded
+  // As recorded, the address is used exactly as typed: the Base URL switch is off for good. With the current
+  // settings the tab sends like its endpoint: the endpoint's own auth, the Base URL on unless switched off.
+  const useCurrent = !!recorded?.current
+  const environmentHosts = recorded?.current?.environmentHosts
+  const hostsSettled = recorded?.current?.hostsSettled ?? false
+  const asRecorded = !!recorded && !useCurrent
+  const baseUrlDisabled = baseUrlOff || asRecorded
+  const authType = useCurrent ? recorded?.authType : authTypeOption
+  const authConfig = useCurrent ? recorded?.authConfig : authConfigOption
 
   const draft = useUIStore((s) => s.requestDrafts[tabId])
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
@@ -127,7 +160,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const { data: envVarRows = [] } = useEnvironmentVariableList(activeEnvironmentId)
   const { data: allProjectDefaultHeaders = [] } = useProjectDefaultHeaders(selectedProjectId ?? '')
   // As recorded, the project's default headers are not added: the recorded headers already hold what they added.
-  const projectDefaultHeaders = useMemo(() => (recorded ? [] : allProjectDefaultHeaders), [recorded, allProjectDefaultHeaders])
+  const projectDefaultHeaders = useMemo(() => (asRecorded ? NO_DEFAULT_HEADERS : allProjectDefaultHeaders), [asRecorded, allProjectDefaultHeaders])
   const { globalScope, overrideScope } = usePersonalVariableScopes(selectedProjectId)
   const isSecretKey = useSecretKeyTest(selectedProjectId)
 
@@ -150,7 +183,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // logs in once in its pre-flight instead.
   // Never for the login's own login endpoint, so a failing login can still be debugged by sending it.
   const automationLogin =
-    !recorded && activeEnvironmentId && loginLogsIn(inherited.login) && endpointId !== inherited.login.login_endpoint_id ? inherited.login : null
+    !asRecorded && activeEnvironmentId && loginLogsIn(inherited.login) && endpointId !== inherited.login.login_endpoint_id ? inherited.login : null
   const { refresh: refreshAuthToken, refreshWithResult: logInWithAutomation } = useRefreshAuthToken({
     projectId: selectedProjectId,
     environmentId: activeEnvironmentId,
@@ -210,13 +243,47 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // Aborts the Send in flight (the Stop button), including an OAuth2 token fetch it's waiting on.
   const cancel = useCallback(() => sendControllers.get(tabId)?.abort(), [tabId])
 
+  // How this tab sends (the Base URL and auth, the default headers, whether the current settings are swapped in
+  // for a History tab's recording), and how the same tab would send as recorded, for What changed to compare.
+  const chosenSettings = useMemo<SendSettings>(
+    () => ({ baseUrlDisabled, defaultHeaders: projectDefaultHeaders, authType, authConfig, swap: useCurrent }),
+    [baseUrlDisabled, projectDefaultHeaders, authType, authConfig, useCurrent],
+  )
+  const recordedSettings = useMemo<SendSettings | null>(
+    () => (recorded ? { baseUrlDisabled: true, defaultHeaders: NO_DEFAULT_HEADERS, authType: authTypeOption, authConfig: authConfigOption, swap: false } : null),
+    [recorded, authTypeOption, authConfigOption],
+  )
+
+  // The hidden recorded rows the current settings replace: a `[redacted]` header named like one the login's
+  // auth or a project default header sends (not switched off for this tab), and a `[redacted]` query parameter
+  // named like the login's API key. They are not sent, and do not stop Send; anything else hidden still does.
+  const replacedBy = useCallback((settings: SendSettings) => {
+    if (!settings.swap || !draft) return NO_REPLACED
+    const keys = settings.baseUrlDisabled ? { headers: [], query: [] } : authInjectionKeys(settings.authType, settings.authConfig, projectDefaultAuthType, projectDefaultAuthConfig)
+    const rows = replacedHiddenHeaders(draft.headers, [
+      ...keys.headers,
+      ...settings.defaultHeaders.filter((h) => !disabledProjectHeaders.includes(h.id)).map((h) => h.key),
+    ])
+    return {
+      headerIds: rows.map((h) => h.id),
+      headerNames: rows.map((h) => h.key.trim()),
+      queryNames: withoutReplacedQuery(draft.url, keys.query).removed,
+    }
+  }, [draft, disabledProjectHeaders, projectDefaultAuthType, projectDefaultAuthConfig])
+  const replacedByCurrentSettings = useMemo(() => replacedBy(chosenSettings), [replacedBy, chosenSettings])
+  // The rows the chosen settings send: every one but the replaced.
+  const chosenHeaders = useMemo<RequestHeader[]>(
+    () => (draft?.headers ?? []).filter((h) => !replacedByCurrentSettings.headerIds.includes(h.id)),
+    [draft, replacedByCurrentSettings],
+  )
+
   // Builds the exact `ExecutionRequest` `execute()` would dispatch, without dispatching
   // it — extracted so "Copy/Preview/Edit as cURL" (`RequestPanel.tsx`'s pre-Send fallback)
   // can reuse the real scope-resolution/auth/header/base-URL logic instead of a separate,
   // divergent reimplementation (audit F-B4: the old inline fallback did naive string
   // concatenation for the base URL, never interpolated `{{baseUrl}}`, and carried no
   // project defaults or auth). Returns `null` before the draft initializes.
-  const buildRequest = useCallback((fresh?: FreshVariableRows): BuiltExecutionRequest | null => {
+  const buildWith = useCallback((settings: SendSettings, fresh?: FreshVariableRows): BuiltForSend | null => {
     if (!draft) return null
 
     // Scope resolution order: Session → Your overrides → Active Environment → Project → Global.
@@ -250,8 +317,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // invisible default applied when no explicit header is present at all.
     const defaultContentType = bodyMode === 'urlencoded' ? 'application/x-www-form-urlencoded' : 'application/json'
 
+    const replaced = replacedBy(settings)
     const explicitHeaders = draft.headers
-      .filter((h) => h.enabled && h.key.trim())
+      .filter((h) => h.enabled && h.key.trim() && !replaced.headerIds.includes(h.id))
       .map((h) => ({ key: h.key.trim(), value: h.value }))
 
     // Append enabled query params from the endpoint definition
@@ -264,9 +332,29 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // auth-vs-header precedence, Content-Type precedence, header de-duplication, and
     // unresolved-`{{variable}}` collection can never diverge between them again
     // (2026-08-17 audit §2.0/§9 Q1).
+    // Use current settings: a recorded address on one of the project's environments hands its path to the
+    // builder, which applies the selected environment's Base URL to it as for an endpoint Send; a hidden API key
+    // parameter the login sends itself is left out. Anything else is the address as the tab holds it.
+    let url = draft.url
+    let addressNote: AddressNote | null = null
+    if (settings.swap) {
+      const authQuery = settings.baseUrlDisabled ? [] : authInjectionKeys(settings.authType, settings.authConfig, projectDefaultAuthType, projectDefaultAuthConfig).query
+      url = withoutReplacedQuery(url, authQuery).url
+      if (!settings.baseUrlDisabled) {
+        const baseTemplate = effectiveBaseUrlTemplate(projectBaseUrl, scopes)
+        const base = baseTemplate ? interpolate(baseTemplate, scopes).trim() : ''
+        const swapped = swapAddress(url, {
+          environmentHosts: environmentHosts ?? [],
+          hostsSettled,
+          baseResolves: /^https?:\/\/[^/\s]/i.test(base) && !base.includes('{{'),
+        })
+        url = swapped.url
+        addressNote = swapped.note
+      }
+    }
     const built = buildExecutionRequest({
       method: draft.method,
-      url: draft.url,
+      url,
       pathParams,
       rawBody,
       urlencodedRows: urlencodedBodyRows,
@@ -275,14 +363,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       // A different (or absent) Base URL makes this project's configured/inherited auth
       // meaningless — suppressed at the input rather than in `buildExecutionRequest`
       // itself, so every other caller (Workflow runs, dry runs) is unaffected.
-      authType: baseUrlDisabled ? 'none' : authType,
-      authConfig: baseUrlDisabled ? null : authConfig,
-      projectDefaultAuthType: baseUrlDisabled ? 'none' : projectDefaultAuthType,
-      projectDefaultAuthConfig: baseUrlDisabled ? null : projectDefaultAuthConfig,
-      projectDefaultHeaders,
+      authType: settings.baseUrlDisabled ? 'none' : settings.authType,
+      authConfig: settings.baseUrlDisabled ? null : settings.authConfig,
+      projectDefaultAuthType: settings.baseUrlDisabled ? 'none' : projectDefaultAuthType,
+      projectDefaultAuthConfig: settings.baseUrlDisabled ? null : projectDefaultAuthConfig,
+      projectDefaultHeaders: settings.defaultHeaders,
       disabledProjectHeaderIds: disabledProjectHeaders,
       baseUrl: projectBaseUrl,
-      baseUrlDisabled,
+      baseUrlDisabled: settings.baseUrlDisabled,
       extraQueryParams,
       isSecretKey,
       defaultContentType,
@@ -290,9 +378,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // The params are interpolated above, before the builder sees them, so their empty
     // variables are found here.
     const paramEmptyKeys = emptyVariableKeys(enabledParams.map((p) => p.value), scopes)
-    if (paramEmptyKeys.length === 0) return built
-    return { ...built, emptyKeys: [...new Set([...built.emptyKeys, ...paramEmptyKeys])] }
+    if (paramEmptyKeys.length === 0) return { ...built, addressNote }
+    return { ...built, addressNote, emptyKeys: [...new Set([...built.emptyKeys, ...paramEmptyKeys])] }
   }, [
+    replacedBy,
+    environmentHosts,
+    hostsSettled,
     draft,
     bodyMode,
     formRows,
@@ -304,17 +395,16 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectVarRows,
     globalScope,
     disabledProjectHeaders,
-    projectDefaultHeaders,
-    authType,
-    authConfig,
     projectDefaultAuthType,
     projectDefaultAuthConfig,
     projectBaseUrl,
-    baseUrlDisabled,
     queryParams,
     pathParams,
     isSecretKey,
   ])
+  const buildRequest = useCallback((fresh?: FreshVariableRows) => buildWith(chosenSettings, fresh), [buildWith, chosenSettings])
+  // The same tab as `buildRequest` would send it as recorded (a History tab only): What changed compares the two.
+  const previewAsRecorded = useCallback(() => (recordedSettings ? buildWith(recordedSettings) : null), [buildWith, recordedSettings])
 
   // Every `{{key}}`/`{pathParam}` still unresolved after interpolation across the whole
   // request (URL, body, headers) — the same `unresolvedKeys` the Workflow pre-flight check
@@ -364,7 +454,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
 
     // An explicit Authorization header wins over the configured auth (buildExecutionRequest),
     // so there's no token to fetch for it.
-    const usesOAuth2 = !!oauth2Config && !draft?.headers.some(
+    const usesOAuth2 = !!oauth2Config && !chosenHeaders.some(
       (h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization',
     )
     if (usesOAuth2 && oauth2Config) {
@@ -517,7 +607,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // Authorization header or the Base URL toggle sends none.
     const sentLoginName =
       authType === 'inherit' && !baseUrlDisabled && inherited.label && inherited.login && inherited.login.auth_type !== 'none' &&
-      !draft?.headers.some((h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization')
+      !chosenHeaders.some((h) => h.enabled && normalizeHeaderKey(h.key) === 'authorization')
         ? inherited.login.name
         : null
     if (endpointId) {
@@ -531,10 +621,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const shared = redactSharedRequest(request, credentialKeys)
       const sentValues = sentCredentialValues(request, credentialKeys)
       const noResponse = result.response.status === 0
-      setHistorySave(tabId, { request, saved: 'pending', noResponse })
+      const settings = useCurrent ? 'current' : 'recorded'
+      setHistorySave(tabId, { request, saved: 'pending', noResponse, settings })
       // A save that finishes after its tab closed records nothing: `clearTab` already dropped the tab's entry.
       const saveSettled = (saved: 'saved' | 'failed') => {
-        if (useUIStore.getState().openTabs.some((t) => t.id === tabId)) setHistorySave(tabId, { request, saved, noResponse })
+        if (useUIStore.getState().openTabs.some((t) => t.id === tabId)) setHistorySave(tabId, { request, saved, noResponse, settings })
       }
       createHistoryEntry.mutateAsync({
         method: request.method,
@@ -631,6 +722,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     recordedMasked,
     authType,
     baseUrlDisabled,
+    useCurrent,
+    chosenHeaders,
     inherited,
     upsertGlobalVariable,
     upsertProjectVariable,
@@ -645,7 +738,6 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectVarRows,
     globalScope,
     readFreshVariableRows,
-    draft,
     oauth2Config,
     fetchOAuth2Token,
   ])
@@ -657,5 +749,5 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     [oauth2Config, fetchOAuth2Token],
   )
 
-  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token }
+  return { execute, cancel, isLoading, status, buildRequestPreview: buildRequest, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token }
 }
