@@ -653,12 +653,13 @@ export function WorkspacePage() {
 
   const [viewMode, setViewMode] = useState<ViewMode>('run')
   // The response shown full screen (UX-response-fullscreen): the sidebar, tab bar, tab headers and Variables panel
-  // step aside, and RequestPanel keeps the request bar, the response and the editors' side menu. Only the views
-  // that have a RequestPanel qualify, so a stale flag can never hide the chrome around a view with no way out.
+  // step aside, and the panel (RequestPanel, or ScratchpadPanel for the Scratchpad) keeps the request bar, the
+  // response and the editors' side menu. Only the views that have one of those two panels qualify, so a stale
+  // flag can never hide the chrome around a view with no way out.
   const setResponseFullScreen = useUIStore((s) => s.setResponseFullScreen)
   const fullScreenFlag = useUIStore((s) => (activeTab ? s.responseFullScreen[activeTab.id] ?? false : false))
   const fullScreen = fullScreenFlag && !!activeTab
-    && ((activeTab.type === 'endpoint' && viewMode === 'run') || activeTab.type === 'example' || (activeTab.type === 'history' && !!activeHistoryEntry))
+    && ((activeTab.type === 'endpoint' && viewMode === 'run') || activeTab.type === 'scratchpad' || activeTab.type === 'example' || (activeTab.type === 'history' && !!activeHistoryEntry))
   // Every way into the Variables panel (its top bar toggle, the "set in Variables" and "define this variable" links,
   // "New environment…") leaves full screen in the store, since the panel is not shown there.
   /** The sidebar is hidden in full screen, so a shortcut that acts on it (search, Workflows, new project) leaves first. */

@@ -1,32 +1,33 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useUIStore, defaultRequestSubTab, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
+import { useUIStore, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
+import type { WorkspaceTab } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useSendActiveRequestCommand } from '@/hooks/useSendActiveRequestCommand'
-import { BODY_METHODS } from '@/lib/constants'
 import { buildCurl } from '@/lib/buildCurl'
 import { copyToClipboard } from '@/lib/clipboard'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import { curlSourceRequest, draftFromParsedCurl } from '@/lib/curlDraft'
 import { MethodSelector } from './MethodSelector'
 import { URLBar } from './URLBar'
-import { HeadersEditor } from './HeadersEditor'
-import { BodyEditor } from './BodyEditor'
-import { ParamsEditor } from './ParamsEditor'
+import { ScratchpadEditors } from './ScratchpadEditors'
 import { CurlEditMode } from './CurlEditMode'
 import { CurlPreviewPanel } from './CurlPreviewPanel'
 import { SaveScratchpadDialog } from './SaveScratchpadDialog'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
+import { ResponseSideMenu } from '@/components/response/ResponseSideMenu'
+import { FullScreenControls } from '@/components/response/FullScreenControls'
+import { useResponseFullScreen } from '@/hooks/useResponseFullScreen'
 import { RequestJournal } from '@/components/journal/RequestJournal'
 import type { JournalEntry } from '@/types/execution'
-import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { cn } from '@/lib/utils'
 
 const TAB_ID = 'scratchpad'
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
-
-type SubTab = 'params' | 'headers' | 'body'
+// What the full-screen side menu needs of a tab; the Scratchpad has no project or endpoint.
+const SCRATCHPAD_TAB: WorkspaceTab = { type: 'scratchpad', id: TAB_ID, endpointId: '', projectId: '' }
 
 export function ScratchpadPanel() {
   const initDraft = useUIStore((s) => s.initDraft)
@@ -53,17 +54,6 @@ export function ScratchpadPanel() {
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(TAB_ID, send)
 
-  // Same rule as an endpoint tab: opens on Body for a method with one, Params otherwise
-  // (initDraft records it), then keeps the user's pick for the session.
-  const storedSubTab = useUIStore((s) => s.activeSubTab[TAB_ID])
-  const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
-  const subTab: SubTab =
-    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body'
-      ? storedSubTab
-      : defaultRequestSubTab(draftMethod ?? 'GET') === 'body' ? 'body' : 'params'
-  const setSubTab = (t: SubTab) => setActiveSubTab(TAB_ID, t)
-  const [draftParamCount, setDraftParamCount] = useState(0)
-
   const containerRef = useRef<HTMLDivElement>(null)
   const isDraggingRef = useRef(false)
 
@@ -77,6 +67,13 @@ export function ScratchpadPanel() {
   const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
   const [curlEditMode, setCurlEditMode] = useState(false)
   const curlTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Full-screen response (UX-response-fullscreen), the same behaviour as an endpoint tab's: the workspace chrome is
+  // hidden by WorkspacePage, this panel keeps the slim request bar and the response, and the editors move to the
+  // side menu. The draft is the same either way, so entering and leaving loses nothing.
+  const {
+    fullScreen, enterFullScreen, leaveFullScreen, sideMenuOpen, setSideMenuOpen, closeSideMenu, narrowWindow,
+    fullScreenButtonRef, sideMenuToggleRef, sideMenuId, regionProps,
+  } = useResponseFullScreen(TAB_ID, containerRef, curlPreviewOpen || curlEditMode)
   const draftAsCurlRequest = curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? '')
 
   async function handleCopyCurl() {
@@ -153,19 +150,16 @@ export function ScratchpadPanel() {
 
   if (draftMethod === undefined) return null
 
-  const showBody = BODY_METHODS.has(draftMethod)
-  // Same fallback as an endpoint tab: Body stays the stored pick, Params shows while the method has no body.
-  const shownSubTab: SubTab = subTab === 'body' && !showBody ? 'params' : subTab
-
   return (
-    <div ref={containerRef} className="flex flex-col h-full">
+    <div ref={containerRef} className={cn('flex flex-col h-full', fullScreen && 'bg-background outline-none')} {...regionProps}>
       {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
-        className="flex flex-col overflow-y-auto shrink-0"
-        style={{ height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
+        // Full screen: only the bar (method, address, Send) stays, at its natural height.
+        className={cn('flex flex-col overflow-y-auto shrink-0', fullScreen && 'max-h-[50%]')}
+        style={fullScreen ? undefined : { height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
       >
         {/* ── Context row ─────────────────────────────────────────────────── */}
-        <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
+        {!fullScreen && <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
           <span className="text-xs text-muted-foreground italic flex-1">Scratchpad — not saved</span>
           {responseResult && (
             <button
@@ -176,7 +170,7 @@ export function ScratchpadPanel() {
               Save as Endpoint…
             </button>
           )}
-        </div>
+        </div>}
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
         {!curlEditMode && <div className="flex items-center gap-2 px-3 py-2 border-b border-border shrink-0">
@@ -217,73 +211,58 @@ export function ScratchpadPanel() {
           />
         )}
 
-        {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
-        {!curlEditMode && <div
-          className="flex items-center h-8 border-b border-border px-3 gap-0.5 shrink-0"
-          role="tablist" onKeyDown={handleTablistKeyDown}
-          aria-label="Request sections"
-        >
-          {(['params', 'headers', 'body'] as SubTab[]).map((t) => (
-            <button
-              key={t}
-              role="tab"
-              aria-selected={shownSubTab === t}
-              disabled={t === 'body' && !showBody}
-              className={`px-2.5 h-6 rounded text-xs font-medium transition-colors capitalize disabled:opacity-40 disabled:cursor-default ${
-                shownSubTab === t
-                  ? 'bg-muted text-foreground'
-                  : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50'
-              }`}
-              onClick={() => { if (t !== 'body' || showBody) setSubTab(t) }}
-            >
-              {t === 'params' && draftParamCount > 0 ? (
-                <span className="flex items-center gap-1">
-                  Params
-                  <span className="px-1 rounded bg-background dark:bg-primary/20 text-primary text-[10px] font-mono">{draftParamCount}</span>
-                </span>
-              ) : (
-                t.charAt(0).toUpperCase() + t.slice(1)
-              )}
-            </button>
-          ))}
-        </div>}
-
-        {/* ── Sub-tab content ─────────────────────────────────────────────── */}
-        {!curlEditMode && shownSubTab === 'params' && (
-          <ParamsEditor endpoint={null} projectId="" tabId={TAB_ID} onCountChange={setDraftParamCount} />
-        )}
-        {!curlEditMode && shownSubTab === 'headers' && (
-          <HeadersEditor tabId={TAB_ID} projectDefaultHeaders={[]} authType="none" authConfig={null} />
-        )}
-        {!curlEditMode && shownSubTab === 'body' && (
-          <BodyEditor tabId={TAB_ID} method={draftMethod} endpointId="" endpointName="Scratchpad" projectId="" />
-        )}
+        {/* ── Sub-tab strip + editors (shared with the full-screen side menu) ── */}
+        {/* Only one visible mount: full screen shows them in the side menu instead. */}
+        <ScratchpadEditors tabId={TAB_ID} hidden={curlEditMode || fullScreen} />
       </div>
 
       {/* ── Drag handle ───────────────────────────────────────────────────── */}
-      <div
-        className="h-1 shrink-0 cursor-row-resize bg-border/40 hover:bg-primary/40 active:bg-primary/60 transition-colors"
-        onMouseDown={handleDragStart}
-        title="Drag to resize"
-      />
+      {!fullScreen && (
+        <div
+          className="h-1 shrink-0 cursor-row-resize bg-border/40 hover:bg-primary/40 active:bg-primary/60 transition-colors"
+          onMouseDown={handleDragStart}
+          title="Drag to resize"
+        />
+      )}
 
-      {/* ── Response pane ─────────────────────────────────────────────────── */}
-      <div
-        className="flex-1 flex flex-col overflow-hidden border-t border-border"
-        style={{ minHeight: MIN_RESPONSE_HEIGHT }}
-      >
-        <div className="flex items-center px-3 py-1 border-b border-border/50 shrink-0">
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1">
-            Response
-          </span>
+      {/* ── Response pane (+ the full-screen request side menu beside it) ──── */}
+      <div className="flex flex-1 relative" style={{ minHeight: MIN_RESPONSE_HEIGHT }}>
+        <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border">
+          <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">
+              Response
+            </span>
+            {/* Buttons never wrap inside the fixed-height row; they drop to their icon below 448px. */}
+            <div className="flex items-center gap-1 whitespace-nowrap [&>button]:shrink-0">
+              <FullScreenControls
+                fullScreen={fullScreen}
+                sideMenuOpen={sideMenuOpen}
+                sideMenuId={sideMenuId}
+                fullScreenButtonRef={fullScreenButtonRef}
+                sideMenuToggleRef={sideMenuToggleRef}
+                onToggleSideMenu={() => setSideMenuOpen(!sideMenuOpen)}
+                onToggleFullScreen={fullScreen ? leaveFullScreen : enterFullScreen}
+              />
+            </div>
+          </div>
+          <div className="flex-1 min-h-0 overflow-auto flex flex-col">
+            <ResponseViewer tabId={TAB_ID} />
+          </div>
+          {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
+              place ad-hoc requests get recorded since there's no server-side scope to
+              log them against. */}
+          <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
         </div>
-        <div className="flex-1 min-h-0 overflow-auto flex flex-col">
-          <ResponseViewer tabId={TAB_ID} />
-        </div>
-        {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only
-            place ad-hoc requests get recorded since there's no server-side scope to
-            log them against. */}
-        <RequestJournal onLoadIntoRun={handleLoadFromHistory} />
+        {fullScreen && sideMenuOpen && (
+          <ResponseSideMenu
+            id={sideMenuId}
+            tab={SCRATCHPAD_TAB}
+            endpoint={null}
+            overlay={narrowWindow}
+            curlEditMode={curlEditMode}
+            onClose={closeSideMenu}
+          />
+        )}
       </div>
       {productionRunDialog}
       <SaveScratchpadDialog open={saveDialogOpen} onOpenChange={setSaveDialogOpen} />

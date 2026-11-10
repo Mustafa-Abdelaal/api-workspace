@@ -87,8 +87,11 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
   // side menu closed), and nothing re-reads it on mount. So the rows are checked against the address once, here:
   // when its enabled params differ from the draft's, the address wins and only the disabled rows are kept.
   const [initial] = useState(() => {
-    const base = queryParamDraft ?? endpoint?.query_params ?? []
     const urlRows = parseQueryString(draftUrl)
+    // The Scratchpad has no endpoint and no stored rows: its address is the only source, so a mount (the sub-tab
+    // switch, the full-screen side menu opening) shows the address's params instead of an empty table that the
+    // next edit would write back over them.
+    const base = endpoint ? queryParamDraft ?? endpoint.query_params ?? [] : urlRows
     // Only a draft the store holds is checked: without one the rows come from the saved endpoint, not from an edit.
     // The stored rows go through the same write-out-and-split first: a value holding `&` without an `=` after it
     // (q = "Tom & Jerry") does not survive that round trip, and would otherwise look like an edit of the address.

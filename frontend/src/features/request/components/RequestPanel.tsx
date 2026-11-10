@@ -39,8 +39,9 @@ import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormStat
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ResponseSideMenu } from '@/components/response/ResponseSideMenu'
-import { useWindowWidth } from '@/hooks/useWindowWidth'
-import { ArrowRight, X, AlertTriangle, KeyRound, Maximize2, Minimize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
+import { useResponseFullScreen } from '@/hooks/useResponseFullScreen'
+import { FullScreenControls } from '@/components/response/FullScreenControls'
+import { ArrowRight, X, AlertTriangle, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { buildCurl } from '@/lib/buildCurl'
@@ -77,8 +78,6 @@ interface RequestPanelProps {
 
 const MIN_REQUEST_HEIGHT = 100
 const MIN_RESPONSE_HEIGHT = 200
-/** Below this window width the full-screen side menu lies over the response instead of squeezing it. */
-const FULL_SCREEN_NARROW_WIDTH = 900
 const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
 
 export function RequestPanel({
@@ -282,54 +281,10 @@ export function RequestPanel({
   // Full-screen response (UX-response-fullscreen): the workspace chrome is hidden by WorkspacePage, this panel
   // keeps the slim request bar and the response, and the editors move to the side menu. The tab's drafts are the
   // same either way, so entering and leaving loses nothing.
-  const fullScreen = useUIStore((s) => s.responseFullScreen[tab.id] ?? false)
-  const setResponseFullScreen = useUIStore((s) => s.setResponseFullScreen)
-  const sideMenuOpen = useUIStore((s) => s.responseSideMenuOpen)
-  const setSideMenuOpen = useUIStore((s) => s.setResponseSideMenuOpen)
-  const narrowWindow = useWindowWidth() < FULL_SCREEN_NARROW_WIDTH
-  const fullScreenButtonRef = useRef<HTMLButtonElement>(null)
-  const sideMenuToggleRef = useRef<HTMLButtonElement>(null)
-  const wasFullScreenRef = useRef(fullScreen)
-  const sideMenuId = `${tab.id}-request-side-menu`
-
-  const leaveFullScreen = useCallback(() => {
-    setResponseFullScreen(tab.id, false)
-    // The button stays on screen in both modes, so focus goes back to where the user started.
-    requestAnimationFrame(() => fullScreenButtonRef.current?.focus())
-  }, [setResponseFullScreen, tab.id])
-
-  const closeSideMenu = useCallback(() => {
-    setSideMenuOpen(false)
-    // The menu's own close button unmounts with it, so focus goes to the toggle that reopens it.
-    requestAnimationFrame(() => sideMenuToggleRef.current?.focus())
-  }, [setSideMenuOpen])
-
-  // Focus moves into the region when it opens, so a keyboard or screen-reader user lands in it.
-  useEffect(() => {
-    if (fullScreen && !wasFullScreenRef.current) containerRef.current?.focus()
-    wasFullScreenRef.current = fullScreen
-  }, [fullScreen])
-
-  // Esc leaves full screen, unless it is meant for something open inside: a dialog or menu, a suggestion list
-  // (those call preventDefault), the cURL preview or the cURL edit mode, which close on Esc themselves.
-  useEffect(() => {
-    if (!fullScreen) return
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || e.defaultPrevented || curlPreviewOpen || curlEditMode) return
-      if (e.target instanceof Element && e.target.closest('[role="combobox"][aria-expanded="true"]')) return
-      const openPopup = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'))
-        .some((el) => !el.closest('[hidden]'))
-      if (openPopup) return
-      // In a narrow window the side menu lies over the response: the first Esc closes it, the next leaves.
-      if (narrowWindow && sideMenuOpen) {
-        closeSideMenu()
-        return
-      }
-      leaveFullScreen()
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [fullScreen, curlPreviewOpen, curlEditMode, leaveFullScreen, closeSideMenu, narrowWindow, sideMenuOpen])
+  const {
+    fullScreen, enterFullScreen, leaveFullScreen, sideMenuOpen, setSideMenuOpen, closeSideMenu, narrowWindow,
+    fullScreenButtonRef, sideMenuToggleRef, sideMenuId, regionProps,
+  } = useResponseFullScreen(tab.id, containerRef, curlPreviewOpen || curlEditMode)
 
   // A note's link to an editor tab must be seen: with the response full screen that means the side menu is open.
   function showSubTab(sub: Parameters<typeof setSubTab>[1]) {
@@ -645,9 +600,7 @@ export function RequestPanel({
     <div
       ref={containerRef}
       className={cn('flex flex-col h-full', fullScreen && 'bg-background outline-none')}
-      role={fullScreen ? 'region' : undefined}
-      aria-label={fullScreen ? 'Response full screen' : undefined}
-      tabIndex={fullScreen ? -1 : undefined}
+      {...regionProps}
     >
       {/* ── History tab: what Send goes out with, and what differs from the recording ──── */}
       {isHistoryTab && (
@@ -843,33 +796,15 @@ export function RequestPanel({
                 )}
               </>
             )}
-            {fullScreen && (
-              <button
-                ref={sideMenuToggleRef}
-                type="button"
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-sm transition-colors inline-flex items-center gap-1.5"
-                aria-label="Request editors"
-                aria-expanded={sideMenuOpen}
-                aria-controls={sideMenuOpen ? sideMenuId : undefined}
-                onClick={() => setSideMenuOpen(!sideMenuOpen)}
-                title={sideMenuOpen ? 'Hide the request editors' : 'Show the request editors'}
-              >
-                {sideMenuOpen ? <PanelRightClose className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <PanelRightOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-                <span className="hidden @md:inline">Request editors</span>
-              </button>
-            )}
-            {fullScreen && <span className="text-[11px] text-muted-foreground whitespace-nowrap">Esc to exit</span>}
-            <button
-              ref={fullScreenButtonRef}
-              type="button"
-              className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-sm transition-colors inline-flex items-center gap-1.5"
-              aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
-              onClick={() => (fullScreen ? leaveFullScreen() : setResponseFullScreen(tab.id, true))}
-              title={fullScreen ? 'Leave full screen (Esc)' : 'Show the response on the whole screen'}
-            >
-              {fullScreen ? <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
-              <span className="hidden @md:inline">{fullScreen ? 'Exit full screen' : 'Full screen'}</span>
-            </button>
+            <FullScreenControls
+              fullScreen={fullScreen}
+              sideMenuOpen={sideMenuOpen}
+              sideMenuId={sideMenuId}
+              fullScreenButtonRef={fullScreenButtonRef}
+              sideMenuToggleRef={sideMenuToggleRef}
+              onToggleSideMenu={() => setSideMenuOpen(!sideMenuOpen)}
+              onToggleFullScreen={fullScreen ? leaveFullScreen : enterFullScreen}
+            />
           </div>
         </div>
         {showContractNudge && (

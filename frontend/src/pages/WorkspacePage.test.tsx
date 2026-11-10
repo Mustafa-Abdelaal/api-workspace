@@ -1495,6 +1495,42 @@ describe('WorkspacePage — Example tabs', () => {
   })
 })
 
+// ── Scratchpad ───────────────────────────────────────────────────────────────
+
+describe('WorkspacePage — Scratchpad full screen', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+  })
+
+  it('full screen on the Scratchpad hides the workspace chrome, keeps one editors strip and brings the chrome back on Esc', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [{ type: 'scratchpad' as const, id: 'scratchpad', endpointId: '', projectId: '' }],
+      activeTabId: 'scratchpad',
+      globalVariablesPanelOpen: true,
+    })
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' })
+    expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeVisible()
+
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+
+    expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Open endpoints' })).not.toBeInTheDocument()
+    expect(document.querySelector('aside')).toHaveAttribute('hidden')
+    expect(screen.queryByRole('separator', { name: 'Resize variables panel' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
+
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument()
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+    expect(screen.getByRole('separator', { name: 'Resize variables panel' })).toBeInTheDocument()
+    expect(screen.getAllByRole('tablist', { name: 'Request sections' })).toHaveLength(1)
+  })
+})
+
 // ── History → Load into Run ─────────────────────────────────────────────────
 
 describe('WorkspacePage — Load into Run from History', () => {

@@ -423,3 +423,22 @@ describe('ParamsEditor — rows checked against the address when it mounts', () 
     expect(useUIStore.getState().queryParamDrafts[tabId]).toEqual([{ key: 'limit', value: '25', enabled: true }])
   })
 })
+
+describe('ParamsEditor — the Scratchpad (no endpoint)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  it('shows the address\'s params when it mounts and keeps them when a row is edited', async () => {
+    seedDraft('https://example.com/a?page=1&sort=name')
+    const user = userEvent.setup()
+
+    renderWithProviders(<ParamsEditor endpoint={null} projectId="" tabId={tabId} />)
+
+    expect(screen.getByDisplayValue('page')).toBeInTheDocument()
+    expect(screen.getByDisplayValue('sort')).toBeInTheDocument()
+    await user.type(screen.getByDisplayValue('name'), 'x')
+    expect(useUIStore.getState().requestDrafts[tabId].url).toBe('https://example.com/a?page=1&sort=namex')
+  })
+})

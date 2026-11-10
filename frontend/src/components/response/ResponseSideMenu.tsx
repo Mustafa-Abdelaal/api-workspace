@@ -5,6 +5,7 @@ import { RESPONSE_SIDE_MENU_DEFAULT_WIDTH, useUIStore } from '@/lib/store'
 import type { WorkspaceTab } from '@/lib/store'
 import type { Endpoint } from '@/types/endpoint'
 import { RequestEditors } from '@/features/request/components/RequestEditors'
+import { ScratchpadEditors } from '@/features/request/components/ScratchpadEditors'
 
 const MIN_WIDTH = 280
 
@@ -12,7 +13,8 @@ interface ResponseSideMenuProps {
   /** The id the toggle's `aria-controls` points at. */
   id: string
   tab: WorkspaceTab
-  endpoint: Endpoint
+  /** The tab's endpoint; null for the Scratchpad, which has none and shows its own Params / Headers / Body editors. */
+  endpoint: Endpoint | null
   /** Below the narrow breakpoint the menu lies over the response instead of squeezing it. */
   overlay: boolean
   /** cURL edit mode replaces the editors in the bar above, so the menu says so instead of showing them. */
@@ -23,10 +25,11 @@ interface ResponseSideMenuProps {
 }
 
 /**
- * The full-screen response's request side menu: the same Params / Headers / Body / Auth / Extractions editors
- * the Run view shows, so a value can be changed and sent again without leaving the response. It is the ONE visible
- * mount of `RequestEditors` for the tab while the response is full screen (the Run view's own is hidden). Its
- * width is dragged like the Variables panel's and kept in the UI store.
+ * The full-screen response's request side menu: the same editors the normal view shows, so a value can be
+ * changed and sent again without leaving the response. An endpoint tab gets `RequestEditors` (Params / Headers /
+ * Body / Auth / Extractions); the Scratchpad gets `ScratchpadEditors` (Params / Headers / Body). It is the ONE
+ * visible mount of those editors for the tab while the response is full screen (the normal view's own is
+ * hidden). Its width is dragged like the Variables panel's and kept in the UI store.
  */
 export function ResponseSideMenu({ id, tab, endpoint, overlay, curlEditMode, onNavigateToContract, replacedHeaderIds, onClose }: ResponseSideMenuProps) {
   const width = useUIStore((s) => s.responseSideMenuWidth)
@@ -93,13 +96,17 @@ export function ResponseSideMenu({ id, tab, endpoint, overlay, curlEditMode, onN
               The request is being edited as cURL in the bar above. Apply or cancel it to use these editors.
             </p>
           )}
-          <RequestEditors
-            tab={tab}
-            endpoint={endpoint}
-            onNavigateToContract={onNavigateToContract}
-            replacedHeaderIds={replacedHeaderIds}
-            hidden={curlEditMode}
-          />
+          {endpoint ? (
+            <RequestEditors
+              tab={tab}
+              endpoint={endpoint}
+              onNavigateToContract={onNavigateToContract}
+              replacedHeaderIds={replacedHeaderIds}
+              hidden={curlEditMode}
+            />
+          ) : (
+            <ScratchpadEditors tabId={tab.id} hidden={curlEditMode} />
+          )}
         </div>
       </div>
     </aside>
