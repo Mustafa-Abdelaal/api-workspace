@@ -20,6 +20,12 @@ Run sequentially. Report status for each.
 4. **Git hooks** — `git config core.hooksPath` must print `.githooks`. If not: `git config core.hooksPath .githooks` (root `npm install` does this via `prepare`).
 5. **Claude hooks** — `.claude/settings.json` registers `.claude/hooks/guard.sh` (PreToolUse), and it is executable.
 6. **Verification baseline** — `scripts/verify.sh --full`. Record every failure as **pre-existing** before starting work, so it is never mistaken for (or blamed on) this session's changes.
+7. **Playwright MCP browser** (only when a live UI walk is coming) — `.mcp.json` pins `@playwright/mcp` and passes `--executable-path`; that binary must exist and start: `"$(jq -r '.mcpServers.playwright.args as $a | $a[($a | index("--executable-path")) + 1]' .mcp.json)" --version` prints a `Google Chrome for Testing` version. Never open a page to test it: the MCP browser is shared with other sessions. Each `@playwright/mcp` version expects one Chromium build under `~/.cache/ms-playwright/` (0.0.75 → `chromium-1224`, 0.0.83 → `chromium-1247`, 0.0.84 → `chromium-1252`; see `node_modules/playwright-core/browsers.json` in its `~/.npm/_npx/*` folder); the explicit path makes the pin work with whichever build is installed. On 2026-11-10 the build the pin needed was missing and the walk fell back to the e2e container.
+
+## Fixing the Playwright MCP browser
+
+- The path's binary is missing: point `--executable-path` at a build that exists (`ls -d ~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome`, newest first), or install the pin's own build with `npx -y @playwright/mcp@<pinned version> install-browser chromium` and point at that. The change takes effect when the MCP server restarts (a new session).
+- Still broken, or no time: do the live walk through the e2e container (`docker compose run --rm e2e …`, a real browser) and say so in the report.
 
 ## Output Format
 
@@ -33,5 +39,6 @@ Run sequentially. Report status for each.
 | Git hooks | ACTIVE / INACTIVE | `git config core.hooksPath .githooks` |
 | Claude hooks | REGISTERED / MISSING | see `.claude/settings.json` |
 | Baseline (`verify.sh --full`) | GREEN / N failing | list failures — pre-existing |
+| Playwright MCP browser (UI walk only) | STARTS / MISSING | see "Fixing the Playwright MCP browser" |
 
 **Overall: READY / READY WITH PRE-EXISTING FAILURES / NOT READY**

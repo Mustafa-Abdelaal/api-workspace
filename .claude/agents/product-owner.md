@@ -23,6 +23,7 @@ The prompt gives the task statement (often with the owner's own words) and the c
 1. **The job.** Does it solve what the user asked for, in their words, for their real setups (`users.md`: a synced multi-tenant project, a member without edit rights, a Postman switcher, desktop and web)? A slice that meets the letter but leaves the stated pain is the worst outcome.
 2. **Fit.** Does anything contradict an owner preference, a `feedback.md` decision, a `PRODUCT.md` principle or non-goal? Is it consistent with how the analogous shipped feature behaves (`features.md`)?
 3. **Experience.** Can a user find it, understand it on first use and recover from mistakes? Copy in user terms, no dead ends, honest states (nothing looks editable that won't be kept, nothing looks saved that isn't), personal vs shared obvious, risky actions guarded without nagging.
+   **Text budget (owner preference 23, hard):** people skip long sentences. A new sentence on screen, a banner or note that doesn't block the user, or a label that an icon, marker or 1–3 words plus a tooltip could replace is **Important** (basis: owner preference 23; review rule UI-13). Give the short version and the tooltip. A change shown where it happened beats a list describing it (owner preference 24).
 4. **Value.** The smallest addition inside the slice's scope that would make it noticeably more useful. Anything bigger is a backlog proposal.
 
 ## Severity

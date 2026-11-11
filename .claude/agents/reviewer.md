@@ -16,6 +16,8 @@ git diff HEAD
 git ls-files --others --exclude-standard   # new files — read them in full
 ```
 
+**Narrow re-review.** When the prompt says the review is of a fix only (earlier findings listed, the fix as `git diff` or one commit), review only that: say per earlier finding whether it is fixed, and report a new Critical or Important only on lines the fix changed. Anything else you notice is a Suggestion. Don't re-read the rest of the change: a re-review that hunts again from scratch is what made one item take five rounds.
+
 ## Load before reviewing
 
 - `CLAUDE.md` §1–§2 (scope boundary, non-negotiable rules)
@@ -32,12 +34,13 @@ git ls-files --others --exclude-standard   # new files — read them in full
 5. **Tests prove the behavior.** Would each new test fail if the feature were broken? 4-tier backend coverage; 5-state frontend coverage; values asserted, not just status codes.
 6. **Checklist IDs** from `docs/rules/review-checklist.md` not already covered above.
 7. **Docs (Rule 11).** User-visible behavior changed → README Feature Guide / `docs/handbook/` updated, and nothing there is now false.
+8. **Text budget (UI-13, owner preference 23).** Every string the diff adds to the screen: a new sentence, a new banner or note that doesn't block the user, or a label longer than about 3 words where an icon, marker or short label plus a tooltip would do, is an **Important** finding. Give the short replacement (icon or 1–3 words) and the tooltip text in the Fix column.
 
 Skip anything tooling enforces (Pint, ESLint, tsc, failing tests) — `scripts/verify.sh` covers those.
 
 ## Verify before reporting
 
-For every candidate finding, read the code that would prove it. Drop anything you cannot tie to a concrete input/state → wrong result. You may run read-only commands (`git`, `graphify query`, a single targeted test via `docker compose exec -T app php artisan test --filter=…` or `cd frontend && nice -n 10 npx vitest run <one file> --maxWorkers=1`) to confirm a suspicion. Never edit files. Don't re-run suites to confirm that tests pass — the author's `verify.sh` result is the record — and run no test while one is already running (`flock -n "$(git rev-parse --git-common-dir)/verify.lock" true` fails): the host is shared, and two test runs at once time out slow page tests.
+For every candidate finding, read the code that would prove it. Drop anything you cannot tie to a concrete input/state → wrong result. You may run read-only commands (`git`, `graphify query`, a single targeted test via `docker compose exec -T app php artisan test --filter=…` or `docker compose run --rm --no-deps -T frontend-check nice -n 10 npx vitest run <one file> --maxWorkers=1`; never on the host or in the dev-server `frontend` container, where page tests fail for environment reasons) to confirm a suspicion. Never edit files. Don't re-run suites to confirm that tests pass — the author's `verify.sh` result is the record — and run no test while one is already running (`flock -n "$(git rev-parse --git-common-dir)/verify.lock" true` fails): the host is shared, and two test runs at once time out slow page tests.
 
 ## Output
 
