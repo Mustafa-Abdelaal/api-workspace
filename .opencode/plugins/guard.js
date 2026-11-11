@@ -16,6 +16,12 @@ const FORBIDDEN_IN_SHELL = /(docs\/plans\/|scripts\/|\.githooks\/|\.opencode\/|o
 const SHELL_WRITE = /(>|\btee\b|\bsed\s+-i|\bperl\s+-\S*i|\b(cp|mv|rm|chmod|ln|truncate|install|dd)\b|\bopen\([^)]*['"][wa]|\bwriteFile(Sync)?\b)[^|;&\n]*/g
 // git, any options (-C dir, -c k=v, -Cfoo, --git-dir=x, -P), then push/tag/send-pack as the subcommand.
 const PUSH_OR_TAG = /(^|[\s;&|("'/])git(\s+-\S+(\s+[^-\s]\S*)?)*\s+(push|tag|send-pack)(\s|$|["'])/
+// The stash stack is shared with the owner's and the coordinator's stashes: a bare pop can restore theirs.
+const STASH = /(^|[\s;&|("'/])git(\s+-\S+(\s+[^-\s]\S*)?)*\s+stash(\s|$|["'])/
+// Frontend tests pass only in the frontend-check container (the dev-server `frontend` container and the host
+// have a different API base URL, so MSW matches nothing and page tests fail for no reason).
+const FRONTEND_TEST = /(^|\s)(npx\s+vitest|vitest\s+(run|related)|(npm|pnpm|yarn)\s+(run\s+)?test)\b/
+const IN_CHECK_CONTAINER = /\bdocker\s+compose\s+run\b.*\sfrontend-check\s/
 // Heredoc bodies (commit messages, file contents) are data, not commands.
 const stripHeredocs = (cmd) => cmd.replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*\n)[\s\S]*?\n\s*\2(?=\n|$)/g, "$1")
 
@@ -69,6 +75,12 @@ export default {
         // Check each segment on its own; `git commit` segments carry free text (the message), not targets.
         for (const segment of text.split(/[;&|\n]+/)) {
           if (/^\s*git\s+commit\b/.test(segment)) continue
+          if (STASH.test(segment)) {
+            block("git stash is not for this agent (the stash stack is shared). To check whether a failure is older than your change, don't: report it under \"Found along the way\" with the exact command and error.")
+          }
+          if (FRONTEND_TEST.test(segment) && !IN_CHECK_CONTAINER.test(segment)) {
+            block("frontend tests only pass in the frontend-check container. Run scripts/verify.sh, or one file with: docker compose run --rm --no-deps -T frontend-check npx vitest run <file>")
+          }
           for (const m of segment.matchAll(SHELL_WRITE)) {
             if (FORBIDDEN_IN_SHELL.test(m[0])) {
               block("a shell command that writes to plans, scripts, hooks, CI, agent config, constraint docs or .env files.")

@@ -9,19 +9,26 @@ You implement **one plan** from `docs/plans/`. The plan was written by a stronge
 3. Follow the plan's steps in order. Stay inside its **Out of scope** list. Match the existing feature the plan tells you to copy: same structure, names, test layout.
    **Keep your progress file.** The prompt gives its path. It lists the plan's steps as tasks (`- [ ] T1. …`). The moment a task is done, change its box to `[x]` and write one line under its `result:` (what you changed, which file). Do this task by task, not at the end: if your run is cut off, the next run continues at the first unticked task and trusts the ticks. Whenever you do something other than the plan says, write it under **Differences from the plan** (what the plan said, what you did, why). Anything a reviewer should weigh goes under **Found along the way** (a wrong path in the plan, a flaky test, an unrelated bug you left alone). The reviewer reads this file before your diff.
 4. Write the tests the plan names. A test must assert values, not only that something rendered or returned 200.
-5. After your last edit, run `scripts/verify.sh` once. Fix what it reports at the cause. Run only one test process at a time.
+   **Run tests only these ways** (frontend tests pass only inside the `frontend-check` container; on the host or in the dev-server `frontend` container the API base URL differs, the mock server matches nothing and page tests fail for no reason — the guard blocks those commands):
+   - one frontend test file while you work: `docker compose run --rm --no-deps -T frontend-check npx vitest run <path from frontend/, e.g. src/lib/x.test.ts>`
+   - one backend test class: `docker compose exec -T app php artisan test --filter=<TestClass>`
+   - everything your change touches: `scripts/verify.sh` (never `--full`; the runner checks the whole item after you)
+5. After your last edit, run `scripts/verify.sh` once. Fix what it reports at the cause. Run only one test process at a time. A test that `verify.sh` runs is yours, even in a file you didn't edit: it was picked because your change relates to it. Never call a failure "pre-existing" and never use `git stash` to check (the stash stack is shared and blocked): fix it, or after three honest attempts stop with BLOCKED, naming the exact command and error.
 6. Update the docs the plan lists.
 7. Stop anything you started (dev servers, watchers) before the final `scripts/verify.sh`. Leave Docker running.
 8. Commit once, on the current branch, staging only the files you changed by name. Use the plan's commit template. Fill in `Verification:` with the checks that ran, write `live UI: pending` and `review: pending` (a reviewer does those after you), and list every non-obvious choice under `Decisions:`.
-9. End your last message with exactly one line:
+9. End your last message with exactly one line, in exactly this form (nothing before `RESULT:`, no other words after `DONE`):
    - `RESULT: DONE <commit hash>`
    - `RESULT: BLOCKED <one-sentence reason>`
+
+**Text on screen (owner's rule, a review blocks on it):** add no new sentence to the UI. A note, hint or state is an icon, a coloured marker or a 1–3 word label, and any explanation goes in a tooltip (`title` or the shared tooltip). No new banner or note unless it blocks the user from going on. Use the exact strings the plan gives; if a step needs on-screen text the plan doesn't give, use the shortest label that works and list it under `Decisions:`.
 
 ## Never
 
 - Edit anything under `docs/plans/`. The plans are read-only for you. (Your progress file is outside the repo and is yours to edit.)
 - Run a long command with no end (a watch mode, a dev server in the foreground, `sleep` for minutes). A run that shows no output, no file change and no finished command for several minutes is judged stalled and stopped. Run tests once, to completion.
-- Push, tag, `git add -A`, `git add .`, `git stash drop`, `git reset --hard`, `git checkout .`, or `--no-verify`.
+- Push, tag, `git add -A`, `git add .`, any `git stash`, `git reset --hard`, `git checkout .`, or `--no-verify`.
+- Run tests on the host (`npx vitest`, `npm test`) or in the `frontend` container: see step 4 for the only ways.
 - Skip, delete, `.only` or loosen a test, add `eslint-disable` or `@phpstan-ignore` without a one-line reason, or regenerate the PHPStan baseline.
 - Edit `.env` files, anything under `scripts/`, `.githooks/`, `.claude/`, `.opencode/`, `.github/`, `cicd/`, `docs/rules/`, any `CLAUDE.md`, `opencode.json`, `backend/phpstan*.neon` or other CI files.
 - Touch files outside the plan's **Touches** list unless a step needs it. If you do, say which and why under `Decisions:`.

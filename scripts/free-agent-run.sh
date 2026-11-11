@@ -27,6 +27,9 @@
 #      (a session of their own), and only the parent link survives that. No sign for FREE_AGENT_STALL seconds
 #      (FREE_AGENT_STALL_ERR when the last thing the log printed is a provider error, i.e. the agent has not
 #      recovered) means stalled: the agent and everything it started are killed and the next model carries on.
+#      An attempt that uses up FREE_AGENT_TIMEOUT is resumed the same way while at least 10 minutes of the
+#      item's deadline are left (the model is not marked bad). Once the agent has made its one commit, no
+#      other model takes over: the commit is judged by the checks, with or without a well-formed RESULT line.
 # OpenCode runs with a private server (--standalone), so when the run ends nothing of it is left behind and the
 #      background service (the "running" indicator) is never started. FREE_AGENT_SERVICE=1 restores the shared
 #      background service.
@@ -38,8 +41,10 @@
 #      2x the timeout), FREE_AGENT_STALL (default 600), FREE_AGENT_STALL_ERR (default 240), FREE_AGENT_TOOL_MAX
 #      (default 1500), FREE_AGENT_VERIFY_MAX (default 3600, how long the heartbeat keeps beating during the
 #      checks), FREE_AGENT_POLL (default 20), FREE_AGENT_ATTEMPTS (default 3 silent-start tries per
-#      model), FREE_AGENT_IGNORE="<commit hashes>" commits (the items this one depends on) left out of the
-#      stale check.
+#      model), FREE_AGENT_IGNORE="<commit hashes>" commits made outside this run (e.g. merged from elsewhere)
+#      left out of the stale check. This run's own commits (everything after the commit the free/* branch was
+#      cut from) are never stale; the OK summary lists the ones that touched the plan's files.
+# Untracked files under docs/plans/ (the next item's plan) are ignored by every check: the agent can't write there.
 # Exit: 0 OK · 2 preflight refused · 10 BLOCKED (agent stopped, work left in tree) · 11 FAILED (a check failed)
 #       · 12 STALE (files the plan touches changed since it was written) · 13 LIMIT (no free model could finish:
 #       wait, or give the item to a Sonnet worker) · 14 BUSY (another
@@ -207,6 +212,7 @@ for i in "${!PATHS[@]}"; do PATHS[i]="$(echo "${PATHS[i]}" | sed 's/^[[:space:]]
 START="$(git rev-parse HEAD)"
 START_SHORT="$(git rev-parse --short HEAD)"
 
+RUN_TOUCHED=""
 if [ -z "$FIX_FILE" ]; then
   # Stale = someone else changed the plan's files between planning and the moment this branch was cut.
   # Commits made on the branch itself are this run's own earlier items (their order and `Depends on:`
@@ -214,7 +220,13 @@ if [ -z "$FIX_FILE" ]; then
   STALE=""
   MAIN="$(git rev-parse --verify -q main >/dev/null && echo main || echo master)"
   POINT="$(git merge-base HEAD "$MAIN" 2>/dev/null || echo "$START")"
+  # The coordinator moves local main along with the branch after every item, so the merge-base is HEAD
+  # itself; the commit the branch was cut from (the oldest entry of its reflog) is where this run began.
+  FORK="$(git reflog show --format=%H "refs/heads/$BRANCH" -- 2>/dev/null | tail -1)"
+  [ -n "$FORK" ] && git merge-base --is-ancestor "$FORK" "$POINT" 2>/dev/null && POINT="$FORK"
   git merge-base --is-ancestor "$BASE" "$POINT" 2>/dev/null || POINT="$BASE"
+  # This run's own earlier items that touched the plan's files: not stale, but the reviewer should know.
+  RUN_TOUCHED="$(for p in "${PATHS[@]}"; do [ -n "$p" ] && git log --format=%h "$POINT..HEAD" -- "$p"; done | sort -u | tr '\n' ' ')"
   for p in "${PATHS[@]}"; do
     [ -n "$p" ] || continue
     for c in $(git log --format=%H "$BASE..$POINT" -- "$p"); do
@@ -230,9 +242,12 @@ if [ -z "$FIX_FILE" ]; then
   fi
 fi
 
-# Untracked files that exist now are not the agent's; anything new afterwards is.
+# Untracked files that exist now are not the agent's; anything new afterwards is. Untracked plans under
+# docs/plans/ never are (the agent may not write there): the coordinator writes the next item's plan while
+# this one runs, and that must neither fail the item nor count as the agent's sign of life.
 UNTRACKED_BEFORE="$STATE/$ID.untracked-before"
-git ls-files --others --exclude-standard | sort > "$UNTRACKED_BEFORE"
+git ls-files --others --exclude-standard -- . ':(exclude)docs/plans/' | sort > "$UNTRACKED_BEFORE"
+new_commits() { git rev-list --count "$START..HEAD" 2>/dev/null || echo 0; }
 
 # ---- progress file: the agent's checklist, and the trail the reviewer reads ----------------------------
 # Lives in .git so it is never committed or mistaken for work. Made once from the plan's Steps; a fix round
@@ -349,7 +364,7 @@ settle() {
 sig_log() { sed 's/\x1b\[[0-9;]*m//g' "$LOG" 2>/dev/null | grep -avE '^(> build|Error:)|^[[:space:]]*$' | wc -c; }
 sig_tree() { # what the working tree and progress file look like now; optional locks off so polling never blocks the agent's commit
   { GIT_OPTIONAL_LOCKS=0 git rev-parse HEAD; GIT_OPTIONAL_LOCKS=0 git diff HEAD | md5sum
-    GIT_OPTIONAL_LOCKS=0 git ls-files -o --exclude-standard -z | xargs -0 -r stat -c '%n %s %Y'
+    GIT_OPTIONAL_LOCKS=0 git ls-files -o --exclude-standard -z -- . ':(exclude)docs/plans/' | xargs -0 -r stat -c '%n %s %Y'
     stat -c '%s %Y' "$PROGRESS" 2>/dev/null; } 2>/dev/null | md5sum
 }
 tool_busy() { # a tool command is running: some descendant of the agent run is not OpenCode itself, `timeout`, or a
@@ -460,12 +475,19 @@ for MODEL in "${CANDIDATES[@]}"; do
     SESSION="$(lookup_session "$TITLE")"
     [ -z "$SESSION" ] || echo "$SESSION" > "$SESSION_FILE"
   fi
-  if [ "$STALLED" = 1 ]; then
+  if [ "$STALLED" = 1 ] && [ "$(new_commits)" = 0 ]; then
     # The agent was stopped with its work in the tree and its progress file: the next model carries on from there.
     mark_bad "$MODEL" "stalled"; FAILOVERS="$FAILOVERS $MODEL(stalled)"; RESUMED=1; settle; continue
   fi
   RESULT="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
-  if [ -z "$RESULT" ] && [ "$rc" != 124 ] && [ "$rc" != 137 ] && provider_error; then
+  # A commit already made is judged by the checks below, never redone by another model.
+  if [ -z "$RESULT" ] && [ "$(new_commits)" = 0 ] && [ "$TIMED_OUT" = 1 ] \
+     && [ $(( DEADLINE - ($(date +%s) - RUN_STARTED) )) -ge 600 ]; then
+    # Out of time for this attempt, not for the item: the next model carries on from the progress file.
+    # The model worked, so it is not marked bad.
+    FAILOVERS="$FAILOVERS $MODEL(timed out)"; RESUMED=1; settle; continue
+  fi
+  if [ -z "$RESULT" ] && [ "$(new_commits)" = 0 ] && [ "$rc" != 124 ] && [ "$rc" != 137 ] && provider_error; then
     # Cut off mid-task by a provider problem: carry on in the same session with the next model.
     mark_bad "$MODEL" "provider error mid-task"; FAILOVERS="$FAILOVERS $MODEL(provider error)"; RESUMED=1; continue
   fi
@@ -503,7 +525,15 @@ report() { # status code detail
   exit "$2"
 }
 
-[ "$rc" != 124 ] && [ "$rc" != 137 ] || report FAILED 11 "timed out after ${ATT_T}s; work so far is left in the tree"
+# Models garble the RESULT line ("RESULT: U3 shipped — commit 4b9a0eb") or are cut off right after committing.
+# One commit on START is the real sign of a finished item: judge it by the same checks as a DONE.
+RESULT_NOTE=""
+if [ -z "$RESULT" ] && [ "$(new_commits)" = 1 ]; then
+  RESULT_NOTE="no well-formed RESULT line (exit $rc); judged by its commit and the checks"; RESULT="RESULT: DONE"
+fi
+if [ -z "$RESULT_NOTE" ] && { [ "$rc" = 124 ] || [ "$rc" = 137 ]; }; then
+  report FAILED 11 "timed out after ${ATT_T}s; work so far is left in the tree"
+fi
 case "$RESULT" in
   "RESULT: BLOCKED"*) report BLOCKED 10 "${RESULT#RESULT: } (work left in the tree)" ;;
   "RESULT: DONE"*) ;;
@@ -517,7 +547,7 @@ NEW="$(git rev-list "$START..HEAD" | wc -l)"
 [ "$(git rev-parse HEAD~1)" = "$START" ] || report FAILED 11 "the new commit does not sit directly on $START_SHORT (history was rewritten)"
 HEAD_HASH="$(git rev-parse --short HEAD)"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || report FAILED 11 "commit $HEAD_HASH left tracked files modified: $(git status --porcelain --untracked-files=no | head -5 | tr '\n' ' ')"
-ORPHANS="$(git ls-files --others --exclude-standard | sort | comm -13 "$UNTRACKED_BEFORE" - | head -5 | tr '\n' ' ')"
+ORPHANS="$(git ls-files --others --exclude-standard -- . ':(exclude)docs/plans/' | sort | comm -13 "$UNTRACKED_BEFORE" - | head -5 | tr '\n' ' ')"
 [ -z "$ORPHANS" ] || report FAILED 11 "files created but never committed (the commit may not work without them): $ORPHANS"
 
 FILES="$(git diff --no-renames --name-only "$START..HEAD")"
@@ -580,5 +610,7 @@ CLOSING="$(grep -cE '^- \[ \] [^TF]|^- \[ \] [TF][^0-9]' "$PROGRESS")"
 [ "$CLOSING" = 0 ] || UNTICKED="${UNTICKED}+${CLOSING} closing "
 echo "  progress: $(progress_counts "$PROGRESS") tasks ticked${UNTICKED:+; unticked: $UNTICKED(reviewer: ask why)}; reviewer reads $PROGRESS first"
 [ -z "$OUTSIDE" ] || echo "  outside the plan's Touches list (reviewer: check these):$OUTSIDE"
+[ -z "$RESULT_NOTE" ] || echo "  note: $RESULT_NOTE"
+[ -z "$RUN_TOUCHED" ] || echo "  note: this run's earlier commits changed the plan's files after it was written: $RUN_TOUCHED(reviewer: check the plan still held)"
 echo "  log: $LOG"
 exit 0
