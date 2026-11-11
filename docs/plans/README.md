@@ -14,7 +14,7 @@ Plans written by a stronger model so a free, weaker OpenCode model can implement
 The normal way to run it is `/batch-run --free <items>` (the `free-agent-run` skill):
 
 1. **Per item:** an Opus planner writes the plan right before it is built (an untracked file, deleted when the run closes), then `scripts/free-agent-run.sh <id>` runs a free OpenCode model. The runner fails over down `free-models.txt` on limits, network errors and silent starts, even mid-task, and then checks the result mechanically: one commit directly on the start commit, nothing forbidden touched, report lines present, no Claude attribution, `verify.sh` green on the whole item.
-2. **Code review per item:** Opus reviews it and findings go back to the same agent session (two rounds at most).
+2. **Code review per item:** Opus reviews it and findings go back to the same agent session (one full review, then one narrow review of the fix only; the budget is in `batch-run` §2 step 5).
 3. **Landing:** the verified commit goes to local `main` (`git branch -f main HEAD`). **Nothing is ever pushed**: the owner pushes. Pushing `main` triggers the production deploy.
 4. **When the free agent can't finish:** a Sonnet worker picks the item up, then an Opus worker. Auth, tenancy, proxy, credential, shared-migration and public-contract items go straight to a Sonnet worker.
 5. **At the end of the run:** one product review (Opus) and one live UI walk (Sonnet) cover every user-visible item, followed by one fix round and the full verification suite.
@@ -34,7 +34,9 @@ Planned against: <short commit hash>
 Touches: <comma-separated paths or directories>
 ```
 
-If a path under `Touches:` changed between `Planned against:` and `HEAD`, the runner refuses the plan as stale, so re-plan after merging other work.
+If a path under `Touches:` changed between `Planned against:` and the commit the run's `free/*` branch was cut from, the runner refuses the plan as stale, so re-plan after merging other work. Commits the run made itself are never stale; the runner's summary lists the ones that touched the plan's files. Untracked files under `docs/plans/` (the next item's plan, written while this one runs) are ignored by every check.
+
+A plan goes to the free agent only within its size cap (at most 8 code files, 12 tasks, about 400 added code lines, no more than a ~10-line edit to a code file over 800 lines; see `plan-for-free-agent` §0); anything bigger goes straight to a Sonnet worker.
 
 ## Guard rails shared by every tool
 

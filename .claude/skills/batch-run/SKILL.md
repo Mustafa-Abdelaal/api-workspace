@@ -66,6 +66,14 @@ rm -f "$M"                                  # clear
 
 While the marker exists, `.claude/hooks/guard.sh` treats the run as unattended (nobody is there to answer a prompt). The worker verifies its own work with the related run, and pre-commit still gates every commit. Never leave the marker set while *you* would change the tree. A marker older than 4 hours is ignored.
 
+**A marker left by an ended session.** The marker name carries the session id, so a coordinator that crashed, was stopped or lost its session mid-run leaves its marker behind, and a new session (which has another id) never clears it by the commands above: for up to 4 hours every prompt in this checkout turns into a denial, the owner's own session included. So at intake, when resuming from a ledger after a restart or compaction, and at the close, with no worker of yours running, clear every marker of this checkout (the git dir is per checkout, so other worktrees' runs are untouched):
+
+```bash
+ls "$(git rev-parse --git-dir)/claude-verify/"batch-worker-* 2>/dev/null && rm -f "$(git rev-parse --git-dir)/claude-verify/"batch-worker-*
+```
+
+Then set your own again before the next dispatch. The final report says whether one was found.
+
 Worker prompt (fill in the `<…>` parts):
 
 ```text
@@ -108,6 +116,9 @@ each item below, one slice per commit, with these changes:
   background processes and the Playwright browser. Anything you found already running stays
   up. Leave Docker running, even if you had to start it: the coordinator stops it at the
   close. Leave no Monitors or watch loops behind.
+- On-screen text: add no new sentence to the UI. Notes and hints are an icon, a marker or 1–3
+  words with the explanation in a tooltip; no banner unless it blocks the user (owner
+  preference 23, review rule UI-13; the reviewer flags it as Important).
 - Already failing before you started (not yours to fix): <pre-existing failures | none>
 
 Items (with each item's Brief verbatim when it has one: treat its decisions as settled and
@@ -132,7 +143,14 @@ Do these steps in order when a report arrives:
 2. **Set FAILED items aside.** If any item is still FAILED, or is PARKED with files left in the tree, have a worker stash it (§3), re-run `scripts/verify.sh`, and confirm green before anything is reviewed. Otherwise the reviewer reviews broken code, and pre-commit fails the good items. If a FAILED item shares a file with a DONE item, stash both and mark both `failed`. Never commit an item whose file went into the stash. Still red after the stash → stash the whole batch, mark every item `failed`, and move on.
 3. **Decide on review.** Apply feature-development §6 to the DONE items, for the code review and the product review separately. Use the worker's answer, but you decide. When in doubt, review. No code review needed → `review: n/a — <reason>`; no item a user would notice → `product: n/a — <reason>`. Neither needed → skip to step 6.
 4. **Review.** Launch the `reviewer` subagent (`model: "opus"`) with the item statements as the user gave them and the changed files. One review covers the whole batch. When any item changes what a user sees or can do, launch the `product-owner` subagent too (`model: "opus"`), in the same message and with the same inputs (alone, if the code review is skipped). Handle its findings as feature-development §6 says: a question it leaves for the owner goes on *Needs you*, and an item with a RETHINK verdict becomes PARKED and is stashed (§3), not committed.
-5. **Fix, uncommitted.** Send the reviewer's Critical and Important findings and the product review's Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply and the product review's *Record* notes to write into `docs/product/`. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. If the fixes were non-trivial, run the reviewer again, still on Opus (at most 2 rounds in total, as in feature-development §6). A **Critical** finding still open after those rounds gets one more round on an Opus worker (a fresh Agent call with `model: "opus"`, marker set, the finding word for word, "continue from the current uncommitted tree"), then a last Opus review; anything still open after that, and any Important finding still open after the two rounds, goes into the commit report and onto *Needs you*.
+5. **Fix, uncommitted.** Send the reviewer's Critical and Important findings and the product review's Important findings to the same worker (SendMessage), word for word, plus the cheap Suggestions to apply and the product review's *Record* notes to write into `docs/product/`. Tell it to first stage the item's files by name (`git add <files>`, no commit), so the fix alone shows as `git diff` plus any new untracked files. The worker fixes them, re-runs `scripts/verify.sh`, and replies in at most 8 lines: what changed per finding, still uncommitted. Then follow the review budget below; never improvise more rounds.
+
+   **Review budget (per item, hard; it replaces "re-review until clean").** The 2026-11-09 run spent 5 Opus reviews and 2 extra Opus worker rounds on one item (each re-review read the whole diff again and found a new Important in the same masking code), and the owner then had to ask for the unreviewed fixes to be reviewed anyway.
+   - **Round 1:** full review, as in step 4.
+   - **Round 2, narrow, only when round 1 had Critical or Important findings:** the `reviewer` (Opus) gets the round-1 findings word for word, the files the worker changed for them, and this instruction: "Review only the fix: `git diff` (staged = the reviewed state, unstaged = the fix) and `git ls-files --others --exclude-standard`. Say per finding: fixed / not fixed. Report a new Critical or Important only on lines the fix changed; anything else you notice is a Suggestion. Don't re-review the rest."
+   - **Round 3, only for a Critical still open after round 2:** one fresh Opus worker (`model: "opus"`, marker set, the finding word for word, "continue from the current uncommitted tree"), then one more narrow review of that fix. This is the only case for an Opus fix worker.
+   - **Stop there.** Important findings still open after the last allowed round are fixed once by the worker and committed, with `review: <verdict>, fixes after round N unreviewed: <finding, a few words each>` in the report. Collect them in the ledger: one narrow Opus review covers every item's unreviewed fixes at the end of the run, before the full suite (§4), and its findings go to one worker that fixes and commits them (no further round; leftovers go on *Needs you*).
+   - **The same area keeps coming back** (round 2 raises a new Important in the code a round-1 finding was about): the area is under-specified, not under-reviewed. Fix that finding once, commit, and put a backlog proposal for the remaining limit on *Needs you*; never start another round for it.
 6. **Commit.** Tell the worker to commit, one commit per item (items sharing a file share one commit), with the §4a.10 report. Give it the final review and product review outcomes to state, and the exact trailer line from this session's attribution reminder, e.g. `Co-Authored-By: Claude <model> <noreply@anthropic.com>`. `.githooks/commit-msg` only enforces the report when that trailer is present. The worker replies with the hashes.
 
 7. **Restore the preserved work.** If this batch made a `keep` stash (§1), put it back now, after the commit and with no worker running. Find the stash by its message (`git stash list | grep -E ': (On [^:]+: )?batch-run keep <run>/<batch id>$'` (the `<run>` token keeps an old, unmerged stash from an earlier run out of the match)), then compare its files (`git stash show --include-untracked --name-only stash@{N}`) with the files this batch committed or left in a `batch-run <id>` failure stash:
@@ -154,7 +172,7 @@ Keep only what the ledger needs: item → hash, review verdict and findings fixe
 
 After the last batch:
 
-1. Set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 5 minutes), and clear the marker when it ends. Read only its tail. This is the queue's one full run: the batches' commits ran only the related checks, so a failure here is fixed in a follow-up commit.
+1. If the ledger lists unreviewed fixes (the review budget in §2 step 5), run their one narrow Opus review now and have a worker apply and commit its findings. Then set the marker, run `scripts/verify.sh --full` once in the background (`run_in_background`, about 5 minutes), and clear the marker when it ends. Read only its tail. This is the queue's one full run: the batches' commits ran only the related checks, so a failure here is fixed in a follow-up commit.
 2. `graphify update .`
 3. Clean up: restore any `keep` stash still in the ledger (§2 step 7, same overlap rule), and list on *Needs you* any that overlapped (`git stash list`); confirm the marker is cleared and no worker processes, test runs or watch loops are left (`ps`, `git status --short`). A dev server you started gets stopped, any Playwright browser gets closed, and `docker compose stop` runs if the containers were down when you started the run (step 6).
 4. Delete the ledger, or keep it if items are parked or failed so the next session can pick them up.
