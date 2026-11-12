@@ -39,7 +39,16 @@ const TAB_ID = 'test-scenario-tab'
 function clickBodyRawTab() {
   fireEvent.click(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Raw' }))
 }
+// An open step shows one section at a time behind small tabs (Request, Checks, Extract, Options).
+function openSection(name: 'Request' | 'Checks' | 'Extract' | 'Options', step = 1) {
+  fireEvent.click(within(screen.getByRole('tablist', { name: `Step ${step} sections` })).getByRole('tab', { name: new RegExp(`^${name}`) }))
+}
+// A saved step opens closed: one click on its chevron opens it.
+function openStep(step = 1) {
+  fireEvent.click(screen.getByRole('button', { name: `Expand step ${step}` }))
+}
 function clickAssertionsRawTab() {
+  openSection('Checks')
   fireEvent.click(within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name: 'Raw' }))
 }
 
@@ -337,6 +346,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'couponToken' } })
@@ -373,6 +383,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/x' },
     })
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -405,6 +416,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/login' },
     })
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     await user.click(screen.getByLabelText('Extract variable key'))
@@ -485,7 +497,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Concurrency override (opt.)' }))
+    openSection('Options')
     fireEvent.change(screen.getByLabelText(/threads \(opt\.\)/i), { target: { value: '50' } })
     fireEvent.change(screen.getByLabelText(/delay ms \(opt\.\)/i), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -583,6 +595,7 @@ describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
       'aria-selected',
       'true',
     )
+    openSection('Checks')
     expect(
       within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name: 'Form' }),
     ).toHaveAttribute('aria-selected', 'true')
@@ -597,12 +610,16 @@ describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
     // and setting its Label would collide with Step 1's still-visible "Label" placeholder.
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
+    // Each step shows one section at a time: Request holds Body, Checks holds Assertions.
+    openSection('Request', 1)
     const step1Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[0])
     expect(step1Body.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
-    const step1Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[0])
-    expect(step1Assertions.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
     const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
     expect(step2Body.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    openSection('Checks', 1)
+    openSection('Checks', 2)
+    const step1Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[0])
+    expect(step1Assertions.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
     const step2Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[1])
     expect(step2Assertions.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
   })
@@ -918,6 +935,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     // run — mirrors a real mount, which has time to settle this query before a
     // user can physically click Send.
     await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey(projectId))).toBeDefined())
+    openStep()
+    openSection('Extract')
     expect(screen.getByTitle("Also saved to the active environment's variable")).toHaveTextContent('env')
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
@@ -967,6 +986,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
       expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined()
     })
     // The rules say where the values go before anything is sent.
+    openStep()
+    openSection('Extract')
     expect(screen.getAllByTitle("Saved as your personal value (you can't edit shared variables)")).toHaveLength(2)
     expect(screen.getByText(/saved as your personal value \(you can't edit shared variables\)\.$/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
@@ -997,6 +1018,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     )
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Login', 'https://api.example.com/login')
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
@@ -1009,7 +1031,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
       target: { value: 'https://api.example.com/me' },
     })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Bearer Token' })[1])
+    // Step 1 is on its Extract tab, so only step 2's Auth is on screen.
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
     fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 2/i }))
 
@@ -1031,6 +1054,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     )
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Login', 'https://api.example.com/login')
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
@@ -1064,7 +1088,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
       target: { value: 'https://api.example.com/orders' },
     })
-    fireEvent.click(screen.getAllByRole('button', { name: /add extract rule/i })[1])
+    openSection('Extract', 2)
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.id' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'orderId' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
@@ -1091,6 +1116,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     // A Send leaves `authToken` in the workflow's pool while the rule is still workflow-local…
     useScenarioRunStore.getState().mergeWorkflowVariables(TAB_ID, { authToken: 'wf-token' })
     addCustomStep('Login', 'https://api.example.com/login')
+    openSection('Extract')
     fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     // …then the user points the rule at the project's own `authToken` instead.
@@ -1104,7 +1130,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
       target: { value: 'https://api.example.com/me' },
     })
-    fireEvent.click(screen.getAllByRole('button', { name: 'Bearer Token' })[1])
+    // Step 1 is on its Extract tab, so only step 2's Auth is on screen.
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer Token' }))
     fireEvent.change(screen.getByLabelText('Bearer token'), { target: { value: '{{authToken}}' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 2/i }))
 
@@ -1292,7 +1319,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       />,
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
-    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
+    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(mockScenarioSuites[0].steps.length)
+    mockScenarioSuites[0].steps.forEach((step) => expect(screen.getByText(step.label)).toBeInTheDocument())
   })
 
   it('a pending template seed "race-single-endpoint" seeds one step and a 20 suite thread count', async () => {
@@ -1302,7 +1330,10 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(20)
-    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(1)
+    // The seeded step opens closed: its name is on its summary row.
+    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(1)
+    expect(screen.getByText('Race target')).toBeInTheDocument()
+    openStep()
     expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
   })
 
@@ -1313,6 +1344,11 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     expect(screen.getByDisplayValue('Login → setup → race')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(1)
+    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+    expect(screen.getByText('Setup: Login')).toBeInTheDocument()
+    expect(screen.getByText('Race: target endpoint')).toBeInTheDocument()
+    openStep(1)
+    openStep(2)
     const labelInputs = screen.getAllByPlaceholderText('Label') as HTMLInputElement[]
     expect(labelInputs.map((i) => i.value)).toEqual(['Setup: Login', 'Race: target endpoint'])
   })
@@ -1328,7 +1364,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       />,
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
-    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(mockScenarioSuites[0].steps.length)
+    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(mockScenarioSuites[0].steps.length)
     expect(screen.queryByDisplayValue('Race a single endpoint')).not.toBeInTheDocument()
   })
 
@@ -1582,6 +1618,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
         onSaved={vi.fn()}
       />,
     )
+    openStep()
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
   })
@@ -1725,6 +1762,7 @@ describe('ScenarioSuiteEditView — non-blocking step flag (Phase 6.2 P1-11)', (
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Non-blocking Setup Step Suite' } })
     addCustomStep('Register', 'https://api.example.com/register')
+    openSection('Options')
     fireEvent.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
@@ -1791,6 +1829,118 @@ describe('ScenarioSuiteEditView — reorder & collapse', () => {
   })
 })
 
+// A saved workflow opens with each step as one summary row (the editor was 5,700px for 7 steps).
+describe('ScenarioSuiteEditView — closed steps', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  function twoStepSuite(): ScenarioSuite {
+    const base = mockScenarioSuites[0].steps[0]
+    return {
+      ...mockScenarioSuites[0],
+      steps: [
+        { ...base, id: 'step-a', label: 'Log in', method: 'POST', sort_order: 0 },
+        { ...base, id: 'step-b', label: 'Charge the cart', method: 'POST', sort_order: 1, assertions: { perThread: [{ type: 'status', operator: 'eq', expected: 201 }] } },
+      ],
+    }
+  }
+
+  it('opens a saved workflow with every step closed: a summary row each, no fields', () => {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={twoStepSuite()} onSaved={vi.fn()} />)
+    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Log in')).toBeInTheDocument()
+    expect(screen.getByText('Charge the cart')).toBeInTheDocument()
+    expect(screen.getByText('1 check')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Step 1 sections' })).not.toBeInTheDocument()
+  })
+
+  it('opens one step with a click on its row, leaving the others closed, and closes it again', () => {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={twoStepSuite()} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByText('Charge the cart'))
+    expect(screen.getByRole('button', { name: 'Collapse step 2' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toBeInTheDocument()
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(1)
+    expect(screen.getByRole('tablist', { name: 'Step 2 sections' })).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 2' }))
+    expect(screen.getByRole('button', { name: 'Expand step 2' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
+  })
+
+  it('opens a step from the keyboard alone: Tab to its chevron, Enter opens, Enter closes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={twoStepSuite()} onSaved={vi.fn()} />)
+    screen.getByRole('button', { name: 'Reorder step 1' }).focus()
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByDisplayValue('Log in')).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toHaveFocus()
+    expect(screen.queryByDisplayValue('Log in')).not.toBeInTheDocument()
+  })
+
+  it('keeps a closed step\'s edits: reopening it shows what was typed, and Save still sends it', async () => {
+    let putBody: Record<string, unknown> | null = null
+    server.use(
+      http.put(`${API}/scenario-suites/:id`, async ({ request }) => {
+        putBody = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: twoStepSuite() })
+      }),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={twoStepSuite()} onSaved={vi.fn()} />)
+    openStep(1)
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Sign in' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse step 1' }))
+    expect(screen.getByText('Sign in')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^save$/i }))
+    await waitFor(() => expect(putBody).not.toBeNull())
+    expect((putBody!.steps as Array<Record<string, unknown>>).map((step) => step.label)).toEqual(['Sign in', 'Charge the cart'])
+  })
+
+  it('opens a step added with Add step, beside the closed ones', () => {
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={twoStepSuite()} onSaved={vi.fn()} />)
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    expect(screen.getByRole('button', { name: 'Collapse step 3' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toBeInTheDocument()
+    expect(screen.getAllByPlaceholderText('Label')).toHaveLength(1)
+  })
+
+  it('opens the step an endpoint\'s Add to Workflow created, with nothing else in the way', async () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: mockEndpoints[0] })
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    expect(await screen.findByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('a step with a problem shows it on its closed row, and a refused Save opens that step', async () => {
+    const onSaved = vi.fn()
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={onSaved} />)
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Broken' } })
+    addCustomStep('Search', 'https://api.example.com/search')
+    useUIStore.getState().updateScenarioDraft(TAB_ID, (d) => ({
+      ...d,
+      form: { ...d.form, steps: d.form.steps.map((step) => ({ ...step, bodyMode: 'raw' as const, bodyText: '{ half typed' })) },
+    }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Collapse step 1' }))
+
+    // Closed, the row still says it.
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toBeInTheDocument()
+    expect(screen.getByText('Needs attention: body is not valid JSON')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/step 1 \("search"\): body must be valid json/i))
+    expect(onSaved).not.toHaveBeenCalled()
+    // The step it names is open now, and its tab carries the warning.
+    expect(screen.getByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('tab', { name: 'Request (body is not valid JSON)' })).toBeInTheDocument()
+  })
+})
+
 describe('ScenarioSuiteEditView — edit mode', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
@@ -1834,6 +1984,8 @@ describe('ScenarioSuiteEditView — edit mode', () => {
       }),
     )
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={suite} onSaved={vi.fn()} />)
+    openStep(1)
+    openStep(2)
     await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Run as' })).toHaveLength(2))
 
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed' } })
@@ -1878,6 +2030,10 @@ describe('ScenarioSuiteEditView — edit mode', () => {
     )
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
     expect(screen.getByDisplayValue('Coupon Race')).toBeInTheDocument()
+    // A saved step opens closed: its summary row names it, its fields are one click away.
+    expect(screen.getByText('Redeem Coupon')).toBeInTheDocument()
+    expect(screen.queryByDisplayValue('Redeem Coupon')).not.toBeInTheDocument()
+    openStep()
     expect(screen.getByDisplayValue('Redeem Coupon')).toBeInTheDocument()
   })
 
@@ -2135,9 +2291,11 @@ describe('ScenarioSuiteEditView — a step with a baked-in host', () => {
   })
 
   function renderFrozen() {
-    return renderWithProviders(
+    const rendered = renderWithProviders(
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={frozenSuite} onSaved={vi.fn()} />,
     )
+    openStep() // a saved step opens closed
+    return rendered
   }
 
   it('shows the note, and Save after the click sends the endpoint path', async () => {

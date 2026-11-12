@@ -858,7 +858,8 @@ describe('hasUnsavedSuiteChanges', () => {
   it('buildSuitePayload explains an invalid Raw body instead of producing a payload', () => {
     const form = defaultForm(saved)
     form.steps[0] = { ...form.steps[0], bodyMode: 'raw', bodyText: '{ not json' }
-    expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1') })
+    // The step it names, so the editor can open that step.
+    expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1'), stepKey: form.steps[0].key })
   })
 
   it("carries a detached step's marker and names the saved step it was (ADR 037 §6.4)", () => {

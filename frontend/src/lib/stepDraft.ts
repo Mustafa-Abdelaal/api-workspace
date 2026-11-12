@@ -772,18 +772,19 @@ export interface SuitePayload {
  * or assertions that aren't valid JSON). The one place that turns the editor's draft into the
  * saved shape: Save uses it, and so does the unsaved-changes check (comparing the draft's
  * payload with the saved workflow's, so row ids and view state never count as edits). */
-export function buildSuitePayload(form: FormState): { payload: SuitePayload } | { error: string } {
+export function buildSuitePayload(form: FormState): { payload: SuitePayload } | { error: string; stepKey: string } {
   const steps: ScenarioStepPayload[] = []
   for (const [index, step] of form.steps.entries()) {
     const headers = headerRowsToRecord(step.headers)
     const body = stepRequestBody(step)
     if (body === undefined) {
-      return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.` }
+      return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.`, stepKey: step.key }
     }
     const assertions = parseAssertionsField(step.assertionsText)
     if (assertions === undefined) {
       return {
         error: `Step ${index + 1} ("${step.label || 'untitled'}"): assertions must be valid JSON matching the perThread/batch shape.`,
+        stepKey: step.key,
       }
     }
     steps.push({

@@ -23,6 +23,11 @@ function assertionsModeTab(name: 'Form' | 'Raw') {
   return within(screen.getByRole('tablist', { name: 'Assertions input mode' })).getByRole('tab', { name })
 }
 
+// An open step shows one section at a time (Request is the one it opens on).
+async function openSection(name: 'Request' | 'Checks' | 'Extract' | 'Options') {
+  await userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${name}`) }))
+}
+
 function baseStep(overrides: Partial<StepDraft> = {}): StepDraft {
   return {
     ...newStepDraft(),
@@ -147,14 +152,66 @@ describe('ScenarioStepCard — a step sync detached from its deleted endpoint (A
 })
 
 describe('ScenarioStepCard — expanded (default)', () => {
-  it('renders the full editable field set', () => {
+  it('renders the full editable field set, one section at a time behind small tabs', async () => {
     renderCard()
     expect(screen.getByPlaceholderText('Label')).toBeInTheDocument()
+    const tabs = within(screen.getByRole('tablist', { name: 'Step 1 sections' })).getAllByRole('tab')
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Request', 'Checks', 'Extract', 'Options'])
+    // Request is open: its fields show, the other sections' do not.
+    expect(screen.getByRole('tab', { name: 'Request' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('Auth')).toBeInTheDocument()
     expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
     expect(screen.getByText('Body (optional)')).toBeInTheDocument()
+    expect(screen.queryByText('Assertions (optional)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Extract Variables (optional)')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox', { name: /continue on failure/i })).not.toBeInTheDocument()
+
+    await openSection('Checks')
     expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
+    expect(screen.queryByText('Headers (optional)')).not.toBeInTheDocument()
+    await openSection('Extract')
     expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
+    await openSection('Options')
+    expect(screen.getByRole('checkbox', { name: /continue on failure/i })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /skip in runs/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Threads (opt.)')).toBeInTheDocument()
+  })
+
+  it('moves between the section tabs with the arrow keys and opens one with Enter', async () => {
+    const user = userEvent.setup()
+    renderCard()
+    screen.getByRole('tab', { name: 'Request' }).focus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: /^Checks/ })).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { name: /^Checks/ }).id)
+    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
+  })
+
+  it('shows a count on the Checks and Extract tabs, a dot on Options for a non-default setting, a warning for a problem', () => {
+    renderCard({
+      step: {
+        perThreadRows: [{ id: 'r1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }],
+        assertionsText: JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 201 }] }),
+        extract: [{ id: 'e1', jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' }],
+        blocking: false,
+        bodyMode: 'raw',
+        bodyText: '{invalid json',
+      },
+    })
+    expect(screen.getByRole('tab', { name: 'Checks 1' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Extract 1' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Options (non-default)' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Request (body is not valid JSON)' })).toBeInTheDocument()
+  })
+
+  it('shows no marker on tabs of a plain step', () => {
+    renderCard()
+    expect(screen.getByRole('tab', { name: 'Request' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Checks' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Extract' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Options' })).toBeInTheDocument()
   })
 
   it('renders the drag handle as a focusable button with an accessible label (UX-workflow-reorder-keyboard)', () => {
@@ -313,6 +370,7 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
+    await openSection('Checks')
     expect(assertionsModeTab('Form')).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByPlaceholderText(/perThread/)).not.toBeInTheDocument()
 
@@ -333,6 +391,7 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
         perThreadRows: [{ id: 'r1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' }],
       },
     })
+    await openSection('Checks')
     await user.click(assertionsModeTab('Raw'))
     expect(onUpdate).toHaveBeenCalledWith({
       assertionsMode: 'raw',
@@ -351,11 +410,12 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
         assertionsText: '{"perThread":[{"type":"status","operator":"eq","expected":201}]}',
       },
     })
+    await openSection('Checks')
     await user.click(assertionsModeTab('Form'))
     expect(onUpdate).toHaveBeenCalledWith({ assertionsMode: 'form' })
   })
 
-  it('Raw mode reads the JSON back as Each thread / Whole batch rules, so the batch half is never hidden (WF-05)', () => {
+  it('Raw mode reads the JSON back as Each thread / Whole batch rules, so the batch half is never hidden (WF-05)', async () => {
     renderCard({
       step: {
         assertionsMode: 'raw',
@@ -366,13 +426,14 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
         }),
       },
     })
+    await openSection('Checks')
     expect(screen.getByText('Each thread must:').parentElement).toHaveTextContent(
       'Each thread must: status is 200 · Whole batch must: exactly 1 response with status 200',
     )
     expect(screen.queryByText(/nothing checks how many/i)).not.toBeInTheDocument()
   })
 
-  it('warns in Raw mode when a multi-thread step has no Whole batch rule', () => {
+  it('warns in Raw mode when a multi-thread step has no Whole batch rule', async () => {
     renderCard({
       step: {
         assertionsMode: 'raw',
@@ -380,11 +441,14 @@ describe('ScenarioStepCard — Assertions Form/Raw toggle (Form-First Input Prin
         assertionsText: JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 200 }] }),
       },
     })
+    await openSection('Checks')
     expect(screen.getByText(/nothing checks how many of the 5 threads may succeed/i)).toBeInTheDocument()
   })
 
-  it('shows no rule summary while the Raw JSON is invalid', () => {
+  it('shows no rule summary while the Raw JSON is invalid', async () => {
     renderCard({ step: { assertionsMode: 'raw', assertionsText: '{ not json' } })
+    await openSection('Checks')
+    expect(screen.getByLabelText('Step 1 assertions (JSON)')).toBeInTheDocument()
     expect(screen.queryByText('Each thread must:')).not.toBeInTheDocument()
   })
 })
@@ -428,24 +492,30 @@ describe('ScenarioStepCard — no-example hint (Finding 15)', () => {
 })
 
 describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
-  it('renders no suggestion chips when no dry run has happened yet', () => {
+  it('renders no suggestion chips when no dry run has happened yet', async () => {
     renderCard()
+    await openSection('Extract')
+    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
-  it('renders no suggestion chips when the dry run errored', () => {
+  it('renders no suggestion chips when the dry run errored', async () => {
     renderCard({ dryRun: { status: 'error', error: 'Network Error' } })
+    await openSection('Extract')
+    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
-  it('renders no suggestion chips when the response body is not valid JSON', () => {
+  it('renders no suggestion chips when the response body is not valid JSON', async () => {
     renderCard({
       dryRun: { status: 'done', responseStatus: 200, durationMs: 5, bodyPreview: 'ok', responseBody: 'ok' },
     })
+    await openSection('Extract')
+    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
-  it('renders a suggestion chip per flattened jsonPath in a successful JSON dry run', () => {
+  it('renders a suggestion chip per flattened jsonPath in a successful JSON dry run', async () => {
     renderCard({
       dryRun: {
         status: 'done',
@@ -455,6 +525,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
         responseBody: '{"data":{"token":"abc"}}',
       },
     })
+    await openSection('Extract')
     expect(screen.getByText('Insert from last run:')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'data.token' })).toBeInTheDocument()
   })
@@ -472,6 +543,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
         responseBody: '{"data":{"token":"abc"}}',
       },
     })
+    await openSection('Extract')
     await user.click(screen.getByRole('button', { name: 'data.token' }))
     expect(onUpdate).toHaveBeenCalledWith({
       extract: [expect.objectContaining({ jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' })],
@@ -500,21 +572,26 @@ describe('ScenarioStepCard — step auth (Finding 11)', () => {
   })
 })
 
-describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', () => {
-  it('starts collapsed and hides the Threads/Delay ms inputs for a plain step', () => {
+describe('ScenarioStepCard — own thread count and delay (Options tab)', () => {
+  it('keeps the Threads/Delay ms inputs in the Options tab, empty for a plain step', async () => {
     renderCard()
-    expect(screen.getByRole('button', { name: 'Concurrency override (opt.)' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Threads (opt.)')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Delay ms (opt.)')).not.toBeInTheDocument()
+    await openSection('Options')
+    expect(screen.getByLabelText('Threads (opt.)')).toHaveValue(null)
+    expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(null)
   })
 
-  it('starts expanded when the step already has a thread count override', () => {
+  it('shows an existing thread count override in the Options tab, and marks the tab', async () => {
     renderCard({ step: { threadCountOverride: '50' } })
+    expect(screen.getByRole('tab', { name: 'Options (non-default)' })).toBeInTheDocument()
+    await openSection('Options')
     expect(screen.getByLabelText('Threads (opt.)')).toHaveValue(50)
   })
 
-  it('starts expanded when the step already has a delay override', () => {
+  it('shows an existing delay override in the Options tab', async () => {
     renderCard({ step: { delayMsOverride: '250' } })
+    await openSection('Options')
     expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(250)
   })
 
@@ -528,23 +605,26 @@ describe('ScenarioStepCard — concurrency override disclosure (Finding F-03)', 
     expect(screen.getByText('50 threads (own)')).toHaveClass('font-semibold')
   })
 
-  it('reveals the inputs on click', async () => {
+  it('saves a typed thread count through onUpdate', async () => {
     const user = userEvent.setup()
-    renderCard()
-    await user.click(screen.getByRole('button', { name: 'Concurrency override (opt.)' }))
-    expect(screen.getByLabelText('Threads (opt.)')).toBeInTheDocument()
-    expect(screen.getByLabelText('Delay ms (opt.)')).toBeInTheDocument()
+    const onUpdate = vi.fn()
+    renderCard({ onUpdate })
+    await openSection('Options')
+    await user.type(screen.getByLabelText('Threads (opt.)'), '5')
+    expect(onUpdate).toHaveBeenCalledWith({ threadCountOverride: '5' })
   })
 })
 
 describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => {
-  it('defaults to an unchecked "Continue on failure" checkbox (step blocks by default)', () => {
+  it('defaults to an unchecked "Continue on failure" checkbox (step blocks by default)', async () => {
     renderCard()
+    await openSection('Options')
     expect(screen.getByRole('checkbox', { name: /continue on failure/i })).not.toBeChecked()
   })
 
-  it('renders checked when the step is already non-blocking', () => {
+  it('renders checked when the step is already non-blocking', async () => {
     renderCard({ step: { blocking: false } })
+    await openSection('Options')
     expect(screen.getByRole('checkbox', { name: /continue on failure/i })).toBeChecked()
   })
 
@@ -552,6 +632,7 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
+    await openSection('Options')
     await user.click(screen.getByRole('checkbox', { name: /continue on failure/i }))
     expect(onUpdate).toHaveBeenCalledWith({ blocking: false })
   })
@@ -560,6 +641,7 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
+    await openSection('Options')
     await user.click(screen.getByText(/continue on failure/i))
     expect(onUpdate).toHaveBeenCalledWith({ blocking: false })
   })
@@ -570,14 +652,16 @@ describe('ScenarioStepCard — Skip in runs (UX-workflow-postman-runner-parity)'
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
+    await openSection('Options')
     const checkbox = screen.getByRole('checkbox', { name: /skip in runs/i })
     expect(checkbox).not.toBeChecked()
     await user.click(checkbox)
     expect(onUpdate).toHaveBeenCalledWith({ enabled: false })
   })
 
-  it('shows a skipped step as checked, and as skipped in its collapsed header', () => {
+  it('shows a skipped step as checked, and as skipped in its collapsed header', async () => {
     const { unmount } = renderCard({ step: { enabled: false } })
+    await openSection('Options')
     expect(screen.getByRole('checkbox', { name: /skip in runs/i })).toBeChecked()
     unmount()
 
@@ -595,6 +679,7 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [resourceLinkedEndpoint] })),
     )
     renderCard({ step: { mode: 'endpoint', endpointId: resourceLinkedEndpoint.id } })
+    await openSection('Checks')
     expect(
       await screen.findByText(/This endpoint has a linked/),
     ).toBeInTheDocument()
@@ -606,6 +691,7 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [{ ...resourceLinkedEndpoint, response_wrapped: true }] })),
     )
     renderCard({ step: { mode: 'endpoint', endpointId: resourceLinkedEndpoint.id } })
+    await openSection('Checks')
 
     expect(await screen.findByText(/it checks the response as the endpoint returns it/)).toBeInTheDocument()
   })
@@ -615,12 +701,15 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [mockEndpoints[0]] })),
     )
     renderCard({ step: { mode: 'endpoint', endpointId: mockEndpoints[0].id } })
+    await openSection('Checks')
     await screen.findByText('Assertions (optional)')
     expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 
-  it('shows no nudge for a custom (non-endpoint-bound) step', () => {
+  it('shows no nudge for a custom (non-endpoint-bound) step', async () => {
     renderCard({ step: { mode: 'custom', endpointId: null } })
+    await openSection('Checks')
+    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
     expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 })
@@ -642,7 +731,7 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
   it('shows no indicator when the step matches the bound endpoint\'s current config', async () => {
     server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [boundEndpoint] })))
     renderCard({ step: stepMatchingEndpoint() })
-    await screen.findByText('Assertions (optional)')
+    await screen.findByRole('tablist', { name: 'Step 1 sections' })
     expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
   })
 
@@ -687,7 +776,7 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
   it('shows no indicator when the bound endpoint no longer exists', async () => {
     server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })))
     renderCard({ step: stepMatchingEndpoint({ endpointId: 'deleted-endpoint' }) })
-    await screen.findByText('Assertions (optional)')
+    await screen.findByRole('tablist', { name: 'Step 1 sections' })
     expect(screen.queryByText('Step differs from current endpoint config')).not.toBeInTheDocument()
   })
 
@@ -767,17 +856,88 @@ describe('ScenarioStepCard — collapsed', () => {
     expect(onToggleCollapse).toHaveBeenCalledTimes(1)
   })
 
+  it('opens the step from a click on the summary row, and the chevron says whether it is open', async () => {
+    const user = userEvent.setup()
+    const onToggleCollapse = vi.fn()
+    const { unmount } = renderCard({ isCollapsed: true, onToggleCollapse })
+    expect(screen.getByRole('button', { name: 'Expand step 1' })).toHaveAttribute('aria-expanded', 'false')
+    await user.click(screen.getByText('Register'))
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1)
+    unmount()
+
+    renderCard()
+    expect(screen.getByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('opens from the keyboard: the chevron button is reachable and Enter activates it', async () => {
+    const user = userEvent.setup()
+    const onToggleCollapse = vi.fn()
+    renderCard({ isCollapsed: true, onToggleCollapse })
+    const chevron = screen.getByRole('button', { name: 'Expand step 1' })
+    chevron.focus()
+    await user.keyboard('{Enter}')
+    expect(onToggleCollapse).toHaveBeenCalledTimes(1)
+  })
+
+  it('summarises what the step holds on its closed row: checks, extracts, continue on failure', () => {
+    renderCard({
+      isCollapsed: true,
+      step: {
+        assertionsText: JSON.stringify({
+          perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+          batch: [{ type: 'statusDistribution', rules: [{ status: 201, count: { operator: 'eq', expected: 1 } }] }],
+        }),
+        extract: [{ id: 'e1', jsonPath: 'data.token', variableKey: 'token', scope: 'workflow' }],
+        blocking: false,
+      },
+    })
+    expect(screen.getByText('2 checks')).toBeInTheDocument()
+    expect(screen.getByText('1 extract')).toBeInTheDocument()
+    expect(screen.getByText('continues')).toHaveAttribute('title', expect.stringMatching(/continue on failure/i))
+  })
+
+  it('shows no check, extract or continue markers on a plain closed step', () => {
+    renderCard({ isCollapsed: true })
+    expect(screen.queryByText(/checks?$/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/extracts?$/)).not.toBeInTheDocument()
+    expect(screen.queryByText('continues')).not.toBeInTheDocument()
+    expect(screen.queryByText(/needs attention/i)).not.toBeInTheDocument()
+  })
+
+  it('keeps a problem visible on the closed row: a body that is not valid JSON', () => {
+    renderCard({ isCollapsed: true, step: { bodyMode: 'raw', bodyText: '{invalid json' } })
+    expect(screen.getByText('Needs attention: body is not valid JSON')).toBeInTheDocument()
+  })
+
+  it('keeps a problem visible on the closed row: checks that are not valid JSON', () => {
+    renderCard({ isCollapsed: true, step: { assertionsMode: 'raw', assertionsText: '{ not json' } })
+    expect(screen.getByText('Needs attention: checks are not valid JSON')).toBeInTheDocument()
+  })
+
+  it('keeps a problem visible on the closed row: a required body field left empty', async () => {
+    const endpoint = mockEndpoints[1]
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })))
+    renderCard({ isCollapsed: true, step: { mode: 'endpoint', endpointId: endpoint.id, method: endpoint.method, url: endpoint.path } })
+    expect(await screen.findByText(/Send is off until the required body field is filled/)).toBeInTheDocument()
+    expect(screen.getByText('Needs attention: required body field empty')).toBeInTheDocument()
+  })
+
   it('omits the URL from the summary line when the step has no URL', () => {
     renderCard({ isCollapsed: true, step: { url: '' } })
     expect(screen.queryByText('https://api.example.com/register')).not.toBeInTheDocument()
   })
 
-  it('hides the dry run result even when one exists', () => {
-    renderCard({
+  it('shows a Send outcome as a status chip on the closed row, without the full result', () => {
+    const { unmount } = renderCard({
       isCollapsed: true,
-      dryRun: { status: 'done', responseStatus: 200, durationMs: 12, bodyPreview: '{}' },
+      dryRun: { status: 'done', responseStatus: 201, durationMs: 12, bodyPreview: '{}' },
     })
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(screen.getByText('201')).toHaveAttribute('title', 'Last Send: 201 in 12ms')
+    unmount()
+
+    renderCard({ isCollapsed: true, dryRun: { status: 'error', error: 'Network Error' } })
+    expect(screen.getByText('failed')).toHaveAttribute('title', 'Network Error')
   })
 })
 

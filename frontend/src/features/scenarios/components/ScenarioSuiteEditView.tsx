@@ -548,6 +548,8 @@ export function ScenarioSuiteEditView({
   useEffect(() => {
     seedScenarioDraft(tabId, initialForm)
     if (!draftAlreadyExisted && !isEditMode && initialEndpoint) {
+      // The step the user just asked for opens; only steps that were already there start closed.
+      setCollapsedKeys((keys) => keys.filter((key) => key !== initialForm.steps[0].key))
       void handleEndpointSelect(initialForm.steps[0].key, initialEndpoint)
     }
     if (!draftAlreadyExisted) clearPendingScenarioSeed(tabId)
@@ -676,6 +678,8 @@ export function ScenarioSuiteEditView({
     const built = buildSuitePayload(form)
     if ('error' in built) {
       setStepParseError(built.error)
+      // The step the message names opens (its tab carries the warning), not left closed out of sight.
+      setCollapsedKeys((keys) => keys.filter((key) => key !== built.stepKey))
       return
     }
     // A Run as login deleted since this draft was loaded would be a 422 on save; it already reads as the

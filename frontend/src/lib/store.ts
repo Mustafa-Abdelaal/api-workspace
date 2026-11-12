@@ -2180,7 +2180,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           form: initialForm,
           dryRunResults: {},
           fieldTouched: {},
-          collapsedKeys: [],
+          // A saved workflow opens with its steps closed (one summary row each); a step added later opens.
+          collapsedKeys: initialForm.steps.map((step) => step.key),
           noExampleHint: {},
         },
       },

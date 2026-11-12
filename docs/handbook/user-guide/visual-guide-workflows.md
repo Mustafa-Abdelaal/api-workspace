@@ -144,7 +144,7 @@ is informational only — nothing auto-syncs, and nothing is broken.
 The step that matters: bound to **Claim Fixture**, auth overridden to Bearer `{{authToken}}` the same
 way, and a **Concurrency override** of 50 threads (leaving the suite-level default at 1 untouched):
 
-![Step 3: label "Race: claim the fixture", URL POST http://localhost:8010/api/concurrency-fixtures/{{fixtureId}}/claim with the variable highlighted, Concurrency override expanded showing Threads = 50, Auth set to Bearer Token with token "{{authToken}}"](images/workflows/06-step-race-filled.png)
+![Step 3: label "Race: claim the fixture", URL POST http://localhost:8010/api/concurrency-fixtures/{{fixtureId}}/claim with the variable highlighted, Threads = 50 in the step's own override, Auth set to Bearer Token with token "{{authToken}}"](images/workflows/06-step-race-filled.png)
 
 Notice the URL itself still reads `{{fixtureId}}` — the exact same literal token typed into the
 endpoint's Path back in §2, now resolved at run time from what step 2 just extracted. Scrolling down

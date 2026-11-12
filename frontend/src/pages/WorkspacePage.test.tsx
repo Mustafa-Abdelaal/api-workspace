@@ -1437,6 +1437,9 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(mockCreatedScenarioSuiteId))
     await waitFor(() => expect(screen.getByText('Edit Workflow')).toBeInTheDocument())
     expect(screen.getByDisplayValue('Checkout Flow')).toBeInTheDocument()
+    // The saved step opens closed, as every saved step does: its summary row names it.
+    expect(screen.getByText('Place Order')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
     expect(screen.getByDisplayValue('Place Order')).toBeInTheDocument()
     expect(useUIStore.getState().scenarioDrafts[mockCreatedScenarioSuiteId]?.form.name).toBe('Checkout Flow')
   })

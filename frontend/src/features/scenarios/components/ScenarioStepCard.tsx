@@ -10,6 +10,7 @@ import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
 import { StepBodyRows } from '@/features/scenarios/components/StepBodyRows'
 import { StepAssertionsEditor } from '@/features/scenarios/components/StepAssertionsEditor'
 import { StepExtractRows } from '@/features/scenarios/components/StepExtractRows'
+import { StepSectionTabs, type StepSection, type StepSectionTab } from '@/features/scenarios/components/StepSectionTabs'
 import type { ExtractTarget } from '@/features/scenarios/components/ExtractVariableNameInput'
 import { StepAuthFields } from '@/features/scenarios/components/StepAuthFields'
 import { JsonBodyEditor } from '@/features/request/components/JsonBodyEditor'
@@ -144,11 +145,9 @@ export function ScenarioStepCard({
     id: step.key,
   })
 
-  // Finding F-03: collapsed by default for a plain step; auto-expanded when an override
-  // already exists, so an already-configured race step doesn't hide its own settings.
-  const [concurrencyExpanded, setConcurrencyExpanded] = useState(
-    step.threadCountOverride !== '' || step.delayMsOverride !== '',
-  )
+  // The open step shows one section at a time (Request, Checks, Extract, Options); the tabs carry
+  // a count, a dot or a warning so a section's contents aren't hidden with it.
+  const [section, setSection] = useState<StepSection>('request')
 
   // How many threads this step fires: its own override when valid, else the workflow's count.
   // Shown in the header (also collapsed) so a step that races isn't invisible.
@@ -171,6 +170,11 @@ export function ScenarioStepCard({
   const assertionsInvalid = step.assertionsText.trim() !== '' && parsedAssertions === undefined
   const bodyInvalid = useMemo(() => parseJsonField(step.bodyText, 'Body') === undefined, [step.bodyText])
   const extractSuggestionChips = useMemo(() => extractSuggestions(dryRun), [dryRun])
+  // What a save would refuse for this step (the same checks `buildSuitePayload` runs): shown on the
+  // closed row and the tab so a step with a problem never hides it.
+  const bodyUnsendable = useMemo(() => stepRequestBody(step) === undefined, [step])
+  const checkCount = (parsedAssertions?.perThread?.length ?? 0) + (parsedAssertions?.batch?.length ?? 0)
+  const extractCount = step.extract.filter((row) => row.jsonPath.trim() || row.variableKey.trim()).length
 
   // A dry run's response defaults to the same truncated single-line preview it always
   // had; this only tracks whether the user asked to see the full body below it.
@@ -257,6 +261,21 @@ export function ScenarioStepCard({
   )
   const missingRequiredId = `step-${step.key}-missing-required`
 
+  const requestProblem = bodyUnsendable
+    ? 'body is not valid JSON'
+    : missingRequiredFields.length > 0
+      ? `required body ${missingRequiredFields.length === 1 ? 'field' : 'fields'} empty`
+      : undefined
+  const checksProblem = assertionsInvalid ? 'checks are not valid JSON' : undefined
+  const hasOptions = step.threadCountOverride !== '' || step.delayMsOverride !== '' || !step.blocking || !step.enabled
+  const sectionTabs: StepSectionTab[] = [
+    { id: 'request', label: 'Request', problem: requestProblem },
+    { id: 'checks', label: 'Checks', count: checkCount, problem: checksProblem },
+    { id: 'extract', label: 'Extract', count: extractCount },
+    { id: 'options', label: 'Options', changed: hasOptions ? 'non-default' : undefined },
+  ]
+  const stepProblem = requestProblem ?? checksProblem
+
   return (
     <div
       ref={setNodeRef}
@@ -280,16 +299,28 @@ export function ScenarioStepCard({
           className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
           onClick={onToggleCollapse}
           aria-label={isCollapsed ? `Expand step ${index + 1}` : `Collapse step ${index + 1}`}
+          aria-expanded={!isCollapsed}
         >
           {isCollapsed ? <ChevronRight size={12} /> : <ChevronDown size={12} />}
         </button>
         <span className="text-[10px] text-muted-foreground w-4 shrink-0">{index + 1}</span>
         {isCollapsed ? (
-          <>
+          // The whole closed row opens the step on a click; the chevron button above is the
+          // keyboard and screen-reader control for the same action.
+          <div className="flex flex-1 min-w-0 items-center gap-2 cursor-pointer" onClick={onToggleCollapse}>
             <MethodBadge method={step.method} />
             <span className="flex-1 truncate text-xs" title={step.label || step.url}>
               {step.label || '(untitled step)'}
             </span>
+            {stepProblem && (
+              <span
+                className="shrink-0 inline-flex items-center gap-0.5 text-[10px] text-amber-700 dark:text-amber-400"
+                title={`Needs attention: ${stepProblem}`}
+              >
+                <AlertTriangle size={10} aria-hidden="true" />
+                <span className="sr-only">Needs attention: {stepProblem}</span>
+              </span>
+            )}
             {!step.enabled && (
               <span className="shrink-0 rounded-sm border border-border px-1 text-[10px] text-muted-foreground">skipped</span>
             )}
@@ -312,6 +343,33 @@ export function ScenarioStepCard({
             >
               {threadChip}
             </span>
+            {/* A Send from the closed row still shows its outcome; the full response is in the open step. */}
+            {dryRun && dryRun.status !== 'sending' && (
+              <span
+                className={cn(
+                  'shrink-0 text-[10px] font-mono',
+                  dryRun.status === 'error' ? 'text-red-700 dark:text-red-400' : statusColorClass(dryRun.responseStatus ?? 0),
+                )}
+                title={dryRun.status === 'error' ? dryRun.error : `Last Send: ${dryRun.responseStatus} in ${dryRun.durationMs}ms`}
+              >
+                {dryRun.status === 'error' ? 'failed' : dryRun.responseStatus}
+              </span>
+            )}
+            {checkCount > 0 && (
+              <span className="shrink-0 text-[10px] text-muted-foreground">
+                {checkCount} {checkCount === 1 ? 'check' : 'checks'}
+              </span>
+            )}
+            {extractCount > 0 && (
+              <span className="shrink-0 text-[10px] text-muted-foreground" title="Variables this step extracts from its response">
+                {extractCount} {extractCount === 1 ? 'extract' : 'extracts'}
+              </span>
+            )}
+            {!step.blocking && (
+              <span className="shrink-0 text-[10px] text-muted-foreground" title="Continue on failure: the run goes on if this step fails">
+                continues
+              </span>
+            )}
             {divergedFields.length > 0 && (
               <span
                 className="shrink-0 text-yellow-700 dark:text-yellow-400"
@@ -320,7 +378,7 @@ export function ScenarioStepCard({
                 <AlertTriangle size={10} />
               </span>
             )}
-          </>
+          </div>
         ) : (
           <>
             <Input
@@ -493,409 +551,422 @@ export function ScenarioStepCard({
               </p>
             </div>
           )}
-          {/* Directly under the URL/mode row it's derived from, not after auth/concurrency. */}
-          {pathParamKeys.length > 0 && (
-            <div className="flex gap-2">
-              <span className="w-4 shrink-0" />
-              <div className="flex flex-col gap-1 flex-1 min-w-0">
-                <Label className="text-[10px] text-muted-foreground">Path Params</Label>
-                <PathParamRows
-                  keys={pathParamKeys}
-                  values={step.pathParams}
-                  onChange={(key, value) => onUpdate({ pathParams: { ...step.pathParams, [key]: value } })}
-                  suggestions={headerSuggestions}
-                  dense
-                />
-              </div>
-            </div>
-          )}
-          {/* The URL's query string as rows — an endpoint-mode step has no URL field, so this is
-              where a GET's inputs (e.g. a search `keyword`) are filled in. */}
-          <div className="flex gap-2">
-            <span className="w-4 shrink-0" />
-            <div className="flex flex-col gap-1 flex-1 min-w-0">
-              <Label className="text-[10px] text-muted-foreground">Query Params (optional)</Label>
-              <StepHeaderRows
-                kind="query"
-                headers={step.queryRows}
-                onChange={(queryRows) => onUpdate({ queryRows })}
-                suggestions={headerSuggestions}
-                disabled={isPending}
-              />
-            </div>
-          </div>
-          <div className="flex gap-2 items-center">
-            <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
-            <button
-              type="button"
-              className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
-              onClick={() => setConcurrencyExpanded((v) => !v)}
-              aria-expanded={concurrencyExpanded}
-            >
-              {concurrencyExpanded ? <ChevronDown size={10} /> : <ChevronRight size={10} />}
-              Concurrency override (opt.)
-            </button>
-            <span className={cn('text-[10px] text-muted-foreground', hasThreadOverride && 'font-semibold text-foreground')}>
-              · {threadChip}
-            </span>
-          </div>
-          {concurrencyExpanded && (
-            <div className="flex gap-2 items-center">
-              <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
-              <div className="flex flex-col gap-1 w-28">
-                <Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground">
-                  Threads (opt.)
-                </Label>
-                <Input
-                  id={`step-${step.key}-thread-count`}
-                  type="number"
-                  min={1}
-                  max={50}
-                  className="h-6 text-[11px]"
-                  placeholder={`workflow: ${suiteThreadCount}`}
-                  value={step.threadCountOverride}
-                  onChange={(e) => onUpdate({ threadCountOverride: e.target.value })}
-                  disabled={isPending}
-                />
-              </div>
-              <div className="flex flex-col gap-1 w-28">
-                <Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground">
-                  Delay ms (opt.)
-                </Label>
-                <Input
-                  id={`step-${step.key}-delay-ms`}
-                  type="number"
-                  min={0}
-                  className="h-6 text-[11px]"
-                  placeholder={`workflow: ${suiteDelayMs}`}
-                  value={step.delayMsOverride}
-                  onChange={(e) => onUpdate({ delayMsOverride: e.target.value })}
-                  disabled={isPending}
-                />
-              </div>
-              <p className="text-[10px] text-muted-foreground leading-tight">
-                Overrides the workflow-wide thread count/delay for just this step — use to run setup steps once
-                and race only this one.
-              </p>
-            </div>
-          )}
-          <div className="flex gap-2 items-center">
-            <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
-            <Checkbox
-              aria-labelledby={`step-${step.key}-blocking-label`}
-              checked={!step.blocking}
-              onCheckedChange={(v) => onUpdate({ blocking: !(v as boolean) })}
-              disabled={isPending}
-            />
-            <Label
-              id={`step-${step.key}-blocking-label`}
-              className="text-[10px] text-muted-foreground cursor-pointer"
-              onClick={() => onUpdate({ blocking: !step.blocking })}
-            >
-              Continue on failure — don't fail the run if this step fails
-            </Label>
-          </div>
-          {/* UX-workflow-postman-runner-parity — like unticking a request in Postman's Runner. */}
-          <div className="flex gap-2 items-center">
-            <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
-            <Checkbox
-              aria-labelledby={`step-${step.key}-skip-label`}
-              checked={!step.enabled}
-              onCheckedChange={(v) => onUpdate({ enabled: !(v as boolean) })}
-              disabled={isPending}
-            />
-            <Label
-              id={`step-${step.key}-skip-label`}
-              className="text-[10px] text-muted-foreground cursor-pointer"
-              onClick={() => onUpdate({ enabled: !step.enabled })}
-            >
-              Skip in runs — Run leaves this step out and sends nothing for it
-            </Label>
-          </div>
-          {noExampleHint && (
-            <div className="flex gap-2 items-center">
-              <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
-              <p className="text-[10px] text-muted-foreground leading-tight">
-                No saved example to prefill from.
-              </p>
-            </div>
-          )}
-          <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground">Auth</Label>
-            <StepAuthFields
-              authType={step.authType}
-              authConfig={step.authConfig}
-              onChange={({ authType, authConfig }) => onUpdate({ authType, authConfig })}
-              suggestions={headerSuggestions}
-              projectId={projectId}
-              inheritedLabel={inheritedLabel}
-              runAsPinned={runAsLoginName !== null}
-              disabled={isPending}
-            />
-            <StepRunAs
-              stepKey={step.key}
-              projectId={projectId}
-              endpointId={step.mode === 'endpoint' ? step.endpointId : null}
-              inherits={step.authType === 'inherit'}
-              value={step.authLoginId}
-              onChange={(authLoginId) => onUpdate({ authLoginId })}
-              disabled={isPending}
-            />
-          </div>
-          {/* UX-workflow-editor-narrow-collapse — side by side only when the card is wide enough for
-              both (672px); narrower, e.g. at 1100px with the Variables panel open, Body sits under
-              Headers instead of squeezing its inputs to a few pixels. */}
-          <div className="flex flex-col gap-2 @2xl:flex-row">
-            <div className="flex flex-col gap-1 flex-1 min-w-0">
-              <Label className="text-[10px] text-muted-foreground">Headers (optional)</Label>
-              {visibleProjectDefaults.length > 0 && (
-                <div className="flex flex-col gap-1">
-                  {visibleProjectDefaults.map((ph) => (
-                    <div key={ph.id} className="flex items-center gap-1">
-                      <span
-                        className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
-                        title={ph.key}
-                      >
-                        {ph.key}
-                      </span>
-                      <span
-                        className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
-                        title={ph.value}
-                      >
-                        <span className="truncate">{ph.value}</span>
-                        <CopyValueButton value={ph.value} />
-                      </span>
-                      <span
-                        className="text-[10px] text-muted-foreground shrink-0 w-6 text-right select-none"
-                        title="Inherited from project"
-                      >
-                        proj
-                      </span>
-                    </div>
-                  ))}
+          <StepSectionTabs
+            stepKey={step.key}
+            stepNumber={index + 1}
+            active={section}
+            onChange={setSection}
+            tabs={sectionTabs}
+          />
+          <div
+            role="tabpanel"
+            id={`step-${step.key}-panel-${section}`}
+            aria-labelledby={`step-${step.key}-tab-${section}`}
+            className="flex flex-col gap-2"
+          >
+          {section === 'request' && (
+            <>
+              {/* Directly under the URL/mode row it's derived from, not after auth/concurrency. */}
+              {pathParamKeys.length > 0 && (
+                <div className="flex gap-2">
+                  <span className="w-4 shrink-0" />
+                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                    <Label className="text-[10px] text-muted-foreground">Path Params</Label>
+                    <PathParamRows
+                      keys={pathParamKeys}
+                      values={step.pathParams}
+                      onChange={(key, value) => onUpdate({ pathParams: { ...step.pathParams, [key]: value } })}
+                      suggestions={headerSuggestions}
+                      dense
+                    />
+                  </div>
                 </div>
               )}
-              <StepHeaderRows
-                headers={step.headers}
-                onChange={(headers) => onUpdate({ headers })}
-                suggestions={headerSuggestions}
-                disabled={isPending}
-              />
-            </div>
-            <div className="flex flex-col gap-1 flex-1 min-w-0">
-              <div className="flex items-center justify-between">
-                <Label className="text-[10px] text-muted-foreground">Body (optional)</Label>
-                {/* Form-first: JSON is the explicit secondary mode for power users —
-                    see docs/rules/postman-ui.md "Form-First Input Principle". */}
-                <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body input mode">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={step.bodyMode === 'form'}
-                    aria-disabled={bodyNeedsRaw || undefined}
-                    aria-describedby={bodyNeedsRaw ? `step-${step.key}-body-needs-raw` : undefined}
-                    onClick={() => {
-                      if (bodyNeedsRaw) return
-                      onUpdate({
-                        bodyMode: 'form',
-                        bodyRows: bodyRowsForForm(step.bodyMode, step.bodyText, step.bodyRows),
-                      })
-                    }}
-                    className={cn(
-                      'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
-                      step.bodyMode === 'form'
-                        ? 'bg-muted/60 text-foreground'
-                        : 'bg-transparent text-muted-foreground hover:text-foreground',
-                      bodyNeedsRaw && 'opacity-50 cursor-not-allowed hover:text-muted-foreground',
-                    )}
-                  >
-                    Form
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={step.bodyMode === 'raw'}
-                    onClick={() => {
-                      const serialized = bodyRowsToText(step.bodyRows)
-                      onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
-                    }}
-                    className={cn(
-                      'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
-                      step.bodyMode === 'raw'
-                        ? 'bg-muted/60 text-foreground'
-                        : 'bg-transparent text-muted-foreground hover:text-foreground',
-                    )}
-                  >
-                    Raw
-                  </button>
+              {/* The URL's query string as rows — an endpoint-mode step has no URL field, so this is
+                  where a GET's inputs (e.g. a search `keyword`) are filled in. */}
+              <div className="flex gap-2">
+                <span className="w-4 shrink-0" />
+                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <Label className="text-[10px] text-muted-foreground">Query Params (optional)</Label>
+                  <StepHeaderRows
+                    kind="query"
+                    headers={step.queryRows}
+                    onChange={(queryRows) => onUpdate({ queryRows })}
+                    suggestions={headerSuggestions}
+                    disabled={isPending}
+                  />
                 </div>
               </div>
-              {step.bodyMode === 'form' ? (
-                <StepBodyRows
-                  rows={step.bodyRows}
-                  onChange={(bodyRows) => onUpdate({ bodyRows, bodyText: bodyRowsToText(bodyRows) })}
+              {noExampleHint && (
+                <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                  <p className="text-[10px] text-muted-foreground leading-tight">
+                    No saved example to prefill from.
+                  </p>
+                </div>
+              )}
+              <div className="flex flex-col gap-1">
+                <Label className="text-[10px] text-muted-foreground">Auth</Label>
+                <StepAuthFields
+                  authType={step.authType}
+                  authConfig={step.authConfig}
+                  onChange={({ authType, authConfig }) => onUpdate({ authType, authConfig })}
                   suggestions={headerSuggestions}
+                  projectId={projectId}
+                  inheritedLabel={inheritedLabel}
+                  runAsPinned={runAsLoginName !== null}
                   disabled={isPending}
                 />
-              ) : (
-                <>
-                  <JsonBodyEditor
-                    value={step.bodyText}
-                    onChange={(value) => onUpdate({ bodyText: value })}
-                    onBlur={() => onTouchField('body')}
-                    isInvalid={touched?.body ? bodyInvalid : false}
-                    placeholder={'{ "code": "SAVE10" }'}
-                  />
-                  {touched?.body && bodyInvalid && (
-                    <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{BODY_ERROR_MESSAGE}</p>
+                <StepRunAs
+                  stepKey={step.key}
+                  projectId={projectId}
+                  endpointId={step.mode === 'endpoint' ? step.endpointId : null}
+                  inherits={step.authType === 'inherit'}
+                  value={step.authLoginId}
+                  onChange={(authLoginId) => onUpdate({ authLoginId })}
+                  disabled={isPending}
+                />
+              </div>
+              {/* UX-workflow-editor-narrow-collapse — side by side only when the card is wide enough for
+                  both (672px); narrower, e.g. at 1100px with the Variables panel open, Body sits under
+                  Headers instead of squeezing its inputs to a few pixels. */}
+              <div className="flex flex-col gap-2 @2xl:flex-row">
+                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <Label className="text-[10px] text-muted-foreground">Headers (optional)</Label>
+                  {visibleProjectDefaults.length > 0 && (
+                    <div className="flex flex-col gap-1">
+                      {visibleProjectDefaults.map((ph) => (
+                        <div key={ph.id} className="flex items-center gap-1">
+                          <span
+                            className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground flex items-center px-2 rounded border border-dashed border-border/40 truncate select-none"
+                            title={ph.key}
+                          >
+                            {ph.key}
+                          </span>
+                          <span
+                            className="flex-1 min-w-0 h-6 font-mono text-[11px] text-muted-foreground flex items-center gap-1 px-2 rounded border border-dashed border-border/40 select-none"
+                            title={ph.value}
+                          >
+                            <span className="truncate">{ph.value}</span>
+                            <CopyValueButton value={ph.value} />
+                          </span>
+                          <span
+                            className="text-[10px] text-muted-foreground shrink-0 w-6 text-right select-none"
+                            title="Inherited from project"
+                          >
+                            proj
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   )}
-                  {bodyNeedsRaw && (
-                    <p id={`step-${step.key}-body-needs-raw`} className="text-[10px] text-muted-foreground leading-tight">
-                      Rows can't hold this body (a list, an empty object, or a value the rows would change), so it stays in Raw and is sent as written.
+                  <StepHeaderRows
+                    headers={step.headers}
+                    onChange={(headers) => onUpdate({ headers })}
+                    suggestions={headerSuggestions}
+                    disabled={isPending}
+                  />
+                </div>
+                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-[10px] text-muted-foreground">Body (optional)</Label>
+                    {/* Form-first: JSON is the explicit secondary mode for power users —
+                        see docs/rules/postman-ui.md "Form-First Input Principle". */}
+                    <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body input mode">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={step.bodyMode === 'form'}
+                        aria-disabled={bodyNeedsRaw || undefined}
+                        aria-describedby={bodyNeedsRaw ? `step-${step.key}-body-needs-raw` : undefined}
+                        onClick={() => {
+                          if (bodyNeedsRaw) return
+                          onUpdate({
+                            bodyMode: 'form',
+                            bodyRows: bodyRowsForForm(step.bodyMode, step.bodyText, step.bodyRows),
+                          })
+                        }}
+                        className={cn(
+                          'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
+                          step.bodyMode === 'form'
+                            ? 'bg-muted/60 text-foreground'
+                            : 'bg-transparent text-muted-foreground hover:text-foreground',
+                          bodyNeedsRaw && 'opacity-50 cursor-not-allowed hover:text-muted-foreground',
+                        )}
+                      >
+                        Form
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={step.bodyMode === 'raw'}
+                        onClick={() => {
+                          const serialized = bodyRowsToText(step.bodyRows)
+                          onUpdate({ bodyMode: 'raw', bodyText: serialized || step.bodyText })
+                        }}
+                        className={cn(
+                          'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                          step.bodyMode === 'raw'
+                            ? 'bg-muted/60 text-foreground'
+                            : 'bg-transparent text-muted-foreground hover:text-foreground',
+                        )}
+                      >
+                        Raw
+                      </button>
+                    </div>
+                  </div>
+                  {step.bodyMode === 'form' ? (
+                    <StepBodyRows
+                      rows={step.bodyRows}
+                      onChange={(bodyRows) => onUpdate({ bodyRows, bodyText: bodyRowsToText(bodyRows) })}
+                      suggestions={headerSuggestions}
+                      disabled={isPending}
+                    />
+                  ) : (
+                    <>
+                      <JsonBodyEditor
+                        value={step.bodyText}
+                        onChange={(value) => onUpdate({ bodyText: value })}
+                        onBlur={() => onTouchField('body')}
+                        isInvalid={touched?.body ? bodyInvalid : false}
+                        placeholder={'{ "code": "SAVE10" }'}
+                      />
+                      {touched?.body && bodyInvalid && (
+                        <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{BODY_ERROR_MESSAGE}</p>
+                      )}
+                      {bodyNeedsRaw && (
+                        <p id={`step-${step.key}-body-needs-raw`} className="text-[10px] text-muted-foreground leading-tight">
+                          Rows can't hold this body (a list, an empty object, or a value the rows would change), so it stays in Raw and is sent as written.
+                        </p>
+                      )}
+                    </>
+                  )}
+                  {/* The trap behind WF-01: rows typed into a GET step's body were never sent. */}
+                  {!sendsBody && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
+                    <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
+                      {step.method} sends no body, so this isn't sent — put its inputs in Query Params.
                     </p>
                   )}
-                </>
-              )}
-              {/* The trap behind WF-01: rows typed into a GET step's body were never sent. */}
-              {!sendsBody && (step.bodyMode === 'form' ? step.bodyRows.some((row) => row.key.trim()) : step.bodyText.trim() !== '') && (
-                <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
-                  {step.method} sends no body, so this isn't sent — put its inputs in Query Params.
-                </p>
-              )}
-            </div>
-          </div>
-          <div className="flex flex-col gap-1">
-            {linkedSchemaResource && (
-              <p className="text-[10px] text-muted-foreground leading-tight">
-                This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
-                {boundEndpoint && isUnderData(boundEndpoint) ? (
-                  <>
-                    {' '}returned under <span className="font-mono">data</span> — add a Matches-schema assertion to validate the
-                    shape automatically; it checks the response as the endpoint returns it.
-                  </>
-                ) : (
-                  <> — add a Matches-schema assertion to validate the shape automatically.</>
-                )}
-              </p>
-            )}
-            <div className="flex items-center justify-between">
-              <Label className="text-[10px] text-muted-foreground">Assertions (optional)</Label>
-              {/* Form-first: JSON is the explicit secondary mode for power users —
-                  see docs/rules/postman-ui.md "Form-First Input Principle". */}
-              <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Assertions input mode">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={step.assertionsMode === 'form'}
-                  onClick={() => {
-                    if (step.perThreadRows.length > 0 || step.batchRows.length > 0) {
-                      onUpdate({ assertionsMode: 'form' })
-                    } else {
-                      const seeded = assertionsTextToRows(step.assertionsText)
-                      onUpdate({ assertionsMode: 'form', perThreadRows: seeded.perThread, batchRows: seeded.batch })
-                    }
-                  }}
-                  className={cn(
-                    'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
-                    step.assertionsMode === 'form'
-                      ? 'bg-muted/60 text-foreground'
-                      : 'bg-transparent text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  Form
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={step.assertionsMode === 'raw'}
-                  onClick={() => {
-                    const serialized = assertionRowsToText(step.perThreadRows, step.batchRows)
-                    onUpdate({ assertionsMode: 'raw', assertionsText: serialized || step.assertionsText })
-                  }}
-                  className={cn(
-                    'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
-                    step.assertionsMode === 'raw'
-                      ? 'bg-muted/60 text-foreground'
-                      : 'bg-transparent text-muted-foreground hover:text-foreground',
-                  )}
-                >
-                  Raw
-                </button>
+                </div>
               </div>
-            </div>
-            {step.assertionsMode === 'form' ? (
-              <StepAssertionsEditor
-                projectId={projectId}
-                perThreadRows={step.perThreadRows}
-                batchRows={step.batchRows}
-                onChangePerThread={(perThreadRows) =>
-                  onUpdate({ perThreadRows, assertionsText: assertionRowsToText(perThreadRows, step.batchRows) })
-                }
-                onChangeBatch={(batchRows) =>
-                  onUpdate({ batchRows, assertionsText: assertionRowsToText(step.perThreadRows, batchRows) })
-                }
-                disabled={isPending}
-                threadCount={effectiveThreads}
-              />
-            ) : (
-              <>
-                <Textarea
-                  className={cn(
-                    'h-20 text-xs font-mono resize-none',
-                    touched?.assertions &&
-                      assertionsInvalid &&
-                      'border-amber-700/50 dark:border-amber-400/50 focus-visible:border-amber-700/50 dark:focus-visible:border-amber-400/50 focus-visible:ring-amber-700/50 dark:focus-visible:ring-amber-400/50',
-                  )}
-                  placeholder={
-                    '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
-                  }
-                  aria-label={`Step ${index + 1} assertions (JSON)`}
-                  value={step.assertionsText}
-                  onChange={(e) => onUpdate({ assertionsText: e.target.value })}
-                  onBlur={() => onTouchField('assertions')}
+            </>
+          )}
+          {section === 'checks' && (
+            <>
+              <div className="flex flex-col gap-1">
+                {linkedSchemaResource && (
+                  <p className="text-[10px] text-muted-foreground leading-tight">
+                    This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
+                    {boundEndpoint && isUnderData(boundEndpoint) ? (
+                      <>
+                        {' '}returned under <span className="font-mono">data</span> — add a Matches-schema assertion to validate the
+                        shape automatically; it checks the response as the endpoint returns it.
+                      </>
+                    ) : (
+                      <> — add a Matches-schema assertion to validate the shape automatically.</>
+                    )}
+                  </p>
+                )}
+                <div className="flex items-center justify-between">
+                  <Label className="text-[10px] text-muted-foreground">Assertions (optional)</Label>
+                  {/* Form-first: JSON is the explicit secondary mode for power users —
+                      see docs/rules/postman-ui.md "Form-First Input Principle". */}
+                  <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Assertions input mode">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={step.assertionsMode === 'form'}
+                      onClick={() => {
+                        if (step.perThreadRows.length > 0 || step.batchRows.length > 0) {
+                          onUpdate({ assertionsMode: 'form' })
+                        } else {
+                          const seeded = assertionsTextToRows(step.assertionsText)
+                          onUpdate({ assertionsMode: 'form', perThreadRows: seeded.perThread, batchRows: seeded.batch })
+                        }
+                      }}
+                      className={cn(
+                        'h-5 px-2 text-[10px] font-medium rounded-l border border-border transition-colors',
+                        step.assertionsMode === 'form'
+                          ? 'bg-muted/60 text-foreground'
+                          : 'bg-transparent text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      Form
+                    </button>
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={step.assertionsMode === 'raw'}
+                      onClick={() => {
+                        const serialized = assertionRowsToText(step.perThreadRows, step.batchRows)
+                        onUpdate({ assertionsMode: 'raw', assertionsText: serialized || step.assertionsText })
+                      }}
+                      className={cn(
+                        'h-5 px-2 text-[10px] font-medium rounded-r border border-l-0 border-border transition-colors',
+                        step.assertionsMode === 'raw'
+                          ? 'bg-muted/60 text-foreground'
+                          : 'bg-transparent text-muted-foreground hover:text-foreground',
+                      )}
+                    >
+                      Raw
+                    </button>
+                  </div>
+                </div>
+                {step.assertionsMode === 'form' ? (
+                  <StepAssertionsEditor
+                    projectId={projectId}
+                    perThreadRows={step.perThreadRows}
+                    batchRows={step.batchRows}
+                    onChangePerThread={(perThreadRows) =>
+                      onUpdate({ perThreadRows, assertionsText: assertionRowsToText(perThreadRows, step.batchRows) })
+                    }
+                    onChangeBatch={(batchRows) =>
+                      onUpdate({ batchRows, assertionsText: assertionRowsToText(step.perThreadRows, batchRows) })
+                    }
+                    disabled={isPending}
+                    threadCount={effectiveThreads}
+                  />
+                ) : (
+                  <>
+                    <Textarea
+                      className={cn(
+                        'h-20 text-xs font-mono resize-none',
+                        touched?.assertions &&
+                          assertionsInvalid &&
+                          'border-amber-700/50 dark:border-amber-400/50 focus-visible:border-amber-700/50 dark:focus-visible:border-amber-400/50 focus-visible:ring-amber-700/50 dark:focus-visible:ring-amber-400/50',
+                      )}
+                      placeholder={
+                        '{ "perThread": [{ "type": "status", "operator": "eq", "expected": 201 }],\n  "batch": [{ "type": "statusDistribution", "rules": [\n    { "status": 201, "count": { "operator": "eq", "expected": 1 } },\n    { "status": 422, "count": { "operator": "eq", "expected": 49 } }\n  ]}] }'
+                      }
+                      aria-label={`Step ${index + 1} assertions (JSON)`}
+                      value={step.assertionsText}
+                      onChange={(e) => onUpdate({ assertionsText: e.target.value })}
+                      onBlur={() => onTouchField('assertions')}
+                      disabled={isPending}
+                    />
+                    {touched?.assertions && assertionsInvalid && (
+                      <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
+                    )}
+                    {/* Readable view of the JSON (Rule 13), and the only place Raw mode shows the
+                        Whole-batch half at all — WF-05. */}
+                    {parsedAssertions !== undefined && (
+                      <StepRuleSummary
+                        assertions={parsedAssertions}
+                        threadCount={effectiveThreads}
+                        resourceName={(resourceId) => resources?.find((r) => r.id === resourceId)?.name}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+            </>
+          )}
+          {section === 'extract' && (
+            <>
+              <div className="flex flex-col gap-1">
+                <Label className="text-[10px] text-muted-foreground">Extract Variables (optional)</Label>
+                <StepExtractRows
+                  rows={step.extract}
+                  onChange={(extract) => onUpdate({ extract })}
+                  targets={extractTargets}
+                  disabled={isPending}
+                  personalWrites={personalWrites}
+                  hasEnvironment={hasEnvironment}
+                />
+                {extractSuggestionChips.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] text-muted-foreground shrink-0">Insert from last run:</span>
+                    {extractSuggestionChips.map((suggestion) => (
+                      <button
+                        key={suggestion.path}
+                        type="button"
+                        className="px-1.5 py-0.5 rounded-sm bg-muted/20 hover:bg-muted/40 text-[10px] font-mono text-foreground/90"
+                        onClick={() => onUpdate({ extract: insertExtractRuleRow(step.extract, suggestion.path) })}
+                        disabled={isPending}
+                      >
+                        {suggestion.path}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+          {section === 'options' && (
+            <>
+              <div className="flex gap-2 items-center">
+                  <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                  <div className="flex flex-col gap-1 w-28">
+                    <Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground">
+                      Threads (opt.)
+                    </Label>
+                    <Input
+                      id={`step-${step.key}-thread-count`}
+                      type="number"
+                      min={1}
+                      max={50}
+                      className="h-6 text-[11px]"
+                      placeholder={`workflow: ${suiteThreadCount}`}
+                      value={step.threadCountOverride}
+                      onChange={(e) => onUpdate({ threadCountOverride: e.target.value })}
+                      disabled={isPending}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1 w-28">
+                    <Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground">
+                      Delay ms (opt.)
+                    </Label>
+                    <Input
+                      id={`step-${step.key}-delay-ms`}
+                      type="number"
+                      min={0}
+                      className="h-6 text-[11px]"
+                      placeholder={`workflow: ${suiteDelayMs}`}
+                      value={step.delayMsOverride}
+                      onChange={(e) => onUpdate({ delayMsOverride: e.target.value })}
+                      disabled={isPending}
+                    />
+                  </div>
+                  <p className="text-[10px] text-muted-foreground leading-tight">
+                    Overrides the workflow-wide thread count/delay for just this step — use to run setup steps once
+                    and race only this one.
+                  </p>
+                </div>
+              <div className="flex gap-2 items-center">
+                <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                <Checkbox
+                  aria-labelledby={`step-${step.key}-blocking-label`}
+                  checked={!step.blocking}
+                  onCheckedChange={(v) => onUpdate({ blocking: !(v as boolean) })}
                   disabled={isPending}
                 />
-                {touched?.assertions && assertionsInvalid && (
-                  <p className="text-[10px] text-amber-700 dark:text-amber-400 leading-tight">{ASSERTIONS_ERROR_MESSAGE}</p>
-                )}
-                {/* Readable view of the JSON (Rule 13), and the only place Raw mode shows the
-                    Whole-batch half at all — WF-05. */}
-                {parsedAssertions !== undefined && (
-                  <StepRuleSummary
-                    assertions={parsedAssertions}
-                    threadCount={effectiveThreads}
-                    resourceName={(resourceId) => resources?.find((r) => r.id === resourceId)?.name}
-                  />
-                )}
-              </>
-            )}
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground">Extract Variables (optional)</Label>
-            <StepExtractRows
-              rows={step.extract}
-              onChange={(extract) => onUpdate({ extract })}
-              targets={extractTargets}
-              disabled={isPending}
-              personalWrites={personalWrites}
-              hasEnvironment={hasEnvironment}
-            />
-            {extractSuggestionChips.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[10px] text-muted-foreground shrink-0">Insert from last run:</span>
-                {extractSuggestionChips.map((suggestion) => (
-                  <button
-                    key={suggestion.path}
-                    type="button"
-                    className="px-1.5 py-0.5 rounded-sm bg-muted/20 hover:bg-muted/40 text-[10px] font-mono text-foreground/90"
-                    onClick={() => onUpdate({ extract: insertExtractRuleRow(step.extract, suggestion.path) })}
-                    disabled={isPending}
-                  >
-                    {suggestion.path}
-                  </button>
-                ))}
+                <Label
+                  id={`step-${step.key}-blocking-label`}
+                  className="text-[10px] text-muted-foreground cursor-pointer"
+                  onClick={() => onUpdate({ blocking: !step.blocking })}
+                >
+                  Continue on failure — don't fail the run if this step fails
+                </Label>
               </div>
-            )}
+              {/* UX-workflow-postman-runner-parity — like unticking a request in Postman's Runner. */}
+              <div className="flex gap-2 items-center">
+                <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                <Checkbox
+                  aria-labelledby={`step-${step.key}-skip-label`}
+                  checked={!step.enabled}
+                  onCheckedChange={(v) => onUpdate({ enabled: !(v as boolean) })}
+                  disabled={isPending}
+                />
+                <Label
+                  id={`step-${step.key}-skip-label`}
+                  className="text-[10px] text-muted-foreground cursor-pointer"
+                  onClick={() => onUpdate({ enabled: !step.enabled })}
+                >
+                  Skip in runs — Run leaves this step out and sends nothing for it
+                </Label>
+              </div>
+            </>
+          )}
           </div>
           {dryRun && (
             <div className="flex flex-col gap-1 text-[10px] font-mono" role="status">

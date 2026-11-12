@@ -10,6 +10,7 @@ import {
   setChosenNoEnvironment,
 } from './store'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
+import { newStepDraft } from '@/lib/stepDraft'
 import type { JournalEntry } from '@/types/execution'
 import type { Field } from '@/types/field'
 import type { FavoriteEndpoint, RecentEndpoint } from './store'
@@ -824,6 +825,15 @@ describe('useUIStore — scenario (Workflow) tab drafts', () => {
       collapsedKeys: [],
       noExampleHint: {},
     })
+  })
+
+  it('seedScenarioDraft starts the form\'s steps closed (one summary row each); a step added later is not in the list', () => {
+    const step = (key: string) => ({ ...newStepDraft(), key })
+    useUIStore.getState().seedScenarioDraft('wf-1', { ...blankForm, steps: [step('s-1'), step('s-2')] })
+    expect(useUIStore.getState().scenarioDrafts['wf-1'].collapsedKeys).toEqual(['s-1', 's-2'])
+
+    useUIStore.getState().updateScenarioDraft('wf-1', (d) => ({ ...d, form: { ...d.form, steps: [...d.form.steps, step('s-3')] } }))
+    expect(useUIStore.getState().scenarioDrafts['wf-1'].collapsedKeys).toEqual(['s-1', 's-2'])
   })
 
   it('seedScenarioDraft is idempotent — a tab that already has a draft is left untouched', () => {
