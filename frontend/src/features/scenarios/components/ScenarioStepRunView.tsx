@@ -1,8 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
 import { MethodBadge } from '@/components/MethodBadge'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
@@ -172,9 +173,11 @@ interface ScenarioStepRunViewProps {
   /** A prompt about this step's outcome, shown under its results (the live Run view's Refresh
    * token prompt after a rejected Login Token Automation token). */
   notice?: ReactNode
+  /** When true and every thread settled with 401, renders an amber "No login" marker. */
+  noLogin?: boolean
 }
 
-export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
@@ -206,6 +209,21 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
           >
             as {step.loginName}
           </span>
+        )}
+        {/* No login marker: step sent no credentials and every thread got 401 (UX-workflow-shared-literal-token). */}
+        {noLogin && step.threads.length > 0 && step.threads.every((t) => t.status !== 'pending' && t.status !== 'running' && t.responseStatus === 401) && (
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex items-center gap-0.5 rounded-sm border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-1 font-sans text-[10px] text-amber-700 dark:text-amber-400 cursor-default"
+              aria-label={'No login: Every thread got 401 and this step sent no login. Give the step a Bearer ' + '{{token}} or Basic login, or add a project login.'}
+            >
+              <KeyRound size={10} className="shrink-0" aria-hidden="true" />
+              No login
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="end" className="max-w-sm">
+              {'Every thread got 401 and this step sent no login. Give the step a Bearer ' + '{{token}} or Basic login, or add a project login.'}
+            </TooltipContent>
+          </Tooltip>
         )}
         {spread !== null && (
           <span

@@ -20,8 +20,10 @@ import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutc
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
+import { stepSendsNoLogin } from '@/lib/stepSendsNoLogin'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
@@ -82,6 +84,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // becomes visible.
   const { environment: governingEnvironment } = useGoverningEnvironment(suite.project_id)
   const isSecretKey = useSecretKeyTest(suite.project_id)
+  // Project default headers for the "No login" marker (F1 in UX-workflow-shared-literal-token review).
+  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(suite.project_id)
   // WF-ANY-01 — a member who may not edit the project saves env/project extractions to their
   // own override (see `useUpsertEnvironmentVariable`); the variable summary marks those.
   const { data: projects } = useProjectList()
@@ -506,6 +510,14 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           <div className="flex flex-col gap-3">
             {run.steps.map((step, index) => {
               const suiteStep = suiteStepsById.get(step.stepId)
+              const noLogin = !!suiteStep &&
+                step.stepId !== tokenRejectedStepId &&
+                !loginToken.stepIds.has(step.stepId) &&
+                stepSendsNoLogin(
+                  suiteStep,
+                  resolveInherited(suiteStep.endpoint_id, suiteStep.auth_type === 'inherit' ? suiteStep.auth_login_id : null),
+                  projectDefaultHeaders,
+                )
               return (
                 <ScenarioStepRunView
                   key={step.stepId}
@@ -529,6 +541,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                       />
                     ) : undefined
                   }
+                  noLogin={noLogin}
                 />
               )
             })}

@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { AlertTriangle, ChevronDown } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -7,6 +7,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { OAuth2AuthFields } from '@/features/request/components/OAuth2AuthFields'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -56,6 +57,31 @@ interface StepAuthFieldsProps {
  * Endpoint, so there is no separate "inherit from endpoint" value here; picking
  * an Endpoint instead snapshots its auth into these same fields at select-time.
  */
+
+/** True when the value is a non-empty literal (no {{...}} placeholder). */
+function isLiteralSecret(value: string | undefined): boolean {
+  return value !== undefined && value !== '' && !value.includes('{{')
+}
+
+/** Amber warning marker shown beside a literal Bearer token or Basic password. */
+function SharedSecretMarker() {
+  const tooltipText = 'Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.'
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        className="inline-flex items-center gap-0.5 rounded-sm border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-1 text-[10px] font-sans text-amber-700 dark:text-amber-400 cursor-default"
+        aria-label={'Shared: ' + tooltipText}
+      >
+        <AlertTriangle size={10} className="shrink-0" aria-hidden="true" />
+        Shared
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="end" className="max-w-sm">
+        {tooltipText}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function StepAuthFields({ authType, authConfig, onChange, suggestions, projectId, inheritedLabel = null, runAsPinned = false, disabled }: StepAuthFieldsProps) {
   function setType(type: EndpointAuthType) {
     const isConfigurable = type === 'bearer' || type === 'basic' || type === 'api_key' || type === 'oauth2'
@@ -117,7 +143,10 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
       {authType === 'bearer' && (
         <div className="flex flex-col gap-1.5">
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground">Token</Label>
+            <div className="flex items-center gap-1">
+              <Label className="text-[10px] text-muted-foreground">Token</Label>
+              {isLiteralSecret(authConfig?.token) && <SharedSecretMarker />}
+            </div>
             <VariableInput
               className="h-6 text-[11px]"
               placeholder="{{access_token}} or paste literal token"
@@ -157,7 +186,10 @@ export function StepAuthFields({ authType, authConfig, onChange, suggestions, pr
             />
           </div>
           <div className="flex flex-col gap-1">
-            <Label className="text-[10px] text-muted-foreground">Password</Label>
+            <div className="flex items-center gap-1">
+              <Label className="text-[10px] text-muted-foreground">Password</Label>
+              {isLiteralSecret(authConfig?.password) && <SharedSecretMarker />}
+            </div>
             <VariableInput
               className="h-6 text-[11px]"
               placeholder="{{password}} or literal value"

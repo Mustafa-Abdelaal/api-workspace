@@ -225,4 +225,90 @@ describe('StepAuthFields', () => {
     expect(screen.getByRole('button', { name: 'Get new token' })).toBeDisabled()
     expect(screen.getByRole('textbox', { name: 'OAuth2 header prefix' })).toBeDisabled()
   })
+
+  // ── Shared secret marker (UX-workflow-shared-literal-token) ──────────────
+
+  it('shows Shared marker beside Bearer Token label when token is a literal', () => {
+    render(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: 'abc123' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    const marker = screen.getByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })
+    expect(marker).toHaveTextContent('Shared')
+    expect(marker).toHaveClass('text-amber-700')
+  })
+
+  it('does not show Shared marker when Bearer token is a {{variable}}', () => {
+    render(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '{{authToken}}' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })).not.toBeInTheDocument()
+  })
+
+  it('does not show Shared marker when Bearer token is empty', () => {
+    render(
+      <StepAuthFields
+        authType="bearer"
+        authConfig={{ type: 'bearer', token: '' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })).not.toBeInTheDocument()
+  })
+
+  it('shows Shared marker beside Basic Password label when password is a literal', () => {
+    render(
+      <StepAuthFields
+        authType="basic"
+        authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    const marker = screen.getByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })
+    expect(marker).toHaveTextContent('Shared')
+    expect(marker).toHaveClass('text-amber-700')
+  })
+
+  it('does not show Shared marker when Basic password is a {{variable}}', () => {
+    render(
+      <StepAuthFields
+        authType="basic"
+        authConfig={{ type: 'basic', username: 'alice', password: '{{pass}}' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })).not.toBeInTheDocument()
+  })
+
+  it('never shows Shared marker for Basic username even when literal', () => {
+    render(
+      <StepAuthFields
+        authType="basic"
+        authConfig={{ type: 'basic', username: 'alice', password: 'secret' }}
+        onChange={vi.fn()}
+        suggestions={[]}
+        projectId="proj-1"
+      />,
+    )
+    // Username field has no marker, only the password field
+    const markers = screen.getAllByRole('button', { name: 'Shared: Saved in clear in this workflow, which the whole team can read. Use a {{variable}} instead.' })
+    expect(markers).toHaveLength(1) // only the password marker
+  })
 })

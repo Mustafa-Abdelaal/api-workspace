@@ -309,4 +309,74 @@ describe('ScenarioStepRunView', () => {
     fireEvent.click(screen.getByRole('button', { name: /Thread 1: 200/ }))
     expect(screen.queryByRole('button', { name: 'Show credentials' })).not.toBeInTheDocument()
   })
+
+  // ── No login marker (UX-workflow-shared-literal-token) ────────────────────
+
+  it('shows No login marker when noLogin is true and all threads are 401', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'error', responseStatus: 401, durationMs: 12, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100.2 },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} noLogin />)
+    const marker = screen.getByRole('button', { name: /No login: Every thread got 401 and this step sent no login/ })
+    expect(marker).toHaveTextContent('No login')
+    expect(marker).toHaveClass('text-amber-700')
+  })
+
+  it('shows no No login marker when noLogin is true but one thread is not 401', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'success', responseStatus: 201, durationMs: 12, responseBody: '{"id":"1"}', firedAtMs: 100.2 },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} noLogin />)
+    expect(screen.queryByText('No login')).not.toBeInTheDocument()
+  })
+
+  it('shows no No login marker when all threads are 401 but noLogin is false', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'error', responseStatus: 401, durationMs: 12, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100.2 },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.queryByText('No login')).not.toBeInTheDocument()
+  })
+
+  it('shows no No login marker when threads are still pending', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'pending', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: null },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} noLogin />)
+    expect(screen.queryByText('No login')).not.toBeInTheDocument()
+  })
+
+  it('shows no No login marker when threads are still running', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'running', responseStatus: null, durationMs: null, responseBody: null, firedAtMs: 100.2 },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} noLogin />)
+    expect(screen.queryByText('No login')).not.toBeInTheDocument()
+  })
+
+  it('shows no No login marker when a thread has status 0 (network error)', () => {
+    const step = makeStep({
+      threads: [
+        { threadIndex: 0, status: 'error', responseStatus: 401, durationMs: 15, responseBody: '{"message":"Unauthenticated."}', firedAtMs: 100 },
+        { threadIndex: 1, status: 'error', responseStatus: 0, durationMs: 12, responseBody: null, firedAtMs: 100.2 },
+      ],
+    })
+    render(<ScenarioStepRunView step={step} index={0} noLogin />)
+    expect(screen.queryByText('No login')).not.toBeInTheDocument()
+  })
 })
