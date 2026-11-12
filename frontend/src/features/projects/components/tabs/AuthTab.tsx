@@ -132,16 +132,19 @@ export function AuthTab({ project }: AuthTabProps) {
       )}
 
       {canEdit && (
-        <div className="pt-3 border-t border-border">
+        <div className="flex items-center gap-1 pt-3 border-t border-border">
           <Button
             variant="outline"
             size="sm"
             className="h-7 px-3 text-xs"
             onClick={() => setBulkReassignOpen(true)}
-            title="Switch the auth of many existing endpoints to Inherit from Project (or No Auth) in one batch. Select all, then deselect a login endpoint that needs its own auth."
           >
             Reassign endpoint auth…
           </Button>
+          <InfoTip label="reassign endpoint auth">
+            Switch the auth of many existing endpoints to Inherit from Project (or No Auth) in one batch. Select all,
+            then deselect a login endpoint that needs its own auth.
+          </InfoTip>
         </div>
       )}
       <BulkAuthReassignDialog open={bulkReassignOpen} onOpenChange={setBulkReassignOpen} projectId={project.id} />

@@ -56,6 +56,7 @@ function AutomationSummary({ tokenKey, configured, canRefresh }: { tokenKey: str
   return (
     <>
       <p>
+        <span className="font-medium">Login Token Automation:</span>{' '}
         {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} when its area sends
         this login: before a request or Workflow run that needs the token while it&apos;s empty, and again after a 401 (a
         Workflow run offers Refresh token instead). The token goes to your own{' '}
@@ -189,7 +190,8 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
 
   // A closed section opens by itself while the login endpoint it needs was deleted by sync: a
   // closed section must never hide a problem. (A failed Refresh Token is shown where it was clicked.)
-  const open = userOpen ?? !!deletedNote
+  // Judged on the saved login, not the form: picking another endpoint mid-edit must not shut it.
+  const open = userOpen ?? !!(login.login_endpoint_detached_from && !login.login_endpoint_id)
   const panelId = `login-automation-${login.id}`
   const savedEndpoint = endpoints?.find((e) => e.id === login.login_endpoint_id) ?? null
 
@@ -350,10 +352,13 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
             className="h-7 px-3 text-xs"
             onClick={() => void handleRefresh()}
             disabled={isDirty || isRefreshing || !login.login_endpoint_id || !activeEnvironmentId}
-            title={!activeEnvironmentId ? 'Pick an environment in the top bar to log in now' : undefined}
           >
             {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
           </Button>
+          {/* A disabled button can't show a tooltip (out of the Tab order, no hover), so the reason sits beside it. */}
+          {!activeEnvironmentId && (
+            <InfoTip label="no environment">Pick an environment in the top bar to log in now</InfoTip>
+          )}
         </div>
       </div>
     </div>

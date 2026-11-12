@@ -153,7 +153,7 @@ describe('LoginTokenAutomationSection', () => {
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login'))
     expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Refresh Token' })).toHaveAttribute('title', 'Pick an environment in the top bar to log in now')
+    expect(screen.getByRole('button', { name: 'About no environment' })).toHaveAccessibleDescription('Pick an environment in the top bar to log in now')
   })
 
   // ── Closed until opened (UX-settings-auth-words) ───────────────────────────
@@ -431,7 +431,7 @@ describe('LoginTokenAutomationSection', () => {
     renderSection(mockProject(), true, makeLogin({ token_variable_key: 'accessToken' }))
 
     expect(await screen.findByText(/logs in for you when its area sends this login/)).toHaveTextContent(
-      'Once you pick a login endpoint, Postboy logs in for you when its area sends this login: before a request or Workflow run that needs the token while it\'s empty, and again after a 401 (a Workflow run offers Refresh token instead). The token goes to your own {{accessToken}} for the active environment; only you use it. Refresh Token logs in now.',
+      'Login Token Automation: Once you pick a login endpoint, Postboy logs in for you when its area sends this login: before a request or Workflow run that needs the token while it\'s empty, and again after a 401 (a Workflow run offers Refresh token instead). The token goes to your own {{accessToken}} for the active environment; only you use it. Refresh Token logs in now.',
     )
     expect(screen.getByLabelText('Login username')).toHaveAttribute('placeholder', 'e.g. {{email}}')
   })
@@ -503,6 +503,22 @@ describe('LoginTokenAutomationSection', () => {
     renderSection(mockProject(), false, detached)
     expect(await screen.findByText(/was deleted by sync\./)).toHaveTextContent('Someone who can edit the project needs to pick another.')
     expect(screen.queryByText('No login endpoint configured')).not.toBeInTheDocument()
+  })
+
+  it('stays open while another login endpoint is picked after sync deleted the old one', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), true, makeLogin({ login_endpoint_detached_from: 'POST /auth/login' }), false)
+
+    const toggle = screen.getByRole('button', { name: /Log in automatically/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeEnabled())
+    await user.type(screen.getByRole('combobox', { name: 'Login Endpoint' }), 'login')
+    await user.click(await screen.findByRole('option', { name: /POST \/login/ }))
+
+    expect(screen.queryByText(/was deleted by sync/)).not.toBeInTheDocument()
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeEnabled()
   })
 
   it('drops the warning once a login endpoint is configured', async () => {

@@ -179,11 +179,11 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.getByRole('button', { name: /Log in automatically/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('offers Reassign endpoint auth… as a button whose tooltip holds the explanation', async () => {
+  it('offers Reassign endpoint auth… as a button with an info icon beside it holding the explanation', async () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
-    const button = await screen.findByRole('button', { name: 'Reassign endpoint auth…' })
-    expect(button).toHaveAttribute('title', expect.stringContaining('Inherit from Project'))
+    expect(await screen.findByRole('button', { name: 'Reassign endpoint auth…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'About reassign endpoint auth' })).toHaveAccessibleDescription(expect.stringContaining('Inherit from Project'))
     expect(screen.queryByText('Existing Endpoints')).not.toBeInTheDocument()
     expect(screen.queryByText(/Select endpoints to switch their own auth/)).not.toBeInTheDocument()
   })

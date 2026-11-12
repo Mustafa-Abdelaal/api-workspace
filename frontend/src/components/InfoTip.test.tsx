@@ -10,7 +10,19 @@ describe('InfoTip', () => {
     const trigger = screen.getByRole('button', { name: 'About username' })
     expect(trigger).toHaveAccessibleDescription('Sent instead of the login body.')
 
-    await userEvent.setup().hover(trigger)
+    expect(trigger).toHaveClass('h-6', 'w-6')
+
+    const user = userEvent.setup()
+    await user.hover(trigger)
+    expect(await screen.findByText('Sent instead of the login body.', { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
+  })
+
+  it('opens from the keyboard too', async () => {
+    const user = userEvent.setup()
+    render(<InfoTip label="username">Sent instead of the login body.</InfoTip>)
+
+    await user.tab()
+    expect(screen.getByRole('button', { name: 'About username' })).toHaveFocus()
     expect(await screen.findByText('Sent instead of the login body.', { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
   })
 })

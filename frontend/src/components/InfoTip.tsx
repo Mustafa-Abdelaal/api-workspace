@@ -23,7 +23,7 @@ export function InfoTip({ label, children, className }: InfoTipProps) {
           aria-label={`About ${label}`}
           aria-describedby={id}
           className={cn(
-            'h-5 w-5 shrink-0 inline-flex items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'h-6 w-6 shrink-0 inline-flex items-center justify-center rounded-md border-0 bg-transparent p-0 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             className,
           )}
         >
