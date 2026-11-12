@@ -41,6 +41,8 @@ import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/compone
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
+import { editableProjects, preselectProject } from '@/lib/importDestination'
+import type { Project } from '@/types/project'
 import { endpointListQueryKey, useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
@@ -61,6 +63,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
   const openTab = useUIStore((s) => s.openTab)
   const { data: projects = [] } = useProjectList()
+  // Only editable projects are offered as an existing-project destination (OpenApiImportDialog does the same).
+  const editable = editableProjects(projects)
 
   const [phase, setPhase] = useState<Phase>('preview')
   const [plan, setPlan] = useState<ImportPlan | null>(null)
@@ -73,7 +77,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const [result, setResult] = useState<ImportResult | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [createResources, setCreateResources] = useState(false)
-  const [skipDuplicateEndpoints, setSkipDuplicateEndpoints] = useState(false)
+  const [skipDuplicateEndpoints, setSkipDuplicateEndpoints] = useState(true)
   // An OpenAPI file goes to the backend importer instead of the Postman plan (ADR 028 §1).
   const [openApiFile, setOpenApiFile] = useState<OpenApiImportFile | null>(null)
 
@@ -132,7 +136,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         // Environment files on their own most likely belong to a project the user already has.
         if (built.collectionName === null) {
           setDestinationMode('existing')
-          setExistingProjectId(useUIStore.getState().selectedProjectId ?? '')
+          setExistingProjectId(preselectProject(useUIStore.getState().selectedProjectId, queryClient.getQueryData<Project[]>(projectsQueryKey)))
         }
       })
       .catch((err: unknown) => {
@@ -213,7 +217,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
       setResult(null)
       setImportError(null)
       setCreateResources(false)
-      setSkipDuplicateEndpoints(false)
+      setSkipDuplicateEndpoints(true)
       setEnrichOn(true)
       setEnrichPicks({})
       setEnrichResult(null)
@@ -524,7 +528,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                     <SelectItem value="__none__" className="text-xs text-muted-foreground">
                       Select project…
                     </SelectItem>
-                    {projects.map((p) => (
+                    {editable.map((p) => (
                       <SelectItem key={p.id} value={p.id} className="text-xs font-mono">
                         {p.name}
                       </SelectItem>
