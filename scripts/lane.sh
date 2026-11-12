@@ -50,10 +50,10 @@ drop_db() { # only ever a per-tree test DB: never the dev DB or the main checkou
   sql "DROP DATABASE IF EXISTS \`$1\`" >/dev/null
 }
 mem_avail_mb() { awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo; }
-# Measured 2026-11-11 (docs: .claude/skills/lanes/SKILL.md "Memory"): a lane's verify run peaks near 1.5 GB
-# outside Vitest (tsc ~0.9 GB, PHPStan/PHPUnit ~0.5 GB) plus an agent session (~0.6 GB); the one Vitest run
-# at a time (the global slot) needs up to its 4 GB cap; 2 GB stays free for the desktop and the stack's growth.
-LANE_MB=2100; VITEST_MB=4096; RESERVE_MB=2048
+# Measured 2026-11-11/12 (.claude/skills/lanes/SKILL.md "Memory"): outside Vitest a lane's checks run one at a
+# time and peak near 0.95 GB (PHPUnit/PHPStan container ~0.93 GB, tsc ~0.9 GB), plus ~0.5 GB for its agent; the
+# one Vitest run at a time (the global slot) used 3–4 GB (its 4g cap); 1.5 GB stays free, as verify.sh keeps.
+LANE_MB=1500; VITEST_MB=3072; RESERVE_MB=1536
 lanes_that_fit() { local n=$(( ($(mem_avail_mb) - RESERVE_MB - VITEST_MB) / LANE_MB )); [ "$n" -gt 3 ] && n=3; [ "$n" -lt 0 ] && n=0; echo "$n"; }
 worktree_of_branch() { # the worktree that has <branch> checked out, if any
   g worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{w=substr($0,10)} $0=="branch " b {print w}'
