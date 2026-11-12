@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render } from '@testing-library/react'
 import { ConcurrencyTimeline } from './ConcurrencyTimeline'
 import type { ScenarioThreadResult } from '@/types/scenario'
+import type { ThreadTone } from '@/lib/threadTone'
 
 function thread(overrides: Partial<ScenarioThreadResult>): ScenarioThreadResult {
   return {
@@ -53,6 +54,23 @@ describe('ConcurrencyTimeline', () => {
     const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
     expect(bars[0].className).toContain('bg-green-500')
     expect(bars[1].className).toContain('bg-yellow-500')
+    expect(bars[2].className).toContain('bg-red-500')
+  })
+
+  it('overrides status colours with tones when provided', () => {
+    const { container } = render(
+      <ConcurrencyTimeline
+        threads={[
+          thread({ threadIndex: 0, firedAtMs: 0, durationMs: 5, responseStatus: 409 }),
+          thread({ threadIndex: 1, firedAtMs: 0, durationMs: 5, responseStatus: 201 }),
+          thread({ threadIndex: 2, firedAtMs: 0, durationMs: 5, responseStatus: 201 }),
+        ]}
+        tones={{ 0: 'ok', 1: 'warn', 2: 'bad' } as Record<number, ThreadTone>}
+      />,
+    )
+    const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
+    expect(bars[0].className).toContain('bg-green-500')
+    expect(bars[1].className).toContain('bg-orange-500')
     expect(bars[2].className).toContain('bg-red-500')
   })
 

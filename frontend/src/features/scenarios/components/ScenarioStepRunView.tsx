@@ -6,6 +6,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
+import { threadTones, toneClass, type ThreadTone } from '@/lib/threadTone'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
 import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
 import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
@@ -19,9 +20,11 @@ function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
   return Math.max(...values) - Math.min(...values)
 }
 
-function threadStatusClass(thread: ScenarioThreadResult): string {
+function threadStatusClass(thread: ScenarioThreadResult, tone?: ThreadTone | null, rulesPending?: boolean): string {
   if (thread.status === 'pending') return 'bg-muted-foreground'
   if (thread.status === 'running') return 'bg-muted-foreground animate-pulse'
+  if (rulesPending) return 'bg-muted-foreground'
+  if (tone) return toneClass(tone)
   if (thread.status === 'success') return 'bg-green-500'
   return 'bg-red-500'
 }
@@ -175,13 +178,17 @@ interface ScenarioStepRunViewProps {
   notice?: ReactNode
   /** When true and every thread settled with 401, renders an amber "No login" marker. */
   noLogin?: boolean
+  /** When true, the step has rules but its results have not been judged yet (live run settling):
+   *  settled threads stay neutral (grey) instead of falling back to HTTP-class colours. */
+  rulesPending?: boolean
 }
 
-export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
+  const tones = threadTones(step)
   const [openThreadIndex, setOpenThreadIndex] = useState<number | null>(null)
   const detailId = useId()
   const openThread = step.threads.find(
@@ -236,6 +243,21 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
         )}
       </span>
       {ruleSummary}
+      {step.assertionResults && step.assertionResults.batch.length > 0 && (
+        <div className="flex flex-col gap-0.5 pl-0.5">
+          {step.assertionResults.batch.map((result, resultIndex) => (
+            <div
+              key={resultIndex}
+              className={`flex items-center gap-1 text-[10px] font-mono ${
+                result.pass ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
+              }`}
+            >
+              {result.pass ? <CheckCircle2 size={11} className="shrink-0" /> : <XCircle size={11} className="shrink-0" />}
+              {result.label}
+            </div>
+          ))}
+        </div>
+      )}
       <div className="flex flex-wrap gap-1.5">
         {step.threads.map((thread) => {
           const perThreadResults = step.assertionResults?.perThread[thread.threadIndex] ?? []
@@ -262,7 +284,7 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
               disabled={!answered}
               onClick={() => setOpenThreadIndex(open ? null : thread.threadIndex)}
             >
-              <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread)}`} aria-hidden="true" />
+              <span className={`inline-block w-1.5 h-1.5 rounded-full ${threadStatusClass(thread, tones?.[thread.threadIndex], rulesPending)}`} aria-hidden="true" />
               {threadLabel(thread)}
               <AssertionBadge results={perThreadResults} />
             </button>
@@ -272,7 +294,7 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
       {openThread && (
         <ThreadDetail key={openThread.threadIndex} id={detailId} maskedStep={step} rawStep={rawStep} threadIndex={openThread.threadIndex} />
       )}
-      <ConcurrencyTimeline threads={step.threads} />
+      <ConcurrencyTimeline threads={step.threads} tones={tones} rulesPending={rulesPending} />
       {likelySerialized && (
         <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400" role="status">
           <AlertTriangle size={11} className="shrink-0 mt-0.5" />
@@ -300,21 +322,6 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
               +{failedRules.length - MAX_FAILED_RULE_LINES} more distinct failures — open a thread for its own
             </div>
           )}
-        </div>
-      )}
-      {step.assertionResults && step.assertionResults.batch.length > 0 && (
-        <div className="flex flex-col gap-0.5 pl-0.5">
-          {step.assertionResults.batch.map((result, resultIndex) => (
-            <div
-              key={resultIndex}
-              className={`flex items-center gap-1 text-[10px] font-mono ${
-                result.pass ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'
-              }`}
-            >
-              {result.pass ? <CheckCircle2 size={11} className="shrink-0" /> : <XCircle size={11} className="shrink-0" />}
-              {result.label}
-            </div>
-          ))}
         </div>
       )}
       {notice}

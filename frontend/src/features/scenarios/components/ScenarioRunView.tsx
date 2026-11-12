@@ -10,6 +10,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { stepHasRules } from '@/lib/threadTone'
 import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
@@ -542,6 +543,12 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                     ) : undefined
                   }
                   noLogin={noLogin}
+                  rulesPending={
+                    run.status === 'running' &&
+                    !!suiteStep &&
+                    stepHasRules(suiteStep.assertions) &&
+                    !step.assertionResults
+                  }
                 />
               )
             })}

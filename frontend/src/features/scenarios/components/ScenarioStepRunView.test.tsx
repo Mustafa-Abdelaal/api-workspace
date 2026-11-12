@@ -379,4 +379,117 @@ describe('ScenarioStepRunView', () => {
     render(<ScenarioStepRunView step={step} index={0} noLogin />)
     expect(screen.queryByText('No login')).not.toBeInTheDocument()
   })
+
+  // ── Thread colours follow the rules (UX-workflow-expected-status-red) ───────
+
+  it('colours every dot green for a passing expected-409 race', () => {
+    const threads = [
+      { threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 20, responseBody: null, firedAtMs: 100 },
+      ...[1, 2, 3, 4].map((i) => ({ threadIndex: i, status: 'error' as const, responseStatus: 409, durationMs: 18, responseBody: null, firedAtMs: 100 })),
+    ]
+    const step = makeStep({
+      threads,
+      assertionResults: { perThread: threads.map(() => []), batch: [{ pass: true, label: 'exactly 4 responses with status 409' }] },
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    expect(chips).toHaveLength(5)
+    for (const chip of chips) {
+      const dot = chip.querySelector('span.rounded-full')!
+      expect(dot.className).toContain('bg-green-500')
+      expect(dot.className).not.toContain('bg-red-500')
+    }
+  })
+
+  it('colours every dot amber for a failed batch rule and shows the verdict above the chips', () => {
+    const threads = [
+      { threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 20, responseBody: null, firedAtMs: 100 },
+      ...[1, 2, 3, 4].map((i) => ({ threadIndex: i, status: 'error' as const, responseStatus: 409, durationMs: 18, responseBody: null, firedAtMs: 100 })),
+    ]
+    const step = makeStep({
+      threads,
+      assertionResults: { perThread: threads.map(() => []), batch: [{ pass: false, label: 'exactly 4 responses with status 409' }] },
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    expect(chips).toHaveLength(5)
+    for (const chip of chips) {
+      const dot = chip.querySelector('span.rounded-full')!
+      expect(dot.className).toContain('bg-orange-500')
+    }
+    const verdict = screen.getByText('exactly 4 responses with status 409')
+    expect(verdict.compareDocumentPosition(chips[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const bar = container.querySelector('[data-testid="concurrency-bar-1"]')
+    expect(bar?.className).toContain('bg-orange-500')
+  })
+
+  it('keeps a red dot for a 422 thread when there are no rules', () => {
+    const step = makeStep({
+      threads: [{ threadIndex: 0, status: 'error', responseStatus: 422, durationMs: 38, responseBody: null, firedAtMs: 100 }],
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    const dot = chips[0].querySelector('span.rounded-full')!
+    expect(dot.className).toContain('bg-red-500')
+  })
+
+  it('colours a dot red when a per-thread rule fails', () => {
+    const threads = [
+      { threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 20, responseBody: null, firedAtMs: 100 },
+      { threadIndex: 1, status: 'success' as const, responseStatus: 409, durationMs: 18, responseBody: null, firedAtMs: 100 },
+    ]
+    const step = makeStep({
+      threads,
+      assertionResults: {
+        perThread: [[{ pass: true, label: 'status eq 201' }], [{ pass: false, label: 'status eq 201' }]],
+        batch: [{ pass: true, label: 'exactly 1 responses with status 201' }],
+      },
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    const dot1 = chips[1].querySelector('span.rounded-full')!
+    expect(dot1.className).toContain('bg-red-500')
+  })
+
+  it('keeps settled threads neutral while rules are pending, then green once judged', () => {
+    const threads = [
+      { threadIndex: 0, status: 'success' as const, responseStatus: 201, durationMs: 20, responseBody: null, firedAtMs: 100 },
+      { threadIndex: 1, status: 'error' as const, responseStatus: 409, durationMs: 18, responseBody: null, firedAtMs: 100 },
+    ]
+    const pendingStep = makeStep({ threads })
+    const { container, rerender } = render(<ScenarioStepRunView step={pendingStep} index={0} rulesPending />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    for (const chip of chips) {
+      const dot = chip.querySelector('span.rounded-full')!
+      expect(dot.className).toContain('bg-muted-foreground')
+    }
+    const bar = container.querySelector('[data-testid="concurrency-bar-0"]')
+    expect(bar?.className).toContain('bg-muted-foreground')
+
+    const judgedStep = makeStep({
+      threads,
+      assertionResults: {
+        perThread: [[], []],
+        batch: [{ pass: true, label: 'exactly 1 responses with status 201' }],
+      },
+    })
+    rerender(<ScenarioStepRunView step={judgedStep} index={0} />)
+    const chips2 = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    for (const chip of chips2) {
+      const dot = chip.querySelector('span.rounded-full')!
+      expect(dot.className).toContain('bg-green-500')
+    }
+  })
+
+  it('does not stay grey for a finished run even when rules exist now (rulesPending false)', () => {
+    const threads = [
+      { threadIndex: 0, status: 'error' as const, responseStatus: 409, durationMs: 18, responseBody: null, firedAtMs: 100 },
+    ]
+    const step = makeStep({ threads })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} rulesPending={false} />)
+    const chips = Array.from(container.querySelectorAll('button')).filter((b) => /Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+    const dot = chips[0].querySelector('span.rounded-full')!
+    expect(dot.className).not.toContain('bg-muted-foreground')
+    expect(dot.className).toContain('bg-red-500')
+  })
 })

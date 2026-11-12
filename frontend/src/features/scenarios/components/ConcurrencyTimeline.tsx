@@ -1,7 +1,11 @@
 import type { ScenarioThreadResult } from '@/types/scenario'
+import type { ThreadTone } from '@/lib/threadTone'
+import { toneClass } from '@/lib/threadTone'
 
 interface ConcurrencyTimelineProps {
   threads: ScenarioThreadResult[]
+  tones?: Record<number, ThreadTone> | null
+  rulesPending?: boolean
 }
 
 function statusColorClass(status: number | null): string {
@@ -25,7 +29,7 @@ function formatWallClock(epochMs: number): string {
 }
 
 /** Dense millisecond-accurate timeline: one bar per thread, positioned relative to the earliest `firedAtMs` in the step. */
-export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
+export function ConcurrencyTimeline({ threads, tones, rulesPending }: ConcurrencyTimelineProps) {
   const fired = threads.filter((t) => t.firedAtMs !== null)
   if (fired.length === 0) return null
 
@@ -54,12 +58,20 @@ export function ConcurrencyTimeline({ threads }: ConcurrencyTimelineProps) {
                 const firedAtWallMs =
                   thread.firedAtEpochMs ?? performance.timeOrigin + (thread.firedAtMs as number)
                 const respondedAtWallMs = firedAtWallMs + durationMs
-                const detail = `Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}`
+                const toneOutcome =
+  tones && tones[thread.threadIndex] !== undefined
+    ? tones[thread.threadIndex] === 'ok'
+      ? 'rules held'
+      : tones[thread.threadIndex] === 'bad'
+        ? 'failed a rule'
+        : 'batch rule failed'
+    : null
+const detail = `Thread ${thread.threadIndex + 1}: fired +${relativeStartMs.toFixed(2)}ms, ${durationMs}ms, status ${thread.responseStatus ?? '—'} · fired at ${formatWallClock(firedAtWallMs)}, responded at ${formatWallClock(respondedAtWallMs)}${toneOutcome ? ` · ${toneOutcome}` : ''}`
                 return (
                   <div
                     data-testid={`concurrency-bar-${thread.threadIndex}`}
                     tabIndex={0}
-                    className={`absolute top-0 h-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${statusColorClass(thread.responseStatus)}`}
+                    className={`absolute top-0 h-full rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring ${rulesPending ? 'bg-muted-foreground' : tones && tones[thread.threadIndex] !== undefined ? toneClass(tones[thread.threadIndex]) : statusColorClass(thread.responseStatus)}`}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                     title={detail}
                     aria-label={detail}
