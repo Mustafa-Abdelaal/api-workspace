@@ -127,6 +127,43 @@ describe('RequestPanel', () => {
     await waitFor(() => expect(screen.getByLabelText('Response status code')).toHaveTextContent('500'))
   })
 
+  it('shows no time, and no save actions, for a saved response; a Send brings both back', async () => {
+    const example = { ...mockExamples[0], response_status_code: 200, response_body: { id: 7, name: 'Ada' } }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+    expect(await screen.findByLabelText('Response status code')).toHaveTextContent('Saved')
+
+    expect(screen.queryByLabelText('Response time')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save as example' })).not.toBeInTheDocument()
+    expect(screen.queryByText('Save this response shape as your contract?')).not.toBeInTheDocument()
+
+    act(() => {
+      useExecutionStore.getState().setLastExecutedRequest(exampleTab.id, { method: 'GET', url: 'http://x.test/users', headers: {}, body: null })
+      useExecutionStore.getState().setSuccess(exampleTab.id, { status: 200, statusText: 'OK', headers: {}, body: '{"id":1}', durationMs: 5 })
+    })
+    expect(await screen.findByLabelText('Response time')).toHaveTextContent('5 ms')
+    expect(screen.getByRole('button', { name: 'Save as example' })).toBeInTheDocument()
+  })
+
+  it('does not put the saved response back over an error raised before a request went out', async () => {
+    let example = { ...mockExamples[0], response_status_code: 200, updated_at: '2026-09-01T00:00:00Z' }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+    expect(await screen.findByLabelText('Response status code')).toHaveTextContent('200')
+
+    act(() => { useExecutionStore.getState().setError(exampleTab.id, 'OAuth 2.0 token request failed') })
+    example = { ...example, response_status_code: 404, updated_at: '2026-09-02T00:00:00Z' }
+    await queryClient.invalidateQueries()
+    await act(async () => {})
+    expect(screen.getAllByText(/OAuth 2.0 token request failed/).length).toBeGreaterThan(0)
+    expect(useExecutionStore.getState().tabs[exampleTab.id]?.status).toBe('error')
+    expect(screen.queryByLabelText('Response status code')).not.toBeInTheDocument()
+  })
+
   it('shows no response for an Example saved without one, and keeps the tab\'s own response once it has sent', async () => {
     const bare = { ...mockExamples[0], response_status_code: null, response_body: null, response_body_text: null }
     server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [bare] })))

@@ -710,6 +710,24 @@ describe('WorkspacePage — History tab, where Send goes and which credential it
       expect(label).toHaveClass('text-red-700')
     })
 
+    it('names no environment while the selected environment\'s address is still loading', async () => {
+      const user = userEvent.setup()
+      server.use(http.get(`${API}/environments/env-stg/variables`, () => new Promise<Response>(() => {})))
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      let prodLoaded = false
+      server.use(http.get(`${API}/environments/env-prod/variables`, () => {
+        prodLoaded = true
+        return HttpResponse.json({ data: [{ id: 'v-env-prod', environment_id: 'env-prod', key: 'origin', value: 'https://api.example.com', is_secret: false, created_at: '', updated_at: '' }] })
+      }))
+      await renderAndOpen(user, sharedAddress)
+      await waitFor(() => expect(prodLoaded).toBe(true))
+
+      // Production's address is in, the selected Staging's is not: it may own the address too, so no red Production.
+      await act(async () => {})
+      expect(environmentLabel('Production')).not.toBeInTheDocument()
+      expect(environmentLabel('Staging')).not.toBeInTheDocument()
+    })
+
     it('names no environment when several own the address and none of them is selected', async () => {
       const user = userEvent.setup()
       const loaded = new Set<string>()
@@ -727,7 +745,6 @@ describe('WorkspacePage — History tab, where Send goes and which credential it
       await renderAndOpen(user, sharedAddress)
       // Both addresses are in before the label is judged (an unloaded address would hide it for another reason).
       await waitFor(() => expect(loaded.size).toBe(2))
-      await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
       expect(environmentLabel('Production')).not.toBeInTheDocument()
       expect(environmentLabel('Staging')).not.toBeInTheDocument()
       setChosenNoEnvironment(projectId, false)

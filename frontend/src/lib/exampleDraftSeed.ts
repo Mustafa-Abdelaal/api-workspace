@@ -124,11 +124,11 @@ function exampleHeaderRows(
 /** The response an Example was saved with, in the shape a Send leaves in the execution store, so its own
  *  tab opens with it like a History tab does; `null` for an example saved without a status code. The status
  *  line says `Saved` where a Send says the server's reason phrase, until a Send of the tab replaces it. The
- *  example keeps no duration, so it reads 0 ms. */
+ *  example keeps no duration, so `saved` tells the response view to show no time. */
 export function exampleSavedResponse(example: EndpointExample): ExecutionResponse | null {
   if (example.response_status_code == null) return null
   const body = example.response_body !== null ? JSON.stringify(example.response_body) : (example.response_body_text ?? '')
-  return { status: example.response_status_code, statusText: 'Saved', headers: example.response_headers ?? {}, body, durationMs: 0 }
+  return { status: example.response_status_code, statusText: 'Saved', headers: example.response_headers ?? {}, body, durationMs: 0, saved: true }
 }
 
 /**

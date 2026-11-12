@@ -2489,12 +2489,12 @@ describe('WorkspacePage — History tab Send', () => {
       )
       useUIStore.setState({ activeEnvironmentId: 'env-stg' })
       await renderAndOpen(user)
-      // Two environments own the host and neither is selected, so the label names none; the guard still asks.
       await screen.findByRole('button', { name: 'Send request' })
-      expect(screen.queryByTitle('Send goes to the Production environment')).not.toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Send request' }))
 
+      // Two environments own the host and neither is selected: the guard asks (the label naming none is covered in
+      // WorkspacePage.historySettings.test.tsx).
       expect(await screen.findByRole('dialog', { name: 'Send to a production environment?' })).toBeInTheDocument()
       expect(targetCalls).toHaveLength(0)
     })

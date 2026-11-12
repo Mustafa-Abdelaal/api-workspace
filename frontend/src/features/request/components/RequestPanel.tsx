@@ -259,7 +259,9 @@ export function RequestPanel({
   const responseBody = responseResult?.body
   const responseHasJsonShape = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
   const responseIs2xx = !!responseResult && responseResult.status >= 200 && responseResult.status < 300
-  const canSaveAsResource = responseIs2xx && responseHasJsonShape
+  // An Example tab that has not sent yet only shows the response the example was saved with: nothing to save from it.
+  const showsSavedExample = isExampleTab && lastExecutedRequest === null
+  const canSaveAsResource = responseIs2xx && responseHasJsonShape && !showsSavedExample
   // A synced endpoint's response Resource is the sender's: a hand-made link would be overwritten by
   // the next push, and linking one needs edit rights, so neither gets the Resource actions. They get
   // the example nudge instead — Examples are open to every member (ADR 025), team layer, kept by syncs.
@@ -268,7 +270,7 @@ export function RequestPanel({
   const resourceActionsAllowed = canEdit && !endpointManaged
   // Only a response with something in it is worth an example (204s and empty 2xx bodies are not).
   const responseHasBody = !!responseBody?.trim()
-  const exampleNudgeCandidate = responseIs2xx && responseHasBody && !isScratchCopy && !!endpoint && !endpoint.resource_id && !resourceActionsAllowed
+  const exampleNudgeCandidate = responseIs2xx && responseHasBody && !showsSavedExample && !isScratchCopy && !!endpoint && !endpoint.resource_id && !resourceActionsAllowed
   const { data: endpointExamples } = useExampleList(exampleNudgeCandidate && !contractNudgeDismissed ? tab.endpointId : null)
 
   const [saveModalOpen, setSaveModalOpen] = useState(false)
@@ -546,7 +548,10 @@ export function RequestPanel({
       syncDraftFromServer(tab.id, { ...exampleSeed, updatedAt: example.updated_at })
       // The saved response shows until the tab sends its own; editing the example swaps it for the new one.
       const savedResponse = exampleSavedResponse(example)
-      if (savedResponse && seededResponseVersion.current !== example.updated_at && !useExecutionStore.getState().tabs[tab.id]?.lastExecutedRequest) {
+      const own = useExecutionStore.getState().tabs[tab.id]
+      // Never over a Send's outcome (its response, an error raised before it went out, one in flight).
+      const holdsOwn = own && (own.lastExecutedRequest || own.status === 'loading' || own.status === 'error' || (own.response && !own.response.saved))
+      if (savedResponse && seededResponseVersion.current !== example.updated_at && !holdsOwn) {
         seededResponseVersion.current = example.updated_at
         useExecutionStore.getState().setSuccess(tab.id, savedResponse)
       }
@@ -845,7 +850,7 @@ export function RequestPanel({
                 Get new token
               </button>
             )}
-            {responseResult && responseResult.status > 0 && (
+            {responseResult && responseResult.status > 0 && !showsSavedExample && (
               <>
                 {/* Hidden while the banner below offers the same action, so one action never
                     shows as two buttons (2026-10-05 UX audit UX-response-duplicate-extract-cta). */}

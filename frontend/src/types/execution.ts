@@ -15,6 +15,8 @@ export interface ExecutionResponse {
   headers: Record<string, string>
   body: string
   durationMs: number
+  /** An Example's saved response, shown before any Send: its time was never measured, so none is shown. */
+  saved?: boolean
 }
 
 /** `oauth2_token` marks an OAuth2 token request recorded beside the request that needed it (ADR 026 §7). */

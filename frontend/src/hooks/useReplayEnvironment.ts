@@ -43,7 +43,8 @@ export function useReplayEnvironment(projectId: string, address: string | null, 
     )
     const matches = environments.filter((e) => matchingIds.has(e.id))
     const chosen = matches.find((e) => e.id === governingId) ?? (matches.length === 1 ? matches[0] : undefined)
-    const labelName = chosen?.name ?? null
+    // While the selected environment's own address is unknown it may be an owner too: name none rather than a guess.
+    const labelName = governingId !== null && unknownEnvironmentIds.includes(governingId) ? null : (chosen?.name ?? null)
     const production = matches.find((e) => isProductionLikeEnvironment(e.name))
     if (production) return { environmentName: production.name, uncertain: false, labelName }
     const unknown = new Set(unknownEnvironmentIds)

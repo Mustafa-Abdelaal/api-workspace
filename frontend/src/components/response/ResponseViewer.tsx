@@ -127,7 +127,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     : errorMessage
     ? `Request failed: ${errorMessage}`
     : response
-      ? `${response.status === 0 ? 'Error' : response.status} ${response.statusText}, ${response.durationMs} ms, ${formatBodySize(response.body)}`
+      ? `${response.status === 0 ? 'Error' : response.status} ${response.statusText}, ${response.saved ? '' : `${response.durationMs} ms, `}${formatBodySize(response.body)}`
       : ''
   const liveRegion = (
     <span className="sr-only" aria-live="polite" aria-atomic="true">
@@ -207,12 +207,14 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           >
             {response.status === 0 ? 'Error' : response.status} {response.statusText}
           </span>
-          <span
-            className={cn('font-mono', latencyColorClass(response.durationMs))}
-            aria-label="Response time"
-          >
-            {response.durationMs} ms
-          </span>
+          {!response.saved && (
+            <span
+              className={cn('font-mono', latencyColorClass(response.durationMs))}
+              aria-label="Response time"
+            >
+              {response.durationMs} ms
+            </span>
+          )}
           <span className="font-mono text-muted-foreground" aria-label="Response size">
             {formatBodySize(response.body)}
           </span>
