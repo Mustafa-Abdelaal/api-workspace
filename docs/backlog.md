@@ -686,9 +686,325 @@ Blind testers failed or detoured on these; the full text is in [findings](audits
 
 ---
 
+## Proposed 2026-11-12 (not promoted): Fable full-product UX audit
+
+A senior UX and product agent (the Fable 5.2 audit agent) walked the whole product live on 2026-11-11/12, as an owner and as a view-only member, in dark and light, at 1440, 1100, 800 and 480 pixels wide. Its report ([report](audits/2026-11-12-fable-ux-audit/report.md), 54 findings numbered A-01 to A-54, a wordiness inventory, a Postman-parity list, a build order and eight owner questions) is the source of every entry below. Nothing here is promoted; the owner promotes (`docs/product/priorities.md`, rows F1 onward). Ranking and build order are in `priorities.md`; the *Waiting on the owner* list there holds the eight questions with a recommendation each.
+
+**How the findings became entries.** One entry per finding, except: near-duplicates are merged (A-03 with A-04, A-02 with A-26, A-27 with A-28), and findings that restate an entry already in the **UX Audit Queue** below are not duplicated: they are listed in *Extended entries* at the end of this section with what the audit adds, and the existing row is the one to build. The finding number is kept in each entry so the report can be read beside it.
+
+**Rule for every wordiness entry** (owner preference 23, review rule `UI-13`): a note, hint, banner or help paragraph becomes an icon, one to three words, or a tooltip. Never replace a long sentence with a shorter sentence on screen. Tooltips must be reachable by keyboard focus too (a focusable trigger), and anything that explains a state a screen-reader user needs keeps an accessible name or description. Copy that tests match by text (`getByText`) will break: update the tests with the copy.
+
+**Common Brief for the copy-and-layout entries marked "free-agent-ready"** (a weak model can build them from a plan): touch only the files named; follow the five frontend states in `docs/rules/testing.md`; run `scripts/verify.sh --fix`; update the matching `docs/handbook/` page and `docs/product/features.md` line in the same commit (Rule 11); live-check in light and dark.
+
+### UX-run-view-editor-space The request editor gets the room; the response area starts as one thin row
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-01), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. **Owner question:** 2 (recommended: yes).
+**Problem:** the top part of the Run view (summary card, address bar, notes, tabs, editor) is fixed at 40% of the height (`REQUEST_PANE_DEFAULT_HEIGHT = '40%'` in `lib/store.ts`) and the strips above the editor eat most of it. An 18-field body shows 3 rows at 1440 wide, 1.5 rows at 1100 wide with the Variables panel open and none at 800 wide, while "No response yet" fills the other 60%.
+**Recommended shape:** before the first Send the response area is one thin row (*Response · nothing sent yet*) and the editor takes the rest. After a Send the split is 50/50, measured from below the address bar. The editor never goes under about 5 rows (180px). Double-click on the divider resets it. Postman keeps the response collapsed until there is one.
+**Brief.** Files: `lib/store.ts` (`REQUEST_PANE_DEFAULT_HEIGHT` and the stored divider height), `features/request/components/RequestPanel.tsx`, `features/request/components/ScratchpadPanel.tsx` (it has its own copy of the divider code), `components/response/ResponseViewer.tsx`. Builds on the shipped response-fills-space work. Tests: jsdom has no layout, so assert the class or height value chosen before and after a Send; prove the real sizes with a Playwright release-gate check at 1440, 1100 and 800 wide. Traps: a divider height the user dragged must win over the default; full-screen response mode shares these panels; build in the Run view shell order (see `priorities.md`).
+
+### UX-response-header-one-row One row of controls above the response body, and the contract question becomes a small button
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-02 and A-26, merged), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M.
+**Problem:** five rows of controls sit before the first line of the body (about 190px): *RESPONSE / Save as Example / Full screen*; *Save this response shape as your contract? / Save as Resource*; *200 OK 123 ms 2.4 KB* with three icons; *Body / Headers (8) / Raw / Pretty*; a full-width *Search response…* box. A normal view shows about 10 lines of JSON. The same stack appears in full screen and in the History tab.
+**Recommended shape:** one row: `Body  Headers 8   200 OK · 123 ms · 2.4 KB   Raw|Pretty [search] [expand] [collapse] [copy] [save example] [full screen]`. Search is an icon that opens the box (Ctrl+F while the response has focus). The contract question row is removed; where the summary card says *None linked* a small button **Use this response** appears, with the old sentence as its tooltip.
+**Brief.** Files: `components/response/ResponseViewer.tsx`, `ResponseBodyView.tsx`, `FullScreenControls.tsx`, `features/request/components/RequestPanel.tsx`, `components/workspace/EndpointSummaryCard.tsx`. Same files as `UX-response-tools-gap`; build one after the other. Traps: every icon-only button needs an accessible name and tooltip; Ctrl+F must not steal the browser's find when focus is elsewhere; the Save-as-Resource nudge is hidden for members who cannot edit and where a sync overwrites the Resource (shipped behaviour, keep it); the response tree and its tests match several of the current labels.
+
+### UX-one-project-sidebar One project at a time in the sidebar, with Endpoints, Resources and Workflows together
+**Status:** proposed 2026-11-12, **waits for the owner (question 1)**. **Found:** by the Fable audit (A-03 and A-04, merged), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** L.
+**Problem:** several projects can be open at once, tabs from different projects sit side by side with no project mark, and the environment picker follows the selected project, not the tab on screen: the audit looked at a request whose environment was "development" under a top bar that said "No Environment", so a Send can go out with the wrong environment in mind. The selected project's Resources and Workflows sit at the very bottom, below every other project (in a 40-folder project, below 40 folders and three other project names), with nothing saying whose they are.
+**Recommended shape:** the sidebar header becomes a project switcher (`[P] PMS Sync Check v (gear)`) and the tree shows only that project: Endpoints, Resources and Workflows are three sections of it. Clicking a tab that belongs to another project switches the sidebar and the top bar to that project. A tab from a project other than the current one carries that project's coloured letter. Sketch in the report, A-03.
+**Open:** question 1 (one project at a time? recommended: yes). Without the owner's yes, the smaller fallback is to move Resources and Workflows inside the selected project's block (`UX-workflow-sidebar-reach` covers the distance only).
+**Brief (only after the owner says yes).** Files: `features/projects/components/ProjectPanel.tsx`, `ProjectNavItem.tsx`, `pages/WorkspacePage.tsx`, `components/workspace/TabBar.tsx`, `TopBar.tsx`, `lib/store.ts`, `features/scenarios/components/ScenarioSuitePanel.tsx`, `features/resources/`. Traps: the selected environment is per account and per project (ENV-01), so switching project must switch it as well; tabs restored after a reload (`UX-restore-tabs-after-reload`) and this entry both change the tab model, so build them in the order `priorities.md` gives; a project the member can open but not edit must still appear in the switcher.
+
+### UX-sidebar-full-names Endpoint and folder names use the whole sidebar row
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-05), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S. **Free-agent-ready.**
+**Problem:** folder rows start 65px from the left and stop about 45px before the right edge (kept for hover buttons), leaving about 110px for a name: *Cash Register Ac…*, *POST Store a newly cre…*, and two rows that both read *PATCH Invoices change…*.
+**Recommended shape:** indent 12px per level from 8px. The name gets the full row; the **…** button overlays the end of the row only on hover or when the row is selected; the full name is in a tooltip.
+**Brief.** Files: `features/endpoints/components/EndpointRow.tsx`, `features/folders/components/FolderRow.tsx`, `FolderTreePanel.tsx`. Tests: the row renders the full name as one text node; the **…** button stays reachable by keyboard (focus shows it). Traps: owner preference 17 says every capability keeps a visible way in, and shipped `UX-row-actions-hover-only` keeps **…** always visible on the open row, so keep that; drag-and-drop handles and the favourite star share the row.
+
+### UX-new-request-tab-plus A "+" after the last tab starts a new request
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-07), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S (one such tab) to M (several at once).
+**Problem:** the quick-request tab (called "Scratchpad") can be opened only from the empty screen (the link *Or send a quick request*, visible only when no tab is open) or from the cURL import's **Run Only**. There is no button, shortcut or command otherwise, so a Postman user's reflex of pressing "+" does nothing.
+**Recommended shape:** a **+** after the last tab opens a quick request with the cursor in the address field. Shortcut Alt+T, and **New request** in Search everywhere. Owner question 4 asks whether the tab should be renamed **New request** (see `UX-quick-request-tab-gaps`).
+**Brief.** Files: `components/workspace/TabBar.tsx`, `pages/WorkspacePage.tsx` (`openScratchpad` is called only here and in `CurlImportDialog.tsx`), `lib/store.ts`, `components/workspace/CommandPalette.tsx`. Traps: the store allows one quick-request tab today, so several tabs means a store change (keep the first slice to one tab: pressing + again focuses it); Alt+T must be checked against owner preference 6 (keys browsers do not reserve) and added to the shortcut list (`UX-postman-shortcut-map`).
+
+### UX-send-empty-address Send with an empty address does nothing harmful
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-09), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** in a quick-request tab, Send with nothing typed shows a red *Request Failed — The url field is required.* and each press adds a *GET ERR* row with no address to *All requests* in History.
+**Recommended shape:** with an empty address, Send focuses and outlines the address field and records nothing.
+**Brief.** Files: `features/request/components/ScratchpadPanel.tsx`, `lib/requestDispatcher.ts`. Tests: Send with an empty address makes no request (MSW sees none), writes no history row, focuses the field. Trap: the project-less path posts through the proxy, so the check must run before the dispatcher call; the Run view's endpoint tabs already require an address, so confirm they are unaffected.
+
+### UX-history-tab-environment-label A History tab names the environment that is really selected
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-10), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S.
+**Problem:** beside *As recorded / Current environment* a History tab prints the environment the address "belongs to". When all environments share one address (a project whose base URL is set once), it picks *production*, in red, though *development* is selected: it reads as a production warning on a harmless send (owner preference 11 wants production guarded, not falsely flagged).
+**Recommended shape:** if the selected environment's address matches the request address, show that environment. If several match and none is selected, show nothing. Red *production* only when production is the single match.
+**Brief.** Files: `features/request/components/RequestPanel.tsx` (around line 663, where the label is fed), `lib/historySettings.ts`, `components/journal/HistorySendMode.tsx`. Tests: three cases (selected environment matches; several match and none selected; production is the only match). Reproduce first with a project whose environments share one base URL. Trap: the production confirmation before Send must keep keying off the real address match, not the label.
+
+### UX-history-row-fills-space An opened History row reads the response in the same tree as the Run view and fills the area
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-11), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. **Owner question:** 6 (shared with `UX-readable-json-matches-tree`; recommended: yes).
+**Problem:** clicking a History row shows its response in a box about 120px tall (5 lines) with 350px of empty space under it, drawn as label-and-value pairs, not the Run view's JSON tree.
+**Recommended shape:** the request details collapse to one line (*> request · 3 headers*); the response takes all remaining height and uses the same tree as the Run view; **Open in new tab** and **Load into Run** stay on the row's header line.
+**Brief.** Files: `components/journal/RequestJournal.tsx`, `JournalRow.tsx`. Copy: the response area of the History tab (shipped). Owner preference 22 (a results area uses all the space it is given). Traps: masked values must stay masked in the tree; rows are in a list, so the filled height applies to the opened row only.
+
+### UX-empty-screen-dead-cards No card on the empty screen does nothing
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-12), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S. **Free-agent-ready.**
+**Problem:** in a project with no tab open, a view-only member clicking **New Endpoint** gets no dialog and no message; for everyone the **Import** card is not a button, only a paragraph pointing at *Import in the top bar*.
+**Recommended shape:** view-only members see **Send a quick request** and **Run a workflow** instead (owner preference 9: everyone can use everything, editing is the only gate). For editors the **Import** card opens the import dialog. (The import part overlaps `UX-postman-first-run-import`, which this settles.)
+**Brief.** File: `pages/WorkspacePage.tsx`. Tests: view-only member sees the two other cards and no dead card; the Import card opens the dialog; editors keep **New Endpoint**. Words follow `UX-empty-states-pattern`.
+
+### UX-new-endpoint-fewer-fields New Endpoint asks for method, path and name first
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-13), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** the dialog asks for eight things before anything can be sent: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO) with a help sentence, Folder.
+**Recommended shape:** show `[GET v] [/users/{{id}}]` and *Name (optional)*; the other five go behind a closed **More options**; the schema's help sentence becomes a tooltip on its label. Zero-setup default (owner preference 18).
+**Brief.** File: `features/endpoints/components/EndpointFormModal.tsx` (also used to edit; keep the edit dialog fully open or remember the choice). Tests: create with only method and path; the closed section opens and its fields are submitted; validation errors on a hidden field open the section.
+
+### UX-base-url-popover-field The "No base URL" chip opens a field, not a paragraph
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-14), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M.
+**Problem:** the amber chip opens two sentences and a link *Set a Base URL in Project Settings*: to type a host the user leaves the request, opens Settings, types, saves and comes back.
+**Recommended shape:** the popup is a field, `Base URL [https://api.example.com] Save`, plus one link **Send as typed**. When a user types a full `https://…` address in a project that has no base URL, offer *Use https://host for this project*.
+**Brief.** File: `features/request/components/URLBar.tsx`. Traps: the base URL may be per environment (`UX-postman-env-base-url`, shipped), so say which environment the field saves to; members without edit rights get no Save, only **Send as typed**; same chip is removed in the quick-request tab by `UX-scratchpad-no-base-url-chip`.
+
+### UX-settings-auth-words Project Settings → Auth stops being a wall of text
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-15), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M.
+**Problem:** 379 words. Two opening paragraphs (about 150 words) explain areas and logins; each login then shows the full *Login Token Automation* form, always open, with two more paragraphs and three help sentences.
+**Recommended shape:** a heading *Logins (i)* with one tooltip; each login is one closed row (`Admin  Bearer · logs in at /login  [edit] [delete]`); inside, *Log in automatically (i)* is a closed section with its help in tooltips on the field labels (*Username*, *Token variable*); the *Existing Endpoints* paragraph becomes a button **Reassign endpoint auth…** with a tooltip. Exact before and after text: report section 3, rows "Settings Auth".
+**Brief.** Files: `features/projects/components/tabs/AuthTab.tsx`, `features/variables/components/LoginTokenAutomationSection.tsx`, `components/workspace/AreaLoginGroup.tsx`. Traps: the automation summary and *Log in now* are used by `UX-token-pointer-when-configured`; tests for the Auth tab match many sentences; first-hour friction (owner preference 18): closed sections must open by themselves when the login has an error.
+
+### UX-settings-overview-words Settings → Overview: short hints, and the bulk remove tool moves out of sight
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-16), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.** Extends `UX-export-help-wall` and `UX-export-findability`.
+**Problem:** a 45-word hint under Base URL; about 150 words under Export; between them *Remove string from all endpoints*, a bulk edit of every endpoint, on the first page a newcomer opens.
+**Recommended shape:** Base URL hint becomes the placeholder (`https://api.example.com or {{apiHost}}`). Export is one line per switch (**Include values**, **Include credentials**) with the detail behind a closed **What is included?**. The remove-string tool moves to a closed **Maintenance** group at the bottom. **Export** also appears in the top bar's Import menu (this is `UX-export-findability`).
+**Brief.** Files: `features/projects/components/tabs/OverviewTab.tsx`, `ExportPostmanSection.tsx`, `features/endpoints/components/BulkRemoveEndpointString.tsx`. Traps: the export switches' meaning is covered by `UX-export-roundtrip` tests; keep their default values.
+
+### UX-settings-integrations-words Settings → Integrations opens with one line, and a stale note is checked
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-17), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** a 95-word explanation of Source Sync comes before the list. The *Personal codes* paragraph ends "…send `"dry_run": true`, since private local environments aren't available yet", while CLAUDE.md lists private local environments as settled scope: the note may be out of date.
+**Recommended shape:** *Your backend pushes its OpenAPI contract here. (i)* with a **How it works** link; personal codes: *Push your local work as you. (i)*; the key field uses a placeholder (`key, e.g. pms`). Check whether the dry-run note is still true (`docs/source-sync.md`, ADR 037) and delete it if not.
+**Brief.** File: `features/projects/components/tabs/IntegrationsTab.tsx`. Docs: the Integrations page of the handbook.
+
+### UX-settings-members-legend Members: the role legend moves into the role menu
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-18), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** a five-line legend of role sentences sits above a one-row list.
+**Recommended shape:** remove the legend; each role's sentence is the second line of its option in the role menu and a tooltip on the role badge.
+**Brief.** File: `features/projects/components/tabs/MembersTab.tsx`. Trap: permission grain stays "may edit this project" (ADR 025), so the sentences must not promise finer roles.
+
+### UX-workflow-editor-compact The Workflow editor: closed steps, small tabs, no repeated prose
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-19), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** L. **Absorbs** `UX-workflow-editor-scale`, `UX-workflow-helper-prose-repeated` and `UX-workflow-delay-copy-wrong`: build them as this one slice.
+**Problem:** the wordiest and longest screen in the app. Seven steps are 5,714px and 1,354 words. Every step is fully open and repeats *(optional)* six times, two checkbox sentences, two explanation lines and a 45-word example paragraph. *Delay (ms): Wait before each thread starts* is wrong (it is a pause between steps). After **Create** the screen stays on the form instead of going to Run.
+**Recommended shape:** steps closed by default, one row each (`6 POST Charge the cart  ×5  2 checks >`). An open step uses small tabs **Request · Checks · Extract · Options**. Drop every *(optional)*. Labels *Threads* and *Pause between steps (ms)*; checkboxes **Continue on failure** and **Skip** with tooltips; *Each thread (i)* and *Whole batch (i)* with the example once, in the *Whole batch* tooltip. **Save** pinned top right with Ctrl+S. **Create** then goes to Run. Exact text: report section 3, rows "Workflow editor". Sketch: report A-19.
+**Brief.** Files: `features/scenarios/components/ScenarioSuiteEditView.tsx`, `ScenarioStepCard.tsx`, `StepAssertionsEditor.tsx`. Traps: keyboard reorder of steps (`UX-workflow-reorder-keyboard`, shipped) and the narrow-width layout (`UX-workflow-editor-narrow-collapse`, shipped) must keep working; focus handling when a step opens or is removed (`UX-workflow-a11y-focus-names`); build before `UX-workflow-run-view-scan` extension and the other `features/scenarios/` entries. Break it into slices: closed steps and tabs first, copy second, Save and Create flow third.
+
+### UX-variables-panel-words The Variables panel stops explaining itself in paragraphs
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-21), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** the Global tab, the overrides section and the Project tab each open with a sentence or three, and a *Shortcuts:* line repeats what the `{{` autocomplete already offers.
+**Recommended shape:** a lock icon and *Only you* beside the Global heading (tooltip: private to your account, synced between web and desktop; teammates never see these); overrides heading *My values for this project (i)* with empty state *None yet*; delete the *Shortcuts:* line; the Project tab sentence moves to the existing **i** icon. Exact text: report section 3, rows "Variables".
+**Brief.** File: `features/variables/components/GlobalVariablesPanel.tsx` (1700+ lines; `EXTRACT-ENV-VARIABLES-COMPONENT` should land first so the diff is small). Owner preference 17: an override still needs a visible add control, keep **Override a shared variable**.
+
+### UX-environment-row-controls Environment rows: click opens, rename and delete live in a menu
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-22), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. After `EXTRACT-ENV-VARIABLES-COMPONENT`.
+**Problem:** in the Project tab the circle (select), arrow (open) and **x** (delete the whole environment) have no tooltips, and the name is an always-live text field, so clicking it to open the environment puts a cursor in the name. Delete does ask to confirm.
+**Recommended shape:** clicking the row opens it; rename by double-click or from a **…** menu that also holds **Delete**; the circle gets a tooltip and the selected row says *active* (production shows *PROD*).
+**Brief.** Files: `GlobalVariablesPanel.tsx` or, after the split, the extracted environment component. Traps: delete keeps its confirmation (owner preference 11); keyboard rename needs F2 or the menu.
+
+### UX-compare-dialog-layout Compare Environments: the reveal button no longer touches the close button
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-23), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** *Reveal secret values* sits against the dialog's close button, and long values are cut with no way to read them.
+**Recommended shape:** right padding; the full value in a tooltip; the dialog up to 90% of the window.
+**Brief.** File: `features/variables/components/EnvironmentComparisonDialog.tsx`. Trap: secret values stay masked in the tooltip until revealed (owner preference 10).
+
+### UX-contract-empty-state-words The Contract tab greets a new endpoint with two buttons, not a lesson
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-24), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.** Related: `UX-contract-empty-state-synced` (the synced case; build together).
+**Problem:** about 60 words (*Contracts catch bad requests and drifted responses automatically…* plus a paragraph and a sample code box) before any action.
+**Recommended shape:** heading *No contract yet*; two buttons named for what they do, **Build from the request body** and **Build from the last response**; one **What is a contract?** link; remove the sample code box. View-only members: a lock icon and *View only* with the old sentence as tooltip.
+**Brief.** File: `features/dtos/components/ContractView.tsx`. Trap: a synced endpoint's wording is the other entry's.
+
+### UX-synced-run-view-words Synced endpoints lose the sentence banner and the jargon on the Run view
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-25), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S–M.
+**Problem:** (a) a full-width line *Not saved: managed by sync. A method or path you change here is used by Send only.*; (b) *Single object, not under data* under the resource name; (c) chips *From OpenAPI* and *production* with no hint what *production* means there; (d) an extra row *Not yet validated*.
+**Recommended shape:** (a) a lock icon inside the address bar with the sentence as tooltip (owner preference 2 still holds: the lock says why it is not kept); (b) removed from the Run view; (c) one chip **Synced** with a tooltip; (d) a grey shield icon in the Response Resource column. Sketch: report A-25.
+**Brief.** Files: `features/request/components/NotSavedHint.tsx`, `URLBar.tsx`, `components/workspace/EndpointSummaryCard.tsx`, `features/endpoints/components/EndpointSourceBadges.tsx`, `EndpointEnvironmentBadges.tsx`; update the health-line rule in `docs/rules/postman-ui.md` in the same slice (a constraint document: reviewer required). Traps: same files as the Run view shell group; the chip text is matched by tests and by the handbook's synced-project page.
+
+### UX-response-search-and-raw Response search keeps the tree and counts matches; Raw can be searched and wrapped
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-27 and A-28, merged), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M. Part of `UX-response-tools-gap` (the rest of it, save to file, cookies and timing, stays there).
+**Problem:** searching "Sync" leaves only the matching line (its id and sibling fields are hidden), with no match count and no next or previous. **Raw** is one unbroken line with no search.
+**Recommended shape:** keep the tree, highlight matches, show *1 of 3* with arrows, scroll to the match; **Only matches** as a toggle. In Raw: search, a **Wrap** toggle, and check that selecting lines in the tree copies valid JSON (if it does not, add a formatted plain **Text** mode).
+**Brief.** File: `components/response/ResponseBodyView.tsx`. Traps: the `<mark>` highlighting trap in `frontend/CLAUDE.md`; a 3,000-row response, so measure before adding anything clever (Rule 9); same file as `UX-response-header-one-row`, build after it.
+
+### UX-response-hover-icons One copy icon, one distinct "save as variable" icon on a response line
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-29), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** hovering a response line shows two identical copy pictures (value, path) and a `{}`, about 10px each.
+**Recommended shape:** one copy icon (value; a small menu holds **Copy path**) and one distinct **save as variable** icon, 12 to 14px.
+**Brief.** Files: `components/response/ResponseBodyView.tsx`, `components/response/UseAsVariableButton.tsx`. Traps: the keyboard path (rows are tab stops, `UX-response-tree-roving-focus` is queued); accessible names stay *Copy value*, *Copy JSON path*, *Use as variable*.
+
+### UX-response-denser-lines Response lines are 19px, not 24px
+**Status:** proposed 2026-11-12, **waits for the owner (question 5)**. **Found:** by the Fable audit (A-30), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready** once approved.
+**Problem:** 24px per line; a full-screen response at 900px high shows 25 lines where Postman shows about 35.
+**Recommended shape:** 18 to 20px lines (recommended: about 19px, about 30% more lines).
+**Brief.** File: `components/response/ResponseBodyView.tsx`. Check `DESIGN.md` density rules and the row's hover buttons still fit; live-check both themes.
+
+### UX-new-post-opens-unsaved A brand-new POST endpoint does not open as "Unsaved"
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-32), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
+**Problem:** New Endpoint → POST → **Create** opens a tab that says *Unsaved* with a **Save** button before anything is touched; closing it asks to save. (`UX-phantom-unsaved` fixed another cause: a compact JSON body compared as text.)
+**Recommended shape:** the first draft equals the saved endpoint for POST. Likely cause: the default body or body mode is applied to the draft but not to the saved row.
+**Brief.** Reproduce first (`bug-fix` skill). Files: `lib/store.ts`, `lib/serializeBody.ts`. Rule 14: any fix must go through `defaultBodyMode()`, never hard-code `'raw'`. Test: create a POST endpoint, assert the tab is clean.
+
+### UX-pasted-token-warning A token pasted into the Auth tab warns that the whole team can read it
+**Status:** proposed 2026-11-12, **waits for the owner (question 7)**. **Found:** by the Fable audit (A-33), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. Related: `UX-workflow-shared-literal-token` (the Workflow side).
+**Problem:** a bearer token pasted into the Auth tab is shown in clear, saved on the shared endpoint for everyone, and copied into a Workflow step built from that endpoint. Owner preferences 8 (personal never leaks into shared) and 10 (secrets are masked).
+**Recommended shape (recommended by the audit; never blocks):** when the field holds a literal secret-looking value, an amber key icon with the tooltip *Everyone on this project can read this* and one click **Move to my variable**; the field is masked by default with an eye icon.
+**Brief.** Files: `features/request/components/AuthPanel.tsx`, `features/scenarios/components/StepAuthFields.tsx`. Reuse `looksSecretLike` (`lib/secretVariables.ts`, used by the variable chip popover). Traps: members without edit rights write to their own override, not the endpoint; the variable name chosen for **Move to my variable** must not collide with an existing one.
+
+### UX-401-add-auth-button A 401 with no auth sent offers "Add auth"
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-34), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
+**Problem:** a 401 while the request sends no auth (*None · inherited*) gives no next step.
+**Recommended shape:** a small amber key button **Add auth** beside the status opens the Auth tab.
+**Brief.** Files: `components/response/ResponseViewer.tsx`, `features/request/components/RequestPanel.tsx`. Trap: owner preference 25 (a replayed request must be able to authenticate): the same button must work in a History tab; the active login switcher is the other fix for inherited auth.
+
+### UX-quick-request-tab-gaps The quick-request tab gets Auth, always-visible Save and plain names
+**Status:** proposed 2026-11-12, **name waits for the owner (question 4)**. **Found:** by the Fable audit (A-35), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M. Extends `UX-scratchpad-no-base-url-chip` and `UX-scratchpad-no-project-404s` (build them in this slice).
+**Problem:** (a) no Auth tab; (b) **Save as Endpoint…** appears only after a response (`ScratchpadPanel.tsx` line 164); (c) an amber *No base URL* chip though full addresses are expected; (d) two `>_` icons side by side; (e) the header *Scratchpad — not saved*, a name the owner did not understand; (f) 404 errors in the console on open.
+**Recommended shape:** add an Auth tab (never saved); always show **Save**; remove the chip; merge the two icons into one cURL menu; rename the tab **New request** and drop the *— not saved* row; stop the 404s.
+**Brief.** Files: `features/request/components/ScratchpadPanel.tsx`, `ScratchpadEditors.tsx`, `components/workspace/TabBar.tsx`. Build after `UX-new-request-tab-plus`. Owner preference 26: say "quick request" in docs before the old name. Docs: handbook page and feature guide for the renamed tab.
+
+### UX-network-error-short "Could not connect" is a heading and two short lines
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-36), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** a 40-word paragraph (*the server may be unreachable, or blocking cross-origin requests (CORS), a browser-only restriction Postboy's desktop app doesn't hit…*).
+**Recommended shape:** heading *Could not connect*; two lines, *Server unreachable* and *Blocked by the browser (CORS)*, each with an **i** tooltip; never mention CORS in the desktop app.
+**Brief.** Files: `lib/requestDispatcher.ts`, `components/response/ResponseViewer.tsx`. Trap: the desktop-app check is `window.electronAPI`, which `describeConnectionFailure` in `lib/requestDispatcher.ts` already takes; do not guess from the user agent.
+
+### UX-search-everywhere-commands Search everywhere finds commands and ranks the open project first
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-37), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M. Extends `UX-search-word-order` and `UX-palette-focus`.
+**Problem:** typing "import", "export", "settings" or "quick" finds no command; other projects' results come before the open project's; "cancel invoices" and "POST invoices" find nothing though *Invoices cancel* exists; the footer is a 25-word sentence.
+**Recommended shape:** add commands (New request, New endpoint, New folder, Import, Export project, Project settings, Open variables, Switch login, Log out); current project first; words in any order, method included; footer `↑↓ move · Enter open`.
+**Brief.** Files: `components/workspace/CommandPalette.tsx`, `features/endpoints/components/GlobalSearchResults.tsx`. Build after `UX-new-request-tab-plus` (it adds the New request command). Trap: the Switch login command only appears when the project has more than one login.
+
+### UX-sidebar-filter-visible The sidebar filter is a visible box
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-38), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** the filter hides behind a small magnifier icon; Postman users look for a search box.
+**Recommended shape:** a one-line box `Filter  Ctrl+K` above the tree and a `Search  Shift Shift` field in the top bar.
+**Brief.** Files: `features/endpoints/components/EndpointPanel.tsx`, `components/workspace/TopBar.tsx`. Traps: `UX-sidebar-filter-enter-collapses` shares the filter's keyboard path; the top-bar field is a trigger for the palette, not a second search.
+
+### UX-project-row-menu A project row has a "…" and right-click menu instead of a bare trash icon
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-40), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** a project row has no right-click menu, and its delete icon sits beside the gear.
+**Recommended shape:** a **…** and right-click menu: Settings, Rename, Export, Delete; remove the bare trash icon.
+**Brief.** File: `features/projects/components/ProjectNavItem.tsx`. Copy the endpoint row's menu (`EndpointRow.tsx`). Delete keeps its confirmation.
+
+### UX-endpoint-menu-edit-rename The endpoint menu says "Details…" below "Rename"
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-41), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.** Related: `UX-endpoint-rename-icon-f2`.
+**Problem:** the menu offers both **Edit** and **Rename**.
+**Recommended shape:** rename **Edit** to **Details…** and place it below **Rename**.
+**Brief.** File: `features/endpoints/components/EndpointRow.tsx`. Handbook screenshots/text that name **Edit** change in the same commit.
+
+### UX-one-settings-tab-per-project Project Settings opens once per project, titled with the project
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-42), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
+**Problem:** Project Settings can open twice (two tabs both titled *Project Settings*), and the tab title does not always name the project.
+**Recommended shape:** one settings tab per project; the title is always the gear plus the project name.
+**Brief.** Files: `lib/store.ts`, `components/workspace/TabBar.tsx`, `features/projects/components/ProjectSettingsView.tsx`. Same files as the sidebar-and-tabs group.
+
+### UX-restore-tabs-after-reload Open tabs and the last project come back after a reload or a new sign-in
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-43), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. Split out of `UX-tabs-postman-gestures`.
+**Problem:** endpoint and Workflow tabs are lost on reload (settings tabs survive), and after sign-in nothing is selected under the text *pick up where you left off*.
+**Recommended shape:** remember, per person and browser, the last project, the open tabs and the active one; keep unsaved drafts too.
+**Brief.** Files: `lib/store.ts`, `pages/WorkspacePage.tsx`. Traps: a History tab points at a row that may be pruned (say *This History row is no longer available*, see `UX-history-open-in-tab`); draft values must never include secrets in clear (owner preference 10; the store persists only what the user typed, check masked fields); per-person key so two accounts in one browser do not mix.
+
+### UX-workflow-template-duplicate-tabs Clicking a Workflow template twice reuses the untouched tab
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-44), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S.
+**Problem:** clicking a template twice leaves two *Untitled Workflow* tabs; the untouched tab later triggers the browser's *Leave site?* prompt.
+**Recommended shape:** reuse an untouched *Untitled Workflow* tab and do not count it as unsaved.
+**Brief.** Files: `features/scenarios/components/ScenarioSuitePanel.tsx`, `lib/store.ts`.
+
+### UX-login-screen-polish The sign-in screen centres the form and hides "Create one" when sign-up is closed
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-45), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** the form sits low; *Create one* is offered though sign-up is by invitation; the two mode buttons are not marked as tabs for screen readers; the token helper is a sentence.
+**Recommended shape:** centre the logo and form together; hide *Create one* when registration is closed; Token helper `From Profile → Access Token`; mark the buttons as tabs; drop *Enter your credentials to access your workspace.*
+**Brief.** File: `frontend/src/pages/LoginPage.tsx`. Trap: how the page learns that registration is closed (check the existing register route's flag before adding an endpoint; no backend change is the goal).
+
+### UX-empty-states-pattern Empty states: icon, two to four words, one button
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-46), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
+**Problem:** the home cards, the Workflow templates in the sidebar, *No response yet*, Examples and Extractions explain in sentences.
+**Recommended shape:** one pattern everywhere; the sentence becomes the button's tooltip. Exact before and after: report section 3 (rows Home, Sidebar Workflows, Response, Extractions, Examples, History). Examples: *No workflows* with buttons **Race one endpoint**, **Login → setup → race**, **Blank**; *No examples* with **Save current as example**; *No requests yet*.
+**Brief.** Files: `pages/WorkspacePage.tsx`, `features/scenarios/components/ScenarioSuitePanel.tsx`, `components/response/ResponseViewer.tsx`, `features/examples/components/ExampleManager.tsx`. Build after `UX-empty-screen-dead-cards` (same page).
+
+### UX-top-bar-labels The top bar labels Variables and Import and moves the rest under an avatar menu
+**Status:** proposed 2026-11-12, **waits for the owner (question 3)**. **Found:** by the Fable audit (A-48), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M.
+**Problem:** the top bar is a row of five small unlabeled icons (refresh, import, theme, `{}`, shortcuts) and a green status dot, then the account name and **Log out**.
+**Recommended shape:** `[Search ⇧⇧] [development v] [Default v]  Import v  {} Variables  (T) v`; label **Variables** and **Import**; the status dot only when offline; refresh, theme, shortcuts, Profile and Log out go under the avatar menu. Sketch: report A-48.
+**Brief (after the owner says yes).** File: `components/workspace/TopBar.tsx`. Traps: the keyboard shortcut dialog and theme toggle must stay reachable; the logout dialog counts unsaved tabs (`UX-viewonly-no-unsaved-nag`).
+
+### UX-viewonly-no-unsaved-nag A view-only member sees no "unsaved" marks and no leave warning
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-49), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. Near `UX-restricted-notice-what-you-can-do`.
+**Problem:** a view-only member gets unsaved dots and *1 open tab … has unsaved changes* on log out for changes they can never save.
+**Recommended shape:** for view-only members: no unsaved dot, no leave warning; the *View only* lock shows from the moment the endpoint opens. Owner preference 9: they still send and edit locally.
+**Brief.** Files: `components/workspace/TabBar.tsx`, `features/request/components/RequestPanel.tsx`, `components/workspace/TopBar.tsx`. Trap: a History tab and an Example tab are never saved for anyone; they already say so.
+
+### UX-summary-card-light-links Summary card names look like links, not errors, in the light theme
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-50), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** in light, *Request DTO* and the other names on the summary card use the Send button's red-orange, so they read as errors.
+**Recommended shape:** normal text colour, underline on hover. Check `DESIGN.md` first.
+**Brief.** File: `components/workspace/EndpointSummaryCard.tsx`. Same file as the Run view shell group.
+
+### UX-login-menu-heading The login menu has no heading for a single area and calls the default area "All endpoints"
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-51), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Problem:** the top-bar login menu is headed *Status in development / EVERYTHING ELSE*.
+**Recommended shape:** no heading for a single area; the default area is named **All endpoints**; each login's state is a dot on its row.
+**Brief.** Files: `components/workspace/LoginSwitcher.tsx`, `components/workspace/AreaLoginGroup.tsx`. Trap: the default area is a stored row (`is_default`) whose name the project owner can set; change only the fallback label shown, never stored names (a data rename is an escalation, CLAUDE.md §1a).
+
+### UX-example-tab-shows-response An Example opened in its own tab shows its saved response
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-52), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S–M.
+**Problem:** Endpoint → Examples → **Open** on a saved example shows the saved request but *No response yet*, although the example was saved from a 200 response. A History tab shows its recorded response at once. Seen once, on a fresh example.
+**Recommended shape:** show the example's saved response (status, headers, body) when the tab opens, marked *saved* until a new Send replaces it.
+**Brief.** Reproduce first with the `bug-fix` skill (screenshot `77-example-open.png` is in the author's scratchpad only). Files: `features/examples/components/ExampleManager.tsx`, `features/request/components/RequestPanel.tsx`. Copy: the History tab's seeding of the recorded response (`UX-history-open-in-tab`, shipped). Test: open an example and assert the response area shows its status and body with no network call.
+
+### UX-skip-to-request A "Skip to request" link and F6 move between the three areas
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-53), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S.
+**Problem:** Tab from the top bar passes 10 top-bar controls, then every sidebar row, before reaching the request. Ctrl+L does focus the address.
+**Recommended shape:** a hidden **Skip to request** link as the first tab stop; F6 cycles sidebar, request, response.
+**Brief.** File: `pages/WorkspacePage.tsx`. The response tree's own tab stops are `UX-response-tree-roving-focus`. Check F6 against owner preference 6 (browsers reserve F6 for the address bar: this may need another key; ask rather than ship a clash).
+
+### UX-422-mark-body-rows A 422 marks the body rows it names
+**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-54), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** M. A differentiator from Postman, not a fix.
+**Problem:** the response lists `errors.name`, but the body form does not mark the *name* row.
+**Recommended shape:** for a 422 with Laravel's `errors` shape, put a red edge and the message as a tooltip on each matching body row.
+**Brief.** Files: `features/request/components/FormBodyEditor.tsx`, `features/request/components/RequestPanel.tsx`. Traps: nested keys (`items.0.name`) must map to nested rows; the edge clears when the row is edited; colour is never the only signal (accessible description).
+
+### UX-body-mode-labels The three body modes are labelled for Postman users
+**Status:** proposed 2026-11-12, **waits for the owner (question 8)**. **Found:** by the Fable audit (section 4 and question 8), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S.
+**Problem:** the body modes are Form (typed JSON rows), Urlencoded and Raw, and a Postman user reads *Form* as form-data. File upload fields were not found in the Run view.
+**Recommended shape:** keep the rows-first rule (Rule 14) but label the modes **Fields**, **Urlencoded** and **Raw**. Before queuing file upload or a body on GET (the Body tab is disabled for GET, Postman allows it), verify in code whether multipart/file bodies exist (`UX-import-multipart-binary-methods` is shipped for import) and decide with the owner; low value for GET.
+**Brief.** Rename is a label-only change in the body-mode switch (`lib/serializeBody.ts` has `defaultBodyMode()`; do not rename stored values: contracts are additive-only, Rule 10). Handbook and Rule 14's wording ("Form first") mention the old name: a constraint document, reviewer required.
+
+### Extended entries (the audit's finding is covered by a row that already exists)
+
+These are not duplicated above. The existing row stays the one to build; the audit adds the following. Where a row's priority changes, `priorities.md` carries the new level.
+
+| Existing ID | Audit finding | What the audit adds |
+|:--|:--|:--|
+| `UX-workflow-sidebar-meta` | A-06 | Raise from P3 to P2. The Workflow name is cut to five letters (*POS c…*) because each row also shows *1 thread · 7 steps*, three icons and an arrow. Show the full name in the normal font; move *1 thread · 7 steps* to the tooltip; icons on hover. File `ScenarioSuitePanel.tsx`. Free-agent-ready. |
+| `UX-url-enter-no-send` | A-08 | Raise from P3 to P1: the strongest Postman reflex. Enter sends when the variable suggestion list is closed. Files `URLBar.tsx` and the `VariableInput` component. Free-agent-ready. Test both: list open (Enter picks the suggestion) and list closed (Enter sends). |
+| `UX-workflow-run-view-scan` | A-20 | The Run list repeats *1 thread* and *delay 0ms* on every row and says *Environment: No environment active*. Show threads only above 1 (badge **×5**), delay only above 0, the environment as a chip. Files `ScenarioRunView.tsx`, `ScenarioStepRunView.tsx`. P3, S. |
+| `UX-postman-polish-nits` | A-31 | Tabs carry up to two unexplained dots (green last response, amber unsaved; amber also means 4xx). Unsaved becomes the close **x** turning into a filled dot; the status dot keeps a tooltip. Files `TabBar.tsx`, `docs/rules/postman-ui.md`. P3, S. |
+| `UX-postman-shortcut-map` | A-39 | The shortcut list has no keys for new request, new endpoint, full-screen response, next or previous tab, or the four views, and lists *Search everywhere* twice. Proposed Alt+T, Alt+N, Alt+F, Alt+←/→, Alt+1 to 4; a **Postman** column. Trap: Alt+←/→ is Back in many browsers and Alt+F opens the browser menu on some systems, so check each against owner preference 6 before choosing keys. P2, S. |
+| `UX-project-create-side-effects` | A-47 | Creating a project pops a two-sentence notice about the environment; show nothing and pulse the environment picker once instead. File `TopBar.tsx`. P3, S. |
+| `UX-workflow-editor-scale`, `UX-workflow-helper-prose-repeated`, `UX-workflow-delay-copy-wrong` | A-19 | Absorbed into `UX-workflow-editor-compact` above. |
+| `UX-workflow-sidebar-reach` | A-04 | Covers distance only; `UX-one-project-sidebar` is the full answer. |
+| `UX-postman-first-run-import` | A-12 | Settled by `UX-empty-screen-dead-cards` (the Import card opens the dialog); the palette and icon-only-Import parts remain in the existing row and in `UX-search-everywhere-commands` and `UX-top-bar-labels`. |
+| `UX-export-help-wall`, `UX-export-findability` | A-16 | Built inside `UX-settings-overview-words`. |
+| `UX-scratchpad-no-base-url-chip`, `UX-scratchpad-no-project-404s` | A-35 | Built inside `UX-quick-request-tab-gaps`. |
+| `UX-search-word-order`, `UX-palette-focus` | A-37 | Built inside `UX-search-everywhere-commands`. |
+| `UX-tabs-postman-gestures` | A-43 | Restoring tabs is split out as `UX-restore-tabs-after-reload`; preview tabs, reorder, middle-click and reopen-closed stay in the existing row. |
+| `UX-response-tools-gap` | A-27, A-28 | The search and Raw parts are `UX-response-search-and-raw`; save to file, cookies and timing stay in the existing row. |
+| `UX-readable-json-matches-tree` | A-11 | The owner's open question; the audit recommends yes (question 6). `UX-history-row-fills-space` builds the History half either way. |
+| `UX-workflow-shared-literal-token` | A-33 | The Workflow-side half; the Auth-tab half is `UX-pasted-token-warning`. |
+| `EXTRACT-ENV-VARIABLES-COMPONENT` | A-21, A-22 | Must land before the two Variables entries. |
+| `UX-restricted-notice-what-you-can-do` | A-49 | Related; `UX-viewonly-no-unsaved-nag` is the unsaved-mark half. |
+| `UX-response-tree-roving-focus` | A-53 | Unchanged; `UX-skip-to-request` covers the page level. |
+| `UX-contract-empty-state-synced` | A-24 | Build together with `UX-contract-empty-state-words`. |
+
+---
+
 ## UX Audit Queue
 
-Open UX findings from `/ux-audit` runs. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
+Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *Proposed 2026-11-12* above) extends some rows below; its *Extended entries* table says which. S-size rows count as promoted when the user runs `/ux-audit fix`. Everything else waits for explicit promotion like any backlog item.
 
 **Promoted 2026-10-26 by the user** (*"Small audit fixes"*, for the overnight `/batch-run`): every open S row, plus the decided ⚑ rows (UX-row-actions-hover-only A, UX-project-variable-copies A, UX-sync-folder-fragmentation A). UX-token-refresh-readonly is superseded by ADR 039's switcher. Still waiting: UX-contract-save-wrapped-list (M).
 
