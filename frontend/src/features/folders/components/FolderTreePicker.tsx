@@ -9,6 +9,7 @@ interface FolderTreePickerProps {
   value: string | null
   onChange: (folderId: string | null) => void
   disabled?: boolean
+  defaultOpen?: boolean
 }
 
 // Walks the parent_id chain all the way up, so a deeply-nested selection shows its
@@ -74,8 +75,8 @@ function findParentIndex(rows: FlatRow[], index: number): number | null {
   return null
 }
 
-export function FolderTreePicker({ folders, value, onChange, disabled }: FolderTreePickerProps) {
-  const [open, setOpen] = useState(false)
+export function FolderTreePicker({ folders, value, onChange, disabled, defaultOpen }: FolderTreePickerProps) {
+  const [open, setOpen] = useState(defaultOpen ?? false)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
   const [highlightedIndex, setHighlightedIndex] = useState(0)
   const listboxRef = useRef<HTMLDivElement>(null)
@@ -89,7 +90,7 @@ export function FolderTreePicker({ folders, value, onChange, disabled }: FolderT
   // than one frame behind via an effect. Re-deriving on every `folders`/`value` change
   // while already open would yank focus/highlight out from under active navigation, so
   // this only ever fires on the false->true transition itself.
-  const [wasOpen, setWasOpen] = useState(open)
+  const [wasOpen, setWasOpen] = useState(false)
   let expandedIdsForRender = expandedIds
   let highlightedIndexForRender = highlightedIndex
   if (open !== wasOpen) {

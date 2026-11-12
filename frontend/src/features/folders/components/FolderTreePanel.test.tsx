@@ -736,8 +736,6 @@ describe('FolderTreePanel', () => {
       const row = (await screen.findByText('Loose request')).closest('[data-testid="endpoint-row"]') as HTMLElement
       fireEvent.contextMenu(row)
       await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
       if (folderName === adminFolder.name) {
         const usersOption = await screen.findByRole('option', { name: usersFolder.name })
         await user.click(within(usersOption).getByTestId('folder-tree-picker-expand-toggle'))
@@ -754,7 +752,7 @@ describe('FolderTreePanel', () => {
       await waitFor(() => expect(patches).toEqual([{ folder_id: usersFolder.id, order: 8 }]))
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('treeitem', { name: usersFolder.name })))
       expect(toastSuccessSpy).toHaveBeenCalledWith(
-        'Moved "Loose request"',
+        'Moved "Loose request" to Users',
         expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
       )
 

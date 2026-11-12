@@ -159,7 +159,7 @@ export function EndpointRow({
     })
   }
 
-  function handleMove(folderId: string | null, order: number, folderPath: string[]) {
+  function handleMove(folderId: string | null, order: number, folderPath: string[], targetName: string) {
     if (folderId === endpoint.folder_id) { setIsMoveDialogOpen(false); return }
     const { id, project_id: projectId, folder_id: previousFolderId, order: previousOrder } = endpoint
     // Same mutation and Undo as dropping the row onto a folder in FolderTreePanel. `mutateAsync`,
@@ -168,7 +168,7 @@ export function EndpointRow({
     moveEndpoint
       .mutateAsync({ id, projectId, folder_id: folderId, order })
       .then(() => {
-        toast.success(`Moved "${label}"`, {
+        toast.success(`Moved "${label}" to ${targetName}`, {
           action: {
             label: 'Undo',
             onClick: () => moveEndpoint.mutate({ id, projectId, folder_id: previousFolderId, order: previousOrder }),

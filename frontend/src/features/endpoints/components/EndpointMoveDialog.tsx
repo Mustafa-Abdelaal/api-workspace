@@ -1,3 +1,4 @@
+import { FolderPlus } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
@@ -8,9 +9,10 @@ interface EndpointMoveDialogProps {
   endpoint: Endpoint
   open: boolean
   onOpenChange: (open: boolean) => void
-  /** The target folder (`null` = root), the order that puts the endpoint last in it, and the
-   *  target's folder ids from itself up to its root ancestor (empty for root). */
-  onMove: (folderId: string | null, order: number, folderPath: string[]) => void
+  /** The target folder (`null` = root), the order that puts the endpoint last in it, the
+   *  target's folder ids from itself up to its root ancestor (empty for root), and the target's
+   *  display name (`'root'` for null). */
+  onMove: (folderId: string | null, order: number, folderPath: string[], targetName: string) => void
 }
 
 /**
@@ -46,17 +48,22 @@ function MoveTargets({ endpoint, onMove }: Pick<EndpointMoveDialogProps, 'endpoi
       if (folderPath.includes(f.id)) break
       folderPath.push(f.id)
     }
-    onMove(folderId, siblings.length > 0 ? Math.max(...siblings.map((e) => e.order)) + 1 : 0, folderPath)
+    const targetName = folders.find((x) => x.id === folderId)?.name ?? 'root'
+    onMove(folderId, siblings.length > 0 ? Math.max(...siblings.map((e) => e.order)) + 1 : 0, folderPath, targetName)
   }
 
   if (folders.length === 0) {
     return (
-      <DialogDescription className="text-xs text-muted-foreground italic">
-        No folders yet. Create one with <span className="not-italic font-medium">New folder</span> at the top of
-        the endpoint list, then move this endpoint into it.
+      <DialogDescription
+        className="flex items-center gap-1.5 text-xs text-muted-foreground"
+        title="Create one with New folder at the top of the endpoint list, then move this endpoint into it."
+      >
+        <FolderPlus size={12} aria-hidden />
+        No folders yet
+        <span className="sr-only">Create one with New folder at the top of the endpoint list, then move this endpoint into it.</span>
       </DialogDescription>
     )
   }
 
-  return <FolderTreePicker folders={folders} value={endpoint.folder_id} onChange={handleChange} />
+  return <FolderTreePicker folders={folders} value={endpoint.folder_id} onChange={handleChange} defaultOpen />
 }

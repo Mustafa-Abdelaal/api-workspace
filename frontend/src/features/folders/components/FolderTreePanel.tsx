@@ -548,7 +548,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         movedParent
           ? {
               onSuccess: () => {
-                toast.success(`Moved "${draggedFolder.name}"`, {
+                toast.success(`Moved "${draggedFolder.name}" to ${(folders ?? []).find((f) => f.id === newParentId)?.name ?? 'root'}`, {
                   action: {
                     label: 'Undo',
                     onClick: () =>
@@ -622,7 +622,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
       movedFolders
         ? {
             onSuccess: () => {
-              toast.success(`Moved "${dragged.name ?? dragged.path}"`, {
+              toast.success(`Moved "${dragged.name ?? dragged.path}" to ${(folders ?? []).find((f) => f.id === newFolderId)?.name ?? 'root'}`, {
                 action: {
                   label: 'Undo',
                   onClick: () =>

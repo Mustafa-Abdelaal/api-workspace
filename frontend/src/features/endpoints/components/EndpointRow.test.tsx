@@ -552,13 +552,41 @@ describe('EndpointRow', () => {
       renderRow()
       fireEvent.contextMenu(getRowEl())
       await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
-      const dialog = await screen.findByRole('dialog')
+      const dialog = await screen.findByRole('dialog', { name: /Move/i })
       expect(dialog).toHaveTextContent('Move “/users” to…')
-      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
+
       await user.click(await screen.findByRole('option', { name: 'Users' }))
 
       await waitFor(() => expect(bodies).toEqual([{ folder_id: '01JRTEST000000FOLD0000001', order: 0 }]))
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('moves via keyboard: ArrowDown then Enter picks the highlighted folder', async () => {
+      const user = userEvent.setup()
+      const bodies = capturePatches()
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const listbox = screen.getByRole('listbox')
+      await waitFor(() => expect(listbox).toHaveFocus())
+      await user.keyboard('{ArrowDown}')
+      await user.keyboard('{Enter}')
+      await waitFor(() => expect(bodies).toEqual([{ folder_id: '01JRTEST000000FOLD0000001', order: 0 }]))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('closes only the list on the first Escape and the dialog on the second', async () => {
+      const user = userEvent.setup()
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const listbox = screen.getByRole('listbox')
+      await waitFor(() => expect(listbox).toHaveFocus())
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument())
+      expect(screen.getByRole('dialog', { name: /Move/i })).toBeInTheDocument()
+      await user.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /Move/i })).not.toBeInTheDocument())
     })
 
     it('is a button in the row actions too, with an Undo that puts the endpoint back', async () => {
@@ -567,14 +595,11 @@ describe('EndpointRow', () => {
       const bodies = capturePatches()
       renderRow()
       await user.click(screen.getByRole('button', { name: `Move ${endpoint.name ?? endpoint.path}` }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
       await user.click(await screen.findByRole('option', { name: 'Users' }))
-      await waitFor(() => expect(bodies).toHaveLength(1))
 
       await waitFor(() =>
         expect(toastSuccessSpy).toHaveBeenCalledWith(
-          `Moved "${endpoint.name ?? endpoint.path}"`,
+          `Moved "${endpoint.name ?? endpoint.path}" to Users`,
           expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
         ),
       )
@@ -592,8 +617,6 @@ describe('EndpointRow', () => {
       renderRow()
       fireEvent.contextMenu(getRowEl())
       await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(await within(dialog).findByRole('button', { name: /select folder/i }))
       await user.click(await screen.findByRole('option', { name: 'Users' }))
       await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith(`Couldn't move "${endpoint.path}"`))
       toastErrorSpy.mockRestore()
@@ -607,6 +630,7 @@ describe('EndpointRow', () => {
       await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
       const dialog = await screen.findByRole('dialog')
       expect(await within(dialog).findByText(/No folders yet/)).toBeInTheDocument()
+      expect(dialog).toHaveAccessibleDescription(/Create one with/)
       expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
     })
 

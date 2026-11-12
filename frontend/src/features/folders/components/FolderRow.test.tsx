@@ -723,7 +723,7 @@ describe('FolderRow', () => {
       renderRow({ allFolders: threeLevelFolders })
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
-      expect(await screen.findByRole('dialog')).toHaveTextContent('Move “Users” to…')
+      expect(await screen.findByRole('dialog', { name: /Move/i })).toHaveTextContent('Move “Users” to…')
     })
 
     it('moves the folder to the selected target', async () => {
@@ -742,8 +742,6 @@ describe('FolderRow', () => {
       })
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
       await user.click(await screen.findByText('None (root)'))
       await waitFor(() => expect(capturedBody).toMatchObject({ parent_id: null }))
     })
@@ -765,13 +763,11 @@ describe('FolderRow', () => {
       })
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
       await user.click(await screen.findByText('None (root)'))
       await waitFor(() => expect(putBodies).toHaveLength(1))
 
       expect(toastSuccessSpy).toHaveBeenCalledWith(
-        'Moved "Admin"',
+        'Moved "Admin" to root',
         expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
       )
       const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
@@ -792,8 +788,6 @@ describe('FolderRow', () => {
       })
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^admin$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
-      const dialog = await screen.findByRole('dialog')
-      await user.click(within(dialog).getByRole('button', { name: /select folder/i }))
       // Users (a valid ancestor target, not a descendant of Admin) is offered...
       expect(await screen.findByRole('option', { name: 'Users' })).toBeInTheDocument()
       // ...but Admin (itself) and Permissions (its own descendant) are not.
@@ -816,7 +810,7 @@ describe('FolderRow', () => {
       fireEvent.contextMenu(screen.getByRole('treeitem', { name: /^users$/i }))
       await user.click(await screen.findByRole('menuitem', { name: /move to/i }))
       const dialog = await screen.findByRole('dialog')
-      expect(within(dialog).getByText(/no other folders exist to move this into/i)).toBeInTheDocument()
+      expect(within(dialog).getByText('No other folders')).toBeInTheDocument()
       expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
     })
   })

@@ -241,6 +241,7 @@ export function FolderRow({
     if (newParentId === folder.parent_id) { setIsMoveDialogOpen(false); return }
     const siblings = allFolders.filter((f) => f.parent_id === newParentId && f.id !== folder.id)
     const newOrder = siblings.length > 0 ? Math.max(...siblings.map((f) => f.order)) + 1 : 0
+    const targetName = allFolders.find((f) => f.id === newParentId)?.name ?? 'root'
     // Same fire-and-forget gap as the drag-reparent path in FolderTreePanel — this is the
     // keyboard-reachable equivalent of that same mutation, so it gets the same Undo.
     const previousParentId = folder.parent_id
@@ -249,7 +250,7 @@ export function FolderRow({
       { id: folder.id, payload: { parent_id: newParentId, order: newOrder } },
       {
         onSuccess: () => {
-          toast.success(`Moved "${folder.name}"`, {
+          toast.success(`Moved "${folder.name}" to ${targetName}`, {
             action: {
               label: 'Undo',
               onClick: () =>
@@ -591,14 +592,19 @@ export function FolderRow({
             </DialogTitle>
           </DialogHeader>
           {isMoveDeadEnd ? (
-            <DialogDescription className="text-xs text-muted-foreground italic">
-              No other folders exist to move this into — it&apos;s already at the root.
+            <DialogDescription
+              className="text-xs text-muted-foreground"
+              title="No other folders exist to move this into — it's already at the root."
+            >
+              No other folders
+              <span className="sr-only">No other folders exist to move this into — it's already at the root.</span>
             </DialogDescription>
           ) : (
             <FolderTreePicker
               folders={moveTargetFolders}
               value={folder.parent_id}
               onChange={handleMoveTo}
+              defaultOpen
             />
           )}
         </DialogContent>
