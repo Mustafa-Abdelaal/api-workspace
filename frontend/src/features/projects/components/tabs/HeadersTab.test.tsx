@@ -218,7 +218,7 @@ describe('HeadersTab', () => {
     )
     renderWithProviders(<HeadersTab project={makeProject({ my_role: 'qa' })} />)
     await waitFor(() =>
-      expect(screen.getByText(/view-only access to this project's default headers/)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'View only' })).toBeInTheDocument(),
     )
   })
 

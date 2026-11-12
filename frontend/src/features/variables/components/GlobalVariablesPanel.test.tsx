@@ -1920,15 +1920,26 @@ describe('GlobalVariablesPanel', () => {
     // explain the restriction, not just silently omit controls.
     it('shows the restricted-access notice on the Project tab for a qa-role member', async () => {
       const user = userEvent.setup()
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({ data: [makeEnv('env-1', 'Staging')] }),
+        ),
+      )
       useUIStore.setState({ selectedProjectId: 'proj-1' })
       renderPanel()
       await user.click(screen.getByRole('tab', { name: 'Project' }))
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
 
-      await waitFor(() =>
-        expect(screen.getByText(/view-only access to this project's variables/i)).toBeInTheDocument(),
+      // View only button exists
+      const button = screen.getByRole('button', { name: 'View only' })
+      expect(button).toBeInTheDocument()
+
+      // Tooltip shows the restriction and what they can still do
+      fireEvent.focus(button)
+      // Match the unique "still do" sentence (appears only once in tooltip)
+      await screen.findByText(
+        'You can still use your own value for any variable: Use my own value on a row, or Override a shared variable on the Global tab. Only you get it.'
       )
-      // ...and what they can still do here.
-      expect(screen.getByText(/You can still use your own value for any of them/)).toBeInTheDocument()
     })
 
     // Regression for Phase 5.12 Track 2: project/environment variable values must be

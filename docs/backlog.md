@@ -87,7 +87,7 @@ The user answered these through `/product-owner` on 2026-10-26 and handed the qu
   - Existing copies aren't migrated: they stay as the environment values they already are.
 - **UX-sync-folder-fragmentation → A:** sync doesn't make a folder for a tag with only one endpoint; the endpoint goes into the parent folder (or the project root). A tag gets its folder back once it has two. On the next push, a sync-made folder left empty this way is removed as sync already does (ADR 037), and folder placement stays source-layer (ADR 038).
 - [x] **VAR-SECRET-FLAG → promoted, SHIPPED 2026-11-02** (the user's go-ahead for the variable storage change): a **Secret** lock on every variable row; unswitched variables keep the name guess.
-- **UX-restricted-notice-what-you-can-do → promoted.**
+- [x] **UX-restricted-notice-what-you-can-do → promoted, SHIPPED 2026-11-11** — marker + tooltip instead of an extra line, per owner preference 23.
 - **Every open S row of the UX Audit Queue → promoted** (*"Small audit fixes"*). M rows not otherwise decided stay in the queue (UX-contract-save-wrapped-list).
 
 ---
@@ -144,7 +144,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** only if users report it: a `sent_by=me` filter on the history list and a per-sender cap (or a separate cap of your own last 50 per endpoint).
 
 ### UX-restricted-notice-what-you-can-do The view-only notice only says what you can't do
-**Status:** promoted 2026-10-26 (§ ⚑ DECIDED 2026-10-26). **Found:** 2026-10-24 by the product review of VAR-OVERRIDE-ADD. **Level:** P2. **Size:** S.
+**Status:** SHIPPED 2026-11-11 — marker + tooltip instead of an extra line, per owner preference 23. **Found:** 2026-10-24 by the product review of VAR-OVERRIDE-ADD. **Level:** P2. **Size:** S.
 **Problem:** the shared view-only notice (`RestrictedAccessNotice`) in every module that has one (variables, default headers, default auth, contracts) only says *"You have view-only access … Ask the project owner for edit access."* A member without edit rights reads it as "nothing for me here", although they can still run Workflows, send requests, extract values and use their own variable values (owner preference 9). VAR-OVERRIDE-ADD added a second line on the Variables panel only.
 **Recommended shape:** each notice gets one line saying what the member can still do on that surface (the component's optional `children` line), for example on Workflows "You can still run them and extract values; your values go to your own overrides".
 

@@ -1576,14 +1576,7 @@ function ProjectTab() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      {!canEdit && (
-        <div className="px-2 pt-2">
-          <RestrictedAccessNotice resource="variables">
-            You can still use your own value for any of them: click <span className="text-foreground">Use my own value</span> at the
-            end of its row, or <span className="text-foreground">Override a shared variable</span> on the Global tab. Only you get it.
-          </RestrictedAccessNotice>
-        </div>
-      )}
+      {!canEdit && <div className="px-3 pt-2"><RestrictedAccessNotice resource="variables" /></div>}
 
       {/* Base URL — pinned row, a direct shortcut onto project.base_url (Project
           Settings' Overview tab edits the same field). Not an environment-specific

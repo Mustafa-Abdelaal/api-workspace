@@ -162,7 +162,7 @@ describe('ContractView', () => {
   it('shows the restricted-access notice when canEdit is false', async () => {
     renderContractView(bareEndpoint, false)
     await waitFor(() =>
-      expect(screen.getByText(/view-only access to this project's contracts/i)).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: 'View only' })).toBeInTheDocument(),
     )
   })
 
@@ -171,7 +171,7 @@ describe('ContractView', () => {
     await waitFor(() =>
       expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
     )
-    expect(screen.queryByText(/view-only access to this project's contracts/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'View only' })).not.toBeInTheDocument()
   })
 })
 
@@ -251,7 +251,7 @@ describe('ContractView — source-managed endpoint (ADR 038 §2)', () => {
     expect(await screen.findByText('From OpenAPI, managed by sync.')).toBeInTheDocument()
     expect(screen.getByText(/It.s read-only here; change it in the code/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
-    expect(screen.queryByText(/view-only access/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'View only' })).not.toBeInTheDocument()
   })
 
   it('keeps a hand-made endpoint in a synced project editable', async () => {

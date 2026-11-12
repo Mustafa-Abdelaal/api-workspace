@@ -174,7 +174,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     renderWithProviders(<AuthTab project={makeProject({ my_role: 'qa', my_can_edit: false })} />)
 
     expect(await screen.findByRole('heading', { name: 'Landlord API' })).toBeInTheDocument()
-    expect(screen.getByText(/view-only access to this project's auth areas and logins/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'View only' })).toBeInTheDocument()
     await userEvent.setup().click(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ }))
     expect(screen.getByText('OAuth 2.0')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()
