@@ -384,6 +384,18 @@ describe('parseCurl', () => {
     expect(r.skippedFiles).toEqual([])
   })
 
+  it('treats a --data-urlencode without -G whose parts are all files as a POST form body', () => {
+    const r = parseCurl("curl 'https://api.example.com/hook' --data-urlencode 'doc@file.txt'")
+    expect(r.method).toBe('POST')
+    expect(r.body).toBeNull()
+    expect(r.bodyMode).toBe('form')
+  })
+
+  it('strips ;type= after a quoted -F text value and unquotes it', () => {
+    const r = parseCurl("curl 'https://api.example.com' -F 'caption=\"First edition\";type=text/plain'")
+    expect(r.body).toBe('caption=First%20edition')
+  })
+
   it('has no skipped files for a plain GET', () => {
     const r = parseCurl("curl 'https://api.example.com/users'")
     expect(r.skippedFiles).toEqual([])

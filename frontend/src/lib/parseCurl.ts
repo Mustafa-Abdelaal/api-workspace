@@ -127,7 +127,7 @@ export function parseCurl(input: string): ParsedCurl {
   }
   if (dataUrlencodedBody) body = body ? `${body}&${dataUrlencodedBody}` : dataUrlencodedBody
 
-  const sentFormBody = formParts.length > 0 || dataUrlencodedBody !== null
+  const sentFormBody = formParts.length > 0 || (!hasGet && urlEncodedParts.length > 0)
   if ((sentFormBody || body) && !hasExplicitMethod) {
     method = 'POST'
   }
@@ -245,11 +245,17 @@ function splitFormPart(part: string): { name: string; value: string; isFile: boo
   const eqIdx = part.indexOf('=')
   const name = (eqIdx === -1 ? part : part.slice(0, eqIdx)).trim()
   let value = (eqIdx === -1 ? '' : part.slice(eqIdx + 1)).trim()
-  if (value.length > 1 && value.startsWith('"') && value.endsWith('"')) {
-    value = value.slice(1, -1)
-  }
   const isFile = value.startsWith('@') || value.startsWith('<')
-  return { name, value: isFile ? value : stripFormValueSuffix(value), isFile }
+  if (isFile) return { name, value, isFile }
+  // A quoted value may be followed by curl's own `;type=…`/`;filename=…`: unquote the quoted part,
+  // then strip that suffix from whatever is left.
+  const closing = value.lastIndexOf('"')
+  if (value.startsWith('"') && closing > 0 && (closing === value.length - 1 || value[closing + 1] === ';')) {
+    value = value.slice(1, closing)
+  } else {
+    value = stripFormValueSuffix(value)
+  }
+  return { name, value, isFile }
 }
 
 /** Split a `--data-urlencode` part into `{ name, value, isFile }` — curl's `name=content`,

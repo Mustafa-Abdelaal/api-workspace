@@ -363,8 +363,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                 <Tooltip>
                   <TooltipTrigger
                     type="button"
-                    aria-label="Files skipped"
-                    className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 shrink-0 border-0 bg-transparent p-0 cursor-default"
+                    aria-label={`Files skipped: ${parsed.skippedFiles.join(', ')}`}
+                    className="flex items-center gap-1 self-start text-[10px] text-amber-700 dark:text-amber-400 shrink-0 border-0 bg-transparent p-0 cursor-default"
                   >
                     <AlertTriangle size={12} className="text-amber-800 dark:text-amber-400 shrink-0" />
                     Files skipped
