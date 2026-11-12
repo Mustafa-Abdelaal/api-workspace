@@ -5,7 +5,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
-import { buildExampleDraftSeed } from '@/lib/exampleDraftSeed'
+import { buildExampleDraftSeed, exampleSavedResponse } from '@/lib/exampleDraftSeed'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -126,6 +126,7 @@ export function RequestPanel({
   const keepsSourceFields = useKeepsSourceFields(isScratchCopy ? null : endpoint)
 
   const initDraft = useUIStore((s) => s.initDraft)
+  const seededResponseVersion = useRef<string | null>(null)
   const syncDraftFromServer = useUIStore((s) => s.syncDraftFromServer)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const draftMethod = useUIStore((s) => s.requestDrafts[tab.id]?.method)
@@ -543,6 +544,12 @@ export function RequestPanel({
       const exampleSeed = buildExampleDraftSeed(seedDefaults, example, exampleInjectedHeaderKeys)
       initDraft(tab.id, exampleSeed)
       syncDraftFromServer(tab.id, { ...exampleSeed, updatedAt: example.updated_at })
+      // The saved response shows until the tab sends its own; editing the example swaps it for the new one.
+      const savedResponse = exampleSavedResponse(example)
+      if (savedResponse && seededResponseVersion.current !== example.updated_at && !useExecutionStore.getState().tabs[tab.id]?.lastExecutedRequest) {
+        seededResponseVersion.current = example.updated_at
+        useExecutionStore.getState().setSuccess(tab.id, savedResponse)
+      }
       return
     }
     initDraft(tab.id, seedDefaults)

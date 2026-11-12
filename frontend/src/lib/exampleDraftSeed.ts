@@ -7,6 +7,7 @@ import type { DraftSeedDefaults } from '@/lib/store'
 import type { RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
+import type { ExecutionResponse } from '@/types/execution'
 
 /** Tab id for an Example's own tab — distinct from its endpoint's tab (whose id is the
  *  endpoint id), so opening an Example never touches the endpoint tab's draft. */
@@ -118,6 +119,16 @@ function exampleHeaderRows(
     rows.push({ id: crypto.randomUUID(), key, value, enabled: true })
   }
   return rows
+}
+
+/** The response an Example was saved with, in the shape a Send leaves in the execution store, so its own
+ *  tab opens with it like a History tab does; `null` for an example saved without a status code. The status
+ *  line says `Saved` where a Send says the server's reason phrase, until a Send of the tab replaces it. The
+ *  example keeps no duration, so it reads 0 ms. */
+export function exampleSavedResponse(example: EndpointExample): ExecutionResponse | null {
+  if (example.response_status_code == null) return null
+  const body = example.response_body !== null ? JSON.stringify(example.response_body) : (example.response_body_text ?? '')
+  return { status: example.response_status_code, statusText: 'Saved', headers: example.response_headers ?? {}, body, durationMs: 0 }
 }
 
 /**

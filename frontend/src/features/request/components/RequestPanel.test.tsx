@@ -92,6 +92,52 @@ describe('RequestPanel', () => {
     expect(state.requestDrafts[ep1.id]).toBeUndefined()
   })
 
+  it('shows the response an Example was saved with when its tab opens, with no Send', async () => {
+    const example = { ...mockExamples[0], response_status_code: 201, response_headers: { 'content-type': 'application/json' }, response_body: { id: 7, name: 'Ada' } }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+
+    expect(await screen.findByLabelText('Response status code')).toHaveTextContent('201')
+    expect(screen.queryByText('No response yet')).not.toBeInTheDocument()
+    expect(await screen.findByText('Ada')).toBeInTheDocument()
+    expect(useExecutionStore.getState().tabs[exampleTab.id]?.lastExecutedRequest ?? null).toBeNull()
+  })
+
+  it('swaps the saved response when the example is edited, and leaves the tab\'s own response alone once it has sent', async () => {
+    let example = { ...mockExamples[0], response_status_code: 200, updated_at: '2026-09-01T00:00:00Z' }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [example] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${example.id}`, endpointId: ep1.id, projectId, exampleId: example.id }
+    const { queryClient } = renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+    expect(await screen.findByLabelText('Response status code')).toHaveTextContent('200')
+
+    example = { ...example, response_status_code: 404, updated_at: '2026-09-02T00:00:00Z' }
+    await queryClient.invalidateQueries()
+    await waitFor(() => expect(screen.getByLabelText('Response status code')).toHaveTextContent('404'))
+
+    // Once the tab has sent, the saved response is no longer put back over its own.
+    act(() => {
+      useExecutionStore.getState().setLastExecutedRequest(exampleTab.id, { method: 'GET', url: 'http://x.test/users', headers: {}, body: null })
+      useExecutionStore.getState().setSuccess(exampleTab.id, { status: 500, statusText: 'Boom', headers: {}, body: '', durationMs: 5 })
+    })
+    example = { ...example, response_status_code: 201, updated_at: '2026-09-03T00:00:00Z' }
+    await queryClient.invalidateQueries()
+    await waitFor(() => expect(screen.getByLabelText('Response status code')).toHaveTextContent('500'))
+  })
+
+  it('shows no response for an Example saved without one, and keeps the tab\'s own response once it has sent', async () => {
+    const bare = { ...mockExamples[0], response_status_code: null, response_body: null, response_body_text: null }
+    server.use(http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [bare] })))
+    const exampleTab: WorkspaceTab = { type: 'example', id: `example:${bare.id}`, endpointId: ep1.id, projectId, exampleId: bare.id }
+    renderWithProviders(<RequestPanel canEdit tab={exampleTab} />)
+    await waitForEndpointLoaded()
+
+    expect(await screen.findByText('No response yet')).toBeInTheDocument()
+    expect(useExecutionStore.getState().tabs[exampleTab.id]?.response ?? null).toBeNull()
+  })
+
   it("opens a masked Example header from the endpoint's rows, leaves out what auth and project defaults add, and keeps [redacted] for the rest (UX-request-header-masking-gap)", async () => {
     // ep1 is a bearer endpoint, so Authorization is the auth's; X-Tenant-Key is a project default.
     const example = {
