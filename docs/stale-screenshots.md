@@ -68,3 +68,4 @@ Remove a row once its image is recaptured and committed.
 | `images/folders/19-root-drop-zone.png` | `visual-guide-folders.md` | sidebar names now wrap to two lines, folder indent 12px (UX-sidebar-full-names) | UX-sidebar-full-names (2026-11-13) |
 | `images/folders/20-endpoint-moved-to-root.png` | `visual-guide-folders.md` | sidebar names now wrap to two lines, folder indent 12px (UX-sidebar-full-names) | UX-sidebar-full-names (2026-11-13) |
 | `images/folders/21-qa-readonly.png` | `visual-guide-folders.md` | sidebar names now wrap to two lines, folder indent 12px (UX-sidebar-full-names) | UX-sidebar-full-names (2026-11-13) |
+| `images/endpoints-and-contract/07-fuzzy-search.png` and every sidebar shot of the Endpoints header | `visual-guide-endpoints-and-contract.md` | the sidebar now always shows a filter box (with a search icon inside) under the **Endpoints** header; the magnifier button in the header is gone (UX-sidebar-filter-visible) | F24 (2026-11-13) |

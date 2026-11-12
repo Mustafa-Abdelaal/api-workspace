@@ -360,13 +360,24 @@ describe('FolderTreePanel', () => {
 
   // ── Endpoint search ───────────────────────────────────────────────────────
 
-  it('shows the filter input when the search button is clicked', async () => {
+  it('shows the filter input on mount, without a search button to click first', async () => {
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
+    expect(input).toHaveAttribute('placeholder', 'Filter endpoints…')
+    expect(input).not.toHaveFocus()
+    expect(screen.queryByRole('button', { name: /search endpoints/i })).not.toBeInTheDocument()
+  })
+
+  it('shows the clear button only while the box has text', async () => {
     const user = userEvent.setup()
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
-    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
-    await waitFor(() => expect(input).toHaveFocus())
+    expect(screen.queryByRole('button', { name: /clear filter/i })).not.toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'usr')
+    await user.click(screen.getByRole('button', { name: /clear filter/i }))
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).toHaveValue('')
+    expect(screen.queryByRole('button', { name: /clear filter/i })).not.toBeInTheDocument()
   })
 
   // The first Ctrl+K after load opened the filter but left focus on <body>: the effect
@@ -376,34 +387,25 @@ describe('FolderTreePanel', () => {
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
     act(() => useUIStore.getState().triggerSidebarSearch())
-    const input = await screen.findByRole('textbox', { name: /filter endpoints/i })
+    const input = screen.getByRole('textbox', { name: /filter endpoints/i })
     await waitFor(() => expect(input).toHaveFocus())
   })
 
   // The trigger counter only grows, so a panel mounting after an earlier Ctrl+K (a project
   // expanded later) must not replay it and pull focus away from what the user just clicked.
-  it('does not open the filter for a Ctrl+K pressed before the panel mounted', async () => {
+  it('does not take focus for a Ctrl+K pressed before the panel mounted', async () => {
     useUIStore.setState({ selectedProjectId: PROJECT_ID, sidebarSearchTrigger: 1 })
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
-    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).not.toHaveFocus()
   })
 
-  it('ignores Ctrl+K in an expanded project that is not the selected one', async () => {
+  it('does not steal focus on Ctrl+K in an expanded project that is not the selected one', async () => {
     useUIStore.setState({ selectedProjectId: 'another-project' })
     renderPanel()
     await waitFor(() => screen.getAllByText('/users'))
     act(() => useUIStore.getState().triggerSidebarSearch())
-    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
-  })
-
-  it('hides the filter input when search button is clicked again', async () => {
-    const user = userEvent.setup()
-    renderPanel()
-    await waitFor(() => screen.getAllByText('/users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
-    await user.click(screen.getByRole('button', { name: /close search/i }))
-    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: /filter endpoints/i })).not.toHaveFocus()
   })
 
   it('filters ungrouped endpoints by path as the user types', async () => {
@@ -421,7 +423,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('/posts'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'post')
     expect(screen.getByText('/posts')).toBeInTheDocument()
     expect(screen.queryByText('/users')).not.toBeInTheDocument()
@@ -442,7 +443,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Create User'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'post')
     expect(screen.getByText('List Posts')).toBeInTheDocument()
     expect(screen.queryByText('Create User')).not.toBeInTheDocument()
@@ -458,7 +458,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('/users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'zzznomatch')
     expect(screen.queryByText('/users')).not.toBeInTheDocument()
   })
@@ -476,7 +475,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'payments')
     expect(screen.queryByText('Users')).not.toBeInTheDocument()
   })
@@ -494,7 +492,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
     expect(screen.getByText('/users')).toBeInTheDocument()
   })
@@ -512,7 +509,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     const input = screen.getByRole('textbox', { name: /filter endpoints/i })
     await user.type(input, 'users')
     const folder = screen.getByRole('treeitem', { name: 'Users' })
@@ -535,7 +531,7 @@ describe('FolderTreePanel', () => {
     expect(screen.getByRole('treeitem', { name: 'Users' })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it('clears filter and hides search on Escape', async () => {
+  it('empties the filter on Escape and blurs the box on a second Escape', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
@@ -545,14 +541,14 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('/users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     const input = screen.getByRole('textbox', { name: /filter endpoints/i })
     await user.type(input, 'xyz')
     await user.keyboard('{Escape}')
-    expect(screen.queryByRole('textbox', { name: /filter endpoints/i })).not.toBeInTheDocument()
-    // Focus returns to the search button instead of dropping to <body> (A11Y-09).
-    expect(screen.getByRole('button', { name: /search endpoints/i })).toHaveFocus()
+    expect(input).toHaveValue('')
+    expect(input).toHaveFocus()
     expect(screen.getByText('/users')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(input).not.toHaveFocus()
   })
 
   it('moves focus from the filter to the first result on ArrowDown, and from there along the tree', async () => {
@@ -570,7 +566,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('/orders'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'orders')
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('treeitem', { name: /open get \/orders$/i })).toHaveFocus()
@@ -596,7 +591,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
     await user.keyboard('{Enter}')
     expect(useUIStore.getState().activeTabId).toBe('ep-in-folder')
@@ -615,7 +609,6 @@ describe('FolderTreePanel', () => {
     )
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
     await user.keyboard('{ArrowDown}')
     // Focus should be on the endpoint row, not the folder
@@ -633,7 +626,6 @@ describe('FolderTreePanel', () => {
     const user = userEvent.setup()
     renderPanel()
     await waitFor(() => screen.getByText('Users'))
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.click(screen.getByRole('textbox', { name: /filter endpoints/i }))
     await user.keyboard('{Enter}')
     expect(useUIStore.getState().activeTabId).toBeNull()
@@ -655,7 +647,6 @@ describe('FolderTreePanel', () => {
     renderPanel()
     await waitFor(() => screen.getByText('Fetch one'))
     expect(screen.queryByText('/orders/{id}')).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
     await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'orders')
     expect(screen.getByText('/orders/{id}')).toBeInTheDocument()
     // Matched by its name, so no path hint.
@@ -692,14 +683,12 @@ describe('FolderTreePanel', () => {
     const { unmount } = renderPanel()
     await waitFor(() => screen.getByText('Users'))
 
-    await user.click(screen.getByRole('button', { name: 'Search endpoints' }))
     await user.type(screen.getByRole('textbox', { name: 'Filter endpoints' }), 'usr')
     expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBe('usr')
 
     await user.keyboard('{Escape}')
     expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBeUndefined()
 
-    await user.click(screen.getByRole('button', { name: 'Search endpoints' }))
     await user.type(screen.getByRole('textbox', { name: 'Filter endpoints' }), 'usr')
     unmount()
     expect(useUIStore.getState().sidebarFilterQueries[PROJECT_ID]).toBeUndefined()

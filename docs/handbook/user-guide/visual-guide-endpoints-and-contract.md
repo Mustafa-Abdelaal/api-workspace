@@ -78,7 +78,7 @@ live state, never a saved snapshot.
 
 ### Finding an endpoint again
 
-Click the search icon next to "Endpoints" (or `Cmd/Ctrl+K`) to filter the current project's sidebar.
+The filter box sits under the "Endpoints" header, always visible: type in it (or press `Cmd/Ctrl+K` to jump into it) to filter the current project's sidebar. `Escape` empties it; a second `Escape` leaves the box.
 Matching is fuzzy — letters just need to appear in order, not consecutively. Press `ArrowDown` to step into the results and `Enter` to open the first result shown:
 
 ![The sidebar's inline filter box with "lsrs" typed in, still matching "List Users"](images/endpoints-and-contract/07-fuzzy-search.png)

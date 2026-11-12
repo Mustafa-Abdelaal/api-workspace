@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { toast } from 'sonner'
-import { Globe, FolderPlus, Folder as FolderIcon, Plus, Search, X } from 'lucide-react'
+import { Globe, FolderPlus, Folder as FolderIcon, Plus } from 'lucide-react'
 import {
   DndContext,
   DragOverlay,
@@ -46,6 +46,7 @@ import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormM
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
+import { SidebarFilterInput } from './SidebarFilterInput'
 import { matchesEndpointQuery } from '@/lib/endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 import type { Folder } from '@/types/folder'
@@ -100,7 +101,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   const newFolderButtonRef = useRef<HTMLButtonElement>(null)
   useFocusOnClose(isCreatingRootFolder, newFolderButtonRef)
   const [activeEndpoint, setActiveEndpoint] = useState<Endpoint | null>(null)
-  const [showSearch, setShowSearch] = useState(false)
   // In the store, not local state, so the Resources section (`ResourcePanel`) can apply the same
   // filter. Cleared when this panel unmounts (project collapsed, sidebar drawer closed), as local
   // state would have been, so a filter whose input is gone never keeps narrowing the Resources.
@@ -112,8 +112,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   )
   useEffect(() => () => setFilterQuery(''), [setFilterQuery])
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const searchButtonRef = useRef<HTMLButtonElement>(null)
-  useFocusOnClose(showSearch, searchButtonRef)
 
   const sidebarSearchTrigger = useUIStore((s) => s.sidebarSearchTrigger)
   const isSelectedProject = useUIStore((s) => s.selectedProjectId === projectId)
@@ -125,18 +123,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     if (sidebarSearchTrigger === handledSearchTriggerRef.current) return
     handledSearchTriggerRef.current = sidebarSearchTrigger
     if (!isSelectedProject) return
-    // The input only mounts once showSearch commits, so the effect below focuses it when it
-    // opens; this direct focus covers a trigger while the input is already showing. Focusing
-    // from a frame callback instead missed the first Ctrl+K after load: an update set inside
-    // an effect can commit after the next frame.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- responds to an external keyboard trigger; nothing is derived from props
-    setShowSearch(true)
+    // The filter box is always mounted, so the shortcut only has to focus it.
     searchInputRef.current?.focus()
   }, [sidebarSearchTrigger, isSelectedProject])
-
-  useEffect(() => {
-    if (showSearch) searchInputRef.current?.focus()
-  }, [showSearch])
 
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
@@ -292,7 +281,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         break
       case 'ArrowUp':
         e.preventDefault()
-        // From the first row, go back up to the filter box when it is open (mirrors the
+        // From the first row, go back up to the filter box (mirrors the
         // command palette's ArrowUp on its first result).
         if (idx === 0 && searchInputRef.current) searchInputRef.current.focus()
         else items[idx - 1]?.focus()
@@ -388,11 +377,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     }
   }
 
-  function closeSearch() {
-    setShowSearch(false)
-    setFilterQuery('')
-  }
-
   // Keyboard path from the filter input into its results (filter -> open is the power-user
   // loop). DOM order is tree order, and a filter force-expands every matching folder, so the
   // first `treeitem` is the first visible row. Endpoint items carry no `aria-expanded`
@@ -406,14 +390,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   function openFirstResult() {
     if (!isFiltering) return
     treeRef.current?.querySelector<HTMLElement>('[role="treeitem"]:not([aria-expanded])')?.click()
-  }
-
-  function toggleSearch() {
-    if (showSearch) {
-      closeSearch()
-    } else {
-      setShowSearch(true)
-    }
   }
 
   function commitNewRootFolder() {
@@ -659,18 +635,6 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             Endpoints
           </span>
           <span className="flex gap-0.5">
-            <button
-              ref={searchButtonRef}
-              className={cn(
-                'w-6 h-6 flex items-center justify-center rounded-sm',
-                showSearch ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
-              )}
-              onClick={toggleSearch}
-              aria-label={showSearch ? 'Close search' : 'Search endpoints'}
-              title={showSearch ? 'Close search' : 'Search endpoints'}
-            >
-              <Search size={12} />
-            </button>
             {canEdit && (
               <button
                 ref={newFolderButtonRef}
@@ -696,34 +660,13 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           </span>
         </div>
 
-        {/* Search input */}
-        {showSearch && (
-          <div className="px-2 py-1 border-b border-border/40 flex items-center gap-1">
-            <input
-              ref={searchInputRef}
-              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-              placeholder="Filter endpoints…"
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') { e.preventDefault(); closeSearch() }
-                if (e.key === 'ArrowDown') { e.preventDefault(); focusFirstResult() }
-                if (e.key === 'Enter') { e.preventDefault(); openFirstResult() }
-              }}
-              aria-label="Filter endpoints"
-            />
-            {filterQuery && (
-              <button
-                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
-                onClick={() => setFilterQuery('')}
-                aria-label="Clear filter"
-                title="Clear filter"
-              >
-                <X size={11} />
-              </button>
-            )}
-          </div>
-        )}
+        <SidebarFilterInput
+          value={filterQuery}
+          onChange={setFilterQuery}
+          inputRef={searchInputRef}
+          onArrowDown={focusFirstResult}
+          onEnter={openFirstResult}
+        />
 
         <div
           ref={treeRef}
