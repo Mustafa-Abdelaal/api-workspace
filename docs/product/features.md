@@ -60,8 +60,8 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Usable by every member**, personal values for those without edit rights (WF-ANY-01).
 - **Login Token Automation in runs, skip steps, export runs as JSON/JUnit** (UX-workflow-login-automation-ignored, UX-workflow-postman-runner-parity).
 - **Keyboard step reorder, narrow-width layout, Run shortcut on the active workflow**.
-- **No login and Shared markers** (UX-workflow-shared-literal-token).
-- **Thread colours follow the rules** (UX-workflow-expected-status-red).
+- **A Workflow step that sent no login and got 401 shows **No login**; a token typed into a step shows **Shared**, because the whole team can read it.** (UX-workflow-shared-literal-token)
+- **Run threads are green when the step's rules held, red when a thread failed, orange when a whole-batch rule failed.** (UX-workflow-expected-status-red)
 
 ## Source Sync
 - **Integration push** of an OpenAPI contract from the backend, per environment, with a host per environment (`{{apiHost}}`). (project-management Integrations)

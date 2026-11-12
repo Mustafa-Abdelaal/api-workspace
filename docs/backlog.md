@@ -1062,8 +1062,8 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-import-existing-project-defaults | P2 | S | Both | Ignore duplicates starts off; the project list includes projects you can't edit (OpenAPI filters `my_can_edit`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-feedback-gaps | P2 | S | Both | Env-only refusal copy, silent non-.json drops, raw SyntaxError, v2.0/v2.1 mismatch, no count on Import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. **Shipped 2026-10-22:** amber chip with "has no value in <env>", and a non-blocking note under the URL bar after Send. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-sidebar-filter-enter-collapses | P2 | S | Power | **Shipped 2026-11-12:** Filter → ↓ lands on the first matching endpoint (not the folder); a changed query re-opens folders collapsed during a search. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-tabs-active-offscreen | P2 | S | Power | **Shipped 2026-11-12:** The tab strip scrolls horizontally to keep the active tab in view when opening or switching tabs. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-sidebar-filter-enter-collapses | P2 | S | Power | **Shipped 2026-11-12:** Filter → ↓ lands on the first matching endpoint (not the folder); a changed query re-opens folders collapsed during a search. The scroll-margin fix applied the same day. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-tabs-active-offscreen | P2 | S | Power | **Shipped 2026-11-12:** The tab strip scrolls horizontally to keep the active tab in view when opening or switching tabs. The scroll-margin fix applied the same day (the margin now sits on the scrolled tab, not its wrapper). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
@@ -1167,3 +1167,56 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 **Status:** proposed. **Found:** 2026-11-10 by the product review of the History tab's Auth tab. **Level:** P2. **Size:** S.
 **Problem:** the tab now sends the current login by default, but the row may have been recorded with another one (recorded as Seller, current Buyer), and the 403 or empty answer that follows reads as a bug in the replay. The first half is in place (the Auth sub-tab's dot); the comparison is not.
 **Recommended shape:** next to the login's name on the Auth tab, an amber dot with the tooltip *Recorded with Seller* when the recorded login differs from the active one, and a one-click switch to the recorded login when it still exists.
+
+
+## Proposed 2026-11-12: found by the end-of-run live walk of the Postman export, the Workflow run view and the Move dialog
+
+Not promoted. Each entry was found by the live walk or the product review that followed the 2026-11-12 batch run; ranking rows are in `docs/product/priorities.md` (rows 58 to 65).
+
+### UX-export-literal-bearer-token A literal Bearer token typed into an endpoint's auth field is exported in clear text
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P1. **Size:** S.
+**Problem:** a Bearer token typed straight into an endpoint's Auth field is written in clear text into the Postman export, even with both Settings export checkboxes off. The live walk of the export found it with the token `LITERALTOKEN777`; the menu export and the Settings export both do it. Variable values and credentials are masked, but this typed token is not.
+**Recommended shape:** treat a literal Bearer token (and a literal Basic password or API key value) in an endpoint's auth like a credential: mask it in the export unless the user ticks the credentials box, with the owner's masking rules in `docs/rules` and the same helper History and Examples use.
+**Brief.** Files: the frontend Postman exporter and the shared masking helper. Relates to HIST-MASK (the masking work already shipped for History and Examples). Tests: an endpoint with a typed token exports masked with both boxes off and in clear with the credentials box on.
+
+### UX-workflow-rule-empty-value-dropped An unfilled expected value in a Workflow rule is silently dropped on Save
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P2. **Size:** S.
+**Problem:** in a Workflow's whole-batch rules and per-thread rules, a rule whose expected value is left empty is thrown away on Save, with no warning. The greyed example (for instance `201`) looks like a filled value, and afterwards the saved step reads "no rules set".
+**Recommended shape:** keep the row and mark the empty value (red edge, one-word tooltip), or refuse to Save while a rule has no value; never drop it quietly. Make the example text look clearly like an example.
+**Brief.** Files: the Workflow step rule editors. Tests: save with an empty expected value keeps the rule or blocks the save, and shows the marker.
+
+### UX-run-colour-vocabulary One colour meaning for every run result
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** the bars of Workflow steps that have no rules use yellow for 4xx answers while their dots use red for the same answers, so one result reads two ways.
+**Recommended shape:** one vocabulary everywhere: green means the rules held, red means failed, amber means check this. Colour the bars the same way as the dots.
+**Brief.** Files: the Workflow run timeline and thread chips. Tests: a step without rules and a 4xx answer gives the same colour on the bar and the dot.
+
+### UX-move-empty-new-folder A New folder button inside the empty Move to… dialog
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** when a project has no folders, the Move to… dialog shows "No folders yet" with a tooltip saying where to make one, so the dialog is a dead end.
+**Recommended shape:** put a **New folder** button inside the empty state; it creates the folder and moves the endpoint into it.
+**Brief.** Files: `EndpointMoveDialog.tsx`, the folder create hook. Tests: the button creates a folder and the endpoint ends up in it.
+
+### UX-palette-import-export-commands Import and Export to Postman as Search everywhere commands
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** typing "export" or "import" in Search everywhere finds nothing, although both live in the top bar's Import / Export menu.
+**Recommended shape:** add two commands, **Import**, **Export to Postman**, that open the same dialogs.
+**Brief.** Files: the command palette's command list. Tests: typing each word shows the command and Enter opens the dialog.
+
+### UX-export-menu-names-project The Export menu entry names the project it exports
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** the top bar's Import / Export menu exports the selected project, which may not be the project of the tab on screen, so the user can export the wrong one.
+**Recommended shape:** label the entry **Export to Postman · <project name>** (truncated, full name in a tooltip).
+**Brief.** Files: the top bar's Import / Export menu. Tests: the entry shows the selected project's name.
+
+### UX-import-preview-maximize-and-counts Import preview: Maximize makes the tree taller, folder counts follow the search
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** in the import preview, the Maximize button does not make the tree taller (it stays about six rows), and when a search shows one row under a folder, the folder still shows its full count (2/2).
+**Recommended shape:** Maximize gives the tree the room; a folder's count follows what the search shows.
+**Brief.** Files: the import preview tree component. Tests: Maximize changes the tree's height class; a search changes the folder count.
+
+### UX-enter-sends-with-empty-variable-hint Enter must not send while the {{ popup is only a hint
+**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Problem:** with no variables defined, typing `{{` opens a popup that is only a hint ("No variables defined yet…"), and Enter then sends the request instead of being swallowed by the popup.
+**Recommended shape:** while that hint is open, Enter closes it and does nothing else; a second Enter sends.
+**Brief.** Files: `VariableInput.tsx`, `URLBar.tsx`. Tests: Enter with the hint open does not send.
