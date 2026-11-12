@@ -13,6 +13,7 @@ You implement **one plan** from `docs/plans/`. The plan was written by a stronge
    - one frontend test file while you work: `docker compose run --rm --no-deps -T frontend-check npx vitest run <path from frontend/, e.g. src/lib/x.test.ts>`
    - one backend test class: `docker compose exec -T app php artisan test --filter=<TestClass>`
    - everything your change touches: `scripts/verify.sh` (never `--full`; the runner checks the whole item after you)
+   - **In a lane** (your prompt says so; your folder is under `../api-workspace-lanes/`): `docker compose` does not reach your files there, so the two single-test commands become `scripts/lane.sh run . fe npx vitest run <path from frontend/>` and `scripts/lane.sh run . php php artisan test --filter=<TestClass>`, wherever the plan or this card writes the `docker compose` form. `scripts/verify.sh` is the same. Never run `docker compose` from the lane, and never test from the main checkout.
 5. After your last edit, run `scripts/verify.sh` once. Fix what it reports at the cause. Run only one test process at a time. A test that `verify.sh` runs is yours, even in a file you didn't edit: it was picked because your change relates to it. Never call a failure "pre-existing" and never use `git stash` to check (the stash stack is shared and blocked): fix it, or after three honest attempts stop with BLOCKED, naming the exact command and error.
 6. Update the docs the plan lists.
 7. Stop anything you started (dev servers, watchers) before the final `scripts/verify.sh`. Leave Docker running.

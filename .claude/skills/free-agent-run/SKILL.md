@@ -106,3 +106,7 @@ After the last item. Product review and the live UI walk judge what a user sees,
    - Verification (the full suite), review outcome per item, the end-of-run product review and UI walk.
    - Decisions made without asking.
    - **Needs you:** parked or failed items with stash names and any dev-DB migrations, open findings, product questions, items you couldn't dispatch and why.
+
+## Lanes
+
+To build disjoint items side by side, run each item's runner inside its own lane with `cd <lane dir> && FREE_AGENT_LANE=<id> scripts/free-agent-run.sh <id>`: per-lane state in `.git/free-agent/lanes/<id>/`, commits on `lane/<id>`, and its idle check and kills only see OpenCode processes working in that lane. Run the plain `--ensure-idle` once before the first lane starts; after that, every `--ensure-idle` this skill asks for runs inside the lane as `FREE_AGENT_LANE=<id> scripts/free-agent-run.sh --ensure-idle` (the plain one answers `BUSY` while a lane's runner works). Squash in the lane and land with `scripts/lane.sh land <id>` instead of `git branch -f main`. Full rules: the `lanes` skill.

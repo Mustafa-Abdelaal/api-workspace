@@ -21,7 +21,8 @@ const STASH = /(^|[\s;&|("'/])git(\s+-\S+(\s+[^-\s]\S*)?)*\s+stash(\s|$|["'])/
 // Frontend tests pass only in the frontend-check container (the dev-server `frontend` container and the host
 // have a different API base URL, so MSW matches nothing and page tests fail for no reason).
 const FRONTEND_TEST = /(^|\s)(npx\s+vitest|vitest\s+(run|related)|(npm|pnpm|yarn)\s+(run\s+)?test)\b/
-const IN_CHECK_CONTAINER = /\bdocker\s+compose\s+run\b.*\sfrontend-check\s/
+// In a lane (a separate worktree, scripts/lane.sh) the same container is reached as `scripts/lane.sh run <lane|.> fe`.
+const IN_CHECK_CONTAINER = /\bdocker\s+compose\s+run\b.*\sfrontend-check\s|(^|\s)(\.\/)?scripts\/lane\.sh\s+run\s+\S+\s+fe\s/
 // Heredoc bodies (commit messages, file contents) are data, not commands.
 const stripHeredocs = (cmd) => cmd.replace(/(<<-?\s*['"]?(\w+)['"]?[^\n]*\n)[\s\S]*?\n\s*\2(?=\n|$)/g, "$1")
 
@@ -79,7 +80,7 @@ export default {
             block("git stash is not for this agent (the stash stack is shared). To check whether a failure is older than your change, don't: report it under \"Found along the way\" with the exact command and error.")
           }
           if (FRONTEND_TEST.test(segment) && !IN_CHECK_CONTAINER.test(segment)) {
-            block("frontend tests only pass in the frontend-check container. Run scripts/verify.sh, or one file with: docker compose run --rm --no-deps -T frontend-check npx vitest run <file>")
+            block("frontend tests only pass in the frontend-check container. Run scripts/verify.sh, or one file with: docker compose run --rm --no-deps -T frontend-check npx vitest run <file> (in a lane: scripts/lane.sh run . fe npx vitest run <file>)")
           }
           for (const m of segment.matchAll(SHELL_WRITE)) {
             if (FORBIDDEN_IN_SHELL.test(m[0])) {

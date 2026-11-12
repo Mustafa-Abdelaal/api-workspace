@@ -182,3 +182,7 @@ After the last batch:
    - Decisions made without asking.
    - **Needs you:** every parked question with options and a recommendation, the product reviews' questions for the owner, failed items with their stash names and any dev-DB migrations, and open review findings.
    - **Product:** backlog proposals the product reviews made this run, one line each (workers wrote them into `docs/backlog.md` and `docs/product/priorities.md` as *proposed*).
+
+## Parallel lanes
+
+Batches whose files are disjoint can run at the same time, each in its own git worktree ("lane") with one worker, sharing the Docker stack: the `lanes` skill says which items qualify (never the hot shared files, dependency changes or migrations), how many lanes the machine takes (`scripts/lane.sh doctor`; two by default), the worker prompt additions, and the landing order (`scripts/lane.sh land <id>`, one at a time; a conflict leaves the lane untouched for a serial retry). The queue's one full run still happens in the main checkout at the end (§4).

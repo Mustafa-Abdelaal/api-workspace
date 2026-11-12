@@ -30,6 +30,13 @@
 #   docker compose run --rm --no-deps -T frontend-check npx vitest run <file>
 # VERIFY_TEST_WORKERS=<n> sets the Vitest worker count; VERIFY_MEM_LIMIT the container's memory cap (8g).
 #
+# Run from any other git worktree (a parallel lane, scripts/lane.sh), it checks THAT tree, not the main
+# checkout the running stack bind-mounts: PHP and Node run in one-off containers with the tree mounted, the
+# main checkout's vendor/ and the stack's node_modules volumes shared read-only, against the shared MySQL
+# but the tree's own test database (api_workspace_test_<worktree>, created on demand). The lock is the
+# tree's own; only Vitest, the memory-heavy step, waits for one global slot (main checkout included).
+# There VERIFY_MEM_LIMIT defaults to 4g and VERIFY_PHP_MEM_LIMIT (the PHP container's cap) to 2g.
+#
 # Exit 0 = all applicable checks passed. Exit 1 = at least one failed (details on stdout).
 # Checks that don't apply to the file set are skipped, never silently passed.
 
@@ -59,6 +66,11 @@ cd "$ROOT" || exit 2
 LOG_DIR="$(git rev-parse --git-dir)/verify-logs"
 mkdir -p "$LOG_DIR"
 STATE_DIR="$(git rev-parse --git-dir)/claude-verify"
+
+# The stack (docker-compose.yml) bind-mounts the main checkout. Any other worktree is checked in containers
+# of its own (TREE_MODE=1, see the tree_* helpers below), so a run never checks code it wasn't given.
+MAIN_ROOT="$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)"
+TREE_MODE=0; [ "$(pwd -P)" = "$MAIN_ROOT" ] || TREE_MODE=1
 
 # The code a verification run is about: what it can fail on. Nothing else (docs, .idea, notes) takes
 # part in deciding whether a green run still applies.
@@ -129,9 +141,12 @@ if [ $PLAN = 1 ]; then
   exit 0
 fi
 
-# One run at a time, across worktrees too: every run shares the app container and the MySQL test
-# DB (RefreshDatabase). Bounded wait, so a long manual --full run can't hang a hook forever.
+# One run at a time in the main checkout: those runs share the app container and the MySQL test DB
+# (RefreshDatabase). A worktree's run has its own containers and test DB, so its lock is its own (one run per
+# tree); Vitest is the only step that waits for the other trees (vitest_slot). Bounded wait, so a long manual
+# --full run can't hang a hook forever.
 LOCK="$(git rev-parse --git-common-dir)/verify.lock"
+[ $TREE_MODE = 1 ] && LOCK="$(git rev-parse --git-dir)/verify.lock"
 exec 9>"$LOCK"
 if ! flock -w 300 9; then
   echo "verify.sh: another verification run has held $LOCK for 5 minutes — wait for it to finish, then retry."
@@ -199,6 +214,11 @@ test_workers() {
   [ "$by_cpu" -lt 2 ] && by_cpu=2
   by_mem=$(( (avail_mb - 1536 - 300) / 600 ))
   workers=$(( by_cpu < by_mem ? by_cpu : by_mem ))
+  if [ $TREE_MODE = 1 ]; then # and what fits the container's own cap (VERIFY_MEM_LIMIT, in g): 6 workers
+    # reached the whole 4g cap in a full run (measured 2026-11-11), so 700 MB a worker inside the cap.
+    local cap="${VERIFY_MEM_LIMIT:-4g}"; cap="${cap%[gG]}"
+    case "$cap" in *[!0-9]*|'') ;; *) [ $(( (cap * 1024 - 300) / 700 )) -lt "$workers" ] && workers=$(( (cap * 1024 - 300) / 700 )) ;; esac
+  fi
   [ "$workers" -gt $(( cores - 1 )) ] && workers=$(( cores - 1 ))
   [ "$workers" -lt 1 ] && workers=1
   WORKERS="$workers"
@@ -211,11 +231,92 @@ fe() {
   local flags=()
   while [ "$1" != "--" ]; do flags+=("$1"); shift; done
   shift
+  if [ $TREE_MODE = 1 ]; then tree_fe "${flags[@]}" -- nice -n 10 "$@"; return; fi
   docker compose run --rm --no-deps -T "${flags[@]}" frontend-check nice -n 10 "$@"
 }
 
+# A command where the backend lives: the app container (main checkout) or a one-off one on this tree.
+php_run() {
+  if [ $TREE_MODE = 1 ]; then tree_php "$@"; return; fi
+  docker compose exec -T app "$@"
+}
+
 container_up() {
+  if [ $TREE_MODE = 1 ]; then tree_backend_ready; return; fi
   docker compose ps --status running --services 2>/dev/null | grep -qx app
+}
+
+# ---------------------------------------------------------------- tree mode (any worktree but the main checkout)
+# The running stack's names: compose fixes the MySQL container's name, the rest follows from its project.
+STACK_MYSQL=api-workspace-mysql
+TREE_NAME="$(basename "$(git rev-parse --git-dir)")"
+# Keep in sync with lane_db() in scripts/lane.sh.
+TREE_DB="api_workspace_test_$(printf '%s' "$TREE_NAME" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9\n' '_')"; TREE_DB="${TREE_DB:0:64}"
+stack_project() { docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$STACK_MYSQL" 2>/dev/null; }
+
+tree_backend_ready() { # the shared MySQL is up and this tree can use the main checkout's vendor/
+  STACK_PROJECT="$(stack_project)"
+  if [ "$(docker inspect -f '{{.State.Health.Status}}' "$STACK_MYSQL" 2>/dev/null)" != healthy ] || [ -z "$STACK_PROJECT" ]; then
+    echo "verify: this worktree's backend checks use the shared MySQL — start the stack in $MAIN_ROOT: docker compose up -d"
+    return 1
+  fi
+  if [ ! -f "$ROOT/backend/vendor/autoload.php" ] && ! cmp -s "$ROOT/backend/composer.lock" "$MAIN_ROOT/backend/composer.lock"; then
+    echo "verify: backend/composer.lock differs from the main checkout's, so the shared vendor/ doesn't match this tree. Change dependencies in the main checkout, not in a lane."
+    return 1
+  fi
+  mkdir -p "$ROOT/backend/vendor"   # the mount point, made by us so Docker doesn't make it as root
+  docker exec -e DBN="$TREE_DB" "$STACK_MYSQL" sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "CREATE DATABASE IF NOT EXISTS \`$DBN\`"' >/dev/null 2>&1 \
+    || { echo "verify: could not create this tree's test database $TREE_DB"; return 1; }
+}
+
+tree_php() {
+  # Process env exactly as the app container's (backend/.env over .env.testing's own keys); the database is
+  # this tree's own through DB_URL, which wins over the DB_DATABASE that tests/bootstrap.php pins.
+  local env=() vendor=()
+  [ -f "$MAIN_ROOT/backend/.env.testing" ] && env+=(--env-file "$MAIN_ROOT/backend/.env.testing")
+  env+=(--env-file "$MAIN_ROOT/backend/.env")
+  [ -f "$ROOT/backend/vendor/autoload.php" ] || vendor=(-v "$MAIN_ROOT/backend/vendor:/var/www/html/vendor:ro")
+  docker run --rm --network "${STACK_PROJECT}_app" --label "api-workspace.tree=$TREE_NAME" \
+    --memory "${VERIFY_PHP_MEM_LIMIT:-2g}" --user "$(id -u):$(id -g)" "${env[@]}" -e TREE_DB="$TREE_DB" \
+    -v "$ROOT/backend:/var/www/html" "${vendor[@]}" -w /var/www/html api-workspace-app \
+    sh -c 'cred="$(php -r "echo rawurlencode((string) getenv(\"DB_USERNAME\")), \":\", rawurlencode((string) getenv(\"DB_PASSWORD\"));")"
+      export DB_URL="mysql://$cred@${DB_HOST:-mysql}:${DB_PORT:-3306}/$TREE_DB"; exec "$@"' sh "$@"
+}
+
+tree_fe_ready() { # this tree's package locks are the ones the shared node_modules volumes were installed from
+  STACK_PROJECT="$(stack_project)"
+  [ -n "$STACK_PROJECT" ] || { echo "verify: this worktree's frontend checks use the stack's node_modules volumes — start the stack in $MAIN_ROOT: docker compose up -d"; return 1; }
+  local f
+  for f in frontend/package-lock.json package-lock.json; do
+    cmp -s "$ROOT/$f" "$MAIN_ROOT/$f" || { echo "verify: $f differs from the main checkout's, so the shared node_modules don't match this tree. Change dependencies in the main checkout, not in a lane."; return 1; }
+  done
+  mkdir -p "$ROOT/node_modules" "$ROOT/frontend/node_modules"   # mount points, made by us (not as root)
+}
+
+tree_fe() { # docker flags… -- command…: the frontend-check service's container, on this tree
+  local flags=()
+  while [ "$1" != "--" ]; do flags+=("$1"); shift; done
+  shift
+  # node_modules shared read-only (a write would change the main checkout's packages); tsc's build info,
+  # Vite's cache and its bundled config, the only things the checks write there, go to throwaway tmpfs
+  # (their directories exist in the volume: the main checkout's own runs made them).
+  docker run --rm --label "api-workspace.tree=$TREE_NAME" --memory "${VERIFY_MEM_LIMIT:-4g}" \
+    -v "$ROOT:/workspace" \
+    -v "${STACK_PROJECT}_root-node-modules:/workspace/node_modules:ro" \
+    -v "${STACK_PROJECT}_frontend-node-modules:/workspace/frontend/node_modules:ro" \
+    --tmpfs /workspace/frontend/node_modules/.tmp:rw,mode=1777 \
+    --tmpfs /workspace/frontend/node_modules/.vite:rw,mode=1777 \
+    --tmpfs /workspace/frontend/node_modules/.vite-temp:rw,mode=1777 \
+    -w /workspace/frontend "${flags[@]}" api-workspace-frontend "$@"
+}
+
+# Vitest is the step that needs memory (a worker peaks near 560 MB): one Vitest run at a time across the main
+# checkout and every worktree, so parallel lanes never stack them. Uncontended (no lanes), it never waits.
+vitest_slot() {
+  exec 8>"$(git rev-parse --git-common-dir)/verify.lock-vitest"
+  flock -w 1200 8 && return 0
+  echo "verify: another tree's Vitest run has held $(git rev-parse --git-common-dir)/verify.lock-vitest for 20 minutes — retry when it ends."
+  return 1
 }
 
 strip_backend_prefix() { sed 's#^backend/##'; }
@@ -262,7 +363,7 @@ select_backend_tests() {
 if [ $RUN_BACKEND = 1 ]; then
   if ! container_up; then
     FAILED+=("backend (container down)")
-    echo "verify: backend checks need the app container — run: docker compose up -d"
+    [ $TREE_MODE = 1 ] || echo "verify: backend checks need the app container — run: docker compose up -d"
   else
     if [ "$MODE" = full ]; then
       PINT_TARGETS=()
@@ -273,26 +374,26 @@ if [ $RUN_BACKEND = 1 ]; then
       # Pint's own reformatting is part of the checked code; any other change since the start is not,
       # so FP_START moves only if nothing else changed before Pint ran.
       FP_BEFORE_PINT="$(tree_identity)"
-      docker compose exec -T app ./vendor/bin/pint "${PINT_TARGETS[@]}" >/dev/null 2>&1 || true
+      php_run ./vendor/bin/pint "${PINT_TARGETS[@]}" >/dev/null 2>&1 || true
       [ "$FP_BEFORE_PINT" = "$FP_START" ] && FP_START="$(tree_identity)"
     fi
     if [ "$MODE" = full ] || [ ${#PINT_TARGETS[@]} -gt 0 ]; then
-      run_check "pint" docker compose exec -T app ./vendor/bin/pint --test "${PINT_TARGETS[@]}"
+      run_check "pint" php_run ./vendor/bin/pint --test "${PINT_TARGETS[@]}"
     fi
-    if docker compose exec -T app test -f vendor/bin/phpstan; then
-      run_check "phpstan" docker compose exec -T app ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+    if php_run test -f vendor/bin/phpstan; then
+      run_check "phpstan" php_run ./vendor/bin/phpstan analyse --no-progress --memory-limit=1G
     else
       FAILED+=("phpstan (not installed)")
       echo "verify: phpstan missing — run: docker compose exec app composer install"
     fi
     if [ "$MODE" = full ]; then
-      run_check "phpunit" docker compose exec -T app php artisan test --compact
+      run_check "phpunit" php_run php artisan test --compact
     else
       select_backend_tests
       if [ $BACKEND_ALL = 1 ]; then
-        run_check "phpunit" docker compose exec -T app php artisan test --compact
+        run_check "phpunit" php_run php artisan test --compact
       elif [ -n "$BACKEND_TESTS" ]; then
-        run_check "phpunit (related)" docker compose exec -T app php artisan test --compact --filter="$BACKEND_TESTS"
+        run_check "phpunit (related)" php_run php artisan test --compact --filter="$BACKEND_TESTS"
       else
         [ $QUIET = 1 ] || echo "verify: phpunit … skipped — no test class names a changed class; the whole suite runs in the feature's --full run"
       fi
@@ -305,6 +406,8 @@ if [ $RUN_FRONTEND = 1 ]; then
   if ! docker info >/dev/null 2>&1; then
     FAILED+=("frontend (docker not running)")
     echo "verify: the frontend checks run in the frontend-check container — start Docker"
+  elif [ $TREE_MODE = 1 ] && ! tree_fe_ready; then
+    FAILED+=("frontend (shared node_modules)")
   else
     mapfile -t FE_TARGETS < <(printf '%s\n' "$FE_SRC" | grep . | strip_frontend_prefix)
     if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
@@ -314,14 +417,19 @@ if [ $RUN_FRONTEND = 1 ]; then
     fi
     # tsc -b, never bare tsc: frontend/tsconfig.json is a composite root and bare tsc checks nothing.
     run_check "tsc (frontend)" fe -- npx tsc -b
-    # Free memory is read now, after eslint and tsc have exited; the load was read at start.
-    test_workers
-    [ $QUIET = 1 ] || echo "verify: vitest workers: $WORKERS ($TEST_WORKERS_NOTE)"
-    if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
-      run_check "vitest" fe -e VITEST_NO_STACK=1 -- npx vitest run --maxWorkers="$WORKERS"
+    if ! vitest_slot; then
+      FAILED+=("vitest (busy)")
     else
-      # Runs every test whose import graph reaches a changed file (changed test files included).
-      run_check "vitest (related)" fe -e VITEST_NO_STACK=1 -- npx vitest related --run --passWithNoTests --maxWorkers="$WORKERS" "${FE_TARGETS[@]}"
+      # Free memory is read now, after eslint and tsc have exited and the Vitest slot is ours; the load was read at start.
+      test_workers
+      [ $QUIET = 1 ] || echo "verify: vitest workers: $WORKERS ($TEST_WORKERS_NOTE)"
+      if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
+        run_check "vitest" fe -e VITEST_NO_STACK=1 -- npx vitest run --maxWorkers="$WORKERS"
+      else
+        # Runs every test whose import graph reaches a changed file (changed test files included).
+        run_check "vitest (related)" fe -e VITEST_NO_STACK=1 -- npx vitest related --run --passWithNoTests --maxWorkers="$WORKERS" "${FE_TARGETS[@]}"
+      fi
+      exec 8>&-
     fi
   fi
 fi
@@ -331,6 +439,8 @@ if [ $RUN_E2E = 1 ]; then
   if ! docker info >/dev/null 2>&1; then
     FAILED+=("e2e (docker not running)")
     echo "verify: the e2e type-check runs in the frontend-check container — start Docker"
+  elif [ $TREE_MODE = 1 ] && ! tree_fe_ready; then
+    FAILED+=("e2e (shared node_modules)")
   else
     run_check "tsc (e2e)" fe -w /workspace -e NPM_CI_FLAGS=--ignore-scripts -- npx tsc --noEmit -p tsconfig.json
   fi
@@ -341,7 +451,8 @@ if [ ${#FAILED[@]} -gt 0 ]; then
   echo "verify: FAILED — ${FAILED[*]}"
   [ ${#PASSED[@]} -gt 0 ] && echo "verify: passed — ${PASSED[*]}"
   case " ${FAILED[*]} " in
-    *vitest*) echo "verify: Vitest ran without JS stack frames — to see them, re-run only the failing file: docker compose run --rm --no-deps -T frontend-check npx vitest run <file>" ;;
+    *vitest*) if [ $TREE_MODE = 1 ]; then echo "verify: Vitest ran without JS stack frames — to see them, re-run only the failing file: scripts/lane.sh run $ROOT fe npx vitest run <file>"
+              else echo "verify: Vitest ran without JS stack frames — to see them, re-run only the failing file: docker compose run --rm --no-deps -T frontend-check npx vitest run <file>"; fi ;;
   esac
   exit 1
 fi

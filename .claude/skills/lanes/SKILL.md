@@ -1,0 +1,92 @@
+---
+name: lanes
+description: Run several implementation slices at once, each in its own git worktree ("lane") on its own branch with one agent, sharing the one Docker stack, and land them one by one on local main (never pushed). Use when a coordinator (batch-run, free-agent-run) has two or more queued items that touch disjoint files and wants them built in parallel; scripts/lane.sh does the mechanics.
+argument-hint: "<items that can run side by side>"
+---
+
+# Skill: lanes
+
+A **lane** is a git worktree at `../<repo>-lanes/<id>` on branch `lane/<id>`, cut from local `main` (or another local branch, the lane's *base*). One agent works in one lane. When it is done the coordinator **lands** the lane: the base branch is fast-forwarded to it. Nothing is pushed.
+
+All lanes share the running Docker stack (the main checkout's `docker compose up -d`). `scripts/verify.sh`, run inside a lane (by hand, by the pre-commit hook, by `scripts/lane.sh verify`), checks **the lane's own files**, not the main checkout the stack bind-mounts:
+
+- PHP (Pint, PHPStan, PHPUnit) runs in a one-off container of the `api-workspace-app` image with the lane's `backend/` mounted, the main checkout's `backend/vendor` mounted read-only, the main checkout's `backend/.env` as its environment, and the lane's **own test database** `api_workspace_test_<lane>` in the shared MySQL (created on demand; `DB_URL` points PHPUnit at it, so `tests/bootstrap.php` stays untouched).
+- ESLint, `tsc -b` and Vitest run in a one-off container of the `api-workspace-frontend` image with the lane mounted at `/workspace` and the stack's two `node_modules` volumes mounted **read-only** (tsc's build info and Vite's caches go to throwaway tmpfs).
+- Each lane has its own verify lock and its own record of green runs (both live in the lane's git dir), so a green run in one lane never counts for another. Only Vitest waits for a global slot (`.git/verify.lock-vitest`), shared with the main checkout, so two Vitest runs never stack.
+
+The dev database, the main checkout's test database `api_workspace_test` and the main checkout's files are never touched by a lane's checks.
+
+## Commands
+
+```bash
+scripts/lane.sh doctor                 # Docker, MySQL, images, volumes, free memory and how many lanes fit now
+scripts/lane.sh new <id> [base]        # worktree + branch lane/<id> from base (main), env files, test DB
+scripts/lane.sh verify <id> [--fix …]  # verify.sh in the lane (same flags as verify.sh)
+scripts/lane.sh land <id>              # fast-forward base to the lane; rebases + re-checks first if base moved
+scripts/lane.sh rm <id>                # worktree, branch (only if landed), the lane's test DB
+scripts/lane.sh status                 # every lane: ahead/behind its base, uncommitted files, test DB
+scripts/lane.sh prune                  # drop test DBs whose worktree is gone (any worktree's, not just lanes')
+scripts/lane.sh run <id> php|fe <cmd>  # one command in the lane's containers, e.g. fe npx vitest run <file>
+```
+
+Lane ids: 1–31 lower-case letters, digits, dashes (`a`, `b`, `item-12`).
+
+## How many lanes
+
+**Two by default, three at most, and only if `scripts/lane.sh doctor` says three fit right now.** Measured on this machine (8 cores, 15 GB, the stack up at about 1 GB): see "Memory" below. The agents themselves (a Claude session or an OpenCode run, about 0.5–0.8 GB each) count too. CPU, not memory, is what makes a third lane slow: 8 cores shared by Vitest's workers, two `tsc` runs and two PHP suites means each check runs longer, and the slowest page tests sit near their 15 s timeout under load (see the memory note on slow tests). If a lane's Vitest run times out while others run, rerun that lane's verify alone before calling it a failure.
+
+## Which items may run side by side
+
+Lanes merge by fast-forward, one at a time; a later lane is rebased onto what landed before it. That only works without a fight when the lanes touch **different files**. Before dispatching:
+
+1. List each item's files (its plan's `Touches:` line, or the worker's own estimate of the files it will change). Two items go in parallel lanes only if those lists are **disjoint**.
+2. **Always serialize** (one lane, or the main checkout, one after another) items that touch the hot files many features edit:
+   - `frontend/src/features/request/components/RequestPanel.tsx`, `ResponseBodyView*`, `ResponsePanel*`, `BodyEditor.tsx`, `VariableInput.tsx`
+   - `frontend/src/lib/store.ts`, `frontend/src/types/*.ts`, `frontend/src/test/handlers*` (MSW defaults every test uses), `frontend/src/test/setup.ts`
+   - `backend/routes/api.php`, anything under `backend/database/migrations/` (two lanes adding migrations race for the same dev DB)
+   - the docs every slice updates: `docs/sync-state.md`, `docs/product/feedback.md`, `docs/product/shipped.md`, the phase doc's checkboxes. Where two parallel items would both update one of these, the **coordinator** writes those doc lines after landing, not the lane agents.
+3. **Never in a lane:** dependency changes (`composer.json/lock`, `package.json`, `package-lock.json`): the lanes share the main checkout's installed packages, and `verify.sh` refuses a lane whose lock file differs. Do those in the main checkout, alone, and start lanes after they land. Also never in a lane: migrations that must be applied to the dev DB to be tried live, and anything that needs the Playwright browser (one browser, one dev server, both on the main checkout).
+4. Items with `Depends on:` run after what they depend on has **landed**, in a lane cut afterwards.
+
+## The loop (coordinator)
+
+1. `scripts/lane.sh doctor` must pass. Note the lane count it prints. The main checkout stays on `main`, clean (stash the owner's work first, as batch-run §1 says): it is where lanes land.
+2. Pick up to that many items whose files are disjoint (above). For each: `scripts/lane.sh new <id>`.
+3. Dispatch one worker per lane **in the same message**, each with `run_in_background`. The worker prompt is batch-run's, plus:
+   - "Work only in `<lane dir>`: `cd` there first, every path is under it. Never edit the main checkout or another lane. Run `scripts/verify.sh --fix` in the lane (it checks this lane's files). For one test while you work: `scripts/lane.sh run . php php artisan test --filter=<TestClass>` or `scripts/lane.sh run . fe npx vitest run <path from frontend/>`; do not run `scripts/lane.sh` otherwise. Never run `docker compose` from the lane (it reaches no stack there) and never test from the main checkout. Commit on branch `lane/<id>` (the hooks run as usual). Do not push, do not land."
+   - CLAUDE.md §1a's stop-what-you-start rule, restated.
+   - A free item instead runs the free agent in the lane: `cd <lane dir> && FREE_AGENT_LANE=<id> scripts/free-agent-run.sh <plan-id>` (see free-agent-run "Lanes").
+4. Review each finished lane as batch-run §2 says, with `git -C <lane dir> diff <base>..lane/<id>`; fixes are made in the lane.
+5. **Land in the order the items finished**, one at a time: `scripts/lane.sh land <id>`.
+   - `LANDED`: base moved (fast-forward). If the base had moved since the lane started, the lane was first rebased onto it and the related checks (the base's `verify.sh` on the whole lane diff) ran again; a failure there leaves the lane rebased and **not** landed: fix it in the lane, verify, land again.
+   - `CONFLICT` (exit 3): the rebase was aborted, the lane is exactly as before and nothing landed. Don't resolve it in a hurry: let the remaining lanes land first, then hand this lane to one worker ("rebase `lane/<id>` onto `<base>` in `<lane dir>`, resolve the conflicts in these files, `scripts/verify.sh --fix`, commit") and land again. A second conflict on the same lane: set it aside and put it on *Needs you*.
+   - The main checkout has local edits the fast-forward would overwrite: git refuses and nothing changes. Find out whose they are before anything else.
+6. `scripts/lane.sh rm <id>` after landing (it keeps an unlanded branch and refuses a lane with uncommitted work). Then cut the next lane from the new `main` for the next item.
+7. At the end of the queue, the one full run (`scripts/verify.sh --full`) runs **in the main checkout**, as batch-run §4 says: the lanes only ever ran related checks, and only the full run sees every landed item together. `scripts/lane.sh status` shows nothing left, `scripts/lane.sh doctor` shows no orphan test DB (otherwise `scripts/lane.sh prune`).
+
+## With batch-run --free
+
+The free agent's runner works in a lane with `FREE_AGENT_LANE=<id>` set (and only then): its state goes to `.git/free-agent/lanes/<id>/` in the shared git dir, the bad-models list stays shared, it commits on `lane/<id>`, it judges staleness against the lane's base, and it only sees and stops OpenCode processes whose working directory is that lane. The coordinator still runs the plain `scripts/free-agent-run.sh --ensure-idle` (no lane) **once before the first lane starts**, so the owner's rule that nothing works while OpenCode is open still holds. While lanes work, the plain form only answers `BUSY` (it sees the lanes' runners and stops nothing); every `--ensure-idle` free-agent-run asks for after a result runs **in that lane**: `cd <lane dir> && FREE_AGENT_LANE=<id> scripts/free-agent-run.sh --ensure-idle`, which stops only that lane's OpenCode. Never run a free-agent item in the main checkout while lanes run (each side's runner refuses to start while the other works). The free agent in a lane runs single tests through `scripts/lane.sh run . …` (docs/plans/AGENT.md step 4; the OpenCode guard allows that form). `land` refuses to move `main` unless the main checkout is on `main` with no uncommitted changes to tracked files, so it never moves `main` under a run sitting on `free/<token>`. The squash before landing happens in the lane (`git -C <lane dir> reset --soft START`, commit there), then `scripts/lane.sh land <id>` instead of `git branch -f main`.
+
+## Memory (measured 2026-11-11)
+
+From `docker stats` sampled every second and `/proc/meminfo` during real runs on this machine (8 cores, 15 GB RAM, about 11 GB available with the stack up and nothing else heavy running):
+
+| Run | Wall time | Peak container memory | Lowest host MemAvailable |
+| :--- | :--- | :--- | :--- |
+| One lane, related checks (one backend test file) | 27 s | PHP 0.5 GB | — |
+| One lane, related checks (one frontend test file) | 42 s | tsc 0.86 GB (cold: no build info) | 10.8 GB |
+| One lane, `--full` | 380 s | Vitest 4.1 GB (at its 4g cap, 6 workers), PHP 1.05 GB, tsc 0.89 GB | 6.96 GB (from 11.4) |
+| Two lanes at once, related checks | 83 s | 1.8 GB together | 9.55 GB |
+| Two lanes at once, `--full`, while the main checkout ran its own checks | 486 s and 680 s (the second waited for the Vitest slot) | each Vitest 4.1 GB, never at the same time; PHP 0.93 GB; tsc 0.9 GB | 6.29 GB (from 11.2) |
+
+So a lane costs about 1 GB while it checks (its checks run one after another), plus its agent (a Claude worker lives in the coordinator's process; an OpenCode run is estimated at 0.5 GB, not measured here), and the one Vitest run at a time costs 3–4 GB. `scripts/lane.sh doctor` turns that into a count: (MemAvailable − 1.5 GB reserve − 3 GB Vitest) / 1.5 GB per lane, at most 3. That is **2 lanes with about 7.6 GB available, 3 with 9.1 GB**; with the 6 GB the machine sometimes has free while other work runs, it says 1, and memory must be freed before a second lane. Load reached 6.4 on 8 cores with two lanes: a third lane mostly adds waiting (for CPU and for the Vitest slot), so 2 is the default and 3 is for queues of small, mostly backend items.
+
+Caps: the lane's Node container `VERIFY_MEM_LIMIT` (default **4g** in a lane, 8g in the main checkout; Vitest's worker count is held to what fits the cap), the lane's PHP container `VERIFY_PHP_MEM_LIMIT` (default **2g**; PHPStan runs with a 1 GB limit). A container that reaches its cap is killed inside its container (the check fails), never the machine.
+
+## When something is off
+
+- `verify: ... composer.lock differs` / `package-lock.json differs`: the lane changed dependencies. Not allowed in a lane (above).
+- `verify: ... start the stack`: the shared MySQL or the compose project isn't up. `docker compose up -d` in the main checkout (only if the session that owns it agrees: other agents use it).
+- `node_modules/.tmp missing` in doctor: the main checkout never ran the frontend checks on that volume; one `scripts/verify.sh` there with a frontend change creates them.
+- A Vitest run waits: another tree holds the Vitest slot (up to 20 minutes, then the check fails as `vitest (busy)`, which free-agent-run treats like its verify-lock BUSY case).

@@ -59,6 +59,15 @@ trap 'exit 143' TERM INT HUP
 
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT" || exit 2
 STATE="$(git rev-parse --git-dir)/free-agent"; mkdir -p "$STATE"
+# Lanes (scripts/lane.sh, the lanes skill): FREE_AGENT_LANE=<id>, run inside that lane's worktree, keeps the
+# state per lane under the shared git dir, commits on the branch lane/<id>, and sees and stops only the OpenCode
+# processes working in this worktree, so one lane never kills another lane's agent.
+LANE="${FREE_AGENT_LANE:-}"
+if [ -n "$LANE" ]; then
+  [[ $LANE =~ ^[a-z0-9][a-z0-9-]{0,30}$ ]] || { echo "FREE_AGENT_LANE '$LANE' is not a lane id" >&2; exit 2; }
+  [ "$(pwd -P)" = "$(cd "$(git rev-parse --git-common-dir)/.." && pwd -P)" ] && { echo "FREE_AGENT_LANE is set but this is the main checkout; run it in the lane's worktree" >&2; exit 2; }
+  STATE="$(git rev-parse --path-format=absolute --git-common-dir)/free-agent/lanes/$LANE"; mkdir -p "$STATE"
+fi
 TIMEOUT="${FREE_AGENT_TIMEOUT:-2700}"
 DEADLINE="${FREE_AGENT_DEADLINE:-$(( TIMEOUT * 2 ))}"
 ATTEMPTS="${FREE_AGENT_ATTEMPTS:-3}"
@@ -81,13 +90,19 @@ OC_FLAG=(--standalone); [ "${FREE_AGENT_SERVICE:-0}" = 1 ] && OC_FLAG=()
 oc_procs() {
   local p
   for p in $(pgrep -x opencode 2>/dev/null); do
-    ps -o args= -p "$p" 2>/dev/null | grep -qE '/opencode (run|serve)( |$)' && echo "$p"
+    ps -o args= -p "$p" 2>/dev/null | grep -qE '/opencode (run|serve)( |$)' || continue
+    # In a lane: only the ones working in this worktree.
+    if [ -n "$LANE" ]; then case "$(readlink "/proc/$p/cwd" 2>/dev/null)/" in "$(pwd -P)"/*) ;; *) continue ;; esac; fi
+    echo "$p"
   done
   return 0
 }
 active_runs() { # "<id> <runner pid>" for every runner that is still alive
-  local f r
-  for f in "$STATE"/*.run; do
+  local f r fa
+  # Plus the runners that kill each other's OpenCode: without a lane, every lane's (the plain sweep would stop
+  # their agents); in a lane, the main checkout's (its sweep stops every OpenCode). Other lanes don't count.
+  fa="$(git rev-parse --path-format=absolute --git-common-dir)/free-agent"
+  for f in "$STATE"/*.run $([ -n "$LANE" ] && echo "$fa"/*.run || echo "$fa"/lanes/*/*.run); do
     [ -f "$f" ] || continue
     r="$(sed -n 's/^runner=//p' "$f")"
     [ -n "$r" ] && kill -0 "$r" 2>/dev/null && tr '\0' ' ' < "/proc/$r/cmdline" 2>/dev/null | grep -q 'free-agent-run' \
@@ -100,7 +115,7 @@ stop_leftovers() { # kill stray agent runs, then stop the background service
   local p
   for p in $(oc_procs); do kill -TERM "$p" 2>/dev/null; done
   [ -z "$(oc_procs)" ] || { sleep 2; for p in $(oc_procs); do kill -KILL "$p" 2>/dev/null; done; }
-  opencode service stop >/dev/null 2>&1 || true
+  [ -n "$LANE" ] || opencode service stop >/dev/null 2>&1 || true   # a lane leaves the shared service alone
 }
 meaningful_tail() { # the last line of agent output that says what it is doing
   sed 's/\x1b\[[0-9;]*m//g' "$1" 2>/dev/null | grep -avE '^(> build|Error:)|^[[:space:]]*$' | tail -1 | cut -c1-110
@@ -164,6 +179,7 @@ refuse() { echo "REFUSED $ID: $*"; exit 2; }
 # the owner to say so (FREE_AGENT_ALLOW_PAID=1, which no skill or agent ever sets).
 is_free() { [[ $1 =~ ^[A-Za-z0-9._/-]+(-free|:free)$ ]] || [ "${FREE_AGENT_ALLOW_PAID:-0}" = 1 ]; }
 BAD_FILE="$STATE/bad-models"   # "epoch|model|reason"; the coordinator deletes it at the start of a run
+[ -z "$LANE" ] || BAD_FILE="$(git rev-parse --path-format=absolute --git-common-dir)/free-agent/bad-models"   # one list for every lane
 mark_bad() { echo "$(date +%s)|$1|$2" >> "$BAD_FILE"; }
 is_bad() { # a model that failed within the last 45 minutes is skipped
   [ -f "$BAD_FILE" ] && awk -F'|' -v m="$1" -v cut="$(( $(date +%s) - 2700 ))" '$2==m && $1>cut {f=1} END{exit !f}' "$BAD_FILE"
@@ -192,7 +208,8 @@ others="$(active_runs | grep -v " $$\$" || true)"
 stray="$(oc_procs | tr '\n' ' ')"
 [ -z "$stray" ] || refuse "OpenCode is still running (pids $stray); wait for it, or run: scripts/free-agent-run.sh --ensure-idle"
 BRANCH="$(git rev-parse --abbrev-ref HEAD)"
-case "$BRANCH" in free/*) ;; *) refuse "on '$BRANCH'; the free agent only commits on a free/* branch" ;; esac
+# "lane/$LANE" is "lane/" without a lane, which no branch can be called.
+case "$BRANCH" in free/*|"lane/$LANE") ;; *) refuse "on '$BRANCH'; the free agent only commits on a free/* branch${LANE:+ or lane/$LANE}" ;; esac
 git diff --quiet HEAD -- || refuse "tracked files have uncommitted changes; stash or commit them first"
 [ -z "$(git ls-files -u)" ] || refuse "merge conflicts in the tree"
 if [ -n "$FIX_FILE" ]; then
@@ -219,6 +236,7 @@ if [ -z "$FIX_FILE" ]; then
   # cover them); commits of dependencies can also be passed in FREE_AGENT_IGNORE.
   STALE=""
   MAIN="$(git rev-parse --verify -q main >/dev/null && echo main || echo master)"
+  [ -z "$LANE" ] || MAIN="$(git config --get "lane.$LANE.base" || echo "$MAIN")"   # the branch the lane lands on
   POINT="$(git merge-base HEAD "$MAIN" 2>/dev/null || echo "$START")"
   # The coordinator moves local main along with the branch after every item, so the merge-base is HEAD
   # itself; the commit the branch was cut from (the oldest entry of its reflog) is where this run began.
@@ -293,7 +311,8 @@ else
   make_progress
   PROMPT="Read docs/plans/AGENT.md, then implement docs/plans/$ID.md exactly as the card says. Your progress file is $PROGRESS: it lists the plan's steps as tasks. Tick each task the moment it is done and write the differences from the plan and anything you find in it as you go. End with the RESULT line."
 fi
-RESUME_PROMPT="Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
+[ -z "$LANE" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says."
+RESUME_PROMPT="${LANE:+You work in a lane: run single tests the lane way (docs/plans/AGENT.md step 4). }Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
 
 pid=""; RESTORE_TO=""; MODEL=""
 heartbeat() { # phase [quiet] [limit] [tool]: what --status reports, refreshed every poll
