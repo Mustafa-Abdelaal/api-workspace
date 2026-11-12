@@ -1072,7 +1072,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-import-dto-field-writes | P3 | M | Power | DTO fields are written one request at a time; every progress line is announced. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-shortcut-map | P3 | S | Power | Duplicate "Search everywhere" key; no Postman column; desktop Ctrl+W swallowed silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-curl-import-form-file | P3 | S | Power | `--form f=@file` becomes literal text; `--data-urlencode` without -G becomes query params. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-export-findability | P3 | S | Both | Export only at the bottom of Settings → Overview; object URL revoked right after click. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-export-findability | P3 | S | Both | Export only at the bottom of Settings → Overview; object URL revoked right after click. **Shipped 2026-11-12.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-code-snippets | P3 | M | Power | Copy as cURL only; add fetch and Python requests (not SDK codegen). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-descriptions | P3 | S | Both | `info.description` isn't imported (the export writes it); markdown descriptions show raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-openapi-import-preview-paths | P3 | S | Power | The OpenAPI preview shows `{}` paths; show the original path. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |

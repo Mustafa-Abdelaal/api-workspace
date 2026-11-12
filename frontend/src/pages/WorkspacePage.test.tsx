@@ -386,7 +386,7 @@ describe('WorkspacePage', () => {
     await user.click(screen.getByRole('button', { name: 'Workflows' }))
 
     expect(useUIStore.getState().scenarioPanelTrigger).toBe(before + 1)
-    // (The top bar's own Import menu button is labelled "Import" too, so check the card itself.)
+    // (The top bar's own menu button is now labelled "Import / Export", so check the card itself rather than the top bar.)
     expect(screen.getByText('Import').closest('button')).toBeNull()
   })
 

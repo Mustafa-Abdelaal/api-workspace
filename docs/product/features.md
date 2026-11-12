@@ -77,3 +77,4 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Import environments and globals**, secrets as your own overrides, each environment's own host. (UX-postman-env-import)
 - **Token scripts become Extractions rules.** (c5a79ab)
 - **Export collection plus one environment file per shared environment**; credentials only when asked. (887ce4f)
+- **Export a project to Postman from the top bar's Import / Export menu** (selected project, Settings defaults — no values, no credentials), sharing the same download code as Project Settings; the file URL is revoked after a second so browsers don't cancel the download. (UX-export-findability)

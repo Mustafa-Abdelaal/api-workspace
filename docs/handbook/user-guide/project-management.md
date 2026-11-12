@@ -48,6 +48,8 @@ If you leave it empty, requests are built from a bare path with no host — you'
 
 At the bottom of the Overview tab, **Export Postman collection** downloads the project as `<project name>.postman_collection.json`, a Postman Collection v2.1 file, plus one `<environment name>.postman_environment.json` per environment. Import them together in Postman — or in Postboy's own **Import Postman / OpenAPI**, which brings the environments back by name — and the requests run against whichever environment you select. Your browser may ask to allow several downloads, and the desktop app may ask where to save each file. Every member can export, not just those with edit rights; the files contain nothing they can't already see. Your own private `local` environment and your personal overrides are never exported.
 
+The same export is also reachable from the top bar: **Import / Export** → **Export to Postman**. It exports the selected project with the same files and the Settings defaults (no variable values, no credentials). The **Include variable values** and **Include credentials too** checkboxes stay on this Overview tab.
+
 The file holds:
 
 - the folder tree, nested as it is in the sidebar;
@@ -398,7 +400,7 @@ Deleting an environment from the Variables panel also drops its contract, but de
 
 ### Importing an OpenAPI file
 
-You can also import an OpenAPI contract by hand: top bar → **Import** → **Import Postman / OpenAPI**, then drop an OpenAPI 3.x `.json` file. Both a plain OpenAPI document and the file `php artisan postboy:sync --output` writes are accepted. It goes through the same importer as a push, so everything under *What a push does* applies, with two differences: it acts as you, so you need edit rights on the project, and it never deletes endpoints itself, because a file may hold only one of several services in the project. **But in a project with an integration, the endpoints a file import creates don't last:** no push's contract has them, so the integration's next push (with its token) or the next contract removal permanently deletes them, unless an environment's push or the manual push includes them too.
+You can also import an OpenAPI contract by hand: top bar → **Import / Export** → **Import Postman / OpenAPI**, then drop an OpenAPI 3.x `.json` file. Both a plain OpenAPI document and the file `php artisan postboy:sync --output` writes are accepted. It goes through the same importer as a push, so everything under *What a push does* applies, with two differences: it acts as you, so you need edit rights on the project, and it never deletes endpoints itself, because a file may hold only one of several services in the project. **But in a project with an integration, the endpoints a file import creates don't last:** no push's contract has them, so the integration's next push (with its token) or the next contract removal permanently deletes them, unless an environment's push or the manual push includes them too.
 
 The dialog shows the document's title, version and how many operations and schemas it has. Choose where it goes:
 
@@ -413,7 +415,7 @@ Before anything is written, **What the import will do** shows how many endpoints
 
 ### Importing a Postman collection into a synced project
 
-A project with an integration has endpoints a push keeps in step with the code, so a Postman collection can't be imported as copies of them. Top bar → **Import** → **Import Postman / OpenAPI**, drop the collection, choose **Add to existing project** and the project: once Postboy has checked that the project is synced (Import stays disabled until then, with a **Retry** if the check fails), **Enrich synced endpoints** appears, ticked.
+A project with an integration has endpoints a push keeps in step with the code, so a Postman collection can't be imported as copies of them. Top bar → **Import / Export** → **Import Postman / OpenAPI**, drop the collection, choose **Add to existing project** and the project: once Postboy has checked that the project is synced (Import stays disabled until then, with a **Retry** if the check fails), **Enrich synced endpoints** appears, ticked.
 
 - **Matching.** Each request is paired with a synced endpoint that has the same method and a path that fits: the host and any leading `{{url}}` variable are ignored, `:id`, `{{id}}`, numbers and UUIDs count as parameters, and the path is compared from the end, so `/api/v1/items/search` fits `/{tenant}/api/v1/items/search`. A different word in the same place rules an endpoint out, and a parameter against a parameter beats a parameter against a word (`/items/{{id}}` goes to `/items/{id}`, not `/items/search`). Endpoints the contract no longer lists are never matched. A request paired in an earlier import goes straight back to the same endpoint while its method and path still fit. An endpoint remembers one request, so when several requests pair to the same endpoint (say **Login admin** and **Login cashier** on one login endpoint), the preview warns on their rows that re-importing adds their examples again; untick all but one to avoid duplicates.
 - **Matched, with a checkbox each.** Untick a request to leave it out (it gets no pairing either). A request whose description would replace existing Team notes says **replaces Team notes**.

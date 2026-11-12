@@ -33,6 +33,10 @@ describe('TopBar', () => {
     useAuthStore.setState({ token: 'test-token', user: mockUser })
   })
 
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   // ── Static chrome ─────────────────────────────────────────────────────────
 
   it('renders the app title', () => {
@@ -704,24 +708,24 @@ describe('TopBar', () => {
 
   it('renders the Import dropdown trigger', () => {
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import / Export' })).toBeInTheDocument()
   })
 
   it('Import dropdown trigger is visible regardless of selected project', () => {
     useUIStore.setState({ selectedProjectId: null })
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Import / Export' })).toBeInTheDocument()
 
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderTopBar()
-    expect(screen.getAllByRole('button', { name: 'Import' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Import / Export' })).toHaveLength(2)
   })
 
   it('clicking Import Postman / OpenAPI opens the import entrypoint dialog', async () => {
     const user = userEvent.setup()
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
     await user.click(await screen.findByText('Import Postman / OpenAPI'))
 
     expect(screen.getByText('Import a Collection or OpenAPI File')).toBeInTheDocument()
@@ -732,10 +736,96 @@ describe('TopBar', () => {
     const user = userEvent.setup()
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
     await user.click(await screen.findByText('Import cURL'))
 
     expect(await screen.findByText(/Import from cURL/i)).toBeInTheDocument()
+  })
+
+  // ── Import / Export dropdown — Export to Postman (UX-export-findability) ──
+
+  const TB_PROJECT = {
+    id: 'proj-1', name: 'Shop API', description: null, base_url: 'https://api.example.com',
+    default_auth_type: 'none', default_auth_config: null, my_role: 'qa', my_can_edit: false,
+    member_count: 2, is_verified: false, created_at: '', updated_at: '',
+  }
+
+  function tbProjectData({ failEndpoints = false } = {}) {
+    server.use(
+      http.get(`${API}/projects`, () => HttpResponse.json({ data: [TB_PROJECT] })),
+      http.get(`${API}/projects/proj-1/folders`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/projects/proj-1/endpoints`, () =>
+        failEndpoints
+          ? HttpResponse.json({ message: 'Server exploded' }, { status: 500 })
+          : HttpResponse.json({ data: [{ id: 'e1', project_id: 'proj-1', folder_id: null, order: 0, resource_id: null, request_schema_id: null, method: 'GET', path: '/users', name: 'List users', description: null, auth_type: 'inherit', auth_config: null, query_params: null, headers: null, path_params: null, body: null, body_mode: null, created_at: '', updated_at: '' }] }),
+      ),
+      http.get(`${API}/projects/proj-1/variables`, () =>
+        HttpResponse.json({
+          data: [
+            { id: 'v1', project_id: 'proj-1', key: 'apiKey', value: 'not-for-you', created_at: '', updated_at: '' },
+            { id: 'v2', project_id: 'proj-1', key: 'token', value: 'secret-token', created_at: '', updated_at: '' },
+          ],
+        }),
+      ),
+      http.get(`${API}/projects/proj-1/environments`, () => HttpResponse.json({ data: [] })),
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+    )
+  }
+
+  it('Export to Postman is disabled when no project is selected', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: null })
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
+    const item = await screen.findByText('Export to Postman')
+    expect(item.closest('[role="menuitem"]')).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('Export to Postman downloads the collection and toasts its file name', async () => {
+    const user = userEvent.setup()
+    const savedBlobs: Blob[] = []
+    const clickedDownloads: string[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { savedBlobs.push(blob as Blob); return 'blob:export' })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clickedDownloads.push(this.download) })
+
+    tbProjectData()
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
+    const item = await screen.findByText('Export to Postman')
+    await waitFor(() => expect(item.closest('[role="menuitem"]')).not.toHaveAttribute('aria-disabled', 'true'))
+    await user.click(item)
+
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Exported Shop API.postman_collection.json'))
+    expect(clickedDownloads).toContain('Shop API.postman_collection.json')
+
+    const collection = JSON.parse(await savedBlobs[0].text()) as { variable: Array<{ key: string; value: string }> }
+    // No values leak out with Settings defaults: a valued variable and a credential-named one stay empty.
+    expect(collection.variable.map((v) => ({ key: v.key, value: v.value }))).toContainEqual({ key: 'apiKey', value: '' })
+    expect(collection.variable.map((v) => ({ key: v.key, value: v.value }))).toContainEqual({ key: 'token', value: '' })
+  })
+
+  it('Export to Postman toasts Export failed and downloads nothing on error', async () => {
+    const user = userEvent.setup()
+    const clickedDownloads: string[] = []
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:export')
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { clickedDownloads.push(this.download) })
+
+    tbProjectData({ failEndpoints: true })
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
+    const item2 = await screen.findByText('Export to Postman')
+    await waitFor(() => expect(item2.closest('[role="menuitem"]')).not.toHaveAttribute('aria-disabled', 'true'))
+    await user.click(item2)
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Export failed'))
+    expect(clickedDownloads).toHaveLength(0)
   })
 
   // ── Site Admin link (Phase 5.10 Track F) ──────────────────────────────────

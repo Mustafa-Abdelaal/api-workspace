@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Keyboard, Lock, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { Braces, ChevronDown, Download, Keyboard, Lock, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -25,6 +25,8 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { useUIStore, hasChosenNoEnvironment, setChosenNoEnvironment } from '@/lib/store'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
 import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
@@ -65,6 +67,18 @@ export function TopBar() {
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
+
+  const { data: projects = [] } = useProjectList()
+  const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null
+
+  const exportProject = useMutation({
+    mutationFn: () => {
+      if (!selectedProject) throw new Error('No project selected')
+      return downloadPostmanExport(selectedProject)
+    },
+    onSuccess: (r) => toast.success(`Exported ${r.fileName}`),
+    onError: () => toast.error('Export failed'),
+  })
 
   const { status: healthStatus, refetch: retryHealth, backendOnline, dbOnline } = useServerHealth()
 
@@ -333,12 +347,12 @@ export function TopBar() {
               ambiguous at a first glance (both already had proper aria-label/title, so this
               was a scan-time issue, not an a11y one) — folded into one labeled dropdown,
               matching the DropdownMenu pattern already used elsewhere in the sidebar
-              (2026-08-24 launch-readiness audit). */}
+              (2026-08-24 launch-readiness audit); now also carries Export to Postman. */}
           <DropdownMenu>
             <DropdownMenuTrigger
               className="h-6 px-1.5 flex items-center gap-0.5 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="Import"
-              title="Import">
+              aria-label="Import / Export"
+              title="Import / Export">
               <Upload size={14} />
               <ChevronDown size={10} />
             </DropdownMenuTrigger>
@@ -350,6 +364,13 @@ export function TopBar() {
               <DropdownMenuItem onClick={() => setCurlImportOpen(true)} className="text-xs gap-2">
                 <Terminal size={12} className="shrink-0" />
                 Import cURL
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => exportProject.mutate()}
+                disabled={!selectedProject || exportProject.isPending}
+                className="text-xs gap-2">
+                <Download size={12} className="shrink-0" />
+                Export to Postman
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

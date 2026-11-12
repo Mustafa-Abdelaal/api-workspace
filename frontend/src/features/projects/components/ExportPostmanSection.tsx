@@ -4,27 +4,8 @@ import { Download } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
-import {
-  buildPostmanCollection,
-  buildPostmanEnvironments,
-  loadPostmanExportSource,
-  postmanCollectionFileName,
-  postmanEnvironmentFileName,
-} from '@/lib/exportPostman'
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import type { Project } from '@/types/project'
-
-function saveJsonFile(fileName: string, data: unknown) {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = fileName
-  link.click()
-  URL.revokeObjectURL(url)
-}
-
-// Browsers drop downloads started back to back in one task; a short gap lets each one through.
-const DOWNLOAD_GAP_MS = 250
 
 interface ExportPostmanSectionProps {
   project: Project
@@ -37,18 +18,8 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
   const [includeCredentialValues, setIncludeCredentialValues] = useState(false)
 
   const exportCollection = useMutation({
-    mutationFn: async () => {
-      const source = await loadPostmanExportSource(project)
-      const options = { includeVariableValues, includeCredentialValues: includeVariableValues && includeCredentialValues }
-      const fileName = postmanCollectionFileName(project.name)
-      saveJsonFile(fileName, buildPostmanCollection(source, options))
-      const environments = buildPostmanEnvironments(source, options)
-      for (const environment of environments) {
-        await new Promise((resolve) => setTimeout(resolve, DOWNLOAD_GAP_MS))
-        saveJsonFile(postmanEnvironmentFileName(environment.name), environment)
-      }
-      return { fileName, endpointCount: source.endpoints.length, environmentNames: environments.map((e) => e.name) }
-    },
+    mutationFn: () =>
+      downloadPostmanExport(project, { includeVariableValues, includeCredentialValues }),
   })
 
   // Credentials need values; turning values off clears both, so ticking values again never
