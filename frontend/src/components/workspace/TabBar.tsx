@@ -42,6 +42,7 @@ import type { EndpointExample } from '@/types/example'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { hasUnsavedEdits } from '@/hooks/useUnsavedTabCloseGuard'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
+import { useScrollActiveTabIntoView } from './useScrollActiveTabIntoView'
 
 const METHOD_BOTTOM_BORDER: Record<HttpMethod, string> = {
   GET: 'border-b-blue-700 dark:border-b-blue-400',
@@ -183,7 +184,7 @@ const TAB_CLOSE_BUTTON_CLASS = cn(
 /** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×. */
 function TabShell({ children, closeButton }: { children: ReactNode; closeButton: ReactNode }) {
   return (
-    <div className="relative flex shrink-0 group">
+    <div className="relative flex shrink-0 group scroll-mx-6">
       {children}
       {closeButton}
     </div>
@@ -862,6 +863,7 @@ export function TabBar() {
   const saveStatusByTab = useUIStore((s) => s.saveStatus)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  useScrollActiveTabIntoView(scrollRef, activeTabId, openTabs.length)
   const [showLeftFade, setShowLeftFade] = useState(false)
   const [showRightFade, setShowRightFade] = useState(false)
 

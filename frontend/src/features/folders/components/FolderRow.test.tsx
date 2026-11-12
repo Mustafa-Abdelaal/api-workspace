@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { http, HttpResponse } from 'msw'
@@ -819,5 +819,89 @@ describe('FolderRow', () => {
       expect(within(dialog).getByText(/no other folders exist to move this into/i)).toBeInTheDocument()
       expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
     })
+  })
+
+  // ── Filter query change re-opens folders ────────────────────────────────────
+
+  it('re-opens a folder collapsed during a search when the query changes', async () => {
+    const user = userEvent.setup()
+    // Add an endpoint in the subfolder so forceExpand shows it
+    const epInSub = { ...mockEndpoints[0], id: 'ep-sub', folder_id: subFolder.id, path: '/admin/users', name: null }
+    let currentFilter = 'a'
+    function TestWrapper() {
+      return (
+        <FolderRow
+          folder={rootFolder}
+          depth={0}
+          childrenOf={makeChildrenOf([rootFolder, subFolder])}
+          endpointsInFolder={makeEndpointsInFolder({ [subFolder.id]: [epInSub] })}
+          allFolders={[rootFolder, subFolder]}
+          invalidDropIds={new Set()}
+          dragOverFolderId={null}
+          dragOverPosition={null}
+          activeTabId={null}
+          projectId={PROJECT_ID}
+          canEdit
+          onOpenEndpoint={vi.fn()}
+          onEditEndpoint={vi.fn()}
+          onEndpointDeleted={vi.fn()}
+          onAddEndpoint={vi.fn()}
+          forceExpand={true}
+          filterQuery={currentFilter}
+          activeTreeitemId={rootFolder.id}
+          onFocusTreeitem={vi.fn()}
+        />
+      )
+    }
+    const { rerender } = renderWithProviders(<TestWrapper />)
+    // Collapse the folder
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
+    // Change the query — folder should re-open (state reset during render schedules an update; flush it)
+    currentFilter = 'b'
+    rerender(<TestWrapper />)
+    await act(async () => { await Promise.resolve() })
+    await waitFor(() => expect(screen.getByText('Admin')).toBeInTheDocument())
+  })
+
+  it('stays collapsed when the query is unchanged after a click-collapse', async () => {
+    const user = userEvent.setup()
+    const epInSub = { ...mockEndpoints[0], id: 'ep-sub', folder_id: subFolder.id, path: '/admin/users', name: null }
+    const currentFilter = 'a'
+    function TestWrapper() {
+      return (
+        <FolderRow
+          folder={rootFolder}
+          depth={0}
+          childrenOf={makeChildrenOf([rootFolder, subFolder])}
+          endpointsInFolder={makeEndpointsInFolder({ [subFolder.id]: [epInSub] })}
+          allFolders={[rootFolder, subFolder]}
+          invalidDropIds={new Set()}
+          dragOverFolderId={null}
+          dragOverPosition={null}
+          activeTabId={null}
+          projectId={PROJECT_ID}
+          canEdit
+          onOpenEndpoint={vi.fn()}
+          onEditEndpoint={vi.fn()}
+          onEndpointDeleted={vi.fn()}
+          onAddEndpoint={vi.fn()}
+          forceExpand={true}
+          filterQuery={currentFilter}
+          activeTreeitemId={rootFolder.id}
+          onFocusTreeitem={vi.fn()}
+        />
+      )
+    }
+    const { rerender } = renderWithProviders(<TestWrapper />)
+    // Admin should be visible before the click
+    expect(screen.getByText('Admin')).toBeInTheDocument()
+    // Collapse the folder
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
+    // Rerender with the same query — folder should stay collapsed
+    rerender(<TestWrapper />)
+    await act(async () => { await Promise.resolve() })
+    expect(screen.queryByText('Admin')).not.toBeInTheDocument()
   })
 })

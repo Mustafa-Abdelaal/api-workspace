@@ -602,6 +602,33 @@ describe('FolderTreePanel', () => {
     expect(useUIStore.getState().activeTabId).toBe('ep-in-folder')
   })
 
+  it('ArrowDown from the filter lands on the first matching endpoint inside a folder, and Enter there opens the tab', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-in-folder', folder_id: mockFolders[0].id, path: '/users', name: null, method: 'GET' },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    await user.click(screen.getByRole('button', { name: /search endpoints/i }))
+    await user.type(screen.getByRole('textbox', { name: /filter endpoints/i }), 'users')
+    await user.keyboard('{ArrowDown}')
+    // Focus should be on the endpoint row, not the folder
+    const endpointTreeitem = screen.getByRole('treeitem', { name: /open get \/users/i })
+    expect(endpointTreeitem).toHaveFocus()
+    // Folder should still be expanded (its endpoint row is in the document)
+    expect(endpointTreeitem).toBeInTheDocument()
+    await user.keyboard('{Enter}')
+    expect(useUIStore.getState().activeTabId).toBe('ep-in-folder')
+    // Folder should still be expanded after opening
+    expect(screen.getByRole('treeitem', { name: /open get \/users/i })).toBeInTheDocument()
+  })
+
   it('does nothing on Enter while the filter is empty', async () => {
     const user = userEvent.setup()
     renderPanel()

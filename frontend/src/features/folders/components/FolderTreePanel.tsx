@@ -396,9 +396,11 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   // Keyboard path from the filter input into its results (filter -> open is the power-user
   // loop). DOM order is tree order, and a filter force-expands every matching folder, so the
   // first `treeitem` is the first visible row. Endpoint items carry no `aria-expanded`
-  // (folders do), which is how "first match" skips folder headers.
+  // (folders do), which is how "first match" skips folder headers when filtering.
   function focusFirstResult() {
-    treeRef.current?.querySelector<HTMLElement>('[role="treeitem"]')?.focus()
+    treeRef.current?.querySelector<HTMLElement>(
+      isFiltering ? '[role="treeitem"]:not([aria-expanded])' : '[role="treeitem"]'
+    )?.focus()
   }
 
   function openFirstResult() {

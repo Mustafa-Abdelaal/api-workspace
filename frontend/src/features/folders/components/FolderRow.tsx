@@ -109,11 +109,16 @@ export function FolderRow({
   // A search opens every matching folder, but the user can still collapse one to skim a
   // long result list — tracked apart from `isExpanded` so a row that stays mounted gets its
   // pre-search open/closed state back once the search clears, and reset so each new search
-  // starts open.
+  // or new query starts open.
   const [isCollapsedInSearch, setIsCollapsedInSearch] = useState(false)
   const [prevForceExpand, setPrevForceExpand] = useState(forceExpand)
   if (forceExpand !== prevForceExpand) {
     setPrevForceExpand(forceExpand)
+    setIsCollapsedInSearch(false)
+  }
+  const [prevFilterQuery, setPrevFilterQuery] = useState(filterQuery)
+  if (filterQuery !== prevFilterQuery) {
+    setPrevFilterQuery(filterQuery)
     setIsCollapsedInSearch(false)
   }
   const expanded = forceExpand ? !isCollapsedInSearch : isExpanded
