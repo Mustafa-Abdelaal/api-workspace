@@ -1933,6 +1933,8 @@ describe('GlobalVariablesPanel', () => {
       // View only button exists
       const button = screen.getByRole('button', { name: 'View only' })
       expect(button).toBeInTheDocument()
+      // Assistive tech reads the restriction from the button's description
+      expect(button).toHaveAccessibleDescription(/You can view this project's variables, not change them/)
 
       // Tooltip shows the restriction and what they can still do
       fireEvent.focus(button)

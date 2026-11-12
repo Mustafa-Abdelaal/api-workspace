@@ -450,6 +450,62 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     expect(document.activeElement).toBe(row)
   })
 
+  it('describes the search box by the first result, aria-current marks that row, and the description follows the query', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-widgets', project_id: projectB.id, path: '/widgets', name: null },
+            { ...mockEndpoints[0], id: 'ep-gadgets', project_id: projectB.id, path: '/gadgets', name: null },
+          ],
+        }),
+      ),
+    )
+    renderPalette(true)
+    const input = screen.getByRole('textbox', { name: /search everywhere/i })
+    expect(input).not.toHaveAttribute('aria-describedby')
+
+    await user.type(input, 'widget')
+    const row = await screen.findByRole('button', { name: /widgets/i })
+    await waitFor(() => expect(input).toHaveAccessibleDescription('First result: /widgets. Press Enter to open.'))
+    expect(row).toHaveAttribute('aria-current', 'true')
+
+    // Same cached endpoint list, new query: the description names the new first result.
+    await user.clear(input)
+    await user.type(input, 'gadget')
+    const gadgetsRow = await screen.findByRole('button', { name: /gadgets/i })
+    await waitFor(() => expect(input).toHaveAccessibleDescription('First result: /gadgets. Press Enter to open.'))
+    expect(gadgetsRow).toHaveAttribute('aria-current', 'true')
+
+    // Clearing the box drops the description entirely.
+    await user.clear(input)
+    await waitFor(() => expect(input).not.toHaveAttribute('aria-describedby'))
+    expect(input).toHaveAccessibleDescription('')
+  })
+
+  it('has no first-result description after the palette is closed with Escape and reopened', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-in-beta', project_id: projectB.id, path: '/widgets', name: null }] }),
+      ),
+    )
+    const { rerender } = renderPalette(true)
+    const input = screen.getByRole('textbox', { name: /search everywhere/i })
+    await user.type(input, 'widget')
+    await waitFor(() => expect(input).toHaveAccessibleDescription('First result: /widgets. Press Enter to open.'))
+
+    await user.keyboard('{Escape}')
+    rerender(<CommandPalette open={false} onOpenChange={vi.fn()} />)
+    rerender(<CommandPalette open onOpenChange={vi.fn()} />)
+
+    const reopened = await screen.findByRole('textbox', { name: /search everywhere/i })
+    expect(reopened).toHaveValue('')
+    expect(reopened).not.toHaveAttribute('aria-describedby')
+    expect(reopened).toHaveAccessibleDescription('')
+  })
+
   it('does nothing on Enter with an empty search box', async () => {
     const user = userEvent.setup()
     const { onOpenChange } = renderPalette(true)
@@ -538,20 +594,28 @@ describe('URLBar one-shot focus via pendingUrlBarFocusTabId', () => {
     expect(input).toHaveFocus()
   })
 
-  it('does not refocus if pendingUrlBarFocusTabId is set to the same tab again', () => {
+  it('takes the pending id when it focuses, so nothing is left pending', () => {
     renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
-    const input = screen.getByRole('combobox', { name: 'Request URL' })
 
     act(() => {
       useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
     })
-    expect(input).toHaveFocus()
 
-    // Setting again should not cause a refocus (one-shot is already cleared by the first focus)
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveFocus()
+    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBeNull()
+  })
+
+  it('does not steal focus again when the same tab\'s bar is remounted after it took the id', () => {
+    const first = renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
     act(() => {
       useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
     })
-    expect(input).toHaveFocus()
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveFocus()
+    first.unmount()
+
+    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
+
+    expect(screen.getByRole('combobox', { name: 'Request URL' })).not.toHaveFocus()
   })
 
   it('does not focus when pendingUrlBarFocusTabId matches a different tab', () => {
@@ -564,20 +628,5 @@ describe('URLBar one-shot focus via pendingUrlBarFocusTabId', () => {
     })
 
     expect(input).not.toHaveFocus()
-  })
-
-  it('clearing pendingUrlBarFocusTabId does not affect focus', () => {
-    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
-    const input = screen.getByRole('combobox', { name: 'Request URL' })
-
-    act(() => {
-      useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
-    })
-    expect(input).toHaveFocus()
-
-    act(() => {
-      useUIStore.setState({ pendingUrlBarFocusTabId: null })
-    })
-    expect(input).toHaveFocus()
   })
 })

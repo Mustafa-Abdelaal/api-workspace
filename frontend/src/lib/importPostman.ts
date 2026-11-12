@@ -1846,8 +1846,6 @@ interface DuplicateScan {
   skippedEndpointCount: number
   /** Planned folder `_id` → the existing folder at the same path, reused instead of created. */
   existingFolderIds: Map<string, string>
-  /** Existing folder `parent_id` → max `order` among its children (so new folders start after it). */
-  existingFolderOrdersByParent: Map<string | null, number>
 }
 
 async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<DuplicateScan> {
@@ -1855,14 +1853,9 @@ async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<D
 
   const existingPathKeys = folderPathKeys(folders.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name })))
   const existingFolderByPath = new Map<string, string>()
-  // Track the max order for each parent among existing folders
-  const existingFolderOrdersByParent = new Map<string | null, number>()
   for (const folder of folders) {
     const key = existingPathKeys.get(folder.id)
     if (key && !existingFolderByPath.has(key)) existingFolderByPath.set(key, folder.id)
-    const parentKey = folder.parent_id
-    const currentMax = existingFolderOrdersByParent.get(parentKey) ?? -1
-    existingFolderOrdersByParent.set(parentKey, Math.max(currentMax, folder.order))
   }
   const existingEndpoints = new Set(
     endpoints.flatMap((e) => (e.name === null ? [] : [endpointKey(existingPathKeys, e.folder_id, e.name)])),
@@ -1886,7 +1879,6 @@ async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<D
     plan: narrowed,
     skippedEndpointCount: plan.endpoints.length - narrowed.endpoints.length,
     existingFolderIds,
-    existingFolderOrdersByParent,
   }
 }
 

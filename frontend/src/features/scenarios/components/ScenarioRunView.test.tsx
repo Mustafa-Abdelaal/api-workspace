@@ -1054,3 +1054,70 @@ describe('ScenarioRunView', () => {
     })
   })
 })
+
+describe('ScenarioRunView thread dots while the rules are still being judged', () => {
+  const suite = {
+    ...mockScenarioSuites[0],
+    thread_count: 2,
+    steps: [
+      {
+        ...mockScenarioSuites[0].steps[0],
+        assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }] },
+      },
+    ],
+  }
+  const stepId = suite.steps[0].id
+  const threads = [
+    { threadIndex: 0, status: 'error' as const, responseStatus: 409, durationMs: 40, responseBody: null, firedAtMs: 100 },
+    { threadIndex: 1, status: 'error' as const, responseStatus: 409, durationMs: 41, responseBody: null, firedAtMs: 100 },
+  ]
+
+  function seedRun(status: 'running' | 'done') {
+    useScenarioRunStore.setState({
+      runs: {
+        [suite.id]: {
+          status,
+          steps: [{ stepId, label: 'Redeem Coupon', blocking: true, threads }],
+          threadVariables: {},
+        },
+      },
+    })
+  }
+
+  function threadDots() {
+    return screen
+      .getAllByRole('button')
+      .filter((b) => /^Thread \d/.test(b.getAttribute('aria-label') ?? ''))
+      .map((b) => b.querySelector('span.rounded-full')!)
+  }
+
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetScenarioRunStore()
+  })
+
+  it('keeps finished threads grey in a running run until the step\'s rules are judged', () => {
+    seedRun('running')
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    const dots = threadDots()
+    expect(dots).toHaveLength(2)
+    for (const dot of dots) {
+      expect(dot.className).toContain('bg-muted-foreground')
+      expect(dot.className).not.toContain('bg-red-500')
+    }
+  })
+
+  it('shows the plain HTTP-status colour in a finished run even though the step has rules and no judgement', () => {
+    seedRun('done')
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    const dots = threadDots()
+    expect(dots).toHaveLength(2)
+    for (const dot of dots) {
+      expect(dot.className).toContain('bg-red-500')
+      expect(dot.className).not.toContain('bg-muted-foreground')
+    }
+  })
+})

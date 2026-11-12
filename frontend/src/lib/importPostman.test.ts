@@ -2404,10 +2404,10 @@ describe('executeImport', () => {
     })
 
     it('starts subfolder order after existing children of a reused folder', async () => {
-      // Existing: Users (root, order 0), Admin (child of Users, order 0)
+      // Existing: Users (root, order 0) with a different child, Settings (order 0), so Admin is new
       vi.mocked(listFolders).mockImplementation(async () => [
         existingFolder('ex-users', 'Users', null, 0),
-        existingFolder('ex-admin', 'Admin', 'ex-users', 0),
+        existingFolder('ex-settings', 'Settings', 'ex-users', 0),
       ])
       vi.mocked(listEndpoints).mockResolvedValue([])
       vi.mocked(listProjectVariables).mockResolvedValue([])
@@ -2424,10 +2424,12 @@ describe('executeImport', () => {
       // plan.folders: Users (root, reused), Orders (root), Admin (child of Users)
       // Users is reused (ex-users at root order 0) → baseOrder for root = 1
       // Orders is new at root, planOrder 1 + baseOrder 1 = 2
-      // Admin already exists under Users (ex-admin) → reused, no createFolder call
+      // Admin is new under the reused Users; its only existing sibling is Settings (order 0)
+      // → planOrder 0 + baseOrder 1 = 1
       const folderCalls = vi.mocked(createFolder).mock.calls.map(([, p]) => [p.name, p.parent_id, p.order])
       expect(folderCalls).toEqual([
         ['Orders', null, 2],
+        ['Admin', 'ex-users', 1],
       ])
     })
   })
