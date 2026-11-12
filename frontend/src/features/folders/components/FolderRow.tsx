@@ -596,7 +596,7 @@ export function FolderRow({
             <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Tooltip>
                 <TooltipTrigger
-                  className="inline-flex items-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-6 w-6 -ml-1.5 items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   aria-label="Why there is no folder to move into"
                 >
                   <FolderPlus size={12} aria-hidden />

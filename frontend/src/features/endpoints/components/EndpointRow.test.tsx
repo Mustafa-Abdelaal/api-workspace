@@ -633,6 +633,7 @@ describe('EndpointRow', () => {
       expect(dialog).toHaveAccessibleDescription(/Create one with/)
       // The icon is a keyboard-reachable button that opens the shared tooltip.
       const help = within(dialog).getByRole('button', { name: 'How to add a folder' })
+      expect(help).toHaveClass('h-6', 'w-6')
       help.focus()
       expect(help).toHaveFocus()
       await user.hover(help)

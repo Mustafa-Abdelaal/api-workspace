@@ -813,6 +813,7 @@ describe('FolderRow', () => {
       expect(within(dialog).getByText('No other folders')).toBeInTheDocument()
       expect(dialog).toHaveAccessibleDescription(/already at the root/)
       const help = within(dialog).getByRole('button', { name: 'Why there is no folder to move into' })
+      expect(help).toHaveClass('h-6', 'w-6')
       help.focus()
       expect(help).toHaveFocus()
       await user.hover(help)
