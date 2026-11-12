@@ -14,6 +14,7 @@ import { activeLoginOf } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
   BASE_ACTIONS,
+  PRESELECT_FIRST_ROW,
   handleResultListKeyDown,
   type GlobalSearchAction,
   type GlobalSearchActionId,
@@ -51,6 +52,8 @@ const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground upperc
 export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'search' | 'environment' | 'login'>('search')
+  const [firstResultName, setFirstResultName] = useState<string | null>(null)
+
   const inputRef = useRef<HTMLInputElement>(null)
   const resultsRef = useRef<HTMLDivElement>(null)
   // Set when the pick moves focus somewhere on purpose (a variable's row), so closing doesn't
@@ -79,6 +82,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
   const recentSearchQueries = useUIStore((s) => s.recentSearchQueries)
   const recordRecentSearchQuery = useUIStore((s) => s.recordRecentSearchQuery)
+  const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const activeTab = useUIStore((s) => s.openTabs.find((t) => t.id === s.activeTabId))
   const activeDraft = useUIStore((s) => (s.activeTabId ? s.requestDrafts[s.activeTabId] : undefined))
 
@@ -127,6 +131,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     onOpenChange(false)
     setQuery('')
     setMode('search')
+    setFirstResultName(null)
   }
 
   function close(recordQuery: boolean) {
@@ -144,6 +149,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       name: endpoint.name ?? endpoint.path,
       path: endpoint.path,
     })
+    skipFocusReturnRef.current = true
+    setPendingUrlBarFocusTabId(endpoint.id)
     close(true)
   }
 
@@ -151,6 +158,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     setSelectedProject(recent.projectId)
     openTab({ type: 'endpoint', id: recent.endpointId, endpointId: recent.endpointId, projectId: recent.projectId })
     recordRecentEndpoint(recent)
+    skipFocusReturnRef.current = true
+    setPendingUrlBarFocusTabId(recent.endpointId)
     close(false)
   }
 
@@ -255,7 +264,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       {environmentMatches.length === 0 && (
         <p className="px-2 py-1 text-xs text-muted-foreground">No matching environment.</p>
       )}
-      <div ref={resultsRef} className="flex flex-col gap-0.5" onKeyDown={listKeyDown}>
+      <div ref={resultsRef} className={`flex flex-col gap-0.5 ${PRESELECT_FIRST_ROW}`} onKeyDown={listKeyDown}>
         {selectedProject &&
           environmentMatches.map(({ environment }) => (
             <SearchResultRow
@@ -299,7 +308,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <span className={SECTION_LABEL}>Switch login · {selectedProject?.name}</span>
       </div>
       {loginMatches.length === 0 && <p className="px-2 py-1 text-xs text-muted-foreground">No matching login.</p>}
-      <div ref={resultsRef} className="flex flex-col gap-0.5" onKeyDown={listKeyDown}>
+      <div ref={resultsRef} className={`flex flex-col gap-0.5 ${PRESELECT_FIRST_ROW}`} onKeyDown={listKeyDown}>
         {loginMatches.map(({ area, login }) => {
           const status = loginStatusOf(login)
           return (
@@ -438,10 +447,21 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 e.preventDefault()
                 resultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
               }
+              if (e.key === 'Enter' && (mode !== 'search' || query.trim())) {
+                e.preventDefault()
+                resultsRef.current?.querySelector<HTMLButtonElement>('button')?.click()
+              }
             }}
             aria-label={mode === 'environment' ? 'Switch environment' : mode === 'login' ? 'Switch login' : 'Search everywhere'}
+            aria-describedby={firstResultName ? 'first-result-announcement' : undefined}
           />
         </div>
+
+        {mode === 'search' && query.trim() && firstResultName && (
+          <div id="first-result-announcement" className="sr-only" aria-live="polite">
+            First result: {firstResultName}. Press Enter to open.
+          </div>
+        )}
 
         <div className="max-h-96 overflow-y-auto p-1">
           {mode === 'environment' && environmentModeList}
@@ -462,6 +482,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               onSelectAction={handleActionSelect}
               onExitToInput={() => inputRef.current?.focus()}
               onClose={() => close(false)}
+              onFirstResultChange={setFirstResultName}
             />
           )}
         </div>

@@ -237,6 +237,8 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const urlBarFocusTrigger = useUIStore((s) => s.urlBarFocusTrigger)
+  const pendingUrlBarFocusTabId = useUIStore((s) => s.pendingUrlBarFocusTabId)
+  const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const suggestions = useAllVariableSuggestions(projectId)
   const varInputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
@@ -249,6 +251,16 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
     if (urlBarFocusTrigger === 0) return
     varInputRef.current?.focus()
   }, [urlBarFocusTrigger])
+
+  // One-shot focus for Search everywhere: when the palette opens/activates a tab,
+  // it sets pendingUrlBarFocusTabId to that tab's id. The matching URLBar focuses
+  // and clears the pending id. This prevents focus from jumping into the URL bar
+  // on every subsequent tab open (which happened when the shared trigger was used).
+  useEffect(() => {
+    if (pendingUrlBarFocusTabId !== tabId) return
+    varInputRef.current?.focus()
+    setPendingUrlBarFocusTabId(null)
+  }, [pendingUrlBarFocusTabId, tabId, setPendingUrlBarFocusTabId])
 
   // Mirror the real input's horizontal scroll onto the chip overlay so long URLs
   // stay aligned with the (invisible, while chip mode is active) native caret.
@@ -311,6 +323,18 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
     onSend()
   }
 
+  function handleUrlKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+    // Safari fires keyDown with keyCode 229 during composition; ignore that Enter.
+    if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return
+    // Ignore repeated Enter from holding the key down.
+    if (e.repeat) return
+    if (isLoading) return
+    e.preventDefault()
+    handleSend()
+  }
+
   return (
     <div ref={wrapperRef} className="flex items-center gap-2 flex-1 min-w-0">
       {/*
@@ -343,6 +367,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           className={cn(chipModeActive ? 'text-transparent caret-foreground' : undefined, inputClassName)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          onKeyDown={handleUrlKeyDown}
         />
 
         {/* Chip overlay — rendered live whenever the (possibly de-duplicated) URL has

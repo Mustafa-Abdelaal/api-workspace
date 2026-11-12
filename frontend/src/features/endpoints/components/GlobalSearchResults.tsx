@@ -1,4 +1,4 @@
-import { forwardRef, type ReactNode } from 'react'
+import { forwardRef, type ReactNode, useEffect } from 'react'
 import {
   ArrowLeftRight,
   Braces,
@@ -26,6 +26,7 @@ import { useGlobalVariableList } from '@/features/variables/queries/usePersonalV
 import { fuzzyScore } from '@/lib/fuzzyMatch'
 import {
   BASE_ACTIONS,
+  PRESELECT_FIRST_ROW,
   handleResultListKeyDown,
   type GlobalSearchAction,
   type GlobalSearchActionId,
@@ -61,6 +62,8 @@ interface GlobalSearchResultsProps {
   /** Escape while focus sits on a result button — the input's own Escape handler only
    * fires while focus is still on the input itself. */
   onClose: () => void
+  /** Called when the first ranked result changes (so the palette can expose it to screen readers). */
+  onFirstResultChange?: (name: string | null) => void
 }
 
 type SearchResult =
@@ -102,6 +105,7 @@ export function SearchResultRow({
   context,
   typeLabel,
   onClick,
+  ariaCurrent,
 }: {
   icon: ReactNode
   label: string
@@ -110,12 +114,14 @@ export function SearchResultRow({
   context?: string
   typeLabel?: string
   onClick: () => void
+  ariaCurrent?: 'true' | 'false'
 }) {
   return (
     <button
       type="button"
       className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       onClick={onClick}
+      aria-current={ariaCurrent}
     >
       <span className="w-full flex items-center gap-1.5">
         {icon}
@@ -181,6 +187,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     onSelectAction,
     onExitToInput,
     onClose,
+    onFirstResultChange,
   },
   ref,
 ) {
@@ -258,6 +265,32 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     .sort((a, b) => b.score - a.score || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
     .slice(0, MAX_RESULTS)
 
+  // Notify the palette of the first result's name for screen reader accessibility.
+  const firstResultName = ranked[0] ? getResultName(ranked[0]) : null
+  useEffect(() => {
+    onFirstResultChange?.(firstResultName)
+    return () => onFirstResultChange?.(null)
+  }, [firstResultName, onFirstResultChange])
+
+  function getResultName(result: SearchResult): string {
+    switch (result.kind) {
+      case 'endpoint':
+        return result.endpoint.name ?? result.endpoint.path
+      case 'resource':
+        return result.resource.name
+      case 'workflow':
+        return result.suite.name
+      case 'variable':
+        return result.hit.variable.key
+      case 'environment':
+        return result.environment.name
+      case 'project':
+        return result.project.name
+      case 'action':
+        return result.action.label
+    }
+  }
+
   if (isLoading && ranked.length === 0) {
     return (
       <div ref={ref} className="px-2 py-1 flex flex-col gap-1">
@@ -275,8 +308,9 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     )
   }
 
-  function renderResult(result: SearchResult) {
+  function renderResult(result: SearchResult, isFirst: boolean) {
     const typeLabel = KIND_LABEL[result.kind]
+    const ariaCurrent = isFirst ? 'true' as const : undefined
     switch (result.kind) {
       case 'endpoint': {
         const { endpoint, project } = result
@@ -290,6 +324,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={project.name}
             typeLabel={typeLabel}
             onClick={() => onSelectEndpoint(endpoint, project)}
+            ariaCurrent={ariaCurrent}
           />
         )
       }
@@ -302,6 +337,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={result.project.name}
             typeLabel={typeLabel}
             onClick={() => onSelectResource(result.resource, result.project)}
+            ariaCurrent={ariaCurrent}
           />
         )
       case 'workflow':
@@ -313,6 +349,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={result.project.name}
             typeLabel={typeLabel}
             onClick={() => onSelectWorkflow(result.suite, result.project)}
+            ariaCurrent={ariaCurrent}
           />
         )
       case 'variable': {
@@ -326,6 +363,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={hit.scope === 'environment' ? `${hit.environment.name} · ${hit.project.name}` : 'Global (only you)'}
             typeLabel={typeLabel}
             onClick={() => onSelectVariable(hit)}
+            ariaCurrent={ariaCurrent}
           />
         )
       }
@@ -338,6 +376,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={result.project.name}
             typeLabel={typeLabel}
             onClick={() => onSelectEnvironment(result.environment, result.project)}
+            ariaCurrent={ariaCurrent}
           />
         )
       case 'project':
@@ -348,6 +387,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             label={result.project.name}
             typeLabel={typeLabel}
             onClick={() => onSelectProject(result.project)}
+            ariaCurrent={ariaCurrent}
           />
         )
       case 'action':
@@ -359,14 +399,15 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             context={result.action.detail}
             typeLabel={typeLabel}
             onClick={() => onSelectAction(result.action.id)}
+            ariaCurrent={ariaCurrent}
           />
         )
     }
   }
 
   return (
-    <div ref={ref} className="px-1 flex flex-col gap-0.5" onKeyDown={(e) => handleResultListKeyDown(e, { onExitToInput, onClose })}>
-      {ranked.map(renderResult)}
+    <div ref={ref} className={`px-1 flex flex-col gap-0.5 ${PRESELECT_FIRST_ROW}`} onKeyDown={(e) => handleResultListKeyDown(e, { onExitToInput, onClose })}>
+      {ranked.map((result, index) => renderResult(result, index === 0))}
     </div>
   )
 })

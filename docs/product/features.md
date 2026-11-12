@@ -10,7 +10,8 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Members and roles; edit right per member** (ADR 025) — everyone reads and runs; editing is the one gate. Adding a member needs an explicit role pick, so a quick Add never grants edit by accident (UX-member-role-default). A read-only member sees a **View only** lock whose tooltip says what they can still do. (project-management)
 - **Project Settings** (Overview, Auth, Headers, Members, Integrations, Contract Health) opens from a gear that stays visible on the selected project, and from links on a request's inherited Auth and Headers; its saves (Default Auth, Login Token Automation, Overview, headers, member roles, Base URL) confirm with a toast (UX-settings-entry-hidden, UX-settings-save-feedback). (project-management)
 - **Admin: users and projects, Verified badge** — run an install. (admin)
-- **Search everywhere** (Shift twice): endpoints, Resources, Workflows, variables, environments, projects, commands in one ranked list. (README Workspace)
+- **Search everywhere** (Shift twice): endpoints, Resources, Workflows, variables, environments, projects, commands in one ranked list; first result is marked, Enter opens it, and opening a request puts the cursor in its address field. (README Workspace)
+- **Enter in the address field sends** (when variable suggestions are closed): works in endpoint, Example, History and Scratchpad tabs; does not send with a modifier, while loading, or when the `{{` suggestion list is open (Enter picks the suggestion there instead). (UX-url-enter-no-send)
 
 ## Requests
 - **Run view**: Params, Headers, Body (Form first, Raw on request), Auth, Extractions; Send direct from the client, never proxied. (endpoints)

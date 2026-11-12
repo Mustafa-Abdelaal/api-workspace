@@ -1,12 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import {
   authAreasHandler,
   makeAuthArea,
@@ -21,6 +21,8 @@ import {
 import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import type { AuthArea } from '@/types/authArea'
 import { CommandPalette } from './CommandPalette'
+import { PRESELECT_FIRST_ROW } from '@/lib/searchEverywhere'
+import { URLBar } from '@/features/request/components/URLBar'
 
 const API = 'http://localhost:8000/api'
 const [projectA, projectB] = mockProjects
@@ -406,5 +408,176 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(useUIStore.getState().recentSearchQueries).toEqual([])
+  })
+
+  // ── Enter in Search everywhere (UX-url-enter-no-send / UX-palette-focus) ────────
+
+  it('opens the first endpoint result with Enter when a query is typed', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-in-beta', project_id: projectB.id, path: '/widgets', name: null }] }),
+      ),
+    )
+    const { onOpenChange } = renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'widget')
+    await screen.findByRole('button', { name: /widgets/i })
+    await user.keyboard('{Enter}')
+
+    expect(useUIStore.getState().activeTabId).toBe('ep-in-beta')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('shows the preselect marker on the first result row and moves focus into the list on ArrowDown', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-in-beta', project_id: projectB.id, path: '/widgets', name: null }] }),
+      ),
+    )
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'widget')
+    const row = await screen.findByRole('button', { name: /widgets/i })
+
+    // The results container has the PRESELECT_FIRST_ROW class (marks first button when list lacks focus-within)
+    const resultsContainer = row.parentElement
+    expect(resultsContainer).toBeInTheDocument()
+    expect(resultsContainer).toHaveClass(PRESELECT_FIRST_ROW)
+    expect(resultsContainer?.firstElementChild).toBe(row)
+
+    // ArrowDown moves focus into the list; the marker no longer applies (list has focus-within)
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(row)
+  })
+
+  it('does nothing on Enter with an empty search box', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    const initialTrigger = useUIStore.getState().sendActiveRequestTrigger
+
+    await user.keyboard('{Enter}')
+
+    expect(onOpenChange).not.toHaveBeenCalled()
+    expect(useUIStore.getState().sendActiveRequestTrigger).toBe(initialTrigger)
+  })
+
+  it('activates an environment with Enter in Switch environment mode', async () => {
+    const user = userEvent.setup()
+    const production = { ...mockEnvironment, id: 'env-prod', project_id: projectB.id, name: 'Production' }
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment, production] })),
+      http.post(`${API}/environments/${production.id}/activate`, () => HttpResponse.json({ data: { ...production, is_active: true } })),
+    )
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectB.id })
+    await user.click(await screen.findByRole('button', { name: /switch environment/i }))
+
+    const input = screen.getByRole('textbox', { name: 'Switch environment' })
+    await user.type(input, 'prod')
+    await user.keyboard('{Enter}')
+
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe(production.id))
+  })
+
+  it('sets pendingUrlBarFocusTabId when picking an endpoint result; does not set for a variable result', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () =>
+        HttpResponse.json({ data: [{ ...mockEndpoints[0], id: 'ep-in-beta', project_id: projectB.id, path: '/widgets', name: null }] }),
+      ),
+      http.get(`${API}/projects/${projectB.id}/environments`, () => HttpResponse.json({ data: [mockEnvironment] })),
+      http.get(`${API}/environments/${mockEnvironment.id}/variables`, () =>
+        HttpResponse.json({
+          data: [{ id: 'var-1', environment_id: mockEnvironment.id, key: 'tenant_slug', value: 'acme', created_at: '', updated_at: '' }],
+        }),
+      ),
+    )
+    const { onOpenChange } = renderPalette(true)
+
+    // Pick an endpoint result
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'widget')
+    await user.click(await screen.findByRole('button', { name: /widgets/i }))
+    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBe('ep-in-beta')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // Reset for next test
+    useUIStore.setState({ pendingUrlBarFocusTabId: null, openTabs: [], activeTabId: null, selectedProjectId: null })
+
+    // Pick a variable result
+    server.use(
+      http.get(`${API}/projects/${projectB.id}/endpoints`, () => HttpResponse.json({ data: [] })),
+    )
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'tenant')
+    await user.click(await screen.findByRole('button', { name: /tenant_slug/i }))
+    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBeNull()
+  })
+})
+
+// ── One-shot URL bar focus (F5) ──────────────────────────────────────────────
+
+describe('URLBar one-shot focus via pendingUrlBarFocusTabId', () => {
+  const TAB_ID = 'focus-test-tab'
+
+  beforeEach(() => {
+    resetUIStore()
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: '', headers: [], body: '' } },
+      pendingUrlBarFocusTabId: null,
+    })
+  })
+
+  it('focuses when its tabId matches pendingUrlBarFocusTabId', () => {
+    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    expect(input).not.toHaveFocus()
+
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
+    })
+
+    expect(input).toHaveFocus()
+  })
+
+  it('does not refocus if pendingUrlBarFocusTabId is set to the same tab again', () => {
+    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
+    })
+    expect(input).toHaveFocus()
+
+    // Setting again should not cause a refocus (one-shot is already cleared by the first focus)
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
+    })
+    expect(input).toHaveFocus()
+  })
+
+  it('does not focus when pendingUrlBarFocusTabId matches a different tab', () => {
+    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    expect(input).not.toHaveFocus()
+
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: 'different-tab-id' })
+    })
+
+    expect(input).not.toHaveFocus()
+  })
+
+  it('clearing pendingUrlBarFocusTabId does not affect focus', () => {
+    renderWithProviders(<URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} />)
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: TAB_ID })
+    })
+    expect(input).toHaveFocus()
+
+    act(() => {
+      useUIStore.setState({ pendingUrlBarFocusTabId: null })
+    })
+    expect(input).toHaveFocus()
   })
 })

@@ -1092,9 +1092,9 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-curl-copy | P2 | S | Both | Copy/Edit as cURL (menu and shortcuts) missing in the Scratchpad. **SHIPPED 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-palette-focus | P2 | S | Power | Search everywhere doesn't preselect its result; focus lands on the env selector after opening. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-palette-focus | P2 | S | Power | Search everywhere doesn't preselect its result; focus lands on the env selector after opening. **SHIPPED 2026-11-12.** The Tab-order check was left open. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-base-url-chip | P3 | S | Beginner | "No base URL" chip beside an absolute URL and in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, act, waitFor, within } from '@testing-library/react'
+import { screen, act, waitFor, within, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
@@ -643,5 +643,133 @@ describe('URLBar', () => {
     seedDraft()
     renderBar()
     expect(screen.getByRole('combobox', { name: 'Request URL' })).not.toHaveFocus()
+  })
+
+  // ── Enter in the address field sends (UX-url-enter-no-send) ────────────────────
+
+  it('calls onSend once when Enter is pressed in the address field', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Enter}')
+
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+
+  it('does not call onSend when Ctrl+Enter is pressed in the field (window handler sends)', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Control>}{Enter}{/Control}')
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Shift+Enter is pressed in the field', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Shift>}{Enter}{/Shift}')
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Alt+Enter is pressed in the field', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Alt>}{Enter}{/Alt}')
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Meta+Enter is pressed in the field', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Meta>}{Enter}{/Meta}')
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Enter is pressed during Safari IME composition (keyCode 229)', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+
+    // Simulate Safari IME: Enter with keyCode 229 (composition)
+    fireEvent.keyDown(input, { key: 'Enter', keyCode: 229, nativeEvent: { isComposing: false, keyCode: 229 } })
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Enter is held down (e.repeat)', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+
+    // Simulate held Enter: repeat event
+    fireEvent.keyDown(input, { key: 'Enter', repeat: true })
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('does not call onSend when Enter is pressed while isLoading is true', async () => {
+    const user = userEvent.setup()
+    seedDraft()
+    const { onSend } = renderBar(true)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.keyboard('{Enter}')
+
+    expect(onSend).not.toHaveBeenCalled()
+  })
+
+  it('picks a variable suggestion with Enter when the {{ list is open, and does not send; sends after Escape closes the list', async () => {
+    const user = userEvent.setup()
+    seedDraft('')
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+    setMockGlobalVariables([{ key: 'baseUrl', value: 'https://api.example.com' }])
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.type(input, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
+    await waitFor(() => expect(screen.getByRole('listbox', { name: 'Variable suggestions' })).toBeInTheDocument())
+
+    // Enter picks the first suggestion (baseUrl)
+    await user.keyboard('{Enter}')
+    expect(input).toHaveValue('{{baseUrl}}')
+    expect(onSend).not.toHaveBeenCalled()
+
+    // Close the list with Escape
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Variable suggestions' })).not.toBeInTheDocument())
+
+    // Now Enter sends
+    await user.keyboard('{Enter}')
+    expect(onSend).toHaveBeenCalledOnce()
   })
 })

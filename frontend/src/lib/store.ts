@@ -503,6 +503,12 @@ interface UIState {
   urlBarFocusTrigger: number
   triggerUrlBarFocus: () => void
 
+  /** One-shot tab id set by Search everywhere when it opens/activates a request tab —
+   *  the URLBar whose tabId matches focuses and clears it. Ctrl/Cmd+L still uses
+   *  `triggerUrlBarFocus` (which focuses any open URLBar when its trigger changes). */
+  pendingUrlBarFocusTabId: string | null
+  setPendingUrlBarFocusTabId: (tabId: string | null) => void
+
   /** The last scenario suite opened via a row click — mirrors `activeTabId` for endpoints. Scoped to whichever project's ScenarioSuitePanel set it; a stale id from a different project is simply not found there. */
   activeScenarioSuiteId: string | null
   setActiveScenarioSuiteId: (id: string | null) => void
@@ -1119,6 +1125,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
 
+  pendingUrlBarFocusTabId: null,
+  setPendingUrlBarFocusTabId: (tabId) => set({ pendingUrlBarFocusTabId: tabId }),
+
   activeScenarioSuiteId: null,
   setActiveScenarioSuiteId: (id) => set({ activeScenarioSuiteId: id }),
 
@@ -1270,6 +1279,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       historySendModes: _without(get().historySendModes, id),
       historyAuthModes: _without(get().historyAuthModes, id),
       responseFullScreen: _without(get().responseFullScreen, id),
+      pendingUrlBarFocusTabId: get().pendingUrlBarFocusTabId === id ? null : get().pendingUrlBarFocusTabId,
     })
   },
 
@@ -2328,6 +2338,7 @@ export function resetUIStore() {
     sendActiveRequestTabId: null,
     handledSendActiveRequestTrigger: 0,
     urlBarFocusTrigger: 0,
+    pendingUrlBarFocusTabId: null,
     validationTabRequest: null,
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,

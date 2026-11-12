@@ -36,6 +36,10 @@ export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
 ]
 
+/** Tailwind class that marks the first result row as selected while the list doesn't have focus.
+ *  Used by GlobalSearchResults, environmentModeList and loginModeList. */
+export const PRESELECT_FIRST_ROW = '[&:not(:focus-within)>button:first-child]:bg-accent'
+
 /** Arrow-key walk over a list of result buttons, shared by the results below and the
  *  palette's other lists (recents, commands, environments): plain DOM focus moves between the
  *  buttons in document order, so `Enter`/`Space` select through native button semantics. */
