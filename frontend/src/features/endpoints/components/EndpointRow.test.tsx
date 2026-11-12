@@ -81,6 +81,31 @@ describe('EndpointRow', () => {
     expect(screen.getByText('List users')).toHaveAttribute('title', 'GET /users — List users')
   })
 
+  it('shows a long row name in full, wrapped to two lines, with the full name in the tooltip', () => {
+    const fullName = 'Invoices change payment type for a very long synced operation'
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, name: fullName }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    const name = screen.getByText(fullName)
+    expect(name).toHaveClass('line-clamp-2')
+    expect(name).not.toHaveClass('truncate')
+    expect(name).toHaveAttribute('title', `GET /users — ${fullName}`)
+  })
+
+  it('lets the row grow past one line instead of a fixed height', () => {
+    renderRow()
+    const row = getRowEl()
+    expect(row).toHaveClass('min-h-7')
+    expect(row).not.toHaveClass('h-7')
+  })
+
   it('marks an endpoint removed from its source in the Open control\'s name, and only that one', () => {
     const { unmount } = renderWithProviders(
       <EndpointRow
@@ -271,6 +296,47 @@ describe('EndpointRow', () => {
     expect(cls).toContain('opacity-0')
     expect(cls).toContain('@min-[150px]:@max-[289px]:flex')
     expect(cls).not.toContain('@min-[150px]:flex')
+  })
+
+  it('makes the "…" trigger an absolute overlay on non-active rows (keyboard-reachable), in flow on the active row', () => {
+    const { unmount } = renderRow()
+    const trigger = screen.getByLabelText(`More actions for ${endpoint.path}`)
+    // The overlay is `opacity-0`, never `display:none` or `pointer-events-none`, so focusing it
+    // keeps it focusable and in the document.
+    trigger.focus()
+    expect(trigger).toHaveFocus()
+    expect(trigger).toBeInTheDocument()
+    const cls = trigger.className.split(/\s+/)
+    expect(cls).toContain('absolute')
+    expect(cls).toContain('right-1')
+    expect(cls).toContain('opacity-0')
+    expect(cls).toContain('group-focus-within:opacity-100')
+    expect(cls).not.toContain('invisible')
+    expect(cls).not.toContain('pointer-events-none')
+    unmount()
+
+    renderRow({ isActive: true })
+    const activeTrigger = screen.getByLabelText(`More actions for ${endpoint.path}`)
+    expect(activeTrigger.className.split(/\s+/)).not.toContain('absolute')
+  })
+
+  it('keeps the "…" trigger in the normal layout (no overlay) on rows that show a presence marker', async () => {
+    usePresenceFixture()
+    useUIStore.setState({ activeEnvironmentId: 'env-prod' })
+    renderWithProviders(
+      <EndpointRow
+        endpoint={{ ...endpoint, name: 'List users', source: { key: 'GET /users', removed_at: null } }}
+        isActive={false}
+        canEdit
+        onOpen={vi.fn()}
+        onEdit={vi.fn()}
+        onDeleted={vi.fn()}
+      />,
+    )
+    // Wait for presence to resolve so presenceChip is set.
+    await screen.findByText('only on development', { selector: 'span' })
+    const trigger = screen.getByLabelText('More actions for List users')
+    expect(trigger.className.split(/\s+/)).not.toContain('absolute')
   })
 
   it('gives the drag handle a 24×24 hit area even though the grip glyph itself stays 11px (WCAG 2.2 target size)', () => {

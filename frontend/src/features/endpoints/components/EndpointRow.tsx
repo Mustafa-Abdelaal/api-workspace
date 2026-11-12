@@ -263,7 +263,7 @@ export function EndpointRow({
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid="endpoint-row"
       className={cn(
-        '@container h-7 px-1 flex items-center gap-1 rounded-sm group',
+        '@container relative min-h-7 px-1 py-0.5 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
         // Illuminated, not filled — a tinted surface plus a soft inset/outer glow reads
         // as "this object is active" rather than "this row has a background-color"
@@ -335,7 +335,7 @@ export function EndpointRow({
             {/* The path stays reachable once a row has a name: the tooltip carries method, path
                 and name (UI-07) so a truncated or path-matched row can be recognised. */}
             <span
-              className={cn('flex-1 min-w-14 truncate text-xs', presence.greyed && 'text-muted-foreground')}
+              className={cn('flex-1 min-w-14 line-clamp-2 break-words text-xs', presence.greyed && 'text-muted-foreground')}
               title={`${endpoint.method} ${endpoint.path} — ${endpoint.name}`}
             >
               {endpoint.name}
@@ -350,7 +350,7 @@ export function EndpointRow({
             )}
           </>
         ) : (
-          <span className="flex-1 min-w-14 truncate font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
+          <span className="flex-1 min-w-14 line-clamp-2 break-all font-mono text-xs text-muted-foreground" title={endpoint.path}>{endpoint.path}</span>
         )}
         {/* A text chip from a 220px row; narrower (the default sidebar width at folder depth),
             an icon with the same tooltip, so the name stays legible. Both are decorative: the
@@ -468,7 +468,10 @@ export function EndpointRow({
             'shrink-0 w-6 h-6 items-center justify-center text-muted-foreground data-popup-open:opacity-100 hover:text-foreground rounded-sm',
             isActive
               ? 'hidden @min-[150px]:flex opacity-100'
-              : 'hidden @min-[150px]:@max-[289px]:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+              : cn(
+                  'hidden @min-[150px]:@max-[289px]:flex opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                  !presenceChip && 'absolute right-1 top-1/2 -translate-y-1/2 bg-accent',
+                ),
           )}
           aria-label={`More actions for ${endpoint.name ?? endpoint.path}`}
           title="More actions"

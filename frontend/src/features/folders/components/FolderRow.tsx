@@ -296,7 +296,7 @@ export function FolderRow({
             style={{ transform: CSS.Translate.toString(transform) }}
             data-testid="folder-row"
             className={cn(
-              '@container relative h-7 px-2 flex items-center gap-1.5 rounded-sm group',
+              '@container relative min-h-7 px-2 py-0.5 flex items-center gap-1.5 rounded-sm group',
               'hover:bg-accent hover:text-accent-foreground',
               isOver && !isInvalidTarget && dropPosition === 'inside' && 'ring-2 ring-inset ring-blue-500 dark:ring-blue-400',
               isOver && isInvalidTarget && 'ring-2 ring-inset ring-destructive cursor-not-allowed',
@@ -358,7 +358,7 @@ export function FolderRow({
                 ? <FolderOpen size={12} className="shrink-0 text-muted-foreground" />
                 : <FolderIcon size={12} className="shrink-0 text-muted-foreground" />}
               <span
-                className={cn('flex-1 min-w-10 truncate text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}
+                className={cn('flex-1 min-w-10 line-clamp-2 break-words text-xs', depth === 0 ? 'font-medium' : 'text-muted-foreground')}
                 title={folder.name}
               >
                 {folder.name}
@@ -415,7 +415,7 @@ export function FolderRow({
             {canEdit && (
               <DropdownMenu>
                 <DropdownMenuTrigger
-                  className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm"
+                  className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm absolute right-1 top-1/2 -translate-y-1/2 bg-accent"
                   aria-label={`More actions for ${folder.name}`}
                   title="More actions"
                 >
@@ -475,7 +475,7 @@ export function FolderRow({
 
       {expanded && (
         <div
-          className={cn('border-l border-border/50 pl-1', depth < 3 && 'ml-3')}
+          className={cn('border-l border-border/50 pl-px', depth < 3 && 'ml-2.5')}
           role="group"
           aria-label={`${folder.name} contents`}
         >

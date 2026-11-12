@@ -73,6 +73,34 @@ describe('FolderRow', () => {
     expect(screen.getByText('Users')).toBeInTheDocument()
   })
 
+  it('wraps the folder name to two lines and keeps the full name in the tooltip', () => {
+    renderRow()
+    const name = screen.getByText(rootFolder.name)
+    expect(name).toHaveClass('line-clamp-2')
+    expect(name).not.toHaveClass('truncate')
+    expect(name).toHaveAttribute('title', rootFolder.name)
+  })
+
+  it('lets the folder row grow past one line and keeps the "…" trigger an absolute overlay', () => {
+    renderRow()
+    const row = screen.getByTestId('folder-row')
+    expect(row).toHaveClass('min-h-7')
+    const trigger = screen.getByLabelText(`More actions for ${rootFolder.name}`)
+    const cls = trigger.className.split(/\s+/)
+    expect(cls).toContain('absolute')
+    expect(cls).toContain('opacity-0')
+    expect(cls).toContain('group-focus-within:opacity-100')
+  })
+
+  it('indents an expanded folder\'s contents group 12px per level', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    await user.click(screen.getByRole('treeitem', { name: /^users$/i }))
+    const group = screen.getByRole('group', { name: 'Users contents' })
+    expect(group).toHaveClass('ml-2.5')
+    expect(group).toHaveClass('pl-px')
+  })
+
   it('is collapsed by default — child content is hidden', () => {
     renderRow()
     expect(screen.queryByText('Admin')).not.toBeInTheDocument()
