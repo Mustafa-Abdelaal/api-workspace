@@ -12,6 +12,7 @@ import {
   AlertDialogAction,
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
+import { InfoTip } from '@/components/InfoTip'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useRemoveStringFromEndpoints } from '@/features/endpoints/queries/useEndpointMutations'
 import { stripStringFromEndpoint } from '@/features/endpoints/lib/stripEndpointString'
@@ -53,9 +54,16 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
 
   return (
     <div className="flex flex-col gap-1.5 max-w-sm">
-      <Label htmlFor="bulk-remove-string" className="text-xs text-muted-foreground">
-        Remove string from all endpoints
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor="bulk-remove-string" className="text-xs text-muted-foreground">
+          Remove string from all endpoints
+        </Label>
+        <InfoTip label="remove string">
+          Removes this exact text (not a pattern) from every endpoint&apos;s path, query params, headers,
+          and auth. Handy after a messy import.{' '}
+          {hasIntegration && 'Endpoints managed by sync are skipped.'}
+        </InfoTip>
+      </div>
       <Input
         id="bulk-remove-string"
         className="h-8 text-xs font-mono"
@@ -64,11 +72,6 @@ export function BulkRemoveEndpointString({ projectId }: BulkRemoveEndpointString
         onChange={(e) => setSearch(e.target.value)}
         disabled={removeString.isPending}
       />
-      <p className="text-[11px] text-muted-foreground">
-        Strips this exact text (a literal match, not a pattern) from every endpoint&apos;s path,
-        query params, headers, and auth config in this project. Useful for cleaning up junk
-        variable syntax left over from an import.{hasIntegration && ' Endpoints managed by sync are skipped.'}
-      </p>
       <div>
         <Button
           size="sm"

@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useId } from 'react'
 import { toast } from 'sonner'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronRight } from 'lucide-react'
 import { Label } from '@/components/ui/label'
+import { InfoTip } from '@/components/InfoTip'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -26,6 +27,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
   const [name, setName] = useState(project.name)
   const [description, setDescription] = useState(project.description ?? '')
   const [baseUrl, setBaseUrl] = useState(project.base_url ?? '')
+  const [maintenanceExpanded, setMaintenanceExpanded] = useState(false)
 
   const updateProject = useUpdateProject()
   const variableSuggestions = useAllVariableSuggestions()
@@ -87,14 +89,16 @@ export function OverviewTab({ project }: OverviewTabProps) {
           <p className="text-sm font-mono text-muted-foreground">{project.base_url ?? '—'}</p>
         </div>
         <EnvironmentsPointer />
-        {canEditEndpoints && (
-          <div className="pt-2 border-t border-border max-w-sm">
-            <BulkRemoveEndpointString projectId={project.id} />
-          </div>
-        )}
         <div className="pt-2 border-t border-border">
           <ExportPostmanSection project={project} />
         </div>
+        {canEditEndpoints && (
+          <MaintenanceGroup
+            projectId={project.id}
+            expanded={maintenanceExpanded}
+            onToggle={() => setMaintenanceExpanded((v) => !v)}
+          />
+        )}
       </div>
     )
   }
@@ -126,20 +130,22 @@ export function OverviewTab({ project }: OverviewTabProps) {
         />
       </div>
       <div className="flex flex-col gap-1.5 max-w-sm">
-        <Label className="text-xs text-muted-foreground">Base URL</Label>
+        <div className="flex items-center gap-1">
+          <Label className="text-xs text-muted-foreground">Base URL</Label>
+          <InfoTip label="Base URL">
+            Shown as the host chip in the URL bar; also editable in the Variables panel. Mix text with{' {{variable}}'}.
+          </InfoTip>
+        </div>
         <VariableInput
           ref={baseUrlInputRef}
           className="h-8 text-xs font-mono"
-          placeholder="https://{{env}}.example.com"
+          placeholder="https://api.example.com or {{apiHost}}"
           value={baseUrl}
           onChange={setBaseUrl}
           suggestions={variableSuggestions}
           aria-label="Base URL"
           chips
         />
-        <p className="text-[11px] text-muted-foreground">
-          Shown as the host on the Base URL chip at the start of the URL bar (click it for the full value), and editable as a shortcut from the Variables panel — both edit this same field. Mix static text with <code className="font-mono">{'{{variable}}'}</code> segments as usual.
-        </p>
       </div>
       <div>
         <Button
@@ -155,11 +161,13 @@ export function OverviewTab({ project }: OverviewTabProps) {
         <EnvironmentsPointer />
       </div>
       <div className="pt-2 border-t border-border">
-        <BulkRemoveEndpointString projectId={project.id} />
-      </div>
-      <div className="pt-2 border-t border-border">
         <ExportPostmanSection project={project} />
       </div>
+      <MaintenanceGroup
+        projectId={project.id}
+        expanded={maintenanceExpanded}
+        onToggle={() => setMaintenanceExpanded((v) => !v)}
+      />
     </div>
   )
 }
@@ -190,5 +198,39 @@ function EnvironmentsPointer() {
         <ArrowRight size={11} aria-hidden="true" />
       </button>
     </p>
+  )
+}
+
+/** Closed by default: the bulk remove string tool lives behind it, so first use of
+ *  Overview isn't greeted by a maintenance operation. State (open/closed) lives in
+ *  OverviewTab; the group renders nothing while closed. */
+function MaintenanceGroup({
+  projectId,
+  expanded,
+  onToggle,
+}: {
+  projectId: string
+  expanded: boolean
+  onToggle: () => void
+}) {
+  const contentId = useId()
+  return (
+    <div className="pt-2 border-t border-border max-w-sm">
+      <button
+        type="button"
+        className="flex min-h-6 items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+        aria-expanded={expanded}
+        aria-controls={expanded ? contentId : undefined}
+        onClick={onToggle}
+      >
+        {expanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+        Maintenance
+      </button>
+      {expanded && (
+        <div id={contentId}>
+          <BulkRemoveEndpointString projectId={projectId} />
+        </div>
+      )}
+    </div>
   )
 }

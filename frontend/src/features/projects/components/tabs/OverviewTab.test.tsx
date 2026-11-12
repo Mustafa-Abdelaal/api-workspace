@@ -166,15 +166,40 @@ describe('OverviewTab', () => {
     expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
   })
 
-  it('offers "Remove string from all endpoints" to a non-owner granted edit rights', () => {
+  it('offers "Remove string from all endpoints" to a non-owner granted edit rights', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa', my_can_edit: true })} />)
+    await user.click(screen.getByRole('button', { name: 'Maintenance' }))
     expect(screen.getByLabelText('Remove string from all endpoints')).toBeInTheDocument()
     expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
   })
 
-  it('hides "Remove string from all endpoints" from a backend member whose edit right was revoked', () => {
+  it('hides Maintenance from a backend member whose edit right was revoked', () => {
     renderWithProviders(<OverviewTab project={makeProject({ my_role: 'backend', my_can_edit: false })} />)
+    expect(screen.queryByRole('button', { name: 'Maintenance' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Remove string from all endpoints')).not.toBeInTheDocument()
+  })
+
+  it('shows the Base URL placeholder and drops the old hint sentence', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ base_url: '' })} />)
+    expect(screen.getByLabelText<HTMLInputElement>('Base URL')).toHaveAttribute(
+      'placeholder',
+      'https://api.example.com or {{apiHost}}',
+    )
+    expect(screen.queryByText(/Shown as the host on the Base URL chip/)).not.toBeInTheDocument()
+  })
+
+  it('keeps Maintenance closed on first render', () => {
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+    expect(screen.getByRole('button', { name: 'Maintenance' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByLabelText('Remove string from all endpoints')).not.toBeInTheDocument()
+  })
+
+  it("exposes the Base URL hint as the 'About Base URL' button's description", () => {
+    renderWithProviders(<OverviewTab project={makeProject()} />)
+    expect(screen.getByRole('button', { name: 'About Base URL' })).toHaveAccessibleDescription(
+      /Variables panel/,
+    )
   })
 
   // ── Verified badge ───────────────────────────────────────────────────────

@@ -77,5 +77,5 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Enrich synced endpoints from a Postman collection**: into a synced project the import adds a collection's examples, values and descriptions to the matching synced endpoints (Pick a match for ties, a checkbox per match, credentials in examples masked, credential headers left out) instead of creating copies, and lists what it leaves out (no match, unpicked, not brought over) with Copy list. (UX-sync-postman-enrich-import)
 - **Import environments and globals**, secrets as your own overrides, each environment's own host. (UX-postman-env-import)
 - **Token scripts become Extractions rules.** (c5a79ab)
-- **Export collection plus one environment file per shared environment**; credentials only when asked. (887ce4f)
+- **Export collection plus one environment file per shared environment**; the switches read **Include values** / **Include credentials**, detail behind a closed **What is included?**, credentials only when asked. (887ce4f, F30)
 - **Export a project to Postman from the top bar's Import / Export menu** (selected project, Settings defaults — no values, no credentials), sharing the same download code as Project Settings; the file URL is revoked after a second so browsers don't cancel the download. (UX-export-findability)

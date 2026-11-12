@@ -106,12 +106,12 @@ describe('ExportPostmanSection', () => {
     useProjectData()
     renderWithProviders(<ExportPostmanSection project={project} />)
 
-    expect(screen.getByRole('checkbox', { name: 'Include variable values' })).toHaveAttribute('aria-checked', 'false')
-    expect(screen.getByRole('checkbox', { name: 'Include credentials too' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Include values' })).toHaveAttribute('aria-checked', 'false')
+    expect(screen.getByRole('checkbox', { name: 'Include credentials' })).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
     expect(await screen.findByRole('status')).toHaveTextContent(
-      'Downloaded Shop API.postman_collection.json (1 endpoint) and 2 environment files (dev, prod). Your browser may ask to allow several downloads, and the desktop app may ask where to save each file.',
+      'Downloaded Shop API.postman_collection.json (1 endpoint) and 2 environment files (dev, prod).',
     )
     // The viewer's private local environment stays out.
     expect(clickedDownloads).toEqual(DOWNLOADED_FILES)
@@ -136,8 +136,8 @@ describe('ExportPostmanSection', () => {
     useProjectData()
     renderWithProviders(<ExportPostmanSection project={project} />)
 
-    await userEvent.click(screen.getByText('Include variable values'))
-    expect(screen.getByRole('checkbox', { name: 'Include variable values' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(screen.getByText('Include values'))
+    expect(screen.getByRole('checkbox', { name: 'Include values' })).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
     await screen.findByRole('status')
@@ -148,8 +148,8 @@ describe('ExportPostmanSection', () => {
     expect(first.environments[1].values.map((v) => v.value)).toEqual(['', '', 'v2'])
 
     savedBlobs = []
-    await userEvent.click(screen.getByText('Include credentials too'))
-    expect(screen.getByRole('checkbox', { name: 'Include credentials too' })).toHaveAttribute('aria-checked', 'true')
+    await userEvent.click(screen.getByText('Include credentials'))
+    expect(screen.getByRole('checkbox', { name: 'Include credentials' })).toHaveAttribute('aria-checked', 'true')
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
 
     await waitFor(() => expect(savedBlobs).toHaveLength(3))
@@ -160,17 +160,19 @@ describe('ExportPostmanSection', () => {
     expect(second.environments[1].values.map((v) => v.value)).toEqual(['prod-t0k3n', 'env-value', 'v2'])
   })
 
-  it('clears Include credentials too when values are turned off, so ticking values again leaves credentials out', async () => {
+  it('clears Include credentials when values are turned off, so ticking values again leaves credentials out', async () => {
     renderWithProviders(<ExportPostmanSection project={project} />)
-    const credentials = () => screen.getByRole('checkbox', { name: 'Include credentials too' })
-    expect(credentials()).toHaveAccessibleDescription(/^Needs Include variable values\./)
+    const credentials = () => screen.getByRole('checkbox', { name: 'Include credentials' })
+    expect(screen.getByRole('button', { name: 'About include credentials' })).toHaveAccessibleDescription(
+      /^Needs Include values\./,
+    )
 
-    await userEvent.click(screen.getByText('Include variable values'))
-    await userEvent.click(screen.getByText('Include credentials too'))
+    await userEvent.click(screen.getByText('Include values'))
+    await userEvent.click(screen.getByText('Include credentials'))
     expect(credentials()).toHaveAttribute('aria-checked', 'true')
 
-    await userEvent.click(screen.getByText('Include variable values'))
-    await userEvent.click(screen.getByText('Include variable values'))
+    await userEvent.click(screen.getByText('Include values'))
+    await userEvent.click(screen.getByText('Include values'))
     expect(credentials()).toHaveAttribute('aria-checked', 'false')
   })
 
@@ -180,7 +182,7 @@ describe('ExportPostmanSection', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Export Postman collection' }))
     expect(await screen.findByRole('button', { name: 'Exporting…' })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: 'Include variable values' })).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Include values' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   it('reports a failed load and downloads nothing', async () => {
@@ -193,5 +195,28 @@ describe('ExportPostmanSection', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Export Postman collection' })).toBeEnabled())
     expect(savedBlobs).toHaveLength(0)
     expect(clickedDownloads).toHaveLength(0)
+  })
+
+  it('keeps "What is included?" closed on first open, then shows its bullets', async () => {
+    useProjectData()
+    renderWithProviders(<ExportPostmanSection project={project} />)
+
+    const disclosure = screen.getByRole('button', { name: 'What is included?' })
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0)
+
+    await userEvent.click(disclosure)
+    expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+    const bullets = await screen.findAllByRole('listitem')
+    expect(bullets.map((b) => b.textContent ?? '')).toContainEqual(
+      expect.stringMatching(/^Values off:/),
+    )
+  })
+
+  it("exposes the export copy as the 'About export' button's accessible description", () => {
+    useProjectData()
+    renderWithProviders(<ExportPostmanSection project={project} />)
+
+    expect(screen.getByRole('button', { name: 'About export' })).toHaveAccessibleDescription(/several downloads/)
   })
 })

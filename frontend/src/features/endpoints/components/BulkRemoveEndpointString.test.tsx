@@ -109,6 +109,27 @@ describe('BulkRemoveEndpointString', () => {
     toastSuccessSpy.mockRestore()
   })
 
+  // The info icon's copy is the tooltip text, exposed as the button's accessible description.
+  it('describes remove string without the sync sentence when the project has no integration', () => {
+    mockList(taggedEndpoints)
+    renderWithProviders(<BulkRemoveEndpointString projectId={projectId} />)
+
+    const info = screen.getByRole('button', { name: 'About remove string' })
+    expect(info).toHaveAccessibleDescription(/exact text/)
+    expect(info).not.toHaveAccessibleDescription(/managed by sync/)
+  })
+
+  it('says endpoints managed by sync are skipped when the project has an integration', async () => {
+    const synced: Endpoint = { ...mockEndpoints[0], path: '{{tenant.url}}login', source: { key: 'GET /login', removed_at: null } }
+    const handMade: Endpoint = { ...mockEndpoints[1], path: '{{tenant.url}}users' }
+    mockList([synced, handMade])
+    server.use(syncedProjectIntegrationsHandler())
+    renderWithProviders(<BulkRemoveEndpointString projectId={projectId} />)
+
+    const info = await screen.findByRole('button', { name: 'About remove string' })
+    await waitFor(() => expect(info).toHaveAccessibleDescription(/managed by sync/))
+  })
+
   it('skips every imported endpoint while the project\'s integrations failed to load', async () => {
     mockList([
       { ...mockEndpoints[0], path: '{{tenant.url}}login', source: { key: 'GET /login', removed_at: null } },
