@@ -103,6 +103,18 @@ cmd_land() {
   base="$(lane_base "$id")"; branch="lane/$id"
   exec 7>"$COMMON/lane-land.lock"; flock -w 600 7 || die "another land holds $COMMON/lane-land.lock"
   [ -z "$(git -C "$dir" status --porcelain --untracked-files=no)" ] || die "lane $id has uncommitted changes to tracked files: commit them first"
+  local stray; stray="$(git -C "$dir" ls-files --others --exclude-standard -- backend frontend e2e | head -5 | tr '\n' ' ')"
+  [ -z "$stray" ] || die "lane $id has code files that were never committed (the commit may not work without them): $stray"
+  # Where the base will move. main moves only in the main checkout, only while that checkout is on main and has no
+  # uncommitted edits: a free-agent run there sits on free/<token> (and lands with its own `git branch -f main`, which
+  # a main moved under it would silently undo), and local edits there would mix with the landed code.
+  wt="$(worktree_of_branch "$base")"
+  if [ "$base" = main ]; then
+    [ "$wt" = "$MAIN_ROOT" ] || die "main is not checked out in the main checkout ($MAIN_ROOT is on $(git -C "$MAIN_ROOT" rev-parse --abbrev-ref HEAD)): a run may be working there; land when it is back on main"
+  fi
+  if [ -n "$wt" ]; then
+    [ -z "$(git -C "$wt" status --porcelain --untracked-files=no)" ] || die "$wt (where $base is checked out) has uncommitted changes to tracked files; nothing landed"
+  fi
   [ ! -d "$(git -C "$dir" rev-parse --git-path rebase-merge)" ] && [ ! -d "$(git -C "$dir" rev-parse --git-path rebase-apply)" ] \
     || die "lane $id is in the middle of a rebase"
   if g merge-base --is-ancestor "$branch" "$base"; then echo "lane $id: nothing to land ($branch is already in $base)"; return 0; fi
@@ -119,12 +131,12 @@ cmd_land() {
   fi
   old="$(g rev-parse "$base")"; new="$(g rev-parse "$branch")"
   g merge-base --is-ancestor "$old" "$new" || die "$base is not an ancestor of $branch; not landing"
-  wt="$(worktree_of_branch "$base")"
+  [ "$(worktree_of_branch "$base")" = "$wt" ] || die "$base was checked out or switched elsewhere while landing; run land again"
   if [ -n "$wt" ]; then
     # Checked out somewhere (the main checkout, usually): move it with its working tree, fast-forward only;
     # git refuses (and nothing changes) if that checkout has local edits the move would overwrite.
     git -C "$wt" merge -q --ff-only "$new" || die "could not fast-forward $base in $wt (local edits there overlap the lane's files?); nothing landed"
-  else
+  else # a base other than main that no worktree has checked out (main never gets here)
     g update-ref "refs/heads/$base" "$new" "$old" || die "$base moved while landing; run land again"
   fi
   echo "LANDED lane $id: $base $(git rev-parse --short "$old")..$(git rev-parse --short "$new") ($(g rev-list --count "$old..$new") commits)"
@@ -163,8 +175,9 @@ cmd_rm() {
       echo "lane $id: branch $branch KEPT — it has commits that are not in $base"
     fi
   fi
-  [ -z "$db" ] && db="$(printf 'api_workspace_test_%s' "$(printf '%s' "$id" | tr -c 'a-z0-9\n' '_')")"
-  if mysql_ok; then drop_db "$db" && echo "lane $id: test DB $db dropped"; else echo "lane: MySQL is down; test DB $db left (scripts/lane.sh prune later)"; fi
+  if [ -z "$db" ]; then echo "lane $id: no worktree, so its test DB name is unknown; scripts/lane.sh prune drops orphaned ones"
+  elif mysql_ok; then drop_db "$db" && echo "lane $id: test DB $db dropped"
+  else echo "lane: MySQL is down; test DB $db left (scripts/lane.sh prune later)"; fi
   g config --remove-section "lane.$id" 2>/dev/null
   rmdir "$LANES_DIR" 2>/dev/null
   echo "lane $id: removed"
@@ -232,7 +245,8 @@ cmd_prune() {
 cmd_run() { # <id|dir> php|fe <command…>: the same containers verify.sh uses for that tree
   local t="${1:-}" kind="${2:-}"; [ -n "$t" ] && [ -n "$kind" ] && [ $# -ge 3 ] || usage; shift 2
   local dir="$t"; [ -d "$dir" ] || dir="$(lane_dir "$t")"; [ -d "$dir" ] || die "no lane or directory $t"
-  dir="$(cd "$dir" && pwd -P)"; [ "$dir" != "$MAIN_ROOT" ] || die "that is the main checkout: use docker compose there"
+  dir="$(cd "$(git -C "$dir" rev-parse --show-toplevel)" && pwd -P)" || die "$t is not inside a worktree"   # "." from anywhere in a lane
+  [ "$dir" != "$MAIN_ROOT" ] || die "that is the main checkout: use docker compose there"
   local p name db env=() vendor=()
   p="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$STACK_MYSQL" 2>/dev/null)"; [ -n "$p" ] || die "stack not up"
   name="$(basename "$(git -C "$dir" rev-parse --path-format=absolute --git-dir)")"; db="$(lane_db "$dir")"

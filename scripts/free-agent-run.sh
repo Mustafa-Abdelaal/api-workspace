@@ -98,8 +98,11 @@ oc_procs() {
   return 0
 }
 active_runs() { # "<id> <runner pid>" for every runner that is still alive
-  local f r
-  for f in "$STATE"/*.run; do
+  local f r fa
+  # Plus the runners that kill each other's OpenCode: without a lane, every lane's (the plain sweep would stop
+  # their agents); in a lane, the main checkout's (its sweep stops every OpenCode). Other lanes don't count.
+  fa="$(git rev-parse --path-format=absolute --git-common-dir)/free-agent"
+  for f in "$STATE"/*.run $([ -n "$LANE" ] && echo "$fa"/*.run || echo "$fa"/lanes/*/*.run); do
     [ -f "$f" ] || continue
     r="$(sed -n 's/^runner=//p' "$f")"
     [ -n "$r" ] && kill -0 "$r" 2>/dev/null && tr '\0' ' ' < "/proc/$r/cmdline" 2>/dev/null | grep -q 'free-agent-run' \
@@ -308,7 +311,8 @@ else
   make_progress
   PROMPT="Read docs/plans/AGENT.md, then implement docs/plans/$ID.md exactly as the card says. Your progress file is $PROGRESS: it lists the plan's steps as tasks. Tick each task the moment it is done and write the differences from the plan and anything you find in it as you go. End with the RESULT line."
 fi
-RESUME_PROMPT="Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
+[ -z "$LANE" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says."
+RESUME_PROMPT="${LANE:+You work in a lane: run single tests the lane way (docs/plans/AGENT.md step 4). }Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
 
 pid=""; RESTORE_TO=""; MODEL=""
 heartbeat() { # phase [quiet] [limit] [tool]: what --status reports, refreshed every poll
