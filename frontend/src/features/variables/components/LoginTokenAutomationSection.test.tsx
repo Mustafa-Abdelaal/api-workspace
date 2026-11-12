@@ -110,14 +110,18 @@ function mockEnvironments() {
   )
 }
 
+/** The section starts closed; `openIt` (default) clicks it open, as a user does before editing. */
 function renderSection(
   project: Project,
   canEdit = true,
   login: AuthLogin = makeLogin(),
+  openIt = true,
 ) {
-  return renderWithProviders(
+  const view = renderWithProviders(
     <LoginTokenAutomationSection project={project} login={login} canEdit={canEdit} />,
   )
+  if (canEdit && openIt) fireEvent.click(screen.getByRole('button', { name: /Log in automatically/ }))
+  return view
 }
 
 /** Captures the body of the login's PUT and answers with `response`. */
@@ -149,7 +153,54 @@ describe('LoginTokenAutomationSection', () => {
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toHaveValue('POST /login'))
     expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeDisabled()
-    expect(screen.getByText('Pick an environment in the top bar to log in now with Refresh Token.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Refresh Token' })).toHaveAttribute('title', 'Pick an environment in the top bar to log in now')
+  })
+
+  // ── Closed until opened (UX-settings-auth-words) ───────────────────────────
+
+  it('starts closed, with only its name, an info icon and the login endpoint (or Off) showing', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    const { unmount } = renderSection(mockProject(), true, makeLogin(), false)
+
+    const toggle = screen.getByRole('button', { name: /Log in automatically/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(toggle).toHaveTextContent('Off')
+    expect(screen.getByRole('button', { name: 'About log in automatically' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Login Endpoint' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save login automation' })).not.toBeInTheDocument()
+    unmount()
+
+    renderSection(mockProject(), true, makeLogin({ login_endpoint_id: loginEndpoint.id }), false)
+    await waitFor(() => expect(screen.getByRole('button', { name: /Log in automatically/ })).toHaveTextContent('POST /login'))
+  })
+
+  it('opens on click and closes again, keeping what was typed and not saved', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), true, makeLogin(), false)
+
+    const toggle = screen.getByRole('button', { name: /Log in automatically/ })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.change(screen.getByLabelText('Login username'), { target: { value: '{{seller_email}}' } })
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('combobox', { name: 'Login username' })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(screen.getByLabelText('Login username')).toHaveValue('{{seller_email}}')
+  })
+
+  it('keeps the field help in tooltips on the Username and Token variable labels, not as sentences', async () => {
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), true, makeLogin({ token_variable_key: 'seller_token' }))
+
+    expect(screen.getByRole('button', { name: 'About username' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'About token variable' })).toBeInTheDocument()
+    expect(screen.getByText(/Sent instead of the login endpoint's own body/)).toHaveClass('sr-only')
+    expect(screen.getByText(/Variable this login saves its token in/)).toHaveClass('sr-only')
+    expect(screen.queryByRole('button', { name: 'About password' })).not.toBeInTheDocument()
   })
 
   // ── Happy path ─────────────────────────────────────────────────────────────
@@ -205,7 +256,7 @@ describe('LoginTokenAutomationSection', () => {
     expect(screen.queryByRole('option', { name: /\/me\/login/ })).not.toBeInTheDocument()
   })
 
-  it('says one setup serves every environment and everyone on the project', async () => {
+  it('says in its info tooltip that one setup serves every environment and everyone on the project', async () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
     renderSection(mockProject())
 
@@ -442,8 +493,10 @@ describe('LoginTokenAutomationSection', () => {
   it('warns that sync deleted the login endpoint until another is picked (ADR 037 §5)', async () => {
     const detached = makeLogin({ login_endpoint_detached_from: 'POST /auth/login' })
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
-    const { unmount } = renderSection(mockProject(), true, detached)
+    const { unmount } = renderSection(mockProject(), true, detached, false)
 
+    // The section was never clicked open: it opens by itself, so the warning can't be missed.
+    expect(screen.getByRole('button', { name: /Log in automatically/ })).toHaveAttribute('aria-expanded', 'true')
     expect(await screen.findByText(/was deleted by sync\. Pick another\./)).toHaveTextContent('Its login endpoint POST /auth/login was deleted by sync. Pick another.')
     unmount()
 

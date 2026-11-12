@@ -106,10 +106,10 @@ The Auth tab lists the project's **areas** (sets of folders and endpoints that l
 each area's **logins** (see the [user guide](project-management.md#3-auth-tab--areas-and-logins)). A new
 project has one area, **Everything else**, with one login, **Default**, which every endpoint set to
 "Inherit from Project" sends until you add areas (then each endpoint sends your login in its own area);
-with only that login, it opens straight away. Its **Auth Type** dropdown
+with only that login, it opens straight away (the tab's explanation of areas and logins sits behind the **(i)** next to **Areas and logins**). Its **Auth Type** dropdown
 starts on **No Auth**:
 
-![The Auth tab with Default Auth Type set to "No Auth" and a note that endpoints set to "Inherit from Project" use this configuration](images/project-management/10-auth-tab-no-auth.png)
+![The Auth tab with the Default login's Auth Type set to "No Auth"](images/project-management/10-auth-tab-no-auth.png)
 
 Switch it to **Bearer Token** and fill in a `{{token}}` reference (or a literal token), then **Save auth**:
 
@@ -149,22 +149,22 @@ and Backend by default), checked on the server.
 ### Login Token Automation
 
 This section sits under the login's auth. It is unrelated to logging into Postboy itself — it's for
-APIs that require a login call to get a session token. One setup serves every environment (put what
+APIs that require a login call to get a session token. It is the closed **Log in automatically** row under the login's auth: its row shows the login endpoint (or **Off**) and a click opens it, and its **(i)** says what it does. One setup serves every environment (put what
 differs, such as each environment's account, in `{{variables}}`), and you can fill it in with no
 environment active; only **Refresh Token** needs one (pick it from the environment dropdown in the top
 bar; here, **Local**).
 
-Fill in the **Login Endpoint** (search this project's own saved endpoints by method, path or name and
+Fill in the **Login endpoint** (search this project's own saved endpoints by method, path or name and
 pick one — it then shows as method and path, here **POST /auth/login**, with a **×** to clear it), a
-**Response Token Path** (where in the JSON response the token lives), and a Username/Password — each
-with its own field-name box, since this login endpoint expects `email` rather than the `username`
+**Token path** (where in the JSON response the token lives), and a Username/Password — each
+with its own field-name box (the **(i)** next to **Username** explains them), since this login endpoint expects `email` rather than the `username`
 default. The Password box is plain text, not masked, so reference a variable such as
 `{{dispatcher_password}}` there rather than typing the secret itself; both boxes resolve `{{variables}}`
 when the login request is sent. Define that variable in the environment ([§7](#7-environments--variables)),
 or as one of [your own overrides](#your-own-overrides) to keep the password private to you; an
 undefined variable is sent as its literal `{{…}}` text:
 
-![The Login Token Automation section filled in: Login Endpoint "POST /auth/login" with a clear button, Response Token Path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," Password "{{dispatcher_password}}" (a variable reference), and Token Variable "token"](images/project-management/17-login-token-filled.png)
+![The Login Token Automation section filled in: Login endpoint "POST /auth/login" with a clear button, Token path "data.access_token," Username "dispatcher@fleet-telemetry.example.com" with its field name overridden to "email," Password "{{dispatcher_password}}" (a variable reference), and Token variable "token"](images/project-management/17-login-token-filled.png)
 
 Click **Save login automation**, and **Refresh Token** becomes clickable — it fires the login request, extracts the
 token, and writes it into your own override of the `token` variable for the active environment (only

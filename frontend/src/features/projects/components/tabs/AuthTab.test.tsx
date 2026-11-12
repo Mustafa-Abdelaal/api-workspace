@@ -145,12 +145,47 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ })).toHaveAttribute('aria-expanded', 'true')
   })
 
-  it("says inherit sends each area's first login for now, and that switching comes with the top-bar switcher", async () => {
+  it('keeps the explanation of areas and logins in an info tooltip, not as paragraphs on the tab', async () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
-    expect(await screen.findByText(/^Every endpoint set to/)).toHaveTextContent(
-      'Every endpoint set to “Inherit from Project” sends its area\'s login, and logs in with it when that login has Login Token Automation. Each area sends your active login: its first one until you pick another (marked In use when the area has several). Pick another from the login switcher in the top bar, beside the environment (Alt+Shift+L cycles them); it logs in first when needed. Tokens are saved in your own variables, so your logins never change what teammates send.',
+    expect(await screen.findByRole('button', { name: 'About areas and logins' })).toBeInTheDocument()
+    const tip = screen.getByText(/^Every endpoint set to/).parentElement as HTMLElement
+    expect(tip).toHaveClass('sr-only')
+    expect(tip).toHaveTextContent('An area is a set of folders and endpoints that log in the same way')
+    expect(tip).toHaveTextContent(
+      'Every endpoint set to “Inherit from Project” sends its area\'s login, and logs in with it when that login has Log in automatically. Each area sends your active login: its first one until you pick another (marked In use when the area has several). Pick another from the login switcher in the top bar, beside the environment (Alt+Shift+L cycles them); it logs in first when needed. Tokens are saved in your own variables, so your logins never change what teammates send.',
     )
+  })
+
+  it("starts each login's automation closed inside the open login, and opens it on click", async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    const toggle = await screen.findByRole('button', { name: /Log in automatically/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('combobox', { name: 'Login Endpoint' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save login automation' })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(screen.getByRole('combobox', { name: 'Login Endpoint' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeInTheDocument()
+  })
+
+  it('opens a login\'s automation by itself when sync deleted its login endpoint', async () => {
+    mockAreas([makeArea({ logins: [makeLogin({ login_endpoint_detached_from: 'POST /auth/login' })] })])
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    expect(await screen.findByText(/was deleted by sync\. Pick another\./)).toBeVisible()
+    expect(screen.getByRole('button', { name: /Log in automatically/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('offers Reassign endpoint auth… as a button whose tooltip holds the explanation', async () => {
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    const button = await screen.findByRole('button', { name: 'Reassign endpoint auth…' })
+    expect(button).toHaveAttribute('title', expect.stringContaining('Inherit from Project'))
+    expect(screen.queryByText('Existing Endpoints')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Select endpoints to switch their own auth/)).not.toBeInTheDocument()
   })
 
   it('shows an error with a retry when the areas fail to load', async () => {
@@ -455,6 +490,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     const user = userEvent.setup()
     renderWithProviders(<AuthTab project={makeProject()} />)
 
+    await user.click(await screen.findByRole('button', { name: /Log in automatically/ }))
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Login username' })).toBeInTheDocument())
     fireEvent.change(screen.getByRole('combobox', { name: 'Login username' }), { target: { value: '{{seller_email}}' } })
     await user.type(screen.getByRole('combobox', { name: 'OAuth2 token URL' }), '/v2')

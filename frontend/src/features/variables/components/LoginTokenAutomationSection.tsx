@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { AlertTriangle, X } from 'lucide-react'
+import { AlertTriangle, ChevronRight, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -14,6 +14,8 @@ import { VariableInput } from '@/features/request/components/VariableInput'
 import { TokenPathPicker } from '@/features/variables/components/TokenPathPicker'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { toastSaveError } from '@/lib/toastError'
+import { cn } from '@/lib/utils'
+import { InfoTip } from '@/components/InfoTip'
 import type { AuthLogin } from '@/types/authArea'
 import type { Project } from '@/types/project'
 
@@ -46,30 +48,36 @@ function formFromLogin(login: AuthLogin): FormState {
   }
 }
 
-/** What the section does, under its heading: nothing else on screen says it runs by itself
+/** What the section does, in the tooltip of its info icon: nothing else on screen says it runs by itself
  *  (UX-token-automation-silent). Mirrors `useExecuteRequest` (any Send while the token is empty,
  *  one retry after a 401) and `useRunScenarioSuite` (before threads fire, only for runs that use
  *  it; no retry). */
 function AutomationSummary({ tokenKey, configured, canRefresh }: { tokenKey: string; configured: boolean; canRefresh: boolean }) {
   return (
-    <p className="text-[11px] text-muted-foreground">
-      {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} when its area sends
-      this login: before a request or Workflow run that needs the token while it&apos;s empty, and again after a 401 (a
-      Workflow run offers Refresh token instead). The token goes to your own{' '}
-      <code className="font-mono">{`{{${tokenKey}}}`}</code> for the active environment; only you use it.
-      {canRefresh && <>{' '}<span className="font-medium">Refresh Token</span> logs in now.</>}
-    </p>
+    <>
+      <p>
+        {configured ? 'Logs in for you' : 'Once you pick a login endpoint, Postboy logs in for you'} when its area sends
+        this login: before a request or Workflow run that needs the token while it&apos;s empty, and again after a 401 (a
+        Workflow run offers Refresh token instead). The token goes to your own{' '}
+        <code className="font-mono">{`{{${tokenKey}}}`}</code> for the active environment; only you use it.
+        {canRefresh && <>{' '}<span className="font-medium">Refresh Token</span> logs in now.</>}
+      </p>
+      {/* Since ADR 039 one login setup serves every environment and every member. */}
+      <p className="mt-1.5">
+        One setup for every environment and everyone on the project. Put what differs (each environment&apos;s
+        account, your own login) in <code className="font-mono">{'{{variables}}'}</code>.
+      </p>
+    </>
   )
 }
 
-/** Since ADR 039 one login setup serves every environment and every member, whichever environment is
- *  active while it's edited. */
-function SharedSetupNote() {
+/** A field label with its explanation in an info tooltip. */
+function FieldLabel({ children, tip }: { children: string; tip?: ReactNode }) {
   return (
-    <p className="text-[11px] text-muted-foreground">
-      One setup for every environment and everyone on the project. Put what differs (each environment&apos;s
-      account, your own login) in <code className="font-mono">{'{{variables}}'}</code>.
-    </p>
+    <div className="flex items-center gap-0.5">
+      <Label className="text-xs text-muted-foreground">{children}</Label>
+      {tip && <InfoTip label={children.toLowerCase()}>{tip}</InfoTip>}
+    </div>
   )
 }
 
@@ -85,6 +93,8 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
   const updateLogin = useUpdateAuthLogin(project.id)
 
   const [form, setForm] = useState<FormState>(() => formFromLogin(login))
+  // null: the user hasn't toggled it, so it opens by itself only while something needs attention.
+  const [userOpen, setUserOpen] = useState<boolean | null>(null)
 
   // Reseed only when another login, or different saved automation values, are shown: a rename or
   // an auth save refetches the login too, and must not wipe automation edits in progress.
@@ -154,11 +164,20 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
     </p>
   )
 
+  const tip = (
+    <AutomationSummary tokenKey={unwrapVariableKey(form.token_variable_key) || savedTokenKey} configured={!!form.login_endpoint_id} canRefresh={canEdit} />
+  )
+  const heading = (
+    <>
+      <span className="font-medium">Log in automatically</span>
+      <InfoTip label="log in automatically">{tip}</InfoTip>
+    </>
+  )
+
   if (!canEdit) {
     return (
       <div className="flex flex-col gap-1 pt-2 border-t border-border">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Login Token Automation</p>
-        {selectedEndpoint && !deletedNote && <AutomationSummary tokenKey={savedTokenKey} configured canRefresh={false} />}
+        <div className="flex items-center gap-1 text-xs">{heading}</div>
         {deletedNote || (
           <p className="text-sm text-muted-foreground">
             {selectedEndpoint ? `${selectedEndpoint.method} ${selectedEndpoint.path}` : 'No login endpoint configured'}
@@ -168,63 +187,88 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
     )
   }
 
+  // A closed section opens by itself while the login endpoint it needs was deleted by sync: a
+  // closed section must never hide a problem. (A failed Refresh Token is shown where it was clicked.)
+  const open = userOpen ?? !!deletedNote
+  const panelId = `login-automation-${login.id}`
+  const savedEndpoint = endpoints?.find((e) => e.id === login.login_endpoint_id) ?? null
+
   return (
-    <div className="flex flex-col gap-4 pt-2 border-t border-border">
-      <div className="flex flex-col gap-1">
-        <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Login Token Automation</p>
-        <SharedSetupNote />
-        <AutomationSummary
-          tokenKey={unwrapVariableKey(form.token_variable_key) || savedTokenKey}
-          configured={!!form.login_endpoint_id}
-          canRefresh
-        />
+    <div className="flex flex-col gap-3 pt-2 border-t border-border">
+      <div className="flex items-center gap-1 text-xs">
+        <button
+          type="button"
+          className="flex min-w-0 items-center gap-1.5 h-6 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => setUserOpen(!open)}
+          aria-expanded={open}
+          aria-controls={panelId}
+        >
+          <ChevronRight size={12} className={cn('shrink-0 text-muted-foreground transition-transform', open && 'rotate-90')} aria-hidden="true" />
+          <span className="font-medium">Log in automatically</span>
+          <span className="truncate font-mono text-[11px] text-muted-foreground">
+            {savedEndpoint ? `${savedEndpoint.method} ${savedEndpoint.path}` : !login.login_endpoint_id ? 'Off' : ''}
+          </span>
+        </button>
+        <InfoTip label="log in automatically">{tip}</InfoTip>
       </div>
 
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-muted-foreground">Login Endpoint</Label>
-        <div className="flex items-center gap-1.5 max-w-md">
-          <EndpointPicker
-            projectId={project.id}
-            value={form.login_endpoint_id}
-            onSelect={(endpoint) => patch({ login_endpoint_id: endpoint.id })}
-            disabled={updateLogin.isPending}
-            ariaLabel="Login Endpoint"
-            sharedOnly
-            className="flex-1 min-w-0"
-            inputClassName="h-8"
-          />
-          {form.login_endpoint_id && (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8 shrink-0"
-              onClick={() => patch({ login_endpoint_id: null })}
-              disabled={updateLogin.isPending}
-              aria-label="Clear login endpoint"
-              title="Clear login endpoint"
-            >
-              <X className="h-3.5 w-3.5" />
-            </Button>
-          )}
-        </div>
-        {deletedNote}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        <Label className="text-xs text-muted-foreground">Response Token Path</Label>
-        <TokenPathPicker
-          projectId={project.id}
-          endpoint={selectedEndpoint ?? null}
-          value={form.token_path}
-          onChange={(path) => patch({ token_path: path })}
-          disabled={updateLogin.isPending}
-        />
-      </div>
-
-      <div className="flex flex-col gap-3">
+      {/* Kept mounted while closed, so closing it never drops unsaved edits. */}
+      <div id={panelId} hidden={!open} className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
-          <Label className="text-xs text-muted-foreground">Username</Label>
+          <FieldLabel>Login endpoint</FieldLabel>
+          <div className="flex items-center gap-1.5 max-w-md">
+            <EndpointPicker
+              projectId={project.id}
+              value={form.login_endpoint_id}
+              onSelect={(endpoint) => patch({ login_endpoint_id: endpoint.id })}
+              disabled={updateLogin.isPending}
+              ariaLabel="Login Endpoint"
+              sharedOnly
+              className="flex-1 min-w-0"
+              inputClassName="h-8"
+            />
+            {form.login_endpoint_id && (
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 shrink-0"
+                onClick={() => patch({ login_endpoint_id: null })}
+                disabled={updateLogin.isPending}
+                aria-label="Clear login endpoint"
+                title="Clear login endpoint"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            )}
+          </div>
+          {deletedNote}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel>Token path</FieldLabel>
+          <TokenPathPicker
+            projectId={project.id}
+            endpoint={selectedEndpoint ?? null}
+            value={form.token_path}
+            onChange={(path) => patch({ token_path: path })}
+            disabled={updateLogin.isPending}
+          />
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel
+            tip={
+              <>
+                Sent instead of the login endpoint&apos;s own body. The field names on the right are the JSON body
+                keys sent to the login endpoint: override them when it expects something other than{' '}
+                <code className="font-mono">username</code>/<code className="font-mono">password</code> (e.g.{' '}
+                <code className="font-mono">email</code>, <code className="font-mono">identifier</code>).
+              </>
+            }
+          >
+            Username
+          </FieldLabel>
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
               className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
@@ -245,7 +289,7 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label className="text-xs text-muted-foreground">Password</Label>
+          <FieldLabel>Password</FieldLabel>
           <div className="flex items-center gap-1.5 max-w-xs">
             <VariableInput
               className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
@@ -264,16 +308,19 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
               title="JSON field name the login request sends this value as"
             />
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            Sent instead of the login endpoint&apos;s own body. The field names on the right are the JSON body
-            keys sent to the login endpoint — override
-            them when it expects something other than <code className="font-mono">username</code>/
-            <code className="font-mono">password</code> (e.g. <code className="font-mono">email</code>,{' '}
-            <code className="font-mono">identifier</code>).
-          </p>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label className="text-xs text-muted-foreground">Token Variable</Label>
+          <FieldLabel
+            tip={
+              <>
+                Variable this login saves its token in, used as{' '}
+                <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || savedTokenKey}}}`}</code>.
+                Each login has its own.
+              </>
+            }
+          >
+            Token variable
+          </FieldLabel>
           <VariableInput
             className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none max-w-xs"
             placeholder={savedTokenKey}
@@ -282,40 +329,33 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
             suggestions={suggestions}
             aria-label="Token variable key"
           />
-          <p className="text-[11px] text-muted-foreground">
-            Variable this login saves its token in — reference it as{' '}
-            <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || savedTokenKey}}}`}</code>.
-            Each login has its own.
-          </p>
+        </div>
+
+        {refreshError && (
+          <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">{refreshError}</p>
+        )}
+
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            className="h-7 px-3 text-xs"
+            onClick={handleSave}
+            disabled={!isDirty || updateLogin.isPending}
+          >
+            {updateLogin.isPending ? 'Saving…' : 'Save login automation'}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 px-3 text-xs"
+            onClick={() => void handleRefresh()}
+            disabled={isDirty || isRefreshing || !login.login_endpoint_id || !activeEnvironmentId}
+            title={!activeEnvironmentId ? 'Pick an environment in the top bar to log in now' : undefined}
+          >
+            {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
+          </Button>
         </div>
       </div>
-
-      {refreshError && (
-        <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">{refreshError}</p>
-      )}
-
-      <div className="flex items-center gap-2">
-        <Button
-          size="sm"
-          className="h-7 px-3 text-xs"
-          onClick={handleSave}
-          disabled={!isDirty || updateLogin.isPending}
-        >
-          {updateLogin.isPending ? 'Saving…' : 'Save login automation'}
-        </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="h-7 px-3 text-xs"
-          onClick={() => void handleRefresh()}
-          disabled={isDirty || isRefreshing || !login.login_endpoint_id || !activeEnvironmentId}
-        >
-          {isRefreshing ? 'Refreshing…' : 'Refresh Token'}
-        </Button>
-      </div>
-      {!activeEnvironmentId && (
-        <p className="text-[11px] text-muted-foreground">Pick an environment in the top bar to log in now with Refresh Token.</p>
-      )}
     </div>
   )
 }
