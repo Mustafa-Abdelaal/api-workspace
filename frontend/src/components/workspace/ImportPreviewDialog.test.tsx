@@ -275,9 +275,10 @@ describe('preview state', () => {
 
     const more = await screen.findByRole('button', { name: 'and 2 more' })
     expect(screen.getByText(/A1, A2, A3, A4, A5/)).toBeInTheDocument()
-    expect(screen.queryByText(/A6/)).not.toBeInTheDocument()
+    const report = screen.getByRole('region', { name: 'What changes' })
+    expect(within(report).queryByText(/A6/)).not.toBeInTheDocument()
     await user.click(more)
-    expect(screen.getByText(/A1, A2, A3, A4, A5, A6, A7/)).toBeInTheDocument()
+    expect(within(report).getByText(/A1, A2, A3, A4, A5, A6, A7/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Show fewer' })).toHaveAttribute('aria-expanded', 'true')
   })
 
@@ -288,7 +289,7 @@ describe('preview state', () => {
     renderDialog()
 
     await screen.findByText(/HEAD imports as GET/)
-    await user.click(screen.getByRole('checkbox', { name: 'GET /health' }))
+    await user.click(screen.getByRole('checkbox', { name: 'GET Health' }))
     expect(screen.queryByText(/HEAD imports as GET/)).not.toBeInTheDocument()
     expect(screen.getByText(/Test scripts aren't imported/)).toBeInTheDocument()
   })

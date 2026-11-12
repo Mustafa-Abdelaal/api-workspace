@@ -33,8 +33,8 @@ interface PostmanImportTreeProps {
 // indentation off the edge of this narrower dialog — 6 comfortably covers real
 // collections (a 4-level-deep Api/V2/User/Attendance-style API is common) while still
 // guarding the pathological case. Deliberately skips
-// FolderTreePanel's full role="tree" roving-tabindex/arrow-key model (`role="tree"`
-// below is descriptive only) — this is a one-shot import preview, not a persistent
+// FolderTreePanel's full role="tree" roving-tabindex/arrow-key model (`role="group"`
+// below is a plain labelled group, not a tree) — this is a one-shot import preview, not a persistent
 // nav surface, so plain sequential Tab through each row's chevron/checkbox is enough.
 //
 // Also reused, unmodified, as the picker behind Project Auth's "Reassign endpoint
@@ -167,7 +167,7 @@ export function PostmanImportTree({ folders, endpoints, selectedIds, onChange, f
       </div>
       <div
         className={cn('overflow-y-auto p-1', fill ? 'flex-auto min-h-0' : 'max-h-64 sm:max-h-[50vh]')}
-        role="tree"
+        role="group"
         aria-label="Collection contents"
       >
         {roots.map((node) => (
@@ -251,12 +251,13 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
       <div className="h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground">
         <button
           type="button"
-          className="shrink-0 w-4 h-4 flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-50"
+          className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-50"
           onClick={() => setExpanded((v) => !v)}
           disabled={!!matchedIds}
           aria-label={isExpanded ? `Collapse ${node.folder.name}` : `Expand ${node.folder.name}`}
+          aria-expanded={isExpanded}
         >
-          <ChevronRight size={11} className={cn('transition-transform', isExpanded && 'rotate-90')} />
+          <ChevronRight size={12} className={cn('transition-transform', isExpanded && 'rotate-90')} />
         </button>
         <Checkbox
           aria-label={`${node.folder.name} folder`}
@@ -323,26 +324,34 @@ function RowLabel({ id, label, taken }: { id: string; label: string | undefined;
 function EndpointNode({ endpoint, selectedIds, onToggle, label }: EndpointNodeProps) {
   const checked = selectedIds.has(endpoint._id)
   const labelId = useId()
+  const hasName = endpoint.name.trim().length > 0
+  const nameDiffersFromPath = hasName && endpoint.name !== endpoint.path
+  const displayName = hasName ? endpoint.name.trim() : endpoint.path
   return (
     <div
       className="h-7 px-2 flex items-center gap-1.5 rounded-sm hover:bg-accent hover:text-accent-foreground"
     >
-      {/* Invisible spacer matching FolderNode's leading chevron button (w-4, same gap-1.5
+      {/* Invisible spacer matching FolderNode's leading chevron button (w-6, same gap-1.5
           rhythm) — without it an endpoint's checkbox lands ~26px left of a sibling folder's
           own checkbox at the same nesting depth (this row has no chevron of its own), making
           endpoints look like they spill outside their parent folder rather than nest under
           it (reported as "positioned left of/outside the folder", 2026-09-15). */}
-      <span className="shrink-0 w-4 h-4" aria-hidden="true" />
+      <span className="shrink-0 w-6 h-6" aria-hidden="true" />
       <Checkbox
-        aria-label={`${endpoint.method} ${endpoint.path || endpoint.name}`}
+        aria-label={`${endpoint.method} ${displayName}`}
         aria-describedby={label ? labelId : undefined}
         checked={checked}
         onCheckedChange={(v) => onToggle([endpoint._id], v === true)}
       />
       <MethodBadge method={endpoint.method} className="w-auto" />
-      <span className="flex-1 min-w-0 truncate text-xs font-mono text-muted-foreground">
-        {endpoint.path || endpoint.name}
+      <span className={cn('min-w-0 truncate text-xs', !nameDiffersFromPath && 'flex-1')} title={displayName}>
+        {displayName}
       </span>
+      {nameDiffersFromPath && (
+        <span className="flex-1 min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={endpoint.path}>
+          {endpoint.path}
+        </span>
+      )}
       <RowLabel id={labelId} label={label} taken={checked} />
     </div>
   )

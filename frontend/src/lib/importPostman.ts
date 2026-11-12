@@ -23,6 +23,7 @@ import {
 } from '@/features/variables/api'
 import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
 import { parseVariableChips } from '@/features/request/components/variableChipParsing'
+import { folderSiblingOrders } from './importFolderOrder'
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -1845,6 +1846,8 @@ interface DuplicateScan {
   skippedEndpointCount: number
   /** Planned folder `_id` → the existing folder at the same path, reused instead of created. */
   existingFolderIds: Map<string, string>
+  /** Existing folder `parent_id` → max `order` among its children (so new folders start after it). */
+  existingFolderOrdersByParent: Map<string | null, number>
 }
 
 async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<DuplicateScan> {
@@ -1852,8 +1855,14 @@ async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<D
 
   const existingPathKeys = folderPathKeys(folders.map((f) => ({ id: f.id, parentId: f.parent_id, name: f.name })))
   const existingFolderByPath = new Map<string, string>()
-  for (const [id, key] of existingPathKeys) {
-    if (!existingFolderByPath.has(key)) existingFolderByPath.set(key, id)
+  // Track the max order for each parent among existing folders
+  const existingFolderOrdersByParent = new Map<string | null, number>()
+  for (const folder of folders) {
+    const key = existingPathKeys.get(folder.id)
+    if (key && !existingFolderByPath.has(key)) existingFolderByPath.set(key, folder.id)
+    const parentKey = folder.parent_id
+    const currentMax = existingFolderOrdersByParent.get(parentKey) ?? -1
+    existingFolderOrdersByParent.set(parentKey, Math.max(currentMax, folder.order))
   }
   const existingEndpoints = new Set(
     endpoints.flatMap((e) => (e.name === null ? [] : [endpointKey(existingPathKeys, e.folder_id, e.name)])),
@@ -1877,6 +1886,7 @@ async function scanForDuplicates(plan: ImportPlan, projectId: string): Promise<D
     plan: narrowed,
     skippedEndpointCount: plan.endpoints.length - narrowed.endpoints.length,
     existingFolderIds,
+    existingFolderOrdersByParent,
   }
 }
 
@@ -1903,6 +1913,20 @@ export async function executeImport(
       : null
   const plan = duplicates?.plan ?? fullPlan
   const existingFolderIds = duplicates?.existingFolderIds ?? new Map<string, string>()
+
+  // For existing projects, always load existing folders to compute the correct base order
+  // for new folders (highest existing order per parent + 1), regardless of whether
+  // the duplicate scan runs (which only happens when skipDuplicateEndpoints is on).
+  let existingFolderOrdersByParent = new Map<string | null, number>()
+  if (destination?.mode === 'existing') {
+    const existingFolders = await listFolders(destination.projectId)
+    existingFolderOrdersByParent = new Map<string | null, number>()
+    for (const folder of existingFolders) {
+      const parentKey = folder.parent_id
+      const currentMax = existingFolderOrdersByParent.get(parentKey) ?? -1
+      existingFolderOrdersByParent.set(parentKey, Math.max(currentMax, folder.order))
+    }
+  }
 
   const result: ImportResult = {
     projectId: null,
@@ -2013,6 +2037,26 @@ export async function executeImport(
   // depth-(N-1) folder, so a depth level's siblings have no create-order dependency
   // on each other and can be created concurrently; depth levels themselves stay
   // sequential to preserve the parent-before-child ordering guarantee) ────────
+  // existingFolderOrdersByParent was computed earlier (for all existing projects)
+  // For existing projects, compute starting order per parent after the highest existing sibling
+  const baseOrders = new Map<string | null, number>()
+  for (const [parentId, maxOrder] of existingFolderOrdersByParent) {
+    baseOrders.set(parentId, maxOrder + 1)
+  }
+  // Compute plan sibling orders, then add the base order for the parent.
+  // The base order is keyed by existing folder API ID (or null for root),
+  // so we need to map the plan's parentId through existingFolderIds.
+  const planOrders = folderSiblingOrders(plan.folders)
+  const orders = new Map<string, number>()
+  for (const folder of plan.folders) {
+    const planParentId = folder.parentId
+    // If the parent is an existing folder, use its API ID to look up the base order
+    const existingParentId = planParentId ? existingFolderIds.get(planParentId) : null
+    const baseOrderKey = existingParentId ?? planParentId
+    const planOrder = planOrders.get(folder._id) ?? 0
+    const baseOrder = baseOrders.get(baseOrderKey) ?? 0
+    orders.set(folder._id, planOrder + baseOrder)
+  }
   const folderIdMap = new Map<string, string>()
   const foldersByDepth = new Map<number, ImportPlanFolder[]>()
   for (const folder of plan.folders) {
@@ -2034,6 +2078,7 @@ export async function executeImport(
         const created = await createFolder(projectId, {
           name: folder.name,
           parent_id: parentApiId,
+          order: orders.get(folder._id),
         })
         folderIdMap.set(folder._id, created.id)
         result.folderCount++

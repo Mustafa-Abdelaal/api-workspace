@@ -637,9 +637,9 @@ describe('round trip through the Postman importer', () => {
     const created = vi.mocked(createFolder).mock.calls.map(([, payload]) => payload)
     const users = created.findIndex((f) => f.name === 'Users') + 1
     expect(created).toEqual(expect.arrayContaining([
-      { name: 'Users', parent_id: null },
-      { name: 'Misc', parent_id: null },
-      { name: 'Admin', parent_id: `api-f${users}` },
+      { name: 'Users', parent_id: null, order: 0 },
+      { name: 'Misc', parent_id: null, order: 1 },
+      { name: 'Admin', parent_id: `api-f${users}`, order: 0 },
     ]))
     expect(created).toHaveLength(3)
   })

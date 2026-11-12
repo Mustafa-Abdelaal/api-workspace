@@ -68,6 +68,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 
 ## Postman interop
 - **Import collections** with a What changes report (dropped/changed), form-data as urlencoded, HEAD/OPTIONS as GET, `{{variables}}` declared. (63315d7)
+- **Import preview shows request names with the path muted; imported folders keep the collection's order.** (UX-import-preview-names, UX-import-folder-order)
 - **Enrich synced endpoints from a Postman collection**: into a synced project the import adds a collection's examples, values and descriptions to the matching synced endpoints (Pick a match for ties, a checkbox per match, credentials in examples masked, credential headers left out) instead of creating copies, and lists what it leaves out (no match, unpicked, not brought over) with Copy list. (UX-sync-postman-enrich-import)
 - **Import environments and globals**, secrets as your own overrides, each environment's own host. (UX-postman-env-import)
 - **Token scripts become Extractions rules.** (c5a79ab)

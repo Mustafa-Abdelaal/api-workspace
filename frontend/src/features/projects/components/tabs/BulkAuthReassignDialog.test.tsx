@@ -59,7 +59,7 @@ describe('BulkAuthReassignDialog', () => {
       <BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />,
     )
 
-    await screen.findByRole('tree')
+    await screen.findByRole('group', { name: 'Collection contents' })
     const projectEndpointCount = mockEndpoints.filter((e) => e.project_id === projectId).length
     await waitFor(() =>
       expect(document.body.textContent).toContain(`${projectEndpointCount} of ${projectEndpointCount} endpoint`),
@@ -87,7 +87,7 @@ describe('BulkAuthReassignDialog', () => {
       <BulkAuthReassignDialog open onOpenChange={onOpenChange} projectId={projectId} />,
     )
 
-    await screen.findByRole('tree')
+    await screen.findByRole('group', { name: 'Collection contents' })
     const projectEndpointIds = mockEndpoints.filter((e) => e.project_id === projectId).map((e) => e.id)
     await waitFor(() =>
       expect(document.body.textContent).toContain(`${projectEndpointIds.length} of ${projectEndpointIds.length} endpoint`),
@@ -113,7 +113,7 @@ describe('BulkAuthReassignDialog', () => {
     const user = userEvent.setup()
     renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
 
-    await screen.findByRole('tree')
+    await screen.findByRole('group', { name: 'Collection contents' })
     await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
 
     await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
@@ -135,7 +135,7 @@ describe('BulkAuthReassignDialog', () => {
     const user = userEvent.setup()
     renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
 
-    await screen.findByRole('tree')
+    await screen.findByRole('group', { name: 'Collection contents' })
     await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
     await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
     await screen.findByRole('heading', { name: 'Update 25 endpoints?' })
@@ -159,7 +159,7 @@ describe('BulkAuthReassignDialog', () => {
     const user = userEvent.setup()
     renderWithProviders(<BulkAuthReassignDialog open onOpenChange={() => {}} projectId={projectId} />)
 
-    await screen.findByRole('tree')
+    await screen.findByRole('group', { name: 'Collection contents' })
     await waitFor(() => expect(document.body.textContent).toContain('25 of 25 endpoint'))
     await user.click(screen.getByRole('button', { name: 'Update 25 endpoints' }))
     await screen.findByRole('heading', { name: 'Update 25 endpoints?' })

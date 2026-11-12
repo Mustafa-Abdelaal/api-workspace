@@ -80,7 +80,7 @@ describe('PostmanImportTree', () => {
     }
     render(<Tree />)
 
-    const box = screen.getByRole('checkbox', { name: 'GET /health' })
+    const box = screen.getByRole('checkbox', { name: 'GET health' })
     expect(box).toHaveAccessibleDescription('Tenant API')
     await user.click(box)
     expect(box).toHaveAccessibleDescription('from Tenant API')
@@ -97,10 +97,10 @@ describe('PostmanImportTree', () => {
     const user = userEvent.setup()
     render(<StatefulTree initial={new Set(['e1', 'e2', 'e3'])} />)
 
-    await user.click(screen.getByRole('checkbox', { name: 'GET /login' }))
+    await user.click(screen.getByRole('checkbox', { name: 'GET login' }))
 
-    expect(screen.getByRole('checkbox', { name: 'GET /login' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET refresh' })).toBeChecked()
     expect(screen.getByText('2 of 3 endpoints selected')).toBeInTheDocument()
   })
 
@@ -110,7 +110,7 @@ describe('PostmanImportTree', () => {
 
     // Deselect the nested "Tokens" folder's only endpoint — "Auth" (its parent) still
     // has "login" selected directly, so Auth should read as partially selected.
-    await user.click(screen.getByRole('checkbox', { name: 'GET /refresh' }))
+    await user.click(screen.getByRole('checkbox', { name: 'GET refresh' }))
 
     const authCheckbox = screen.getByRole('checkbox', { name: 'Auth folder' })
     expect(authCheckbox).not.toBeChecked()
@@ -123,8 +123,8 @@ describe('PostmanImportTree', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'Auth folder' }))
 
-    expect(screen.getByRole('checkbox', { name: 'GET /login' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET refresh' })).toBeChecked()
     expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
   })
 
@@ -135,7 +135,7 @@ describe('PostmanImportTree', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Deselect all endpoints' }))
 
     expect(screen.getByText('0 of 3 endpoints selected')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'GET /login' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).not.toBeChecked()
   })
 
   it('shows an empty-state message when the collection has no endpoints', () => {
@@ -203,14 +203,14 @@ describe('PostmanImportTree', () => {
     render(<StatefulTree initial={new Set(['e1', 'e3'])} />)
 
     await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'refresh')
-    await user.click(screen.getByRole('checkbox', { name: 'GET /refresh' }))
+    await user.click(screen.getByRole('checkbox', { name: 'GET refresh' }))
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
 
     expect(screen.getByText('3 of 3 endpoints selected')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'GET /login' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /health' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET refresh' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET health' })).toBeChecked()
   })
 
   it('the top checkbox always toggles every endpoint, even while a search is narrowing what’s shown', async () => {
@@ -224,9 +224,9 @@ describe('PostmanImportTree', () => {
     expect(screen.getByText('0 of 3 endpoints selected')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }))
-    expect(screen.getByRole('checkbox', { name: 'GET /login' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /refresh' })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: 'GET /health' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET refresh' })).not.toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'GET health' })).not.toBeChecked()
   })
 
   it('Collapse all hides every folder’s contents and Expand all restores them, without touching selection', async () => {
@@ -255,5 +255,85 @@ describe('PostmanImportTree', () => {
     // children back open too.
     expect(screen.getByText('Tokens')).toBeInTheDocument()
     expect(screen.queryByText('/refresh')).not.toBeInTheDocument()
+  })
+
+  it('shows name and path as separate elements with path title', () => {
+    const customEndpoints = [
+      ep('e1', 'login', 'f1'),
+      ep('e2', 'refresh', 'f2'),
+    ]
+    render(<PostmanImportTree folders={FOLDERS} endpoints={customEndpoints} selectedIds={new Set()} onChange={() => {}} />)
+
+    // The name span should show "login"
+    expect(screen.getByText('login')).toBeInTheDocument()
+    // The path span should show "/login" with title="/login"
+    const pathSpan = screen.getByText('/login')
+    expect(pathSpan).toHaveAttribute('title', '/login')
+    // The name should not be in the path span (different elements)
+    const nameSpans = screen.getAllByText('login')
+    expect(nameSpans.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('distinguishes two endpoints with the same name but different paths', () => {
+    const customEndpoints = [
+      { ...ep('e1', 'report', 'f1'), path: '/sales/report' },
+      { ...ep('e2', 'report', 'f2'), path: '/analytics/report' },
+    ]
+    render(<PostmanImportTree folders={FOLDERS} endpoints={customEndpoints} selectedIds={new Set()} onChange={() => {}} />)
+
+    // Both show the name "report"
+    expect(screen.getAllByText('report')).toHaveLength(2)
+    // But paths are different and both visible
+    expect(screen.getByText('/sales/report')).toBeInTheDocument()
+    expect(screen.getByText('/analytics/report')).toBeInTheDocument()
+  })
+
+  it('falls back to path when name is empty', () => {
+    const customEndpoints = [
+      { ...ep('e1', '', 'f1'), path: '/empty-name' },
+    ]
+    render(<PostmanImportTree folders={FOLDERS} endpoints={customEndpoints} selectedIds={new Set()} onChange={() => {}} />)
+
+    // The row shows the path as the primary text
+    expect(screen.getByText('/empty-name')).toBeInTheDocument()
+    // Checkbox label uses the path since name is empty
+    expect(screen.getByRole('checkbox', { name: 'GET /empty-name' })).toBeInTheDocument()
+  })
+
+  it('folder chevron has aria-expanded and toggles; container is a group', async () => {
+    const user = userEvent.setup()
+    render(<StatefulTree initial={new Set()} />)
+
+    // The container is a group with the correct label
+    expect(screen.getByRole('group', { name: 'Collection contents' })).toBeInTheDocument()
+
+    // The Auth folder chevron starts expanded (aria-expanded="true")
+    const authChevron = screen.getByRole('button', { name: 'Collapse Auth' })
+    expect(authChevron).toHaveAttribute('aria-expanded', 'true')
+
+    // Click to collapse
+    await user.click(authChevron)
+
+    // Now it shows as expanded (button label changes to "Expand Auth") and aria-expanded="false"
+    const expandAuth = screen.getByRole('button', { name: 'Expand Auth' })
+    expect(expandAuth).toHaveAttribute('aria-expanded', 'false')
+
+    // Click to expand again
+    await user.click(expandAuth)
+    const collapseAuth = screen.getByRole('button', { name: 'Collapse Auth' })
+    expect(collapseAuth).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('aligns endpoint spacer with folder chevron (both w-6)', () => {
+    // Render a folder with one endpoint
+    render(<StatefulTree initial={new Set()} />)
+
+    // The folder chevron (expand/collapse button) should have w-6 class
+    const folderChevron = screen.getByRole('button', { name: 'Collapse Auth' })
+    expect(folderChevron).toHaveClass('w-6')
+
+    // The endpoint row's aria-hidden spacer should also have w-6 class
+    const endpointSpacer = screen.getByRole('checkbox', { name: 'GET login' }).closest('div')?.querySelector('[aria-hidden="true"]')
+    expect(endpointSpacer).toHaveClass('w-6')
   })
 })

@@ -2055,6 +2055,7 @@ describe('executeImport', () => {
     vi.mocked(listEnvironments).mockResolvedValue([])
     vi.mocked(listEnvironmentVariables).mockResolvedValue([])
     vi.mocked(listGlobalVariables).mockResolvedValue([])
+    vi.mocked(listFolders).mockResolvedValue([])
   })
 
   it('calls createProject with destination name for new mode', async () => {
@@ -2159,8 +2160,8 @@ describe('executeImport', () => {
   })
 
   describe('skipDuplicateEndpoints', () => {
-    function existingFolder(id: string, name: string, parentId: string | null = null) {
-      return { id, project_id: 'existing-proj', parent_id: parentId, name, order: 0, created_at: '', updated_at: '' }
+    function existingFolder(id: string, name: string, parentId: string | null = null, order = 0) {
+      return { id, project_id: 'existing-proj', parent_id: parentId, name, order, created_at: '', updated_at: '' }
     }
     function existingEndpoint(id: string, name: string | null, folderId: string | null) {
       return {
@@ -2347,6 +2348,87 @@ describe('executeImport', () => {
       await executeImport(plan, { mode: 'new', name: 'P' }, () => {}, { createResources: false, skipDuplicateEndpoints: true })
       expect(listEndpoints).not.toHaveBeenCalled()
       expect(createEndpoint).toHaveBeenCalledTimes(6)
+    })
+
+    it('passes the plan sibling order for every created folder', async () => {
+      const plan = buildImportPlan(collection, null)
+      await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      // plan.folders order (folders only, in buildImportPlan's output order):
+      // 0: Users (root)
+      // 1: Orders (root)
+      // 2: Admin (child of Users)
+      // "Users" already exists and is reused (ex-users), so createFolder is called for:
+      // Orders (root, index 1 among roots) → planOrder 1 + baseOrder 1 (existing Users at root order 0) = 2
+      // Admin (child of Users, index 0 among Users' children) → order 0
+      const folderCalls = vi.mocked(createFolder).mock.calls.map(([, p]) => [p.name, p.parent_id, p.order])
+      expect(folderCalls).toEqual([
+        ['Orders', null, 2],
+        ['Admin', 'ex-users', 0],
+      ])
+    })
+
+    it('starts folder order after existing siblings when skipDuplicateEndpoints is off', async () => {
+      // Existing root folders at orders 0 and 1
+      vi.mocked(listFolders).mockImplementation(async () => [
+        existingFolder('ex-root-a', 'Root A', null, 0),
+        existingFolder('ex-root-b', 'Root B', null, 1),
+      ])
+      vi.mocked(listEndpoints).mockResolvedValue([])
+      vi.mocked(listProjectVariables).mockResolvedValue([])
+      vi.mocked(createFolder).mockImplementation(async (_projectId, payload) =>
+        existingFolder(`new-fold-${Date.now()}`, payload.name, payload.parent_id ?? null),
+      )
+      const plan = buildImportPlan(collection, null)
+      await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: false },
+      )
+      // plan.folders: Users (root), Orders (root), Admin (child of Users)
+      // Existing root max order = 1 (Root B) → baseOrder 2
+      // Users is new at root, planOrder 0 + baseOrder 2 = 2
+      // Orders is new at root, planOrder 1 + baseOrder 2 = 3
+      // Admin is child of Users (new folder), planOrder 0 + baseOrder 0 = 0
+      const folderCalls = vi.mocked(createFolder).mock.calls.map(([, p]) => [p.name, p.parent_id, p.order])
+      expect(folderCalls).toEqual([
+        ['Users', null, 2],
+        ['Orders', null, 3],
+        ['Admin', expect.any(String), 0],
+      ])
+    })
+
+    it('starts subfolder order after existing children of a reused folder', async () => {
+      // Existing: Users (root, order 0), Admin (child of Users, order 0)
+      vi.mocked(listFolders).mockImplementation(async () => [
+        existingFolder('ex-users', 'Users', null, 0),
+        existingFolder('ex-admin', 'Admin', 'ex-users', 0),
+      ])
+      vi.mocked(listEndpoints).mockResolvedValue([])
+      vi.mocked(listProjectVariables).mockResolvedValue([])
+      vi.mocked(createFolder).mockImplementation(async (_projectId, payload) =>
+        existingFolder(`new-fold-${Date.now()}`, payload.name, payload.parent_id ?? null),
+      )
+      const plan = buildImportPlan(collection, null)
+      await executeImport(
+        plan,
+        { mode: 'existing', projectId: 'existing-proj' },
+        () => {},
+        { createResources: false, skipDuplicateEndpoints: true },
+      )
+      // plan.folders: Users (root, reused), Orders (root), Admin (child of Users)
+      // Users is reused (ex-users at root order 0) → baseOrder for root = 1
+      // Orders is new at root, planOrder 1 + baseOrder 1 = 2
+      // Admin already exists under Users (ex-admin) → reused, no createFolder call
+      const folderCalls = vi.mocked(createFolder).mock.calls.map(([, p]) => [p.name, p.parent_id, p.order])
+      expect(folderCalls).toEqual([
+        ['Orders', null, 2],
+      ])
     })
   })
 
