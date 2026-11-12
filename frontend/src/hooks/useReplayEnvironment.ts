@@ -11,9 +11,14 @@ export interface ReplayEnvironment {
   /** Where the address goes can't be checked yet: an environment's Base URL is still loading or failed
    *  to load. A write Send then asks, as for production. */
   uncertain: boolean
+  /** What a History tab names beside its Send choice: the selected environment when the address is also its
+   *  own, else the single environment that owns it, else nothing. Never decided by looking like production,
+   *  so a project whose environments share one address does not print a red production label while another
+   *  environment is selected (the guard above still asks, off `environmentName`). */
+  labelName: string | null
 }
 
-const NONE: ReplayEnvironment = { environmentName: null, uncertain: false }
+const NONE: ReplayEnvironment = { environmentName: null, uncertain: false, labelName: null }
 
 /** The project environment a History tab's Send is judged by, found by the host name of the address it
  *  will use (not by the environment selected now: a recorded address can belong to another one).
@@ -37,13 +42,14 @@ export function useReplayEnvironment(projectId: string, address: string | null, 
       entries.filter((e) => e.environmentId !== null && hostnameOf(e.baseUrl) === host).map((e) => e.environmentId),
     )
     const matches = environments.filter((e) => matchingIds.has(e.id))
+    const chosen = matches.find((e) => e.id === governingId) ?? (matches.length === 1 ? matches[0] : undefined)
+    const labelName = chosen?.name ?? null
     const production = matches.find((e) => isProductionLikeEnvironment(e.name))
-    if (production) return { environmentName: production.name, uncertain: false }
+    if (production) return { environmentName: production.name, uncertain: false, labelName }
     const unknown = new Set(unknownEnvironmentIds)
     const unknownProduction = environments.find((e) => unknown.has(e.id) && isProductionLikeEnvironment(e.name))
-    if (unknownProduction) return { environmentName: unknownProduction.name, uncertain: true }
-    if (!environmentsKnown) return { environmentName: null, uncertain: true }
-    const chosen = matches.find((e) => e.id === governingId) ?? (matches.length === 1 ? matches[0] : undefined)
-    return { environmentName: chosen?.name ?? null, uncertain: false }
+    if (unknownProduction) return { environmentName: unknownProduction.name, uncertain: true, labelName: null }
+    if (!environmentsKnown) return { environmentName: null, uncertain: true, labelName: null }
+    return { environmentName: labelName, uncertain: false, labelName }
   }, [enabled, address, entries, unknownEnvironmentIds, environments, environmentsKnown, governingId])
 }

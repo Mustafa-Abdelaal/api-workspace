@@ -356,8 +356,8 @@ export function RequestPanel({
     if (sentAuth === 'none' || (sendsCurrent && baseUrlDisabled)) return { headers: [], query: [] }
     return sentAuth === 'own' ? ownAuthKeys : endpointCredentialKeys
   }, [isHistoryTab, baseUrlDisabled, endpointCredentialKeys, sentAuth, sendsCurrent, ownAuthKeys])
-  const recordedEnvironmentName = recordedEnvironment.uncertain ? null : recordedEnvironment.environmentName
-  const currentEnvironmentName = replayEnvironment.uncertain ? null : replayEnvironment.environmentName
+  const recordedEnvironmentName = recordedEnvironment.uncertain ? null : recordedEnvironment.labelName
+  const currentEnvironmentName = replayEnvironment.uncertain ? null : replayEnvironment.labelName
   // Who sends the credential: the login for the endpoint's own auth, a token set in this tab, or nobody.
   const addedAuthSource = sentAuth === 'login' ? describeAuthSource(endpoint?.auth_type, inherited) : sentAuth === 'own' ? 'your own token' : null
   const enabledDefaultHeaderNames = useMemo(

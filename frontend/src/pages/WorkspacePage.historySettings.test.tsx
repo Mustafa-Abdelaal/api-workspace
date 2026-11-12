@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore, setChosenNoEnvironment } from '@/lib/store'
 import { authAreasHandler, makeAuthArea, makeAuthLogin, mockUser, mockProjects, mockEndpoints } from '@/test/handlers'
 import { WorkspacePage } from './WorkspacePage'
 
@@ -680,6 +680,58 @@ describe('WorkspacePage — History tab, where Send goes and which credential it
     await screen.findByRole('radiogroup', { name: 'Send to' })
 
     expect(destination('As recorded')).toBeChecked()
+  })
+
+  describe('the environment named beside the Send choice', () => {
+    const sharedAddress = 'https://api.example.com/v1/users?page=2'
+    const environmentLabel = (name: string) => screen.queryByTitle(`Send goes to the ${name} environment`)
+
+    beforeEach(() => {
+      historyRows = [{ ...baseRow, url: sharedAddress }]
+      // A project whose Base URL is set once: every environment answers with the same address.
+      server.use(originOf('env-stg', 'https://api.example.com'))
+    })
+
+    it('names the selected environment, not Production, when every environment shares the address', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ activeEnvironmentId: 'env-stg' })
+      await renderAndOpen(user, sharedAddress)
+
+      const label = await screen.findByTitle('Send goes to the Staging environment')
+      expect(label).not.toHaveClass('text-red-700')
+      expect(environmentLabel('Production')).not.toBeInTheDocument()
+    })
+
+    it('names the selected Production in red when Production is the selected one', async () => {
+      const user = userEvent.setup()
+      await renderAndOpen(user, sharedAddress)
+
+      const label = await screen.findByTitle('Send goes to the Production environment')
+      expect(label).toHaveClass('text-red-700')
+    })
+
+    it('names no environment when several own the address and none of them is selected', async () => {
+      const user = userEvent.setup()
+      const loaded = new Set<string>()
+      for (const id of ['env-prod', 'env-stg']) {
+        server.use(
+          http.get(`${API}/environments/${id}/variables`, () => {
+            loaded.add(id)
+            return HttpResponse.json({ data: [{ id: `v-${id}`, environment_id: id, key: 'origin', value: 'https://api.example.com', is_secret: false, created_at: '', updated_at: '' }] })
+          }),
+        )
+      }
+      // "No Environment" chosen on purpose: the top bar then leaves the selection empty.
+      useUIStore.setState({ activeEnvironmentId: null })
+      setChosenNoEnvironment(projectId, true)
+      await renderAndOpen(user, sharedAddress)
+      // Both addresses are in before the label is judged (an unloaded address would hide it for another reason).
+      await waitFor(() => expect(loaded.size).toBe(2))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+      expect(environmentLabel('Production')).not.toBeInTheDocument()
+      expect(environmentLabel('Staging')).not.toBeInTheDocument()
+      setChosenNoEnvironment(projectId, false)
+    })
   })
 
   describe('production guard', () => {
