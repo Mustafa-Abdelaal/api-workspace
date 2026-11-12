@@ -1,10 +1,10 @@
-import type { Ref } from 'react'
+import type { RefObject } from 'react'
 import { Search, X } from 'lucide-react'
 
 interface SidebarFilterInputProps {
   value: string
   onChange: (value: string) => void
-  inputRef: Ref<HTMLInputElement>
+  inputRef: RefObject<HTMLInputElement | null>
   onArrowDown: () => void
   onEnter: () => void
 }
@@ -45,8 +45,12 @@ export function SidebarFilterInput({
         />
         {value && (
           <button
-            className="absolute right-0.5 w-5 h-5 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-            onClick={() => onChange('')}
+            className="absolute right-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            onClick={() => {
+              onChange('')
+              // The button unmounts with the text; keep the keyboard where the user was.
+              inputRef.current?.focus()
+            }}
             aria-label="Clear filter"
             title="Clear filter"
           >
