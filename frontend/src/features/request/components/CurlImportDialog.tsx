@@ -11,6 +11,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { JsonBlock } from '@/components/ReadableJson'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { parseCurl, parseFormBody } from '@/lib/parseCurl'
 import type { ParsedCurl } from '@/lib/parseCurl'
 import { inferJsonTypes } from '@/lib/inferJsonTypes'
@@ -356,6 +357,22 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
                   {/* Readable first, exact JSON one switch away (Rules 13/14); non-JSON renders verbatim. */}
                   <JsonBlock text={parsed.body} label="Request body" />
                 </div>
+              )}
+
+              {parsed.skippedFiles.length > 0 && (
+                <Tooltip>
+                  <TooltipTrigger
+                    type="button"
+                    aria-label="Files skipped"
+                    className="flex items-center gap-1 text-[10px] text-amber-700 dark:text-amber-400 shrink-0 border-0 bg-transparent p-0 cursor-default"
+                  >
+                    <AlertTriangle size={12} className="text-amber-800 dark:text-amber-400 shrink-0" />
+                    Files skipped
+                  </TooltipTrigger>
+                  <TooltipContent side="bottom" align="start" className="max-w-sm">
+                    {parsed.skippedFiles.join(', ')}
+                  </TooltipContent>
+                </Tooltip>
               )}
 
               {dtoFieldsPreview.length > 0 && (

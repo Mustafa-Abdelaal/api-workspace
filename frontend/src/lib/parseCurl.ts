@@ -22,6 +22,9 @@ export interface ParsedCurl {
   params: ParsedCurlParam[]
   authType: ParsedCurlAuthType
   authConfig: ParsedCurlAuthConfig | null
+  /** `-F`/`--form` file parts (value starting with `@` or `<`) — dropped from the body since Postboy
+   *  has no multipart body; the field names are kept so the preview can name what was skipped. */
+  skippedFiles: string[]
 }
 
 /**
@@ -39,8 +42,10 @@ export function parseCurl(input: string): ParsedCurl {
   let hasExplicitMethod = false
   let basicCredentials: string | null = null
   const urlEncodedParts: string[] = []
+  const skippedFiles: string[] = []
 
   const formParts: string[] = []
+  let hasGet = false
 
   let i = 0
   if (tokens[0]?.toLowerCase() === 'curl') i++
@@ -76,6 +81,7 @@ export function parseCurl(input: string): ParsedCurl {
       basicCredentials = tokens[++i] ?? null
     } else if (tok === '-G' || tok === '--get') {
       // -G sends --data as query params; method stays GET
+      hasGet = true
       if (!hasExplicitMethod) method = 'GET'
     } else if (tok === '--data-urlencode') {
       urlEncodedParts.push(tokens[++i] ?? '')
@@ -93,11 +99,36 @@ export function parseCurl(input: string): ParsedCurl {
     i++
   }
 
-  if (formParts.length > 0) {
-    body = formParts.join('&')
+  // ── Form parts (-F/--form) become an urlencoded body; file parts are dropped ──
+  const formBodyPieces: string[] = []
+  for (const part of formParts) {
+    const { name, value, isFile } = splitFormPart(part)
+    if (isFile) {
+      skippedFiles.push(name)
+      continue
+    }
+    formBodyPieces.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
   }
+  if (formBodyPieces.length > 0) body = formBodyPieces.join('&')
 
-  if (body && !hasExplicitMethod) {
+  // ── --data-urlencode: body pieces unless -G turned them into query params ──
+  let dataUrlencodedBody: string | null = null
+  if (!hasGet) {
+    const dataPieces: string[] = []
+    for (const part of urlEncodedParts) {
+      const { name, value, isFile } = splitDataUrlPart(part)
+      if (isFile) {
+        skippedFiles.push(name)
+        continue
+      }
+      dataPieces.push(name === '' ? encodeURIComponent(value) : `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+    }
+    if (dataPieces.length > 0) dataUrlencodedBody = dataPieces.join('&')
+  }
+  if (dataUrlencodedBody) body = body ? `${body}&${dataUrlencodedBody}` : dataUrlencodedBody
+
+  const sentFormBody = formParts.length > 0 || dataUrlencodedBody !== null
+  if ((sentFormBody || body) && !hasExplicitMethod) {
     method = 'POST'
   }
 
@@ -127,13 +158,15 @@ export function parseCurl(input: string): ParsedCurl {
   }
 
   // -G --data-urlencode adds query params
-  for (const part of urlEncodedParts) {
-    const eqIdx = part.indexOf('=')
-    params.push(
-      eqIdx !== -1
-        ? { key: part.slice(0, eqIdx), value: part.slice(eqIdx + 1), enabled: true }
-        : { key: part, value: '', enabled: true },
-    )
+  if (hasGet) {
+    for (const part of urlEncodedParts) {
+      const eqIdx = part.indexOf('=')
+      params.push(
+        eqIdx !== -1
+          ? { key: part.slice(0, eqIdx), value: part.slice(eqIdx + 1), enabled: true }
+          : { key: part, value: '', enabled: true },
+      )
+    }
   }
 
   // ── Derive auth from -u flag or Authorization header ─────────────────────────
@@ -169,10 +202,10 @@ export function parseCurl(input: string): ParsedCurl {
     }
   }
 
-  // ── Infer bodyMode: --form flags take precedence over Content-Type ───────────
+  // ── Infer bodyMode: --form flags / a urlencoded --data-urlencode body take precedence over Content-Type ──
   const contentType = (headers['Content-Type'] ?? headers['content-type'] ?? '').toLowerCase()
   const bodyMode: ParsedCurlBodyMode =
-    formParts.length > 0 || contentType.includes('application/x-www-form-urlencoded') ? 'form' : 'raw'
+    sentFormBody || contentType.includes('application/x-www-form-urlencoded') ? 'form' : 'raw'
 
   return {
     method: method.toUpperCase(),
@@ -183,6 +216,7 @@ export function parseCurl(input: string): ParsedCurl {
     params,
     authType,
     authConfig,
+    skippedFiles,
   }
 }
 
@@ -192,6 +226,42 @@ export function parseCurl(input: string): ParsedCurl {
 // tracking, since it only matches literal '/". Normalize before tokenizing.
 function normalizeSmartQuotes(input: string): string {
   return input.replace(/[‘’]/g, "'").replace(/[“”]/g, '"')
+}
+
+/** Strip a text form value's trailing `;type=…` / `;filename=…` parameter (curl's own metadata,
+ *  not data) — only for non-file values, which are what get encoded into the body. */
+function stripFormValueSuffix(value: string): string {
+  const semi = value.indexOf(';')
+  if (semi === -1) return value
+  const param = value.slice(semi)
+  if (/^;type=/.test(param) || /^;filename=/.test(param)) return value.slice(0, semi)
+  return value
+}
+
+/** Split a `-F`/`--form` part into `{ name, value, isFile }`: the first `=` splits the field name
+ *  from its value, one pair of surrounding double quotes is stripped from the value
+ *  (`"First edition"` → `First edition`), and a value starting with `@` or `<` is a file part. */
+function splitFormPart(part: string): { name: string; value: string; isFile: boolean } {
+  const eqIdx = part.indexOf('=')
+  const name = (eqIdx === -1 ? part : part.slice(0, eqIdx)).trim()
+  let value = (eqIdx === -1 ? '' : part.slice(eqIdx + 1)).trim()
+  if (value.length > 1 && value.startsWith('"') && value.endsWith('"')) {
+    value = value.slice(1, -1)
+  }
+  const isFile = value.startsWith('@') || value.startsWith('<')
+  return { name, value: isFile ? value : stripFormValueSuffix(value), isFile }
+}
+
+/** Split a `--data-urlencode` part into `{ name, value, isFile }` — curl's `name=content`,
+ *  `=content`, `content` and `name@file` / `@file` shapes. */
+function splitDataUrlPart(part: string): { name: string; value: string; isFile: boolean } {
+  // Like curl: a `=` makes it `name=content` (an `@` inside the content, e.g. an email, is data);
+  // only a part without any `=` can be a file reference (`name@file` or `@file`).
+  const eqIdx = part.indexOf('=')
+  if (eqIdx !== -1) return { name: part.slice(0, eqIdx), value: part.slice(eqIdx + 1), isFile: false }
+  const atIdx = part.indexOf('@')
+  if (atIdx !== -1) return { name: atIdx > 0 ? part.slice(0, atIdx) : part.slice(1), value: part, isFile: true }
+  return { name: '', value: part, isFile: false }
 }
 
 /** Decode a `key=value&key=value` string into pairs — same decoding as the URL query-string parsing above. */

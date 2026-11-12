@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseCurl } from './parseCurl'
+import { parseCurl, parseFormBody } from './parseCurl'
 import { buildCurl } from './buildCurl'
 
 describe('parseCurl', () => {
@@ -314,6 +314,79 @@ describe('parseCurl', () => {
     const r = parseCurl("curl -X POST 'https://api.example.com' -F 'a=1' -F 'b=2'")
     expect(r.bodyMode).toBe('form')
     expect(r.body).toBe('a=1&b=2')
+  })
+
+  // ── -F/--form: text parts become an urlencoded body, file parts are skipped ──
+
+  it('keeps text --form parts as a clean urlencoded body and skips file parts', () => {
+    const r = parseCurl(
+      "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'",
+    )
+    expect(r.body).toBe('caption=First%20edition')
+    expect(r.skippedFiles).toEqual(['cover'])
+    expect(r.bodyMode).toBe('form')
+    expect(r.method).toBe('POST')
+  })
+
+  it('gives a null body and skips the file when every -F part is a file', () => {
+    const r = parseCurl("curl -X POST 'https://api.example.com/upload' -F 'avatar=@/tmp/avatar.png'")
+    expect(r.body).toBeNull()
+    expect(r.skippedFiles).toEqual(['avatar'])
+    expect(r.bodyMode).toBe('form')
+    expect(r.method).toBe('POST')
+  })
+
+  it('encodes -F values with reserved characters and round-trips through parseFormBody', () => {
+    const r = parseCurl("curl -X POST 'https://api.example.com' -F 'q=a&b=c'")
+    expect(r.body).toBe('q=a%26b%3Dc')
+    expect(parseFormBody(r.body!)).toEqual([{ key: 'q', value: 'a&b=c' }])
+  })
+
+  it('strips a ;type= suffix from a text -F value', () => {
+    const r = parseCurl("curl -X POST 'https://api.example.com' -F 'n=v;type=text/plain'")
+    expect(r.body).toBe('n=v')
+  })
+
+  it('records a <file stdin part as a skipped file', () => {
+    const r = parseCurl("curl -X POST 'https://api.example.com/upload' -F 'notes=<notes.txt'")
+    expect(r.body).toBeNull()
+    expect(r.skippedFiles).toEqual(['notes'])
+  })
+
+  // ── --data-urlencode without -G becomes the body; with -G it stays params ──
+
+  it('sends --data-urlencode without -G as the urlencoded body', () => {
+    const r = parseCurl("curl 'https://api.example.com/search' --data-urlencode 'q=hello world' --data-urlencode 'tag=a&b'")
+    expect(r.params).toEqual([])
+    expect(r.body).toBe('q=hello%20world&tag=a%26b')
+    expect(r.bodyMode).toBe('form')
+    expect(r.method).toBe('POST')
+  })
+
+  it('encodes bare content in --data-urlencode as the body', () => {
+    const r = parseCurl("curl 'https://api.example.com/search' --data-urlencode '=raw text'")
+    expect(r.body).toBe('raw%20text')
+  })
+
+  it('appends --data-urlencode pieces after a -d body', () => {
+    const r = parseCurl("curl -X POST 'https://api.example.com' -d 'a=1' --data-urlencode 'b=2'")
+    expect(r.body).toBe('a=1&b=2')
+  })
+
+  it('skips --data-urlencode file parts', () => {
+    const r = parseCurl("curl 'https://api.example.com' --data-urlencode 'doc@file.txt'")
+    expect(r.skippedFiles).toEqual(['doc'])
+  })
+
+  it('keeps an @ inside --data-urlencode content as data, not a file', () => {
+    const r = parseCurl("curl 'https://api.example.com' --data-urlencode 'email=a@b.com'")
+    expect(r.body).toBe('email=a%40b.com')
+    expect(r.skippedFiles).toEqual([])
+  })
+
+  it('has no skipped files for a plain GET', () => {
+    const r = parseCurl("curl 'https://api.example.com/users'")
+    expect(r.skippedFiles).toEqual([])
   })
 
   // ── -v / --verbose ignored ──────────────────────────────────────────────────

@@ -316,6 +316,44 @@ describe('CurlImportDialog', () => {
     expect(screen.queryByRole('tablist', { name: 'Request body view' })).not.toBeInTheDocument()
   })
 
+  // UX-curl-import-form-file: -F file parts are dropped and named in a "Files skipped" chip; text
+  // parts become the cleaned urlencoded body.
+  it('shows the Files skipped chip and the cleaned body for a Postman --form command', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
+    })
+
+    expect(await screen.findByText('Files skipped')).toBeInTheDocument()
+    expect(screen.getByText('caption=First%20edition')).toBeInTheDocument()
+    expect(screen.queryByText(/@\/home\/priya/)).not.toBeInTheDocument()
+  })
+
+  it('names the skipped file in the Files skipped tooltip on hover', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
+    })
+
+    const chip = await screen.findByText('Files skipped')
+    await user.hover(chip)
+    expect(await screen.findByText('cover', { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
+  })
+
+  it('shows no Files skipped chip when the pasted command has no file part', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: SIMPLE_CURL },
+    })
+
+    await waitFor(() => expect(screen.getByText('GET')).toBeInTheDocument())
+    expect(screen.queryByText('Files skipped')).not.toBeInTheDocument()
+  })
+
   // ── Host-mismatch warning + Request Schema preview (Phase 6.2 impeccable critique) ──
 
   it('shows a Request Schema field-count preview before Create Endpoint is clicked', async () => {
