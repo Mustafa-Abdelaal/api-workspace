@@ -63,6 +63,8 @@ describe('TabBar active tab scroll', () => {
     expect(activeTabEl).toHaveAttribute('aria-selected', 'true')
     expect(activeTabEl.textContent).toContain('/users')
     expect(activeTabEl.textContent).toContain('POST')
+    // The scroll margin lives on the element that is scrolled, not on its wrapper.
+    expect(activeTabEl).toHaveClass('scroll-mx-6')
   })
 
   it('opening a third tab scrolls it into view', async () => {

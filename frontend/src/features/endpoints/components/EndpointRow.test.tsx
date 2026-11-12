@@ -631,6 +631,12 @@ describe('EndpointRow', () => {
       const dialog = await screen.findByRole('dialog')
       expect(await within(dialog).findByText(/No folders yet/)).toBeInTheDocument()
       expect(dialog).toHaveAccessibleDescription(/Create one with/)
+      // The icon is a keyboard-reachable button that opens the shared tooltip.
+      const help = within(dialog).getByRole('button', { name: 'How to add a folder' })
+      help.focus()
+      expect(help).toHaveFocus()
+      await user.hover(help)
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(/Create one with New folder/))
       expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
     })
 

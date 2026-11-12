@@ -1,5 +1,6 @@
 import { FolderPlus } from 'lucide-react'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -53,14 +54,22 @@ function MoveTargets({ endpoint, onMove }: Pick<EndpointMoveDialogProps, 'endpoi
   }
 
   if (folders.length === 0) {
+    const help = 'Create one with New folder at the top of the endpoint list, then move this endpoint into it.'
     return (
-      <DialogDescription
-        className="flex items-center gap-1.5 text-xs text-muted-foreground"
-        title="Create one with New folder at the top of the endpoint list, then move this endpoint into it."
-      >
-        <FolderPlus size={12} aria-hidden />
+      <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
+        <Tooltip>
+          <TooltipTrigger
+            className="inline-flex items-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label="How to add a folder"
+          >
+            <FolderPlus size={12} aria-hidden />
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="start" className="max-w-sm">
+            {help}
+          </TooltipContent>
+        </Tooltip>
         No folders yet
-        <span className="sr-only">Create one with New folder at the top of the endpoint list, then move this endpoint into it.</span>
+        <span className="sr-only">{help}</span>
       </DialogDescription>
     )
   }

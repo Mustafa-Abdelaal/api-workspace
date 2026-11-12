@@ -184,7 +184,7 @@ const TAB_CLOSE_BUTTON_CLASS = cn(
 /** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×. */
 function TabShell({ children, closeButton }: { children: ReactNode; closeButton: ReactNode }) {
   return (
-    <div className="relative flex shrink-0 group scroll-mx-6">
+    <div className="relative flex shrink-0 group">
       {children}
       {closeButton}
     </div>
@@ -247,7 +247,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         aria-selected={isActive}
         tabIndex={0}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive
@@ -331,7 +331,7 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         tabIndex={0}
         title={title}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive
@@ -382,7 +382,7 @@ function HistoryTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         tabIndex={0}
         title={title}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive
@@ -429,7 +429,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         aria-selected={isActive}
         tabIndex={0}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive
@@ -471,7 +471,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         aria-selected={isActive}
         tabIndex={0}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive
@@ -506,7 +506,7 @@ function ScratchpadTabItem({ tab, isActive, onActivate, onClose }: TabItemProps)
         aria-selected={isActive}
         tabIndex={0}
         className={cn(
-          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0',
+          'flex items-center gap-2.5 pl-3 pr-12 h-8 cursor-pointer shrink-0 scroll-mx-6',
           'rounded-t-md text-xs select-none transition-colors',
           'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
           isActive

@@ -320,7 +320,7 @@ describe('ScenarioStepRunView', () => {
       ],
     })
     render(<ScenarioStepRunView step={step} index={0} noLogin />)
-    const marker = screen.getByRole('button', { name: /No login: Every thread got 401 and this step sent no login/ })
+    const marker = screen.getByRole('button', { name: 'No login: Set Auth to Inherit and pick a login, or use {{token}}.' })
     expect(marker).toHaveTextContent('No login')
     expect(marker).toHaveClass('text-amber-700')
   })

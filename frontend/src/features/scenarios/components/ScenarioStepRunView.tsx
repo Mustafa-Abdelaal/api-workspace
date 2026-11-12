@@ -183,6 +183,8 @@ interface ScenarioStepRunViewProps {
   rulesPending?: boolean
 }
 
+const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
+
 export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const spread = fireSpreadMs(step.threads)
@@ -222,13 +224,13 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
           <Tooltip>
             <TooltipTrigger
               className="inline-flex items-center gap-0.5 rounded-sm border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/30 px-1 font-sans text-[10px] text-amber-700 dark:text-amber-400 cursor-default"
-              aria-label={'No login: Every thread got 401 and this step sent no login. Give the step a Bearer ' + '{{token}} or Basic login, or add a project login.'}
+              aria-label={'No login: ' + NO_LOGIN_HINT}
             >
               <KeyRound size={10} className="shrink-0" aria-hidden="true" />
               No login
             </TooltipTrigger>
             <TooltipContent side="bottom" align="end" className="max-w-sm">
-              {'Every thread got 401 and this step sent no login. Give the step a Bearer ' + '{{token}} or Basic login, or add a project login.'}
+              {NO_LOGIN_HINT}
             </TooltipContent>
           </Tooltip>
         )}

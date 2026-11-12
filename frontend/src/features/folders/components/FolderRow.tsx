@@ -11,6 +11,7 @@ import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
 import { useUpdateFolder, useDeleteFolder, useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -592,10 +593,18 @@ export function FolderRow({
             </DialogTitle>
           </DialogHeader>
           {isMoveDeadEnd ? (
-            <DialogDescription
-              className="text-xs text-muted-foreground"
-              title="No other folders exist to move this into — it's already at the root."
-            >
+            <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <Tooltip>
+                <TooltipTrigger
+                  className="inline-flex items-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  aria-label="Why there is no folder to move into"
+                >
+                  <FolderPlus size={12} aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="start" className="max-w-sm">
+                  No other folders exist to move this into — it's already at the root.
+                </TooltipContent>
+              </Tooltip>
               No other folders
               <span className="sr-only">No other folders exist to move this into — it's already at the root.</span>
             </DialogDescription>
