@@ -26,7 +26,11 @@ sections 4-6; how to use it: .claude/skills/night/SKILL.md.
 
 Per item: lane -> plan (Sonnet; skipped when docs/plans/<id>.md exists) -> build (free model) -> Opus review
 -> fix (the free agent, then a Sonnet worker) -> narrow Opus re-review -> squash -> land on local main.
-A free build that can't finish goes to one Sonnet pickup worker; a keep item goes straight to one.
+A free build that can't finish goes to one Sonnet pickup worker; a keep item goes straight to one. A rebase
+conflict at landing goes to one Sonnet conflict resolver, then the checks and a narrow Opus re-review again.
+Lanes never edit the shared docs (SHARED_DOCS; the squash takes such edits out): each writes a docs note, and a
+Sonnet docs writer updates the shared docs on main after landings (DOCS_BATCH at a time mid-run, the rest at
+close).
 
 State: $(git rev-parse --git-common-dir)/night/<run-id>/ (run.json, items/<id>/item.json, one spec, log and
 result file per step). Every step is a detached process (`night.py _step <spec>`) that writes its result
@@ -45,6 +49,7 @@ import fcntl
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import string
@@ -71,6 +76,12 @@ LAND_RETRY_S = 120
 
 WORKER_TOOLS = ','.join(['Bash(git add *)', 'Bash(git commit *)', 'Bash(git rm *)', 'Bash(git mv *)',
                          'Bash(git restore *)', 'Bash(scripts/lane.sh run *)', 'Bash(graphify *)'])
+# Docs every item would edit, so lanes never do (overnight-v2 section 7): a lane writes a docs note, and one docs
+# writer updates these on main after landing. Keep in sync with SHARED_DOCS_RE in scripts/free-agent-run.sh and
+# SHARED_DOCS in .opencode/plugins/guard.js.
+SHARED_DOCS = re.compile(r'^(README\.md$|docs/handbook/|docs/sync-state\.md$|docs/product/|docs/phase-[^/]+\.md$'
+                         r'|docs/stale-screenshots\.md$|docs/backlog\.md$)')
+DOCS_BATCH = 3                            # mid-run, the docs writer waits for this many landings while items run
 # step: (model, budget cap in USD, permission mode, extra arguments). `--permission-prompts none` on every run:
 # anything that would prompt is denied (verified 2026-11-13: allow rules and the guard hook apply as in an
 # interactive session, a guard "ask" is denied instead of waiting, and --agent reviewer runs the reviewer).
@@ -81,13 +92,15 @@ CLAUDE = {
     'pickup': ('sonnet', 4.0, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
     'fixer': ('sonnet', 4.0, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
     'walk': ('sonnet', 4.0, 'dontAsk', ['--allowedTools', 'mcp__playwright']),
+    'docs': ('sonnet', 1.5, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
+    'resolve': ('sonnet', 1.5, 'acceptEdits', ['--allowedTools', WORKER_TOOLS + ',Bash(git rebase *)']),
 }
 ROLE = {'plan': 'planner', 'review': 'Opus review', 'rereview': 'Opus review', 'pickup': 'Sonnet worker',
-        'fixer': 'Sonnet worker', 'walk': 'UI walk'}
+        'fixer': 'Sonnet worker', 'walk': 'UI walk', 'docs': 'docs writer', 'resolve': 'conflict resolver'}
 GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
 # Later steps first, so items finish before new ones take the Claude slots.
-RANK = {'land': 9, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'recheck': 4, 'pickup': 3,
-        'build': 2, 'plan': 1}
+RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'recheck': 4,
+        'pickup': 3, 'build': 2, 'plan': 1}
 CODE_PREFIXES = ('backend/', 'frontend/', 'e2e/')
 
 
@@ -195,6 +208,20 @@ def code_files(paths):
     return {p for p in paths if p.startswith(CODE_PREFIXES)}
 
 
+def qjoin(paths):
+    return ' '.join(shlex.quote(p) for p in paths)
+
+
+def shared_docs(paths):
+    return sorted(p for p in paths if SHARED_DOCS.match(p))
+
+
+def note_says_none(text):
+    """A docs note whose first line is "none — <reason>": the item changes nothing users see."""
+    first = next((l.strip() for l in text.splitlines() if l.strip() and not l.startswith('#')), '')
+    return bool(re.match(r'^(docs:\s*)?none\b', first, re.I))
+
+
 def lane_name(item_id, taken):
     base = re.sub(r'[^a-z0-9-]+', '-', item_id.lower()).strip('-')[:26] or 'item'
     name, n = base, 2
@@ -248,7 +275,7 @@ def verdict(text):
 
 
 def worker_outcome(text):
-    m = re.findall(r'^\W*(DONE|PARKED|FAILED):\s*(.*)$', text, re.M)
+    m = re.findall(r'^\W*(DONE|PARKED|FAILED|NOTHING):\s*(.*)$', text, re.M)
     return (m[-1][0], m[-1][1].strip()) if m else (None, '')
 
 
@@ -351,6 +378,42 @@ class RealEnv:
 
     def changed(self, d, start):
         return self.git('diff', '--name-only', f'{start}..HEAD', cwd=d).splitlines()
+
+    def shared_changes(self, d, start):
+        """[(path, existed at start)] for the shared docs the lane's commits change."""
+        files = shared_docs(self.git('diff', '--no-renames', '--name-only', f'{start}..HEAD', cwd=d).splitlines())
+        return [(f, self.sh(['git', 'cat-file', '-e', f'{start}:{f}'], cwd=d).returncode == 0) for f in files]
+
+    def rebasing(self, d):
+        return any(Path(self.git('rev-parse', '--path-format=absolute', '--git-path', p, cwd=d)).exists()
+                   for p in ('rebase-merge', 'rebase-apply'))
+
+    def landed_since(self, start):
+        """What landed on main since the lane's start commit, for the conflict resolver."""
+        return self.git('log', '--format=%h %s%n%b', f'{start}..main')[-6000:]
+
+    def main_dirty(self):
+        """Tracked files with uncommitted changes (staged or not) in the main checkout; a land refuses to move main
+        past them. -z and quotepath=off: paths come back exactly as written, spaces and all."""
+        out = self.sh(['git', '-c', 'core.quotepath=off', 'diff', '--name-only', '-z', 'HEAD'], check=True).stdout
+        return [p for p in out.split('\0') if p]
+
+    def changed_on_main(self, a, b):
+        return self.sh(['git', '-c', 'core.quotepath=off', 'diff', '--name-only', '-z', f'{a}..{b}'],
+                       check=True).stdout.split('\0')
+
+    def onto_main(self, d, rebased_onto):
+        """(rebased_onto is an ancestor of HEAD, commits on top of HEAD's merge base with main, that merge base) for
+        a lane after a resolver's rebase. Measured against the main it rebased onto: main may have moved since."""
+        ancestor = self.sh(['git', 'merge-base', '--is-ancestor', rebased_onto, 'HEAD'], cwd=d).returncode == 0
+        base = self.git('merge-base', 'HEAD', 'main', cwd=d)
+        return ancestor, int(self.git('rev-list', '--count', f'{base}..HEAD', cwd=d)), base
+
+    def rebase_abort(self, d):
+        self.sh(['git', 'rebase', '--abort'], cwd=d)
+
+    def restore_main(self, paths):
+        self.sh(['git', 'restore', '-q', '--staged', '--worktree', '--', *paths])
 
     def lane_rm(self, lane, d, item_id):
         plan = Path(d) / 'docs' / 'plans' / f'{item_id}.md'
@@ -510,6 +573,33 @@ class FakeEnv(RealEnv):
     def changed(self, d, start):
         return ['frontend/src/fake.tsx']
 
+    def shared_changes(self, d, start):
+        return [tuple(s) for s in self.state()['lanes'][self.lane_of(d)].get('shared', [])]
+
+    def onto_main(self, d, rebased_onto):
+        ln = self.state()['lanes'][self.lane_of(d)]
+        return ln.get('onto', [True, 1, self.state()['main']])
+
+    def rebase_abort(self, d):
+        self.state(lambda s: s['lanes'][self.lane_of(d)].__setitem__('rebasing', False))
+        self.call('rebase-abort', self.lane_of(d))
+
+    def changed_on_main(self, a, b):
+        return self.state().get('main_changed', ['README.md'])
+
+    def rebasing(self, d):
+        return self.state()['lanes'][self.lane_of(d)].get('rebasing', False)
+
+    def landed_since(self, start):
+        return 'abc1234 Fake change that landed first'
+
+    def main_dirty(self):
+        return self.state().get('main_dirty', [])
+
+    def restore_main(self, paths):
+        self.state(lambda s: s.__setitem__('main_dirty', [p for p in s.get('main_dirty', []) if p not in paths]))
+        self.call('restore-main', *paths)
+
     def lane_rm(self, lane, d, item_id):
         self.state(lambda s: s['lanes'].pop(lane, None))
         shutil.rmtree(d, ignore_errors=True)
@@ -550,6 +640,8 @@ FAKE_DEFAULTS = {
     'land': {'rc': 0, 'text': 'LANDED'},
     'full': {'rc': 0, 'text': 'verify: all green'},
     'walk': {'text': 'OK'},
+    'docs': {'text': 'DONE: docs', 'main_commit': True},
+    'resolve': {'text': 'DONE: abc', 'commit': True},
     'closecommit': {'rc': 0},
     'push': {'rc': 0},
     'graphify': {'rc': 0},
@@ -575,10 +667,16 @@ def cmd_fake(run_dir, item_id, step, lane):
                 ln['head'], ln['dirty'] = f'{lane}-{step}-{n + 1}', False
             if 'dirty' in out:
                 ln['dirty'] = out['dirty']
-            if 'ticks' in out:
-                ln['ticks'] = out['ticks']
+            for k in ('ticks', 'shared', 'rebasing', 'onto'):
+                if k in out:
+                    ln[k] = out[k]
             if step == 'land' and out.get('rc', 0) == 0:
                 s['main'] = ln['head']
+        if out.get('main_commit'):
+            s['main'] = f'{step}-{n + 1}'
+        for k in ('main_dirty', 'main_changed'):
+            if k in out:
+                s[k] = out[k]
         if step == 'closecommit' and out.get('rc', 0) == 0:
             s['main'] = f'close-{n + 1}'
         if step == 'push' and out.get('rc', 0) == 0:
@@ -586,6 +684,8 @@ def cmd_fake(run_dir, item_id, step, lane):
         s['calls'].append(f'step {item_id} {step}')
     time.sleep(out.get('sleep', 0))
     env.state(effects)
+    if out.get('docs_note'):
+        (env.runner_state(lane) / f'{item_id}.docs-note.md').write_text(out['docs_note'])
     if out.get('plan'):
         (run_dir / 'fake-lanes' / lane / 'docs' / 'plans' / f'{item_id}.md').write_text(
             f'# {item_id}\nPlanned against: abc1234\nTouches: {out.get("touches", f"frontend/src/{item_id}.tsx")}\n'
@@ -627,14 +727,32 @@ class Night:
     def idir(self, it):
         return self.dir / 'items' / it['id']
 
+    def item_file(self, it, name):
+        """The path of a file in the item's state folder, or None when it doesn't exist."""
+        p = self.idir(it) / name
+        return str(p) if p.exists() else None
+
     def active(self):
         return [it for it in self.items.values() if it['state'] == 'active']
 
     def lanes_in_use(self):
         return [it for it in self.active() if it.get('lane')]
 
+    def jobs(self):
+        """The run-level step holders (no lane): the close sequence and the mid-run docs writer."""
+        return [j for j in (self.run.get('close'), self.run.get('docs_job')) if j]
+
     def claude_running(self):
-        return sum(1 for it in self.active() if it.get('running') and it['running']['step'] in CLAUDE)
+        return sum(1 for it in self.active() + self.jobs() if it.get('running') and it['running']['step'] in CLAUDE)
+
+    def running_step(self, step, holders):
+        return any(h.get('running') and h['running']['step'] == step for h in holders)
+
+    def docs_running(self):
+        return self.running_step('docs', self.jobs())
+
+    def landing(self):
+        return self.running_step('land', self.active())
 
     def paused(self, t):
         return self.run.get('pause_until', 0) > t
@@ -655,8 +773,7 @@ class Night:
         peak = self.run.setdefault('peak', {'min_avail_mb': avail, 'max_lanes': 0})
         peak['min_avail_mb'] = min(peak['min_avail_mb'], avail)
         peak['max_lanes'] = max(peak['max_lanes'], lanes)
-        close = self.run.get('close')
-        for it in self.active() + ([close] if close else []):
+        for it in self.active() + self.jobs():
             if it.get('running'):
                 self.check(it)
         if not stop:
@@ -669,13 +786,13 @@ class Night:
                 self.try_start(it, t)
             if not self.finishing():
                 self.start_new(t)
+            self.maybe_docs(t)
             if all(it['state'] in ('landed', 'parked') for it in self.items.values()) \
                     and self.run.get('phase') != 'closed':
                 self.close_tick(t)
         self.run['heartbeat'] = t
         self.save()
-        running = any(it.get('running') for it in self.items.values()) \
-            or bool((self.run.get('close') or {}).get('running'))
+        running = any(it.get('running') for it in list(self.items.values()) + self.jobs())
         if stop:
             return not running
         return self.run.get('phase') == 'closed'
@@ -734,7 +851,7 @@ class Night:
             (self.dir / 'items' / '_close').mkdir(exist_ok=True)
             self.run['phase'] = 'closing'
             self.event(None, 'every item landed or parked; closing')
-        if c.get('running'):
+        if c.get('running') or self.docs_running():
             return
         if c.get('next') == 'walk' and self.finishing() and self.paused(t):
             c['next'] = None      # the walk hit the limit itself: let the skip rule below drop it
@@ -752,6 +869,7 @@ class Night:
         landed, fin, full = self.landed(), self.finishing(), self.run.get('full', {})
         seq = []
         if landed:
+            seq += ['docs'] if self.docs_pending() else []
             seq += ['full'] + (['walk'] if any(it.get('ui') for it in landed) else [])
             if full.get('green'):
                 seq.append('closecommit')
@@ -777,6 +895,95 @@ class Night:
     def close_done(self, c, step):
         c['done'].append(step)
         c['next'] = None
+
+    def job_done(self, job, step):
+        if job['id'] == '_close':
+            self.close_done(job, step)
+        else:
+            job['next'] = None
+
+    # -- the docs writer: one Sonnet run on main updates the shared docs for the items that landed
+    def docs_pending(self):
+        return [it for it in self.landed() if it.get('docs') == 'pending']
+
+    def maybe_docs(self, t):
+        """Mid-run: write the docs once DOCS_BATCH items wait for them, or as soon as no item is in flight. The
+        close sequence writes whatever is still pending."""
+        if self.run.get('phase') != 'running' or self.docs_running():
+            return
+        pending = self.docs_pending()
+        if not pending or (len(pending) < DOCS_BATCH and self.active()):
+            return
+        job = self.run.get('docs_job')
+        if job and (job.get('prep_failures') or job.get('died', 0) >= STEP_TRIES):
+            return        # it could not be prepared, or keeps dying: the close sequence tries once more
+        if job is None:
+            job = self.run['docs_job'] = {'id': '_docs', 'lane': '-', 'lane_dir': self.run['main_root'],
+                                          'state': 'active', 'next': None, 'running': None, 'tries': {}}
+            (self.dir / 'items' / '_docs').mkdir(exist_ok=True)
+        job['next'] = 'docs'
+        self.try_start(job, t)
+
+    def docs_spec(self, job):
+        pending = self.docs_pending()
+        job['batch'] = [it['id'] for it in pending]
+        job['main_before'] = self.env.main_head()
+        lines = []
+        for it in pending:
+            have = self.item_file
+            reviews = [p for p in (have(it, 'review.reply.md'), have(it, 'rereview.reply.md')) if p]
+            lines.append(
+                f'- {it["id"]}: {self.env.commit_text(it["commit"], "%s")} (commit {it["commit"][:12]}). '
+                f'Docs note: {have(it, "docs-note.md") or "none written: work from the commit"}. '
+                f'Shared-doc edits the lane made (removed before landing, use them as a draft): '
+                f'{have(it, "stripped-docs.diff") or "none"}. Plan: {have(it, "plan.md") or "none"}. '
+                f'Opus review (its product "Record" lines, if any): {", ".join(reviews) or "none"}.')
+        return self.claude_spec(job, 'docs', render('docs', items='\n'.join(lines), root=self.run['main_root'],
+                                                    co_author=CO_AUTHOR))
+
+    def discard_docs_leftovers(self):
+        """A land refuses to move main past uncommitted edits: whatever the docs writer left in the main checkout's
+        shared docs (it ended, died or hit the usage limit mid-edit) must go before any land."""
+        left = shared_docs(self.env.main_dirty())
+        if left:
+            self.env.restore_main(left)
+            self.run.setdefault('notes', []).append(
+                f'the docs writer left uncommitted edits in the main checkout; discarded: {", ".join(left)}')
+
+    def after_docs(self, job, rc, text, res):
+        batch = [self.items[i] for i in job.get('batch', []) if i in self.items]
+        outcome, detail = worker_outcome(text)
+        notes = self.run.setdefault('notes', [])
+        self.discard_docs_leftovers()
+        head = self.env.main_head()
+        ids = ', '.join(it['id'] for it in batch)
+        if head != job.get('main_before'):
+            other = [f for f in self.env.changed_on_main(job['main_before'], head) if f and not SHARED_DOCS.match(f)]
+            if other:     # it runs with acceptEdits in the main checkout: anything but the shared docs is unreviewed
+                notes.append(f'the docs writer committed files other than the shared docs, unreviewed: {", ".join(other)}')
+                self.run.setdefault('run_yourself', []).append(
+                    f'git diff {job["main_before"][:9]}..{head[:9]} -- {qjoin(other)}   # review: the docs writer '
+                    f'changed these, and they would be pushed')
+        if outcome == 'DONE' and head != job.get('main_before'):
+            for it in batch:
+                it.update(docs='done', docs_commit=head)
+            self.run.setdefault('docs_commits', []).append(head)
+            self.event(None, f'docs written for {ids} in {head[:9]}')
+        elif outcome == 'NOTHING':
+            for it in batch:
+                it['docs'] = 'none'
+            self.event(None, f'docs writer: nothing to change for {ids} ({detail})')
+        else:
+            self.run['docs_failures'] = self.run.get('docs_failures', 0) + 1
+            why = detail or f'no commit ({outcome or "no DONE line"}, {res.get("subtype")})'
+            if job['id'] == '_close' or self.run['docs_failures'] >= 2:
+                for it in batch:
+                    it['docs'] = 'failed'
+                notes.append(f'the shared docs for {ids} were not written: {why}')
+                self.run.setdefault('run_yourself', []).append(
+                    f'# docs for {ids} were not written ({why[:120]}): run the docs-sync skill on main')
+            self.event(None, f'docs writer failed for {ids}: {why}')
+        self.job_done(job, 'docs')
 
     def after_full(self, c, rc, text, res):
         self.run['full'] = {'green': rc == 0, 'tail': text.strip()[-1500:]}
@@ -913,16 +1120,19 @@ class Night:
             return
         if step == 'build' and self.overlaps(it):
             return
-        if step == 'land' and any(i.get('running') and i['running']['step'] == 'land' for i in self.active()):
+        # Landing moves main in the main checkout, where the docs writer edits: one at a time.
+        if step == 'land' and (self.landing() or self.docs_running()):
+            return
+        if step == 'docs' and self.landing():
             return
         try:
             spec = self.spec(it, step)
         except (RuntimeError, OSError) as e:
             # Often short-lived (an OpenCode run still cleaning up): wait a minute, a few times, before parking.
             it['prep_failures'] = it.get('prep_failures', 0) + 1
-            if it['id'] == '_close':
+            if it['id'].startswith('_'):
                 self.run.setdefault('notes', []).append(f'{step} skipped: {e}')
-                self.close_done(it, step)
+                self.job_done(it, step)
             elif it['prep_failures'] >= STEP_TRIES:
                 self.park(it, f'could not prepare {step}: {e}')
             else:
@@ -963,12 +1173,14 @@ class Night:
         path = self.idir(it) / f'{step}.prompt.md'
         path.write_text(prompt)
         # The plan copy, findings and the runner's progress file live under the git dir, outside the lane's tree.
-        dirs = [str(self.dir)] + ([str(self.env.runner_state(it['lane']))] if it['id'] != '_close' else [])
+        dirs = [str(self.dir)] + ([str(self.env.runner_state(it['lane']))] if not it['id'].startswith('_') else [])
         return {'kind': 'claude', 'cmd': self.env.claude_cmd(step) + ['--add-dir', *dirs], 'cwd': it['lane_dir'],
                 'stdin': str(path)}
 
     def close_spec(self, c, step):
         root = self.run['main_root']
+        if step == 'docs':
+            return self.docs_spec(c)
         if step == 'full':
             return {'kind': 'shell', 'cwd': root, 'cmd': ['scripts/verify.sh', '--full']}
         if step == 'walk':
@@ -1006,8 +1218,15 @@ class Night:
             f'Verification: verify.sh --full ✓ on main after the last landing; live UI: {self.walk_summary()}; '
             f'review: Opus per item (in each item commit); product: n/a — judged per item',
             'Decisions:', '- none beyond the item commits',
-            'Docs: none — each item commit carries its own',
+            self.docs_line(),
             'Feature: complete', '', CO_AUTHOR]) + '\n'
+
+    def docs_line(self):
+        commits = self.run.get('docs_commits', [])
+        failed = [it['id'] for it in self.landed() if it.get('docs') == 'failed']
+        line = (f'Docs: shared docs written after landing by the run\'s docs writer in {", ".join(h[:9] for h in commits)}'
+                if commits else 'Docs: none — no landed item needed a shared-doc change')
+        return line + (f'; NOT written for {", ".join(failed)} (see the run report)' if failed else '')
 
     def common_values(self, it):
         return dict(item_id=it['id'], statement=it['statement'] or
@@ -1015,11 +1234,14 @@ class Night:
                     lane=it['lane'], lane_dir=it['lane_dir'], start=it.get('start') or it['base'],
                     co_author=CO_AUTHOR, after=', '.join(it.get('after', [])) or 'none',
                     plan_path=str(self.idir(it) / 'plan.md') if (self.idir(it) / 'plan.md').exists() else 'none',
-                    progress_path=str(self.env.runner_state(it['lane']) / f'{it["id"]}.progress.md'))
+                    progress_path=str(self.env.runner_state(it['lane']) / f'{it["id"]}.progress.md'),
+                    docs_note=str(self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md'))
 
     def spec(self, it, step):
         if it['id'] == '_close':
             return self.close_spec(it, step)
+        if it['id'] == '_docs':
+            return self.docs_spec(it)
         d, v = it['lane_dir'], self.common_values(it)
         if step == 'plan':
             return self.claude_spec(it, step, render('plan', **v))
@@ -1032,6 +1254,7 @@ class Night:
                 self.env.lane_ff(d)          # nothing built yet: start from what landed meanwhile
                 it['base'] = self.env.lane_head(d)
             it['start'] = self.env.lane_head(d)
+            self.clear_docs_note(it)
             return {'kind': 'free', 'cmd': ['scripts/free-agent-run.sh', it['id']], 'cwd': d,
                     'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': self.env.free_models(it['ordinal'])}}
         if step == 'recheck':
@@ -1043,9 +1266,20 @@ class Night:
         if step == 'review':
             v['built_by'] = it.get('built_by', 'a Sonnet worker')
             return self.claude_spec(it, step, render('review', **v))
+        if step == 'rereview' and it.get('resolved'):
+            old_start, old_head = it['pre_resolve']
+            v.update(old_start=old_start, old_head=old_head)
+            return self.claude_spec(it, step, render('resolved', **v))
         if step == 'rereview':
             v.update(fix_base=it['fix_base'], findings_path=it['findings'])
             return self.claude_spec(it, step, render('rereview', **v))
+        if step == 'resolve':
+            if self.env.rebasing(d):
+                self.env.rebase_abort(d)        # a resolver that died mid-rebase: start the next one clean
+            v['landed'] = self.env.landed_since(it['start'])
+            spec = self.claude_spec(it, step, render('resolve', **v))
+            spec['env'] = {'GIT_EDITOR': 'true'}      # `git rebase --continue` must not wait for an editor
+            return spec
         if step == 'fix':
             it['fix_base'] = self.env.lane_head(d)
             return {'kind': 'free', 'cwd': d,
@@ -1056,6 +1290,8 @@ class Night:
         if step == 'pickup':
             if it.get('start') and self.env.lane_head(d) != it['start']:
                 self.env.lane_reset_soft(d, it['start'])   # the free agent's commit becomes uncommitted work
+            if not it.get('start'):
+                self.clear_docs_note(it)      # a fresh build; after a free build, its note is kept for the worker
             it['start'] = it.get('start') or self.env.lane_head(d)
             it['fix_base'] = it['start']
             v['task'] = self.pickup_task(it, v)
@@ -1069,13 +1305,35 @@ class Night:
                          f'Suggestions, change nothing the findings don\'t mention, then commit once on top.')
             return self.claude_spec(it, step, render('worker', **v))
         if step == 'squash':
+            note = self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md'
+            if note.exists():
+                shutil.copyfile(note, self.idir(it) / 'docs-note.md')
+            # Shared docs never land from a lane (the docs writer updates them on main): take them out of the
+            # squashed commit, keeping the edits as a draft for the docs writer.
+            strip = self.env.shared_changes(d, it['start'])
+            it['stripped'] = [f for f, _ in strip]
+            script = 'git reset -q --soft "$1"'
+            if strip:
+                draft = shlex.quote(str(self.idir(it) / 'stripped-docs.diff'))
+                script += f' && git diff --cached "$1" -- {qjoin(it["stripped"])} > {draft}'
+                if [f for f, existed in strip if existed]:
+                    script += f' && git restore -q --staged --worktree --source="$1" -- {qjoin(f for f, e in strip if e)}'
+                if [f for f, existed in strip if not existed]:
+                    script += f' && git rm -q -f -- {qjoin(f for f, e in strip if not e)}'
+                self.event(it, f'shared docs left for the docs writer: {", ".join(it["stripped"])}')
             msg = self.idir(it) / 'commit-message.txt'
             msg.write_text(self.squash_message(it))
-            return {'kind': 'shell', 'cwd': d, 'cmd': ['bash', '-c', 'git reset -q --soft "$1" && git commit -q -F "$2"',
+            # --allow-empty: an item that only changed shared docs still lands (as an empty commit) and gets its
+            # docs from the docs writer.
+            return {'kind': 'shell', 'cwd': d, 'cmd': ['bash', '-c', script + ' && git commit -q --allow-empty -F "$2"',
                                                        'squash', it['start'], str(msg)]}
         if step == 'land':
             return {'kind': 'shell', 'cwd': self.run['main_root'], 'cmd': ['scripts/lane.sh', 'land', it['lane']]}
         raise RuntimeError(f'unknown step {step}')
+
+    def clear_docs_note(self, it):
+        """Runner folders outlive a run and lane names come from item ids: drop a note an earlier night left."""
+        (self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md').unlink(missing_ok=True)
 
     def pickup_task(self, it, v):
         if it.get('keep') and not it.get('start_reason'):
@@ -1103,6 +1361,18 @@ class Night:
         verification = (f'Verification: verify.sh ✓ (related checks in lane {it["lane"]}); live UI: pending '
                         f'end-of-run walk; review: APPROVE after {it.get("reviews", 0)} Opus round(s), '
                         f'{it.get("fixes", 0)} fix round(s); product: pending end-of-run walk')
+        note = self.item_file(it, 'docs-note.md')
+        note = Path(note).read_text() if note else None
+        docs = None
+        if note is not None and note_says_none(note) and not it.get('stripped'):
+            docs = 'Docs: none — ' + re.sub(r'^(docs:\s*)?none\W*', '', note.strip().splitlines()[0], flags=re.I)
+        elif note is not None or it.get('stripped'):
+            docs = ('Docs: the shared docs follow in the run\'s docs commit, from this item\'s docs note'
+                    + (' and the doc edits taken out of the lane' if it.get('stripped') else ''))
+        if docs:
+            lines = [docs if l.startswith('Docs:') else l for l in lines]
+            if not any(l.startswith('Docs:') for l in lines):
+                lines.append(docs)
         idx = next((i for i, l in enumerate(lines) if l.startswith('Verification:')), None)
         if idx is not None:
             lines[idx] = verification
@@ -1132,12 +1402,16 @@ class Night:
             self.park(it, f'landing was interrupted; branch lane/{it["lane"]} is kept (land it by hand: '
                           f'scripts/lane.sh land {it["lane"]})')
             return
-        if it['id'] == '_close':
-            if n < STEP_TRIES:
+        if it['id'].startswith('_'):
+            it['died'] = it.get('died', 0) + 1      # the docs job runs many times a night: count its deaths only
+            deaths = it['died'] if it['id'] == '_docs' else n
+            if step == 'docs':
+                self.discard_docs_leftovers()
+            if deaths < STEP_TRIES:
                 it['next'] = step
             else:
-                self.run.setdefault('notes', []).append(f'{step} died {n} times; skipped')
-                self.close_done(it, step)
+                self.run.setdefault('notes', []).append(f'{step} died {deaths} times; skipped')
+                self.job_done(it, step)
             return
         if step in ('build', 'fix'):
             d = it['lane_dir']
@@ -1168,6 +1442,8 @@ class Night:
                 if it['text_limits'] > 3:
                     res['limit'] = False
             if res.get('limit'):
+                if step == 'docs':
+                    self.discard_docs_leftovers()      # lands go on while it waits for the reset
                 self.pause(res.get('reset'))
                 it['tries'][step] -= 1
                 it['next'] = step
@@ -1243,6 +1519,14 @@ class Night:
 
     def after_recheck(self, it, rc, text, res):
         it.pop('recheck_head', None)
+        if it.get('resolved'):
+            if rc == 0:
+                it['next'] = 'rereview'
+                self.event(it, 'recheck after the conflict resolution green; narrow Opus re-review')
+            else:
+                self.park(it, f'checks red after the conflict resolution; branch lane/{it["lane"]} is rebased and kept: '
+                              f'{text.strip()[-300:]}')
+            return
         if rc == 0:
             it['next'] = 'review'
         else:
@@ -1256,6 +1540,14 @@ class Night:
             self.retry_or_park(it, step, f'no Verdict line ({res.get("subtype")})')
             return
         it['reviews'] = it.get('reviews', 0) + 1
+        if it.pop('resolved', False):
+            if v == 'APPROVE':      # already one squashed commit, now on top of main
+                it['next'] = 'land'
+                self.event(it, f'{step} of the conflict resolution: APPROVE')
+            else:
+                self.park(it, f'the conflict resolution was judged wrong (review: '
+                              f'{self.idir(it) / "rereview.reply.md"}); branch lane/{it["lane"]} is rebased and kept')
+            return
         if v == 'APPROVE':
             it['next'] = 'squash'
             self.event(it, f'{step}: APPROVE')
@@ -1306,6 +1598,30 @@ class Night:
             it['next'] = 'rereview'
             self.event(it, 'Sonnet fix committed')
 
+    def after_resolve(self, it, rc, text, res):
+        d = it['lane_dir']
+        outcome, detail = worker_outcome(text)
+        if self.env.rebasing(d):
+            self.park(it, f'the conflict resolver stopped mid-rebase ({outcome or "no DONE line"}: {detail}); '
+                          f'the lane is kept: git -C {d} rebase --abort puts it back')
+        elif outcome != 'DONE' or self.env.lane_dirty(d):
+            self.park(it, f'the conflict resolver could not finish ({outcome or "no DONE line"}: {detail}); '
+                          f'branch lane/{it["lane"]} is kept')
+        else:
+            ancestor, count, base = self.env.onto_main(d, it['conflict_main'])
+            if not ancestor or count != 1:
+                # The recheck and the re-review cover start..HEAD: with the item spread over several commits, or not
+                # rebased at all, the resolved hunks would escape both.
+                self.park(it, f'the conflict resolver left {count} commit(s) on top of main'
+                              f'{"" if ancestor else " and did not rebase onto the main it conflicted with"} '
+                              f'(one is expected); '
+                              f'branch lane/{it["lane"]} is kept')
+                return
+            it.update(resolves=it.get('resolves', 0) + 1, resolved=True, start=base, fix_base=base, next='recheck')
+            for step in ('land', 'rereview', 'recheck'):     # the retry budgets start again after the resolution
+                it['tries'][step] = 0
+            self.event(it, f'conflict resolved onto {base[:9]}; checking it again')
+
     def after_squash(self, it, rc, text, res):
         if rc == 0:
             it['next'] = 'land'
@@ -1318,14 +1634,24 @@ class Night:
             files = self.env.changed(it['lane_dir'], f'{head}~1')    # the item is one squashed commit, rebased or not
             it.update(state='landed', commit=head, next=None,
                       ui=it.get('ui') or any(f.startswith('frontend/src/') for f in files))
+            note = self.item_file(it, 'docs-note.md')
+            quiet = note_says_none(Path(note).read_text()) if note else not it['ui']
+            it['docs'] = 'none' if quiet and not it.get('stripped') else 'pending'
             code, out = self.env.lane_rm(it['lane'], it['lane_dir'], it['id'])
             if 'sudo' in out:
                 self.run.setdefault('sudo', []).extend(l for l in out.splitlines() if 'sudo' in l)
             if code != 0:
                 it['lane_rm_failed'] = out[-300:]
             self.event(it, f'LANDED {head[:9]}' + ('' if code == 0 else f' (lane rm: {out[-200:]})'))
+        elif rc == 3 and not it.get('resolves'):
+            # A fresh Sonnet resolver, never the builder (gone) or a free model (a wrong resolution silently
+            # drops another item's change); then the checks again and a narrow Opus re-review.
+            it.update(next='resolve', pre_resolve=[it['start'], self.env.lane_head(it['lane_dir'])],
+                      conflict_main=self.env.main_head())
+            self.event(it, f'rebase onto main conflicts; conflict resolver: {text.strip()[-200:]}')
         elif rc == 3:
-            self.park(it, f'rebase onto main conflicts; branch lane/{it["lane"]} kept: {text.strip()[-300:]}')
+            self.park(it, f'a second rebase conflict after one resolution; branch lane/{it["lane"]} kept: '
+                          f'{text.strip()[-300:]}')
         elif 'checks failed on the rebased lane' in text:
             # lane.sh leaves the lane rebased; a retry would see main as an ancestor and land it unchecked.
             self.park(it, f'its checks failed after rebasing onto what landed before it; branch lane/{it["lane"]} '
@@ -1388,6 +1714,7 @@ class Night:
         if full and not full['green']:
             out += ['', '```text', full['tail'][-800:], '```', '']
         out.append(f'- Live UI walk: {self.walk_summary()}')
+        out.append(f'- Shared docs: {self.docs_line()[len("Docs: "):]}')
         if r.get('walk') and not r['walk'].startswith('not run'):
             out += ['', '```text', r['walk'], '```']
         if r.get('push') and not r['push']['ok']:

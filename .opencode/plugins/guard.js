@@ -11,6 +11,13 @@ import { isAbsolute, join, relative } from "node:path"
 // Keep in sync with .githooks/pre-commit and FORBIDDEN_RE in scripts/free-agent-run.sh.
 const FORBIDDEN = /^(docs\/plans\/|scripts\/|\.githooks\/|\.claude\/|\.opencode\/|opencode\.json|backend\/phpstan|azure-pipelines|\.github\/|cicd\/|docs\/rules\/)|(^|\/)CLAUDE\.md$|(^|\/)\.env(\.|$)/
 const ENV_EXAMPLE = /\.env(\.testing)?\.example$/
+// In a lane (FREE_AGENT_LANE is set) the shared docs are written after landing by the overnight run's docs writer;
+// the agent writes its docs note instead (docs/plans/AGENT.md step 6). Keep in sync with SHARED_DOCS in
+// scripts/night.py and SHARED_DOCS_RE in scripts/free-agent-run.sh.
+const IN_LANE = Boolean(process.env.FREE_AGENT_LANE)
+const SHARED_DOCS = /^(README\.md$|docs\/handbook\/|docs\/sync-state\.md$|docs\/product\/|docs\/phase-[^/]+\.md$|docs\/stale-screenshots\.md$|docs\/backlog\.md$)/
+const SHARED_DOCS_IN_SHELL = /(^|[\s'"]|\.\/|-lanes\/[^\s/'"]+\/)(README\.md|docs\/handbook\/|docs\/sync-state\.md|docs\/product\/|docs\/phase-[^\s/]+\.md|docs\/stale-screenshots\.md|docs\/backlog\.md)/
+const SHARED_DOCS_WHY = "the shared docs (README, handbook, product docs, phase doc, backlog, sync state, stale screenshots) are written after landing in a lane: write your docs note instead (docs/plans/AGENT.md step 6)."
 const FORBIDDEN_IN_SHELL = /(docs\/plans\/|scripts\/|\.githooks\/|\.opencode\/|opencode\.json|\.claude\/|\.github\/|cicd\/|docs\/rules\/|CLAUDE\.md|(^|[\s/])\.env(\s|$|["']|\.(?!(testing\.)?example)))/
 // A write token, with the rest of its command segment (the segment ends at | ; & or a newline).
 const SHELL_WRITE = /(>|\btee\b|\bsed\s+-i|\bperl\s+-\S*i|\b(cp|mv|rm|chmod|ln|truncate|install|dd)\b|\bopen\([^)]*['"][wa]|\bwriteFile(Sync)?\b)[^|;&\n]*/g
@@ -59,6 +66,7 @@ export default {
       if (FORBIDDEN.test(rel) && !ENV_EXAMPLE.test(rel)) {
         block(`${rel} is off limits to this agent (plans, scripts, hooks, CI, agent config, constraint docs and .env files are changed by people).`)
       }
+      if (IN_LANE && SHARED_DOCS.test(rel)) block(`${rel}: ${SHARED_DOCS_WHY}`)
       runGuard(tool, undefined, p)
     }
 
@@ -86,6 +94,7 @@ export default {
             if (FORBIDDEN_IN_SHELL.test(m[0])) {
               block("a shell command that writes to plans, scripts, hooks, CI, agent config, constraint docs or .env files.")
             }
+            if (IN_LANE && SHARED_DOCS_IN_SHELL.test(m[0])) block(SHARED_DOCS_WHY)
           }
         }
         return runGuard("Bash", cmd, undefined)

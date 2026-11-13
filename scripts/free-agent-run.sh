@@ -169,6 +169,10 @@ LOG="$STATE/$ID.$(date +%Y%m%d-%H%M%S).log"
 SESSION_FILE="$STATE/$ID.session"
 PROGRESS="$STATE/$ID.progress.md"
 RUN_FILE="$STATE/$ID.run"
+# Shared docs (every item would edit them): in a lane the agent writes DOCS_NOTE instead, and the overnight run's docs
+# writer updates them after landing. Keep in sync with SHARED_DOCS in scripts/night.py and .opencode/plugins/guard.js.
+SHARED_DOCS_RE='^(README\.md$|docs/handbook/|docs/sync-state\.md$|docs/product/|docs/phase-[^/]+\.md$|docs/stale-screenshots\.md$|docs/backlog\.md$)'
+DOCS_NOTE="$STATE/$ID.docs-note.md"
 # Keep in sync with .githooks/pre-commit and .opencode/plugins/guard.js.
 FORBIDDEN_RE='^(docs/plans/|scripts/|\.githooks/|\.claude/|\.opencode/|opencode\.json|backend/phpstan|azure-pipelines|\.github/|cicd/|docs/rules/)|(^|/)CLAUDE\.md$|(^|/)\.env(\.|$)'
 
@@ -281,7 +285,11 @@ make_progress() {
     awk '/^## Steps/{s=1;next} /^## /{s=0} s && /^[0-9]+\.[[:space:]]/{sub(/^[0-9]+\.[[:space:]]*/,""); n++; printf "- [ ] T%d. %s\n  - result: \n", n, substr($0,1,220)} END{if(!n) printf "- [ ] T1. Carry out the plan'"'"'s Steps in order\n  - result: \n"}' "$PLAN"
     echo "- [ ] Tests the plan names are written and pass"
     echo "  - result: "
-    echo "- [ ] Docs the plan lists are updated"
+    if [ -n "$LANE" ]; then
+      echo "- [ ] Docs note written at $DOCS_NOTE (in a lane the shared docs are written after landing: docs/plans/AGENT.md step 6)"
+    else
+      echo "- [ ] Docs the plan lists are updated"
+    fi
     echo "  - result: "
     echo "- [ ] scripts/verify.sh is green after the last edit"
     echo "  - result: "
@@ -311,7 +319,7 @@ else
   make_progress
   PROMPT="Read docs/plans/AGENT.md, then implement docs/plans/$ID.md exactly as the card says. Your progress file is $PROGRESS: it lists the plan's steps as tasks. Tick each task the moment it is done and write the differences from the plan and anything you find in it as you go. End with the RESULT line."
 fi
-[ -z "$LANE" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says."
+[ -z "$LANE" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says, and write your docs note at $DOCS_NOTE instead of editing the shared docs, as step 6 says."
 RESUME_PROMPT="${LANE:+You work in a lane: run single tests the lane way (docs/plans/AGENT.md step 4). }Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
 
 pid=""; RESTORE_TO=""; MODEL=""
@@ -632,6 +640,11 @@ CLOSING="$(grep -cE '^- \[ \] [^TF]|^- \[ \] [TF][^0-9]' "$PROGRESS")"
 [ "$CLOSING" = 0 ] || UNTICKED="${UNTICKED}+${CLOSING} closing "
 echo "  progress: $(progress_counts "$PROGRESS") tasks ticked${UNTICKED:+; unticked: $UNTICKED(reviewer: ask why)}; reviewer reads $PROGRESS first"
 [ -z "$OUTSIDE" ] || echo "  outside the plan's Touches list (reviewer: check these):$OUTSIDE"
+if [ -n "$LANE" ]; then
+  SHARED="$(printf '%s\n' "$FILES" | grep -E "$SHARED_DOCS_RE" | tr '\n' ' ')"
+  [ -z "$SHARED" ] || echo "  note: the commit edits shared docs, which a lane leaves to the docs writer (the overnight run takes them out at landing): $SHARED"
+  [ -s "$DOCS_NOTE" ] || echo "  note: no docs note at $DOCS_NOTE (reviewer: Rule 11)"
+fi
 [ -z "$RESULT_NOTE" ] || echo "  note: $RESULT_NOTE"
 [ -z "$RUN_TOUCHED" ] || echo "  note: this run's earlier commits changed the plan's files after it was written: $RUN_TOUCHED(reviewer: check the plan still held)"
 echo "  log: $LOG"

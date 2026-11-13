@@ -20,7 +20,8 @@ Run sequentially. Report status for each. Every PHP, Composer and Node command r
 4. **Git hooks** — `git config core.hooksPath` must print `.githooks`. If not: `git config core.hooksPath .githooks`.
 5. **Claude hooks** — `.claude/settings.json` registers `.claude/hooks/guard.sh` (PreToolUse), and it is executable.
 6. **Verification baseline** — `scripts/verify.sh --full`. Record every failure as **pre-existing** before starting work, so it is never mistaken for (or blamed on) this session's changes.
-7. **Playwright MCP browser** (only when a live UI walk is coming) — `.mcp.json` pins `@playwright/mcp` and passes `--executable-path`; that binary must exist and start: `"$(jq -r '.mcpServers.playwright.args as $a | $a[($a | index("--executable-path")) + 1]' .mcp.json)" --version` prints a `Google Chrome for Testing` version. Never open a page to test it: the MCP browser is shared with other sessions. Each `@playwright/mcp` version expects one Chromium build under `~/.cache/ms-playwright/` (0.0.75 → `chromium-1224`, 0.0.83 → `chromium-1247`, 0.0.84 → `chromium-1252`; see `node_modules/playwright-core/browsers.json` in its `~/.npm/_npx/*` folder); the explicit path makes the pin work with whichever build is installed. On 2026-11-10 the build the pin needed was missing and the walk fell back to the e2e container.
+7. **Union merge for the logs that only grow** — `git check-attr merge docs/product/features.md docs/product/feedback.md docs/stale-screenshots.md` prints `merge: union` for all three (set in `.git/info/attributes`, so two branches that each append a line merge without a conflict). If not, append the missing `<path> merge=union` lines to `$(git rev-parse --git-common-dir)/info/attributes` (`scripts/night.py start` does this too).
+8. **Playwright MCP browser** (only when a live UI walk is coming) — `.mcp.json` pins `@playwright/mcp` and passes `--executable-path`; that binary must exist and start: `"$(jq -r '.mcpServers.playwright.args as $a | $a[($a | index("--executable-path")) + 1]' .mcp.json)" --version` prints a `Google Chrome for Testing` version. Never open a page to test it: the MCP browser is shared with other sessions. Each `@playwright/mcp` version expects one Chromium build under `~/.cache/ms-playwright/` (0.0.75 → `chromium-1224`, 0.0.83 → `chromium-1247`, 0.0.84 → `chromium-1252`; see `node_modules/playwright-core/browsers.json` in its `~/.npm/_npx/*` folder); the explicit path makes the pin work with whichever build is installed. On 2026-11-10 the build the pin needed was missing and the walk fell back to the e2e container.
 
 ## Fixing the Playwright MCP browser
 
@@ -39,6 +40,7 @@ Run sequentially. Report status for each. Every PHP, Composer and Node command r
 | Git hooks | ACTIVE / INACTIVE | `git config core.hooksPath .githooks` |
 | Claude hooks | REGISTERED / MISSING | see `.claude/settings.json` |
 | Baseline (`verify.sh --full`) | GREEN / N failing | list failures — pre-existing |
+| Union merge (growing logs) | SET / MISSING | add `<path> merge=union` to `.git/info/attributes` |
 | Playwright MCP browser (UI walk only) | STARTS / MISSING | see "Fixing the Playwright MCP browser" |
 
 **Overall: READY / READY WITH PRE-EXISTING FAILURES / NOT READY**

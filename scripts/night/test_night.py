@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import signal
+import subprocess
 import tempfile
 import time
 import unittest
@@ -129,11 +130,64 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(n.items['B']['state'], 'parked')
         self.assertNotIn('lane-new b', calls(d))
 
-    def test_land_conflict_parks_and_keeps_the_branch(self):
+    def test_land_conflict_goes_to_a_resolver_then_checks_and_a_narrow_rereview(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT lane a'}, {'rc': 0, 'text': 'LANDED'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land', 'resolve', 'recheck', 'rereview', 'land'])
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertIn('git range-diff', (d / 'items' / 'A' / 'rereview.prompt.md').read_text())
+        self.assertIn('Fake change that landed first', (d / 'items' / 'A' / 'resolve.prompt.md').read_text())
+        self.assertGreater(n.run['spend']['conflict resolver'], 0)
+
+    def test_a_second_conflict_parks_and_keeps_the_branch(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [{'rc': 3, 'text': 'CONFLICT lane a'}]}})
         n = run_until(d)
+        self.assertEqual(steps(d, 'A')[-5:], ['land', 'resolve', 'recheck', 'rereview', 'land'])
         self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('second rebase conflict', n.items['A']['reason'])
         self.assertNotIn('lane-rm a', calls(d))
+
+    def test_a_resolver_that_cannot_finish_parks(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT'}],
+                        'resolve': [{'text': 'PARKED: both change the same rule', 'commit': False}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('both change the same rule', n.items['A']['reason'])
+
+    def test_a_resolver_that_leaves_two_commits_parks(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT'}],
+                        'resolve': [{'text': 'DONE: abc', 'commit': True, 'onto': [True, 2, 'm0']}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[-1], 'resolve')
+        self.assertIn('left 2 commit(s)', n.items['A']['reason'])
+
+    def test_main_moving_while_the_resolver_works_does_not_park_it(self):
+        # One commit on top of the main it rebased onto (m0), while main has moved on to docs-1 meanwhile.
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT'}, {'rc': 0, 'text': 'LANDED'}],
+                        'resolve': [{'text': 'DONE: abc', 'commit': True, 'onto': [True, 1, 'm0'],
+                                     'main_commit': True}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(n.items['A']['conflict_main'], 'm0')
+
+    def test_a_resolver_restarted_mid_rebase_starts_clean(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT', 'rebasing': True}, {'rc': 0, 'text': 'LANDED'}]}})
+        n = run_until(d)
+        self.assertIn('rebase-abort a', calls(d))
+        self.assertEqual(n.items['A']['state'], 'landed')
+
+    def test_a_resolution_the_rereview_rejects_parks(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [{'rc': 3, 'text': 'CONFLICT'}],
+                        'rereview': [{'text': 'Verdict: CHANGES REQUESTED\n| 1 | Critical |'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[-1], 'rereview')
+        self.assertIn('judged wrong', n.items['A']['reason'])
 
     def test_squash_message_keeps_the_report_and_adds_trailers(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
@@ -143,6 +197,112 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(msg.rstrip().endswith(night.CO_AUTHOR))
         self.assertIn('Agent: opencode (fake/model-free)', msg)
         self.assertEqual(msg.count('Verification:'), 1)
+
+
+class SharedDocs(unittest.TestCase):
+    def test_docs_writer_runs_after_the_landing_and_the_close_commit_names_it(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'build': [{'rc': 0, 'text': 'OK A model=fake/model-free', 'commit': True,
+                                   'docs_note': 'The badge shows on the Endpoints tab.\nHandbook: endpoints.md'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, '_docs'), ['docs'])
+        self.assertEqual(n.items['A']['docs'], 'done')
+        prompt = (d / 'items' / '_docs' / 'docs.prompt.md').read_text()
+        self.assertIn(str(d / 'items' / 'A' / 'docs-note.md'), prompt)
+        self.assertIn('Docs: the shared docs follow in the run\'s docs commit',
+                      (d / 'items' / 'A' / 'commit-message.txt').read_text())
+        self.assertIn('docs writer in docs-1', (d / 'items' / '_close' / 'commit-message.txt').read_text())
+        self.assertGreater(n.run['spend']['docs writer'], 0)
+
+    def test_docs_writer_waits_for_items_in_flight_then_writes_once(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B', 'touches': 'frontend/src/b.tsx'}],
+                 {'B': {'build': [{'rc': 0, 'text': 'OK B model=fake/model-free', 'commit': True, 'sleep': 1.5}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, '_docs'), ['docs'])
+        self.assertEqual(n.run['docs_job']['batch'], ['A', 'B'])
+
+    def test_a_none_docs_note_needs_no_docs_writer(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'build': [{'rc': 0, 'text': 'OK A model=fake/model-free', 'commit': True,
+                                   'docs_note': 'none — an internal rename'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, '_docs') + [s for s in steps(d, '_close') if s == 'docs'], [])
+        self.assertEqual(n.items['A']['docs'], 'none')
+        self.assertIn('Docs: none — an internal rename', (d / 'items' / 'A' / 'commit-message.txt').read_text())
+
+    def test_shared_docs_are_taken_out_at_the_squash_and_kept_as_a_draft(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'build': [{'rc': 0, 'text': 'OK A model=fake/model-free', 'commit': True,
+                                   'shared': [['README.md', True], ['docs/handbook/new page.md', False]]}]}})
+        n = run_until(d)
+        spec = json.loads(next((d / 'items' / 'A').glob('*-squash.spec.json')).read_text())
+        script = spec['real_cmd'][2]
+        self.assertIn("git restore -q --staged --worktree --source=\"$1\" -- README.md", script)
+        self.assertIn("git rm -q -f -- 'docs/handbook/new page.md'", script)
+        self.assertIn('stripped-docs.diff', script)
+        self.assertEqual(n.items['A']['stripped'], ['README.md', 'docs/handbook/new page.md'])
+        self.assertEqual(n.items['A']['docs'], 'done')     # stripped edits always go to the docs writer
+
+    def test_a_failing_docs_writer_tries_twice_then_reports_the_items(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'_docs': {'docs': [{'text': 'FAILED: could not read the note'}]},
+                  '_close': {'docs': [{'text': 'FAILED: could not read the note'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, '_docs'), ['docs'])           # mid-run, after the landing
+        self.assertEqual(steps(d, '_close')[0], 'docs')         # and once more when the run closes
+        self.assertEqual(n.items['A']['docs'], 'failed')
+        self.assertIn('NOT written for A', (d / 'REPORT.md').read_text())
+        self.assertTrue(any('docs-sync' in line for line in n.run['run_yourself']))
+
+    def test_leftover_edits_of_the_docs_writer_are_discarded(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'_docs': {'docs': [{'text': 'DONE: x', 'main_commit': True,
+                                      'main_dirty': ['README.md', 'backend/app/x.php']}]}})
+        n = run_until(d)
+        self.assertIn('restore-main README.md', calls(d))
+        self.assertTrue(any('discarded: README.md' in note for note in n.run['notes']))
+
+    def test_main_dirty_reads_real_git_paths_exactly(self):
+        repo = Path(tempfile.mkdtemp(prefix='night-git-'))
+        self.addCleanup(shutil.rmtree, repo, True)
+        git = lambda *a: subprocess.run(['git', '-C', str(repo), *a], check=True, capture_output=True)  # noqa: E731
+        git('init', '-q')
+        (repo / 'docs' / 'handbook').mkdir(parents=True)
+        for f in ('README.md', 'docs/handbook/new page.md', 'other.md'):
+            (repo / f).write_text('a\n')
+        git('add', '.')
+        git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'x')
+        (repo / 'README.md').write_text('b\n')                     # unstaged, first line of the status
+        (repo / 'docs/handbook/new page.md').write_text('b\n')
+        git('add', 'docs/handbook/new page.md')                     # staged, with a space in the path
+        env = night.RealEnv({'main_root': str(repo), 'common': str(repo / '.git')})
+        self.assertEqual(sorted(env.main_dirty()), ['README.md', 'docs/handbook/new page.md'])
+        env.restore_main(night.shared_docs(env.main_dirty()))
+        self.assertEqual(env.main_dirty(), [])
+
+    def test_a_docs_writer_at_the_usage_limit_leaves_nothing_behind(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'_docs': {'docs': [{'limit': 1, 'main_dirty': ['docs/handbook/x.md']}, {'text': 'DONE: x',
+                                                                                        'main_commit': True}]}})
+        n = run_until(d, lambda n: 'restore-main docs/handbook/x.md' in calls(d))
+        self.assertGreater(n.run['pause_until'], time.time())      # paused, and main is clean meanwhile
+        self.assertEqual(n.items['A']['docs'], 'pending')
+
+    def test_a_docs_writer_that_commits_code_is_reported(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'_docs': {'docs': [{'text': 'DONE: x', 'main_commit': True,
+                                      'main_changed': ['README.md', 'frontend/src/x.tsx', '']}]}})
+        n = run_until(d)
+        self.assertTrue(any('unreviewed: frontend/src/x.tsx' in note for note in n.run['notes']))
+        self.assertTrue(any('frontend/src/x.tsx' in line for line in n.run['run_yourself']))
+
+    def test_no_land_starts_while_the_docs_writer_runs(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        n = night.Night(d)
+        n.run['docs_job'] = {'id': '_docs', 'running': {'step': 'docs'}}
+        n.items['A'].update(state='active', next='land', lane='a', lane_dir=str(d))
+        n.try_start(n.items['A'], time.time())
+        self.assertIsNone(n.items['A'].get('running'))
 
 
 class Scheduling(unittest.TestCase):
