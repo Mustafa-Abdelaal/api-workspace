@@ -34,8 +34,8 @@
 # checkout the running stack bind-mounts: PHP and Node run in one-off containers with the tree mounted, the
 # main checkout's vendor/ and the stack's node_modules volumes shared read-only, against the shared MySQL
 # but the tree's own test database (api_workspace_test_<worktree>, created on demand). The lock is the
-# tree's own; only Vitest, the memory-heavy step, waits for one global slot (main checkout included).
-# There VERIFY_MEM_LIMIT defaults to 4g and VERIFY_PHP_MEM_LIMIT (the PHP container's cap) to 2g.
+# tree's own; Vitest, the memory-heavy step, waits only while the host lacks memory for it (vitest_gate).
+# There VERIFY_MEM_LIMIT defaults to 2g (2 Vitest workers) and VERIFY_PHP_MEM_LIMIT (the PHP container's cap) to 2g.
 #
 # Exit 0 = all applicable checks passed. Exit 1 = at least one failed (details on stdout).
 # Checks that don't apply to the file set are skipped, never silently passed.
@@ -143,7 +143,7 @@ fi
 
 # One run at a time in the main checkout: those runs share the app container and the MySQL test DB
 # (RefreshDatabase). A worktree's run has its own containers and test DB, so its lock is its own (one run per
-# tree); Vitest is the only step that waits for the other trees (vitest_slot). Bounded wait, so a long manual
+# tree); Vitest is the only step that can wait for the other trees, and only for memory (vitest_gate). Bounded wait, so a long manual
 # --full run can't hang a hook forever.
 LOCK="$(git rev-parse --git-common-dir)/verify.lock"
 [ $TREE_MODE = 1 ] && LOCK="$(git rev-parse --git-dir)/verify.lock"
@@ -209,14 +209,16 @@ test_workers() {
   local cores load avail_mb by_cpu by_mem workers
   cores="$(nproc 2>/dev/null || echo 2)"
   load="$LOAD_AT_START"
-  avail_mb="$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096)"
+  # $1: free memory as vitest_gate counted it (runs that started moments ago already subtracted).
+  avail_mb="${1:-$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096)}"
   by_cpu=$(( cores - 1 - load ))
   [ "$by_cpu" -lt 2 ] && by_cpu=2
   by_mem=$(( (avail_mb - 1536 - 300) / 600 ))
   workers=$(( by_cpu < by_mem ? by_cpu : by_mem ))
   if [ $TREE_MODE = 1 ]; then # and what fits the container's own cap (VERIFY_MEM_LIMIT, in g): 6 workers
-    # reached the whole 4g cap in a full run (measured 2026-11-11), so 700 MB a worker inside the cap.
-    local cap="${VERIFY_MEM_LIMIT:-4g}"; cap="${cap%[gG]}"
+    # reached the whole 4g cap in a full run (measured 2026-11-11), so 700 MB a worker inside the cap
+    # (2 workers in a lane's default 2g).
+    local cap="${VERIFY_MEM_LIMIT:-2g}"; cap="${cap%[gG]}"
     case "$cap" in *[!0-9]*|'') ;; *) [ $(( (cap * 1024 - 300) / 700 )) -lt "$workers" ] && workers=$(( (cap * 1024 - 300) / 700 )) ;; esac
   fi
   [ "$workers" -gt $(( cores - 1 )) ] && workers=$(( cores - 1 ))
@@ -301,7 +303,7 @@ tree_fe() { # docker flags… -- command…: the frontend-check service's contai
   # Vite's cache and its bundled config, the only things the checks write there, go to throwaway tmpfs
   # (their directories exist in the volume: the main checkout's own runs made them).
   # As the owner, never root: whatever a check writes in the tree stays removable without sudo.
-  docker run --rm --label "api-workspace.tree=$TREE_NAME" --memory "${VERIFY_MEM_LIMIT:-4g}" \
+  docker run --rm --label "api-workspace.tree=$TREE_NAME" --memory "${VERIFY_MEM_LIMIT:-2g}" \
     --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$ROOT:/workspace" \
     -v "${STACK_PROJECT}_root-node-modules:/workspace/node_modules:ro" \
     -v "${STACK_PROJECT}_frontend-node-modules:/workspace/frontend/node_modules:ro" \
@@ -311,14 +313,47 @@ tree_fe() { # docker flags… -- command…: the frontend-check service's contai
     -w /workspace/frontend "${flags[@]}" api-workspace-frontend "$@"
 }
 
-# Vitest is the step that needs memory (a worker peaks near 560 MB): one Vitest run at a time across the main
-# checkout and every worktree, so parallel lanes never stack them. Uncontended (no lanes), it never waits.
-vitest_slot() {
-  exec 8>"$(git rev-parse --git-common-dir)/verify.lock-vitest"
-  flock -w 1200 8 && return 0
-  echo "verify: another tree's Vitest run has held $(git rev-parse --git-common-dir)/verify.lock-vitest for 20 minutes — retry when it ends."
-  return 1
+# Vitest is the step that needs memory (a worker peaks near 560 MB, counted as 700; the main process ~300 MB).
+# No global slot: the main checkout and any number of lanes run Vitest at once while memory allows. A run
+# starts when, after 2 GB kept free for the rest of the machine, there is room for at least one worker;
+# test_workers then sizes it to the room there is. MemAvailable lags behind a run that started moments ago,
+# so runs admitted in the last 90 s count with their planned size. Only the decision is serialized (a short
+# lock), never the runs. Waits at most 20 minutes, then fails as "vitest (busy)".
+VITEST_RUNS="$(git rev-parse --git-common-dir)/verify-vitest"
+VITEST_KEEP_FREE_MB=2048
+vitest_gate() {
+  local deadline=$(( $(date +%s) + 1200 )) said=0 f pid mb started recent avail now need
+  need=$(( VITEST_KEEP_FREE_MB + 300 + 700 ))
+  mkdir -p "$VITEST_RUNS"
+  while :; do
+    exec 7>"$VITEST_RUNS/.lock"; flock 7
+    now="$(date +%s)"; recent=0
+    for f in "$VITEST_RUNS"/*.run; do
+      [ -e "$f" ] || continue
+      read -r pid mb started < "$f" || true
+      if ! [[ ${pid:-} =~ ^[0-9]+$ && ${mb:-} =~ ^[0-9]+$ && ${started:-} =~ ^[0-9]+$ ]] || ! kill -0 "$pid" 2>/dev/null; then
+        rm -f "$f"; continue   # its run ended (or was killed) without cleaning up
+      fi
+      [ $(( now - started )) -lt 90 ] && recent=$(( recent + mb ))
+    done
+    avail=$(( $(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo 2>/dev/null || echo 4096) - recent ))
+    if [ "$avail" -ge "$need" ]; then
+      test_workers $(( avail - (VITEST_KEEP_FREE_MB - 1536) ))   # test_workers itself keeps 1.5 GB free
+      echo "$$ $(( WORKERS * 700 + 300 )) $now" > "$VITEST_RUNS/$$.run"
+      exec 7>&-
+      return 0
+    fi
+    exec 7>&-
+    if [ "$now" -ge "$deadline" ]; then
+      echo "verify: waited 20 minutes for memory for Vitest (${avail} MB free after runs that just started; needs ${need} MB) — retry when other runs end."
+      return 1
+    fi
+    [ $said = 1 ] || [ $QUIET = 1 ] || echo "verify: waiting for memory for Vitest (${avail} MB free after runs that just started; needs ${need} MB)"
+    said=1
+    sleep 10
+  done
 }
+vitest_done() { rm -f "$VITEST_RUNS/$$.run"; }
 
 strip_backend_prefix() { sed 's#^backend/##'; }
 strip_frontend_prefix() { sed 's#^frontend/##'; }
@@ -418,11 +453,10 @@ if [ $RUN_FRONTEND = 1 ]; then
     fi
     # tsc -b, never bare tsc: frontend/tsconfig.json is a composite root and bare tsc checks nothing.
     run_check "tsc (frontend)" fe -- npx tsc -b
-    if ! vitest_slot; then
+    # Free memory is read now, after eslint and tsc have exited; the load was read at start. The gate sizes WORKERS.
+    if ! vitest_gate; then
       FAILED+=("vitest (busy)")
     else
-      # Free memory is read now, after eslint and tsc have exited and the Vitest slot is ours; the load was read at start.
-      test_workers
       [ $QUIET = 1 ] || echo "verify: vitest workers: $WORKERS ($TEST_WORKERS_NOTE)"
       if [ $FULL_FRONTEND = 1 ] || [ ${#FE_TARGETS[@]} -eq 0 ]; then
         run_check "vitest" fe -e VITEST_NO_STACK=1 -- npx vitest run --maxWorkers="$WORKERS"
@@ -430,7 +464,7 @@ if [ $RUN_FRONTEND = 1 ]; then
         # Runs every test whose import graph reaches a changed file (changed test files included).
         run_check "vitest (related)" fe -e VITEST_NO_STACK=1 -- npx vitest related --run --passWithNoTests --maxWorkers="$WORKERS" "${FE_TARGETS[@]}"
       fi
-      exec 8>&-
+      vitest_done
     fi
   fi
 fi

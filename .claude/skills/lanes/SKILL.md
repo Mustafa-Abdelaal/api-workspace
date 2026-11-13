@@ -12,7 +12,7 @@ All lanes share the running Docker stack (the main checkout's `docker compose up
 
 - PHP (Pint, PHPStan, PHPUnit) runs in a one-off container of the `api-workspace-app` image with the lane's `backend/` mounted, the main checkout's `backend/vendor` mounted read-only, the main checkout's `backend/.env` as its environment, and the lane's **own test database** `api_workspace_test_<lane>` in the shared MySQL (created on demand; `DB_URL` points PHPUnit at it, so `tests/bootstrap.php` stays untouched).
 - ESLint, `tsc -b` and Vitest run in a one-off container of the `api-workspace-frontend` image with the lane mounted at `/workspace` and the stack's two `node_modules` volumes mounted **read-only** (tsc's build info and Vite's caches go to throwaway tmpfs).
-- Each lane has its own verify lock and its own record of green runs (both live in the lane's git dir), so a green run in one lane never counts for another. Only Vitest waits for a global slot (`.git/verify.lock-vitest`), shared with the main checkout, so two Vitest runs never stack.
+- Each lane has its own verify lock and its own record of green runs (both live in the lane's git dir), so a green run in one lane never counts for another. Vitest has no shared slot: `verify.sh`'s memory gate starts it when, after 2 GB kept free, the host has room for at least one worker, and sizes the run to that room (runs that started in the last 90 seconds count at their planned size, since free memory doesn't show them yet; the records live in `.git/verify-vitest/`). Several trees run Vitest at once whenever memory allows.
 
 The dev database, the main checkout's test database `api_workspace_test` and the main checkout's files are never touched by a lane's checks.
 
@@ -37,7 +37,7 @@ Lane ids: 1–31 lower-case letters, digits, dashes (`a`, `b`, `item-12`).
 
 ## How many lanes
 
-**Two by default, three at most, and only if `scripts/lane.sh doctor` says three fit right now.** Measured on this machine (8 cores, 15 GB, the stack up at about 1 GB): see "Memory" below. The agents themselves (a Claude session or an OpenCode run, about 0.5–0.8 GB each) count too. CPU, not memory, is what makes a third lane slow: 8 cores shared by Vitest's workers, two `tsc` runs and two PHP suites means each check runs longer, and the slowest page tests sit near their 15 s timeout under load (see the memory note on slow tests). If a lane's Vitest run times out while others run, rerun that lane's verify alone before calling it a failure.
+**As many as `scripts/lane.sh doctor` says fit right now, at most 6; at most 4 until the first test night has measured the real cost per lane** (`docs/plans/overnight-v2.md` §9). Measured on this machine (8 cores, 15 GB, the stack up at about 1 GB): see "Memory" below. The agents themselves (a Claude session or an OpenCode run, about 0.5–0.8 GB each) count too. CPU, not memory, is what makes a third lane slow: 8 cores shared by Vitest's workers, two `tsc` runs and two PHP suites means each check runs longer, and the slowest page tests sit near their 15 s timeout under load (see the memory note on slow tests). If a lane's Vitest run times out while others run, rerun that lane's verify alone before calling it a failure.
 
 ## Which items may run side by side
 
@@ -82,15 +82,18 @@ From `docker stats` sampled every second and `/proc/meminfo` during real runs on
 | One lane, related checks (one frontend test file) | 42 s | tsc 0.86 GB (cold: no build info) | 10.8 GB |
 | One lane, `--full` | 380 s | Vitest 4.1 GB (at its 4g cap, 6 workers), PHP 1.05 GB, tsc 0.89 GB | 6.96 GB (from 11.4) |
 | Two lanes at once, related checks | 83 s | 1.8 GB together | 9.55 GB |
-| Two lanes at once, `--full`, while the main checkout ran its own checks | 486 s and 680 s (the second waited for the Vitest slot) | each Vitest 4.1 GB, never at the same time; PHP 0.93 GB; tsc 0.9 GB | 6.29 GB (from 11.2) |
+| Two lanes at once, `--full`, while the main checkout ran its own checks | 486 s and 680 s (the second waited for the then-shared Vitest slot) | each Vitest 4.1 GB, never at the same time; PHP 0.93 GB; tsc 0.9 GB | 6.29 GB (from 11.2) |
+| Three lanes at once, related checks on a large related set, memory gate, 2g caps (2026-11-13) | 325 s, 325 s, 468 s; no run waited | 3 Vitest runs at once, 2 workers each, no OOM kill | 3.9 GB (from about 7.5) |
 
-So a lane costs about 1 GB while it checks (its checks run one after another), plus its agent (a Claude worker lives in the coordinator's process; an OpenCode run is estimated at 0.5 GB, not measured here), and the one Vitest run at a time costs 3–4 GB. `scripts/lane.sh doctor` turns that into a count: (MemAvailable − 1.5 GB reserve − 3 GB Vitest) / 1.5 GB per lane, at most 3. That is **2 lanes with about 7.6 GB available, 3 with 9.1 GB**; with the 6 GB the machine sometimes has free while other work runs, it says 1, and memory must be freed before a second lane. Load reached 6.4 on 8 cores with two lanes: a third lane mostly adds waiting (for CPU and for the Vitest slot), so 2 is the default and 3 is for queues of small, mostly backend items.
+So a lane costs about 1 GB while it checks (its checks run one after another), plus its agent (a Claude worker lives in the coordinator's process; an OpenCode run is estimated at 0.5 GB, not measured here), plus its own Vitest run (2 workers in a 2g cap) when the memory gate lets it start. `scripts/lane.sh doctor` turns that into a count: (MemAvailable − 3 GB reserve) / 1.4 GB per lane, at most 6 (the estimate in `docs/plans/overnight-v2.md` §5; the first test night measures the real numbers and corrects it here). Under the old shared slot the same three-lane test took 476 s for the slowest lane, so the gate removes waiting, not total time: a large related set with 2 workers is slow either way.
 
-Caps: the lane's Node container `VERIFY_MEM_LIMIT` (default **4g** in a lane, 8g in the main checkout; Vitest's worker count is held to what fits the cap), the lane's PHP container `VERIFY_PHP_MEM_LIMIT` (default **2g**; PHPStan runs with a 1 GB limit). A container that reaches its cap is killed inside its container (the check fails), never the machine.
+Caps: the lane's Node container `VERIFY_MEM_LIMIT` (default **2g** in a lane, so 2 Vitest workers; 8g in the main checkout, where the worker count follows free memory), the lane's PHP container `VERIFY_PHP_MEM_LIMIT` (default **2g**; PHPStan runs with a 1 GB limit). A container that reaches its cap is killed inside its container (the check fails), never the machine.
 
 ## When something is off
 
 - `verify: ... composer.lock differs` / `package-lock.json differs`: the lane changed dependencies. Not allowed in a lane (above).
 - `verify: ... start the stack`: the shared MySQL or the compose project isn't up. `docker compose up -d` in the main checkout (only if the session that owns it agrees: other agents use it).
 - `node_modules/.tmp missing` in doctor: the main checkout never ran the frontend checks on that volume; one `scripts/verify.sh` there with a frontend change creates them.
-- A Vitest run waits: another tree holds the Vitest slot (up to 20 minutes, then the check fails as `vitest (busy)`, which free-agent-run treats like its verify-lock BUSY case).
+- A Vitest run waits (`verify: waiting for memory for Vitest`): the host has less than about 3 GB free after the runs that just started. It waits up to 20 minutes, then the check fails as `vitest (busy)`, which free-agent-run treats like its verify-lock BUSY case.
+- Two limits of the gate to watch on the first test night, before raising past 4 lanes: a run counts at its planned size only for its first 90 seconds, but jsdom workers keep growing after that, so with 5–6 lanes starting Vitest a few minutes apart the 2 GB kept free can be eaten into; and a 4th lane reaching Vitest within the same minute as three others can wait up to about 100 seconds although the memory is there (each run is counted at 700 MB a worker, measured peak about 560 MB).
+- A lane runs **its own branch's** `scripts/verify.sh`, so a change to `verify.sh` reaches a lane only when the lane is cut (or rebased) after that change lands on main.

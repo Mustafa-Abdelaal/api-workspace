@@ -594,11 +594,14 @@ git reset --soft "$START" -q
 # runner that is busy checking "frozen". It stops after VERIFY_MAX seconds: a check that hangs shows as frozen.
 ( for _ in $(seq 1 $(( VERIFY_MAX / POLL + 1 ))); do sleep "$POLL"; heartbeat verify 0 "$STALL" idle; done ) >/dev/null 2>&1 &
 HB=$!
-# Another run may hold the verify lock for a while (the owner's own checks): wait up to ~10 minutes.
+# Another run may hold the verify lock for a while (the owner's own checks), or the host may lack memory for
+# Vitest (verify.sh's memory gate gave up after 20 minutes): both are "busy", not a failure of this item.
+# Both messages are matched, because the start commit's own copy of verify.sh may still be the older one.
+BUSY_RE='verify\.lock|memory for Vitest'
 for _ in 1 2 3 4 5 6 7 8 9 10; do
   bash "$STATE/verify.start.sh" > "$STATE/$ID.verify.log" 2>&1
   vrc=$?
-  { [ "$vrc" != 0 ] && grep -aq 'verify.lock' "$STATE/$ID.verify.log"; } || break
+  { [ "$vrc" != 0 ] && grep -aqE "$BUSY_RE" "$STATE/$ID.verify.log"; } || break
   sleep 60
 done
 stop_heartbeat
@@ -606,7 +609,7 @@ git reset --soft "$HEAD_FULL" -q
 RESTORE_TO=""
 [ "$(git rev-parse HEAD)" = "$HEAD_FULL" ] || report FAILED 11 "could not restore HEAD to $HEAD_HASH after verifying"
 if [ "$vrc" != 0 ]; then
-  grep -aq 'verify.lock' "$STATE/$ID.verify.log" && report BUSY 14 "another verify.sh run held the lock for 10 minutes; the commit $HEAD_HASH itself is intact, ask the owner whether to wait and run the verification by hand"
+  grep -aqE "$BUSY_RE" "$STATE/$ID.verify.log" && report BUSY 14 "another verify.sh run held the lock, or the host lacked memory for Vitest, through every retry; the commit $HEAD_HASH itself is intact, ask the owner whether to wait and run the verification by hand"
   report FAILED 11 "scripts/verify.sh failed on commit $HEAD_HASH (exit $vrc); tail: $(tail -5 "$STATE/$ID.verify.log" | tr '\n' ' ' | cut -c1-300)"
 fi
 

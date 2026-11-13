@@ -19,7 +19,7 @@
 #   scripts/lane.sh run <id|dir> php|fe <command…>   one command in the lane's PHP or Node container (debugging)
 #
 # Env: LANES_DIR (default: ../<repo>-lanes next to the main checkout), VERIFY_MEM_LIMIT / VERIFY_PHP_MEM_LIMIT
-# (passed through to verify.sh: the lane's Node and PHP container caps, 4g and 2g).
+# (passed through to verify.sh: the lane's Node and PHP container caps, 2g and 2g).
 # Exit: 0 ok · 1 failed (message says why) · 2 usage · 3 conflict on land (the lane is left as it was).
 
 set -uo pipefail
@@ -53,10 +53,12 @@ drop_db() { # only ever a per-tree test DB: never the dev DB or the main checkou
 }
 mem_avail_mb() { awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo; }
 # Measured 2026-11-11/12 (.claude/skills/lanes/SKILL.md "Memory"): outside Vitest a lane's checks run one at a
-# time and peak near 0.95 GB (PHPUnit/PHPStan container ~0.93 GB, tsc ~0.9 GB), plus ~0.5 GB for its agent; the
-# one Vitest run at a time (the global slot) used 3–4 GB (its 4g cap); 1.5 GB stays free, as verify.sh keeps.
-LANE_MB=1500; VITEST_MB=3072; RESERVE_MB=1536
-lanes_that_fit() { local n=$(( ($(mem_avail_mb) - RESERVE_MB - VITEST_MB) / LANE_MB )); [ "$n" -gt 3 ] && n=3; [ "$n" -lt 0 ] && n=0; echo "$n"; }
+# time and peak near 0.95 GB (PHPUnit/PHPStan container ~0.93 GB, tsc ~0.9 GB), plus ~0.5 GB for its agent.
+# Each lane's Vitest (2 workers in a 2g cap) waits in verify.sh's memory gate rather than counting here, so
+# the count is docs/plans/overnight-v2.md §5's estimate: (available − 3 GB) / 1.4 GB, at most 6. The first
+# test night measures the real per-lane numbers.
+LANE_MB=1434; RESERVE_MB=3072; MAX_LANES=6
+lanes_that_fit() { local n=$(( ($(mem_avail_mb) - RESERVE_MB) / LANE_MB )); [ "$n" -gt $MAX_LANES ] && n=$MAX_LANES; [ "$n" -lt 0 ] && n=0; echo "$n"; }
 worktree_of_branch() { # the worktree that has <branch> checked out, if any
   g worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{w=substr($0,10)} $0=="branch " b {print w}'
 }
@@ -232,7 +234,7 @@ cmd_doctor() {
       && ok "node_modules/$d exists (lanes mount a tmpfs there)" || no "node_modules/$d missing: run scripts/verify.sh --full once in the main checkout"
   done
   local avail fit; avail="$(mem_avail_mb)"; fit="$(lanes_that_fit)"
-  echo "info  memory: ${avail} MB available, $(nproc) cores, load $(cut -d' ' -f1 /proc/loadavg) — lanes that fit now: $fit (max 3; see the lanes skill)"
+  echo "info  memory: ${avail} MB available, $(nproc) cores, load $(cut -d' ' -f1 /proc/loadavg) — lanes that fit now: $fit (max $MAX_LANES; see the lanes skill)"
   [ "$fit" -ge 1 ] || no "not enough free memory for even one lane"
   echo "info  lanes: $(count_lanes) ($(g config --get-regexp '^lane\..*\.base$' 2>/dev/null | sed 's/^lane\.//; s/\.base / from /' | tr '\n' ',' | sed 's/,$//'))"
   if mysql_ok; then
@@ -285,7 +287,7 @@ cmd_run() { # <id|dir> php|fe <command…>: the same containers verify.sh uses f
           export DB_URL="mysql://$cred@${DB_HOST:-mysql}:${DB_PORT:-3306}/$TREE_DB"; exec "$@"' sh "$@" ;;
     fe)
       # As the owner, never root: anything the command writes in the lane stays removable without sudo.
-      exec docker run --rm -i --label "api-workspace.tree=$name" --memory "${VERIFY_MEM_LIMIT:-4g}" \
+      exec docker run --rm -i --label "api-workspace.tree=$name" --memory "${VERIFY_MEM_LIMIT:-2g}" \
         --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$dir:/workspace" \
         -v "${p}_root-node-modules:/workspace/node_modules:ro" -v "${p}_frontend-node-modules:/workspace/frontend/node_modules:ro" \
         --tmpfs /workspace/frontend/node_modules/.tmp:rw,mode=1777 --tmpfs /workspace/frontend/node_modules/.vite:rw,mode=1777 \
