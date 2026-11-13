@@ -16,11 +16,15 @@
 # openrouter/google/gemma-4-*:free (make no tool calls), opencode/flint-40b-free (hit its limit on both items it
 # got on 2026-11-12 and the owner reported it not working), opencode/mimo-v2.6-flash-free (skipped a step).
 # The other probe-passing models were not run on a real slice yet: add them after a bench run.
+# 2026-11-13 test night (run 20261113-233616): nemotron ultra moved last. It used its whole 45-minute build
+# attempt on one item without finishing (nemotron 3.5 super VL finished it in 22 min), and both free reviews
+# it got returned nothing usable (one took 21 min, one went silent for 10 min and was stopped). beam-free built
+# 3 items in 18-19 min each and gave the one useful free review (2 min).
 
 opencode/beam-free
 opencode/deepseek-v4.1-flash-free
 opencode/glm-5.3-flash-free
-openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
-opencode/nemotron-3.5-super-vl-free
 openrouter/nvidia/nemotron-3.5-super-vl:free
+opencode/nemotron-3.5-super-vl-free
 opencode/minimax-m3.1-flash-free
+openrouter/nvidia/nemotron-3-ultra-550b-a55b:free

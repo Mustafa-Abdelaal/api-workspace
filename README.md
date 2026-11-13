@@ -493,6 +493,77 @@ scripts/verify.sh --full --fix  # once, at the end of a feature: Pint, Larastan,
 - Enable the hooks once per clone: `git config core.hooksPath .githooks` (`npm install` at the repo root also does it, but isn't needed). `pre-commit` runs `verify.sh --staged`, or skips it when the staged code is exactly what a green run already checked, and says so; `commit-msg` requires a `Verification:` / `Decisions:` / `Docs:` report on commits co-authored by Claude (human commits are not checked).
 - AI agents work under the autonomous operating mode in `CLAUDE.md` §1a — see `.claude/hooks/` for the guard that blocks hook bypasses and destructive commands. There is no end-of-turn check: the commit is the gate.
 
+### Overnight Runs (unattended work queue)
+
+Hand a list of backlog items to `scripts/night.py` in the evening; in the morning they are built, reviewed, landed on local `main` and described in a report. It is a plain Python script, not a Claude session, so it can't fall asleep, and it resumes after a shutdown. It starts Claude only where judgement is needed (planning, review, fixes it can't get from a free model, docs) and builds with free models.
+
+**What happens to each item**
+
+1. **Lane.** The item gets its own git worktree (`../api-workspace-lanes/<item>`) on its own branch, cut from `main`. Up to 4 lanes run at once (`--lanes`, at most 6), fewer when memory is short.
+2. **Plan.** Sonnet writes `docs/plans/<item>.md` (skipped when that file already exists).
+3. **Build.** A free model (OpenCode or OpenRouter, from `docs/plans/free-models.txt`) implements the plan and commits. If a model stalls or hits a limit, the next one carries on from where it stopped; if none can finish, a Sonnet worker does.
+4. **Checks.** `verify.sh` in the lane, then a script re-runs the new tests on the old code: a new test that passes there proves nothing and goes back to the builder.
+5. **Review.** A second free model reviews first (cheap), the builder fixes once, then Opus reviews code **and** product fit in one pass. Changes requested: one more fix round (free model, then Sonnet). A product verdict of "rethink", or anything still wrong after two rounds, **parks** the item: its lane stays for you to look at.
+6. **Land.** The item is squashed into one commit and fast-forwarded onto local `main` (rebased and re-checked first if `main` moved).
+7. **Docs.** Lanes never touch the shared docs (README, handbook, `docs/product/`, backlog). A Sonnet docs writer updates them on `main` from each item's docs note, after every 3 landings.
+
+When the queue is empty the run **closes by itself**: the full check run (`verify.sh --full`), a live UI walk if anything visible changed, a closing commit, cleanup, and `REPORT.md`. It never pushes on its own.
+
+**Before you start (once per night)**
+
+- Main checkout on `main`. Your uncommitted work is fine: the run stashes it and gives it back at the end.
+- Close OpenCode windows (the start refuses while OpenCode is busy).
+- Free memory: each lane needs about 1.5 GB on top of 3 GB kept for the system and Docker. Close the IDE and other projects' containers before a big night; `scripts/lane.sh doctor` says how many lanes fit right now.
+- Only **promoted** backlog items go in the queue (ranking alone doesn't promote).
+
+**Write the queue** (a text file, one item per line):
+
+```text
+# id [keep] - what to build, in one or two sentences   [after: other-id]
+UX-workflow-step-duplicate - Add Duplicate to a Workflow step, inserting a copy right after it.
+UX-env-switch-stale-response-a - Mark a response sent with another environment than the selected one.
+UX-env-switch-stale-response-b - Show the URL that was actually called. after: UX-env-switch-stale-response-a
+AUTH-something keep - ...
+```
+
+- The id is the backlog id (or any name). The sentence is what the planner works from, so say what the user should see.
+- `after: <id>` waits until that item has landed. Items that touch the same code files are run one after the other automatically.
+- `keep` sends the item straight to a Sonnet worker instead of a free model. Use it for auth, permissions, tenancy, the proxy, credentials, shared migrations, public API contracts and the workflow files.
+- Splitting a big item into `-a`, `-b` chunks with `after:` gives smaller, safer commits.
+
+**Commands** (from the repo root, or `/night …` in Claude Code)
+
+```bash
+scripts/night.py start queue.txt --lanes 4   # start; prints items, lanes, and whether your work was stashed
+scripts/night.py status                      # one paragraph: landed, in flight (step), parked, memory, spend
+scripts/night.py status --report             # the morning report (REPORT.md)
+scripts/night.py stop                        # pause: running steps end, nothing new starts
+scripts/night.py resume                      # continue after stop, a crash or a shutdown (safe if already running)
+scripts/night.py finish                      # morning: finish what's started, full checks, commit, PUSH to origin/main
+scripts/night.py finish --no-push            # the same without the push
+```
+
+- **`finish` pushes to `origin/main`, which deploys production.** Only you run it. It pushes only when the full check run is green. If the queue already ran out and the run closed itself, `finish` only does the push.
+- `finish` while items are still running: nothing new starts, items in review land or park, a build at least half done gets one Sonnet pickup, the rest are parked with their work kept.
+- Shut the machine down whenever you like; `resume` picks everything up.
+
+**In the morning: read the report**
+
+`scripts/night.py status --report` (or `.git/night/<run>/REPORT.md`) lists what shipped with commit hashes, what was parked and why (and where its lane is), the full check run and UI walk results, spend per role, which free model built what, and a **Run these yourself** block (any `sudo` cleanup, kept lanes, a stash it could not give back). The script never runs `sudo`.
+
+**Where things live**
+
+| What | Where |
+| :-- | :-- |
+| Run state, logs per step, the report | `.git/night/<run-id>/` (one folder per item) |
+| Lanes | `../api-workspace-lanes/<lane>/`, see them with `scripts/lane.sh status` |
+| Free-model order | `docs/plans/free-models.txt` |
+| Your stashed work | `git stash list`, named `night keep <run-id>` |
+
+**Docker: what lanes share.** Lanes share the main stack's MySQL (one test database per lane), the PHP image, `vendor/` and the frontend `node_modules` volume (read-only). Each lane's checks run in their own short-lived containers, which start only when there is memory for them and wait otherwise. A lane does not get its own running app or Vite server yet, so each item's UI is checked once, by the walk at the end of the run.
+
+**Costs and limits.** Claude steps have hard budget caps (planner $1, Opus review $3, Sonnet worker $4, docs writer $1.5, UI walk $4) and at most 2 run at a time. A Claude usage limit pauses only the Claude steps until the reset; free builds carry on. OpenRouter allows 1,000 free requests a day; the run stops handing out OpenRouter models at 900 (`status` shows the count).
+
 ---
 
 ## Further Reading
