@@ -27,9 +27,11 @@ scripts/lane.sh verify <id> [--fix …]  # verify.sh in the lane (same flags as 
 scripts/lane.sh land <id>              # fast-forward base to the lane; rebases + re-checks first if base moved
 scripts/lane.sh rm <id>                # worktree, branch (only if landed), the lane's test DB
 scripts/lane.sh status                 # every lane: ahead/behind its base, uncommitted files, test DB
-scripts/lane.sh prune                  # drop test DBs whose worktree is gone (any worktree's, not just lanes')
+scripts/lane.sh prune                  # drop test DBs and lane settings whose worktree is gone
 scripts/lane.sh run <id> php|fe <cmd>  # one command in the lane's containers, e.g. fe npx vitest run <file>
 ```
+
+Both lane containers run as the owner's user (`--user`), never root, so everything a lane's checks write can be deleted without `sudo`. If a lane still holds root-owned files (an agent started its own container as root), `rm` moves the folder aside to `../<repo>-lanes/.removed-<id>-<time>`, finishes the cleanup and prints the one `sudo rm -rf` command for the owner; the script never runs `sudo` itself.
 
 Lane ids: 1–31 lower-case letters, digits, dashes (`a`, `b`, `item-12`).
 

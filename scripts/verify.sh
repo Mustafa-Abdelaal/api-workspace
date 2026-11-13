@@ -300,8 +300,9 @@ tree_fe() { # docker flags… -- command…: the frontend-check service's contai
   # node_modules shared read-only (a write would change the main checkout's packages); tsc's build info,
   # Vite's cache and its bundled config, the only things the checks write there, go to throwaway tmpfs
   # (their directories exist in the volume: the main checkout's own runs made them).
+  # As the owner, never root: whatever a check writes in the tree stays removable without sudo.
   docker run --rm --label "api-workspace.tree=$TREE_NAME" --memory "${VERIFY_MEM_LIMIT:-4g}" \
-    -v "$ROOT:/workspace" \
+    --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$ROOT:/workspace" \
     -v "${STACK_PROJECT}_root-node-modules:/workspace/node_modules:ro" \
     -v "${STACK_PROJECT}_frontend-node-modules:/workspace/frontend/node_modules:ro" \
     --tmpfs /workspace/frontend/node_modules/.tmp:rw,mode=1777 \

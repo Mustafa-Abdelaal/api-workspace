@@ -10,9 +10,11 @@
 #   scripts/lane.sh land <id>             fast-forward <base> to the lane (rebasing it first, and checking the
 #                                         rebased change again, when <base> moved); stops on a conflict
 #   scripts/lane.sh rm <id>               remove the worktree, the branch if landed, and the lane's test DB
+#                                         (a lane holding root-owned files is moved aside and the sudo
+#                                         command to delete it is printed; this script never runs sudo)
 #   scripts/lane.sh status                every lane: branch, base, ahead/behind, uncommitted work, test DB
 #   scripts/lane.sh doctor                Docker, memory (and how many lanes fit now), MySQL, lane DBs
-#   scripts/lane.sh prune                 drop test DBs whose worktree no longer exists
+#   scripts/lane.sh prune                 drop test DBs and lane settings whose worktree no longer exists
 #   scripts/lane.sh path <id>             print the lane's directory
 #   scripts/lane.sh run <id|dir> php|fe <command…>   one command in the lane's PHP or Node container (debugging)
 #
@@ -166,7 +168,19 @@ cmd_rm() {
     [ -z "$(git -C "$dir" status --porcelain)" ] \
       || die "lane $id has uncommitted or untracked work (git -C $dir status); commit or remove it yourself first"
     db="$(lane_db "$dir")"
-    g worktree remove "$dir" || die "git worktree remove $dir failed"
+    # Files owned by another user (root, written by a container started without --user) can't be deleted
+    # without sudo, and this script never uses sudo. Move the folder aside (renaming needs only the parent,
+    # which is ours) so the lane id is free again, finish the cleanup, and name the one command left.
+    local foreign; foreign="$(find "$dir" ! -user "$(id -u)" -print -quit 2>/dev/null)"
+    if [ -n "$foreign" ]; then
+      local trash; trash="$LANES_DIR/.removed-$id-$(date +%Y%m%d-%H%M%S)"
+      mv "$dir" "$trash" || die "could not move $dir aside"
+      rm -f "$trash/.git"   # ours; without it git run in there would act on a later lane of the same name
+      g worktree prune
+      echo "lane $id: $trash holds files owned by another user (first: ${foreign#"$dir"/}). Run yourself: sudo rm -rf '$trash'"
+    else
+      g worktree remove "$dir" || die "git worktree remove $dir failed"
+    fi
   fi
   if g show-ref --verify -q "refs/heads/$branch"; then
     if g merge-base --is-ancestor "$branch" "$base"; then
@@ -232,8 +246,18 @@ cmd_doctor() {
 }
 
 cmd_prune() {
-  mysql_ok || die "MySQL is down"
-  local known db n=0
+  # A lane's settings outlive it when its removal was cut short; count_lanes would still count it.
+  # Needs no MySQL, so it runs first.
+  local id wts n=0
+  wts="$(g worktree list --porcelain | sed -n 's/^worktree //p')"
+  for id in $(g config --get-regexp '^lane\..*\.base$' 2>/dev/null | sed 's/^lane\.\(.*\)\.base .*/\1/'); do
+    printf '%s\n' "$wts" | grep -qx "$(lane_dir "$id")" && continue
+    g show-ref --verify -q "refs/heads/lane/$id" && continue
+    g config --remove-section "lane.$id" && echo "removed the settings of gone lane $id" && n=$((n + 1))
+  done
+  echo "prune: $n leftover lane setting(s) removed"
+  mysql_ok || die "MySQL is down: test DBs not checked (docker compose up -d mysql, then prune again)"
+  local known db; n=0
   known="$(g worktree list --porcelain | sed -n 's/^worktree //p' | while read -r w; do [ "$w" = "$MAIN_ROOT" ] || lane_db "$w" 2>/dev/null; done)"
   for db in $(lane_dbs); do
     printf '%s\n' "$known" | grep -qx "$db" && continue
@@ -260,7 +284,9 @@ cmd_run() { # <id|dir> php|fe <command…>: the same containers verify.sh uses f
         api-workspace-app sh -c 'cred="$(php -r "echo rawurlencode((string) getenv(\"DB_USERNAME\")), \":\", rawurlencode((string) getenv(\"DB_PASSWORD\"));")"
           export DB_URL="mysql://$cred@${DB_HOST:-mysql}:${DB_PORT:-3306}/$TREE_DB"; exec "$@"' sh "$@" ;;
     fe)
-      exec docker run --rm -i --label "api-workspace.tree=$name" --memory "${VERIFY_MEM_LIMIT:-4g}" -v "$dir:/workspace" \
+      # As the owner, never root: anything the command writes in the lane stays removable without sudo.
+      exec docker run --rm -i --label "api-workspace.tree=$name" --memory "${VERIFY_MEM_LIMIT:-4g}" \
+        --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$dir:/workspace" \
         -v "${p}_root-node-modules:/workspace/node_modules:ro" -v "${p}_frontend-node-modules:/workspace/frontend/node_modules:ro" \
         --tmpfs /workspace/frontend/node_modules/.tmp:rw,mode=1777 --tmpfs /workspace/frontend/node_modules/.vite:rw,mode=1777 \
         --tmpfs /workspace/frontend/node_modules/.vite-temp:rw,mode=1777 -w /workspace/frontend api-workspace-frontend "$@" ;;

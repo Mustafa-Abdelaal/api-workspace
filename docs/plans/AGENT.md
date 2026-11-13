@@ -33,6 +33,7 @@ You implement **one plan** from `docs/plans/`. The plan was written by a stronge
 - Skip, delete, `.only` or loosen a test, add `eslint-disable` or `@phpstan-ignore` without a one-line reason, or regenerate the PHPStan baseline.
 - Edit `.env` files, anything under `scripts/`, `.githooks/`, `.claude/`, `.opencode/`, `.github/`, `cicd/`, `docs/rules/`, any `CLAUDE.md`, `opencode.json`, `backend/phpstan*.neon` or other CI files.
 - Touch files outside the plan's **Touches** list unless a step needs it. If you do, say which and why under `Decisions:`.
+- Start, stop, restart, remove or recreate any Docker container (`docker compose up`, `down`, `stop`, `restart`, `rm`, `docker rm`, `docker kill`), or install packages (`composer install`, `npm install`). The only containers you start are the one-off test containers of step 4 (`docker compose run --rm --no-deps -T frontend-check …`, `scripts/lane.sh run …`), which remove themselves. The stack is shared with the owner and the other lanes; on 2026-11-12 a free agent that did this tore down the shared database and left root-owned files that only `sudo` could delete. A test that can't run because of the environment: stop with `RESULT: BLOCKED`, naming the exact command and error.
 - Roll back or reset a migration on the dev database. If a plan includes a migration, run `docker compose exec app php artisan migrate` and nothing else on migrations.
 - Add a `Co-Authored-By` line or claim to be Claude. The only trailer is the plan's `Agent: opencode`.
 - Ask the user anything. Nobody is there to answer.
