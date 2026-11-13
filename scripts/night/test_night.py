@@ -293,6 +293,118 @@ class BeforeOpus(unittest.TestCase):
         self.assertIn('1 passed (findings)', (d / 'items' / 'A' / 'review.prompt.md').read_text())
 
 
+ONE_PASS = '## Review\n\nCode: APPROVE\nProduct: {p}\n\nRule candidates:\n- {c}\n'
+
+
+class OnePassReview(unittest.TestCase):
+    def test_ship_lands_and_the_commit_carries_the_product_verdict(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP', c='none')}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['product'], 'SHIP')
+        self.assertIn('product: SHIP (in the same Opus review)', (d / 'items' / 'A' / 'commit-message.txt').read_text())
+        self.assertEqual(n.items['A']['rule_candidates'], [])
+        self.assertNotIn('rules', steps(d, '_close'))
+
+    def test_ship_with_changes_goes_to_a_fix_round(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP WITH CHANGES', c='none')
+                                    + '| 1 | Important | PRODUCT | x | long label | y | z |\n'}],
+                        'rereview': [{'text': ONE_PASS.format(p='SHIP', c='none')}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[3:7], ['review', 'fix', 'rereview', 'squash'])
+        self.assertEqual(n.items['A']['opus_findings'], 1)
+
+    def test_rethink_parks_for_the_owner(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='RETHINK — the owner must choose', c='none')}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('RETHINK', n.items['A']['reason'])
+
+    def test_rule_candidates_become_a_reviewed_rules_commit_at_close(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='n/a — backend only',
+                                                            c='Important: a status line that claims more than '
+                                                              'the check proved — e.g. x.py:3')}]}})
+        n = run_until(d)
+        self.assertEqual(self.close(d), ['rules', 'rulesreview', 'rulesapply', 'full', 'walk', 'closecommit',
+                                         'graphify'])
+        self.assertTrue(n.run['rules']['committed'])
+        self.assertIn('claims more than the check proved', (d / 'items' / '_close' / 'rules.prompt.md').read_text())
+        spec = json.loads(next((d / 'items' / '_close').glob('*-rulesapply.spec.json')).read_text())
+        self.assertEqual(spec['real_cmd'][-2:], ['--', 'docs/plans/AGENT.md'])
+        self.assertIn('Added to the recurring-mistakes list', (d / 'REPORT.md').read_text())
+        self.assertIn('product: n/a — no user-visible change', (d / 'items' / 'A' / 'commit-message.txt').read_text())
+
+    def test_a_rejected_rules_change_is_kept_as_a_proposal(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP', c='Suggestion: x')}]},
+                  '_close': {'rulesreview': [{'text': 'Verdict: CHANGES REQUESTED'}],
+                             'rulesapply': [{'rc': 0, 'main_commit': False}]}})
+        n = run_until(d)
+        self.assertFalse(n.run['rules']['committed'])
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+        self.assertIn('Not committed (the Opus review said CHANGES REQUESTED', (d / 'REPORT.md').read_text())
+
+    def test_more_than_three_new_rules_are_never_reviewed_or_committed(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP', c='Important: y')}]},
+                  '_close': {'rules': [{'text': 'CHANGED', 'new_rules': 5,
+                                        'main_dirty': ['docs/rules/review-checklist.md', 'frontend/src/x.tsx']}]}})
+        n = run_until(d)
+        self.assertEqual(self.close(d)[:2], ['rules', 'full'])
+        self.assertIn('5 checklist rules', n.run['rules']['why'])
+        self.assertIn('restore-main frontend/src/x.tsx', calls(d))
+
+    def test_the_rules_run_leaves_edits_it_did_not_make_alone(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP', c='Important: y')}]},
+                  '_docs': {'docs': [{'text': 'DONE: x', 'main_commit': True, 'main_dirty': ['.idea/php.xml']}]},
+                  '_close': {'rules': [{'text': 'CHANGED', 'main_dirty': ['.idea/php.xml', 'docs/plans/AGENT.md']}]}})
+        n = run_until(d)
+        self.assertTrue(n.run['rules']['committed'])
+        self.assertFalse([c for c in calls(d) if c.startswith('restore-main') and '.idea' in c])
+
+    def test_rule_files_with_someone_elses_edits_are_not_touched(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'text': ONE_PASS.format(p='SHIP', c='Important: y')}]},
+                  '_docs': {'docs': [{'text': 'DONE: x', 'main_commit': True,
+                                      'main_dirty': ['docs/rules/review-checklist.md']}]}})
+        n = run_until(d)
+        self.assertNotIn('rules', steps(d, '_close'))
+        self.assertIn('already had uncommitted edits', n.run['rules']['why'])
+
+    def test_a_rules_run_that_keeps_dying_leaves_nothing_and_says_so(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        n = night.Night(d)
+        n.run['close'] = {'id': '_close', 'lane': '-', 'lane_dir': str(d), 'state': 'active', 'next': None,
+                          'running': None, 'tries': {'rules': night.STEP_TRIES}, 'done': []}
+        n.run['rules_dirty_before'] = ['.idea/php.xml']
+        n.env.state(lambda st: st.__setitem__('main_dirty', ['.idea/php.xml', 'docs/plans/AGENT.md']))
+        n.on_died(n.run['close'], 'rules')
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+        self.assertFalse(n.run['rules']['committed'])
+        self.assertIn('died', n.run['rules']['why'])
+        self.assertIn('rules', n.run['close']['done'])
+
+    def test_a_rules_review_that_never_ran_commits_nothing(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        n = night.Night(d)
+        c = n.run['close'] = {'id': '_close', 'lane': '-', 'lane_dir': str(d), 'state': 'active', 'next': None,
+                              'running': None, 'tries': {'rulesreview': night.STEP_TRIES}, 'done': ['rules']}
+        n.run['rules_changed'] = ['docs/plans/AGENT.md']
+        n.on_died(c, 'rulesreview')
+        spec = n.close_spec(c, 'rulesapply')
+        self.assertEqual(spec['cmd'], ['true'])
+        self.assertFalse(n.run['rules']['committed'])
+        self.assertIn('no Opus review', n.run['rules']['why'])
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+
+    def close(self, d):
+        return steps(d, '_close')
+
+
 class SharedDocs(unittest.TestCase):
     def test_docs_writer_runs_after_the_landing_and_the_close_commit_names_it(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
@@ -694,6 +806,22 @@ class Parsing(unittest.TestCase):
         out = night.parse_claude_log(f.name)
         self.assertTrue(out['limit'])
         self.assertEqual(out['reset'], 1794593400)
+
+    def test_one_pass_review_lines(self):
+        text = '## Review\n\n**Code:** CHANGES REQUESTED\nProduct: SHIP WITH CHANGES\n\nRule candidates:\n' \
+               '- Important: a tooltip-only explanation — e.g. a.tsx:3\n- none\n\nRecord:\n- features.md: x\n'
+        self.assertEqual(night.verdict(text), 'CHANGES REQUESTED')
+        self.assertEqual(night.product_verdict(text), 'SHIP WITH CHANGES')
+        self.assertEqual(night.rule_candidates(text), ['Important: a tooltip-only explanation — e.g. a.tsx:3'])
+        self.assertEqual(night.verdict('Verdict: APPROVE'), 'APPROVE')          # code-only reviews still read
+        self.assertIsNone(night.product_verdict('Verdict: APPROVE'))
+        self.assertEqual(night.product_verdict('Product: n/a — backend only'), 'N/A')
+        self.assertEqual(night.rule_candidates('Rule candidates:\n- none\n'), [])
+        self.assertEqual(night.rule_candidates('**Rule candidates:**\n\n- Important: x\n  continued\n- Suggestion: y'
+                                               '\n\nRecord:\n- features.md: z\n'),
+                         ['Important: x continued', 'Suggestion: y'])
+        self.assertEqual(night.rule_candidates('Rule candidates: none\n'), [])
+        self.assertEqual(night.product_verdict('**Product:** **SHIP WITH CHANGES**'), 'SHIP WITH CHANGES')
 
     def test_claude_log_success_is_not_a_limit(self):
         with tempfile.NamedTemporaryFile('w', suffix='.jsonl', delete=False) as f:

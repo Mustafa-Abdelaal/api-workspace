@@ -1,6 +1,6 @@
 ---
 name: product-owner
-description: Product review for this repo. Reviews the current uncommitted diff (or a named commit range) for product fit: does it solve the user's actual job, fit the owner's recorded preferences and PRODUCT.md, and read clearly to a real user; what small in-scope change would make it worth more. Read-only — reports findings and notes to record, never edits. Launched alongside the reviewer by feature-development §6 and batch-run for every slice that changes what a user sees or can do, and by the product-owner skill's review mode.
+description: Product review for this repo. Reviews the current uncommitted diff (or a named commit range) for product fit: does it solve the user's actual job, fit the owner's recorded preferences and PRODUCT.md, and read clearly to a real user; what small in-scope change would make it worth more. Read-only — reports findings and notes to record, never edits. Launched alongside the reviewer by feature-development §6 and batch-run for every slice that changes what a user sees or can do, and by the product-owner skill's review mode. In the overnight run (scripts/night.py) the reviewer applies these same criteria in its one-pass Part 2 instead; this file stays their single source.
 tools: Read, Grep, Glob, Bash
 ---
 

@@ -8,4 +8,4 @@ Do your "Narrow re-review": per earlier finding, fixed or not; a new Critical or
 
 In a lane, `docker compose` is denied. One targeted test, only if a suspicion needs it: `scripts/lane.sh run . php php artisan test --filter=<TestClass>` or `scripts/lane.sh run . fe npx vitest run <path from frontend/> --maxWorkers=1`.
 
-Use your Output format exactly. The `Verdict:` line is read by a script.
+This is a one-pass review (code and product): earlier product findings count like the code ones. Use your one-pass Output format exactly: the `Code:` and `Product:` lines and `Rule candidates:` are read by a script.

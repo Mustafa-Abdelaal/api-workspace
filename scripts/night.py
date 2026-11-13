@@ -27,7 +27,10 @@ sections 4-6; how to use it: .claude/skills/night/SKILL.md.
 Per item: lane -> plan (Sonnet; skipped when docs/plans/<id>.md exists) -> build (free model) -> test-must-fail
 check (scripts/night/mustfail.py) -> free review by another free model (findings must quote the code) -> one fix
 round by the builder for both -> Opus review -> fix (the free agent, then a Sonnet worker) -> narrow Opus re-review
--> squash -> land on local main. A Sonnet-built item gets the script check but no free review.
+-> squash -> land on local main. A Sonnet-built item gets the script check but no free review. The Opus review
+judges code and product in one pass (Code: and Product: lines; both must pass, RETHINK parks) and lists rule
+candidates, which the close sequence turns into a reviewed commit to the recurring-mistakes list and the review
+checklist (at most MAX_NEW_RULES new rules).
 A free build that can't finish goes to one Sonnet pickup worker; a keep item goes straight to one. A rebase
 conflict at landing goes to one Sonnet conflict resolver, then the checks and a narrow Opus re-review again.
 Lanes never edit the shared docs (SHARED_DOCS; the squash takes such edits out): each writes a docs note, and a
@@ -96,9 +99,15 @@ CLAUDE = {
     'walk': ('sonnet', 4.0, 'dontAsk', ['--allowedTools', 'mcp__playwright']),
     'docs': ('sonnet', 1.5, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
     'resolve': ('sonnet', 1.5, 'acceptEdits', ['--allowedTools', WORKER_TOOLS + ',Bash(git rebase *)']),
+    'rules': ('sonnet', 1.5, 'acceptEdits', []),
+    'rulesreview': ('opus', 3.0, 'dontAsk', ['--agent', 'reviewer']),
 }
+# The files the end-of-run rule feedback may change (overnight-v2 section 6, step 6).
+RULE_FILES = ('docs/plans/AGENT.md', 'docs/rules/review-checklist.md')
+MAX_NEW_RULES = 3
 ROLE = {'plan': 'planner', 'review': 'Opus review', 'rereview': 'Opus review', 'pickup': 'Sonnet worker',
-        'fixer': 'Sonnet worker', 'walk': 'UI walk', 'docs': 'docs writer', 'resolve': 'conflict resolver'}
+        'fixer': 'Sonnet worker', 'walk': 'UI walk', 'docs': 'docs writer', 'resolve': 'conflict resolver',
+        'rules': 'rule feedback', 'rulesreview': 'Opus review'}
 GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
 # Later steps first, so items finish before new ones take the Claude slots.
 RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'prefix': 5,
@@ -273,8 +282,41 @@ def plan_header(text):
 
 
 def verdict(text):
-    m = re.search(r'^\W*Verdict:\W*(APPROVE|CHANGES REQUESTED)', text, re.M | re.I)
+    """The code verdict: `Code:` in a one-pass (code and product) review, `Verdict:` in a code-only one."""
+    m = re.search(r'^\W*(?:Code|Verdict):\W*(APPROVE|CHANGES REQUESTED)', text, re.M | re.I)
     return m.group(1).upper() if m else None
+
+
+def product_verdict(text):
+    """SHIP, SHIP WITH CHANGES, RETHINK or N/A from a one-pass review's `Product:` line; None without one."""
+    m = re.search(r'^\W*Product:\W*(SHIP WITH CHANGES|SHIP|RETHINK|n/a)', text, re.M | re.I)
+    return m.group(1).upper() if m else None
+
+
+def rule_candidates(text):
+    """The bullets under a review's `Rule candidates:` heading (bold or not; blank lines before the first bullet;
+    an indented line continues the bullet above), without `none`."""
+    lines = text.splitlines()
+    at = next((i for i, l in enumerate(lines) if re.match(r'^\W*Rule candidates\W*:', l, re.I)), None)
+    if at is None:
+        return []
+    out = []
+    rest = re.sub(r'^\W*Rule candidates\W*:[*_\s]*', '', lines[at], flags=re.I).strip()
+    if rest:
+        out.append(rest)
+    for line in lines[at + 1:]:
+        if not line.strip():
+            if out:
+                break             # a blank line after the bullets ends the list
+            continue
+        bullet = re.match(r'^[ \t]*[-*]\s+(.*)$', line)
+        if bullet:
+            out.append(bullet.group(1).strip())
+        elif line[:1] in ' \t' and out:
+            out[-1] += ' ' + line.strip()
+        else:
+            break
+    return [c for c in out if not re.match(r'^\W*none\b', c, re.I)]
 
 
 def count_findings(path):
@@ -413,6 +455,14 @@ class RealEnv:
         past them. -z and quotepath=off: paths come back exactly as written, spaces and all."""
         out = self.sh(['git', '-c', 'core.quotepath=off', 'diff', '--name-only', '-z', 'HEAD'], check=True).stdout
         return [p for p in out.split('\0') if p]
+
+    def main_diff(self, files):
+        return self.sh(['git', 'diff', '--', *files]).stdout
+
+    def new_checklist_rules(self):
+        """Rule rows the uncommitted change adds to the review checklist."""
+        diff = self.sh(['git', 'diff', '-U0', '--', 'docs/rules/review-checklist.md']).stdout
+        return len(re.findall(r'^\+\|\s*[A-Z0-9]+-\d+\s*\|', diff, re.M))
 
     def changed_on_main(self, a, b):
         return self.sh(['git', '-c', 'core.quotepath=off', 'diff', '--name-only', '-z', f'{a}..{b}'],
@@ -603,6 +653,12 @@ class FakeEnv(RealEnv):
     def changed_on_main(self, a, b):
         return self.state().get('main_changed', ['README.md'])
 
+    def main_diff(self, files):
+        return 'fake diff of ' + ' '.join(files)
+
+    def new_checklist_rules(self):
+        return self.state().get('new_rules', 1)
+
     def rebasing(self, d):
         return self.state()['lanes'][self.lane_of(d)].get('rebasing', False)
 
@@ -661,6 +717,9 @@ FAKE_DEFAULTS = {
     'walk': {'text': 'OK'},
     'docs': {'text': 'DONE: docs', 'main_commit': True},
     'resolve': {'text': 'DONE: abc', 'commit': True},
+    'rules': {'text': 'CHANGED: docs/plans/AGENT.md', 'main_dirty': ['docs/plans/AGENT.md']},
+    'rulesreview': {'text': '## Review\n\nVerdict: APPROVE\n'},
+    'rulesapply': {'rc': 0, 'main_commit': True, 'main_dirty': []},
     'closecommit': {'rc': 0},
     'push': {'rc': 0},
     'graphify': {'rc': 0},
@@ -693,7 +752,7 @@ def cmd_fake(run_dir, item_id, step, lane):
                 s['main'] = ln['head']
         if out.get('main_commit'):
             s['main'] = f'{step}-{n + 1}'
-        for k in ('main_dirty', 'main_changed'):
+        for k in ('main_dirty', 'main_changed', 'new_rules'):
             if k in out:
                 s[k] = out[k]
         if step == 'closecommit' and out.get('rc', 0) == 0:
@@ -893,6 +952,8 @@ class Night:
         seq = []
         if landed:
             seq += ['docs'] if self.docs_pending() else []
+            if self.candidates():
+                seq += ['rules'] + (['rulesreview', 'rulesapply'] if self.run.get('rules_changed') else [])
             seq += ['full'] + (['walk'] if any(it.get('ui') for it in landed) else [])
             if full.get('green'):
                 seq.append('closecommit')
@@ -905,6 +966,12 @@ class Night:
             if step == 'walk' and fin and self.paused(t):
                 c['done'].append('walk')
                 self.run['walk'] = f'not run: Claude steps were paused (usage limit) until {hhmm(self.run["pause_until"])}'
+                continue
+            if step == 'rules' and [f for f in self.env.main_dirty() if f in RULE_FILES] \
+                    and 'rules_dirty_before' not in self.run:
+                c['done'].append('rules')
+                self.run['rules'] = {'committed': False, 'why': 'the rule files already had uncommitted edits in '
+                                                                'the main checkout, which are not the run\'s to change'}
                 continue
             if step == 'closecommit' and not self.env.index_clean():
                 c['done'].append('closecommit')
@@ -951,6 +1018,7 @@ class Night:
         pending = self.docs_pending()
         job['batch'] = [it['id'] for it in pending]
         job['main_before'] = self.env.main_head()
+        job['dirty_before'] = self.env.main_dirty()
         lines = []
         for it in pending:
             have = self.item_file
@@ -964,10 +1032,11 @@ class Night:
         return self.claude_spec(job, 'docs', render('docs', items='\n'.join(lines), root=self.run['main_root'],
                                                     co_author=CO_AUTHOR))
 
-    def discard_docs_leftovers(self):
+    def discard_docs_leftovers(self, job):
         """A land refuses to move main past uncommitted edits: whatever the docs writer left in the main checkout's
-        shared docs (it ended, died or hit the usage limit mid-edit) must go before any land."""
-        left = shared_docs(self.env.main_dirty())
+        shared docs (it ended, died or hit the usage limit mid-edit) must go before any land. Only what became dirty
+        while it ran: an edit that was there before is not its to discard."""
+        left = [f for f in shared_docs(self.env.main_dirty()) if f not in job.get('dirty_before', [])]
         if left:
             self.env.restore_main(left)
             self.run.setdefault('notes', []).append(
@@ -977,7 +1046,7 @@ class Night:
         batch = [self.items[i] for i in job.get('batch', []) if i in self.items]
         outcome, detail = worker_outcome(text)
         notes = self.run.setdefault('notes', [])
-        self.discard_docs_leftovers()
+        self.discard_docs_leftovers(job)
         head = self.env.main_head()
         ids = ', '.join(it['id'] for it in batch)
         if head != job.get('main_before'):
@@ -1007,6 +1076,75 @@ class Night:
                     f'# docs for {ids} were not written ({why[:120]}): run the docs-sync skill on main')
             self.event(None, f'docs writer failed for {ids}: {why}')
         self.job_done(job, 'docs')
+
+    # -- rule feedback: the reviews' rule candidates become recurring mistakes and (a few) checklist rules
+    def candidates(self):
+        return [(it['id'], c) for it in self.items.values() for c in it.get('rule_candidates', [])]
+
+    def candidate_lines(self):
+        return '\n'.join(f'- {i}: {c}' for i, c in self.candidates())
+
+    def new_dirty(self):
+        """Main-checkout files that became dirty since the rule-feedback run started."""
+        return [f for f in self.env.main_dirty() if f not in self.run.get('rules_dirty_before', [])]
+
+    def discard_rules_leftovers(self):
+        left = self.new_dirty()
+        if left:
+            self.env.restore_main(left)
+            self.run.setdefault('notes', []).append(
+                f'the rule-feedback run stopped mid-edit; its edits were discarded: {", ".join(left)}')
+
+    def after_rules(self, c, rc, text, res):
+        notes = self.run.setdefault('notes', [])
+        dirty = self.new_dirty()
+        other = [f for f in dirty if f not in RULE_FILES]
+        if other:
+            self.env.restore_main(other)
+            notes.append(f'the rule-feedback run changed files it may not; discarded: {", ".join(other)}')
+        changed = [f for f in dirty if f in RULE_FILES]
+        new_rules = self.env.new_checklist_rules() if changed else 0
+        if new_rules > MAX_NEW_RULES:
+            self.drop_rules(changed, f'it added {new_rules} checklist rules, more than {MAX_NEW_RULES}')
+            changed = []
+        self.run['rules_changed'] = changed
+        self.event(None, f'rule feedback: {", ".join(changed) or "nothing changed"}')
+        self.close_done(c, 'rules')
+
+    def drop_rules(self, files, why):
+        proposed = self.dir / 'rules-proposed.diff'
+        proposed.write_text(self.env.main_diff(files))
+        self.env.restore_main(files)
+        self.run['rules'] = {'committed': False, 'why': why, 'proposed': str(proposed)}
+
+    def after_rulesreview(self, c, rc, text, res):
+        self.run['rules_verdict'] = verdict(text) or 'no verdict'
+        if self.run['rules_verdict'] != 'APPROVE' and 'rules' not in self.run:
+            self.drop_rules(self.run['rules_changed'], f'the Opus review said {self.run["rules_verdict"]} '
+                                                       f'({self.idir(c) / "rulesreview.reply.md"})')
+        self.close_done(c, 'rulesreview')
+
+    def after_rulesapply(self, c, rc, text, res):
+        if 'rules' in self.run:
+            pass                          # dropped as a proposal after its review
+        elif rc == 0 or self.env.main_head() != self.run.get('rules_main_before'):
+            # (a commit that went through before a death and restart fails the retry with "nothing to commit")
+            self.run['rules'] = {'committed': True, 'commit': self.env.main_head()}
+        else:
+            self.drop_rules(self.run['rules_changed'], f'the commit failed: {text.strip()[-200:]}')
+        self.close_done(c, 'rulesapply')
+
+    def rules_message(self):
+        ids = sorted({i for i, _ in self.candidates()})
+        return '\n'.join([
+            f'Add the review rules night run {self.run["id"]} found', '',
+            f'Rule candidates from the Opus reviews of {", ".join(ids)} join the free agent\'s recurring-mistakes '
+            f'list; those reported for two or more items, or rated Important, become checklist rules (at most '
+            f'{MAX_NEW_RULES}).', '',
+            'Verification: n/a — docs only; live UI: n/a; review: APPROVE (Opus, rule-feedback review); '
+            'product: n/a — no user-visible change',
+            'Decisions:', '- written from the rule candidates by a Sonnet run, as overnight-v2 section 6 step 6 says',
+            f'Docs: {", ".join(self.run["rules_changed"])}', '', CO_AUTHOR]) + '\n'
 
     def after_full(self, c, rc, text, res):
         self.run['full'] = {'green': rc == 0, 'tail': text.strip()[-1500:]}
@@ -1204,6 +1342,23 @@ class Night:
         root = self.run['main_root']
         if step == 'docs':
             return self.docs_spec(c)
+        if step == 'rules':
+            self.run.setdefault('rules_dirty_before', self.env.main_dirty())
+            return self.claude_spec(c, step, render('rules', candidates=self.candidate_lines(), root=root,
+                                                    run_id=self.run['id']))
+        if step == 'rulesreview':
+            return self.claude_spec(c, step, render('rulescheck', candidates=self.candidate_lines(), root=root))
+        if step == 'rulesapply':
+            files = self.run['rules_changed']
+            if self.run.get('rules_verdict') != 'APPROVE':
+                # Only an explicit approval commits: a review that died or never ran is no approval.
+                if 'rules' not in self.run:
+                    self.drop_rules(files, 'no Opus review of it ran')
+                return {'kind': 'shell', 'cwd': root, 'cmd': ['true']}
+            self.run.setdefault('rules_main_before', self.env.main_head())
+            msg = self.idir(c) / 'rules-message.txt'
+            msg.write_text(self.rules_message())
+            return {'kind': 'shell', 'cwd': root, 'cmd': ['git', 'commit', '-q', '-F', str(msg), '--', *files]}
         if step == 'full':
             return {'kind': 'shell', 'cwd': root, 'cmd': ['scripts/verify.sh', '--full']}
         if step == 'walk':
@@ -1426,12 +1581,17 @@ class Night:
             parts.append('Why it came to you: ' + it['start_reason'])
         return '\n\n'.join(parts)
 
+    def product_field(self, it):
+        return {'SHIP': 'SHIP (in the same Opus review)',
+                'N/A': 'n/a — no user-visible change (in the same Opus review)'}.get(
+            it.get('product'), 'not judged (the review gave no Product line)')
+
     def squash_message(self, it):
         msg = self.env.first_message(it['lane_dir'], it['start']).strip()
         lines = [l for l in msg.splitlines() if not re.match(r'^(Co-Authored-By|Agent):', l, re.I)]
         verification = (f'Verification: verify.sh ✓ (related checks in lane {it["lane"]}); live UI: pending '
                         f'end-of-run walk; review: APPROVE after {it.get("reviews", 0)} Opus round(s), '
-                        f'{it.get("fixes", 0)} fix round(s); product: pending end-of-run walk')
+                        f'{it.get("fixes", 0)} fix round(s); product: {self.product_field(it)}')
         note = self.item_file(it, 'docs-note.md')
         note = Path(note).read_text() if note else None
         docs = None
@@ -1477,10 +1637,14 @@ class Night:
             it['died'] = it.get('died', 0) + 1      # the docs job runs many times a night: count its deaths only
             deaths = it['died'] if it['id'] == '_docs' else n
             if step == 'docs':
-                self.discard_docs_leftovers()
+                self.discard_docs_leftovers(it)
+            if step == 'rules':
+                self.discard_rules_leftovers()
             if deaths < STEP_TRIES:
                 it['next'] = step
             else:
+                if step == 'rules':
+                    self.run['rules'] = {'committed': False, 'why': f'the rule-feedback run died {deaths} times'}
                 self.run.setdefault('notes', []).append(f'{step} died {deaths} times; skipped')
                 self.job_done(it, step)
             return
@@ -1520,7 +1684,9 @@ class Night:
                     res['limit'] = False
             if res.get('limit'):
                 if step == 'docs':
-                    self.discard_docs_leftovers()      # lands go on while it waits for the reset
+                    self.discard_docs_leftovers(it)    # lands go on while it waits for the reset
+                if step == 'rules':
+                    self.discard_rules_leftovers()     # it starts again clean after the reset
                 self.pause(res.get('reset'))
                 it['tries'][step] -= 1
                 it['next'] = step
@@ -1620,6 +1786,10 @@ class Night:
             return
         it['reviews'] = it.get('reviews', 0) + 1
         it['opus_findings'] = it.get('opus_findings', 0) + opus_findings(text)
+        known = it.setdefault('rule_candidates', [])
+        known += [c for c in rule_candidates(text) if c not in known]
+        p = product_verdict(text)
+        it['product'] = p or it.get('product')
         if it.pop('resolved', False):
             if v == 'APPROVE':      # already one squashed commit, now on top of main
                 it['next'] = 'land'
@@ -1628,9 +1798,13 @@ class Night:
                 self.park(it, f'the conflict resolution was judged wrong (review: '
                               f'{self.idir(it) / "rereview.reply.md"}); branch lane/{it["lane"]} is rebased and kept')
             return
-        if v == 'APPROVE':
+        if p == 'RETHINK':
+            self.park(it, f'the product review says RETHINK: a direction for the owner '
+                          f'({self.idir(it) / f"{step}.reply.md"}); the lane is kept')
+            return
+        if v == 'APPROVE' and p != 'SHIP WITH CHANGES':
             it['next'] = 'squash'
-            self.event(it, f'{step}: APPROVE')
+            self.event(it, f'{step}: APPROVE' + (f', product {p}' if p else ''))
             return
         findings = self.env.runner_state(it['lane']) / f'{it["id"]}.findings-{it["reviews"]}.md'
         findings.write_text(text)
@@ -1642,7 +1816,7 @@ class Night:
         # round, a Sonnet worker.
         it['next'] = 'fix' if it.get('model') and it.get('fixes', 0) == 0 else 'fixer'
         it['tries'].pop('fixer', None)     # a new round: restarts are counted per round
-        self.event(it, f'{step}: CHANGES REQUESTED; {it["next"]}')
+        self.event(it, f'{step}: {v}' + (f', product {p}' if p else '') + f'; {it["next"]}')
 
     def after_rereview(self, it, rc, text, res):
         self.after_review(it, rc, text, res, narrow=True)
@@ -1868,6 +2042,20 @@ class Night:
                 f'Critical/Important in {sum(i.get("reviews", 0) for i in items)} review(s).',
                 '- Free reviewers: ' + (', '.join(sorted({f'`{i["free_reviewer"]}`' for i in items
                                                          if i.get('free_reviewer')})) or 'none ran')]
+        rules, cands = r.get('rules'), self.candidates()
+        out += ['', '## Rule feedback', '']
+        if not cands:
+            out.append('- No review reported a rule candidate.')
+        else:
+            out += [f'- {i}: {c}' for i, c in cands]
+            if rules and rules.get('committed'):
+                out.append(f'- Added to the recurring-mistakes list and the checklist in `{rules["commit"][:9]}`.')
+            elif rules:
+                out.append(f'- Not committed ({rules["why"]})'
+                           + (f'; the proposed change is in `{rules["proposed"]}`.' if rules.get('proposed') else '.'))
+            else:
+                out.append('- Not written: ' + ('nothing landed, so the close sequence did not run it.'
+                                                 if not self.landed() else 'the rule-feedback run changed nothing.'))
         out += ['', '## Claude spend by role', '', '| Role | USD |', '| :--- | ---: |']
         out += [f'| {k} | {v:.2f} |' for k, v in sorted(spend.items())] + [f'| **Total** | **{total:.2f}** |']
         out += ['', '## Free models', '']

@@ -13,4 +13,4 @@ Docs note: ${docs_note}. Lanes don't edit the shared docs (README.md, docs/handb
 
 In a lane, `docker compose` is denied. One targeted test, only if a suspicion needs it: `scripts/lane.sh run . php php artisan test --filter=<TestClass>` or `scripts/lane.sh run . fe npx vitest run <path from frontend/> --maxWorkers=1`.
 
-Use your Output format exactly. The `Verdict:` line is read by a script.
+Review code and product in one pass: when the diff changes what a user sees or can do, do your Part 2 (product fit, as .claude/agents/product-owner.md says) too. Use your one-pass Output format exactly: the `Code:` and `Product:` lines and `Rule candidates:` are read by a script, and the run's docs writer uses the `Record` lines. The item lands only with `Code: APPROVE` and `Product: SHIP` or `n/a`; `RETHINK` parks it for the owner.
