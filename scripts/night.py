@@ -2282,9 +2282,16 @@ def stash_owner_work(root, rid):
     if not dirty:
         return None
     msg = f'night keep {rid}'
-    p = git('stash', 'push', '-u', '-m', msg, '--', '.', ':!.claude/settings.local.json')
+    # An exclude pathspec that names an ignored file makes `stash push -u` fail after saving the stash, leaving
+    # the untracked files staged; an ignored file is never stashed anyway, so exclude it only when it isn't ignored.
+    keep_out = [] if git('check-ignore', '-q', '.claude/settings.local.json').returncode == 0 \
+        else [':!.claude/settings.local.json']
+    p = git('stash', 'push', '-u', '-m', msg, '--', '.', *keep_out)
     if p.returncode != 0:
-        raise SystemExit(f'night: could not stash the uncommitted work in the main checkout:\n{p.stderr.strip()}')
+        left = any(l.endswith(msg) for l in git('stash', 'list', '--format=%gs').stdout.splitlines())
+        raise SystemExit(f'night: could not stash the uncommitted work in the main checkout:\n{p.stderr.strip()}'
+                         + (f'\nnight: git saved a copy as "{msg}" before failing; your files are still in place '
+                            f'(check `git status`: your changes may now be staged)' if left else ''))
     h = next((l.split()[0] for l in git('stash', 'list', '--format=%H %gs').stdout.splitlines() if l.endswith(msg)), None)
     return {'hash': h, 'message': msg, 'files': len(dirty)}
 

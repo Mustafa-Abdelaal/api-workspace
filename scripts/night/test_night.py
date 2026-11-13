@@ -789,6 +789,43 @@ class FinishAndClose(unittest.TestCase):
         self.assertTrue(n.run['stash']['restored'])
 
 
+class OwnerStash(unittest.TestCase):
+    """stash_owner_work against a real throwaway git repo (no fake runner)."""
+
+    def repo(self, ignore_settings):
+        root = Path(tempfile.mkdtemp(prefix='night-stash-'))
+        self.addCleanup(shutil.rmtree, root, True)
+        git = lambda *a: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', *a], cwd=root,
+                                        capture_output=True, text=True, check=True)
+        git('init', '-q')
+        git('config', 'core.excludesFile', os.devnull)    # the machine's global ignore list must not decide
+        git('config', 'user.name', 't')                    # stash_owner_work's own git calls need an identity
+        git('config', 'user.email', 't@t')
+        (root / '.gitignore').write_text('.claude/settings.local.json\n' if ignore_settings else '')
+        (root / 'a.txt').write_text('one\n')
+        git('add', '.')
+        git('commit', '-qm', 'init')
+        (root / '.claude').mkdir()
+        (root / '.claude' / 'settings.local.json').write_text('{}\n')
+        (root / 'a.txt').write_text('two\n')
+        (root / 'new.md').write_text('untracked\n')
+        return root, git
+
+    def test_an_ignored_settings_file_does_not_break_the_stash(self):
+        root, git = self.repo(ignore_settings=True)
+        stash = night.stash_owner_work(root, 'r1')
+        self.assertEqual(stash['message'], 'night keep r1')
+        self.assertEqual(git('status', '--porcelain').stdout.strip(), '')
+        self.assertTrue((root / '.claude' / 'settings.local.json').exists())
+        self.assertIn('new.md', git('show', '--name-only', '--format=', 'stash@{0}^3').stdout)
+
+    def test_a_settings_file_that_is_not_ignored_stays_out_of_the_stash(self):
+        root, git = self.repo(ignore_settings=False)
+        night.stash_owner_work(root, 'r1')
+        self.assertEqual(git('status', '--porcelain').stdout.strip(), '?? .claude/')
+        self.assertNotIn('settings.local.json', git('show', '--name-only', '--format=', 'stash@{0}^3').stdout)
+
+
 class Parsing(unittest.TestCase):
     def test_queue_lines(self):
         q = night.parse_queue(['# tonight', '', 'F28', '- F40 — shorter dialog [after: F28]',
