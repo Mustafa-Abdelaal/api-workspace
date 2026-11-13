@@ -9,14 +9,22 @@
       "Bash(git show *)",
       "Bash(docker compose exec *)",
       "Bash(docker compose ps *)",
-      "Bash(npm run *)",
-      "Bash(npx tsc *)",
-      "Bash(npx eslint *)",
-      "Bash(npx vitest *)",
       "Bash(graphify query *)",
       "Bash(graphify explain *)",
       "Bash(graphify path *)",
-      "Bash(graphify update *)"
+      "Bash(graphify update *)",
+      "Bash(docker compose run *)",
+      "Bash(docker compose up *)",
+      "Bash(docker compose stop *)",
+      "Bash(docker compose logs *)",
+      "Bash(scripts/lane.sh *)",
+      "Bash(scripts/free-agent-run.sh *)",
+      "Bash(scripts/night.py *)",
+      "Bash(git switch *)",
+      "Bash(git branch *)",
+      "Bash(git worktree *)",
+      "Bash(git rebase *)",
+      "Bash(git merge --ff-only *)"
     ]
   },
   "hooks": {

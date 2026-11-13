@@ -32,6 +32,14 @@ decide() {
   exit 0
 }
 
+# in_lane: true when this tool call's working directory is inside a lane worktree (../<repo>-lanes/<id>,
+# scripts/lane.sh). A lane is one agent's own scratch tree, so discarding its named uncommitted paths
+# can't lose the owner's in-progress work, and nobody has to be asked.
+in_lane() {
+  case "$(printf '%s' "$INPUT" | jq -r '.cwd // ""')" in */*-lanes/*) return 0 ;; esac
+  return 1
+}
+
 GATE_PATHS='scripts/verify\.sh|\.githooks/|\.claude/hooks/|\.claude/settings(\.local)?\.json|backend/phpstan(-baseline)?\.neon|azure-pipelines[^[:space:]]*\.yml'
 
 # rollback_is_own_work <whole command text>: true only when the entire command is exactly one
@@ -109,6 +117,13 @@ if [ "$TOOL" = "Bash" ]; then
         && decide deny "core.hooksPath must stay .githooks — changing it disables the verification hooks."
     fi
 
+    # --- host runtimes (deny): every PHP, Composer and Node tool runs in Docker, never on the host. A host run
+    # sees a different environment (API base URL, packages, database) and produced a false "44 failures were
+    # pre-existing" claim on 2026-11-09. Only a command that STARTS with the tool is caught, so
+    # `docker compose exec app php …` and `scripts/lane.sh run … fe npx …` pass.
+    m '^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*((sudo|env|nice|time|timeout[[:space:]]+[0-9]+[smh]?)[[:space:]]+)*(\./|/usr/(local/)?bin/|/snap/bin/)?(php|composer|node|npm|npx|pnpm|yarn|bun|deno|vitest|tsc|eslint|playwright|phpunit|pint|phpstan)([[:space:]]|$)' \
+      && decide deny "Never run PHP, Composer or Node tools on the host: they see a different environment and give false results. Use Docker: \`docker compose exec -T app php artisan …\`, \`docker compose exec -T app composer …\`, \`scripts/verify.sh\` for checks, \`docker compose run --rm --no-deps -T frontend-check npx vitest run <file>\` for one frontend test, \`docker compose run --rm e2e\` for Playwright. In a lane: \`scripts/lane.sh run . php|fe <command>\`."
+
     # --- rewriting shared history (deny)
     m "${G}push\b.*([[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|--force)" \
       && decide deny "Force-pushing rewrites shared history — escalate to the user instead."
@@ -120,7 +135,10 @@ if [ "$TOOL" = "Bash" ]; then
       && decide deny "This discards uncommitted work that may not be yours — escalate to the user instead."
     [ $STAGED_ONLY = 0 ] && m "${G}restore\b.*[[:space:]]\.([[:space:]]|$)" \
       && decide deny "This discards uncommitted work that may not be yours — escalate to the user instead."
+    # Named-path restores inside a lane worktree are the lane agent's own tree: no prompt (not with -C or cd,
+    # which could point at the owner's checkout).
     [ $STAGED_ONLY = 0 ] && m "${G}(checkout\b.*[[:space:]]--[[:space:]]|restore\b)" \
+      && ! { in_lane && ! m "${G}-C[[:space:]]" && ! printf '%s' "$CMD" | grep -Eq '(^|[[:space:];&|(])(cd|pushd)[[:space:]]'; } \
       && decide ask "This discards working-tree changes to the named paths — confirm none of it is the user's in-progress work."
 
     # --- dev database (deny wipes, ask for rollbacks unless they only undo uncommitted migrations)
