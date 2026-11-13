@@ -13,6 +13,7 @@ import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
 import { ResponseViewer } from './ResponseViewer'
 import type { ExecutionResponse } from '@/types/execution'
 import type { Endpoint } from '@/types/endpoint'
+import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 
 const API = 'http://localhost:8000/api'
 const RESOURCE_ID = mockResources[0].id
@@ -585,5 +586,64 @@ describe('ResponseViewer', () => {
     expect(wrapper).toHaveClass('min-h-24')
     expect(wrapper).toHaveClass('overflow-auto')
     expect(wrapper).not.toHaveClass('max-h-72')
+  })
+
+  // ── From marker: response sent with another environment ─────────────────
+
+  function renderWithEnvironments(activeEnvironmentId: string | null) {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({
+          data: [
+            { id: 'env-local', project_id: 'proj-1', name: 'Local', is_active: true, created_at: '', updated_at: '' },
+            { id: 'env-dev', project_id: 'proj-1', name: 'Dev', is_active: true, created_at: '', updated_at: '' },
+          ],
+        }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId })
+    return renderWithProviders(<ResponseViewer tabId={TAB_ID} projectId="proj-1" />)
+  }
+
+  it('shows the From marker when the selected environment differs from the sending one', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, ok(), { id: 'env-local', name: 'Local' })
+    const { queryClient } = renderWithEnvironments('env-dev')
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+    const marker = await screen.findByText('From Local')
+    expect(marker).toBeInTheDocument()
+    expect(marker).toHaveAttribute('title', expect.stringContaining('Dev'))
+  })
+
+  it('omits the From marker when the selected environment is the sending one', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, ok(), { id: 'env-local', name: 'Local' })
+    const { queryClient } = renderWithEnvironments('env-dev')
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+    await screen.findByText('From Local')  // marker must appear first — only the new code renders it
+    act(() => {
+      useUIStore.setState({ activeEnvironmentId: 'env-local' })
+    })
+    expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+  })
+
+  it('omits the From marker when no environment was recorded', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, ok(), { id: 'env-local', name: 'Local' })
+    const { queryClient } = renderWithEnvironments('env-dev')
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+    await screen.findByText('From Local')  // marker must appear first — only the new code renders it
+    act(() => {
+      useExecutionStore.getState().setSuccess(TAB_ID, ok())  // clears sentEnvironment to null
+    })
+    expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+  })
+
+  it('removes the From marker when switching back to the sending environment', async () => {
+    useExecutionStore.getState().setSuccess(TAB_ID, ok(), { id: 'env-local', name: 'Local' })
+    const { queryClient } = renderWithEnvironments('env-dev')
+    await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+    await screen.findByText('From Local')
+    act(() => {
+      useUIStore.setState({ activeEnvironmentId: 'env-local' })
+    })
+    expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
   })
 })

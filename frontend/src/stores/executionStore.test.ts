@@ -12,6 +12,8 @@ const RESPONSE: ExecutionResponse = {
   durationMs: 42,
 }
 
+const SENT_ENV = { id: 'e1', name: 'Local' }
+
 describe('executionStore', () => {
   beforeEach(() => {
     resetExecutionStore()
@@ -39,6 +41,19 @@ describe('executionStore', () => {
     expect(tab.status).toBe('success')
     expect(tab.response).toEqual(RESPONSE)
     expect(tab.error).toBeNull()
+  })
+
+  it('setSuccess with sentEnvironment stores the environment object', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE, SENT_ENV)
+    const tab = useExecutionStore.getState().tabs[TAB]
+    expect(tab.sentEnvironment).toEqual(SENT_ENV)
+  })
+
+  it('setSuccess without sentEnvironment resets it to null', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE, SENT_ENV)
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    const tab = useExecutionStore.getState().tabs[TAB]
+    expect(tab.sentEnvironment).toBeNull()
   })
 
   // ── setError ──────────────────────────────────────────────────────────────
@@ -78,6 +93,17 @@ describe('executionStore', () => {
     useExecutionStore.getState().setStopped(TAB, undefined)
     useExecutionStore.getState().setSuccess(TAB, RESPONSE)
     expect(useExecutionStore.getState().tabs[TAB].stopped).toBe(false)
+  })
+
+  it('setStopped preserves sentEnvironment from the previous tab', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE, SENT_ENV)
+    const previous = useExecutionStore.getState().tabs[TAB]
+    useExecutionStore.getState().setLoading(TAB)
+
+    useExecutionStore.getState().setStopped(TAB, previous)
+
+    const tab = useExecutionStore.getState().tabs[TAB]
+    expect(tab.sentEnvironment).toEqual(SENT_ENV)
   })
 
   // ── Full lifecycle ─────────────────────────────────────────────────────────

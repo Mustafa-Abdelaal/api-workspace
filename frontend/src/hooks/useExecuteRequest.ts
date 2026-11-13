@@ -176,7 +176,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   // Resolved against this tab's own project, not the raw global `activeEnvironmentId` —
   // otherwise a tab left open across a project switch could dispatch against another
   // project's environment (F-V3, mirrors the fix already applied in useRunScenarioSuite.ts).
-  const { environmentId: activeEnvironmentId } = useGoverningEnvironment(selectedProjectId)
+  const { environmentId: activeEnvironmentId, environment: governingEnvironment } = useGoverningEnvironment(selectedProjectId)
   const disabledProjectHeaders = useUIStore((s) => s.disabledProjectHeaders[tabId] ?? EMPTY_DISABLED_HEADERS)
 
   // Server state — TanStack Query is the source of truth for project and env vars
@@ -637,7 +637,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     if (result.response.status === 0) {
       setError(tabId, result.response.statusText)
     } else {
-      setSuccess(tabId, result.response)
+      setSuccess(tabId, result.response, governingEnvironment ? { id: governingEnvironment.id, name: governingEnvironment.name } : null)
     }
 
     // Endpoint-scoped runs persist history server-side (Phase 6.2 P1-9) so it's
@@ -750,6 +750,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     tabId,
     selectedProjectId,
     activeEnvironmentId,
+    governingEnvironment,
     endpointName,
     endpointId,
     chainRules,

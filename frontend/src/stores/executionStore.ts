@@ -22,6 +22,9 @@ export interface TabExecution {
   /** The extraction rules whose value the last Send saved (they run on Send only), so the
    * Extractions tab can tell a rule that saved from one added, edited or not saved since. */
   lastAppliedRules?: ChainRule[]
+  /** The environment this response was sent with — used to show a "From <name>" marker when
+   * the selected environment differs. Client-only, never persisted. */
+  sentEnvironment?: { id: string; name: string } | null
 }
 
 /** What became of the History row one Send of a History tab tried to save, keyed to the request it sent
@@ -56,7 +59,7 @@ interface ExecutionState {
   historySaves: Record<string, HistorySave>
   setHistorySave: (tabId: string, save: HistorySave) => void
   setLoading: (tabId: string) => void
-  setSuccess: (tabId: string, response: ExecutionResponse) => void
+  setSuccess: (tabId: string, response: ExecutionResponse, sentEnvironment?: { id: string; name: string } | null) => void
   /** Records the extraction rules whose value the last Send actually saved. */
   setAppliedRules: (tabId: string, rules: ChainRule[]) => void
   setError: (tabId: string, error: string) => void
@@ -91,11 +94,11 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       },
     })),
 
-  setSuccess: (tabId, response) =>
+  setSuccess: (tabId, response, sentEnvironment) =>
     set((s) => ({
       tabs: {
         ...s.tabs,
-        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: [] },
+        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: [], sentEnvironment: sentEnvironment ?? null },
       },
     })),
 
@@ -123,6 +126,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedAt: previous?.lastExecutedAt ?? null,
           lastAppliedRules: previous?.lastAppliedRules,
           stopped: true,
+          sentEnvironment: previous?.sentEnvironment ?? null,
         },
       },
     })),

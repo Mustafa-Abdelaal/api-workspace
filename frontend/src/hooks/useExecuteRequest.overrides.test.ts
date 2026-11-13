@@ -231,6 +231,33 @@ describe('useExecuteRequest — personal variable overrides', () => {
     )
   })
 
+  it('stores the governing environment when one is selected', async () => {
+    useProjectEnvironment([])
+    captureTarget()
+    seedDraft(TARGET)
+
+    const { result } = await renderReady()
+    await act(async () => { await result.current.execute() })
+
+    expect(useExecutionStore.getState().tabs[TAB_ID].sentEnvironment).toEqual({ id: 'env-1', name: 'Staging' })
+  })
+
+  it('stores null sentEnvironment when no environment is selected', async () => {
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+    captureTarget()
+    seedDraft(TARGET)
+
+    const { result } = await renderReady()
+    await act(async () => { await result.current.execute() })
+
+    expect(useExecutionStore.getState().tabs[TAB_ID].sentEnvironment).toBeNull()
+  })
+
   describe('Login Token Automation with personal credentials', () => {
     const LOGIN_URL = 'https://api.example.com/login'
 

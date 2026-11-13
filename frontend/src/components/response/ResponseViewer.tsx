@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
 import { useMemo, useState } from 'react'
-import { Check, Copy, FoldVertical, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
+import { Check, Copy, FoldVertical, History, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -69,7 +69,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const { violations, checklist, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
-  const { environmentId } = useGoverningEnvironment(projectId)
+  const { environmentId, environment } = useGoverningEnvironment(projectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
   // no extra request. Only the root resource's fields are matched (see JsonTreeNode's
   // CONTRACT_FIELD_MAX_DEPTH), not nested resources it references.
@@ -218,6 +218,16 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <span className="font-mono text-muted-foreground" aria-label="Response size">
             {formatBodySize(response.body)}
           </span>
+          {tabExecution?.sentEnvironment && environmentId && tabExecution.sentEnvironment.id !== environmentId && (
+            <span
+              className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
+              aria-label="Sent with another environment"
+              title={`Sent with ${tabExecution.sentEnvironment.name}; ${environment?.name ?? 'another environment'} is selected now`}
+            >
+              <History size={12} aria-hidden="true" />
+              From {tabExecution.sentEnvironment.name}
+            </span>
+          )}
           {showTreeControls && (
             <>
               <button
