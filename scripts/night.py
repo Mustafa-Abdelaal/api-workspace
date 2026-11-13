@@ -1,0 +1,1753 @@
+#!/usr/bin/env python3
+"""Overnight scheduler: runs a queue of items through lanes with no long-lived Claude coordinator.
+
+  scripts/night.py start <queue file | item ids...> [--lanes N]   preflight, then the loop in the background
+  scripts/night.py status [--run ID]                              one paragraph: done, in flight, parked, lanes,
+                                                                  memory, pause, spend
+  scripts/night.py resume [--run ID]                              continue after a shutdown or crash (safe while
+                                                                  the loop runs: it says so and exits)
+  scripts/night.py stop [--run ID]                                start no new step, let running ones end, exit
+  scripts/night.py finish [--no-push] [--no-wait] [--run ID]      the owner's "finish only what you started": no
+                                                                  new item; in-flight items end their rounds (a
+                                                                  mid-build item with at least half its tasks ticked
+                                                                  gets one Sonnet pickup, below that it is parked);
+                                                                  then the full check run, the live UI walk, the
+                                                                  closing commit, the push to origin/main if the
+                                                                  full run is green, housekeeping, and the report
+  scripts/night.py status --report                                the morning report (REPORT.md in the run folder)
+
+A run whose queue runs out closes by itself the same way, without the push: `finish` then only pushes. The
+push triggers the production deploy, so it never happens without `finish`.
+
+The script runs no model itself. Per item it starts mechanical steps (scripts/lane.sh, git), free-model steps
+(scripts/free-agent-run.sh) and short one-shot Claude runs (`claude -p`, fixed prompt files in
+scripts/night/prompts/, a hard budget cap each), and records what each did. Design: docs/plans/overnight-v2.md
+sections 4-6; how to use it: .claude/skills/night/SKILL.md.
+
+Per item: lane -> plan (Sonnet; skipped when docs/plans/<id>.md exists) -> build (free model) -> Opus review
+-> fix (the free agent, then a Sonnet worker) -> narrow Opus re-review -> squash -> land on local main.
+A free build that can't finish goes to one Sonnet pickup worker; a keep item goes straight to one.
+
+State: $(git rev-parse --git-common-dir)/night/<run-id>/ (run.json, items/<id>/item.json, one spec, log and
+result file per step). Every step is a detached process (`night.py _step <spec>`) that writes its result
+file when it ends, so the loop (and `resume` after a reboot) can tell a finished step from one that died.
+
+Queue file: one item per line, `<id> [keep] [- <statement>] [after: <id>,<id>]`; blank lines and # comments are
+skipped. `keep` = never the free agent (auth, tenancy, proxy, credentials, shared migrations, public contracts,
+the workflow, constraint docs). Without a statement the item is looked up by id in docs/backlog.md.
+
+Env: NIGHT_TICK (seconds between loop ticks, 20), NIGHT_DIR (state root), NIGHT_FAKE=1 (fake runners: no git,
+Docker, OpenCode or Claude; see scripts/night/test_night.py), NIGHT_CO_AUTHOR (the commit trailer).
+"""
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import shutil
+import signal
+import string
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve()
+PROMPTS = SCRIPT.parent / 'night' / 'prompts'
+FAKE = os.environ.get('NIGHT_FAKE') == '1'
+TICK = float(os.environ.get('NIGHT_TICK', '20'))
+CO_AUTHOR = os.environ.get('NIGHT_CO_AUTHOR', 'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>')
+
+MAX_LANES = 6
+LANE_MB, RESERVE_MB = 1434, 3072          # docs/plans/overnight-v2.md section 5 (same numbers as scripts/lane.sh)
+YOUNG_LANE_S = 600                        # a lane cut this recently doesn't show its memory yet: count it
+LOAD_MAX = 7.0                            # no new lane while the 5-minute load average is above this
+CLAUDE_MAX = 2                            # Opus/Sonnet runs at once, so parallel reviews don't drain the window
+STEP_TRIES = 3                            # a step that dies without a result is restarted, at most this often
+BACKOFF_MIN = (10, 20, 40, 60)            # usage-limit pause when the reset time can't be read
+LIMIT_WAIT_S, LIMIT_WAITS = 1800, 2       # every free model at its limit and the tree clean: wait, then retry
+LAND_RETRY_S = 120
+
+WORKER_TOOLS = ','.join(['Bash(git add *)', 'Bash(git commit *)', 'Bash(git rm *)', 'Bash(git mv *)',
+                         'Bash(git restore *)', 'Bash(scripts/lane.sh run *)', 'Bash(graphify *)'])
+# step: (model, budget cap in USD, permission mode, extra arguments). `--permission-prompts none` on every run:
+# anything that would prompt is denied (verified 2026-11-13: allow rules and the guard hook apply as in an
+# interactive session, a guard "ask" is denied instead of waiting, and --agent reviewer runs the reviewer).
+CLAUDE = {
+    'plan': ('sonnet', 1.0, 'acceptEdits', []),
+    'review': ('opus', 3.0, 'dontAsk', ['--agent', 'reviewer']),
+    'rereview': ('opus', 3.0, 'dontAsk', ['--agent', 'reviewer']),
+    'pickup': ('sonnet', 4.0, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
+    'fixer': ('sonnet', 4.0, 'acceptEdits', ['--allowedTools', WORKER_TOOLS]),
+    'walk': ('sonnet', 4.0, 'dontAsk', ['--allowedTools', 'mcp__playwright']),
+}
+ROLE = {'plan': 'planner', 'review': 'Opus review', 'rereview': 'Opus review', 'pickup': 'Sonnet worker',
+        'fixer': 'Sonnet worker', 'walk': 'UI walk'}
+GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
+# Later steps first, so items finish before new ones take the Claude slots.
+RANK = {'land': 9, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'recheck': 4, 'pickup': 3,
+        'build': 2, 'plan': 1}
+CODE_PREFIXES = ('backend/', 'frontend/', 'e2e/')
+
+
+# ---- small helpers ------------------------------------------------------------------------------------------
+
+def now():
+    return time.time()
+
+
+def hhmm(t):
+    return time.strftime('%H:%M', time.localtime(t))
+
+
+def load(path, default=None):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def save(path, data):
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    with open(tmp, 'w') as f:
+        json.dump(data, f, indent=1, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def tail(path, n=6000):
+    try:
+        with open(path, 'rb') as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - n))
+            return f.read().decode('utf-8', 'replace')
+    except FileNotFoundError:
+        return ''
+
+
+def boot_id():
+    try:
+        return Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    except OSError:
+        return ''
+
+
+def mem_avail_mb():
+    if FAKE and os.environ.get('NIGHT_FAKE_MEM_MB'):
+        return int(os.environ['NIGHT_FAKE_MEM_MB'])
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        if line.startswith('MemAvailable:'):
+            return int(line.split()[1]) // 1024
+    return 0
+
+
+def load5():
+    if FAKE and os.environ.get('NIGHT_FAKE_LOAD'):
+        return float(os.environ['NIGHT_FAKE_LOAD'])
+    return os.getloadavg()[1]
+
+
+def spawn(argv, cwd):
+    """Start argv detached (own session, so one killpg stops it and everything it started; no terminal, no
+    pipes). Returns its pid; reap() collects it when it exits."""
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.setsid()
+            os.chdir(cwd)
+            fd = os.open(os.devnull, os.O_RDWR)
+            for target in (0, 1, 2):
+                os.dup2(fd, target)
+            os.execv(argv[0], argv)
+        finally:
+            os._exit(127)
+    return pid
+
+
+def reap():
+    """Collect exited step wrappers (children of the loop), so a finished one is not a zombie that looks alive."""
+    while True:
+        try:
+            pid, _ = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError:
+            return
+        if pid == 0:
+            return
+
+
+def alive(run):
+    """True while the step process recorded in `run` is still running (same boot, same command, not a zombie)."""
+    if run.get('boot') != boot_id():
+        return False
+    pid = run['pid']
+    try:
+        os.kill(pid, 0)
+        stat = Path(f'/proc/{pid}/stat').read_text()
+        cmdline = Path(f'/proc/{pid}/cmdline').read_bytes().decode('utf-8', 'replace')
+    except (ProcessLookupError, PermissionError, FileNotFoundError):
+        return False
+    return stat.rsplit(')', 1)[1].split()[0] != 'Z' and run['spec'] in cmdline
+
+
+def code_files(paths):
+    return {p for p in paths if p.startswith(CODE_PREFIXES)}
+
+
+def lane_name(item_id, taken):
+    base = re.sub(r'[^a-z0-9-]+', '-', item_id.lower()).strip('-')[:26] or 'item'
+    name, n = base, 2
+    while name in taken:
+        name, n = f'{base}-{n}', n + 1
+    return name
+
+
+def render(template, **values):
+    return string.Template((PROMPTS / f'{template}.md').read_text()).safe_substitute(**values)
+
+
+def parse_queue(lines):
+    items = []
+    for raw in lines:
+        line = re.sub(r'#.*', '', raw).strip()
+        line = re.sub(r'^([-*]|\d+[.)])\s+', '', line)
+        if not line:
+            continue
+        after = []
+        m = re.search(r'[\[(]?\bafter:\s*([^\])]+)[\])]?\s*$', line, re.I)
+        if m:
+            after = [a.strip() for a in re.split(r'[,\s]+', m.group(1)) if a.strip()]
+            line = line[:m.start()].strip()
+        m = re.match(r'^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+(keep)\b)?\s*(?:[-:—]\s*)?(.*)$', line)
+        if not m:
+            raise SystemExit(f'night: cannot read queue line: {raw.strip()}')
+        items.append({'id': m.group(1), 'keep': bool(m.group(2)), 'statement': m.group(3).strip(), 'after': after})
+    seen = set()
+    for it in items:
+        if it['id'] in seen:
+            raise SystemExit(f'night: item {it["id"]} is in the queue twice')
+        seen.add(it['id'])
+    return items
+
+
+def plan_header(text):
+    """(planned-against, touches, ui) from a plan file, or None when the runner would refuse it."""
+    base = re.search(r'^Planned against:\s*([0-9a-f]{7,40})', text, re.M)
+    touches = re.search(r'^Touches:\s*(.+)$', text, re.M)
+    if not base or not touches:
+        return None
+    ui = re.search(r'\bUI:\s*(yes|no)\b', text, re.I)
+    return base.group(1), [p.strip() for p in touches.group(1).split(',') if p.strip()], \
+        bool(ui and ui.group(1).lower() == 'yes')
+
+
+def verdict(text):
+    m = re.search(r'^\W*Verdict:\W*(APPROVE|CHANGES REQUESTED)', text, re.M | re.I)
+    return m.group(1).upper() if m else None
+
+
+def worker_outcome(text):
+    m = re.findall(r'^\W*(DONE|PARKED|FAILED):\s*(.*)$', text, re.M)
+    return (m[-1][0], m[-1][1].strip()) if m else (None, '')
+
+
+# ---- the step wrapper -----------------------------------------------------------------------------------------
+
+def parse_claude_log(path):
+    """Result text, cost and usage-limit state from a `claude -p --output-format stream-json --verbose` log."""
+    rate, result, other = None, None, []
+    with open(path, errors='replace') as f:
+        for line in f:
+            try:
+                e = json.loads(line)
+            except json.JSONDecodeError:
+                other.append(line)
+                continue
+            if e.get('type') == 'rate_limit_event':
+                rate = e.get('rate_limit_info') or rate
+            elif e.get('type') == 'result':
+                result = e
+    text = (result or {}).get('result') or ''.join(other[-40:])
+    failed = result is None or bool(result.get('is_error'))
+    out = {'text': text[-12000:], 'cost': float((result or {}).get('total_cost_usd') or 0),
+           'error': failed, 'subtype': (result or {}).get('subtype', 'no result')}
+    limited = rate and rate.get('status') not in (None, 'allowed', 'allowed_warning')
+    if failed and (limited or re.search(r'usage limit|hit your limit|limit reached|rate limit', text, re.I)):
+        reset = (rate or {}).get('resetsAt')
+        if not reset:
+            m = re.search(r'\|(\d{10})\b', text)
+            reset = int(m.group(1)) if m else None
+        out.update(limit=True, reset=reset, limit_source='event' if limited else 'text')
+    return out
+
+
+def cmd_step(spec_path):
+    """`night.py _step <spec>`: run one step's command, then write its result file. Killed = no result file."""
+    spec = load(spec_path)
+    env = dict(os.environ, **spec.get('env', {}))
+    # A run started from inside a Claude Code session must not hand that session's project dir to a step in a
+    # lane: the guard hook reads CLAUDE_PROJECT_DIR. Each `claude -p` sets its own.
+    for k in ('CLAUDECODE', 'CLAUDE_PROJECT_DIR'):
+        env.pop(k, None)
+    env['NIGHT_STEP'] = '1'      # a worker or reviewer may not start, finish (push) or stop a run
+    stdin = open(spec['stdin']) if spec.get('stdin') else subprocess.DEVNULL
+    with open(spec['log'], 'ab') as log:
+        proc = subprocess.Popen(spec['cmd'], cwd=spec['cwd'], env=env, stdin=stdin, stdout=log,
+                                stderr=subprocess.STDOUT)
+        rc = proc.wait()
+    res = {'rc': rc, 'ended': now()}
+    if spec['kind'] == 'claude':
+        res.update(parse_claude_log(spec['log']))
+    else:
+        res['text'] = tail(spec['log'])
+    save(spec['result'], res)
+
+
+# ---- environments: the real one and the fake one the tests use ----------------------------------------------
+
+class RealEnv:
+    def __init__(self, run):
+        self.root = Path(run['main_root'])
+        self.common = Path(run['common'])
+
+    def sh(self, cmd, cwd=None, check=False, timeout=None):
+        p = subprocess.run(cmd, cwd=cwd or self.root, capture_output=True, text=True, timeout=timeout)
+        if check and p.returncode != 0:
+            raise RuntimeError(f'{" ".join(cmd)}: {(p.stdout + p.stderr).strip()[-400:]}')
+        return p
+
+    def git(self, *args, cwd=None):
+        return self.sh(['git', *args], cwd=cwd, check=True).stdout.strip()
+
+    def main_head(self):
+        return self.git('rev-parse', 'main')
+
+    def lane_exists(self, lane):
+        return self.sh(['git', 'show-ref', '--verify', '-q', f'refs/heads/lane/{lane}']).returncode == 0 \
+            or Path(self.sh(['scripts/lane.sh', 'path', lane]).stdout.strip() or '/nonexistent').exists()
+
+    def lane_new(self, lane):
+        p = self.sh(['scripts/lane.sh', 'new', lane])
+        if p.returncode != 0:
+            raise RuntimeError((p.stdout + p.stderr).strip()[-400:])
+        return self.sh(['scripts/lane.sh', 'path', lane], check=True).stdout.strip()
+
+    def lane_head(self, d):
+        return self.git('rev-parse', 'HEAD', cwd=d)
+
+    def lane_dirty(self, d):
+        return bool(self.git('status', '--porcelain', '--untracked-files=no', cwd=d))
+
+    def lane_ff(self, d):
+        self.git('merge', '-q', '--ff-only', 'main', cwd=d)
+
+    def lane_reset_soft(self, d, sha):
+        self.git('reset', '-q', '--soft', sha, cwd=d)
+
+    def first_message(self, d, start):
+        first = self.git('rev-list', '--reverse', f'{start}..HEAD', cwd=d).splitlines()
+        return self.git('log', '-1', '--format=%B', first[0], cwd=d) if first else ''
+
+    def changed(self, d, start):
+        return self.git('diff', '--name-only', f'{start}..HEAD', cwd=d).splitlines()
+
+    def lane_rm(self, lane, d, item_id):
+        plan = Path(d) / 'docs' / 'plans' / f'{item_id}.md'
+        if plan.exists() and not self.sh(['git', 'ls-files', '--error-unmatch', str(plan)], cwd=d).stdout:
+            plan.unlink()   # the run's own untracked copy; lane.sh rm refuses a lane with untracked files
+        p = self.sh(['scripts/lane.sh', 'rm', lane])
+        return p.returncode, (p.stdout + p.stderr).strip()
+
+    def commit_text(self, sha, fmt='%B'):
+        return self.git('log', '-1', f'--format={fmt}', sha)
+
+    def ensure_idle(self, lane=None, d=None):
+        """No OpenCode run may still work in the tree before anyone else touches it (free-agent-run skill)."""
+        env = dict(os.environ, FREE_AGENT_LANE=lane) if lane else None
+        p = subprocess.run(['scripts/free-agent-run.sh', '--ensure-idle'], cwd=d or self.root, env=env,
+                           capture_output=True, text=True)
+        if 'IDLE' not in p.stdout:
+            raise RuntimeError(f'OpenCode is not idle{f" in lane {lane}" if lane else ""}: '
+                               f'{(p.stdout + p.stderr).strip()[-300:]}')
+
+    def restore_stash(self, stash, start_head):
+        """Pop the owner's stash (by its recorded hash) unless it overlaps what landed. Returns (restored, note)."""
+        refs = self.git('stash', 'list', '--format=%gd %H').splitlines()
+        ref = next((r.split()[0] for r in refs if r.endswith(stash['hash'] or '-')), None)
+        if not ref:
+            return False, f'the stash "{stash["message"]}" ({stash["hash"]}) is gone; nothing restored'
+        mine = set(self.git('stash', 'show', '--include-untracked', '--name-only', ref).splitlines())
+        landed = set(self.git('diff', '--name-only', f'{start_head}..main').splitlines())
+        if mine & landed:
+            return False, (f'your stashed work overlaps files the run changed ({", ".join(sorted(mine & landed)[:5])}); '
+                           f'it is still in {ref} ("{stash["message"]}"): git stash pop --index {ref}')
+        p = self.sh(['git', 'stash', 'pop', '--index', ref])
+        if p.returncode != 0:
+            return False, f'git stash pop --index {ref} failed ({(p.stdout + p.stderr).strip()[-200:]}); the stash is kept'
+        return True, f'your uncommitted work is back ({stash["files"]} file(s))'
+
+    def stop_stack(self):
+        self.sh(['docker', 'compose', 'stop'])
+
+    def push(self, sha):
+        p = self.sh(['git', 'push', 'origin', f'{sha}:refs/heads/main'])
+        return p.returncode, (p.stdout + p.stderr).strip()
+
+    def runner_state(self, lane):
+        return self.common / 'free-agent' / 'lanes' / lane
+
+    def runner_phase(self, lane, item_id):
+        """free-agent-run.sh's current phase (agent, verify, ended...) from its status file, '' when unknown."""
+        try:
+            text = (self.runner_state(lane) / f'{item_id}.run').read_text()
+        except FileNotFoundError:
+            return ''
+        m = re.search(r'^phase=(\S*)', text, re.M)
+        return m.group(1) if m else ''
+
+    def index_clean(self):
+        return self.sh(['git', 'diff', '--cached', '--quiet']).returncode == 0
+
+    def progress(self, lane, item_id):
+        try:
+            text = (self.runner_state(lane) / f'{item_id}.progress.md').read_text()
+        except FileNotFoundError:
+            return 0, 0
+        done = len(re.findall(r'^\s*- \[[xX]\]', text, re.M))
+        return done, done + len(re.findall(r'^\s*- \[ \]', text, re.M))
+
+    def free_models(self, ordinal):
+        """The ranked free models, starting with one provider on even lanes and the other on odd ones, so one
+        provider's outage or rate limit doesn't stall every lane (overnight-v2 section 5)."""
+        path = self.root / 'docs' / 'plans' / 'free-models.txt'
+        models = [m for m in (re.sub(r'#.*', '', l).strip() for l in path.read_text().splitlines()) if m]
+        first = 'openrouter/' if ordinal % 2 else 'opencode/'
+        return '\n'.join([m for m in models if m.startswith(first)] + [m for m in models if not m.startswith(first)])
+
+    def claude_cmd(self, step):
+        model, cap, mode, extra = CLAUDE[step]
+        return ['claude', '-p', '--model', model, '--max-budget-usd', str(cap), '--permission-mode', mode,
+                '--permission-prompts', 'none', '--output-format', 'stream-json', '--verbose',
+                '--no-session-persistence', *extra]
+
+
+class FakeEnv(RealEnv):
+    """NIGHT_FAKE=1: lanes are folders, heads are labels in fake-env.json, and every step runs `night.py _fake`,
+    which plays the outcome scripted in <run>/fake.json (scripts/night/test_night.py)."""
+
+    def __init__(self, run):
+        super().__init__(run)
+        self.dir = Path(run['dir'])
+
+    def state(self, change=None):
+        with open(self.dir / 'fake-env.lock', 'w') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            s = load(self.dir / 'fake-env.json', {'main': 'm0', 'lanes': {}, 'calls': []})
+            if change:
+                change(s)
+                save(self.dir / 'fake-env.json', s)
+            return s
+
+    def call(self, *what):
+        self.state(lambda s: s['calls'].append(' '.join(what)))
+
+    def main_head(self):
+        return self.state()['main']
+
+    def lane_exists(self, lane):
+        return lane in self.state()['lanes']
+
+    def lane_new(self, lane):
+        fail = os.environ.get('NIGHT_FAKE_LANE_FAIL')
+        if fail and lane in fail.split(','):
+            raise RuntimeError('fake: lane.sh new failed')
+        d = self.dir / 'fake-lanes' / lane
+        (d / 'docs' / 'plans').mkdir(parents=True, exist_ok=True)
+        self.state(lambda s: s['lanes'].__setitem__(lane, {'head': s['main'], 'dirty': False, 'n': 0}))
+        self.call('lane-new', lane)
+        return str(d)
+
+    def lane_of(self, d):
+        return Path(d).name
+
+    def lane_head(self, d):
+        return self.state()['lanes'][self.lane_of(d)]['head']
+
+    def lane_dirty(self, d):
+        return self.state()['lanes'][self.lane_of(d)]['dirty']
+
+    def lane_ff(self, d):
+        self.state(lambda s: s['lanes'][self.lane_of(d)].__setitem__('head', s['main']))
+
+    def lane_reset_soft(self, d, sha):
+        def ch(s):
+            s['lanes'][self.lane_of(d)].update(head=sha, dirty=True)
+        self.state(ch)
+        self.call('reset-soft', self.lane_of(d), sha)
+
+    def first_message(self, d, start):
+        return 'Fake change\n\nVerification: x\nDecisions:\n- none\nDocs: none\n'
+
+    def commit_text(self, sha, fmt='%B'):
+        return 'Fake change' if fmt == '%s' else 'Fake change\n\nDecisions:\n- picked the fake way\nDocs: none\n'
+
+    def ensure_idle(self, lane=None, d=None):
+        self.call('ensure-idle', lane or 'main')
+
+    def restore_stash(self, stash, start_head):
+        self.call('stash-pop', stash['message'])
+        return True, f'your uncommitted work is back ({stash["files"]} file(s))'
+
+    def stop_stack(self):
+        self.call('stack-stop')
+
+    def push(self, sha):
+        self.state(lambda s: s.__setitem__('pushed', sha))
+        self.call('push', sha)
+        return 0, 'pushed'
+
+    def changed(self, d, start):
+        return ['frontend/src/fake.tsx']
+
+    def lane_rm(self, lane, d, item_id):
+        self.state(lambda s: s['lanes'].pop(lane, None))
+        shutil.rmtree(d, ignore_errors=True)
+        self.call('lane-rm', lane)
+        return 0, f'lane {lane}: removed'
+
+    def runner_state(self, lane):
+        p = self.dir / 'fake-runner' / lane
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    def progress(self, lane, item_id):
+        return tuple(self.state()['lanes'].get(lane, {}).get('ticks', (0, 0)))
+
+    def runner_phase(self, lane, item_id):
+        return self.state()['lanes'].get(lane, {}).get('phase', '')
+
+    def index_clean(self):
+        return not self.state().get('staged')
+
+    def free_models(self, ordinal):
+        return 'fake/model-free'
+
+    def claude_cmd(self, step):
+        return ['claude-fake', step]
+
+
+FAKE_DEFAULTS = {
+    'plan': {'text': 'FIT: free\nplan written', 'plan': True},
+    'build': {'rc': 0, 'text': 'OK {id} start=x model=fake/model-free session=s1', 'commit': True},
+    'recheck': {'rc': 0},
+    'review': {'text': '## Review\n\nVerdict: APPROVE\n'},
+    'rereview': {'text': '## Review\n\nVerdict: APPROVE\n'},
+    'fix': {'rc': 0, 'text': 'OK {id} fix', 'commit': True},
+    'pickup': {'text': 'DONE: abc', 'commit': True},
+    'fixer': {'text': 'DONE: abc', 'commit': True},
+    'squash': {'rc': 0, 'commit': True},
+    'land': {'rc': 0, 'text': 'LANDED'},
+    'full': {'rc': 0, 'text': 'verify: all green'},
+    'walk': {'text': 'OK'},
+    'closecommit': {'rc': 0},
+    'push': {'rc': 0},
+    'graphify': {'rc': 0},
+}
+
+
+def cmd_fake(run_dir, item_id, step, lane):
+    """`night.py _fake <run dir> <item> <step> <lane>`: the outcome fake.json scripts for the n-th launch of this
+    step (a list per item and step; the last entry repeats), else FAKE_DEFAULTS (NIGHT_FAKE=1). The launch is
+    counted before anything else, so a killed or usage-limited launch still moves on to the next entry."""
+    run_dir = Path(run_dir)
+    env = FakeEnv(load(run_dir / 'run.json'))
+    key = f'{item_id} {step}'
+    n = env.state(lambda s: s.setdefault('launches', {}).__setitem__(key, s['launches'].get(key, 0) + 1)) \
+        ['launches'][key] - 1
+    script =(load(run_dir / 'fake.json', {}).get(item_id) or {}).get(step)
+    out = dict(FAKE_DEFAULTS.get(step, {'rc': 0}), **(script[min(n, len(script) - 1)] if script else {}))
+
+    def effects(s):
+        ln = s['lanes'].get(lane)
+        if ln is not None:
+            if out.get('commit'):
+                ln['head'], ln['dirty'] = f'{lane}-{step}-{n + 1}', False
+            if 'dirty' in out:
+                ln['dirty'] = out['dirty']
+            if 'ticks' in out:
+                ln['ticks'] = out['ticks']
+            if step == 'land' and out.get('rc', 0) == 0:
+                s['main'] = ln['head']
+        if step == 'closecommit' and out.get('rc', 0) == 0:
+            s['main'] = f'close-{n + 1}'
+        if step == 'push' and out.get('rc', 0) == 0:
+            s['pushed'] = s['main']
+        s['calls'].append(f'step {item_id} {step}')
+    time.sleep(out.get('sleep', 0))
+    env.state(effects)
+    if out.get('plan'):
+        (run_dir / 'fake-lanes' / lane / 'docs' / 'plans' / f'{item_id}.md').write_text(
+            f'# {item_id}\nPlanned against: abc1234\nTouches: {out.get("touches", f"frontend/src/{item_id}.tsx")}\n'
+            'Size: S    UI: yes\n')
+    text = out.get('text', '').replace('{id}', item_id)
+    if step in CLAUDE:
+        if out.get('limit'):
+            print(json.dumps({'type': 'rate_limit_event', 'rate_limit_info': {
+                'status': 'rejected', 'resetsAt': int(now() + out['limit'])}}))
+        print(json.dumps({'type': 'result', 'result': text, 'total_cost_usd': out.get('cost', 0.1),
+                          'is_error': bool(out.get('limit') or out.get('error'))}))
+    else:
+        print(text)
+    sys.exit(out.get('rc', 0))
+
+
+# ---- the scheduler -------------------------------------------------------------------------------------------
+
+class Night:
+    def __init__(self, run_dir, env=None):
+        self.dir = Path(run_dir)
+        self.run = load(self.dir / 'run.json')
+        self.items = {i: load(self.dir / 'items' / i / 'item.json') for i in self.run['items']}
+        self.env = env or (FakeEnv(self.run) if self.run.get('fake') else RealEnv(self.run))
+
+    # -- bookkeeping
+    def save(self):
+        for it in self.items.values():
+            save(self.dir / 'items' / it['id'] / 'item.json', it)
+        save(self.dir / 'run.json', self.run)
+
+    def event(self, it, text):
+        line = f'{hhmm(now())} {it["id"] if it else "run"}: {text}'
+        if it is not None:
+            it.setdefault('log', []).append(line)
+        with open(self.dir / 'events.log', 'a') as f:
+            f.write(line + '\n')
+
+    def idir(self, it):
+        return self.dir / 'items' / it['id']
+
+    def active(self):
+        return [it for it in self.items.values() if it['state'] == 'active']
+
+    def lanes_in_use(self):
+        return [it for it in self.active() if it.get('lane')]
+
+    def claude_running(self):
+        return sum(1 for it in self.active() if it.get('running') and it['running']['step'] in CLAUDE)
+
+    def paused(self, t):
+        return self.run.get('pause_until', 0) > t
+
+    def park(self, it, reason):
+        if it.get('running'):
+            self.kill(it)
+        it.update(state='parked', reason=reason, next=None, running=None)
+        self.event(it, f'PARKED: {reason}')
+
+    # -- the loop body
+    def tick(self, t=None):
+        """One pass: collect finished or dead steps, start what can start. True when the loop may exit."""
+        t = t or now()
+        reap()
+        stop = (self.dir / 'STOP').exists()
+        avail, lanes = mem_avail_mb(), len(self.lanes_in_use())
+        peak = self.run.setdefault('peak', {'min_avail_mb': avail, 'max_lanes': 0})
+        peak['min_avail_mb'] = min(peak['min_avail_mb'], avail)
+        peak['max_lanes'] = max(peak['max_lanes'], lanes)
+        close = self.run.get('close')
+        for it in self.active() + ([close] if close else []):
+            if it.get('running'):
+                self.check(it)
+        if not stop:
+            self.park_orphans()
+            if self.finishing():
+                self.wind_down()
+            ready = [it for it in self.active() if not it.get('running') and it.get('next')
+                     and it.get('wait_until', 0) <= t]
+            for it in sorted(ready, key=lambda i: -RANK.get(i['next'], 0)):
+                self.try_start(it, t)
+            if not self.finishing():
+                self.start_new(t)
+            if all(it['state'] in ('landed', 'parked') for it in self.items.values()) \
+                    and self.run.get('phase') != 'closed':
+                self.close_tick(t)
+        self.run['heartbeat'] = t
+        self.save()
+        running = any(it.get('running') for it in self.items.values()) \
+            or bool((self.run.get('close') or {}).get('running'))
+        if stop:
+            return not running
+        return self.run.get('phase') == 'closed'
+
+    # -- finish: "finish only what you started"
+    def finishing(self):
+        return load(self.dir / 'FINISH') if (self.dir / 'FINISH').exists() else None
+
+    def has_work(self, it):
+        d = it.get('lane_dir')
+        return bool(d and (self.env.lane_dirty(d) or self.env.lane_head(d) != it.get('start', it.get('base'))))
+
+    def park_untouched(self, it, reason):
+        """Park an item that never got going, and remove its lane when nothing is in it."""
+        self.park(it, reason)
+        if it.get('lane') and not self.has_work(it):
+            code, out = self.env.lane_rm(it['lane'], it['lane_dir'], it['id'])
+            if code == 0:
+                it['lane_removed'] = True
+
+    def wind_down(self):
+        """No new item; items with a commit or in review finish their rounds; a mid-build item with at least half
+        its tasks ticked gets one Sonnet pickup, below that it is parked with its work kept in its lane."""
+        for it in self.items.values():
+            if it['state'] == 'queued':
+                self.park(it, 'not started: the run was finishing')
+                continue
+            if it['state'] != 'active' or it.get('finish_decided'):
+                continue
+            r = it.get('running')
+            step = r['step'] if r else it.get('next')
+            if step == 'plan' or (step == 'build' and not r) or (step == 'pickup' and not r and not self.has_work(it)
+                                                                  and not it.get('start')):
+                self.park_untouched(it, 'not started: the run was finishing')
+            elif step == 'build' and (self.env.lane_head(it['lane_dir']) != it['start']
+                                      or self.env.runner_phase(it['lane'], it['id']) == 'verify'):
+                # The agent has committed and the runner is checking it (it moves HEAD back to the start commit
+                # while verify.sh runs, so HEAD alone can't tell): let it end.
+                it['finish_decided'] = True
+            elif step == 'build':
+                done, total = self.env.progress(it['lane'], it['id'])
+                it.update(finish_decided=True, finish_progress=[done, total],
+                          stopping='pickup' if total and done * 2 >= total else 'park')
+                self.event(it, f'finishing: build stopped at {done} of {total} tasks; '
+                               f'{"Sonnet pickup" if it["stopping"] == "pickup" else "parked"}')
+                self.kill(it)
+            else:
+                it['finish_decided'] = True
+
+    # -- close: full run, UI walk, closing commit, push, housekeeping, report
+    def close_tick(self, t):
+        c = self.run.get('close')
+        if c is None:
+            c = self.run['close'] = {'id': '_close', 'lane': '-', 'lane_dir': self.run['main_root'], 'state': 'active',
+                                     'next': None, 'running': None, 'tries': {}, 'done': []}
+            (self.dir / 'items' / '_close').mkdir(exist_ok=True)
+            self.run['phase'] = 'closing'
+            self.event(None, 'every item landed or parked; closing')
+        if c.get('running'):
+            return
+        if c.get('next') == 'walk' and self.finishing() and self.paused(t):
+            c['next'] = None      # the walk hit the limit itself: let the skip rule below drop it
+        if not c.get('next'):
+            c['next'] = self.next_close_step(c, t)
+            if c['next'] is None:
+                self.finalize()
+                return
+        self.try_start(c, t)
+
+    def landed(self):
+        return [it for it in self.items.values() if it['state'] == 'landed']
+
+    def next_close_step(self, c, t):
+        landed, fin, full = self.landed(), self.finishing(), self.run.get('full', {})
+        seq = []
+        if landed:
+            seq += ['full'] + (['walk'] if any(it.get('ui') for it in landed) else [])
+            if full.get('green'):
+                seq.append('closecommit')
+            if fin and not fin.get('no_push') and self.run.get('close_commit'):
+                seq.append('push')
+            seq.append('graphify')
+        for step in seq:
+            if step in c['done']:
+                continue
+            if step == 'walk' and fin and self.paused(t):
+                c['done'].append('walk')
+                self.run['walk'] = f'not run: Claude steps were paused (usage limit) until {hhmm(self.run["pause_until"])}'
+                continue
+            if step == 'closecommit' and not self.env.index_clean():
+                c['done'].append('closecommit')
+                self.run.setdefault('notes', []).append(
+                    'no closing commit and no push: something was staged in the main checkout that the run did not '
+                    'stage, and the closing commit would have taken it along')
+                continue
+            return step
+        return None
+
+    def close_done(self, c, step):
+        c['done'].append(step)
+        c['next'] = None
+
+    def after_full(self, c, rc, text, res):
+        self.run['full'] = {'green': rc == 0, 'tail': text.strip()[-1500:]}
+        self.event(None, f'full run {"green" if rc == 0 else "RED"}')
+        self.close_done(c, 'full')
+
+    def after_walk(self, c, rc, text, res):
+        self.run['walk'] = text.strip()[-2500:] or f'no reply ({res.get("subtype")})'
+        self.close_done(c, 'walk')
+
+    def after_closecommit(self, c, rc, text, res):
+        if rc == 0:
+            self.run['close_commit'] = self.env.main_head()
+        else:
+            self.run.setdefault('notes', []).append(f'the closing commit failed: {text.strip()[-300:]}')
+        self.close_done(c, 'closecommit')
+
+    def after_push(self, c, rc, text, res):
+        self.run['push'] = {'ok': rc == 0, 'head': self.run['close_commit'], 'text': text.strip()[-500:]}
+        self.event(None, f'push {"done" if rc == 0 else "FAILED"}')
+        self.close_done(c, 'push')
+
+    def after_graphify(self, c, rc, text, res):
+        if rc != 0:
+            self.run.setdefault('run_yourself', []).append(
+                'graphify update .   # the run skipped it: ' + ('it timed out' if rc == 124 else f'exit {rc}'))
+        self.close_done(c, 'graphify')
+
+    def finalize(self):
+        notes = self.run.setdefault('notes', [])
+        try:
+            self.env.ensure_idle()
+        except RuntimeError as e:
+            notes.append(str(e))
+        stash = self.run.get('stash')
+        if stash and not stash.get('restored'):
+            ok, note = self.env.restore_stash(stash, self.run.get('start_head', 'main'))
+            stash['restored'] = ok
+            notes.append(note)
+            if not ok:
+                self.run.setdefault('run_yourself', []).append(f'# {note}')
+        if self.run.get('stack_started'):
+            self.env.stop_stack()
+            notes.append('stopped the Docker stack the run had started')
+        self.run.update(phase='closed', closed_at=now())
+        self.event(None, 'closed')
+        (self.dir / 'REPORT.md').write_text(self.report())
+
+    def park_orphans(self):
+        """Queued items whose dependency was parked can never start: park them (and say why)."""
+        for it in self.items.values():
+            if it['state'] != 'queued':
+                continue
+            for dep in it.get('after', []):
+                d = self.items.get(dep)
+                if d is not None and d['state'] == 'parked':
+                    self.park(it, f'depends on {dep}, which was parked')
+                    break
+
+    def startable(self, t):
+        out = []
+        for it in self.items.values():
+            if it['state'] != 'queued' or it.get('wait_until', 0) > t:
+                continue
+            if all(self.items.get(d) is None or self.items[d]['state'] == 'landed' for d in it.get('after', [])):
+                out.append(it)
+        return out
+
+    def lane_room(self, t):
+        if len(self.lanes_in_use()) >= self.run['settings']['lanes']:
+            return False
+        if load5() > LOAD_MAX:
+            return False
+        young = sum(1 for it in self.lanes_in_use() if it.get('lane_cut', 0) > t - YOUNG_LANE_S)
+        return (mem_avail_mb() - RESERVE_MB - LANE_MB * young) // LANE_MB >= 1
+
+    def start_new(self, t):
+        for it in self.startable(t):
+            if not it.get('keep') and self.run.get('free_wait_until', 0) > t:
+                continue
+            if not self.lane_room(t):
+                return
+            taken = {i.get('lane') for i in self.items.values()} | set(self.run.get('lanes_used', []))
+            lane = lane_name(it['id'], taken)
+            while self.env.lane_exists(lane):
+                taken.add(lane)
+                lane = lane_name(it['id'], taken)
+            try:
+                d = self.env.lane_new(lane)
+            except (RuntimeError, OSError) as e:
+                it['lane_failures'] = it.get('lane_failures', 0) + 1
+                if it['lane_failures'] >= STEP_TRIES:
+                    self.park(it, f'could not cut a lane: {e}')
+                else:
+                    it['wait_until'] = t + 300
+                    self.event(it, f'could not cut a lane ({e}); retrying in 5 minutes')
+                return
+            self.run.setdefault('lanes_used', []).append(lane)
+            it.update(state='active', lane=lane, lane_dir=d, lane_cut=t, ordinal=len(self.run['lanes_used']) - 1,
+                      base=self.env.lane_head(d))
+            if it.get('keep'):
+                it['next'] = 'pickup'
+            elif (self.idir(it) / 'plan.md').exists():
+                it['next'] = 'build'
+            else:
+                it['next'] = 'plan'
+            self.event(it, f'lane {lane} cut at {it["base"][:9]}; next: {it["next"]}')
+
+    # -- running steps
+    def check(self, it):
+        r = it['running']
+        res = load(r['result'])
+        if res is not None:
+            it['running'] = None
+            self.on_result(it, r['step'], res)
+        elif not alive(r):
+            it['running'] = None
+            self.on_died(it, r['step'])
+        else:
+            return
+        self.save()
+
+    def kill(self, it):
+        r = it.get('running')
+        if r and alive(r):
+            try:
+                os.killpg(r['pid'], signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+
+    def try_start(self, it, t):
+        step = it['next']
+        if step in CLAUDE and (self.paused(t) or self.claude_running() >= CLAUDE_MAX):
+            return
+        if step == 'build' and self.overlaps(it):
+            return
+        if step == 'land' and any(i.get('running') and i['running']['step'] == 'land' for i in self.active()):
+            return
+        try:
+            spec = self.spec(it, step)
+        except (RuntimeError, OSError) as e:
+            # Often short-lived (an OpenCode run still cleaning up): wait a minute, a few times, before parking.
+            it['prep_failures'] = it.get('prep_failures', 0) + 1
+            if it['id'] == '_close':
+                self.run.setdefault('notes', []).append(f'{step} skipped: {e}')
+                self.close_done(it, step)
+            elif it['prep_failures'] >= STEP_TRIES:
+                self.park(it, f'could not prepare {step}: {e}')
+            else:
+                it['wait_until'] = t + 60
+                self.event(it, f'could not prepare {step} ({e}); retrying in a minute')
+            return
+        it.pop('prep_failures', None)
+        self.launch(it, step, spec)
+        self.save()           # a tick that fails after this point must not launch the same step again
+
+    def overlaps(self, it):
+        mine = code_files(it.get('touches', []))
+        for other in self.active():
+            if other is not it and other.get('start') and mine & code_files(other.get('touches', [])):
+                if not it.get('overlap_noted'):
+                    it['overlap_noted'] = True
+                    self.event(it, f'waits for {other["id"]}: both change {", ".join(sorted(mine & code_files(other["touches"])))}')
+                return True
+        return False
+
+    def launch(self, it, step, spec):
+        tries = it.setdefault('tries', {})
+        tries[step] = tries.get(step, 0) + 1
+        it['seq'] = it.get('seq', 0) + 1     # never reused, so an old result file can't answer a new run
+        base = self.idir(it) / f'{it["seq"]:02d}-{step}'
+        spec.update(log=f'{base}.log', result=f'{base}.result.json', step=step)
+        if self.run.get('fake'):
+            spec['real_cmd'] = spec['cmd']
+            spec['cmd'] = [sys.executable, str(SCRIPT), '_fake', str(self.dir), it['id'], step, it['lane']]
+        save(f'{base}.spec.json', spec)
+        pid = spawn([sys.executable, str(SCRIPT), '_step', f'{base}.spec.json'], self.run['main_root'])
+        it['running'] = {'step': step, 'pid': pid, 'boot': boot_id(), 'spec': f'{base}.spec.json',
+                         'result': spec['result'], 'started': now()}
+        it.pop('overlap_noted', None)
+        self.event(it, f'{step} started (try {tries[step]})')
+
+    def claude_spec(self, it, step, prompt):
+        path = self.idir(it) / f'{step}.prompt.md'
+        path.write_text(prompt)
+        # The plan copy, findings and the runner's progress file live under the git dir, outside the lane's tree.
+        dirs = [str(self.dir)] + ([str(self.env.runner_state(it['lane']))] if it['id'] != '_close' else [])
+        return {'kind': 'claude', 'cmd': self.env.claude_cmd(step) + ['--add-dir', *dirs], 'cwd': it['lane_dir'],
+                'stdin': str(path)}
+
+    def close_spec(self, c, step):
+        root = self.run['main_root']
+        if step == 'full':
+            return {'kind': 'shell', 'cwd': root, 'cmd': ['scripts/verify.sh', '--full']}
+        if step == 'walk':
+            lines = []
+            for it in self.landed():
+                if not it.get('ui'):
+                    continue
+                plan = self.idir(it) / 'plan.md'
+                how = (f'its acceptance walk is the "## Acceptance" section of {plan}' if plan.exists()
+                       else f'no plan: walk what `git show {it["commit"][:12]}` describes')
+                lines.append(f'- {it["id"]}: {self.env.commit_text(it["commit"], "%s")} (commit {it["commit"][:9]}); {how}')
+            return self.claude_spec(c, step, render('walk', items='\n'.join(lines)))
+        if step == 'closecommit':
+            msg = self.idir(c) / 'commit-message.txt'
+            msg.write_text(self.close_message())
+            return {'kind': 'shell', 'cwd': root, 'cmd': ['git', 'commit', '-q', '--allow-empty', '-F', str(msg)]}
+        if step == 'push':     # exactly the commit the green full run checked, never whatever main is by then
+            return {'kind': 'shell', 'cwd': root,
+                    'cmd': ['git', 'push', 'origin', f'{self.run["close_commit"]}:refs/heads/main']}
+        if step == 'graphify':
+            return {'kind': 'shell', 'cwd': root, 'cmd': ['timeout', str(GRAPHIFY_TIMEOUT_S), 'graphify', 'update', '.']}
+        raise RuntimeError(f'unknown close step {step}')
+
+    def walk_summary(self):
+        walk = self.run.get('walk')
+        if walk is None:
+            return 'n/a — no landed item changes the UI'
+        problems = len(re.findall(r'^\W*\S+:\s*PROBLEM', walk, re.M))
+        return walk if walk.startswith('not run') else f'walked by Sonnet, {problems} problem(s) (run report)'
+
+    def close_message(self):
+        landed = self.landed()
+        return '\n'.join([
+            f'Close night run {self.run["id"]}: {len(landed)} item(s) landed', '',
+            f'Verification: verify.sh --full ✓ on main after the last landing; live UI: {self.walk_summary()}; '
+            f'review: Opus per item (in each item commit); product: n/a — judged per item',
+            'Decisions:', '- none beyond the item commits',
+            'Docs: none — each item commit carries its own',
+            'Feature: complete', '', CO_AUTHOR]) + '\n'
+
+    def common_values(self, it):
+        return dict(item_id=it['id'], statement=it['statement'] or
+                    f'backlog item {it["id"]} (find it by id in docs/backlog.md and docs/product/priorities.md)',
+                    lane=it['lane'], lane_dir=it['lane_dir'], start=it.get('start') or it['base'],
+                    co_author=CO_AUTHOR, after=', '.join(it.get('after', [])) or 'none',
+                    plan_path=str(self.idir(it) / 'plan.md') if (self.idir(it) / 'plan.md').exists() else 'none',
+                    progress_path=str(self.env.runner_state(it['lane']) / f'{it["id"]}.progress.md'))
+
+    def spec(self, it, step):
+        if it['id'] == '_close':
+            return self.close_spec(it, step)
+        d, v = it['lane_dir'], self.common_values(it)
+        if step == 'plan':
+            return self.claude_spec(it, step, render('plan', **v))
+        if step == 'build':
+            plan = Path(d) / 'docs' / 'plans' / f'{it["id"]}.md'
+            plan.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(self.idir(it) / 'plan.md', plan)
+            if self.env.lane_head(d) == it['base'] and not self.env.lane_dirty(d) \
+                    and self.env.main_head() != it['base']:
+                self.env.lane_ff(d)          # nothing built yet: start from what landed meanwhile
+                it['base'] = self.env.lane_head(d)
+            it['start'] = self.env.lane_head(d)
+            return {'kind': 'free', 'cmd': ['scripts/free-agent-run.sh', it['id']], 'cwd': d,
+                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': self.env.free_models(it['ordinal'])}}
+        if step == 'recheck':
+            # Kept across restarts: a recheck killed mid-way leaves HEAD at the start commit.
+            head = it.setdefault('recheck_head', self.env.lane_head(d))
+            return {'kind': 'shell', 'cwd': d, 'cmd': ['bash', '-c',
+                    'git reset -q --soft "$1" && scripts/verify.sh --changed; rc=$?; git reset -q --soft "$2"; exit $rc',
+                    'recheck', it['start'], head]}
+        if step == 'review':
+            v['built_by'] = it.get('built_by', 'a Sonnet worker')
+            return self.claude_spec(it, step, render('review', **v))
+        if step == 'rereview':
+            v.update(fix_base=it['fix_base'], findings_path=it['findings'])
+            return self.claude_spec(it, step, render('rereview', **v))
+        if step == 'fix':
+            it['fix_base'] = self.env.lane_head(d)
+            return {'kind': 'free', 'cwd': d,
+                    'cmd': ['scripts/free-agent-run.sh', it['id'], '--fix', it['findings']],
+                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': self.env.free_models(it['ordinal'])}}
+        if step in ('pickup', 'fixer'):
+            self.env.ensure_idle(it['lane'], d)       # never touch a tree an OpenCode run may still be editing
+        if step == 'pickup':
+            if it.get('start') and self.env.lane_head(d) != it['start']:
+                self.env.lane_reset_soft(d, it['start'])   # the free agent's commit becomes uncommitted work
+            it['start'] = it.get('start') or self.env.lane_head(d)
+            it['fix_base'] = it['start']
+            v['task'] = self.pickup_task(it, v)
+            return self.claude_spec(it, step, render('worker', **v))
+        if step == 'fixer':
+            # After a free fix that failed or died, its commits are part of this round: the re-review covers them too.
+            if not it.pop('keep_fix_base', False):
+                it['fix_base'] = self.env.lane_head(d)
+            v['task'] = (f'Task: the run\'s Opus reviewer found problems in this item\'s committed work. Apply every '
+                         f'Critical and Important finding in {it["findings"]} (read it first) and the cheap '
+                         f'Suggestions, change nothing the findings don\'t mention, then commit once on top.')
+            return self.claude_spec(it, step, render('worker', **v))
+        if step == 'squash':
+            msg = self.idir(it) / 'commit-message.txt'
+            msg.write_text(self.squash_message(it))
+            return {'kind': 'shell', 'cwd': d, 'cmd': ['bash', '-c', 'git reset -q --soft "$1" && git commit -q -F "$2"',
+                                                       'squash', it['start'], str(msg)]}
+        if step == 'land':
+            return {'kind': 'shell', 'cwd': self.run['main_root'], 'cmd': ['scripts/lane.sh', 'land', it['lane']]}
+        raise RuntimeError(f'unknown step {step}')
+
+    def pickup_task(self, it, v):
+        if it.get('keep') and not it.get('start_reason'):
+            return ('Task: build this item from scratch (it is kept away from the free agent: it touches a '
+                    'sensitive area). Explore as the feature-development skill says.')
+        parts = []
+        if it.get('brief'):
+            parts.append('Task: build this item from scratch. The planner found it too big for the free agent and '
+                         'wrote this brief:\n\n' + it['brief'])
+        else:
+            parts.append(f'Task: the free agent could not finish this item. Its plan is {v["plan_path"]} (advisory '
+                         f'where it contradicts the code or CLAUDE.md: fix the plan\'s mistake and record it under '
+                         f'Decisions:). Continue from the current tree: its uncommitted work is the free agent\'s.')
+            parts.append(f'The progress file {v["progress_path"]} lists the plan\'s tasks: the ticked ones are done '
+                         f'(check them against `git diff` once, don\'t redo them); continue at the first unticked task, '
+                         f'and read its differences and finds before deciding anything. A failure the free agent '
+                         f'called pre-existing is not trusted: re-run it before believing it.')
+        if it.get('start_reason'):
+            parts.append('Why it came to you: ' + it['start_reason'])
+        return '\n\n'.join(parts)
+
+    def squash_message(self, it):
+        msg = self.env.first_message(it['lane_dir'], it['start']).strip()
+        lines = [l for l in msg.splitlines() if not re.match(r'^(Co-Authored-By|Agent):', l, re.I)]
+        verification = (f'Verification: verify.sh ✓ (related checks in lane {it["lane"]}); live UI: pending '
+                        f'end-of-run walk; review: APPROVE after {it.get("reviews", 0)} Opus round(s), '
+                        f'{it.get("fixes", 0)} fix round(s); product: pending end-of-run walk')
+        idx = next((i for i, l in enumerate(lines) if l.startswith('Verification:')), None)
+        if idx is not None:
+            lines[idx] = verification
+        else:
+            at = next((i for i, l in enumerate(lines) if l.startswith('Decisions:')), len(lines))
+            lines.insert(at, verification)
+        while lines and not lines[-1].strip():
+            lines.pop()
+        trailer = ([f'Agent: opencode ({it["model"]})'] if it.get('model') else []) + [CO_AUTHOR]
+        return '\n'.join(lines + [''] + trailer) + '\n'
+
+    # -- what a finished or dead step leads to
+    def on_died(self, it, step):
+        n = it['tries'].get(step, 0)
+        stopping = it.pop('stopping', None)
+        if stopping == 'pickup':
+            it.update(next='pickup', start_reason='the run was finishing and the free agent had ticked at least half '
+                                                  'of its tasks: finish the rest')
+            return
+        if stopping == 'park':
+            done, total = it.get('finish_progress', [0, 0])
+            self.park(it, f'stopped mid-build when the run was finishing ({done} of {total} tasks ticked); '
+                          f'the work stays in {it["lane_dir"]}')
+            return
+        if step == 'land':
+            # Killed mid re-check, lane.sh leaves the lane rebased: a restart would land it unchecked.
+            self.park(it, f'landing was interrupted; branch lane/{it["lane"]} is kept (land it by hand: '
+                          f'scripts/lane.sh land {it["lane"]})')
+            return
+        if it['id'] == '_close':
+            if n < STEP_TRIES:
+                it['next'] = step
+            else:
+                self.run.setdefault('notes', []).append(f'{step} died {n} times; skipped')
+                self.close_done(it, step)
+            return
+        if step in ('build', 'fix'):
+            d = it['lane_dir']
+            work = self.env.lane_dirty(d) or self.env.lane_head(d) != (it['fix_base'] if step == 'fix' else it['start'])
+            if work or n >= STEP_TRIES:
+                it['start_reason'] = f'the free {step} run died (try {n}) and left its work in the tree'
+                it['next'] = 'pickup' if step == 'build' else 'fixer'
+                it['keep_fix_base'] = step == 'fix'
+                self.event(it, f'{step} died; {it["next"]} continues from the tree')
+                return
+        if n >= STEP_TRIES:
+            self.park(it, f'{step} died {n} times without a result')
+            return
+        it['next'] = step
+        self.event(it, f'{step} died without a result; restarting')
+
+    def on_result(self, it, step, res):
+        it.pop('stopping', None)          # it ended on its own before finish's stop reached it
+        rc, text = res.get('rc', 1), res.get('text', '')
+        if step in CLAUDE:
+            role = ROLE[step]
+            spend = self.run.setdefault('spend', {})
+            spend[role] = round(spend.get(role, 0) + res.get('cost', 0), 4)
+            it['cost'] = round(it.get('cost', 0) + res.get('cost', 0), 4)
+            if res.get('limit') and res.get('limit_source') == 'text':
+                # Only the reply text says "limit", no rate-limit event: believe it a few times, not forever.
+                it['text_limits'] = it.get('text_limits', 0) + 1
+                if it['text_limits'] > 3:
+                    res['limit'] = False
+            if res.get('limit'):
+                self.pause(res.get('reset'))
+                it['tries'][step] -= 1
+                it['next'] = step
+                self.event(it, f'{step} hit the usage limit; paused until {hhmm(self.run["pause_until"])}')
+                return
+            self.run['limit_hits'] = 0
+            (self.idir(it) / f'{step}.reply.md').write_text(text)
+        getattr(self, f'after_{step}')(it, rc, text, res)
+
+    def pause(self, reset):
+        if reset and reset > now():
+            until = reset + 60
+        else:
+            hits = self.run.get('limit_hits', 0)
+            until = now() + 60 * BACKOFF_MIN[min(hits, len(BACKOFF_MIN) - 1)]
+        self.run['limit_hits'] = self.run.get('limit_hits', 0) + 1
+        self.run['pause_until'] = max(self.run.get('pause_until', 0), until)
+
+    def retry_or_park(self, it, step, reason):
+        if it['tries'].get(step, 0) < 2:
+            it['next'] = step
+            self.event(it, f'{step}: {reason}; trying again')
+        else:
+            self.park(it, f'{step}: {reason}')
+
+    def after_plan(self, it, rc, text, res):
+        fit = re.search(r'^\W*FIT:\s*(free|sonnet)', text, re.M | re.I)
+        plan = Path(it['lane_dir']) / 'docs' / 'plans' / f'{it["id"]}.md'
+        if fit and fit.group(1).lower() == 'sonnet':
+            it.update(brief=text, next='pickup', start_reason='the planner found it over the free-agent size cap')
+            self.event(it, 'planner: FIT sonnet; a Sonnet worker builds it')
+            return
+        header = plan_header(plan.read_text()) if fit and plan.exists() else None
+        if not header:
+            self.retry_or_park(it, 'plan', 'no FIT line or no valid plan file (Planned against / Touches)')
+            return
+        shutil.copyfile(plan, self.idir(it) / 'plan.md')
+        it.update(touches=header[1], ui=header[2], next='build')
+        self.event(it, f'planned: {len(code_files(header[1]))} code files')
+
+    def after_build(self, it, rc, text, res):
+        first = text.strip().splitlines()[-12:]
+        summary = ' '.join(first)[-600:]
+        d = it['lane_dir']
+        if rc == 0:
+            m = re.search(r'\bmodel=(\S+)', text)
+            it.update(model=m.group(1) if m else None, built_by=f'the free agent ({m.group(1) if m else "?"})',
+                      next='review')
+            self.event(it, f'built by {it["model"]}')
+        elif rc in (10, 11):
+            it.update(start_reason=summary, next='pickup')
+            self.event(it, f'free agent {"BLOCKED" if rc == 10 else "FAILED"}; Sonnet pickup')
+        elif rc == 12 and not it.get('replanned'):
+            it.update(replanned=True, next='plan')
+            (self.idir(it) / 'plan.md').unlink(missing_ok=True)
+            (Path(d) / 'docs' / 'plans' / f'{it["id"]}.md').unlink(missing_ok=True)
+            self.event(it, 'plan went stale; planning again')
+        elif rc == 13 and not self.env.lane_dirty(d) and self.env.lane_head(d) == it['start'] \
+                and it.get('limit_waits', 0) < LIMIT_WAITS:
+            it['limit_waits'] = it.get('limit_waits', 0) + 1
+            it.update(next='build', wait_until=now() + LIMIT_WAIT_S)
+            # Every free model is at its limit: start no new free item meanwhile (they would only plan, then wait).
+            self.run['free_wait_until'] = max(self.run.get('free_wait_until', 0), it['wait_until'])
+            self.event(it, f'no free model available; retrying at {hhmm(it["wait_until"])}')
+        elif rc == 14:
+            it['next'] = 'recheck'
+            self.event(it, 'verify was busy; checking the commit again')
+        elif rc == 2:
+            self.park(it, f'runner refused: {summary}')
+        else:
+            it.update(start_reason=f'runner exit {rc}: {summary}', next='pickup')
+            self.event(it, f'runner exit {rc}; Sonnet pickup')
+
+    def after_recheck(self, it, rc, text, res):
+        it.pop('recheck_head', None)
+        if rc == 0:
+            it['next'] = 'review'
+        else:
+            it.update(start_reason='the free agent\'s commit failed verify.sh: ' + text.strip()[-400:], next='pickup')
+        self.event(it, f'recheck {"green" if rc == 0 else "red"}')
+
+    def after_review(self, it, rc, text, res, narrow=False):
+        step = 'rereview' if narrow else 'review'
+        v = verdict(text)
+        if v is None:
+            self.retry_or_park(it, step, f'no Verdict line ({res.get("subtype")})')
+            return
+        it['reviews'] = it.get('reviews', 0) + 1
+        if v == 'APPROVE':
+            it['next'] = 'squash'
+            self.event(it, f'{step}: APPROVE')
+            return
+        findings = self.env.runner_state(it['lane']) / f'{it["id"]}.findings-{it["reviews"]}.md'
+        findings.write_text(text)
+        it['findings'] = str(findings)
+        if it.get('fixes', 0) >= 2:
+            self.park(it, f'findings still open after 2 fix rounds (last review: {findings})')
+            return
+        # First round by the free agent when it built the item (same session); otherwise, and for the second
+        # round, a Sonnet worker.
+        it['next'] = 'fix' if it.get('model') and it.get('fixes', 0) == 0 else 'fixer'
+        self.event(it, f'{step}: CHANGES REQUESTED; {it["next"]}')
+
+    def after_rereview(self, it, rc, text, res):
+        self.after_review(it, rc, text, res, narrow=True)
+
+    def after_fix(self, it, rc, text, res):
+        it['fixes'] = it.get('fixes', 0) + 1
+        if rc == 0:
+            it['next'] = 'rereview'
+            self.event(it, 'free fix committed')
+        else:
+            it['fixes'] -= 1
+            it.update(next='fixer', start_reason=f'free fix exit {rc}', keep_fix_base=True)
+            self.event(it, f'free fix exit {rc}; a Sonnet worker applies the findings')
+
+    def after_worker(self, it, step, text):
+        d = it['lane_dir']
+        outcome, detail = worker_outcome(text)
+        if outcome in ('PARKED', 'FAILED'):
+            self.park(it, f'{step} worker {outcome}: {detail}')
+            return False
+        if self.env.lane_dirty(d) or self.env.lane_head(d) == it['fix_base']:
+            self.park(it, f'{step} worker ended without one clean commit ({outcome or "no DONE line"})')
+            return False
+        return True
+
+    def after_pickup(self, it, rc, text, res):
+        if self.after_worker(it, 'pickup', text):
+            it.update(built_by='a Sonnet worker', next='review')
+            self.event(it, 'Sonnet worker committed')
+
+    def after_fixer(self, it, rc, text, res):
+        if self.after_worker(it, 'fixer', text):
+            it['fixes'] = it.get('fixes', 0) + 1
+            it['next'] = 'rereview'
+            self.event(it, 'Sonnet fix committed')
+
+    def after_squash(self, it, rc, text, res):
+        if rc == 0:
+            it['next'] = 'land'
+        else:
+            self.park(it, f'squash commit failed (the commit hooks?): {text.strip()[-400:]}')
+
+    def after_land(self, it, rc, text, res):
+        if rc == 0:
+            head = self.env.main_head()
+            files = self.env.changed(it['lane_dir'], f'{head}~1')    # the item is one squashed commit, rebased or not
+            it.update(state='landed', commit=head, next=None,
+                      ui=it.get('ui') or any(f.startswith('frontend/src/') for f in files))
+            code, out = self.env.lane_rm(it['lane'], it['lane_dir'], it['id'])
+            if 'sudo' in out:
+                self.run.setdefault('sudo', []).extend(l for l in out.splitlines() if 'sudo' in l)
+            if code != 0:
+                it['lane_rm_failed'] = out[-300:]
+            self.event(it, f'LANDED {head[:9]}' + ('' if code == 0 else f' (lane rm: {out[-200:]})'))
+        elif rc == 3:
+            self.park(it, f'rebase onto main conflicts; branch lane/{it["lane"]} kept: {text.strip()[-300:]}')
+        elif 'checks failed on the rebased lane' in text:
+            # lane.sh leaves the lane rebased; a retry would see main as an ancestor and land it unchecked.
+            self.park(it, f'its checks failed after rebasing onto what landed before it; branch lane/{it["lane"]} '
+                          f'is rebased and kept: {text.strip()[-300:]}')
+        elif it['tries'].get('land', 0) < 2:
+            it.update(next='land', wait_until=now() + LAND_RETRY_S)
+            self.event(it, f'land failed ({text.strip()[-200:]}); retrying')
+        else:
+            self.park(it, f'land failed: {text.strip()[-300:]}')
+
+    # -- the morning report
+    def decisions(self, sha):
+        text = self.env.commit_text(sha)
+        m = re.search(r'^Decisions:\s*\n(.*?)(?=^[A-Z][A-Za-z -]*:|\Z)', text, re.M | re.S)
+        lines = [l.strip()[2:] for l in (m.group(1) if m else '').splitlines() if l.strip().startswith('- ')]
+        return [l for l in lines if l.lower().rstrip('.') != 'none']
+
+    def push_line(self):
+        r, push, fin = self.run, self.run.get('push'), self.finishing()
+        if push and push['ok']:
+            return f'pushed to origin/main at `{push["head"][:9]}`'
+        if push:
+            return 'the push to origin/main FAILED (see Checks)'
+        if r.get('phase') != 'closed':
+            return 'the run is still going'
+        if not self.landed():
+            return 'nothing to push'
+        if not r.get('full', {}).get('green'):
+            return 'not pushed: the full check run was red'
+        if not r.get('close_commit'):
+            return 'not pushed: there is no closing commit (see Notes)'
+        if fin and fin.get('no_push'):
+            return 'not pushed (finish --no-push)'
+        return 'not pushed yet: `scripts/night.py finish` pushes'
+
+    def report(self):
+        r, items = self.run, list(self.items.values())
+        landed, parked = self.landed(), [i for i in items if i['state'] == 'parked']
+        going = [i for i in items if i['state'] not in ('landed', 'parked')]
+        spend = r.get('spend', {})
+        total = sum(spend.values())
+        out = [f'# Night run {r["id"]}', '',
+               f'{len(landed)} item(s) landed, {len(parked)} parked'
+               + (f', {len(going)} still queued or in flight' if going else '')
+               + f'; {self.push_line()}. Claude spend ${total:.2f}.', '', '## What shipped', '']
+        for it in landed:
+            out.append(f'- **{it["id"]}**: {self.env.commit_text(it["commit"], "%s")} (`{it["commit"][:9]}`). Built by '
+                       f'{it.get("built_by", "?")}; {it.get("reviews", 0)} Opus review round(s), '
+                       f'{it.get("fixes", 0)} fix round(s); ${it.get("cost", 0):.2f} of Claude.')
+        out += [] if landed else ['- Nothing.']
+        out += ['', '## Parked (not shipped)', '']
+        for it in parked:
+            kept = it.get('lane') and not it.get('lane_removed')
+            out.append(f'- **{it["id"]}**: {it["reason"]}'
+                       + (f' Its lane is kept: branch `lane/{it["lane"]}` in `{it["lane_dir"]}`.' if kept else ''))
+        out += [] if parked else ['- Nothing.']
+        full = r.get('full')
+        out += ['', '## Checks', '', '- Full check run (`scripts/verify.sh --full` on main): '
+                + ('not run (nothing landed)' if not full else 'green' if full['green'] else 'RED')]
+        if full and not full['green']:
+            out += ['', '```text', full['tail'][-800:], '```', '']
+        out.append(f'- Live UI walk: {self.walk_summary()}')
+        if r.get('walk') and not r['walk'].startswith('not run'):
+            out += ['', '```text', r['walk'], '```']
+        if r.get('push') and not r['push']['ok']:
+            out += ['- The push failed:', '', '```text', r['push']['text'], '```']
+        out += ['', '## Claude spend by role', '', '| Role | USD |', '| :--- | ---: |']
+        out += [f'| {k} | {v:.2f} |' for k, v in sorted(spend.items())] + [f'| **Total** | **{total:.2f}** |']
+        out += ['', '## Free models', '']
+        models = []
+        for it in items:
+            if it.get('model'):
+                models.append(f'- {it["id"]}: built by `{it["model"]}`'
+                              + ('' if it['state'] == 'landed' else f', then {it["state"]}'))
+            elif it.get('tries', {}).get('build'):
+                models.append(f'- {it["id"]}: the free agent did not finish it; '
+                              f'{"a Sonnet worker took over" if it.get("built_by") else "nobody finished it"}')
+        out += models or ['- No item went through the free agent.']
+        peak = r.get('peak', {})
+        out += ['', '## Machine', '', f'- Most lanes at once: {peak.get("max_lanes", 0)} (limit '
+                f'{r["settings"]["lanes"]}). Lowest free memory seen: {peak.get("min_avail_mb", "?")} MB.']
+        decided = [f'- {it["id"]}: {d}' for it in landed for d in self.decisions(it['commit'])]
+        out += ['', '## Decisions made without asking', ''] + (decided or ['- None recorded.'])
+        if r.get('notes'):
+            out += ['', '## Notes', ''] + [f'- {n}' for n in r['notes']]
+        yours = list(r.get('sudo', [])) + list(r.get('run_yourself', []))
+        yours += [f'scripts/lane.sh rm {it["lane"]}   # when you are done with parked {it["id"]}: removes its lane '
+                  f'(the branch stays while it has commits that are not on main)'
+                  for it in parked if it.get('lane') and not it.get('lane_removed')]
+        yours += [f'scripts/lane.sh rm {it["lane"]}   # landed {it["id"]}, but its lane could not be removed: '
+                  f'{it["lane_rm_failed"][-120:]}' for it in landed if it.get('lane_rm_failed')]
+        out += ['', '## Run these yourself', ''] + (['```bash'] + yours + ['```'] if yours else ['Nothing.'])
+        return '\n'.join(out) + '\n'
+
+    # -- status
+    def status(self):
+        t = now()
+        by = {s: [i for i in self.items.values() if i['state'] == s] for s in ('landed', 'active', 'queued', 'parked')}
+        flight = []
+        for it in by['active']:
+            r = it.get('running')
+            what = (f'{r["step"]} since {hhmm(r["started"])}' if r else f'waiting for {it.get("next")}')
+            if it.get('model') and r and r['step'] in ('build', 'fix'):
+                what += f' on {it["model"]}'
+            flight.append(f'{it["id"]} ({what})')
+        spend = self.run.get('spend', {})
+        phase = self.run.get('phase', 'running')
+        state = {'closing': ' (closing: full check run, UI walk, commit, push)', 'closed': ' (closed)'}.get(phase, '')
+        if phase == 'running' and self.finishing():
+            state = ' (finishing: no new item starts)'
+        parts = [f'Run {self.run["id"]}{state}: {len(by["landed"])} landed'
+                 + (f' ({", ".join(i["id"] for i in by["landed"])})' if by['landed'] else ''),
+                 f'{len(by["active"])} in flight' + (f': {"; ".join(flight)}' if flight else ''),
+                 f'{len(by["queued"])} queued',
+                 f'{len(by["parked"])} parked' + (f' ({", ".join(i["id"] for i in by["parked"])})' if by['parked'] else '')]
+        peak = self.run.get('peak', {})
+        line = '; '.join(parts) + '.'
+        line += (f' Lanes {len(self.lanes_in_use())} of {self.run["settings"]["lanes"]}; memory {mem_avail_mb()} MB'
+                 f' free now (lowest {peak.get("min_avail_mb", "?")} MB), load {load5():.1f}.')
+        if self.paused(t):
+            line += f' Claude steps paused until {hhmm(self.run["pause_until"])} (usage limit).'
+        if (self.dir / 'STOP').exists():
+            line += ' Stopping: no new steps start.'
+        line += f' Spend ${sum(spend.values()):.2f}' + (
+            f' ({", ".join(f"{k} ${v:.2f}" for k, v in sorted(spend.items()))})' if spend else '') + '.'
+        hb = self.run.get('heartbeat')
+        line += f' Loop {"running" if loop_alive(self.dir) else "not running"}' + (
+            f', last tick {hhmm(hb)}.' if hb else '.')
+        return line
+
+
+# ---- commands ------------------------------------------------------------------------------------------------
+
+def git_common():
+    p = subprocess.run(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True,
+                       text=True)
+    if p.returncode != 0:
+        raise SystemExit('night: not inside a git repository')
+    return Path(p.stdout.strip())
+
+
+def night_root():
+    return Path(os.environ['NIGHT_DIR']) if os.environ.get('NIGHT_DIR') else git_common() / 'night'
+
+
+def run_dir(args):
+    root = night_root()
+    rid = getattr(args, 'run', None)
+    if not rid and (root / 'current').exists():
+        rid = (root / 'current').read_text().strip()
+    if not rid or not (root / rid / 'run.json').exists():
+        raise SystemExit('night: no run found (scripts/night.py start <queue>)')
+    return root / rid
+
+
+def loop_alive(d):
+    try:
+        with open(Path(d) / 'loop.lock', 'a') as f:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(f, fcntl.LOCK_UN)
+            return False
+    except BlockingIOError:
+        return True
+
+
+def spawn_loop(d):
+    log = open(Path(d) / 'loop.log', 'a')
+    subprocess.Popen([sys.executable, str(SCRIPT), '_loop', str(d)], stdin=subprocess.DEVNULL, stdout=log,
+                     stderr=subprocess.STDOUT, start_new_session=True, cwd=load(Path(d) / 'run.json')['main_root'])
+
+
+def cmd_loop(d):
+    d = Path(d)
+    lock = open(d / 'loop.lock', 'a')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        print('night: the loop is already running')
+        return
+    (d / 'loop.pid').write_text(str(os.getpid()))
+    print(f'{hhmm(now())} loop started (pid {os.getpid()})', flush=True)
+    while True:
+        try:
+            done = Night(d).tick()
+        except Exception as e:      # a bug in one tick must not end the night: log it and try again next tick
+            print(f'{hhmm(now())} tick failed: {e!r}', flush=True)
+            done = False
+        if done:
+            break
+        time.sleep(TICK)
+    print(f'{hhmm(now())} loop ended', flush=True)
+
+
+def preflight(root, env_check=True):
+    """Checks before a run takes the main checkout. Returns notes for the run record; exits on a hard failure."""
+    def sh(*cmd, check=True):
+        p = subprocess.run(cmd, cwd=root, capture_output=True, text=True)
+        if check and p.returncode != 0:
+            raise SystemExit(f'night: {" ".join(cmd)} failed:\n{(p.stdout + p.stderr).strip()[-800:]}')
+        return p
+    notes = {}
+    branch = sh('git', 'rev-parse', '--abbrev-ref', 'HEAD').stdout.strip()
+    if branch != 'main':
+        raise SystemExit(f'night: the main checkout is on {branch}; lanes land on main, so switch to main first')
+    if sh('docker', 'inspect', '-f', '{{.State.Health.Status}}', 'api-workspace-mysql', check=False).stdout.strip() \
+            != 'healthy':
+        sh('docker', 'compose', 'up', '-d')
+        notes['stack_started'] = True
+        for _ in range(60):
+            if sh('docker', 'inspect', '-f', '{{.State.Health.Status}}', 'api-workspace-mysql',
+                  check=False).stdout.strip() == 'healthy':
+                break
+            time.sleep(5)
+    if env_check:
+        try:
+            sh('scripts/lane.sh', 'doctor')
+            idle = sh('scripts/free-agent-run.sh', '--ensure-idle', check=False).stdout
+            if 'IDLE' not in idle:
+                raise SystemExit(f'night: OpenCode is not idle (close any OpenCode window):\n{idle.strip()[-400:]}')
+        except SystemExit:
+            if notes.get('stack_started'):       # stop what we started: no run is going to use it
+                sh('docker', 'compose', 'stop', check=False)
+            raise
+    attrs = Path(sh('git', 'rev-parse', '--path-format=absolute', '--git-common-dir').stdout.strip()) / 'info' / 'attributes'
+    have = attrs.read_text() if attrs.exists() else ''
+    add = [f'{p} merge=union' for p in ('docs/product/features.md', 'docs/product/feedback.md',
+                                        'docs/stale-screenshots.md') if f'{p} merge=union' not in have]
+    if add:
+        attrs.parent.mkdir(parents=True, exist_ok=True)
+        attrs.write_text(have + ('' if not have or have.endswith('\n') else '\n') + '\n'.join(add) + '\n')
+    return notes
+
+
+def stash_owner_work(root, rid):
+    """Keep the owner's uncommitted work out of the way for the whole run (landing needs a clean main checkout)."""
+    def git(*a):
+        return subprocess.run(['git', *a], cwd=root, capture_output=True, text=True)
+    dirty = [l for l in git('status', '--porcelain').stdout.splitlines() if not l.endswith('.claude/settings.local.json')]
+    if not dirty:
+        return None
+    msg = f'night keep {rid}'
+    p = git('stash', 'push', '-u', '-m', msg, '--', '.', ':!.claude/settings.local.json')
+    if p.returncode != 0:
+        raise SystemExit(f'night: could not stash the uncommitted work in the main checkout:\n{p.stderr.strip()}')
+    h = next((l.split()[0] for l in git('stash', 'list', '--format=%H %gs').stdout.splitlines() if l.endswith(msg)), None)
+    return {'hash': h, 'message': msg, 'files': len(dirty)}
+
+
+def create_run(root, rid, items, lanes, fake=False, main_root=None, common=None, extra=None):
+    d = root / rid
+    (d / 'items').mkdir(parents=True)
+    run = {'id': rid, 'dir': str(d), 'created': now(), 'fake': fake, 'main_root': str(main_root or root),
+           'common': str(common or root), 'settings': {'lanes': lanes}, 'items': [i['id'] for i in items],
+           'spend': {}, 'pause_until': 0, **(extra or {})}
+    for i in items:
+        (d / 'items' / i['id']).mkdir()
+        if i.get('plan_text'):
+            (d / 'items' / i['id'] / 'plan.md').write_text(i['plan_text'])
+        header = plan_header(i['plan_text']) if i.get('plan_text') else None
+        save(d / 'items' / i['id'] / 'item.json', {
+            'id': i['id'], 'statement': i.get('statement', ''), 'keep': i.get('keep', False),
+            'after': i.get('after', []), 'state': 'queued', 'next': None, 'running': None, 'tries': {},
+            'touches': header[1] if header else [], 'ui': header[2] if header else False})
+    save(d / 'run.json', run)
+    (root / 'current').write_text(rid)
+    return d
+
+
+def cmd_start(args):
+    root = night_root()
+    root.mkdir(parents=True, exist_ok=True)
+    if (root / 'current').exists():
+        prev = root / (root / 'current').read_text().strip()
+        if (prev / 'run.json').exists() and load(prev / 'run.json').get('phase') != 'closed':
+            raise SystemExit(f'night: run {prev.name} is still open: scripts/night.py status, then resume or finish it')
+    if len(args.items) == 1 and Path(args.items[0]).is_file():
+        items = parse_queue(Path(args.items[0]).read_text().splitlines())
+    else:
+        items = parse_queue(args.items)
+    lanes = max(1, min(MAX_LANES, args.lanes))
+    rid = time.strftime('%Y%m%d-%H%M%S')
+    if FAKE:
+        d = create_run(root, rid, items, lanes, fake=True, extra={'phase': 'running'})
+    else:
+        common = git_common()
+        main_root = common.parent
+        for i in items:
+            p = main_root / 'docs' / 'plans' / f'{i["id"]}.md'
+            if p.exists():
+                i['plan_text'] = p.read_text()
+                if not plan_header(i['plan_text']):
+                    raise SystemExit(f'night: {p} has no "Planned against:" or "Touches:" line')
+        notes = preflight(main_root)
+        try:
+            stash = stash_owner_work(main_root, rid)
+        except SystemExit:
+            if notes.get('stack_started'):
+                subprocess.run(['docker', 'compose', 'stop'], cwd=main_root, capture_output=True)
+            raise
+        (common / 'free-agent' / 'bad-models').unlink(missing_ok=True)   # every model gets a fresh chance
+        head = subprocess.run(['git', 'rev-parse', 'main'], cwd=main_root, capture_output=True, text=True).stdout.strip()
+        d = create_run(root, rid, items, lanes, main_root=main_root, common=common,
+                       extra={'phase': 'running', 'start_head': head, 'stash': stash, **notes})
+    spawn_loop(d)
+    run = load(d / 'run.json')
+    print(f'night: run {run["id"]} started with {len(items)} item(s), up to {lanes} lane(s).')
+    if run.get('stash'):
+        print(f'night: your uncommitted work ({run["stash"]["files"]} file(s)) is stashed as '
+              f'"{run["stash"]["message"]}" until the run closes.')
+    print(f'night: state in {d}; scripts/night.py status shows progress.')
+
+
+def cmd_status(args):
+    n = Night(run_dir(args))
+    if args.report:
+        print((n.dir / 'REPORT.md').read_text() if (n.dir / 'REPORT.md').exists() else n.report())
+    else:
+        print(n.status())
+
+
+def restart_loop(d):
+    """Start the loop again (after a shutdown, a crash or a stop), with the stack up."""
+    run = load(d / 'run.json')
+    (d / 'STOP').unlink(missing_ok=True)
+    if not run.get('fake'):
+        notes = preflight(Path(run['main_root']), env_check=False)
+        if notes.get('stack_started'):
+            run['stack_started'] = True
+            save(d / 'run.json', run)
+    spawn_loop(d)
+
+
+def cmd_resume(args):
+    d = run_dir(args)
+    if loop_alive(d):
+        print(f'night: run {d.name} is already running. {Night(d).status()}')
+        return
+    if load(d / 'run.json').get('phase') == 'closed':
+        print(f'night: run {d.name} is closed. scripts/night.py status --report shows its report.')
+        return
+    restart_loop(d)
+    print(f'night: run {d.name} resumed. Steps that died while it was down restart on the next tick.')
+
+
+def cmd_finish(args):
+    """The owner's "finish only what you started": no new item, in-flight items end their rounds, then the full
+    run, the UI walk, the closing commit, the push (when the full run is green) and the report."""
+    d = run_dir(args)
+    if load(d / 'run.json').get('phase') == 'closed':
+        # Closed on its own (the queue ran out) without the owner's finish: the push is still owed.
+        n = Night(d)
+        push, sha = n.run.get('push'), n.run.get('close_commit')
+        if not args.no_push and sha and n.run.get('full', {}).get('green') and not (push and push['ok']):
+            if n.env.main_head() != sha:
+                n.run['push'] = {'ok': False, 'head': sha, 'text': (
+                    f'not pushed: local main moved past the checked closing commit {sha[:9]} since the run closed. '
+                    f'Push only what was checked: git push origin {sha[:9]}:refs/heads/main, or run the full '
+                    f'check run on the new main first.')}
+            else:
+                code, out = n.env.push(sha)
+                n.run['push'] = {'ok': code == 0, 'head': sha, 'text': out[-500:]}
+        save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
+        n.save()
+        (d / 'REPORT.md').write_text(n.report())
+        print((d / 'REPORT.md').read_text())
+        return
+    save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
+    if not loop_alive(d):
+        restart_loop(d)
+    print(f'night: run {d.name} is finishing: no new item starts, items in flight finish their rounds, then the full '
+          f'check run, the UI walk, the closing commit{"" if args.no_push else ", the push"} and the report.', flush=True)
+    if args.no_wait:
+        print('night: scripts/night.py status --report shows the report once it is written.')
+        return
+    restarts = 0
+    while True:
+        time.sleep(float(os.environ.get('NIGHT_FINISH_POLL', '10')))
+        if load(d / 'run.json').get('phase') == 'closed' and not loop_alive(d):
+            break
+        if (d / 'STOP').exists():
+            raise SystemExit('night: the run was stopped while finishing; scripts/night.py finish continues it')
+        if not loop_alive(d) and load(d / 'run.json').get('phase') != 'closed':
+            if restarts >= 3:
+                raise SystemExit(f'night: the loop keeps stopping; see {d / "loop.log"}')
+            restarts += 1
+            restart_loop(d)
+    print((d / 'REPORT.md').read_text())
+
+
+def cmd_stop(args):
+    d = run_dir(args)
+    (d / 'STOP').write_text(str(now()))
+    print(f'night: run {d.name} stops starting steps; running ones end on their own, then the loop exits. '
+          f'scripts/night.py resume continues it.')
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ['_step']:
+        return cmd_step(argv[1])
+    if argv[:1] == ['_loop']:
+        return cmd_loop(argv[1])
+    if argv[:1] == ['_fake']:
+        return cmd_fake(*argv[1:5])
+    ap = argparse.ArgumentParser(prog='night.py', description=__doc__.split('\n\n')[0])
+    sub = ap.add_subparsers(dest='cmd', required=True)
+    s = sub.add_parser('start')
+    s.add_argument('items', nargs='+', help='a queue file, or item ids')
+    s.add_argument('--lanes', type=int, default=4, help='most lanes at once (default 4, at most 6)')
+    parsers = {name: sub.add_parser(name) for name in ('status', 'resume', 'stop', 'finish')}
+    for p in parsers.values():
+        p.add_argument('--run', help='run id (default: the latest)')
+    parsers['status'].add_argument('--report', action='store_true', help='print the morning report')
+    parsers['finish'].add_argument('--no-push', action='store_true', help='close the run but do not push')
+    parsers['finish'].add_argument('--no-wait', action='store_true', help='return at once instead of waiting '
+                                   'for the report')
+    args = ap.parse_args(argv)
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume'):
+        raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status')
+    {'start': cmd_start, 'status': cmd_status, 'resume': cmd_resume, 'stop': cmd_stop,
+     'finish': cmd_finish}[args.cmd](args)
+
+
+if __name__ == '__main__':
+    main()
