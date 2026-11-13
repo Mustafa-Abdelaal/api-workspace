@@ -31,11 +31,13 @@ function renderItem({
   isSelected = false,
   onSelect = vi.fn() as (id: string) => void,
   onDeleted = vi.fn() as (id: string) => void,
+  hint,
 }: {
   project?: Project
   isSelected?: boolean
   onSelect?: (id: string) => void
   onDeleted?: (id: string) => void
+  hint?: string
 } = {}) {
   const result = renderWithProviders(
     <ProjectNavItem
@@ -43,6 +45,7 @@ function renderItem({
       isSelected={isSelected}
       onSelect={onSelect}
       onDeleted={onDeleted}
+      hint={hint}
     />,
   )
   return { ...result, onSelect, onDeleted }
@@ -62,6 +65,23 @@ describe('ProjectNavItem', () => {
   it('renders the project name', () => {
     renderItem()
     expect(screen.getByText(mockProject.name)).toBeInTheDocument()
+  })
+
+  // ── Hint (same-name disambiguation) ────────────────────────────────────────
+
+  it('with hint appends it to the select button, gear button, trash button and visible text', () => {
+    renderItem({ project: { ...mockProject, name: 'Alpha API' }, hint: 'Storefront' })
+    expect(screen.getByRole('button', { name: 'Select project Alpha API (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Open settings for Alpha API (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Delete Alpha API (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByText(/Storefront/)).toBeInTheDocument()
+  })
+
+  it('without hint keeps the exact accessible name and shows no extra text', () => {
+    renderItem({ project: { ...mockProject, name: 'Alpha API' } })
+    expect(screen.getByRole('button', { name: 'Select project Alpha API' })).toBeInTheDocument()
+    expect(screen.queryByText('Storefront')).not.toBeInTheDocument()
+    expect(screen.queryByText('(Storefront)')).not.toBeInTheDocument()
   })
 
   it('shows a verified badge when the project is verified', () => {

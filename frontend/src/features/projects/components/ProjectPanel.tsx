@@ -6,9 +6,11 @@ import { useUIStore } from '@/lib/store'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { ProjectNavItem } from './ProjectNavItem'
 import { ProjectCreateInline } from './ProjectCreateInline'
+import { projectHints } from '@/lib/projectDisambiguation'
 
 export function ProjectPanel() {
   const { data: projects, isLoading, isError } = useProjectList()
+  const hints = projectHints(projects ?? [])
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const isCreating = useUIStore((s) => s.isCreatingProject)
@@ -74,6 +76,7 @@ export function ProjectPanel() {
               isSelected={selectedProjectId === project.id}
               onSelect={setSelectedProject}
               onDeleted={handleDeleted}
+              hint={hints.get(project.id)}
             />
           ))}
 

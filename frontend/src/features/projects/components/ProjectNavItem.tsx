@@ -38,9 +38,10 @@ interface ProjectNavItemProps {
   isSelected: boolean
   onSelect: (id: string) => void
   onDeleted: (id: string) => void
+  hint?: string
 }
 
-export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: ProjectNavItemProps) {
+export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint }: ProjectNavItemProps) {
   const [isEditing, setIsEditing] = useState(false)
   const [isPendingDelete, setIsPendingDelete] = useState(false)
   // Tracks whether the endpoint list is open. Auto-expands when this project
@@ -156,7 +157,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           type="button"
           className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={handleSelect}
-          aria-label={`Select project ${project.name}`}
+          aria-label={`Select project ${project.name}${hint ? ` (${hint})` : ''}`}
         >
           <span
             className={cn(
@@ -167,15 +168,15 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
           >
             {project.name.charAt(0).toUpperCase()}
           </span>
-          <span className="flex min-w-0 shrink items-center gap-1">
+          <span className="flex min-w-0 shrink items-center gap-1" title={hint ? `${project.name} — ${hint}` : project.name}>
             <span
               className="min-w-0 flex-1 truncate"
-              title={project.name}
               onDoubleClick={isOwner ? (e) => { e.stopPropagation(); setIsEditing(true) } : undefined}
             >
               {project.name}
             </span>
             {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+            {hint && <span className="min-w-0 max-w-[50%] truncate whitespace-nowrap text-muted-foreground" aria-hidden>{hint}</span>}
           </span>
           {/* Big spacer — keeps the badge pinned right next to the name instead of
               drifting to the row's far edge, while still pushing the hover-only
@@ -190,7 +191,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
             isSelected ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
           )}
           onClick={() => openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })}
-          aria-label={`Open settings for ${project.name}`}
+          aria-label={`Open settings for ${project.name}${hint ? ` (${hint})` : ''}`}
           title="Project Settings"
         >
           <Settings size={11} />
@@ -201,7 +202,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted }: Pro
             <button
               className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
               onClick={handleDeleteOpen}
-              aria-label={`Delete ${project.name}`}
+              aria-label={`Delete ${project.name}${hint ? ` (${hint})` : ''}`}
             >
               <Trash2 size={11} />
             </button>

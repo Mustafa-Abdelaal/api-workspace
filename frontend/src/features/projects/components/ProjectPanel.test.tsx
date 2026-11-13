@@ -42,6 +42,28 @@ describe('ProjectPanel', () => {
     expect(screen.getByText('Beta Service')).toBeInTheDocument()
   })
 
+  it('renders hints for same-named projects and no suffix for uniquely named ones', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockProjects[0], name: 'Bookshop', description: 'Storefront' },
+            { ...mockProjects[1], name: 'Bookshop', description: 'Back office' },
+            { ...mockProjects[0], id: '01JRTEST000000PROJ0000003', name: 'Notes', description: 'Notes project' },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Select project Bookshop (Storefront)' })).toBeInTheDocument(),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Select project Bookshop (Back office)' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select project Notes' })).toBeInTheDocument()
+  })
+
   it('shows "No projects yet." when the list is empty', async () => {
     server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [] })))
     renderPanel()
