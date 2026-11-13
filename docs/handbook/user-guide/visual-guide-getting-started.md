@@ -118,7 +118,7 @@ the first time you sign in afterward.
 Every project has a **Members** tab (Project → **⚙ settings icon** → **Members**). Fresh, with no one
 else added yet, it looks like this:
 
-![The Members tab: a short note on what each role (Owner, Backend, Frontend, QA) can do, then only the Owner (Alex Morgan) and an empty "Invite member" search box](images/getting-started/08-members-tab-empty.png)
+![The Members tab: a "Roles" label with an info icon, then only the Owner (Alex Morgan) and an empty "Invite member" search box](images/getting-started/08-members-tab-empty.png)
 
 There are two ways to invite someone, depending on whether they already use Postboy.
 

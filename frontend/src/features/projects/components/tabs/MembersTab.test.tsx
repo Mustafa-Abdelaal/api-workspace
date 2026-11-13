@@ -93,7 +93,7 @@ describe('MembersTab', () => {
     await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
     expect(screen.getByText('Roles')).toBeVisible()
     expect(screen.queryByRole('list', { name: 'What each role can do' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/Roles apply to this project only/, { selector: '[data-slot="tooltip-content"]' })).not.toBeInTheDocument()
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull()
     expect(screen.getByText('O', { selector: 'div' })).toHaveClass('text-yellow-800')
   })
 
@@ -101,11 +101,16 @@ describe('MembersTab', () => {
     server.use(
       http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember] })),
     )
+    const user = userEvent.setup()
     renderMembersTab()
 
     await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
 
     const trigger = screen.getByRole('button', { name: 'About roles' })
+    await user.hover(trigger)
+    await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).not.toBeNull())
+    const popup = document.querySelector('[data-slot="tooltip-content"]') as HTMLElement
+    expect(popup).toHaveTextContent('Roles apply to this project only.')
     expect(trigger).toHaveAccessibleDescription(expect.stringContaining('Roles apply to this project only.'))
     for (const line of [
       'Owner manages members and always edits.',
@@ -113,6 +118,7 @@ describe('MembersTab', () => {
       'Frontend views everything, sends requests and runs workflows; read-only by default.',
       'QA views everything, sends requests and runs workflows; read-only by default.',
     ]) {
+      expect(popup).toHaveTextContent(line)
       expect(trigger).toHaveAccessibleDescription(expect.stringContaining(line))
     }
   })
