@@ -24,6 +24,39 @@ You implement **one plan** from `docs/plans/`. The plan was written by a stronge
 
 **Text on screen (owner's rule, a review blocks on it):** add no new sentence to the UI. A note, hint or state is an icon, a coloured marker or a 1–3 word label, and any explanation goes in a tooltip (`title` or the shared tooltip). No new banner or note unless it blocks the user from going on. Use the exact strings the plan gives; if a step needs on-screen text the plan doesn't give, use the shortest label that works and list it under `Decisions:`.
 
+## Recurring mistakes (a review blocks on each)
+
+Reviews of free-agent work keep finding the same few things. Check your change against each before you commit:
+
+- **A new test that would pass without the change.** The run checks it: your new tests are run on the code before your change, and every one that passes there comes back as a finding. Assert a value only the new code produces.
+- **A doc sentence the change makes false.** Grep the handbook pages for the labels of every screen you touched; in a lane, name each such page in your docs note.
+- **An explanation that exists only in a tooltip.** Keyboard and screen-reader users never see a hover tooltip: give the control an accessible name or a visible marker as well.
+- **A small regression next to the change**: focus that jumps, an order that changed, a marker hidden behind an overlay. Re-read the code around every edit for what used to happen there.
+- **A new sentence on screen** (the text budget above).
+
+The overnight run adds the kinds of mistakes its reviews keep reporting to this list.
+
+## Reviewing another model's work
+
+Your prompt says when you are the reviewer (`scripts/free-agent-run.sh --review`): another model implemented the plan, and you check its commits before the expensive review does. **You change nothing**: no file but your findings file, no commit, no git command that changes the tree (the guard blocks them). Read the plan, the progress file, then `git diff <base>..HEAD` and the files around it. Running tests is not needed: the runner already ran them.
+
+Look for, in this order: a plan step, test or acceptance point that is missing or only half done; a bug in the changed code (trace callers and the states the plan names: empty, loading, error, disabled); each item of **Recurring mistakes** above; the blocks of `docs/rules/review-checklist.md` that match the touched area. Skip style and anything a linter or type check would catch.
+
+Write at most 8 findings, most serious first, each in exactly this format (a script reads it):
+
+```
+### FR1
+File: <path from the repo root>
+Line: <line number at HEAD>
+Quote: <the exact text of that line or part of it, copied from the file at HEAD, not retyped>
+Severity: Critical | Important
+Rule: <review-checklist rule id, or the recurring mistake>
+Problem: <what goes wrong, for whom, when>
+Fix: <the change>
+```
+
+A finding whose quote is not in the file is thrown away unread, and so is every Suggestion: report only what must change. No findings is a good result: then write `none` in the file. End with `RESULT: REVIEWED <number of findings>`.
+
 ## Never
 
 - Edit anything under `docs/plans/`. The plans are read-only for you. (Your progress file is outside the repo and is yours to edit.)

@@ -75,8 +75,8 @@ class Pipeline(unittest.TestCase):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B'}])
         n = run_until(d)
         self.assertEqual({i['state'] for i in n.items.values()}, {'landed'})
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land'])        # a plan was given
-        self.assertEqual(steps(d, 'B'), ['plan', 'build', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'squash', 'land'])        # a plan was given
+        self.assertEqual(steps(d, 'B'), ['plan', 'build', 'mustfail', 'freereview', 'review', 'squash', 'land'])
         self.assertIn('lane-rm a', calls(d))
         self.assertGreater(n.run['spend']['Opus review'], 0)
 
@@ -84,7 +84,7 @@ class Pipeline(unittest.TestCase):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
                  {'A': {'review': [{'text': 'Verdict: CHANGES REQUESTED\n| 1 | Important |'}]}})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'fix', 'rereview', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'fix', 'rereview', 'squash', 'land'])
         self.assertEqual(n.items['A']['fixes'], 1)
         self.assertTrue(Path(n.items['A']['findings']).read_text().startswith('Verdict: CHANGES'))
 
@@ -92,7 +92,7 @@ class Pipeline(unittest.TestCase):
         cr = [{'text': 'Verdict: CHANGES REQUESTED'}]
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'review': cr, 'rereview': cr}})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'fix', 'rereview', 'fixer', 'rereview'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'fix', 'rereview', 'fixer', 'rereview'])
         self.assertEqual(n.items['A']['state'], 'parked')
         self.assertIn('2 fix rounds', n.items['A']['reason'])
 
@@ -100,7 +100,7 @@ class Pipeline(unittest.TestCase):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
                  {'A': {'build': [{'rc': 11, 'text': 'FAILED A: tsc red', 'commit': True}]}})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'pickup', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'pickup', 'mustfail', 'review', 'squash', 'land'])
         self.assertTrue(any(c.startswith('reset-soft a') for c in calls(d)))   # its commit became tree work
         self.assertIn('tsc red', (d / 'items' / 'A' / 'pickup.prompt.md').read_text())
         self.assertEqual(n.items['A']['state'], 'landed')
@@ -108,13 +108,13 @@ class Pipeline(unittest.TestCase):
     def test_planner_fit_sonnet_skips_the_free_agent(self):
         d = make([{'id': 'A'}], {'A': {'plan': [{'text': 'FIT: sonnet\n12 code files\nBrief: copy X'}]}})
         run_until(d)
-        self.assertEqual(steps(d, 'A'), ['plan', 'pickup', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['plan', 'pickup', 'mustfail', 'review', 'squash', 'land'])
         self.assertIn('Brief: copy X', (d / 'items' / 'A' / 'pickup.prompt.md').read_text())
 
     def test_keep_item_goes_straight_to_a_worker(self):
         d = make([{'id': 'A', 'keep': True}])
         run_until(d)
-        self.assertEqual(steps(d, 'A'), ['pickup', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'squash', 'land'])
 
     def test_worker_parked_reply_parks_the_item(self):
         d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'text': 'PARKED: needs the owner', 'commit': False}]}})
@@ -134,7 +134,7 @@ class Pipeline(unittest.TestCase):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
                  {'A': {'land': [{'rc': 3, 'text': 'CONFLICT lane a'}, {'rc': 0, 'text': 'LANDED'}]}})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land', 'resolve', 'recheck', 'rereview', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'squash', 'land', 'resolve', 'recheck', 'rereview', 'land'])
         self.assertEqual(n.items['A']['state'], 'landed')
         self.assertIn('git range-diff', (d / 'items' / 'A' / 'rereview.prompt.md').read_text())
         self.assertIn('Fake change that landed first', (d / 'items' / 'A' / 'resolve.prompt.md').read_text())
@@ -197,6 +197,100 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(msg.rstrip().endswith(night.CO_AUTHOR))
         self.assertIn('Agent: opencode (fake/model-free)', msg)
         self.assertEqual(msg.count('Verification:'), 1)
+
+
+MF = '# Tests must fail\n\n### MF1\nFile: frontend/src/a.test.tsx\nLine: 3\nQuote: it(\'x\')\nSeverity: Important\n'
+FR = '### FR1\nFile: frontend/src/a.tsx\nLine: 9\nQuote: const a = 1\nSeverity: Important\n'
+
+
+class BeforeOpus(unittest.TestCase):
+    def test_both_kinds_of_finding_go_to_the_builder_once_before_the_opus_review(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'mustfail': [{'rc': 0, 'mustfail_md': MF, 'text': 'MUSTFAIL checked=1 findings=1'}],
+                        'freereview': [{'rc': 0, 'review_md': FR, 'text': 'REVIEWED A model=fake/other-free kept=1'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'prefix', 'review', 'squash', 'land'])
+        it = n.items['A']
+        combined = Path(it['prefix_findings']).read_text()
+        self.assertIn('### MF1', combined)
+        self.assertIn('### FR1', combined)
+        self.assertEqual((it['mustfail_count'], it['free_findings'], it.get('fixes', 0)), (1, 1, 0))
+        prompt = (d / 'items' / 'A' / 'review.prompt.md').read_text()
+        self.assertIn('1 passed (findings)', prompt)
+        self.assertIn('check each is really fixed', prompt)
+        spec = json.loads(next((d / 'items' / 'A').glob('*-freereview.spec.json')).read_text())
+        self.assertEqual(spec['env']['FREE_AGENT_MODEL'], 'fake/other-free')     # never the builder's model
+        self.assertIn('--base', spec['real_cmd'])
+        report = (d / 'REPORT.md').read_text()
+        self.assertIn('Found before the Opus review (script check and free review): 2, of which 2', report)
+        self.assertIn('`fake/other-free`', report)
+
+    def test_a_failed_fix_round_with_work_goes_to_sonnet_then_the_full_opus_review(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'freereview': [{'rc': 0, 'review_md': FR, 'text': 'REVIEWED A kept=1'}],
+                        'prefix': [{'rc': 11, 'text': 'FAILED A', 'dirty': True}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'prefix', 'fixer', 'review', 'squash',
+                                         'land'])
+        self.assertEqual(n.items['A'].get('fixes', 0), 0)       # the Opus rounds' budget is untouched
+
+    def test_a_failed_fix_round_without_work_leaves_the_findings_to_opus(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'freereview': [{'rc': 0, 'review_md': FR, 'text': 'REVIEWED A kept=1'}],
+                        'prefix': [{'rc': 13, 'text': 'LIMIT A', 'commit': False}]}})
+        run_until(d)
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'prefix', 'review', 'squash', 'land'])
+        self.assertIn('were NOT fixed', (d / 'items' / 'A' / 'review.prompt.md').read_text())
+
+    def test_a_failed_free_review_keeps_the_script_findings(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'mustfail': [{'rc': 0, 'mustfail_md': MF}], 'freereview': [{'rc': 13, 'text': 'LIMIT A'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[:4], ['build', 'mustfail', 'freereview', 'prefix'])
+        self.assertNotIn('### FR', Path(n.items['A']['prefix_findings']).read_text())
+
+    def test_a_check_that_keeps_dying_never_parks_the_item(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        n = night.Night(d)
+        n.items['A'].update(state='active', lane='a', lane_dir=str(d), model='fake/model-free', ordinal=0,
+                            built_by='the free agent (fake/model-free)', tries={'mustfail': night.STEP_TRIES})
+        n.on_died(n.items['A'], 'mustfail')
+        self.assertEqual((n.items['A']['state'], n.items['A']['next']), ('active', 'freereview'))
+        self.assertIn('died', n.items['A']['mustfail_note'])
+
+    def test_the_opus_prompt_says_exactly_what_the_script_check_proved(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B', 'touches': 'frontend/src/b.tsx'}],
+                 {'A': {'mustfail': [{'rc': 0, 'mustfail_md': '# none\n', 'text': 'MUSTFAIL checked=0 findings=0'}]},
+                  'B': {'mustfail': [{'rc': 0, 'mustfail_md': '# x\n',
+                                      'text': 'MUSTFAIL checked=3 findings=0 failed_ok=2 exempt=0 unknown=1'}]}})
+        run_until(d)
+        self.assertIn('found no new test to check', (d / 'items' / 'A' / 'review.prompt.md').read_text())
+        b = (d / 'items' / 'B' / 'review.prompt.md').read_text()
+        self.assertIn('ran 3 new test(s)', b)
+        self.assertIn('1 could not be run', b)
+        self.assertNotIn('every new test fails', b)
+
+    def test_a_free_reviewer_that_moves_head_parks_the_item(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'freereview': [{'rc': 11, 'text': 'FAILED A: the reviewer moved HEAD', 'commit': True}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('moved HEAD', n.items['A']['reason'])
+
+    def test_a_red_recheck_drops_the_free_builders_session(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'build': [{'rc': 14, 'text': 'BUSY A start=x model=fake/model-free', 'commit': True}],
+                        'recheck': [{'rc': 1, 'text': 'tsc red'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[:4], ['build', 'recheck', 'pickup', 'mustfail'])
+        self.assertIsNone(n.items['A'].get('model'))
+        self.assertNotIn('Agent: opencode', (d / 'items' / 'A' / 'commit-message.txt').read_text())
+
+    def test_a_sonnet_build_gets_the_script_check_but_no_free_review(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'mustfail': [{'rc': 0, 'mustfail_md': MF}]}})
+        run_until(d)
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'squash', 'land'])
+        self.assertIn('1 passed (findings)', (d / 'items' / 'A' / 'review.prompt.md').read_text())
 
 
 class SharedDocs(unittest.TestCase):
@@ -338,7 +432,7 @@ class Scheduling(unittest.TestCase):
         os.killpg(n.items['A']['running']['pid'], signal.SIGKILL)       # a crash: no result file
         time.sleep(0.2)
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land'])   # the killed try left no call
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'squash', 'land'])   # the killed try left no call
         self.assertEqual(n.items['A']['tries']['review'], 2)
         self.assertIn('review died without a result; restarting', (d / 'events.log').read_text())
 
@@ -349,7 +443,7 @@ class Scheduling(unittest.TestCase):
         os.killpg(n.items['A']['running']['pid'], signal.SIGKILL)
         time.sleep(0.2)
         run_until(d)
-        self.assertEqual(steps(d, 'A'), ['pickup', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'squash', 'land'])
 
     def test_usage_limit_pauses_claude_steps_and_free_steps_continue(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B'}],
@@ -364,7 +458,7 @@ class Scheduling(unittest.TestCase):
         later = n.run['pause_until'] + 1
         n = run_until(d, t=later)                                      # after the reset everything finishes
         self.assertEqual({i['state'] for i in n.items.values()}, {'landed'})
-        self.assertEqual(steps(d, 'B'), ['plan', 'plan', 'build', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'B'), ['plan', 'plan', 'build', 'mustfail', 'freereview', 'review', 'squash', 'land'])
 
     def test_limit_without_a_reset_time_backs_off(self):
         n = night.Night(make([{'id': 'A'}]))
@@ -378,7 +472,7 @@ class Scheduling(unittest.TestCase):
         run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'build')
         (d / 'STOP').write_text('x')
         n = run_until(d)                                               # exits once the build has ended
-        self.assertEqual(n.items['A']['next'], 'review')
+        self.assertEqual(n.items['A']['next'], 'mustfail')
         self.assertIsNone(n.items['A']['running'])
         (d / 'STOP').unlink()
         n = run_until(d)
@@ -414,7 +508,7 @@ class ReviewFindings(unittest.TestCase):
         n.env.state(lambda s: s['lanes']['a'].update(phase='verify', ticks=[1, 10]))
         night.save(d / 'FINISH', {'no_push': False})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'squash', 'land'])
 
     def test_finish_still_stops_a_runner_that_is_only_starting_a_model(self):
         d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'build': [{'sleep': 30}]}})
@@ -430,7 +524,7 @@ class ReviewFindings(unittest.TestCase):
                  {'A': {'review': [{'text': 'Verdict: CHANGES REQUESTED'}],
                         'fix': [{'rc': 11, 'text': 'FAILED A: verify red', 'commit': True}]}})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'fix', 'fixer', 'rereview', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'fix', 'fixer', 'rereview', 'squash', 'land'])
         prompt = next((d / 'items' / 'A').glob('*rereview.prompt.md'), None) or d / 'items' / 'A' / 'rereview.prompt.md'
         self.assertIn('git diff a-build-1..HEAD', prompt.read_text())    # from before the free fix's commit
 
@@ -530,7 +624,7 @@ class FinishAndClose(unittest.TestCase):
                                s['lanes']['b'].update(ticks=[2, 10], dirty=True)))
         night.save(d / 'FINISH', {'no_push': False})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['pickup', 'review', 'squash', 'land'])   # 6 of 10 ticked: Sonnet finishes it
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'squash', 'land'])   # 6 of 10 ticked: Sonnet finishes it
         self.assertEqual(n.items['A']['state'], 'landed')
         self.assertEqual(n.items['B']['state'], 'parked')                          # 2 of 10: parked, work kept
         self.assertIn('2 of 10 tasks ticked', n.items['B']['reason'])
@@ -547,7 +641,7 @@ class FinishAndClose(unittest.TestCase):
         n.env.state(lambda s: s['lanes']['a'].update(head='a-agent-commit'))     # the runner is checking it
         night.save(d / 'FINISH', {'no_push': False})
         n = run_until(d)
-        self.assertEqual(steps(d, 'A'), ['build', 'review', 'squash', 'land'])
+        self.assertEqual(steps(d, 'A'), ['build', 'mustfail', 'freereview', 'review', 'squash', 'land'])
         self.assertEqual(n.items['A']['state'], 'landed')
 
     def test_finish_parks_an_item_still_being_planned_and_removes_its_empty_lane(self):

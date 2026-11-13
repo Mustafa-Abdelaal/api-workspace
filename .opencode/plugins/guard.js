@@ -6,7 +6,7 @@
 // OpenCode v2 tool names and fields (verified on 2.2.0): shell {command}, write/edit {path}; the patch
 // tool names its files inside patchText.
 import { spawnSync } from "node:child_process"
-import { isAbsolute, join, relative } from "node:path"
+import { isAbsolute, join, relative, resolve } from "node:path"
 
 // Keep in sync with .githooks/pre-commit and FORBIDDEN_RE in scripts/free-agent-run.sh.
 const FORBIDDEN = /^(docs\/plans\/|scripts\/|\.githooks\/|\.claude\/|\.opencode\/|opencode\.json|backend\/phpstan|azure-pipelines|\.github\/|cicd\/|docs\/rules\/)|(^|\/)CLAUDE\.md$|(^|\/)\.env(\.|$)/
@@ -17,6 +17,20 @@ const ENV_EXAMPLE = /\.env(\.testing)?\.example$/
 const IN_LANE = Boolean(process.env.FREE_AGENT_LANE)
 const SHARED_DOCS = /^(README\.md$|docs\/handbook\/|docs\/sync-state\.md$|docs\/product\/|docs\/phase-[^/]+\.md$|docs\/stale-screenshots\.md$|docs\/backlog\.md$)/
 const SHARED_DOCS_IN_SHELL = /(^|[\s'"]|\.\/|-lanes\/[^\s/'"]+\/)(README\.md|docs\/handbook\/|docs\/sync-state\.md|docs\/product\/|docs\/phase-[^\s/]+\.md|docs\/stale-screenshots\.md|docs\/backlog\.md)/
+// Review mode (scripts/free-agent-run.sh --review sets FREE_AGENT_REVIEW_OUT): the free reviewer writes its findings
+// file and nothing else, and runs no git command that changes the tree or history.
+const REVIEW_OUT = process.env.FREE_AGENT_REVIEW_OUT || ""
+const GIT = /(^|[\s;&|("'/])git(\s+-\S+(\s+[^-\s]\S*)?)*\s+/
+const GIT_CHANGE = new RegExp(GIT.source + /(add|commit|restore|checkout|reset|rm|mv|switch|rebase|merge|pull|cherry-pick|revert|apply|am|clean|stash|tag|push|update-index|update-ref)(\s|$)/.source)
+// `git branch` and `git worktree` only to list.
+const GIT_BRANCH_CHANGE = new RegExp(GIT.source + /(branch(?!(\s+(--show-current|--list|-a|-r|-v+|-vv|--contains\s+\S+|--merged(\s+\S+)?))*\s*$)|worktree(?!\s+list\b))/.source)
+// The command word (after any VAR=value) of a segment, and the redirect targets in it.
+const WRITE_COMMANDS = new Set(["cp", "mv", "rm", "tee", "install", "truncate", "dd", "ln", "chmod", "chown", "touch", "mkdir", "rmdir", "patch", "rsync",
+  // Commands that run a command hidden in a quoted argument, which the quote-blanking below would not see.
+  "bash", "sh", "zsh", "eval", "xargs", "env", "python", "python3", "node", "perl", "ruby", "php"])
+const commandWord = (seg) => (seg.trim().replace(/^(\w+=\S*\s+)*/, "").match(/^(sudo\s+)?([\w./-]+)/) ?? [])[2]?.split("/").pop()
+const stripQuoted = (seg) => seg.replace(/'[^']*'|"(?:\\.|[^"\\])*"/g, "''")
+const REVIEW_WHY = "you are reviewing: change no file and no git state; write your findings to the findings file only (docs/plans/AGENT.md, \"Reviewing another model's work\")."
 const SHARED_DOCS_WHY = "the shared docs (README, handbook, product docs, phase doc, backlog, sync state, stale screenshots) are written after landing in a lane: write your docs note instead (docs/plans/AGENT.md step 6)."
 const FORBIDDEN_IN_SHELL = /(docs\/plans\/|scripts\/|\.githooks\/|\.opencode\/|opencode\.json|\.claude\/|\.github\/|cicd\/|docs\/rules\/|CLAUDE\.md|(^|[\s/])\.env(\s|$|["']|\.(?!(testing\.)?example)))/
 // A write token, with the rest of its command segment (the segment ends at | ; & or a newline).
@@ -62,6 +76,10 @@ export default {
     }
 
     const checkPath = (tool, p) => {
+      if (REVIEW_OUT) {
+        if (resolve(directory, p) !== resolve(REVIEW_OUT)) block(REVIEW_WHY)
+        return
+      }
       const rel = isAbsolute(p) ? relative(directory, p) : p.replace(/^\.\//, "")
       if (FORBIDDEN.test(rel) && !ENV_EXAMPLE.test(rel)) {
         block(`${rel} is off limits to this agent (plans, scripts, hooks, CI, agent config, constraint docs and .env files are changed by people).`)
@@ -83,6 +101,20 @@ export default {
         if (PUSH_OR_TAG.test(text)) block("pushing and tagging are done by the owner, never by this agent.")
         // Check each segment on its own; `git commit` segments carry free text (the message), not targets.
         for (const segment of text.split(/[;&|\n]+/)) {
+          if (REVIEW_OUT) {
+            // Quoted text is data (a grep pattern like "=> {" or '$this->'), not a command or a redirect.
+            const bare = stripQuoted(segment)
+            if (GIT_CHANGE.test(bare) || GIT_BRANCH_CHANGE.test(bare)) block(REVIEW_WHY)
+            if (WRITE_COMMANDS.has(commandWord(bare)) || /\b(sed|perl)\s+-\S*i/.test(bare)) block(REVIEW_WHY)
+            // Redirect targets from the segment with its quotes taken off (a quoted findings path is fine); the
+            // blanked copy only tells whether a ">" is a real redirect or text inside a quoted pattern.
+            const unquoted = segment.replace(/'([^']*)'|"((?:\\.|[^"\\])*)"/g, (_, a, b) => (a ?? b).replace(/>/g, "\u0000"))
+            for (const m of unquoted.matchAll(/\d*>{1,2}\s*(&\d*|[^\s;&|]+)?/g)) {
+              const target = m[1] ?? ""
+              if (target === "" || target.startsWith("&") || target === "/dev/null" || resolve(directory, target) === REVIEW_OUT) continue
+              block(REVIEW_WHY)
+            }
+          }
           if (/^\s*git\s+commit\b/.test(segment)) continue
           if (STASH.test(segment)) {
             block("git stash is not for this agent (the stash stack is shared). To check whether a failure is older than your change, don't: report it under \"Found along the way\" with the exact command and error.")

@@ -5,6 +5,12 @@
 #
 #   scripts/free-agent-run.sh <plan-id>                     implement docs/plans/<plan-id>.md
 #   scripts/free-agent-run.sh <plan-id> --fix <findings.md> apply review findings to that item (same session)
+#   scripts/free-agent-run.sh <plan-id> --review <out.md> --base <commit>
+#                                                           a free model reviews the item's commits (<commit>..HEAD)
+#                                                           in a new session and changes nothing; its findings that
+#                                                           quote the code (scripts/night/findings.py filter) go
+#                                                           to <out.md>. Pass a model other than the builder's in
+#                                                           FREE_AGENT_MODEL. Prints REVIEWED ... kept=<n>.
 #
 #   scripts/free-agent-run.sh --status [<plan-id>]          is a run alive, is it making progress, what is it doing
 #   scripts/free-agent-run.sh --ensure-idle                 stop leftover OpenCode runs and the background service
@@ -50,7 +56,9 @@
 #       wait, or give the item to a Sonnet worker) · 14 BUSY (another
 #       verify.sh run held the lock for 10 minutes; the agent's commit is intact).
 # Every report line carries start=<hash>, the commit the item started from. Never resets the working tree,
-# stashes or discards; its only history moves are two `git reset --soft` round trips around the verify run.
+# stashes or discards; its only history moves are two `git reset --soft` round trips around the verify run. The one
+# exception is --review: it starts on a clean tree, and any edit the reviewer made anyway is put back (tracked files
+# restored, files it created removed) so the builder's work is exactly as it was.
 
 set -uo pipefail
 # A stopped background task sends TERM: turn it into a normal exit so the cleanup below runs and the agent
@@ -155,17 +163,20 @@ case "${1:-}" in
 esac
 
 ID="${1:-}"; shift || true
-FIX_FILE=""
+FIX_FILE=""; REVIEW_OUT=""; REVIEW_BASE=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --fix) [ $# -ge 2 ] || { echo "--fix needs a findings file" >&2; exit 2; }; FIX_FILE="$2"; shift 2 ;;
+    --review) [ $# -ge 2 ] || { echo "--review needs an output file" >&2; exit 2; }; REVIEW_OUT="$2"; shift 2 ;;
+    --base) [ $# -ge 2 ] || { echo "--base needs a commit" >&2; exit 2; }; REVIEW_BASE="$2"; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$ID" ] || { echo "usage: $0 <plan-id> [--fix <findings.md>] | --status [<plan-id>] | --ensure-idle" >&2; exit 2; }
+[ -n "$ID" ] || { echo "usage: $0 <plan-id> [--fix <findings.md> | --review <out.md> --base <commit>] | --status [<plan-id>] | --ensure-idle" >&2; exit 2; }
+[ -z "$REVIEW_OUT" ] || { [ -n "$REVIEW_BASE" ] && [ -z "$FIX_FILE" ]; } || { echo "--review needs --base and goes without --fix" >&2; exit 2; }
 
 PLAN="docs/plans/$ID.md"
-LOG="$STATE/$ID.$(date +%Y%m%d-%H%M%S).log"
+LOG="$STATE/$ID${REVIEW_OUT:+.review}.$(date +%Y%m%d-%H%M%S).log"
 SESSION_FILE="$STATE/$ID.session"
 PROGRESS="$STATE/$ID.progress.md"
 RUN_FILE="$STATE/$ID.run"
@@ -218,6 +229,9 @@ git diff --quiet HEAD -- || refuse "tracked files have uncommitted changes; stas
 [ -z "$(git ls-files -u)" ] || refuse "merge conflicts in the tree"
 if [ -n "$FIX_FILE" ]; then
   [ -f "$SESSION_FILE" ] || refuse "no earlier session recorded for $ID; nothing to fix"
+elif [ -n "$REVIEW_OUT" ]; then
+  git cat-file -e "$REVIEW_BASE^{commit}" 2>/dev/null || refuse "review base $REVIEW_BASE is unknown to this repo"
+  [ "$(git rev-list --count "$REVIEW_BASE..HEAD")" -gt 0 ] || refuse "nothing to review: no commit after $REVIEW_BASE"
 else
   rm -f "$SESSION_FILE"
 fi
@@ -234,7 +248,7 @@ START="$(git rev-parse HEAD)"
 START_SHORT="$(git rev-parse --short HEAD)"
 
 RUN_TOUCHED=""
-if [ -z "$FIX_FILE" ]; then
+if [ -z "$FIX_FILE" ] && [ -z "$REVIEW_OUT" ]; then
   # Stale = someone else changed the plan's files between planning and the moment this branch was cut.
   # Commits made on the branch itself are this run's own earlier items (their order and `Depends on:`
   # cover them); commits of dependencies can also be passed in FREE_AGENT_IGNORE.
@@ -305,7 +319,14 @@ make_progress() {
 }
 
 # ---- run the agent ---------------------------------------------------------------------------
-if [ -n "$FIX_FILE" ]; then
+REVIEW_RAW="$(realpath -m "$STATE")/$ID.free-review.raw.md"   # absolute: the OpenCode guard compares it to absolute paths
+if [ -n "$REVIEW_OUT" ]; then
+  # A new session (the builder's stays for its fix round), and nothing to tick: the reviewer edits no file but
+  # its findings file. The OpenCode guard enforces that (FREE_AGENT_REVIEW_OUT).
+  SESSION=""; rm -f "$REVIEW_RAW"
+  export FREE_AGENT_REVIEW_OUT="$REVIEW_RAW"
+  PROMPT="Read the section \"Reviewing another model's work\" in docs/plans/AGENT.md and follow it. Another model implemented docs/plans/$ID.md: its change is git diff $REVIEW_BASE..HEAD, and its progress file $PROGRESS lists the plan's tasks it ticked and the differences it declared. You only review: write your findings to $REVIEW_RAW in the format that section gives and change no other file. End with the line RESULT: REVIEWED <number of findings>."
+elif [ -n "$FIX_FILE" ]; then
   SESSION="$(cat "$SESSION_FILE")"
   [ -f "$PROGRESS" ] || make_progress
   {
@@ -319,9 +340,11 @@ else
   make_progress
   PROMPT="Read docs/plans/AGENT.md, then implement docs/plans/$ID.md exactly as the card says. Your progress file is $PROGRESS: it lists the plan's steps as tasks. Tick each task the moment it is done and write the differences from the plan and anything you find in it as you go. End with the RESULT line."
 fi
-[ -z "$LANE" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says, and write your docs note at $DOCS_NOTE instead of editing the shared docs, as step 6 says."
+[ -z "$LANE" ] || [ -n "$REVIEW_OUT" ] || PROMPT="$PROMPT You work in a lane (a separate worktree): run single tests the lane way, as docs/plans/AGENT.md step 4 says, and write your docs note at $DOCS_NOTE instead of editing the shared docs, as step 6 says."
+[ -z "$REVIEW_OUT" ] || PROMPT="$PROMPT${LANE:+ You work in a lane (a separate worktree).}"
 RESUME_PROMPT="${LANE:+You work in a lane: run single tests the lane way (docs/plans/AGENT.md step 4). }Read docs/plans/AGENT.md again. Your previous run was cut off (a provider error or a stall) before you finished. Open your progress file $PROGRESS: ticked tasks are done, so do not redo them; continue at the first unticked task, after one look at git status and git diff --stat to check the tree matches what the ticked tasks claim. Add one line under \"Found along the way\" saying the run was resumed. Then finish exactly as the card says: one commit, the RESULT line${FIX_FILE:+ (the findings you are applying are in $FIX_FILE)}."
 
+[ -z "$REVIEW_OUT" ] || RESUME_PROMPT="Your previous run was cut off before you finished. $PROMPT Keep the findings already in $REVIEW_RAW and add to them."
 pid=""; RESTORE_TO=""; MODEL=""
 heartbeat() { # phase [quiet] [limit] [tool]: what --status reports, refreshed every poll
   { echo "runner=$$"; echo "id=$ID"; echo "model=${MODEL:-?}"; echo "phase=$1"; echo "started=$RUN_STARTED"
@@ -500,13 +523,13 @@ for MODEL in "${CANDIDATES[@]}"; do
   elif [ "$STALLED" != 1 ]; then wait "$pid"; rc=$?; pid=""; fi
   if [ -z "$SESSION" ] && [ -n "$TITLE" ]; then
     SESSION="$(lookup_session "$TITLE")"
-    [ -z "$SESSION" ] || echo "$SESSION" > "$SESSION_FILE"
+    [ -z "$SESSION" ] || [ -n "$REVIEW_OUT" ] || echo "$SESSION" > "$SESSION_FILE"   # a review keeps the builder's
   fi
   if [ "$STALLED" = 1 ] && [ "$(new_commits)" = 0 ]; then
     # The agent was stopped with its work in the tree and its progress file: the next model carries on from there.
     mark_bad "$MODEL" "stalled"; FAILOVERS="$FAILOVERS $MODEL(stalled)"; RESUMED=1; settle; continue
   fi
-  RESULT="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
+  RESULT="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED|REVIEWED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
   # A commit already made is judged by the checks below, never redone by another model.
   if [ -z "$RESULT" ] && [ "$(new_commits)" = 0 ] && [ "$TIMED_OUT" = 1 ] \
      && [ $(( DEADLINE - ($(date +%s) - RUN_STARTED) )) -ge 600 ]; then
@@ -540,9 +563,42 @@ fi
 MODEL="$USED_MODEL"; [ -n "$SESSION" ] || SESSION="(unknown)"
 [ -z "$FAILOVERS" ] || echo "failed over:$FAILOVERS -> finished on $MODEL" >&2
 
+if [ -n "$REVIEW_OUT" ]; then
+  # The reviewer changes nothing: put back anything it touched anyway, so the builder's work is exactly as it was.
+  NOTE=""
+  [ "$(git rev-parse HEAD)" = "$START" ] || { echo "FAILED $ID start=$START_SHORT model=$MODEL: the reviewer moved HEAD to $(git rev-parse --short HEAD); the lane needs a look"; exit 11; }
+  TOUCHED="$(git diff --name-only HEAD)"
+  if [ -n "$TOUCHED" ]; then
+    printf '%s\n' "$TOUCHED" | while IFS= read -r f; do git restore -q --staged --worktree --source=HEAD -- "$f"; done
+    NOTE="$NOTE restored the files it edited: $(echo $TOUCHED);"
+  fi
+  CREATED="$(git ls-files --others --exclude-standard -- . ':(exclude)docs/plans/' | sort | comm -13 "$UNTRACKED_BEFORE" -)"
+  if [ -n "$CREATED" ]; then
+    printf '%s\n' "$CREATED" | while IFS= read -r f; do rm -f -- "$f"; done
+    NOTE="$NOTE removed the files it created: $(echo $CREATED);"
+  fi
+  # A reviewer that never finished (no RESULT line, no findings file) is no review: "0 findings" would be a lie.
+  # Anchored like the model loop's RESULT match, so the prompt echoed into the log doesn't count.
+  RESULT_RE='^[[:space:]*`>-]*RESULT: REVIEWED'
+  if ! grep -aqE "$RESULT_RE" <(sed 's/\x1b\[[0-9;]*m//g' "$LOG") || [ ! -f "$REVIEW_RAW" ]; then
+    echo "FAILED $ID start=$START_SHORT model=$MODEL session=$SESSION: the reviewer ended without$(grep -aqE "$RESULT_RE" <(sed 's/\x1b\[[0-9;]*m//g' "$LOG") || echo ' a RESULT: REVIEWED line')$([ -f "$REVIEW_RAW" ] || echo ' a findings file')"
+    [ -z "$NOTE" ] || echo "  note: the reviewer may not edit;$NOTE"
+    echo "  log: $LOG"
+    exit 11
+  fi
+  # The main checkout's copy of the filter, like verify.start.sh: what is being reviewed can't change its own filter.
+  FILTER="$(git rev-parse --path-format=absolute --git-common-dir)/../scripts/night/findings.py"
+  KEPT="$(python3 "$FILTER" filter --tree . --in "$REVIEW_RAW" --out "$REVIEW_OUT" --prefix FR 2>&1)" || KEPT="filter failed: $KEPT"
+  echo "REVIEWED $ID start=$START_SHORT model=$MODEL session=$SESSION $KEPT"
+  [ -z "$NOTE" ] || echo "  note: the reviewer may not edit;$NOTE"
+  echo "  findings: $REVIEW_OUT (raw: $REVIEW_RAW)"
+  echo "  log: $LOG"
+  exit 0
+fi
+
 clean="$(sed 's/\x1b\[[0-9;]*m//g' "$LOG")"
 # Models often wrap the line in bold or backticks; strip that before matching.
-RESULT="$(printf '%s\n' "$clean" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
+RESULT="$(printf '%s\n' "$clean" | grep -aE '^[[:space:]*`>-]*RESULT: (DONE|BLOCKED|REVIEWED)' | tail -1 | sed -E 's/^[^R]*//; s/[*`[:space:]]+$//')"
 
 report() { # status code detail
   echo "$1 $ID start=$START_SHORT model=$MODEL session=$SESSION"

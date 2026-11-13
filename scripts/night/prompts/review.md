@@ -5,8 +5,9 @@ Tree: ${lane_dir} (a lane: a git worktree on branch lane/${lane}). You are in th
 Plan: ${plan_path}
 Progress file: ${progress_path}
 Built by: ${built_by}
+Before you: ${before_you}
 
-Read the progress file before the diff when it exists: it lists the plan's tasks the builder ticked, every difference from the plan it declared, and what it found along the way. Those are the builder's own claims: check them against the diff. A declared difference needs a good reason; an unticked task, or a difference the diff shows but the file does not, is a finding.
+The script checks and free findings before you are cheap and often wrong in both directions: verify what they claim, and look further. Read the progress file before the diff when it exists: it lists the plan's tasks the builder ticked, every difference from the plan it declared, and what it found along the way. Those are the builder's own claims: check them against the diff. A declared difference needs a good reason; an unticked task, or a difference the diff shows but the file does not, is a finding.
 
 Docs note: ${docs_note}. Lanes don't edit the shared docs (README.md, docs/handbook/, docs/sync-state.md, docs/product/, the phase document, docs/stale-screenshots.md, docs/backlog.md); a docs writer updates them after landing from this note. For Rule 11, check the note instead of those files: it must say what changed for users and name every handbook page that mentions the touched screens (grep for their labels), or say `none — <reason>` for a change users can't see. A missing or wrong note is an Important finding. Edits to the shared docs in the diff are taken out at landing: don't report them.
 

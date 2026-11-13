@@ -63,6 +63,11 @@ Within the cap, write docs/plans/<id>.md using the template. Rules:
   "renders"), and their "done when" is the exact command, e.g. `docker compose run --rm --no-deps -T
   frontend-check npx vitest run src/lib/x.test.ts` passes (frontend tests fail on the host and in the
   dev-server `frontend` container; never write `npx vitest` alone or `docker compose exec frontend`).
+- Every new test must fail on the code before the change: the overnight run checks this by running the new
+  tests on the starting commit, and a new test that passes there is sent back as a finding. The one exception
+  is a test that guards behaviour the item must keep (a regression guard next to the change, which passes
+  before and after by design): mark its line in "Tests" with `[keeps-existing-behaviour]`, and use the marker
+  for nothing else.
 - Text budget (owner rule, owner-preferences 23): the change adds no new sentence on screen. Every
   new visible string goes under "On-screen text" verbatim: an icon, a coloured marker or a 1–3 word
   label, with any explanation as tooltip text. No banner or note unless it blocks the user.
@@ -111,6 +116,7 @@ Fit: <n> code files, <n> tasks, ~<n> added code lines, biggest edited file <path
 
 ## Tests
 - <test file>: <test name> — <what it asserts>
+- <test file>: <test name> — <the behaviour it keeps unchanged>  [keeps-existing-behaviour]   (only for such a guard)
 Run one file: `docker compose run --rm --no-deps -T frontend-check npx vitest run <path from frontend/>` · backend: `docker compose exec -T app php artisan test --filter=<Class>` · all related: `scripts/verify.sh`
 
 ## On-screen text

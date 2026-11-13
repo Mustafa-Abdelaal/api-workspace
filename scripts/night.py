@@ -24,8 +24,10 @@ The script runs no model itself. Per item it starts mechanical steps (scripts/la
 scripts/night/prompts/, a hard budget cap each), and records what each did. Design: docs/plans/overnight-v2.md
 sections 4-6; how to use it: .claude/skills/night/SKILL.md.
 
-Per item: lane -> plan (Sonnet; skipped when docs/plans/<id>.md exists) -> build (free model) -> Opus review
--> fix (the free agent, then a Sonnet worker) -> narrow Opus re-review -> squash -> land on local main.
+Per item: lane -> plan (Sonnet; skipped when docs/plans/<id>.md exists) -> build (free model) -> test-must-fail
+check (scripts/night/mustfail.py) -> free review by another free model (findings must quote the code) -> one fix
+round by the builder for both -> Opus review -> fix (the free agent, then a Sonnet worker) -> narrow Opus re-review
+-> squash -> land on local main. A Sonnet-built item gets the script check but no free review.
 A free build that can't finish goes to one Sonnet pickup worker; a keep item goes straight to one. A rebase
 conflict at landing goes to one Sonnet conflict resolver, then the checks and a narrow Opus re-review again.
 Lanes never edit the shared docs (SHARED_DOCS; the squash takes such edits out): each writes a docs note, and a
@@ -99,7 +101,8 @@ ROLE = {'plan': 'planner', 'review': 'Opus review', 'rereview': 'Opus review', '
         'fixer': 'Sonnet worker', 'walk': 'UI walk', 'docs': 'docs writer', 'resolve': 'conflict resolver'}
 GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
 # Later steps first, so items finish before new ones take the Claude slots.
-RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'recheck': 4,
+RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'prefix': 5,
+        'freereview': 4, 'mustfail': 4, 'recheck': 4,
         'pickup': 3, 'build': 2, 'plan': 1}
 CODE_PREFIXES = ('backend/', 'frontend/', 'e2e/')
 
@@ -272,6 +275,19 @@ def plan_header(text):
 def verdict(text):
     m = re.search(r'^\W*Verdict:\W*(APPROVE|CHANGES REQUESTED)', text, re.M | re.I)
     return m.group(1).upper() if m else None
+
+
+def count_findings(path):
+    """Findings (### blocks, the shared format of scripts/night/findings.py) in a file; 0 when it is missing."""
+    try:
+        return len(re.findall(r'^###[ \t]+\S', Path(path).read_text(), re.M))
+    except (FileNotFoundError, TypeError):
+        return 0
+
+
+def opus_findings(text):
+    """Critical and Important rows in an Opus review's findings table."""
+    return len(re.findall(r'^\|\s*\d+\s*\|\s*\**(Critical|Important)', text, re.M | re.I))
 
 
 def worker_outcome(text):
@@ -621,7 +637,7 @@ class FakeEnv(RealEnv):
         return not self.state().get('staged')
 
     def free_models(self, ordinal):
-        return 'fake/model-free'
+        return 'fake/model-free\nfake/other-free'
 
     def claude_cmd(self, step):
         return ['claude-fake', step]
@@ -631,6 +647,9 @@ FAKE_DEFAULTS = {
     'plan': {'text': 'FIT: free\nplan written', 'plan': True},
     'build': {'rc': 0, 'text': 'OK {id} start=x model=fake/model-free session=s1', 'commit': True},
     'recheck': {'rc': 0},
+    'mustfail': {'rc': 0, 'text': 'MUSTFAIL checked=1 findings=0'},
+    'freereview': {'rc': 0, 'text': 'REVIEWED {id} model=fake/other-free kept=0 dropped=0'},
+    'prefix': {'rc': 0, 'text': 'OK {id} fix', 'commit': True},
     'review': {'text': '## Review\n\nVerdict: APPROVE\n'},
     'rereview': {'text': '## Review\n\nVerdict: APPROVE\n'},
     'fix': {'rc': 0, 'text': 'OK {id} fix', 'commit': True},
@@ -686,6 +705,10 @@ def cmd_fake(run_dir, item_id, step, lane):
     env.state(effects)
     if out.get('docs_note'):
         (env.runner_state(lane) / f'{item_id}.docs-note.md').write_text(out['docs_note'])
+    if out.get('mustfail_md'):
+        (run_dir / 'items' / item_id / 'mustfail.md').write_text(out['mustfail_md'])
+    if out.get('review_md'):
+        (env.runner_state(lane) / f'{item_id}.free-review.md').write_text(out['review_md'])
     if out.get('plan'):
         (run_dir / 'fake-lanes' / lane / 'docs' / 'plans' / f'{item_id}.md').write_text(
             f'# {item_id}\nPlanned against: abc1234\nTouches: {out.get("touches", f"frontend/src/{item_id}.tsx")}\n'
@@ -1263,7 +1286,25 @@ class Night:
             return {'kind': 'shell', 'cwd': d, 'cmd': ['bash', '-c',
                     'git reset -q --soft "$1" && scripts/verify.sh --changed; rc=$?; git reset -q --soft "$2"; exit $rc',
                     'recheck', it['start'], head]}
+        if step == 'mustfail':
+            cmd = [sys.executable, str(SCRIPT.parent / 'night' / 'mustfail.py'), '--tree', d, '--start', it['start'],
+                   '--out', str(self.idir(it) / 'mustfail.md')]
+            plan = self.item_file(it, 'plan.md')
+            return {'kind': 'shell', 'cwd': self.run['main_root'], 'cmd': cmd + (['--plan', plan] if plan else [])}
+        if step == 'freereview':
+            it['review_head'] = self.env.lane_head(d)
+            out = self.env.runner_state(it['lane']) / f'{it["id"]}.free-review.md'
+            out.unlink(missing_ok=True)
+            return {'kind': 'free', 'cwd': d,
+                    'cmd': ['scripts/free-agent-run.sh', it['id'], '--review', str(out), '--base', it['start']],
+                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': '\n'.join(self.reviewer_models(it))}}
+        if step == 'prefix':
+            it['fix_base'] = it['prefix_base'] = self.env.lane_head(d)
+            return {'kind': 'free', 'cwd': d,
+                    'cmd': ['scripts/free-agent-run.sh', it['id'], '--fix', it['findings']],
+                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': self.env.free_models(it['ordinal'])}}
         if step == 'review':
+            v['before_you'] = self.before_review(it)
             v['built_by'] = it.get('built_by', 'a Sonnet worker')
             return self.claude_spec(it, step, render('review', **v))
         if step == 'rereview' and it.get('resolved'):
@@ -1300,7 +1341,7 @@ class Night:
             # After a free fix that failed or died, its commits are part of this round: the re-review covers them too.
             if not it.pop('keep_fix_base', False):
                 it['fix_base'] = self.env.lane_head(d)
-            v['task'] = (f'Task: the run\'s Opus reviewer found problems in this item\'s committed work. Apply every '
+            v['task'] = (f'Task: a review found problems in this item\'s committed work. Apply every '
                          f'Critical and Important finding in {it["findings"]} (read it first) and the cheap '
                          f'Suggestions, change nothing the findings don\'t mention, then commit once on top.')
             return self.claude_spec(it, step, render('worker', **v))
@@ -1334,6 +1375,36 @@ class Night:
     def clear_docs_note(self, it):
         """Runner folders outlive a run and lane names come from item ids: drop a note an earlier night left."""
         (self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md').unlink(missing_ok=True)
+
+    def reviewer_models(self, it):
+        """The ranked free models minus the builder's: a model does not review its own work."""
+        return [m for m in self.env.free_models(it['ordinal'] + 1).splitlines() if m and m != it.get('model')]
+
+    def before_review(self, it):
+        """What the script checks and the free review round found before the Opus review, for its prompt."""
+        parts = []
+        mf = self.item_file(it, 'mustfail.md')
+        if it.get('mustfail_note'):
+            parts.append(f'The test-must-fail check could not run ({it["mustfail_note"]}): judge yourself whether each '
+                         f'new test would fail without the change.')
+        elif mf:
+            st = it.get('mustfail_stats', {})
+            if not st.get('checked'):
+                parts.append('The test-must-fail check found no new test to check: judge whether the change needed one.')
+            else:
+                parts.append(f'The test-must-fail check ran {st["checked"]} new test(s) on the code before the change '
+                             f'({mf}): {st.get("failed_ok", 0)} failed there as they should, {it.get("mustfail_count", 0)} '
+                             f'passed (findings), {st.get("exempt", 0)} were exempt as keeping existing behaviour'
+                             + (f', and {st["unknown"]} could not be run: judge those yourself' if st.get('unknown')
+                                else '') + '.')
+        if it.get('free_reviewed'):
+            parts.append(f'A free-model review found {it.get("free_findings", 0)} problem(s) that quote the code.')
+        if it.get('prefixed'):
+            parts.append(f'The builder fixed those findings ({it["prefix_findings"]}) in the commits after '
+                         f'{it["prefix_base"][:12]}: check each is really fixed.')
+        elif it.get('prefix_findings') and not it.get('prefixed'):
+            parts.append(f'Those findings ({it["prefix_findings"]}) were NOT fixed: the fix round failed. Weigh each.')
+        return ' '.join(parts) or 'Nothing: no script check or free review ran before you.'
 
     def pickup_task(self, it, v):
         if it.get('keep') and not it.get('start_reason'):
@@ -1413,13 +1484,19 @@ class Night:
                 self.run.setdefault('notes', []).append(f'{step} died {deaths} times; skipped')
                 self.job_done(it, step)
             return
-        if step in ('build', 'fix'):
+        if step in ('mustfail', 'freereview') and n >= STEP_TRIES:
+            # Checks before the Opus review: never worth parking an item over.
+            getattr(self, f'after_{step}')(it, 1, f'died {n} times', {})
+            return
+        if step in ('build', 'fix', 'prefix'):
             d = it['lane_dir']
-            work = self.env.lane_dirty(d) or self.env.lane_head(d) != (it['fix_base'] if step == 'fix' else it['start'])
+            work = self.env.lane_dirty(d) or self.env.lane_head(d) != (it['start'] if step == 'build' else it['fix_base'])
             if work or n >= STEP_TRIES:
                 it['start_reason'] = f'the free {step} run died (try {n}) and left its work in the tree'
                 it['next'] = 'pickup' if step == 'build' else 'fixer'
-                it['keep_fix_base'] = step == 'fix'
+                it['keep_fix_base'] = step != 'build'
+                it['pre_round'] = step == 'prefix'
+                it['tries'].pop('fixer' if step != 'build' else 'pickup', None)
                 self.event(it, f'{step} died; {it["next"]} continues from the tree')
                 return
         if n >= STEP_TRIES:
@@ -1488,11 +1565,12 @@ class Night:
         first = text.strip().splitlines()[-12:]
         summary = ' '.join(first)[-600:]
         d = it['lane_dir']
+        m = re.search(r'\bmodel=(\S+)', text)
+        if rc in (0, 14) and m:
+            it['model'] = m.group(1)             # its session takes the fix rounds
         if rc == 0:
-            m = re.search(r'\bmodel=(\S+)', text)
-            it.update(model=m.group(1) if m else None, built_by=f'the free agent ({m.group(1) if m else "?"})',
-                      next='review')
-            self.event(it, f'built by {it["model"]}')
+            it.update(built_by=f'the free agent ({m.group(1) if m else "?"})', next='mustfail')
+            self.event(it, f'built by {it.get("model")}')
         elif rc in (10, 11):
             it.update(start_reason=summary, next='pickup')
             self.event(it, f'free agent {"BLOCKED" if rc == 10 else "FAILED"}; Sonnet pickup')
@@ -1528,8 +1606,9 @@ class Night:
                               f'{text.strip()[-300:]}')
             return
         if rc == 0:
-            it['next'] = 'review'
+            it.update(next='mustfail', built_by=it.get('built_by') or f'the free agent ({it.get("model") or "?"})')
         else:
+            it.pop('model', None)       # Sonnet rebuilds it: the free builder's session no longer fits the code
             it.update(start_reason='the free agent\'s commit failed verify.sh: ' + text.strip()[-400:], next='pickup')
         self.event(it, f'recheck {"green" if rc == 0 else "red"}')
 
@@ -1540,6 +1619,7 @@ class Night:
             self.retry_or_park(it, step, f'no Verdict line ({res.get("subtype")})')
             return
         it['reviews'] = it.get('reviews', 0) + 1
+        it['opus_findings'] = it.get('opus_findings', 0) + opus_findings(text)
         if it.pop('resolved', False):
             if v == 'APPROVE':      # already one squashed commit, now on top of main
                 it['next'] = 'land'
@@ -1561,6 +1641,7 @@ class Night:
         # First round by the free agent when it built the item (same session); otherwise, and for the second
         # round, a Sonnet worker.
         it['next'] = 'fix' if it.get('model') and it.get('fixes', 0) == 0 else 'fixer'
+        it['tries'].pop('fixer', None)     # a new round: restarts are counted per round
         self.event(it, f'{step}: CHANGES REQUESTED; {it["next"]}')
 
     def after_rereview(self, it, rc, text, res):
@@ -1574,6 +1655,7 @@ class Night:
         else:
             it['fixes'] -= 1
             it.update(next='fixer', start_reason=f'free fix exit {rc}', keep_fix_base=True)
+            it['tries'].pop('fixer', None)
             self.event(it, f'free fix exit {rc}; a Sonnet worker applies the findings')
 
     def after_worker(self, it, step, text):
@@ -1589,10 +1671,66 @@ class Night:
 
     def after_pickup(self, it, rc, text, res):
         if self.after_worker(it, 'pickup', text):
-            it.update(built_by='a Sonnet worker', next='review')
+            it.update(built_by='a Sonnet worker', next='mustfail')
             self.event(it, 'Sonnet worker committed')
 
+    def after_mustfail(self, it, rc, text, res):
+        it['mustfail_count'] = count_findings(self.idir(it) / 'mustfail.md')
+        m = re.search(r'^MUSTFAIL (.*)$', text, re.M)
+        it['mustfail_stats'] = {k: int(v) for k, v in re.findall(r'\b(checked|failed_ok|exempt|unknown)=(\d+)',
+                                                                  m.group(1))} if m else {}
+        if rc != 0:
+            it['mustfail_note'] = text.strip().splitlines()[-1][:300] if text.strip() else f'exit {rc}'
+        self.event(it, f'test-must-fail check: {text.strip().splitlines()[-1][:160] if text.strip() else rc}')
+        # The free review round only for a free build: its builder's session takes the one fix round.
+        if it.get('model') and it.get('built_by', '').startswith('the free agent') and self.reviewer_models(it):
+            it['next'] = 'freereview'
+        else:
+            it['next'] = 'review'
+
+    def after_freereview(self, it, rc, text, res):
+        d = it['lane_dir']
+        if self.env.lane_dirty(d) or self.env.lane_head(d) != it.get('review_head', self.env.lane_head(d)):
+            self.park(it, f'the free reviewer left edits or moved HEAD (it may change nothing); the lane is kept: '
+                          f'{text.strip()[-200:]}')
+            return
+        free = self.env.runner_state(it['lane']) / f'{it["id"]}.free-review.md'
+        it['free_reviewed'] = rc == 0
+        it['free_findings'] = count_findings(free) if rc == 0 else 0
+        m = re.search(r'\bmodel=(\S+)', text)
+        if rc == 0:
+            it['free_reviewer'] = m.group(1) if m else '?'
+        self.event(it, f'free review: {text.strip().splitlines()[0][:160] if text.strip() else rc}')
+        # The script's findings and the free reviewer's go to the builder together, for one fix round.
+        blocks = [Path(p).read_text() for p in (self.idir(it) / 'mustfail.md', free)
+                  if Path(p).exists() and count_findings(p) and (rc == 0 or p != free)]
+        if not blocks:
+            it['next'] = 'review'
+            return
+        combined = self.env.runner_state(it['lane']) / f'{it["id"]}.prefix-findings.md'
+        combined.write_text('\n\n'.join(blocks))
+        it.update(findings=str(combined), prefix_findings=str(combined), next='prefix')
+
+    def after_prefix(self, it, rc, text, res):
+        d = it['lane_dir']
+        if rc == 0:
+            it.update(prefixed=True, next='review')
+            self.event(it, 'the builder fixed the findings found before the Opus review')
+        elif self.env.lane_dirty(d) or self.env.lane_head(d) != it['fix_base']:
+            it.update(next='fixer', pre_round=True, keep_fix_base=True, start_reason=f'free fix exit {rc}')
+            it['tries'].pop('fixer', None)
+            self.event(it, f'free fix exit {rc} with work in the tree; a Sonnet worker finishes it')
+        else:
+            it['next'] = 'review'
+            self.event(it, f'free fix exit {rc}, nothing changed; the Opus review weighs the findings')
+
     def after_fixer(self, it, rc, text, res):
+        if it.get('pre_round'):
+            if self.after_worker(it, 'fixer', text):
+                it.pop('pre_round', None)
+                it.update(prefixed=True, next='review')
+                self.event(it, 'Sonnet finished the fix round before the Opus review')
+            return
         if self.after_worker(it, 'fixer', text):
             it['fixes'] = it.get('fixes', 0) + 1
             it['next'] = 'rereview'
@@ -1700,7 +1838,10 @@ class Night:
         for it in landed:
             out.append(f'- **{it["id"]}**: {self.env.commit_text(it["commit"], "%s")} (`{it["commit"][:9]}`). Built by '
                        f'{it.get("built_by", "?")}; {it.get("reviews", 0)} Opus review round(s), '
-                       f'{it.get("fixes", 0)} fix round(s); ${it.get("cost", 0):.2f} of Claude.')
+                       f'{it.get("fixes", 0)} fix round(s); ${it.get("cost", 0):.2f} of Claude. Before Opus: '
+                       f'{it.get("mustfail_count", 0)} test(s) passing without the change, '
+                       f'{it.get("free_findings", 0)} free-review finding(s); Opus: {it.get("opus_findings", 0)} '
+                       f'Critical/Important.')
         out += [] if landed else ['- Nothing.']
         out += ['', '## Parked (not shipped)', '']
         for it in parked:
@@ -1719,6 +1860,14 @@ class Night:
             out += ['', '```text', r['walk'], '```']
         if r.get('push') and not r['push']['ok']:
             out += ['- The push failed:', '', '```text', r['push']['text'], '```']
+        pre = sum(i.get('mustfail_count', 0) + i.get('free_findings', 0) for i in items)
+        fixed = sum(i.get('mustfail_count', 0) + i.get('free_findings', 0) for i in items if i.get('prefixed'))
+        out += ['', '## Review rounds', '',
+                f'- Found before the Opus review (script check and free review): {pre}, of which {fixed} in items the '
+                f'builder fixed before Opus. Found by Opus: {sum(i.get("opus_findings", 0) for i in items)} '
+                f'Critical/Important in {sum(i.get("reviews", 0) for i in items)} review(s).',
+                '- Free reviewers: ' + (', '.join(sorted({f'`{i["free_reviewer"]}`' for i in items
+                                                         if i.get('free_reviewer')})) or 'none ran')]
         out += ['', '## Claude spend by role', '', '| Role | USD |', '| :--- | ---: |']
         out += [f'| {k} | {v:.2f} |' for k, v in sorted(spend.items())] + [f'| **Total** | **{total:.2f}** |']
         out += ['', '## Free models', '']
