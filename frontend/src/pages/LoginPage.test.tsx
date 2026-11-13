@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
@@ -36,6 +36,7 @@ describe('LoginPage', () => {
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByText('Enter your credentials to access your workspace.')).not.toBeInTheDocument()
   })
 
   it('shows a stopgap forgot-password message next to the password label', () => {
@@ -43,6 +44,22 @@ describe('LoginPage', () => {
     expect(
       screen.getByText('Forgot password? Contact your admin.'),
     ).toBeInTheDocument()
+  })
+
+  it('marks the two sign-in modes as tabs', () => {
+    renderLoginPage()
+    const tablist = screen.getByRole('tablist', { name: 'Sign-in method' })
+    expect(tablist).toBeInTheDocument()
+    const credentialsTab = screen.getByRole('tab', { name: 'Email / Password' })
+    const tokenTab = screen.getByRole('tab', { name: 'Token' })
+    expect(credentialsTab).toHaveAttribute('aria-selected', 'true')
+    expect(tokenTab).toHaveAttribute('aria-selected', 'false')
+    // Click the Token tab
+    fireEvent.click(tokenTab)
+    expect(credentialsTab).toHaveAttribute('aria-selected', 'false')
+    expect(tokenTab).toHaveAttribute('aria-selected', 'true')
+    // The tabpanel for Token should be accessible by its accessible name
+    expect(screen.getByRole('tabpanel', { name: 'Token' })).toBeInTheDocument()
   })
 
   // ── Already-authenticated redirect ────────────────────────────────────────
@@ -199,26 +216,26 @@ describe('LoginPage', () => {
 
   // ── Token tab ─────────────────────────────────────────────────────────────
 
-  it('shows the Token tab and its textarea after clicking the Token button', async () => {
+  it('shows the Token tab and its textarea after clicking the Token tab', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     expect(screen.getByLabelText('Access Token')).toBeInTheDocument()
   })
 
   it('says where to find an access token', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     expect(screen.getByLabelText('Access Token')).toHaveAccessibleDescription(
-      'Copy it from Profile → Access Token, or ask whoever gave you access.',
+      'From Profile → Access Token',
     )
   })
 
   it('navigates to /workspace after a valid token is entered', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), mockToken)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
@@ -227,7 +244,7 @@ describe('LoginPage', () => {
   it('signs in when Enter is pressed in the token field', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), `${mockToken}{Enter}`)
     await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
   })
@@ -235,7 +252,7 @@ describe('LoginPage', () => {
   it('stores the token and user in authStore after token login', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), mockToken)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => {
@@ -254,7 +271,7 @@ describe('LoginPage', () => {
       }),
     )
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), mockToken)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() => expect(capturedBody).not.toBeNull())
@@ -279,7 +296,7 @@ describe('LoginPage', () => {
     )
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), 'invalid-token')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     const banner = await screen.findByText('The provided token is invalid.')
@@ -300,7 +317,7 @@ describe('LoginPage', () => {
     )
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), '01jabc|s3cretBearerValue')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(
@@ -319,7 +336,7 @@ describe('LoginPage', () => {
   it('shows a validation error when the token textarea is empty', async () => {
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() =>
       expect(screen.getByText('Token cannot be empty.')).toBeInTheDocument(),
@@ -338,7 +355,7 @@ describe('LoginPage', () => {
     )
     const user = userEvent.setup()
     renderLoginPage()
-    await user.click(screen.getByRole('button', { name: 'Token' }))
+    await user.click(screen.getByRole('tab', { name: 'Token' }))
     await user.type(screen.getByLabelText('Access Token'), mockToken)
     void user.click(screen.getByRole('button', { name: 'Sign in' }))
     await waitFor(() =>

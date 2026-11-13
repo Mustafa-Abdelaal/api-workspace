@@ -90,14 +90,16 @@ export function LoginPage() {
         {/* Header */}
         <div className="mb-4">
           <h1 className="text-sm font-semibold text-foreground">Sign in</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Enter your credentials to access your workspace.
-          </p>
         </div>
 
         {/* Tab switcher */}
-        <div className="flex items-center gap-0.5 mb-4 border-b border-border">
+        <div className="flex items-center gap-0.5 mb-4 border-b border-border" role="tablist" aria-label="Sign-in method">
           <button
+            type="button"
+            role="tab"
+            id="login-tab-credentials"
+            aria-selected={activeTab === 'credentials'}
+            aria-controls="login-panel-credentials"
             className={cn(
               'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
               activeTab === 'credentials'
@@ -109,6 +111,11 @@ export function LoginPage() {
             Email / Password
           </button>
           <button
+            type="button"
+            role="tab"
+            id="login-tab-token"
+            aria-selected={activeTab === 'token'}
+            aria-controls="login-panel-token"
             className={cn(
               'px-3 h-7 text-xs font-medium border-b-2 transition-colors',
               activeTab === 'token'
@@ -122,7 +129,7 @@ export function LoginPage() {
         </div>
 
         {activeTab === 'credentials' && (
-          <>
+          <div role="tabpanel" id="login-panel-credentials" aria-labelledby="login-tab-credentials">
             {globalError && (
               <div className="mb-4 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-red-700 dark:text-destructive">
                 {globalError}
@@ -183,11 +190,11 @@ export function LoginPage() {
                 {login.isPending ? 'Signing in…' : 'Sign in'}
               </Button>
             </form>
-          </>
+          </div>
         )}
 
         {activeTab === 'token' && (
-          <form onSubmit={handleTokenSubmit} className="space-y-4">
+          <form role="tabpanel" id="login-panel-token" aria-labelledby="login-tab-token" onSubmit={handleTokenSubmit} className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="token_value" className="text-xs font-medium text-muted-foreground">
                 Access Token
@@ -206,7 +213,7 @@ export function LoginPage() {
                 autoFocus
               />
               <p id="token_value_help" className="text-[11px] text-muted-foreground">
-                Copy it from Profile → Access Token, or ask whoever gave you access.
+                From Profile → Access Token
               </p>
             </div>
             {tokenFieldError && (

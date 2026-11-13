@@ -44,7 +44,7 @@ and the desktop app have their own session and stay signed in side by side.
 
 ### The other tab: signing in with a token
 
-![Close-up of the Sign In card with the Token tab active: an Access Token field reading "Paste your access token here…" and a help line under it, "Copy it from Profile → Access Token, or ask whoever gave you access."](images/getting-started/03-login-token-tab.png)
+![Close-up of the Sign In card with the Token tab active: an Access Token field reading "Paste your access token here…" and a help line under it, "From Profile → Access Token"](images/getting-started/03-login-token-tab.png)
 
 Instead of email + password, you can paste a raw **access token** string directly and sign in with no
 password at all. Most people will never touch this — it exists as a convenience for developers and

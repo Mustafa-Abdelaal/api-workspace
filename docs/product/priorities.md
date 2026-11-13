@@ -156,7 +156,7 @@ Last ranked: 2026-10-26, after the owner settled AUTH-PROFILES (ADR 039) and eve
 | F27 | UX-synced-run-view-words | P2 | S–M | proposed | **Run view.** A sentence banner and three pieces of jargon on every synced endpoint. Run view shell; changes `docs/rules/postman-ui.md` (reviewer required). |
 | F29 | UX-base-url-popover-field | P2 | M | proposed | **Run view.** "No base URL" opens a paragraph and a link to another screen, not a field. After F27 (same `URLBar.tsx`). |
 | F28 | UX-new-endpoint-fewer-fields | P2 | S | proposed | **New Endpoint dialog.** Asks eight things before anything can be sent (owner preference 18). Free-agent-ready; separate file. |
-| F45 | UX-login-screen-polish | P3 | S | proposed | **Sign-in.** A sentence nobody needs; "Create one" offered though sign-up is by invitation. Free-agent-ready. |
+| F45 | UX-login-screen-polish | P3 | S | **SHIPPED 2026-11-13** | **Sign-in.** A sentence nobody needs; "Create one" offered though sign-up is by invitation. Free-agent-ready. |
 
 **Wave 4: Postman reflexes and wayfinding**
 

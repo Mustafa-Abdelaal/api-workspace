@@ -914,10 +914,11 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `features/scenarios/components/ScenarioSuitePanel.tsx`, `lib/store.ts`.
 
 ### UX-login-screen-polish The sign-in screen centres the form and hides "Create one" when sign-up is closed
-**Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-45), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Status:** **Shipped 2026-11-13.** Proposed 2026-11-12. **Found:** by the Fable audit (A-45), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
 **Problem:** the form sits low; *Create one* is offered though sign-up is by invitation; the two mode buttons are not marked as tabs for screen readers; the token helper is a sentence.
 **Recommended shape:** centre the logo and form together; hide *Create one* when registration is closed; Token helper `From Profile → Access Token`; mark the buttons as tabs; drop *Enter your credentials to access your workspace.*
 **Brief.** File: `frontend/src/pages/LoginPage.tsx`. Trap: how the page learns that registration is closed (check the existing register route's flag before adding an endpoint; no backend change is the goal).
+**Shipped scope:** dropped the header sentence; shortened the Token helper to "From Profile → Access Token"; marked the two mode buttons as ARIA tabs. *Create one* was already hidden when registration is disabled. The form centring was left out because it lives in the shared `AuthLayout.tsx` (layout maths, not copy/markup) and is a separate slice.
 
 ### UX-empty-states-pattern Empty states: icon, two to four words, one button
 **Status:** proposed 2026-11-12. **Found:** by the Fable audit (A-46), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready.**
