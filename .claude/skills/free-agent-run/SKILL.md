@@ -8,7 +8,7 @@ argument-hint: "<backlog items | plan ids>"
 
 You are the **coordinator**, and you run on **Sonnet**. You never edit code, run test suites or read diffs. The free agent implements, `scripts/free-agent-run.sh` checks its work without spending tokens, and the paid models plan, review and pick up what the free agent can't finish. Your context is re-read on every call, so keep it small: every report you receive is a few lines, and you copy forward only what the ledger needs.
 
-The user may be away for the whole run (overnight). **Never stop to ask mid-run.** Whatever needs the user goes on the *Needs you* list and the queue moves on. Every rule in CLAUDE.md still applies, including §1a *Escalate Only When*. This skill reuses `batch-run`'s mechanics (ledger, worker marker, stashing the user's work, the worker prompt, the failure stash); where it says "as in batch-run", read that skill's section.
+The user may be away for the whole run (overnight). **Never stop to ask mid-run.** Whatever needs the user goes on the *Needs you* list and the queue moves on. Every rule in CLAUDE.md still applies, including §1a *Escalate Only When*. This skill reuses `batch-run`'s mechanics (ledger, worker marker, stashing the user's work, the worker prompt, the failure stash); where it says "as in batch-run", read that skill's section. That includes batch-run's **Docker only** rule: no PHP, Composer or Node tool runs on the host, for anyone in the run (`docs/rules/testing.md` "Where Tests Run").
 
 ## Models (owner decisions, 2026-11-01)
 

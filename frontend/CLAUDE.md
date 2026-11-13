@@ -4,6 +4,8 @@ Loaded automatically when working under `frontend/`. Each bullet is a real bug o
 
 Verification: `scripts/verify.sh` from the repo root runs ESLint, `tsc -b` and the vitest tests related to your changes; `--full` runs the whole suite (~5 min).
 
+Never run Node tools (`npm`, `npx`, `vitest`, `tsc`, `eslint`) on the host or in the dev-server `frontend` container: the API base URL differs there and page tests fail for no reason (the guard denies host runs). One test: `docker compose run --rm --no-deps -T frontend-check npx vitest run <path from frontend/>`; in a lane, `scripts/lane.sh run . fe <command>`. Full table: `docs/rules/testing.md` "Where Tests Run".
+
 ## Base UI primitives
 
 - **Checkbox `id` lands on the hidden native input** (`components/ui/checkbox.tsx`), not the visible `role="checkbox"` span, so `<Label htmlFor={id}>` associates with the wrong element. Use `aria-labelledby` on the `Checkbox` plus an explicit `onClick` on the `Label`.

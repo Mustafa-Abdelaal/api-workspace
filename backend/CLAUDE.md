@@ -1,6 +1,6 @@
 # Backend — Tooling Quirks
 
-Loaded automatically when working under `backend/`. All PHP/Composer/Artisan commands run in the container: `docker compose exec app <command>`. Add new backend-only quirks here, not in the root `CLAUDE.md`.
+Loaded automatically when working under `backend/`. All PHP/Composer/Artisan commands run in the container, never on the host (the guard denies host runs): `docker compose exec -T app <command>`, or `scripts/lane.sh run . php <command>` inside a lane, e.g. `scripts/lane.sh run . php php artisan test --filter=<TestClass>` (full table: `docs/rules/testing.md` "Where Tests Run"). Add new backend-only quirks here, not in the root `CLAUDE.md`.
 
 Verification: `scripts/verify.sh` from the repo root runs Pint, Larastan (level 5, `phpstan.neon` + `phpstan-baseline.neon`) and PHPUnit. Never regenerate the baseline to hide new errors — fix them at source.
 

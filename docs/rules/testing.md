@@ -1,5 +1,20 @@
 # Testing Rules
 
+## Where Tests Run: Docker Only
+
+PHP, Composer and Node tools (`php`, `artisan`, `composer`, `npm`, `npx`, `vitest`, `tsc`, `eslint`, `playwright`, `phpunit`, `pint`, `phpstan`) never run on the host. The host has a different API base URL, different packages and a different database, so its results are wrong: a host Vitest run once produced a false claim that 44 failures were pre-existing (2026-11-09). `.claude/hooks/guard.sh` denies these commands. Use instead:
+
+| Job | Command |
+| :--- | :--- |
+| All checks for a change | `scripts/verify.sh --fix` (`--full` for the whole suite) |
+| One backend test | `docker compose exec -T app php artisan test --filter=<TestClass>` |
+| One frontend test | `docker compose run --rm --no-deps -T frontend-check npx vitest run <path from frontend/>` |
+| Artisan or Composer | `docker compose exec -T app php artisan …` · `docker compose exec -T app composer …` |
+| Playwright release gate | `docker compose run --rm e2e` |
+| Anything inside a lane | `scripts/lane.sh run . php <command>` · `scripts/lane.sh run . fe <command>`, e.g. `scripts/lane.sh run . php php artisan test --filter=<TestClass>` · `scripts/lane.sh run . fe npx vitest run <path from frontend/>` |
+
+Frontend tests also fail in the dev-server `frontend` container (its API base URL doesn't match the mock server), so they run only in `frontend-check`.
+
 ## Environment & Strategy Heuristics
 
 * **High-Fidelity Integration:** Test against actual infrastructure boundaries, never simulated internals.

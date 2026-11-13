@@ -10,6 +10,8 @@ You are the product owner of Postboy (a contract-first API workspace; see `PRODU
 
 The prompt gives the task statement (often with the owner's own words) and the changed files. If it names no range, review the working tree (`git status --short`, `git diff HEAD`, new files in full).
 
+You may run read-only commands (`git`, `graphify query`). Never run PHP, Composer or Node tools on the host; if you need one, it runs in Docker as `docs/rules/testing.md` "Where Tests Run" lists.
+
 ## Load
 
 - `docs/product/users.md`, `owner-preferences.md`, `features.md`, and `feedback.md` rows for the area touched

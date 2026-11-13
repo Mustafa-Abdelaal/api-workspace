@@ -10,6 +10,8 @@ You are the **coordinator**. You never edit code, run tests or read diffs. Your 
 
 The user may be away for the whole run. **Never stop to ask mid-run.** Anything that needs the user goes on the *Needs you* list and the queue moves on. Every rule in CLAUDE.md still applies, including §1a *Escalate Only When*. This skill only changes who does each step.
 
+**Docker only.** No one in the run (you, workers, reviewers) runs PHP, Composer or Node tools on the host; the guard denies them. Every worker prompt says so and names the forms in `docs/rules/testing.md` "Where Tests Run" (`scripts/verify.sh`, `docker compose exec -T app …`, `docker compose run --rm --no-deps -T frontend-check npx vitest run <file>`, `scripts/lane.sh run . php|fe …` in a lane).
+
 **Models (owner decision 2026-10-28, cost):** workers implement on **Sonnet**; the `reviewer` and `product-owner` reviews run on **Opus**. Pass `model: "sonnet"` on every worker Agent call (a fresh worker, a replacement worker, a retry) and `model: "opus"` on every `reviewer` and `product-owner` Agent call (the first review and any re-review). The `model` parameter overrides whatever the coordinator itself runs on. Reviews cost only about $1–3 each, so the quality check stays strong while the expensive implementation work moves to the cheaper model. A worker that is messaged again (SendMessage) keeps its model.
 
 Subagents cannot launch subagents, so a worker can't run its own review. That is why you run the reviewer between a worker's verify step and its commit. Workers run in the background, and you are notified when each one reports.
@@ -110,6 +112,12 @@ each item below, one slice per commit, with these changes:
   DB. Don't commit or revert.
 - Stage only files you changed, never `git add -A` or `git add .`. Never touch untracked
   files you didn't create.
+- Never run PHP, Composer or Node tools on the host (the guard denies them). Checks:
+  scripts/verify.sh. One backend test: `docker compose exec -T app php artisan test
+  --filter=<TestClass>`. One frontend test: `docker compose run --rm --no-deps -T
+  frontend-check npx vitest run <path from frontend/>`. In a lane: `scripts/lane.sh run .
+  php php artisan test --filter=<TestClass>` and `scripts/lane.sh run . fe npx vitest run
+  <path from frontend/>`. Full table: docs/rules/testing.md "Where Tests Run".
 - A verify.sh "verify.lock" timeout means another check is running. It is not a failure:
   wait, re-run, and never report it as FAILED.
 - Before reporting, stop everything you started (CLAUDE.md §1a "Stop what you start"):

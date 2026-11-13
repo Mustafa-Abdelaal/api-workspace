@@ -16,6 +16,8 @@ All lanes share the running Docker stack (the main checkout's `docker compose up
 
 The dev database, the main checkout's test database `api_workspace_test` and the main checkout's files are never touched by a lane's checks.
 
+No PHP, Composer or Node tool in a lane runs on the host (`scripts/verify.sh` and git do): one test or command goes through `scripts/lane.sh run . php <command>` or `scripts/lane.sh run . fe <command>`, and the guard denies host PHP, Composer and Node commands (`docs/rules/testing.md` "Where Tests Run").
+
 ## Commands
 
 ```bash
