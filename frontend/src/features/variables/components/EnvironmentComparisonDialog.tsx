@@ -91,8 +91,8 @@ export function EnvironmentComparisonDialog({ environments, projectId, open, onO
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0">
+      <DialogContent className="sm:max-w-[min(90vw,72rem)] max-h-[85vh] overflow-y-auto">
+        <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-9">
           <DialogTitle className="text-sm font-medium">Compare Environments</DialogTitle>
           {hasSecretRow && (
             <Button
@@ -157,7 +157,7 @@ export function EnvironmentComparisonDialog({ environments, projectId, open, onO
                         />
                       )}
                     </td>
-                    <td className="py-1.5 px-2 font-mono text-muted-foreground max-w-40 truncate">
+                    <td className="py-1.5 px-2 font-mono text-muted-foreground max-w-64 truncate">
                       {row.hasProjectValue ? (
                         <CellValue value={row.projectValue ?? ''} masked={row.secretLike && !revealSecrets} />
                       ) : (
@@ -166,7 +166,7 @@ export function EnvironmentComparisonDialog({ environments, projectId, open, onO
                     </td>
                     {row.envCells.map((cell, i) => (
                       <td key={environments[i].id} className="py-1.5 px-2 font-mono text-muted-foreground">
-                        <div className="flex items-baseline gap-1 max-w-40">
+                        <div className="flex items-baseline gap-1 max-w-64">
                           {cell.isDefault ? (
                             <>
                               <CellValue

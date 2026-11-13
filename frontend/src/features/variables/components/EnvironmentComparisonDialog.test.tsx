@@ -105,6 +105,37 @@ describe('EnvironmentComparisonDialog', () => {
     expect(screen.queryByLabelText('Values differ across environments')).not.toBeInTheDocument()
   })
 
+  it('gives the header room beside the close button and widens the dialog', async () => {
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('v1', 'baseUrl', 'http://localhost')] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () => HttpResponse.json({ data: [] })),
+    )
+    renderDialog()
+
+    await waitFor(() => expect(screen.getByText('baseUrl')).toBeInTheDocument())
+    expect(screen.getByRole('dialog').className).toContain('sm:max-w-[min(90vw,72rem)]')
+    expect(screen.getByText('Compare Environments').parentElement).toHaveClass('pr-9')
+  })
+
+  it('shows a long value in full as the cell tooltip', async () => {
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('v1', 'endpoint', 'https://api.staging.example.com/v2/very/long/path/that/gets/cut')] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () => HttpResponse.json({ data: [] })),
+    )
+    renderDialog()
+
+    const longValue = 'https://api.staging.example.com/v2/very/long/path/that/gets/cut'
+    await waitFor(() => expect(screen.getByText(longValue)).toBeInTheDocument())
+
+    expect(screen.getByText(longValue)).toHaveAttribute('title', longValue)
+    const cell = screen.getByText(longValue).closest('td')!
+    expect(cell.firstElementChild).toHaveClass('max-w-64')
+  })
+
   // ── Secret masking ────────────────────────────────────────────────────────
 
   it('masks a secret-like key by default and reveals it on toggle', async () => {
@@ -122,6 +153,29 @@ describe('EnvironmentComparisonDialog', () => {
 
     await user.click(screen.getByRole('button', { name: 'Reveal secret values' }))
     expect(screen.getByText('abc123secret')).toBeInTheDocument()
+  })
+
+  it('keeps a secret value out of the tooltip until revealed', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('v1', 'authToken', 'abc123secret')] }),
+      ),
+      http.get(`${API}/environments/env-2/variables`, () => HttpResponse.json({ data: [] })),
+    )
+    renderDialog()
+
+    // maskValue: one dot per character, capped at 16 — 'abc123secret' is 12 chars, so 12 dots.
+    const masked = '••••••••••••'
+    await waitFor(() => expect(screen.getByText('authToken')).toBeInTheDocument())
+    const row = screen.getByText('authToken').closest('tr')!
+    const cells = row.querySelectorAll('td')
+    // Local column (index 2) holds the masked value; no cell carries the raw value's title while masked.
+    expect(within(cells[2]).getByText((content) => content === masked)).not.toHaveAttribute('title')
+    expect(document.querySelector('[title="abc123secret"]')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Reveal secret values' }))
+    expect(screen.getByText('abc123secret')).toHaveAttribute('title', 'abc123secret')
   })
 
   it('masks a key switched to Secret whatever its name, and shows one switched to not secret (VAR-SECRET-FLAG)', async () => {
