@@ -120,7 +120,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
           disabled
             ? 'border-dashed border-muted-foreground/30 bg-transparent text-muted-foreground hover:text-foreground'
             : warn
-              ? 'border-amber-600/40 bg-amber-600/10 text-amber-700 hover:bg-amber-600/20 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-400 dark:hover:bg-amber-400/20'
+              ? 'border-amber-600/40 bg-amber-600/10 text-amber-800 hover:bg-amber-600/20 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-400 dark:hover:bg-amber-400/20'
               : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/60',
         )}
       >
@@ -150,11 +150,11 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
             </div>
           )}
           {isUnresolved && !disabled && (
-            <span className="text-amber-700 dark:text-amber-400">
+            <span className="text-amber-800 dark:text-amber-400">
               Has a variable with no value — Send stops until it has one.
             </span>
           )}
-          <span className={cn(isUnset && !disabled ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground')}>
+          <span className={cn(isUnset && !disabled ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground')}>
             {copy.tooltip}
           </span>
           {/* Session overrides have no dedicated settings screen to route an Edit

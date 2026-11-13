@@ -219,7 +219,8 @@ describe('URLBar', () => {
     )
     const chip = screen.getByRole('button', { name: 'Base URL: {{base_url}}/api' })
     expect(chip).toHaveTextContent('{{base_url}}/api')
-    expect(chip).toHaveClass('text-amber-700')
+    expect(chip).toHaveClass('text-amber-800')
+    expect(chip).not.toHaveClass('text-amber-700')
   })
 
   it('does not render the base URL chip when the path is already absolute (http/https)', () => {
@@ -391,7 +392,20 @@ describe('URLBar', () => {
     )
     const chip = screen.getByRole('button', { name: 'No base URL set' })
     expect(chip).toHaveTextContent('No base URL')
-    expect(chip).toHaveClass('text-amber-700')
+    expect(chip).toHaveClass('text-amber-800')
+    expect(chip).not.toHaveClass('text-amber-700')
+  })
+
+  it('colours the no-base-URL popover line amber-800', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    const line = await screen.findByText(/No base URL is set/)
+    expect(line).toHaveClass('text-amber-800')
+    expect(line).not.toHaveClass('text-amber-700')
   })
 
   it('still does not render a chip at all when the path is absolute, even with no base URL', () => {
