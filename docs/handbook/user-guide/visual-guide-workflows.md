@@ -147,8 +147,8 @@ way, and a **Concurrency override** of 50 threads (leaving the suite-level defau
 ![Step 3: label "Race: claim the fixture", URL POST http://localhost:8010/api/concurrency-fixtures/{{fixtureId}}/claim with the variable highlighted, Threads = 50 in the step's own override, Auth set to Bearer Token with token "{{authToken}}"](images/workflows/06-step-race-filled.png)
 
 Notice the URL itself still reads `{{fixtureId}}` — the exact same literal token typed into the
-endpoint's Path back in §2, now resolved at run time from what step 2 just extracted. Scrolling down
-the same step, the **batch assertion** is the actual race-condition detector — set to expect exactly
+endpoint's Path back in §2, now resolved at run time from what step 2 just extracted. On
+the same step's **Checks** tab, the **batch assertion** is the actual race-condition detector — set to expect exactly
 one `201` and exactly forty-nine `409`s across all 50 threads:
 
 ![The bottom of step 3: the Whole batch must… section with two rules — "Status 201 count = 1" and "Status 409 count = 49" — plus the Each thread must… and Extract Variables sections, both empty](images/workflows/07-step-race-assertions.png)

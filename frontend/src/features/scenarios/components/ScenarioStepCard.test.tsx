@@ -582,6 +582,13 @@ describe('ScenarioStepCard — own thread count and delay (Options tab)', () => 
     expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(null)
   })
 
+  it('shows how many threads an open step fires in its header, on every tab', async () => {
+    renderCard({ step: { threadCountOverride: '50' } })
+    expect(screen.getByText('50 threads (own)')).toHaveClass('font-semibold')
+    await openSection('Checks')
+    expect(screen.getByText('50 threads (own)')).toBeInTheDocument()
+  })
+
   it('shows an existing thread count override in the Options tab, and marks the tab', async () => {
     renderCard({ step: { threadCountOverride: '50' } })
     expect(screen.getByRole('tab', { name: 'Options (non-default)' })).toBeInTheDocument()

@@ -547,9 +547,10 @@ export function ScenarioSuiteEditView({
   // the endpoint prefill on top of whatever the user has since edited.
   useEffect(() => {
     seedScenarioDraft(tabId, initialForm)
+    // A new Workflow's steps (a starter template's, or the one an endpoint's Add to Workflow made) are
+    // empty and open; only a saved workflow's steps start closed.
+    if (!draftAlreadyExisted && !isEditMode) setCollapsedKeys(() => [])
     if (!draftAlreadyExisted && !isEditMode && initialEndpoint) {
-      // The step the user just asked for opens; only steps that were already there start closed.
-      setCollapsedKeys((keys) => keys.filter((key) => key !== initialForm.steps[0].key))
       void handleEndpointSelect(initialForm.steps[0].key, initialEndpoint)
     }
     if (!draftAlreadyExisted) clearPendingScenarioSeed(tabId)

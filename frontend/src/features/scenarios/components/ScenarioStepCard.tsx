@@ -156,6 +156,14 @@ export function ScenarioStepCard({
   const effectiveThreads = hasThreadOverride ? overrideThreads : Number.parseInt(suiteThreadCount, 10) || 1
   // "(own)" in words, not only weight: an override must read without colour/weight or a hover title (A11Y-07).
   const threadChip = `${effectiveThreads} thread${effectiveThreads === 1 ? '' : 's'}${hasThreadOverride ? ' (own)' : ''}`
+  const threadChipElement = (
+    <span
+      className={cn('shrink-0 text-[10px]', hasThreadOverride ? 'font-semibold text-foreground' : 'text-muted-foreground')}
+      title={hasThreadOverride ? `This step's own thread count, instead of the workflow's ${suiteThreadCount}` : 'Uses the workflow-wide thread count'}
+    >
+      {threadChip}
+    </span>
+  )
 
   const pathParamKeys = useMemo(() => extractPathParamKeys(step.url), [step.url])
   const modeToggleRef = useRef<HTMLButtonElement>(null)
@@ -337,12 +345,7 @@ export function ScenarioStepCard({
                 {requestUrl}
               </span>
             )}
-            <span
-              className={cn('shrink-0 text-[10px]', hasThreadOverride ? 'font-semibold text-foreground' : 'text-muted-foreground')}
-              title={hasThreadOverride ? `This step's own thread count, instead of the workflow's ${suiteThreadCount}` : 'Uses the workflow-wide thread count'}
-            >
-              {threadChip}
-            </span>
+            {threadChipElement}
             {/* A Send from the closed row still shows its outcome; the full response is in the open step. */}
             {dryRun && dryRun.status !== 'sending' && (
               <span
@@ -425,6 +428,7 @@ export function ScenarioStepCard({
                 </div>
               </>
             )}
+            {threadChipElement}
           </>
         )}
         <button

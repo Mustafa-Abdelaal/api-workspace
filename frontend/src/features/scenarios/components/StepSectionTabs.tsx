@@ -48,7 +48,7 @@ export function StepSectionTabs({ stepKey, stepNumber, active, onChange, tabs }:
             id={`step-${stepKey}-tab-${tab.id}`}
             aria-label={name}
             aria-selected={selected}
-            aria-controls={`step-${stepKey}-panel-${tab.id}`}
+            aria-controls={selected ? `step-${stepKey}-panel-${tab.id}` : undefined}
             tabIndex={selected ? 0 : -1}
             title={tab.problem ?? tab.changed}
             onClick={() => onChange(tab.id)}

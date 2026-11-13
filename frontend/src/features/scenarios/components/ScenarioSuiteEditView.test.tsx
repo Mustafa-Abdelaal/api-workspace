@@ -1330,10 +1330,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(20)
-    // The seeded step opens closed: its name is on its summary row.
-    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(1)
-    expect(screen.getByText('Race target')).toBeInTheDocument()
-    openStep()
+    // A new workflow's seeded step is empty, so it opens: the user fills it in.
+    expect(screen.getAllByRole('button', { name: /^Collapse step/ })).toHaveLength(1)
     expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
   })
 
@@ -1344,11 +1342,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     expect(screen.getByDisplayValue('Login → setup → race')).toBeInTheDocument()
     expect(screen.getByLabelText('Thread count')).toHaveValue(1)
-    expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
-    expect(screen.getByText('Setup: Login')).toBeInTheDocument()
-    expect(screen.getByText('Race: target endpoint')).toBeInTheDocument()
-    openStep(1)
-    openStep(2)
+    expect(screen.queryByRole('button', { name: /^Expand step/ })).not.toBeInTheDocument()
     const labelInputs = screen.getAllByPlaceholderText('Label') as HTMLInputElement[]
     expect(labelInputs.map((i) => i.value)).toEqual(['Setup: Login', 'Race: target endpoint'])
   })
