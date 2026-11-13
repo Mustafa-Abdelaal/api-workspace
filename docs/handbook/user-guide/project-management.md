@@ -214,7 +214,7 @@ If you cancel a pending invite before they've ever logged in, the whole placehol
 | **Frontend** | Purple | No edit rights by default: can view everything, and freely use Workflows and save Examples, but can't create or edit Endpoints, Folders, Resources, Environments, or project settings. |
 | **QA** | Green | Same access as Frontend. |
 
-The Members tab repeats this in one line per role above the member list.
+The **Members** tab shows a **Roles** info icon at the top; hover it to see the per-role lines.
 
 ### Granting or revoking edit rights
 

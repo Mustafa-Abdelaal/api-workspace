@@ -215,7 +215,7 @@ database's default case-insensitive collation, not a special normalization step)
 
 Fresh, with no one else added, the **Members** tab shows just the Owner:
 
-![The Members tab: a short note on what each role (Owner, Backend, Frontend, QA) can do, then only Lina Okafor as Owner, with an empty "Invite member" search box below](images/project-management/18-members-owner-only.png)
+![The Members tab: a "Roles" label with an info icon, then only Lina Okafor as Owner, with an empty "Invite member" search box below](images/project-management/18-members-owner-only.png)
 
 Type a name into the invite box — existing accounts show up as a live search result (here, an
 already-registered QA teammate):

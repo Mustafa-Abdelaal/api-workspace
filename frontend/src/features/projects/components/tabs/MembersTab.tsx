@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy, Eye, EyeOff, Trash2, UserPlus } from 'lucide-react'
+import { InfoTip } from '@/components/InfoTip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -418,18 +419,23 @@ export function MembersTab({ project }: MembersTabProps) {
 
   return (
     <div className="flex flex-col">
-      <div className="flex flex-col gap-1 pb-3 text-xs text-muted-foreground">
-        <p>
-          Roles apply to this project only. The owner can grant or revoke edit for any member with{' '}
-          <span className="font-medium text-foreground">Can edit</span>. Site-wide access is managed separately.
-        </p>
-        <ul aria-label="What each role can do" className="flex flex-col gap-0.5">
-          {(['owner', ...ASSIGNABLE_ROLES] as const).map((role) => (
-            <li key={role}>
-              <span className="font-medium text-foreground">{ROLE_LABELS[role]}</span> {ROLE_DESCRIPTIONS[role]}
-            </li>
-          ))}
-        </ul>
+      <div className="flex items-center gap-1.5 pb-2">
+        <span className="text-xs font-medium text-muted-foreground">Roles</span>
+        <InfoTip label="roles">
+          <div className="flex flex-col gap-1">
+            <p>
+              Roles apply to this project only. The owner can grant or revoke edit for any member with{' '}
+              <span className="font-medium text-foreground">Can edit</span>. Site-wide access is managed separately.
+            </p>
+            <ul className="flex flex-col gap-0.5">
+              {(['owner', ...ASSIGNABLE_ROLES] as const).map((role) => (
+                <li key={role}>
+                  <span className="font-medium text-foreground">{ROLE_LABELS[role]}</span> {ROLE_DESCRIPTIONS[role]}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </InfoTip>
       </div>
       <div className="divide-y divide-border">
         {ownerMember && (

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -84,22 +84,37 @@ describe('MembersTab', () => {
     expect(screen.getByText('jordan.q@example.test')).toBeInTheDocument()
   })
 
-  it('explains roles in readable prose, one line per role, with darker light-theme initials', async () => {
+  it('keeps the role explanation behind an info icon', async () => {
     server.use(
       http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember] })),
     )
     renderMembersTab()
 
     await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
-    expect(screen.getByText(/Roles apply to this project only/)).not.toHaveClass('uppercase')
-    const roles = within(screen.getByRole('list', { name: 'What each role can do' })).getAllByRole('listitem')
-    expect(roles.map((li) => li.textContent)).toEqual([
+    expect(screen.getByText('Roles')).toBeVisible()
+    expect(screen.queryByRole('list', { name: 'What each role can do' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/Roles apply to this project only/, { selector: '[data-slot="tooltip-content"]' })).not.toBeInTheDocument()
+    expect(screen.getByText('O', { selector: 'div' })).toHaveClass('text-yellow-800')
+  })
+
+  it('describes the roles through the info icon: the intro and every role line', async () => {
+    server.use(
+      http.get(`${API}/projects/${project.id}/members`, () => HttpResponse.json({ data: [ownerMember] })),
+    )
+    renderMembersTab()
+
+    await waitFor(() => expect(screen.getByText('Owner User')).toBeInTheDocument())
+
+    const trigger = screen.getByRole('button', { name: 'About roles' })
+    expect(trigger).toHaveAccessibleDescription(expect.stringContaining('Roles apply to this project only.'))
+    for (const line of [
       'Owner manages members and always edits.',
       'Backend edits endpoints, contracts and variables by default.',
       'Frontend views everything, sends requests and runs workflows; read-only by default.',
       'QA views everything, sends requests and runs workflows; read-only by default.',
-    ])
-    expect(screen.getByText('O', { selector: 'div' })).toHaveClass('text-yellow-800')
+    ]) {
+      expect(trigger).toHaveAccessibleDescription(expect.stringContaining(line))
+    }
   })
 
   it('reveals the temporary password only after clicking show', async () => {
