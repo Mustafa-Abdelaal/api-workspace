@@ -499,7 +499,7 @@ Hand a list of backlog items to `scripts/night.py` in the evening; in the mornin
 
 **What happens to each item**
 
-1. **Lane.** The item gets its own git worktree (`../api-workspace-lanes/<item>`) on its own branch, cut from `main`. Up to 4 lanes run at once (`--lanes`, at most 6), fewer when memory is short.
+1. **Lane.** The item gets its own git worktree (`../api-workspace-lanes/<item>`) on its own branch, cut from `main`. The run decides how many lanes run at once: every 20 seconds it opens another only while free memory and load allow it. `--lanes` is just the ceiling (default 4, at most 6).
 2. **Plan.** Sonnet writes `docs/plans/<item>.md` (skipped when that file already exists).
 3. **Build.** A free model (OpenCode or OpenRouter, from `docs/plans/free-models.txt`) implements the plan and commits. If a model stalls or hits a limit, the next one carries on from where it stopped; if none can finish, a Sonnet worker does.
 4. **Checks.** `verify.sh` in the lane, then a script re-runs the new tests on the old code: a new test that passes there proves nothing and goes back to the builder.
@@ -516,7 +516,7 @@ When the queue is empty the run **closes by itself**: the full check run (`verif
 - Free memory: each lane needs about 1.5 GB on top of 3 GB kept for the system and Docker. Close the IDE and other projects' containers before a big night; `scripts/lane.sh doctor` says how many lanes fit right now.
 - Only **promoted** backlog items go in the queue (ranking alone doesn't promote).
 
-**Write the queue** (a text file, one item per line):
+**Write the queue** (a text file, one item per line). Easiest: ask Claude *"build tonight's overnight queue from the backlog"*; it takes the promoted, still-open items in `docs/product/priorities.md` order, checks each against the code and git history so nothing already shipped slips in, and writes the file. By hand:
 
 ```text
 # id [keep] - what to build, in one or two sentences   [after: other-id]
@@ -534,7 +534,7 @@ AUTH-something keep - ...
 **Commands** (from the repo root, or `/night …` in Claude Code)
 
 ```bash
-scripts/night.py start queue.txt --lanes 4   # start; prints items, lanes, and whether your work was stashed
+scripts/night.py start queue.txt --lanes 6   # start; lanes follow free memory, 6 is only the ceiling
 scripts/night.py status                      # one paragraph: landed, in flight (step), parked, memory, spend
 scripts/night.py status --report             # the morning report (REPORT.md)
 scripts/night.py stop                        # pause: running steps end, nothing new starts
