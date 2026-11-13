@@ -3,11 +3,24 @@
 # the runner refuses anything else, so a paid model can't slip in here by accident.
 # When a model can't answer, hits a limit or a network error (even mid-task), the runner skips it for
 # the next 45 minutes and the next line takes over, carrying the unfinished task along.
+#
+# Order set 2026-11-13 from measured results (docs/plans/overnight-v2.md section 8): a 20-model tool-use
+# probe, then plan F28 (a small frontend slice) built end to end by one model per lane, checked by verify.sh.
+#   beam-free        built F28 in 16 min, smallest diff (+77/-29), the owner had tested it
+#   deepseek flash   15 min, smallest diff (+74/-29), most tests
+#   glm-5.3 flash    14 min (fastest), but rewrote the file (+234/-172)
+#   nemotron ultra   28 min (slowest), rewrote the file; hit "provider error mid-task" 9 times on 2026-11-12
+#   minimax m3.1     23 min, rewrote the file and edited README.md (a shared doc: leave docs to the docs writer)
+#   nemotron 3.5 super VL: not run on F28; finished two real items on 2026-11-12 (F30, R24a)
+# Not listed: openrouter/cohere/north-mini-code:free (failed F28: no progress ticks, no RESULT line, no commit),
+# openrouter/google/gemma-4-*:free (make no tool calls), opencode/flint-40b-free (hit its limit on both items it
+# got on 2026-11-12 and the owner reported it not working), opencode/mimo-v2.6-flash-free (skipped a step).
+# The other probe-passing models were not run on a real slice yet: add them after a bench run.
 
-openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
-openrouter/nvidia/nemotron-3.5-super-vl:free
 opencode/beam-free
-opencode/nemotron-3.5-super-vl-free
 opencode/deepseek-v4.1-flash-free
-# The owner reported flint-40b-free not working for them (2026-11-01); last resort only.
-opencode/flint-40b-free
+opencode/glm-5.3-flash-free
+openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
+opencode/nemotron-3.5-super-vl-free
+openrouter/nvidia/nemotron-3.5-super-vl:free
+opencode/minimax-m3.1-flash-free
