@@ -1,0 +1,23 @@
+--- a/.claude/hooks/guard.sh
++++ b/.claude/hooks/guard.sh
+@@ -124,6 +124,20 @@
+     m '^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*((sudo|env|nice|time|timeout[[:space:]]+[0-9]+[smh]?)[[:space:]]+)*(\./|/usr/(local/)?bin/|/snap/bin/)?(php|composer|node|npm|npx|pnpm|yarn|bun|deno|vitest|tsc|eslint|playwright|phpunit|pint|phpstan)([[:space:]]|$)' \
+       && decide deny "Never run PHP, Composer or Node tools on the host: they see a different environment and give false results. Use Docker: \`docker compose exec -T app php artisan …\`, \`docker compose exec -T app composer …\`, \`scripts/verify.sh\` for checks, \`docker compose run --rm --no-deps -T frontend-check npx vitest run <file>\` for one frontend test, \`docker compose run --rm e2e\` for Playwright. In a lane: \`scripts/lane.sh run . php|fe <command>\`."
+ 
++    # --- the shared Docker stack. Run from a lane, `docker compose` reads the lane's copy of the compose file and
++    # recreates the shared containers (fixed names) on the lane's files; taking containers down or removing them
++    # stops the owner's and every other lane's work. On 2026-11-12 a free agent did both from lane i4: it removed
++    # the shared MySQL, rebuilt the stack on the lane and ran composer install as root (root-owned files only sudo
++    # could delete). Volumes hold the dev database.
++    D='(^|[[:space:](])docker[[:space:]]+'
++    in_lane && ! printf '%s' "$CMD" | grep -Eq '(^|[[:space:];&|(])(cd|pushd)[[:space:]]' \
++      && m "${D}compose\b" && ! m "${D}compose([[:space:]]+-[^[:space:]]+)*[[:space:]]+(ps|logs)\b" \
++      && decide deny "Never run \`docker compose\` from a lane: it recreates the shared stack on this lane's files. One test or command in a lane: \`scripts/lane.sh run . php|fe <command>\`; all checks: \`scripts/verify.sh\`. If the environment is broken, stop and report it (BLOCKED) instead of repairing it."
++    m "${D}(compose\b.*[[:space:]]down\b.*[[:space:]](-v|--volumes)\b|volume[[:space:]]+(rm|prune)\b|system[[:space:]]+prune\b)" \
++      && decide deny "This deletes Docker volumes, which hold the dev database and the shared packages — escalate to the user instead."
++    m "${D}(compose\b.*[[:space:]](down|rm|kill|restart)\b|(container[[:space:]]+)?(rm|kill|stop|restart)\b.*api-workspace-(app|mysql|scheduler|frontend)\b)" \
++      && decide ask "This stops or removes containers of the shared stack, which the owner and other lanes may be using — confirm it's yours to take down."
++
+     # --- rewriting shared history (deny)
+     m "${G}push\b.*([[:space:]]-[a-zA-Z]*f[a-zA-Z]*([[:space:]]|$)|--force)" \
+       && decide deny "Force-pushing rewrites shared history — escalate to the user instead."
