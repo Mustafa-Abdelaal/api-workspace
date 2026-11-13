@@ -11,11 +11,13 @@ import json
 import os
 import shutil
 import signal
+import sqlite3
 import subprocess
 import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ['NIGHT_FAKE'] = '1'
 os.environ.setdefault('NIGHT_FAKE_MEM_MB', '64000')
@@ -822,6 +824,52 @@ class Parsing(unittest.TestCase):
                          ['Important: x continued', 'Suggestion: y'])
         self.assertEqual(night.rule_candidates('Rule candidates: none\n'), [])
         self.assertEqual(night.product_verdict('**Product:** **SHIP WITH CHANGES**'), 'SHIP WITH CHANGES')
+
+    def test_openrouter_cap_leaves_its_models_out(self):
+        roster = ['opencode/a-free', 'openrouter/x/b:free', 'opencode/c-free', 'openrouter/y/d:free']
+        self.assertEqual(night.rank_models(roster, 1, 899),
+                         ['openrouter/x/b:free', 'openrouter/y/d:free', 'opencode/a-free', 'opencode/c-free'])
+        self.assertEqual(night.rank_models(roster, 0, None), ['opencode/a-free', 'opencode/c-free',
+                                                              'openrouter/x/b:free', 'openrouter/y/d:free'])
+        self.assertEqual(night.rank_models(roster, 1, 900), ['opencode/a-free', 'opencode/c-free'])
+        self.assertEqual(night.rank_models(roster[1::2], 0, 950), [])
+        self.assertEqual(night.model_env([]), '\n')              # never '' (the runner would use the whole file)
+
+    def test_steps_get_no_openrouter_model_past_the_cap(self):
+        # RealEnv.free_models is what every build, fix and free review step gets as FREE_AGENT_MODEL.
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'docs' / 'plans').mkdir(parents=True)
+            roster = Path(d) / 'docs' / 'plans' / 'free-models.txt'
+            roster.write_text('# ranked\nopencode/a-free\nopenrouter/x/b:free\n')
+            env = night.RealEnv({'main_root': d, 'common': d})
+            with mock.patch.dict(os.environ, {'NIGHT_FAKE_OPENROUTER': '899'}):
+                self.assertEqual(env.free_models(1), 'openrouter/x/b:free\nopencode/a-free')
+            with mock.patch.dict(os.environ, {'NIGHT_FAKE_OPENROUTER': '900'}):
+                self.assertEqual(env.free_models(1), 'opencode/a-free')
+                roster.write_text('openrouter/x/b:free\n')
+                self.assertEqual(env.free_models(0), '\n')
+
+    def test_openrouter_requests_counted_from_opencode_db(self):
+        with tempfile.TemporaryDirectory() as d:
+            db = Path(d) / 'opencode.db'
+            con = sqlite3.connect(db)
+            con.execute('CREATE TABLE session_message (id TEXT, type TEXT, time_created INTEGER, data TEXT)')
+            fixed = 1794571031.0                                          # 2026-11-13, mid-day UTC
+            today = int(fixed // 86400 * 86400 * 1000)
+            rows = [('assistant', today + 1000, 'openrouter'), ('assistant', today + 2000, 'openrouter'),
+                    ('assistant', today + 3000, 'opencode'), ('user', today + 4000, 'openrouter'),
+                    ('assistant', today - 1000, 'openrouter')]           # yesterday (UTC) doesn't count
+            con.executemany('INSERT INTO session_message VALUES (?, ?, ?, ?)',
+                            [(str(i), t, at, json.dumps({'model': {'providerID': p}}))
+                             for i, (t, at, p) in enumerate(rows)])
+            con.execute("INSERT INTO session_message VALUES ('bad', 'assistant', ?, '{\"model\": ')", (today + 5000,))
+            con.commit()
+            con.close()
+            with mock.patch.object(night, 'FAKE', False), mock.patch.object(night, 'now', lambda: fixed):
+                self.assertEqual(night.openrouter_requests_today(db), 2)
+                self.assertIsNone(night.openrouter_requests_today(Path(d) / 'missing.db'))
+        self.assertIn('unknown', night.openrouter_line(None))
+        self.assertIn('past the cap', night.openrouter_line(900))
 
     def test_claude_log_success_is_not_a_limit(self):
         with tempfile.NamedTemporaryFile('w', suffix='.jsonl', delete=False) as f:

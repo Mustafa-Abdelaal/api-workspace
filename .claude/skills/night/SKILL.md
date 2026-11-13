@@ -14,7 +14,7 @@ lane cut from `main` → plan (Sonnet, skipped when `docs/plans/<id>.md` exists)
 
 Lanes never edit the shared docs (`README.md`, `docs/handbook/`, `docs/sync-state.md`, `docs/product/`, the phase document, `docs/stale-screenshots.md`, `docs/backlog.md`): each writes a docs note, the squash takes any shared-doc edit out of the item's commit, and a Sonnet docs writer updates the shared docs on `main` in its own commit (after every 3 landings while items run, or as soon as nothing is in flight, and at close).
 
-At most 2 Claude runs at a time, each with a hard budget cap. Lanes: up to `--lanes` (default 4, at most 6), fewer when free memory or load says so. A usage limit pauses only the Claude steps until the reset time; free and mechanical steps keep going.
+At most 2 Claude runs at a time, each with a hard budget cap. Lanes alternate which free provider they start with (OpenCode or OpenRouter); once this machine has made 900 OpenRouter requests since 00:00 UTC (its daily limit is 1,000), no new step gets an OpenRouter model, and `status` shows the count. Lanes: up to `--lanes` (default 4, at most 6), fewer when free memory or load says so. A usage limit pauses only the Claude steps until the reset time; free and mechanical steps keep going.
 
 ## Commands
 

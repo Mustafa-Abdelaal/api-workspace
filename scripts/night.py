@@ -57,6 +57,7 @@ import re
 import shlex
 import shutil
 import signal
+import sqlite3
 import string
 import subprocess
 import sys
@@ -78,6 +79,7 @@ STEP_TRIES = 3                            # a step that dies without a result is
 BACKOFF_MIN = (10, 20, 40, 60)            # usage-limit pause when the reset time can't be read
 LIMIT_WAIT_S, LIMIT_WAITS = 1800, 2       # every free model at its limit and the tree clean: wait, then retry
 LAND_RETRY_S = 120
+OPENROUTER_DAY_CAP = 900                  # stop handing out OpenRouter models here; its daily limit is 1,000
 
 WORKER_TOOLS = ','.join(['Bash(git add *)', 'Bash(git commit *)', 'Bash(git rm *)', 'Bash(git mv *)',
                          'Bash(git restore *)', 'Bash(scripts/lane.sh run *)', 'Bash(graphify *)'])
@@ -172,6 +174,55 @@ def load5():
     if FAKE and os.environ.get('NIGHT_FAKE_LOAD'):
         return float(os.environ['NIGHT_FAKE_LOAD'])
     return os.getloadavg()[1]
+
+
+def openrouter_requests_today(db=None):
+    """OpenRouter requests made from this machine since 00:00 UTC (when its daily free limit resets), counted as
+    the assistant messages OpenCode stored for that provider, owner's own sessions included: the limit is per
+    account. None when OpenCode's database can't be read (missing, locked, schema changed): the cap then can't
+    apply, and status says so."""
+    if FAKE:
+        v = os.environ.get('NIGHT_FAKE_OPENROUTER')
+        return int(v) if v else None
+    db = Path(db or os.environ.get('NIGHT_OPENCODE_DB') or Path.home() / '.local/share/opencode/opencode.db')
+    since_ms = int(now() // 86400 * 86400 * 1000)
+    try:
+        con = sqlite3.connect(f'file:{db}?mode=ro', uri=True, timeout=5)
+        try:
+            # json_valid first: one truncated row must not make the whole count fail (and the cap lapse).
+            return con.execute("SELECT count(*) FROM session_message WHERE type = 'assistant' AND time_created >= ?"
+                               " AND json_valid(data) AND json_extract(data, '$.model.providerID') = 'openrouter'",
+                               (since_ms,)).fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return None
+
+
+def rank_models(models, ordinal, openrouter_used=None):
+    """The ranked free models, starting with one provider on even lanes and the other on odd ones, so one
+    provider's outage or rate limit doesn't stall every lane (overnight-v2 section 5). Past OPENROUTER_DAY_CAP
+    requests today, OpenRouter models are left out: the account's daily limit is 1,000 (section 11)."""
+    if openrouter_used is not None and openrouter_used >= OPENROUTER_DAY_CAP:
+        models = [m for m in models if not m.startswith('openrouter/')]
+    first = 'openrouter/' if ordinal % 2 else 'opencode/'
+    return [m for m in models if m.startswith(first)] + [m for m in models if not m.startswith(first)]
+
+
+def model_env(models):
+    """FREE_AGENT_MODEL for a list of models. An empty list becomes a lone newline, never '': the runner reads ''
+    as "use docs/plans/free-models.txt" (every model, OpenRouter's past the cap too), and a blank list as "no
+    model available" (exit 13, the item waits)."""
+    return '\n'.join(models) or '\n'
+
+
+def openrouter_line(used):
+    if used is None:
+        return "OpenRouter requests today: unknown (OpenCode's database can't be read), so its daily cap isn't applied."
+    if used >= OPENROUTER_DAY_CAP:
+        return f'OpenRouter: {used} requests today (UTC), past the cap of {OPENROUTER_DAY_CAP}: no new step gets an ' \
+               f'OpenRouter model until 00:00 UTC.'
+    return f'OpenRouter: {used} of {OPENROUTER_DAY_CAP} requests since 00:00 UTC (the current UTC day only).'
 
 
 def spawn(argv, cwd):
@@ -547,12 +598,10 @@ class RealEnv:
         return done, done + len(re.findall(r'^\s*- \[ \]', text, re.M))
 
     def free_models(self, ordinal):
-        """The ranked free models, starting with one provider on even lanes and the other on odd ones, so one
-        provider's outage or rate limit doesn't stall every lane (overnight-v2 section 5)."""
+        """The ranked free models for a lane (rank_models), one per line."""
         path = self.root / 'docs' / 'plans' / 'free-models.txt'
         models = [m for m in (re.sub(r'#.*', '', l).strip() for l in path.read_text().splitlines()) if m]
-        first = 'openrouter/' if ordinal % 2 else 'opencode/'
-        return '\n'.join([m for m in models if m.startswith(first)] + [m for m in models if not m.startswith(first)])
+        return model_env(rank_models(models, ordinal, openrouter_requests_today()))
 
     def claude_cmd(self, step):
         model, cap, mode, extra = CLAUDE[step]
@@ -1452,7 +1501,7 @@ class Night:
             out.unlink(missing_ok=True)
             return {'kind': 'free', 'cwd': d,
                     'cmd': ['scripts/free-agent-run.sh', it['id'], '--review', str(out), '--base', it['start']],
-                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': '\n'.join(self.reviewer_models(it))}}
+                    'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': model_env(self.reviewer_models(it))}}
         if step == 'prefix':
             it['fix_base'] = it['prefix_base'] = self.env.lane_head(d)
             return {'kind': 'free', 'cwd': d,
@@ -2070,7 +2119,8 @@ class Night:
         out += models or ['- No item went through the free agent.']
         peak = r.get('peak', {})
         out += ['', '## Machine', '', f'- Most lanes at once: {peak.get("max_lanes", 0)} (limit '
-                f'{r["settings"]["lanes"]}). Lowest free memory seen: {peak.get("min_avail_mb", "?")} MB.']
+                f'{r["settings"]["lanes"]}). Lowest free memory seen: {peak.get("min_avail_mb", "?")} MB.',
+                f'- {openrouter_line(openrouter_requests_today())}']
         decided = [f'- {it["id"]}: {d}' for it in landed for d in self.decisions(it['commit'])]
         out += ['', '## Decisions made without asking', ''] + (decided or ['- None recorded.'])
         if r.get('notes'):
@@ -2111,6 +2161,7 @@ class Night:
                  f' free now (lowest {peak.get("min_avail_mb", "?")} MB), load {load5():.1f}.')
         if self.paused(t):
             line += f' Claude steps paused until {hhmm(self.run["pause_until"])} (usage limit).'
+        line += ' ' + openrouter_line(openrouter_requests_today())
         if (self.dir / 'STOP').exists():
             line += ' Stopping: no new steps start.'
         line += f' Spend ${sum(spend.values()):.2f}' + (
