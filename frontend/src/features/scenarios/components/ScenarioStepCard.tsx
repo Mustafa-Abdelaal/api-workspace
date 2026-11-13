@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronRight, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -99,6 +99,7 @@ interface ScenarioStepCardProps {
   onToggleCollapse: () => void
   onUpdate: (patch: Partial<StepDraft>) => void
   onRemove: () => void
+  onDuplicate: () => void
   onToggleMode: () => void
   onEndpointSelect: (endpoint: Endpoint) => void
   onDryRun: () => void
@@ -134,6 +135,7 @@ export function ScenarioStepCard({
   onToggleCollapse,
   onUpdate,
   onRemove,
+  onDuplicate,
   onToggleMode,
   onEndpointSelect,
   onDryRun,
@@ -440,6 +442,16 @@ export function ScenarioStepCard({
           disabled={isPending || dryRun?.status === 'sending' || !step.url.trim() || missingRequiredFields.length > 0}
         >
           {dryRun?.status === 'sending' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+        </button>
+        <button
+          type="button"
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
+          onClick={onDuplicate}
+          aria-label={`Duplicate step ${index + 1}`}
+          title="Duplicate step"
+          disabled={isPending}
+        >
+          <Copy size={12} />
         </button>
         <button
           type="button"

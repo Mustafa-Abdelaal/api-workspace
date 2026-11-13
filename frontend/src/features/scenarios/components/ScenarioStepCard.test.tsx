@@ -79,6 +79,7 @@ function renderCard(overrides: {
       onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
       onUpdate={overrides.onUpdate ?? vi.fn()}
       onRemove={overrides.onRemove ?? vi.fn()}
+      onDuplicate={vi.fn()}
       onToggleMode={vi.fn()}
       onEndpointSelect={vi.fn()}
       onDryRun={vi.fn()}

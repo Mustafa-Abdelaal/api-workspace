@@ -21,6 +21,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '@/lib/api'
 import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
+import { duplicateStepAfter } from '@/lib/duplicateStepAfter'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -365,6 +366,10 @@ export function ScenarioSuiteEditView({
 
   function removeStep(key: string) {
     setForm((s) => ({ ...s, steps: s.steps.filter((step) => step.key !== key) }))
+  }
+
+  function handleDuplicateStep(key: string) {
+    setForm((s) => ({ ...s, steps: duplicateStepAfter(s.steps, key) }))
   }
 
   /** Records the dismissal on the saved step right away (ADR 037 §6.4): it isn't a draft edit, so it
@@ -827,6 +832,7 @@ export function ScenarioSuiteEditView({
                   onToggleCollapse={() => toggleCollapsed(step.key)}
                   onUpdate={(patch) => updateStep(step.key, patch)}
                   onRemove={() => removeStep(step.key)}
+                  onDuplicate={() => handleDuplicateStep(step.key)}
                   onToggleMode={() => toggleStepMode(step.key)}
                   onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
                   onDryRun={() => requestDryRun(step)}
