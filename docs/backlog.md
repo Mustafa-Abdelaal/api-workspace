@@ -1020,7 +1020,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders. **Decided 2026-10-26: A (merge into parent).** | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-dev-copy-stale | P3 | S | Both | Dev copy (pushed 2026-10-04) has 26 `/:id/api` tenant paths and old names. Re-push with `--dry-run` to confirm they're gone. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
-| UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). **Shipped 2026-11-13:** chip and popover text are amber-800 in light. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-workflow-reorder-keyboard ⚑ | P0 | S | Both | Steps reorder by mouse only (WCAG A); add KeyboardSensor + announcements like the folder tree. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-editor-narrow-collapse ⚑ | P1 | S | Both | At 1100px + Variables panel, step body inputs are 26px; stack Headers/Body with a container query. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1045,7 +1045,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-synced-generic-labels | P3 | S | Both | Synced steps labelled "Store a newly created resource in storage"; default to METHOD + path. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-step-required-markers | P3 | S | Beginner | Step body rows don't mark required DTO fields; path params don't suggest earlier variables. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-step-duplicate | P3 | S | Power | No Duplicate step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-step-duplicate | P3 | S | Power | No Duplicate step. **Shipped 2026-11-13:** a copy icon on each step's row inserts a copy below it, unsaved until Save. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-sidebar-meta | P3 | S | Both | Row says "1 thread" for a 5-thread race; names cut; no selected state; mono names. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-sidebar-reach | P3 | S | Power | Workflows ~1,400px down; Ctrl+Shift+S only scrolls (guide says it opens the menu). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-helper-prose-repeated | P3 | S | Both | The 195-char assertion example repeats in every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1105,7 +1105,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-token-refresh-readonly | P2 | S | QA | A member who can't edit sees the automation summary but has no *Refresh Token* / "Log in now"; it would write to their own override (WF-ANY-01). **Superseded 2026-10-26 by ADR 039's switcher (Log in again for every member).** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-move-dialog-extra-step | P3 | S | Power | Move to… dialogs (endpoint and folder) need a click on *Select folder* before picking; open the list with the dialog, name the target in the "Moved" toasts, show the New folder icon in the empty-state copy. **Shipped 2026-11-12.** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-token-pointer-when-configured | P3 | S | Both | The Extractions pointer says "use Login Token Automation" even when it's already set up for this environment; say "already logs in for {{token}} here". | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
-| UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
+| UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. **Shipped 2026-11-13** with the description, or creation time when no distinct description; the owner's name needs an API field (`UX-sidebar-same-name-owner-hint`). | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-export-help-wall | P3 | S | Beginner | Settings → Overview → Export: ~420 characters of edge cases under one checkbox; one line per option, details behind a disclosure. **Shipped 2026-11-13.** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 
 ### UX-sync-enrich-unmatched-step Bring the unmatched Postman requests in as hand-made endpoints in a second step
@@ -1221,3 +1221,9 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** with no variables defined, typing `{{` opens a popup that is only a hint ("No variables defined yet…"), and Enter then sends the request instead of being swallowed by the popup.
 **Recommended shape:** while that hint is open, Enter closes it and does nothing else; a second Enter sends.
 **Brief.** Files: `VariableInput.tsx`, `URLBar.tsx`. Tests: Enter with the hint open does not send.
+
+### UX-sidebar-same-name-owner-hint Show the owner's name as the hint for same-named projects
+**Status:** proposed 2026-11-13. **Found:** by the Opus review of `UX-sidebar-same-name-projects`. **Level:** P3. **Size:** S.
+**Problem:** same-named projects in the sidebar are told apart by description or creation time. The audit that raised `UX-sidebar-same-name-projects` asked for the owner's name, which reads better than a date, but the project resource carries no owner name.
+**Recommended shape:** add the owner's display name to the project data the API returns, as a new field only (rule 10, additive contracts), and use it as the hint first.
+**Brief.** Files: the project Resource and its TypeScript type, `frontend/src/lib/projectDisambiguation.ts`. Tests: the 4-tier backend tests for the new field; a colliding group shows owner names.

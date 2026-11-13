@@ -14,7 +14,7 @@ This guide covers the six Project Settings tabs (**Overview**, **Auth**, **Heade
 
 ## 1. Creating a project
 
-From the sidebar, click **+ New project** (or `Alt+Shift+N` / `⌥⇧N`). Give it a name — that's the only required field.
+From the sidebar, click **+ New project** (or `Alt+Shift+N` / `⌥⇧N`). Give it a name — that's the only required field. When two or more projects in your sidebar share a name, each of those rows shows a small grey hint after the name: the project's description (cut at 24 characters) or, when a description is missing or two of them match, the date and time it was created. Screen readers hear the same hint in the row's button names, and the tooltip reads "name — hint". A project with a unique name shows no hint.
 
 The moment a project exists, three things are already true, for free:
 
