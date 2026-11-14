@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import { extractRowsOnPick } from '@/lib/chainRules'
+import { revealStep } from '@/lib/revealStep'
 import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
 import { endpointHeaderNamed, savedBodyFields } from '@/lib/exampleDraftSeed'
 import {
@@ -363,7 +365,9 @@ export function ScenarioSuiteEditView({
   }
 
   function addStep() {
-    setForm((s) => ({ ...s, steps: [...s.steps, newStepDraft()] }))
+    const step = newStepDraft()
+    setForm((s) => ({ ...s, steps: [...s.steps, step] }))
+    revealStep(step.key)
   }
 
   function removeStep(key: string) {
@@ -427,6 +431,13 @@ export function ScenarioSuiteEditView({
       .filter((p) => p.enabled && p.key.trim())
       .map((p) => ({ id: crypto.randomUUID(), key: p.key, value: p.value ?? '' }))
     const splitUrl = splitStepUrl(url)
+    // The step's current endpoint: its saved rules are what the Extract rows hold while the user
+    // hasn't edited them, so changing the endpoint can replace those rows instead of keeping the
+    // old endpoint's (a kept login-token rule would make the run skip its own login).
+    const step = form?.steps.find((s) => s.key === key)
+    const previousEndpoint = step?.endpointId
+      ? (queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(projectId)) ?? []).find((e) => e.id === step.endpointId)
+      : undefined
     updateStep(key, {
       endpointId: endpoint.id,
       // Your own local-only endpoint is labelled at once, as the saved step will be (ADR 037 §6.3).
@@ -445,6 +456,10 @@ export function ScenarioSuiteEditView({
       // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
+      // The endpoint's saved post-request extract rules fill a step that has none yet, and replace
+      // an untouched prefill from the previous endpoint; rows the user typed or edited always win
+      // (UX-workflow-blank-copy).
+      extract: extractRowsOnPick(step?.extract, endpoint.chain_rules, previousEndpoint?.chain_rules),
     })
 
     let defaultExample: Awaited<ReturnType<typeof listExamples>>[number] | undefined
@@ -728,7 +743,7 @@ export function ScenarioSuiteEditView({
             <Input
               id="suite-name"
               className="h-8 text-xs"
-              placeholder="Coupon Race"
+              placeholder="Log in, then fetch profile"
               value={form.name}
               onChange={(e) => setForm((s) => ({ ...s, name: e.target.value }))}
               disabled={mutation.isPending}
@@ -741,7 +756,7 @@ export function ScenarioSuiteEditView({
             <Input
               id="suite-description"
               className="h-8 text-xs"
-              placeholder="Tests duplicate coupon redemption"
+              placeholder="What this Workflow checks"
               value={form.description}
               onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
               disabled={mutation.isPending}
