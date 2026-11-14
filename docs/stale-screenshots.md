@@ -6,6 +6,10 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| `images/workflows/11-step-custom-url-mode.png` | `visual-guide-workflows.md` | the custom step's URL box placeholder now reads **/path or full URL** (UX-workflow-custom-url-baseurl) | UX-workflow-custom-url-baseurl (2026-11-14) |
+| `images/endpoints-and-contract/09-import-preview-detected.png` | `visual-guide-endpoints-and-contract.md` | the preview's confirm button now counts the requests it will create (**Import 17 requests**) (UX-import-feedback-gaps) | UX-import-feedback-gaps (2026-11-14) |
+| `images/endpoints-and-contract/10-import-preview-final.png` | `visual-guide-endpoints-and-contract.md` | the preview's confirm button now counts the requests it will create (**Import 17 requests**) (UX-import-feedback-gaps) | UX-import-feedback-gaps (2026-11-14) |
+| `images/endpoints-and-contract/15-real-nested-response.png` | `visual-guide-endpoints-and-contract.md` | the toolbar has a **Download** icon and the tab strip can show a **Cookies (n)** tab; the response time is a button that opens the time breakdown (UX-response-tools-gap) | UX-response-tools-gap (2026-11-14) |
 | `images/workflows/03-endpoint-picker-open.png` | `visual-guide-workflows.md` | each picker option now shows a coloured method badge, and a folder line with a folder icon for an endpoint in a folder (UX-workflow-picker-search) | UX-workflow-picker-search (2026-11-14) |
 | `images/workflows/05-step-create-fixture-filled.png` | `visual-guide-workflows.md` | the yellow "Step differs from current endpoint config" warning now names the fields beside an **Update from endpoint** button (UX-workflow-divergence-no-action) | UX-workflow-divergence-no-action (2026-11-14) |
 | `images/workflows/02-new-workflow-empty.png` | `visual-guide-workflows.md` | the empty New Workflow form shows the neutral hints **Log in, then fetch profile** / **What this Workflow checks** instead of the old race-only ones (UX-workflow-blank-copy) | UX-workflow-blank-copy (2026-11-14) |

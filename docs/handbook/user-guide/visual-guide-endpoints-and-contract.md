@@ -100,7 +100,7 @@ trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 
 The **Import** menu in the top bar (an upload icon with the word *Import*; Search everywhere finds its entries too) opens an import menu; **Import Postman / OpenAPI** imports a whole Postman
 collection, with any of its environment and globals files (or an OpenAPI 3.x document). Drop the
-`.json` files (or click **Browse files**):
+`.json` files (or click **Browse files**; the extension may be in any letter case, and a file that isn't `.json` is named as skipped):
 
 ![The import dialog titled "Import a Collection or OpenAPI File", explaining that Postman collections with any environment and globals files never overwrite existing endpoints or values while OpenAPI 3.x documents update the endpoints an earlier import created, above an empty drop zone with a "Browse files" button](images/endpoints-and-contract/08-import-dropzone.png)
 

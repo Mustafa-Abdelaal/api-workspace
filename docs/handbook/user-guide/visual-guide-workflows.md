@@ -201,7 +201,8 @@ this actually makes to the *result*, not just the timeline shape.
 
 Every step defaults to **Endpoint mode** (the picker used so far). Toggling **"Use custom URL
 instead"** swaps it for a free-typed method + URL — useful for a request you haven't saved as an
-Endpoint yet, or, as here, to point one step at a different host without touching the endpoint itself:
+Endpoint yet, or, as here, to point one step at a different host without touching the endpoint itself (the
+URL box reads **/path or full URL**: a path starting with `/` gets the project's Base URL, a full URL is used as written):
 
 ![Step 3 switched to custom mode: a "Pick an existing endpoint instead" link, a Method dropdown reading POST, and a free-text URL field reading "http://localhost:8020/api/concurrency-fixtures/{{fixtureId}}/claim" (cut off at the field's edge) with the variable token highlighted](images/workflows/11-step-custom-url-mode.png)
 

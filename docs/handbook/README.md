@@ -23,6 +23,7 @@ Every module now has both a User Guide and a Technical Deep-Dive.
 | **History** | A server-side log of every request sent against a saved Endpoint (visible to the whole team), plus a private local log for one-off requests that aren't tied to any Endpoint. | [User](user-guide/history.md) · [Technical](technical/history.md) |
 | **Workflows** | Chain multiple requests into a repeatable sequence, and fire any one step from many simultaneous threads to hunt for race conditions. The flagship concurrency-testing tool. | [User](user-guide/scenario-suite.md) · [Technical](technical/scenario-suite.md) |
 | **Concurrency Fixtures** | A tiny built-in practice target with a deliberately unsafe counter, so you can try Workflow race-testing without needing a real bug to hunt first. Covered inside the Workflow guides. | (see above) |
+| **Coming from Postman** | Which Postboy word is your Postman word: collection, runner, scripts, variables and where they differ. | [User](user-guide/coming-from-postman.md) · (none — a word map) |
 | **Admin** | Site-wide user/project management for accounts flagged as admins — a permission axis entirely separate from any project's own roles. | [User](user-guide/admin.md) · [Technical](technical/admin.md) |
 | **Health** | A single unauthenticated "is the backend alive" check, surfaced as the colored dot in the top bar. | [User](user-guide/health.md) · [Technical](technical/health.md) |
 

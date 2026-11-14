@@ -44,7 +44,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 16 | UX-new-post-opens-unsaved | P2 | S | A brand-new POST endpoint nags as Unsaved (first-hour trap, preference 18). Reproduce first. |
 | 17 | UX-contract-save-wrapped-list | P2 | M | Promoted 2026-11-14: Save as Resource on the owner's normal `{data:[…]}` list reads 0 fields and duplicates Resources. |
 | 18 | UX-response-denser-lines | P2 | S | Decided 2026-11-14: about 19px lines. After 3 (same file). |
-| 19 | UX-response-search-and-raw (rest of UX-response-tools-gap) | P2 | M | Search hides the tree and has no count; Raw has no search. After 6. |
+| 19 | UX-response-search-and-raw (rest of UX-response-tools-gap) | P2 | M | Search hides the tree and has no count; Raw has no search. After 6. (Save to file, cookies and the time breakdown shipped 2026-11-14, 3d4f9ed1.) |
 | 20 | UX-endpoint-copy-link | P2 | S | Accepted 2026-11-14: Postman's **Copy link**; links already work, nothing copies one. |
 | 21 | UX-top-bar-labels | P2 | M | Decided 2026-11-14: **Variables** label, an avatar menu, the dot only when offline (Import label shipped). |
 | 22 | UX-one-settings-tab-per-project | P2 | S | Project Settings opens twice under one title. |
@@ -62,7 +62,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 34 | EXTRACT-ENV-VARIABLES-COMPONENT | P2 | S | Splits a 1,700-line file so 35 can be built safely. |
 | 35 | UX-variables-panel-words, UX-environment-row-controls | P2 | S | Paragraphs and unlabeled icons in the Variables panel. After 34. |
 | 36 | UX-workflow-dryrun-chain | P2 | M | Building a chain still needs guesswork. |
-| 37 | UX-workflow-add-to-existing, UX-workflow-no-deep-link, UX-workflow-custom-url-baseurl | P2 | S–M | Workflow authoring friction left from the 2026-10-17 audit. |
+| 37 | UX-workflow-add-to-existing, UX-workflow-no-deep-link, UX-workflow-custom-url-baseurl | P2 | S–M | Workflow authoring friction left from the 2026-10-17 audit. (UX-workflow-custom-url-baseurl shipped 2026-11-14, 67b84d0b.) |
 | 38 | UX-sync-folder-fragmentation | P2 | M | One-endpoint tags make one-endpoint folders (18 of 39 on PMS). A plan exists in `docs/plans/`. |
 | 39 | UX-sync-enrich-unmatched-step, UX-sync-enrich-script-rules | P2 | S–M | Close the last gaps of the Postman enrich import. |
 | 40 | UX-postman-history-global | P2 | M | Postman's "what did I send" across endpoints. |

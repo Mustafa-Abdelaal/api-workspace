@@ -1081,7 +1081,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. **Shipped 2026-11-14:** a verdict bar (badge, `n of m failed`, duration, **First failure**), ✓/✗/⚠ on step headings, no timeline for 1-thread steps, `×N` and delay only when above the default, the environment as a chip (this also ships A-20 below). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-expected-status-red ⚑ | P2 | S | Both | Expected 409s red, caught race green; colour threads by rule outcome, lead with the verdict. **Shipped 2026-11-12.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delay-copy-wrong | P2 | S | Beginner | "Wait before each thread starts" is wrong; delay is a pause between steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. **Shipped 2026-11-14:** the custom step's URL box reads `/path or full URL` with a hover explanation, and an unresolved `{{baseUrl}}` in a request URL explains itself in its chip popover and in the Run view's pre-flight tooltip. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-editor-scale | P2 | M | Power | 7 steps = 5,633px, all expanded, Save at the bottom, no Ctrl/Cmd+S, Add step doesn't focus. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-dryrun-chain | P2 | M | Both | Step Send: required gate with no override, green chip before a value exists, no assertion check. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. **Shipped 2026-11-14:** the step picker and the Login Endpoint picker match by name, path or method plus path (abbreviated words work), list the best match first, and show the coloured method, path, name and folder path; opening upward near the bottom of the screen is not done (`UX-workflow-picker-flip-up`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1112,14 +1112,14 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-import-env-not-selected | P2 | S | Both | After import, "No Environment" is selected beside two empty default environments; select the imported one. *(Done 2026-10-21 with UX-postman-env-import.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-folder-order | P2 | S | Both | Root folders created concurrently all get order 0; the sidebar order is scrambled. *(Done 2026-11-12.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-existing-project-defaults | P2 | S | Both | Ignore duplicates starts off; the project list includes projects you can't edit (OpenAPI filters `my_can_edit`). *(Done 2026-11-13.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-feedback-gaps | P2 | S | Both | Env-only refusal copy, silent non-.json drops, raw SyntaxError, v2.0/v2.1 mismatch, no count on Import. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-feedback-gaps | P2 | S | Both | Env-only refusal copy, silent non-.json drops, raw SyntaxError, v2.0/v2.1 mismatch, no count on Import. **Shipped 2026-11-14:** Import counts the selected requests, `.json` in any letter case, skipped and invalid files are named (invalid JSON with line and column), one "Postman Collection v2.0 or v2.1" wording, and a **Choose another file** button on the error. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. **Shipped 2026-10-22:** amber chip with "has no value in <env>", and a non-blocking note under the URL bar after Send. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-sidebar-filter-enter-collapses | P2 | S | Power | **Shipped 2026-11-12:** Filter → ↓ lands on the first matching endpoint (not the folder); a changed query re-opens folders collapsed during a search. The scroll-margin fix applied the same day. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-active-offscreen | P2 | S | Power | **Shipped 2026-11-12:** The tab strip scrolls horizontally to keep the active tab in view when opening or switching tabs. The scroll-margin fix applied the same day (the margin now sits on the scrolled tab, not its wrapper). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. **Shipped 2026-11-14 (save to file, cookies, timing breakdown):** a Download icon, a Cookies (n) tab and a DNS / Connect / TLS / Wait / Download breakdown behind the response time; the body cap and Pretty-only search stay in `UX-response-search-and-raw`. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. **Shipped 2026-11-14:** the top-bar Import shows the word **Import**, and Search everywhere has Import Postman / OpenAPI, Import cURL and Export to Postman (the first-run Import card was settled by `UX-empty-screen-dead-cards`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-postman-terminology-map | P2 | S | Both | No "Coming from Postman" map (collection→project, Runner→Workflows, scripts→Extractions). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-terminology-map | P2 | S | Both | No "Coming from Postman" map (collection→project, Runner→Workflows, scripts→Extractions). **SHIPPED 2026-11-14** (handbook page only; the done-screen line and in-app links were not built: no in-app docs URL, text budget). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-search-word-order | P3 | S | Power | "stats orders" and "GET /orders" find nothing; match tokens in any order, including the method. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-import-dto-field-writes | P3 | M | Power | DTO fields are written one request at a time; every progress line is announced. *(Done 2026-11-14.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-shortcut-map | P3 | S | Power | Duplicate "Search everywhere" key; no Postman column; desktop Ctrl+W swallowed silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
@@ -1337,3 +1337,30 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** if the user opened Search everywhere or the Keyboard shortcuts dialog earlier through its store counter, it opens again by itself when they leave the workspace (for Profile or Admin) and come back. The import dialog had the same bug and `UX-postman-first-run-import` closed it for that dialog only.
 **Recommended shape:** the same fix used for the import dialog: skip the counter value already seen when the component mounts.
 **Brief.** Files: `frontend/src/components/workspace/CommandPalette.tsx`, the Keyboard shortcuts dialog, `frontend/src/lib/store.ts`. Tests: open the dialog, unmount and remount the workspace, and the dialog stays closed.
+
+## Proposed 2026-11-14: found by the Opus reviews of the import feedback, Postman word map and response tools slices
+
+### UX-import-reimport-variable-count The Variables count after a re-import counts rows that already existed
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-import-feedback-gaps`. **Level:** P3. **Size:** S.
+**Problem:** after re-importing into an existing project, the "Variables 7" count includes environment rows the project already had, although nothing new is added for them.
+**Recommended shape:** count only the variables the import will actually add.
+
+### UX-postman-map-in-app-link Link the Coming from Postman page from inside the app
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-terminology-map`. **Level:** P3. **Size:** S.
+**Problem:** the word map is a handbook page only; nothing in the app points to it. The link from the import done screen that this item dropped would come back with it.
+**Recommended shape:** a link from the Shortcuts dialog footer or a Help menu, once the app can open a docs page.
+
+### UX-response-timing-direct-sends Show the time breakdown for direct sends
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
+**Problem:** the DNS / Connect / TLS / Wait / Download breakdown exists only for requests sent through the proxy; the desktop app and localhost targets show the plain time.
+**Recommended shape:** use the browser's Resource Timing data for direct sends where the target allows it.
+
+### UX-response-save-binary Saving an image or PDF response gives a working file
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** M.
+**Problem:** the response body is kept as text, so the Download icon saves a broken file for a binary response.
+**Recommended shape:** keep binary bodies as bytes and save them with the right extension.
+
+### UX-response-timing-redirects A Redirects row in the time breakdown
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
+**Problem:** the phases cover only the last redirect hop, so a request that followed redirects shows phases that don't add up to the total.
+**Recommended shape:** a backend change that reports the time of the earlier hops as a Redirects row.
