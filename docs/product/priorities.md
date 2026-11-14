@@ -10,6 +10,15 @@ Last ranked: 2026-11-14, after the owner answered every open question from the F
 
 **🎨 The owner sees it first.** A row marked 🎨 changes what users see in a way the owner has not approved yet (owner preference 29). It is not built, and not handed to `night` or `batch-run`, until the owner has seen a sketch or clickable demo and said yes; record the answer in the row's backlog entry and remove the 🎨. A row already built and parked (42) is shown to the owner as screenshots before it lands; 36 and 37 were approved in the 2026-11-14 design session. Unmarked rows are approved designs, have no visible change, or are small enough to decide from precedent (preference 15).
 
+## Build first: the owner's approved designs
+
+Owner, 2026-11-14: *"Give the UI feature I just approved (login screen + 16 others) higher priority to be done first"*. These rows run before everything else in the queue table, in this order; the rest of the table follows in its own order (rows 1 and 2, the leaked-secret fixes, come straight after). Rows 5 and 34 are pulled up with them because an approved row must wait for them (6 after 5, 35 after 34). The table keeps its row numbers so the file groups below still read correctly.
+
+5, 6, 12, 19, 24, 27, 29, 30, 32, 33, 34, 35, 36, 37, 39, 40, 46, 50, 53.
+
+- Rows 36 and 37: the 2026-11-14 night run's parked branches (`lane/ux-workflow-dryrun-chain`, `lane/ux-workflow-add-to-existin`, `lane/ux-workflow-no-deep-link`) are the starting point: bring their work in and fix the tests that broke on rebase rather than building again.
+- Row 42's UX-workflow-a11y-focus-names stays out of the next run: its parked build needs the owner's decision on its failing tests and a look at screenshots first.
+
 ## Build order and file conflicts
 
 Rows in the same group touch the same files and must be built one after the other, in table order; rows in different groups can run in parallel lanes.
@@ -85,4 +94,4 @@ Rows in the same group touch the same files and must be built one after the othe
 ## Waiting on the owner
 
 - **Owner actions, not code:** the teammate session of UX-AUDIT-TASKS; re-push the PMS dev copy with `--dry-run` (UX-sync-dev-copy-stale).
-- **🎨 Design looks:** the 16 app rows were answered in the 2026-11-14 design session (all approved; see `docs/backlog.md`, *⚑ DECIDED 2026-11-14: the owner's design session*). Only LOGIN-STAGE-MOTION (row 53) still waits, for its own session with the real sign-in screen running. UX-history-mine-server-side was dropped from row 50: parked by the owner.
+- **🎨 Design looks:** the 16 app rows were answered in the 2026-11-14 design session (all approved; see `docs/backlog.md`, *⚑ DECIDED 2026-11-14: the owner's design session*). LOGIN-STAGE-MOTION (row 53) was settled in its own session the same day; nothing waits for a design look. UX-history-mine-server-side was dropped from row 50: parked by the owner.
