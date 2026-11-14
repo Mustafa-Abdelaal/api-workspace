@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { StepBodyRows } from './StepBodyRows'
@@ -10,6 +10,14 @@ function renderRows(rows: StepBodyRowDraft[], onChange = vi.fn()) {
   return { onChange, ...renderWithProviders(
     <StepBodyRows rows={rows} onChange={onChange} suggestions={[]} />,
   ) }
+}
+
+function rowForKey(key: string): HTMLElement {
+  const input = screen.getByDisplayValue(key)
+  let node: HTMLElement | null = input
+  while (node && !node.className.includes('flex items-center gap-1')) node = node.parentElement
+  if (!node) throw new Error(`row for ${key} not found`)
+  return node
 }
 
 describe('StepBodyRows', () => {
@@ -165,5 +173,42 @@ describe('StepBodyRows', () => {
     expect(screen.getByRole('combobox', { name: 'Body row value' })).toHaveValue('Giza')
     expect(screen.getByRole('combobox', { name: 'Body row value of address › city' })).toHaveValue('Cairo')
     expect(screen.getByRole('combobox', { name: 'Body row key in address' })).toHaveValue('city')
+  })
+
+  it('shows a required tag on a top-level row whose key matches a required field', () => {
+    renderWithProviders(
+      <StepBodyRows
+        rows={[
+          { id: '1', key: 'email', value: '', enabled: true },
+          { id: '2', key: 'nick', value: '', enabled: true },
+        ]}
+        onChange={vi.fn()}
+        suggestions={[]}
+        fields={[{ name: 'email', required: true }, { name: 'nick', required: false }]}
+      />,
+    )
+    const emailRow = rowForKey('email')
+    const nickRow = rowForKey('nick')
+    expect(within(emailRow).getByText('required')).toBeInTheDocument()
+    expect(within(nickRow).queryByText('required')).not.toBeInTheDocument()
+  })
+
+  it('shows no required tag without fields', () => {
+    renderWithProviders(
+      <StepBodyRows rows={[{ id: '1', key: 'email', value: '', enabled: true }]} onChange={vi.fn()} suggestions={[]} />,
+    )
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
+  })
+
+  it('shows no required tag on a nested row even when its name is required', () => {
+    const rows: StepBodyRowDraft[] = [
+      { id: '1', key: 'address', value: '{"email":"x"}', enabled: true, literal: true },
+    ]
+    renderWithProviders(
+      <StepBodyRows rows={rows} onChange={vi.fn()} suggestions={[]} fields={[{ name: 'email', required: true }]} />,
+    )
+    // The object row opens by default, so its `email` child is actually rendered at depth 1.
+    expect(screen.getByDisplayValue('email')).toBeInTheDocument()
+    expect(screen.queryByText('required')).not.toBeInTheDocument()
   })
 })

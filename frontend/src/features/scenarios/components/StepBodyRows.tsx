@@ -10,7 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
-
+import type { Field } from '@/types/field'
+import { FieldFlags } from '@/features/fields/components/FieldFlags'
 const MAX_INDENT_LEVELS = 4
 
 const KIND_LABELS: Record<FormRowKind, string> = {
@@ -27,6 +28,9 @@ interface StepBodyRowsProps {
   onChange: (rows: StepBodyRowDraft[]) => void
   suggestions: VariableSuggestion[]
   disabled?: boolean
+  /** Request DTO fields: a top-level row whose key matches a required field carries the
+   *  `required` tag, matching the endpoint's Form body. */
+  fields?: Pick<Field, 'name' | 'required'>[]
   /** Prefixes each row's input names (e.g. "Request Body: row key") where more than one body
    *  editor shares a screen; without it the rows read "Body row key". */
   label?: string
@@ -40,7 +44,7 @@ interface StepBodyRowsProps {
  * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape —
  * an Object or List row opens under its arrow into indented rows of its own.
  */
-export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: StepBodyRowsProps) {
+export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, label }: StepBodyRowsProps) {
   // Which Object and List rows are open; a top-level one starts open, a deeper one closed,
   // matching the request's Form body (`FormBodyEditor`).
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
@@ -147,6 +151,9 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, label }: S
                   chips
                 />
               </div>
+            )}
+            {depth === 0 && itemIndex === undefined && fields?.some((f) => f.required && f.name === row.key) && (
+              <FieldFlags required nullable={false} side="request" className="shrink-0 self-center" />
             )}
           </div>
           <div className="flex-1 min-w-0">

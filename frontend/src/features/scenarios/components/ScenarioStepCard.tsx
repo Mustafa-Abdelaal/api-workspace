@@ -737,6 +737,7 @@ export function ScenarioStepCard({
                       onChange={(bodyRows) => onUpdate({ bodyRows, bodyText: bodyRowsToText(bodyRows) })}
                       suggestions={headerSuggestions}
                       disabled={isPending}
+                      fields={requestDTOFields}
                     />
                   ) : (
                     <>

@@ -5,6 +5,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore } from '@/lib/store'
 import { mockUser } from '@/test/handlers'
 import { PathParamRows } from './PathParamRows'
+import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 describe('PathParamRows', () => {
   beforeEach(() => {
@@ -48,5 +49,41 @@ describe('PathParamRows', () => {
     renderWithProviders(<PathParamRows keys={[]} values={null} onChange={vi.fn()} suggestions={[]} />)
 
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  })
+
+  it('hints an earlier workflow variable in an empty path param placeholder', () => {
+    renderWithProviders(
+      <PathParamRows keys={['cart']} values={{ cart: '' }} onChange={vi.fn()} suggestions={[{ key: 'cartId', value: '', scope: 'workflow' }]} />,
+    )
+    expect(screen.getByLabelText('Path param cart value')).toHaveAttribute('placeholder', 'required, e.g. {{cartId}}')
+  })
+
+  it('picks the matching workflow variable when several are offered', () => {
+    const suggestions: VariableSuggestion[] = [
+      { key: 'userId', value: '', scope: 'workflow' },
+      { key: 'cartId', value: '', scope: 'workflow' },
+    ]
+    renderWithProviders(
+      <PathParamRows keys={['cart']} values={{ cart: '' }} onChange={vi.fn()} suggestions={suggestions} />,
+    )
+    expect(screen.getByLabelText('Path param cart value')).toHaveAttribute('placeholder', 'required, e.g. {{cartId}}')
+  })
+
+  it('falls back to the last workflow variable when no name matches', () => {
+    const suggestions: VariableSuggestion[] = [
+      { key: 'userId', value: '', scope: 'workflow' },
+      { key: 'cartId', value: '', scope: 'workflow' },
+    ]
+    renderWithProviders(
+      <PathParamRows keys={['x']} values={{ x: '' }} onChange={vi.fn()} suggestions={suggestions} />,
+    )
+    expect(screen.getByLabelText('Path param x value')).toHaveAttribute('placeholder', 'required, e.g. {{cartId}}')
+  })
+
+  it('keeps the required placeholder without workflow suggestions', () => {
+    renderWithProviders(
+      <PathParamRows keys={['cart']} values={{ cart: '' }} onChange={vi.fn()} suggestions={[{ key: 'foo', value: '', scope: 'project' }]} />,
+    )
+    expect(screen.getByLabelText('Path param cart value')).toHaveAttribute('placeholder', 'required')
   })
 })

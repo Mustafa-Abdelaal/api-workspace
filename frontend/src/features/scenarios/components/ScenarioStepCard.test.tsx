@@ -930,6 +930,13 @@ describe('ScenarioStepCard — collapsed', () => {
     expect(screen.getByText('Needs attention: required body field empty')).toBeInTheDocument()
   })
 
+  it('shows the required tag on a bound endpoint required body field row', async () => {
+    const endpoint = mockEndpoints[1]
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })))
+    renderCard({ isCollapsed: false, step: { mode: 'endpoint', endpointId: endpoint.id, method: endpoint.method, url: endpoint.path, bodyMode: 'form', bodyRows: [{ id: 'r1', key: 'email', value: '', enabled: true }] } })
+    await screen.findByText('required')
+  })
+
   it('omits the URL from the summary line when the step has no URL', () => {
     renderCard({ isCollapsed: true, step: { url: '' } })
     expect(screen.queryByText('https://api.example.com/register')).not.toBeInTheDocument()
