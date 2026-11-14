@@ -67,6 +67,9 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Login Token Automation in runs, skip steps, export runs as JSON/JUnit** (UX-workflow-login-automation-ignored, UX-workflow-postman-runner-parity).
 - **Keyboard step reorder, narrow-width layout, Run shortcut on the active workflow**.
 - **Duplicate step**: a copy icon on every step's row inserts a copy of the step (request, headers, body, checks, extract rules, options) directly below it, unsaved until the Workflow is saved (UX-workflow-step-duplicate).
+- **Workflow step endpoint picker matches like Search everywhere** (UX-workflow-picker-search): the step picker and the Login Endpoint picker match by name, path or method plus path, accept abbreviated words, list the best match first, and show each option's coloured method, path, name and folder path.
+- **Update from endpoint on a diverged Workflow step** (UX-workflow-divergence-no-action): the expanded step names the differing fields (method, URL, auth) inline, and one button copies only those from the endpoint, keeping body, headers, query and path params, rules and extractions.
+- **Blank Workflow copy reads neutral** (UX-workflow-blank-copy): the name and description hints read "Log in, then fetch profile" and "What this Workflow checks"; **Add step** scrolls to the new step and puts the cursor in its endpoint search; picking an endpoint that has saved extract rules prefills the step's Extract rows when it has none, and changing the endpoint replaces the rows the earlier pick filled in, unless the user edited them.
 - **A Workflow step that sent no login and got 401 shows **No login**; a token typed into a step shows **Shared**, because the whole team can read it.** (UX-workflow-shared-literal-token)
 - **Run threads are green when the step's rules held, red when a thread failed, orange when a whole-batch rule failed.** (UX-workflow-expected-status-red)
 

@@ -95,7 +95,8 @@ unless overridden individually, and only the race step needs a higher number.
 ## 4. Step 1 — Login
 
 **Add step**, then use the **Search endpoints** picker (not a plain dropdown — it's a live-filtering
-combobox) to bind the step to a saved Endpoint:
+combobox) to bind the step to a saved Endpoint. Type part of its name, path or `METHOD path`; the best
+match is listed first, and an endpoint in a folder shows its folder path:
 
 ![The endpoint picker open beneath a step's Label field, showing a filtered list of three matching endpoints (Login, Create Fixture, Claim Fixture) each with method, path, and name](images/workflows/03-endpoint-picker-open.png)
 
@@ -132,10 +133,12 @@ of `{{authToken}}`:
 
 ![Step 2 fully authored: label "Create Fixture (1 slot)", URL auto-filled to POST http://localhost:8010/api/concurrency-fixtures, a yellow "Step differs from current endpoint config" warning, Auth switched to Bearer Token with token "{{authToken}}", one Body row "slots_remaining" = "1"](images/workflows/05-step-create-fixture-filled.png)
 
-That warning — **"Step differs from current endpoint config"** — is expected and not a problem. A
+That warning — **"Step differs from current endpoint config"** — is expected here. A
 step snapshots its bound endpoint's method/URL/auth at the moment you pick it; overriding the auth
 afterward (as just done) makes the step's own copy diverge from the endpoint's current settings. This
-is informational only — nothing auto-syncs, and nothing is broken.
+is not an error. The warning names the differing fields (here `auth`) and offers **Update from
+endpoint**, which copies the endpoint's method, URL and auth onto the step if you want them back; your
+body, headers, checks and extract rules stay. Nothing changes until you click it and save.
 
 ---
 

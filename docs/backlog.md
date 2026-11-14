@@ -1033,11 +1033,11 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-editor-scale | P2 | M | Power | 7 steps = 5,633px, all expanded, Save at the bottom, no Ctrl/Cmd+S, Add step doesn't focus. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-dryrun-chain | P2 | M | Both | Step Send: required gate with no override, green chip before a value exists, no assertion check. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. **Shipped 2026-11-14:** the step picker and the Login Endpoint picker match by name, path or method plus path (abbreviated words work), list the best match first, and show the coloured method, path, name and folder path; opening upward near the bottom of the screen is not done (`UX-workflow-picker-flip-up`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-add-to-existing | P2 | M | Both | "Add to workflow" always creates new; "Used in N" not clickable; no workflow from folder. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-rerun-failed-chains | P2 | M | Power | Re-run failed disabled for any extracting workflow; offer "Re-run from step N". **Shipped 2026-11-14:** History shows an enabled **Re-run from step N** that replays the earlier extracting steps once, then the failed steps, as a new run. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-no-deep-link | P2 | S | Both | Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. **Shipped 2026-11-14:** an open step names the differing fields (method, URL, auth) beside the warning, and **Update from endpoint** copies only those from the endpoint; a collapsed step's icon still explains itself only in a hover title (`UX-workflow-divergence-icon-hover-only`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. **Shipped 2026-11-14:** Compare names the failing rule per side with passed/total threads across every thread, labels the columns Earlier/Later, shows each side's status distribution and marks allowed-to-fail steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-a11y-focus-names | P2 | M | Both | Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1098,7 +1098,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-base-url-chip | P3 | S | Beginner | "No base URL" chip beside an absolute URL and in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. **First half SHIPPED 2026-11-14** (the **From <name>** marker); the called URL is still open (see `UX-env-switch-stale-response-b` below). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. **Shipped 2026-11-14:** neutral name and description hints; **Add step** scrolls to the new step and puts the cursor in its endpoint search; a picked endpoint's saved extract rules fill the step's Extract rows when it has none. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-create-side-effects | P3 | S | Beginner | New project switches the workspace and adds unannounced environments. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-viewonly-contract-nudge | P3 | S | QA | "Save as Resource" nudge shown to members who can't edit. **SHIPPED 2026-11-12.** (already hidden when the member can't edit) | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-member-role-default | P3 | S | Both | Add member defaults to Backend (can edit); no default instead. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -1262,6 +1262,16 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-import-descriptions`. **Level:** P3. **Size:** S.
 **Problem:** in a long, clamped endpoint description the text sits inside the show-all toggle button, so links render underlined but can't be clicked.
 **Recommended shape:** move the expanded text out of the toggle button so its links are real links.
+
+### UX-workflow-picker-flip-up Open the Workflow step endpoint picker upward when it is near the bottom of the screen
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-picker-search`. **Level:** P3 (polish). **Size:** S.
+**Problem:** the picker's list always opens downward, so near the bottom of the screen part of it is cut off.
+**Recommended shape:** open the list upward when there is not enough room below the input.
+
+### UX-workflow-divergence-icon-hover-only Give a collapsed step's divergence icon a visible marker or accessible name
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-divergence-no-action`. **Level:** P3. **Size:** S.
+**Problem:** a collapsed step's divergence warning icon explains itself only in a hover title, so keyboard and screen-reader users and touch users get no explanation (rule `A11Y-07`).
+**Recommended shape:** a short visible marker or an accessible name on the icon, so it no longer relies on hover alone.
 
 ## Proposed 2026-11-14: found by the Opus reviews of the Postman import and top-bar Import slices
 
