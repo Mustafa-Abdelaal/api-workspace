@@ -66,7 +66,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 38 | UX-sync-folder-fragmentation | P2 | M | One-endpoint tags make one-endpoint folders (18 of 39 on PMS). A plan exists in `docs/plans/`. |
 | 39 | UX-sync-enrich-unmatched-step, UX-sync-enrich-script-rules | P2 | S–M | Close the last gaps of the Postman enrich import. |
 | 40 | UX-postman-history-global | P2 | M | Postman's "what did I send" across endpoints. |
-| 41 | UX-import-existing-project-defaults, UX-import-feedback-gaps, UX-postman-terminology-map | P2 | S | The rest of the import flow, the first thing a switcher meets. Confirm each still applies. |
+| 41 | UX-import-existing-project-defaults | P2 | S | The rest of the import flow, the first thing a switcher meets. Confirm it still applies. (UX-import-feedback-gaps and UX-postman-terminology-map shipped 2026-11-14, 5a2ab347 and 342788ad.) |
 | 42 | UX-tabs-postman-gestures (rest) | P2 | S–M | Middle-click close and the other tab habits; the reload part is row 9. |
 | 43 | UX-endpoint-move-no-visible B | P2 | M | Tree multi-select with a bulk **Move to…**. |
 | 44 | UX-body-mode-labels | P3 | S | Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
