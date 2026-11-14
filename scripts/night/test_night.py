@@ -6,7 +6,10 @@ Every step still runs as a real detached process (`night.py _step` -> `night.py 
 the process bookkeeping too: result files, dead-step detection, restarts.
 """
 
+import contextlib
+import fcntl
 import importlib.util
+import io
 import json
 import os
 import shutil
@@ -824,6 +827,304 @@ class OwnerStash(unittest.TestCase):
         night.stash_owner_work(root, 'r1')
         self.assertEqual(git('status', '--porcelain').stdout.strip(), '?? .claude/')
         self.assertNotIn('settings.local.json', git('show', '--name-only', '--format=', 'stash@{0}^3').stdout)
+
+
+class ClaudeDocsNote(unittest.TestCase):
+    """Claude Code refuses writes under .git/, where the runner keeps its docs note: a Claude worker writes its note
+    beside the lanes instead (or puts it in its reply), and the script brings it to the docs writer."""
+    NOTE = 'The badge shows on the Endpoints tab.\nHandbook: endpoints.md'
+
+    def docs_note(self, d):
+        return (d / 'items' / 'A' / 'docs-note.md').read_text()
+
+    def test_a_note_a_claude_worker_writes_outside_git_reaches_the_docs_writer(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'text': 'DONE: abc', 'commit': True,
+                                                                   'worker_note': self.NOTE}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(self.docs_note(d), self.NOTE)
+        self.assertIn(str(d / 'items' / 'A' / 'docs-note.md'), (d / 'items' / '_docs' / 'docs.prompt.md').read_text())
+        prompt = (d / 'items' / 'A' / 'pickup.prompt.md').read_text()
+        where = night.worker_note_path(d / 'fake-lanes' / 'a', 'A')
+        self.assertIn(f'write the docs note {where} ', prompt)
+        self.assertNotIn('fake-runner', prompt.split('write the docs note')[1].split(' ')[0])
+        self.assertEqual(where.parent.name, '.docs-notes')                  # next to the lanes, not under .git
+        self.assertIn('--add-dir', json.loads(next((d / 'items' / 'A').glob('*-pickup.spec.json')).read_text())['real_cmd'])
+
+    def test_a_note_in_the_reply_is_saved_when_the_worker_could_not_write_a_file(self):
+        reply = ('Built and committed.\n\n**Docs note (for the docs writer)**\n- ' + self.NOTE.replace('\n', '\n- ') +
+                 '\n\nDONE: abc')
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'text': reply, 'commit': True}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(n.items['A']['docs'], 'done')
+        self.assertIn('- The badge shows on the Endpoints tab.', self.docs_note(d))
+        self.assertNotIn('DONE: abc', self.docs_note(d))
+
+    def test_a_free_agents_note_is_handed_to_the_worker_and_kept_when_it_does_not_change_it(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'build': [{'rc': 11, 'text': 'FAILED A: tsc red', 'commit': True, 'docs_note': 'free note'}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(self.docs_note(d), 'free note')
+        self.assertEqual(night.worker_note_path(d / 'fake-lanes' / 'a', 'A').read_text(), 'free note')
+
+    def test_a_fixer_whose_findings_were_about_the_note_needs_no_commit(self):
+        cr = [{'text': 'Verdict: CHANGES REQUESTED\n| 1 | Important | the docs note names no handbook page |'}]
+        d = make([{'id': 'A', 'keep': True}], {
+            'A': {'pickup': [{'worker_note': 'old note'}], 'review': cr,
+                  'fixer': [{'text': 'DONE: note fixed', 'commit': False, 'worker_note': 'better note'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'fixer', 'rereview', 'squash', 'land'])
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(self.docs_note(d), 'better note')
+
+    def test_extracting_a_note_from_a_reply(self):
+        text = 'Done.\n\n## Docs note (for the docs writer)\n- one\n- two\n  more\n\nOther prose.\n\nDONE: abc'
+        self.assertEqual(night.extract_docs_note(text), '- one\n- two\n  more')
+        self.assertEqual(night.extract_docs_note('x\nDocs note: none — a rename\nDONE: a'), 'none — a rename')
+        self.assertEqual(night.extract_docs_note('**Docs note:**\n- a\n**Next**\n- b'), '- a')
+        # a sentence that only starts with the words, or says the write failed, is no note
+        self.assertIsNone(night.extract_docs_note('Docs note written at /x/y.md\nDONE: a'))
+        self.assertIsNone(night.extract_docs_note('The docs note could not be written.\nDONE: a'))
+        self.assertIsNone(night.extract_docs_note('- **Docs note (Important):** this is the blocker. It was denied.'))
+        self.assertIsNone(night.extract_docs_note('Docs note: writing it was denied as a sensitive file\nPARKED: x'))
+        self.assertIsNone(night.extract_docs_note('no note here'))
+        self.assertIsNone(night.extract_docs_note('## Docs note\nThe write was denied as a sensitive file.\nDONE: x'))
+        self.assertIsNone(night.extract_docs_note('## Docs note\n- unchanged\nDONE: x'))
+        # a blank line after the heading is not the end of the note; the bare words the prompt asks for are a heading
+        self.assertEqual(night.extract_docs_note('### Docs note\n\nThe badge shows.\nHandbook: x.md\n\nDONE: x'),
+                         'The badge shows.\nHandbook: x.md')
+        self.assertEqual(night.extract_docs_note('Built.\n\nDocs note\n- a\n- b\nDONE: x'), '- a\n- b')
+        self.assertEqual(night.extract_docs_note('Docs note (for the docs writer)\n- a\n\nDONE: x'), '- a')
+
+    def test_a_reply_that_only_says_the_note_is_unchanged_keeps_the_note(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {
+            'build': [{'rc': 11, 'text': 'FAILED A: tsc red', 'commit': True, 'docs_note': 'free note about the badge'}],
+            'pickup': [{'text': 'Docs note: unchanged, still accurate.\n\nDONE: abc', 'commit': True}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(self.docs_note(d), 'free note about the badge')
+
+    def test_a_fixer_that_did_nothing_but_call_the_note_unchanged_is_not_done(self):
+        cr = [{'text': 'Verdict: CHANGES REQUESTED\n| 1 | Important |'}]
+        d = make([{'id': 'A', 'keep': True}], {'A': {
+            'pickup': [{'worker_note': 'The badge shows on the Endpoints tab.\nHandbook: endpoints.md'}], 'review': cr,
+            'fixer': [{'text': 'Docs note: unchanged.\nDONE: nothing', 'commit': False}]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('without one clean commit', n.items['A']['reason'])
+
+
+class Salvage(unittest.TestCase):
+    def salvage(self, d, *args):
+        os.environ['NIGHT_DIR'] = str(d.parent)
+        out = io.StringIO()
+        try:
+            with mock.patch.object(night, 'spawn_loop'), contextlib.redirect_stdout(out):
+                night.main(['salvage', '--run', d.name, '--no-wait', *args])
+        finally:
+            del os.environ['NIGHT_DIR']
+        return out.getvalue()
+
+    def parked(self, scenario, **kw):
+        d = make([{'id': 'A', 'keep': True}], scenario)
+        n = run_until(d)
+        self.assertEqual((n.items['A']['state'], n.run['phase']), ('parked', 'closed'))
+        return d
+
+    def test_a_parked_worker_item_goes_back_to_its_step_and_the_run_closes_again(self):
+        reply = '**Docs note (for the docs writer)**\n- The badge shows on the Endpoints tab.\n\nPARKED: allow writing x'
+        d = self.parked({'A': {'pickup': [{'text': reply, 'commit': False}, {'text': 'DONE: abc', 'commit': True}]}})
+        self.assertEqual(steps(d, '_close'), [])
+        out = self.salvage(d, 'A', '--no-push')
+        self.assertIn('salvage A: back to pickup', out)
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(steps(d, 'A'), ['pickup', 'pickup', 'mustfail', 'review', 'squash', 'land'])
+        task = (d / 'items' / 'A' / 'pickup.prompt.md').read_text()
+        self.assertIn('An earlier worker already worked on this item', task)
+        self.assertIn('PARKED: allow writing x'.split(': ', 1)[1], task)
+        self.assertIn('The docs note so far is saved', task)            # recovered from the parked worker's reply
+        self.assertIn('The badge shows on the Endpoints tab.', (d / 'items' / 'A' / 'docs-note.md').read_text())
+        self.assertEqual(steps(d, '_docs'), ['docs'])
+        self.assertEqual(steps(d, '_close'), ['full', 'walk', 'closecommit', 'graphify'])        # no push
+        self.assertNotIn('push', calls(d))
+        self.assertEqual((n.run['phase'], len(n.run['earlier_closes']), n.items['A']['salvaged']), ('closed', 1, 1))
+        self.assertIn('after salvage 1: 1 item(s) landed in this close, 1 in all', (d / 'items' / '_close' / 'commit-message.txt').read_text())
+        self.assertIn('Salvaged: re-queued', (d / 'REPORT.md').read_text())
+        self.assertTrue((d / 'REPORT.before-salvage-1.md').exists())
+        self.assertNotIn('salvage_reason', n.items['A'])                # cleared once the worker delivered
+
+    def test_a_stopped_run_salvaged_with_no_push_finishes_without_pushing(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r['phase'] = 'running'                              # finish, then stop: the run is open, FINISH asks for a push
+        r.pop('close', None)
+        night.save(d / 'run.json', r)
+        night.save(d / 'FINISH', {'no_push': False})
+        self.salvage(d, 'A', '--no-push')
+        self.assertTrue(night.load(d / 'FINISH')['no_push'])
+        n = run_until(d)
+        self.assertEqual((n.items['A']['state'], n.run['phase']), ('landed', 'closed'))
+        self.assertNotIn('push', calls(d))
+
+    def test_no_push_alone_does_not_make_an_open_run_finish(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r['phase'] = 'running'                              # stopped mid-night, no finish
+        r.pop('close', None)
+        night.save(d / 'run.json', r)
+        self.salvage(d, 'A', '--no-push')
+        self.assertFalse((d / 'FINISH').exists())
+        n = run_until(d)
+        self.assertEqual((n.items['A']['state'], n.run['phase']), ('landed', 'closed'))
+        self.assertNotIn('push', calls(d))
+
+    def test_a_close_cut_short_after_the_rule_feedback_puts_the_rule_edits_back(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r.update(phase='closing', rules_changed=['docs/plans/AGENT.md'])     # rules ran, the commit never did
+        night.save(d / 'run.json', r)
+        night.Night(d).env.state(lambda s: s.update(main_dirty=['docs/plans/AGENT.md']))
+        self.salvage(d, 'A', '--no-push')
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+        self.assertEqual(night.Night(d).env.main_dirty(), [])
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        rules = n.run['earlier_closes'][0]['rules']
+        self.assertFalse(rules['committed'])
+        self.assertIn('cut short by a salvage', rules['why'])
+
+    def test_a_close_step_still_running_blocks_the_salvage(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
+        proc = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)', 'full.spec.json'])
+        self.addCleanup(proc.wait)
+        self.addCleanup(proc.kill)
+        r = night.load(d / 'run.json')
+        r['close'] = {'running': {'step': 'full', 'pid': proc.pid, 'boot': night.boot_id(), 'spec': 'full.spec.json'}}
+        night.save(d / 'run.json', r)
+        with self.assertRaises(SystemExit) as e:
+            self.salvage(d, 'A')
+        self.assertIn('step of run r1 is still running', str(e.exception))
+
+    def test_a_finish_no_push_is_never_turned_into_a_push_by_a_plain_salvage(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        night.save(d / 'FINISH', {'no_push': True})
+        self.salvage(d, 'A')
+        self.assertTrue(night.load(d / 'FINISH')['no_push'])
+
+    def test_a_run_stopped_during_its_close_gets_a_fresh_full_run_for_the_salvage(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B', 'keep': True}], {
+            'B': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: b', 'commit': True}]}}, lanes=2)
+        n = run_until(d)
+        self.assertEqual(steps(d, '_close').count('full'), 1)
+        r = night.load(d / 'run.json')
+        r['phase'] = 'closing'                              # stopped after `full` and `walk`, before the close ended
+        r.pop('closed_at')
+        night.save(d / 'run.json', r)
+        self.salvage(d, 'B', '--no-push')
+        n = run_until(d)
+        close = steps(d, '_close')
+        self.assertEqual((close.count('full'), close.count('closecommit')), (2, 2))     # not the stale green run
+        self.assertEqual((n.items['B']['state'], n.run['phase']), ('landed', 'closed'))
+        self.assertEqual(len(n.run['earlier_closes']), 1)
+        self.assertIn('2 in all', (d / 'items' / '_close' / 'commit-message.txt').read_text())
+        self.assertIn('1 item(s) landed in this close', (d / 'items' / '_close' / 'commit-message.txt').read_text())
+
+    def test_a_parked_fixer_goes_back_to_the_fixer_then_the_narrow_rereview(self):
+        cr = [{'text': 'Verdict: CHANGES REQUESTED\n| 1 | Important |'}]
+        d = self.parked({'A': {'review': cr, 'fixer': [{'text': 'PARKED: nope', 'commit': False},
+                                                       {'text': 'DONE: abc', 'commit': True}]}})
+        self.salvage(d, 'A', '--no-push')
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A'), ['pickup', 'mustfail', 'review', 'fixer', 'fixer', 'rereview', 'squash', 'land'])
+        self.assertEqual((n.items['A']['state'], n.items['A']['fixes']), ('landed', 1))
+        self.assertIn('Apply every Critical and Important finding', (d / 'items' / 'A' / 'fixer.prompt.md').read_text())
+        self.assertIn('An earlier worker already worked on this item', (d / 'items' / 'A' / 'fixer.prompt.md').read_text())
+        # the re-review covers the commit the lane had before the first fixer, not just the second fixer's
+        self.assertIn('a-pickup-1', (d / 'items' / 'A' / 'rereview.prompt.md').read_text())
+
+    def test_items_that_cannot_be_salvaged_are_refused_with_the_reason(self):
+        d = make([{'id': i} for i in 'ABCDEFGHIJK'])
+        n = night.Night(d)
+        n.env.state(lambda s: s['lanes'].update({l: {'head': 'x', 'dirty': False} for l in 'abdefghijk'}))
+        picked = ['x: pickup started (try 1)']
+
+        def park(i, reason, log=picked, lane=True, **extra):
+            n.items[i].update(state='parked', reason=reason, log=log, tries={}, lane=i.lower() if lane else None,
+                              lane_dir=str(d / 'fake-lanes' / i.lower()), **extra)
+        park('A', 'pickup worker PARKED: allow writing x, a rebase conflict note')
+        park('B', 'not started: the run was finishing', lane=False)
+        park('C', 'pickup worker PARKED: x')                                       # lane c is not in the state: gone
+        park('D', 'the product review says RETHINK: a direction for the owner')
+        n.items['E'].update(state='landed')
+        park('F', 'findings still open after 2 fix rounds (last review: x)')
+        park('G', 'landing was interrupted; branch lane/g is kept', log=['x: land started (try 1)'])
+        park('H', 'could not prepare land: x')
+        park('I', 'depends on A, which was parked', lane=False)
+        park('J', 'stopped mid-build when the run was finishing (3 of 10 tasks ticked)', log=['x: build started (try 1)'])
+        park('K', 'no Verdict line (None)', log=['x: review started (try 1)', 'x: review started (try 2)'])
+        ok, refused = n.plan_salvage(list('ABCDEFGHIJK') + ['Z'])
+        self.assertEqual([(it['id'], step) for it, step in ok], [('A', 'pickup'), ('J', 'build'), ('K', 'review')])
+        why = dict(refused)
+        self.assertIn('never started', why['B'])
+        self.assertIn('lane is gone', why['C'])
+        self.assertIn('direction from the owner', why['D'])
+        self.assertEqual(why['E'], 'it is landed, not parked')
+        self.assertIn('did not close the review findings', why['F'])
+        self.assertIn('scripts/lane.sh land g', why['G'])
+        self.assertIn('stopped at land', why['H'])
+        self.assertIn('never started', why['I'])
+        self.assertEqual(why['Z'], 'no such item in this run')
+
+    def test_the_command_lists_refusals_and_needs_something_to_salvage(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
+        n = night.Night(d)
+        n.env.state(lambda s: s['lanes'].pop('a'))                    # its lane was removed since
+        with self.assertRaises(SystemExit) as e:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                self.salvage(d, 'A')
+        self.assertIn('nothing to salvage', str(e.exception))
+        with self.assertRaises(SystemExit) as e:
+            self.salvage(d)
+        self.assertIn('name the parked items', str(e.exception))
+
+    def test_all_takes_every_parked_item_and_lists_the_ones_it_cannot(self):
+        d = make([{'id': 'A', 'keep': True}, {'id': 'B', 'keep': True}],
+                 {'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]},
+                  'B': {'pickup': [{'text': 'PARKED: y', 'commit': False}]}}, lanes=2)
+        run_until(d)
+        night.Night(d).env.state(lambda s: s['lanes'].pop('b'))
+        out = self.salvage(d, '--all', '--no-push')
+        self.assertIn('salvage A: back to pickup', out)
+        self.assertIn('NOT salvaged: B: its lane is gone', out)
+        n = run_until(d)
+        self.assertEqual((n.items['A']['state'], n.items['B']['state']), ('landed', 'parked'))
+
+    def test_a_running_loop_blocks_the_salvage(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
+        with open(d / 'loop.lock', 'a') as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with self.assertRaises(SystemExit) as e:
+                self.salvage(d, 'A')
+        self.assertIn('the loop of run r1 is running', str(e.exception))
+
+    def test_a_salvage_close_handles_only_new_rule_candidates_and_walks_only_new_items(self):
+        d = make([{'id': 'A', 'keep': True}, {'id': 'B', 'keep': True}], {
+            'A': {'review': [{'text': 'Verdict: APPROVE\nRule candidates:\n- Important: old rule — e.g. a.tsx:1\n'}]},
+            'B': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: b', 'commit': True}]}}, lanes=2)
+        run_until(d)
+        self.assertEqual(steps(d, '_close').count('rules'), 1)
+        self.salvage(d, 'B', '--no-push')
+        run_until(d)
+        close = steps(d, '_close')
+        self.assertEqual(close.count('rules'), 1)                       # the old candidate is not run twice
+        self.assertEqual(close.count('walk'), 2)                        # once per close ...
+        walk = (d / 'items' / '_close' / 'walk.prompt.md').read_text()      # the prompt file of the latest walk
+        self.assertIn('- B:', walk)
+        self.assertNotIn('- A:', walk)                                  # the second walk is B alone
 
 
 class Parsing(unittest.TestCase):

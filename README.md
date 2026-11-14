@@ -542,11 +542,14 @@ scripts/night.py stop                        # pause: running steps end, nothing
 scripts/night.py resume                      # continue after stop, a crash or a shutdown (safe if already running)
 scripts/night.py finish                      # morning: finish what's started, full checks, commit, PUSH to origin/main
 scripts/night.py finish --no-push            # the same without the push
+scripts/night.py salvage ID ID --no-push     # give parked items whose lane is kept a second go (see below)
 ```
 
 - **`finish` pushes to `origin/main`, which deploys production.** Only you run it. It pushes only when the full check run is green. If the queue already ran out and the run closed itself, `finish` only does the push.
 - `finish` while items are still running: nothing new starts, items in review land or park, a build at least half done gets one Sonnet pickup, the rest are parked with their work kept.
 - Shut the machine down whenever you like; `resume` picks everything up.
+- **`salvage` gives parked items a second go.** Name the parked items (`salvage UX-a UX-b`, or `--all`); each one whose lane is still kept goes back to the step it stopped at (a worker's build, a fix round, a review that gave no verdict) with the work already in its lane, then through the normal pipeline: the narrow review of a fix, landing, the docs writer, and the usual close (full check run, UI walk of what landed now, closing commit, push unless `--no-push`). It tells you per item why it refused one: not parked, never started (those go back to the queue with a normal `start`), lane gone, a question only you can answer (a product "rethink", findings still open after two fix rounds), or a lane that is mid-landing (land those by hand). The run's loop must not be running (`stop` first). It pushes like `finish` does, so use `--no-push` unless you want the deploy.
+- A Claude worker cannot write under `.git/`, so its docs note goes to `../api-workspace-lanes/.docs-notes/<item>.docs-note.md` (or the end of its reply) and the run saves it; a refused note never parks an item.
 
 **In the morning: read the report**
 

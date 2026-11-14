@@ -15,6 +15,10 @@
                                                                   closing commit, the push to origin/main if the
                                                                   full run is green, housekeeping, and the report
   scripts/night.py status --report                                the morning report (REPORT.md in the run folder)
+  scripts/night.py salvage <id>... | --all [--no-push] [--no-wait] [--run ID]
+                                                                  re-queue parked items whose lane is kept, each at
+                                                                  the step it stopped at, keeping the lane's work;
+                                                                  a closed run reopens, then closes the usual way
 
 A run whose queue runs out closes by itself the same way, without the push: `finish` then only pushes. The
 push triggers the production deploy, so it never happens without `finish`.
@@ -110,6 +114,9 @@ MAX_NEW_RULES = 3
 ROLE = {'plan': 'planner', 'review': 'Opus review', 'rereview': 'Opus review', 'pickup': 'Sonnet worker',
         'fixer': 'Sonnet worker', 'walk': 'UI walk', 'docs': 'docs writer', 'resolve': 'conflict resolver',
         'rules': 'rule feedback', 'rulesreview': 'Opus review'}
+# `salvage`: the step a parked item stopped at -> the step it is re-queued at (the pipeline carries on from there).
+SALVAGE_STEP = {'pickup': 'pickup', 'build': 'pickup', 'fixer': 'fixer', 'fix': 'fixer', 'prefix': 'fixer',
+                'review': 'review', 'rereview': 'rereview'}
 GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
 # Later steps first, so items finish before new ones take the Claude slots.
 RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'prefix': 5,
@@ -283,6 +290,56 @@ def note_says_none(text):
     """A docs note whose first line is "none — <reason>": the item changes nothing users see."""
     first = next((l.strip() for l in text.splitlines() if l.strip() and not l.startswith('#')), '')
     return bool(re.match(r'^(docs:\s*)?none\b', first, re.I))
+
+
+def worker_note_path(lane_dir, item_id):
+    """Where a Claude worker writes its docs note: next to the lanes, outside every repo and outside .git. Claude
+    Code refuses every write under .git/ as a "sensitive file" (the runner's own note path is there), and 7 items
+    parked over exactly that on 2026-11-14. The script copies the note to the runner's path (Night.collect_docs_note)."""
+    return Path(lane_dir).parent / '.docs-notes' / f'{item_id}.docs-note.md'
+
+
+def extract_docs_note(text):
+    """The docs note a worker put at the end of its reply instead of in a file: a heading line "Docs note" ("## Docs
+    note", "**Docs note (for the docs writer)**", a bare "Docs note", or "Docs note: <text>"), then the note, up to the
+    DONE/PARKED/FAILED line, the next heading, or a paragraph that is no list. None when there is none."""
+    lines = text.splitlines()
+    status = re.compile(r'^\W*(DONE|PARKED|FAILED|NOTHING):')
+    heading = re.compile(r'^\s*(#{1,6}\s|\*\*[^*\n]+\*\*\s*$)')
+    listish = re.compile(r'^\s*([-*+]\s|\d+[.)]\s|\||\s)')
+    junk = re.compile(r'(written|saved|could not|couldn.t|was denied|unchanged)\b|.*(denied|sensitive file)', re.I)
+    for i in range(len(lines) - 1, -1, -1):
+        m = re.match(r'^[ \t]*(#{1,6}[ \t]*)?(\*\*|__)?[ \t]*docs note\b(.*)$', lines[i], re.I)
+        if not m:
+            continue
+        rest = m.group(3)
+        colon = re.match(r'^[^:\n]{0,60}?:[\s*_]*(.*)$', rest)
+        inline = colon.group(1).strip() if colon else ''
+        bare = not re.sub(r'\([^)]*\)|[\s*_:]', '', rest)          # the line is only the words, maybe "(for ...)"
+        if not (m.group(1) or m.group(2) or colon or bare) \
+                or junk.match(inline):
+            continue                      # a sentence that merely starts with the words
+        body, gap = [inline] if inline else [], False
+        for line in lines[i + 1:]:
+            if status.match(line) or heading.match(line):
+                break
+            started = any(l.strip() for l in body)
+            gap = gap or (started and not line.strip())
+            if started and gap and line.strip() and not listish.match(line):
+                break
+            body.append(line)
+        note = '\n'.join(body).strip()
+        if note and not junk.match(re.sub(r'^[-*+\s]+', '', note.splitlines()[0])):   # a body that says the write failed
+            return note
+    return None
+
+
+def substantive_note(text):
+    """A reply's docs note worth replacing an existing note with: a list or several words, not "unchanged"."""
+    if re.match(r'(unchanged|kept|keep|updated|no change|still\b|same\b|as before|already)', text.strip(), re.I) \
+            and '\n' not in text.strip():
+        return False
+    return '\n' in text.strip() or len(text.strip()) >= 40
 
 
 def lane_name(item_id, taken):
@@ -463,6 +520,10 @@ class RealEnv:
         return self.sh(['git', 'show-ref', '--verify', '-q', f'refs/heads/lane/{lane}']).returncode == 0 \
             or Path(self.sh(['scripts/lane.sh', 'path', lane]).stdout.strip() or '/nonexistent').exists()
 
+    def lane_kept(self, lane, d):
+        """The lane's worktree and its branch are both still there (a parked item's lane is kept for the owner)."""
+        return Path(d).is_dir() and self.sh(['git', 'show-ref', '--verify', '-q', f'refs/heads/lane/{lane}']).returncode == 0
+
     def lane_new(self, lane):
         p = self.sh(['scripts/lane.sh', 'new', lane])
         if p.returncode != 0:
@@ -634,6 +695,9 @@ class FakeEnv(RealEnv):
         return self.state()['main']
 
     def lane_exists(self, lane):
+        return lane in self.state()['lanes']
+
+    def lane_kept(self, lane, d):
         return lane in self.state()['lanes']
 
     def lane_new(self, lane):
@@ -813,6 +877,10 @@ def cmd_fake(run_dir, item_id, step, lane):
     env.state(effects)
     if out.get('docs_note'):
         (env.runner_state(lane) / f'{item_id}.docs-note.md').write_text(out['docs_note'])
+    if out.get('worker_note'):       # a Claude worker's note file: outside .git, beside the lanes
+        note = worker_note_path(run_dir / 'fake-lanes' / lane, item_id)
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(out['worker_note'])
     if out.get('mustfail_md'):
         (run_dir / 'items' / item_id / 'mustfail.md').write_text(out['mustfail_md'])
     if out.get('review_md'):
@@ -978,7 +1046,8 @@ class Night:
         c = self.run.get('close')
         if c is None:
             c = self.run['close'] = {'id': '_close', 'lane': '-', 'lane_dir': self.run['main_root'], 'state': 'active',
-                                     'next': None, 'running': None, 'tries': {}, 'done': []}
+                                     'next': None, 'running': None, 'tries': {}, 'done': [],
+                                     'seq': self.run.pop('close_seq', 0)}      # a salvage close never reuses a file name
             (self.dir / 'items' / '_close').mkdir(exist_ok=True)
             self.run['phase'] = 'closing'
             self.event(None, 'every item landed or parked; closing')
@@ -996,6 +1065,10 @@ class Night:
     def landed(self):
         return [it for it in self.items.values() if it['state'] == 'landed']
 
+    def to_walk(self):
+        """Landed items that change the UI and were not walked in an earlier close of this run (salvage)."""
+        return [it for it in self.landed() if it.get('ui') and it['id'] not in self.run.get('walked_before', [])]
+
     def next_close_step(self, c, t):
         landed, fin, full = self.landed(), self.finishing(), self.run.get('full', {})
         seq = []
@@ -1003,7 +1076,7 @@ class Night:
             seq += ['docs'] if self.docs_pending() else []
             if self.candidates():
                 seq += ['rules'] + (['rulesreview', 'rulesapply'] if self.run.get('rules_changed') else [])
-            seq += ['full'] + (['walk'] if any(it.get('ui') for it in landed) else [])
+            seq += ['full'] + (['walk'] if self.to_walk() else [])
             if full.get('green'):
                 seq.append('closecommit')
             if fin and not fin.get('no_push') and self.run.get('close_commit'):
@@ -1128,7 +1201,11 @@ class Night:
 
     # -- rule feedback: the reviews' rule candidates become recurring mistakes and (a few) checklist rules
     def candidates(self):
-        return [(it['id'], c) for it in self.items.values() for c in it.get('rule_candidates', [])]
+        """The rule candidates the close sequence has not turned into rules yet (a salvage close skips the ones an
+        earlier close of this run handled)."""
+        seen = self.run.get('rules_seen', [])
+        return [(it['id'], c) for it in self.items.values() for c in it.get('rule_candidates', [])
+                if [it['id'], c] not in seen]
 
     def candidate_lines(self):
         return '\n'.join(f'- {i}: {c}' for i, c in self.candidates())
@@ -1241,6 +1318,120 @@ class Night:
         self.run.update(phase='closed', closed_at=now())
         self.event(None, 'closed')
         (self.dir / 'REPORT.md').write_text(self.report())
+
+    # -- salvage: the owner re-queues parked items whose lane is kept
+    def stopped_step(self, it):
+        """The step a parked item stopped at: the one its reason names ("could not prepare pickup"), else the last
+        one its log shows started."""
+        m = re.match(r'could not prepare (\w+)', it.get('reason') or '')
+        if m:
+            return m.group(1)
+        steps = re.findall(r': (\w+) started \(try', '\n'.join(it.get('log', [])))
+        return steps[-1] if steps else None
+
+    def salvage_refusal(self, it):
+        """Why a parked item cannot be re-queued (None when it can), and the step it stopped at."""
+        reason, lane = it.get('reason') or '', it.get('lane')
+        if it['state'] != 'parked':
+            return f'it is {it["state"]}, not parked', None
+        if not lane or re.match(r'not started|depends on |could not cut a lane', reason):
+            return 'it never started, so there is no work to salvage: it goes back to the queue (scripts/night.py start)', None
+        if it.get('lane_removed') or not self.env.lane_kept(lane, it['lane_dir']):
+            return f'its lane is gone (worktree or branch lane/{lane} no longer exists)', None
+        refusals = (
+            (r'the product review says RETHINK', 'the product review wants a direction from the owner, not more work'),
+            (r'findings still open after', 'two fix rounds did not close the review findings; a third would repeat them'),
+            (r'the conflict resol|a second rebase conflict|its checks failed after rebasing|checks red after the conflict'
+             r'|landing was interrupted|land failed|squash commit failed',
+             f'the lane is mid-landing or rebased; finish it by hand (scripts/lane.sh land {lane}) or drop it'),
+            (r'runner refused:', 'the free runner refused the item; fix what it names first'),
+            (r'the free reviewer left edits', 'the free reviewer changed the tree; look at its edits first'),
+        )
+        for pattern, why in refusals:       # the park reasons the script writes itself; a worker's own text follows them
+            if re.match(pattern, reason):
+                return why, None
+        step = self.stopped_step(it)
+        if step not in SALVAGE_STEP:
+            return f'it stopped at {step or "an unknown step"}, which has nothing to carry on from', step
+        return None, step
+
+    def plan_salvage(self, ids):
+        """([(item, step it stopped at)], [(id, why not)]) for the named items."""
+        ok, refused = [], []
+        for i in ids:
+            it = self.items.get(i)
+            if it is None:
+                refused.append((i, 'no such item in this run'))
+                continue
+            why, step = self.salvage_refusal(it)
+            (refused.append((i, why)) if why else ok.append((it, step)))
+        return ok, refused
+
+    def recover_docs_note(self, it):
+        """A parked worker's docs note could not be written under .git: take it from the replies it left."""
+        note = self.runner_note(it)
+        if note.exists() and note.stat().st_size:
+            return
+        for name in ('pickup.reply.md', 'fixer.reply.md'):
+            reply = self.idir(it) / name
+            text = extract_docs_note(reply.read_text()) if reply.exists() else None
+            if text:
+                note.parent.mkdir(parents=True, exist_ok=True)
+                note.write_text(text + '\n')            # the later reply wins
+        if note.exists():
+            self.event(it, 'docs note recovered from the earlier worker\'s reply')
+
+    def apply_salvage(self, plan):
+        for it, stopped in plan:
+            back, old = SALVAGE_STEP[stopped], it['reason']
+            self.recover_docs_note(it)
+            for k in ('reason', 'finish_decided', 'stopping', 'prep_failures', 'wait_until', 'overlap_noted'):
+                it.pop(k, None)
+            it.update(state='active', next=back, running=None, salvaged=it.get('salvaged', 0) + 1, salvaged_from=old)
+            for k in ('pickup', 'fixer', 'mustfail', 'freereview', 'review', 'rereview', 'recheck', 'squash', 'land',
+                      'resolve'):
+                it['tries'].pop(k, None)          # the steps from here on start their retry budgets again
+            if back in ('pickup', 'fixer'):
+                it['salvage_reason'] = old
+            if back == 'fixer':
+                it['keep_fix_base'] = True      # the re-review covers what the first worker left, too
+                it['pre_round'] = it.get('pre_round') or stopped == 'prefix'
+            self.event(it, f'SALVAGED: re-queued at {back} (it was parked at {stopped}: {old[:200]})')
+
+    def reopen_run(self):
+        """A run that closed (or was stopped during its close) takes its salvaged items through the rest of the
+        pipeline and closes again: the earlier close, with its notes, is kept in the record; the new one starts clean
+        (a fresh full run) and only walks what landed since."""
+        r = self.run
+        if r.get('rules_changed') and 'rules' not in r:
+            # cut short between the rule feedback and its commit: the edits sit uncommitted in the main checkout, and
+            # a land refuses a dirty one. Put them back (the diff stays as a proposal); the candidates count as handled.
+            self.drop_rules(r['rules_changed'], 'the close was cut short by a salvage')
+        c = r.get('close') or {}
+        walk = r.get('walk')
+        walked = [it['id'] for it in self.to_walk()] if walk and not walk.startswith('not run') else []
+        r.setdefault('earlier_closes', []).append({
+            'closed_at': r.get('closed_at'), 'close_commit': r.get('close_commit'), 'push': r.get('push'),
+            'full_green': (r.get('full') or {}).get('green'), 'rules': r.get('rules'),
+            'notes': r.get('notes', []), 'docs_failures': r.get('docs_failures', 0)})
+        r['close_seq'] = c.get('seq', 0)
+        r['rules_seen'] = [list(x) for x in self.candidates()] + r.get('rules_seen', [])
+        r['walked_before'] = r.get('walked_before', []) + walked       # an earlier walk that did not run walks again
+        r['landed_before'] = [it['id'] for it in self.landed()]
+        for k in ('close', 'full', 'walk', 'close_commit', 'push', 'rules', 'rules_changed', 'rules_verdict',
+                  'rules_dirty_before', 'rules_main_before', 'closed_at', 'notes', 'docs_failures'):
+            r.pop(k, None)
+        # `sudo` cleanups and the other things to run yourself stay owed; only the graphify reminder is redone.
+        r['run_yourself'] = [l for l in r.get('run_yourself', []) if not l.startswith('graphify update')]
+        job = r.get('docs_job')
+        if job:
+            for k in ('died', 'prep_failures'):
+                job.pop(k, None)
+            job['tries'] = {}
+        report = self.dir / 'REPORT.md'
+        if report.exists():
+            report.rename(self.dir / f'REPORT.before-salvage-{len(r["earlier_closes"])}.md')
+        r['phase'] = 'running'
 
     def park_orphans(self):
         """Queued items whose dependency was parked can never start: park them (and say why)."""
@@ -1383,7 +1574,10 @@ class Night:
         path = self.idir(it) / f'{step}.prompt.md'
         path.write_text(prompt)
         # The plan copy, findings and the runner's progress file live under the git dir, outside the lane's tree.
-        dirs = [str(self.dir)] + ([str(self.env.runner_state(it['lane']))] if not it['id'].startswith('_') else [])
+        dirs = [str(self.dir)]
+        if not it['id'].startswith('_'):
+            self.worker_note(it).parent.mkdir(parents=True, exist_ok=True)
+            dirs += [str(self.env.runner_state(it['lane'])), str(self.worker_note(it).parent)]
         return {'kind': 'claude', 'cmd': self.env.claude_cmd(step) + ['--add-dir', *dirs], 'cwd': it['lane_dir'],
                 'stdin': str(path)}
 
@@ -1412,9 +1606,7 @@ class Night:
             return {'kind': 'shell', 'cwd': root, 'cmd': ['scripts/verify.sh', '--full']}
         if step == 'walk':
             lines = []
-            for it in self.landed():
-                if not it.get('ui'):
-                    continue
+            for it in self.to_walk():
                 plan = self.idir(it) / 'plan.md'
                 how = (f'its acceptance walk is the "## Acceptance" section of {plan}' if plan.exists()
                        else f'no plan: walk what `git show {it["commit"][:12]}` describes')
@@ -1440,8 +1632,12 @@ class Night:
 
     def close_message(self):
         landed = self.landed()
+        earlier = len(self.run.get('earlier_closes', []))
+        new = len([it for it in landed if it['id'] not in self.run.get('landed_before', [])])
+        title = (f'Close night run {self.run["id"]} after salvage {earlier}: {new} item(s) landed in this close, '
+                 f'{len(landed)} in all' if earlier else f'Close night run {self.run["id"]}: {len(landed)} item(s) landed')
         return '\n'.join([
-            f'Close night run {self.run["id"]}: {len(landed)} item(s) landed', '',
+            title, '',
             f'Verification: verify.sh --full ✓ on main after the last landing; live UI: {self.walk_summary()}; '
             f'review: Opus per item (in each item commit); product: n/a — judged per item',
             'Decisions:', '- none beyond the item commits',
@@ -1462,7 +1658,7 @@ class Night:
                     co_author=CO_AUTHOR, after=', '.join(it.get('after', [])) or 'none',
                     plan_path=str(self.idir(it) / 'plan.md') if (self.idir(it) / 'plan.md').exists() else 'none',
                     progress_path=str(self.env.runner_state(it['lane']) / f'{it["id"]}.progress.md'),
-                    docs_note=str(self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md'))
+                    docs_note=str(self.runner_note(it)), worker_note=str(self.worker_note(it)))
 
     def spec(self, it, step):
         if it['id'] == '_close':
@@ -1532,6 +1728,7 @@ class Night:
                     'env': {'FREE_AGENT_LANE': it['lane'], 'FREE_AGENT_MODEL': self.env.free_models(it['ordinal'])}}
         if step in ('pickup', 'fixer'):
             self.env.ensure_idle(it['lane'], d)       # never touch a tree an OpenCode run may still be editing
+            self.seed_worker_note(it)
         if step == 'pickup':
             if it.get('start') and self.env.lane_head(d) != it['start']:
                 self.env.lane_reset_soft(d, it['start'])   # the free agent's commit becomes uncommitted work
@@ -1548,9 +1745,11 @@ class Night:
             v['task'] = (f'Task: a review found problems in this item\'s committed work. Apply every '
                          f'Critical and Important finding in {it["findings"]} (read it first) and the cheap '
                          f'Suggestions, change nothing the findings don\'t mention, then commit once on top.')
+            if it.get('salvage_reason'):
+                v['task'] += '\n\n' + self.salvage_text(it, v, 'uncommitted')
             return self.claude_spec(it, step, render('worker', **v))
         if step == 'squash':
-            note = self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md'
+            note = self.runner_note(it)
             if note.exists():
                 shutil.copyfile(note, self.idir(it) / 'docs-note.md')
             # Shared docs never land from a lane (the docs writer updates them on main): take them out of the
@@ -1578,7 +1777,40 @@ class Night:
 
     def clear_docs_note(self, it):
         """Runner folders outlive a run and lane names come from item ids: drop a note an earlier night left."""
-        (self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md').unlink(missing_ok=True)
+        self.runner_note(it).unlink(missing_ok=True)
+        self.worker_note(it).unlink(missing_ok=True)
+
+    def runner_note(self, it):
+        """The docs note's canonical place: free agents write it here; the squash and the reviewer read it here."""
+        return self.env.runner_state(it['lane']) / f'{it["id"]}.docs-note.md'
+
+    def worker_note(self, it):
+        return worker_note_path(it['lane_dir'], it['id'])
+
+    def seed_worker_note(self, it):
+        """Before a Claude worker starts: the note so far (a free agent's, an earlier worker's) is where it can
+        update it, and the file's state is marked so collect_docs_note can tell whether this worker wrote it."""
+        mine, theirs = self.worker_note(it), self.runner_note(it)
+        mine.parent.mkdir(parents=True, exist_ok=True)
+        if theirs.exists() and theirs.stat().st_size:
+            shutil.copyfile(theirs, mine)
+        it['note_mark'] = mine.stat().st_mtime_ns if mine.exists() else 0
+
+    def collect_docs_note(self, it, text):
+        """After a Claude worker: its note file (outside .git, see worker_note_path) goes to the canonical place; a
+        worker that could not write a file and put the note at the end of its reply gets it saved from there."""
+        mine, theirs = self.worker_note(it), self.runner_note(it)
+        theirs.parent.mkdir(parents=True, exist_ok=True)
+        if mine.exists() and mine.stat().st_mtime_ns != it.get('note_mark') and mine.read_text().strip():
+            shutil.copyfile(mine, theirs)
+            it['note_updated'] = True
+            self.event(it, 'docs note: written by the worker')
+            return
+        note = extract_docs_note(text)
+        if note and (not theirs.exists() or not theirs.read_text().strip() or substantive_note(note)):
+            theirs.write_text(note + '\n')
+            it['note_updated'] = True
+            self.event(it, "docs note: saved from the worker's reply")
 
     def reviewer_models(self, it):
         """The ranked free models minus the builder's: a model does not review its own work."""
@@ -1610,7 +1842,24 @@ class Night:
             parts.append(f'Those findings ({it["prefix_findings"]}) were NOT fixed: the fix round failed. Weigh each.')
         return ' '.join(parts) or 'Nothing: no script check or free review ran before you.'
 
+    def salvage_text(self, it, v, where):
+        """For a worker picking up what a parked item's earlier worker left in the lane (night.py salvage)."""
+        note = self.runner_note(it)
+        parts = [f'An earlier worker already worked on this item in this lane and stopped before the commit; the '
+                 f'owner re-queued the item. It was parked with this reason, which is not a verdict on the work: '
+                 f'{it["salvage_reason"]}',
+                 f'Its work is in the tree ({where}): read `git status` and `git diff {it.get("start") or it["base"]}` '
+                 f'first, check it against the item, do what is still missing and commit once. Do not redo what is '
+                 f'there.']
+        if note.exists():
+            parts.append(f'The docs note so far is saved ({v["worker_note"]}, recovered from the earlier worker\'s '
+                         f'reply): check it against the final change and correct it, don\'t start it over.')
+        return '\n\n'.join(parts)
+
     def pickup_task(self, it, v):
+        if it.get('salvage_reason'):
+            task = 'Task: build this item.\n\n' + self.salvage_text(it, v, 'uncommitted, or committed after the start commit')
+            return task + ('\n\nThe planner\'s brief:\n\n' + it['brief'] if it.get('brief') else '')
         if it.get('keep') and not it.get('start_reason'):
             return ('Task: build this item from scratch (it is kept away from the free agent: it touches a '
                     'sensitive area). Explore as the feature-development skill says.')
@@ -1726,6 +1975,8 @@ class Night:
             spend = self.run.setdefault('spend', {})
             spend[role] = round(spend.get(role, 0) + res.get('cost', 0), 4)
             it['cost'] = round(it.get('cost', 0) + res.get('cost', 0), 4)
+            if step in ('pickup', 'fixer'):
+                self.collect_docs_note(it, text)
             if res.get('limit') and res.get('limit_source') == 'text':
                 # Only the reply text says "limit", no rate-limit event: believe it a few times, not forever.
                 it['text_limits'] = it.get('text_limits', 0) + 1
@@ -1737,6 +1988,7 @@ class Night:
                 if step == 'rules':
                     self.discard_rules_leftovers()     # it starts again clean after the reset
                 self.pause(res.get('reset'))
+                it.pop('note_updated', None)      # the retry starts from the saved note
                 it['tries'][step] -= 1
                 it['next'] = step
                 self.event(it, f'{step} hit the usage limit; paused until {hhmm(self.run["pause_until"])}')
@@ -1884,12 +2136,18 @@ class Night:
     def after_worker(self, it, step, text):
         d = it['lane_dir']
         outcome, detail = worker_outcome(text)
+        note_updated = it.pop('note_updated', False)
         if outcome in ('PARKED', 'FAILED'):
             self.park(it, f'{step} worker {outcome}: {detail}')
             return False
-        if self.env.lane_dirty(d) or self.env.lane_head(d) == it['fix_base']:
+        note_only = note_updated and step == 'fixer' and outcome == 'DONE' \
+            and not self.env.lane_dirty(d) and self.env.lane_head(d) == it['fix_base']
+        if note_only:
+            self.event(it, 'fixer: the findings were about the docs note; nothing to commit')
+        elif self.env.lane_dirty(d) or self.env.lane_head(d) == it['fix_base']:
             self.park(it, f'{step} worker ended without one clean commit ({outcome or "no DONE line"})')
             return False
+        it.pop('salvage_reason', None)
         return True
 
     def after_pickup(self, it, rc, text, res):
@@ -2064,7 +2322,7 @@ class Night:
                        f'{it.get("fixes", 0)} fix round(s); ${it.get("cost", 0):.2f} of Claude. Before Opus: '
                        f'{it.get("mustfail_count", 0)} test(s) passing without the change, '
                        f'{it.get("free_findings", 0)} free-review finding(s); Opus: {it.get("opus_findings", 0)} '
-                       f'Critical/Important.')
+                       f'Critical/Important.' + (' Salvaged: re-queued after it was parked.' if it.get('salvaged') else ''))
         out += [] if landed else ['- Nothing.']
         out += ['', '## Parked (not shipped)', '']
         for it in parked:
@@ -2422,6 +2680,11 @@ def cmd_finish(args):
     if args.no_wait:
         print('night: scripts/night.py status --report shows the report once it is written.')
         return
+    wait_until_closed(d)
+
+
+def wait_until_closed(d):
+    """Poll until the run has closed (restarting a loop that stopped, at most 3 times), then print its report."""
     restarts = 0
     while True:
         time.sleep(float(os.environ.get('NIGHT_FINISH_POLL', '10')))
@@ -2435,6 +2698,66 @@ def cmd_finish(args):
             restarts += 1
             restart_loop(d)
     print((d / 'REPORT.md').read_text())
+
+
+def cmd_salvage(args):
+    """Re-queue parked items whose lane is kept, each at the step it stopped at, with the lane's work (committed and
+    uncommitted) in place. A closed run is reopened and, after they have landed or parked again, closes the usual way
+    (full run, UI walk of the newly landed items, closing commit, push unless --no-push, report)."""
+    d = run_dir(args)
+    if loop_alive(d):
+        raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
+                         f'"Loop not running", then salvage (the loop rewrites the state files every tick)')
+    n = Night(d)
+    c = n.run.get('close') or {}
+    if c.get('running') and alive(c['running']):
+        raise SystemExit(f'night: a {c["running"]["step"]} step of run {d.name} is still running (pid '
+                         f'{c["running"]["pid"]}); wait until it ends, then salvage')
+    finished = n.run.get('phase') == 'closed'
+    reopen = finished or n.run.get('phase') == 'closing' or bool(n.run.get('close'))   # a close that was cut short too
+    ids = [i for i in n.run['items'] if n.items[i]['state'] == 'parked'] if args.all else list(dict.fromkeys(args.items))
+    if not ids:
+        raise SystemExit('night: name the parked items to salvage (their ids), or --all')
+    ok, refused = n.plan_salvage(ids)
+    for i, why in refused:
+        print(f'night: NOT salvaged: {i}: {why}')
+    if not ok:
+        raise SystemExit('night: nothing to salvage')
+    for it, stopped in ok:
+        print(f'night: salvage {it["id"]}: back to {SALVAGE_STEP[stopped]} (it stopped at {stopped}; lane {it["lane"]} kept)')
+    if finished and not n.run.get('fake'):
+        # The reopened run lands on main again: same preflight and owner-work stash as a start.
+        main_root = Path(n.run['main_root'])
+        notes = preflight(main_root)
+        try:
+            stash = stash_owner_work(main_root, f'{n.run["id"]} salvage')
+        except SystemExit:
+            if notes.get('stack_started'):
+                subprocess.run(['docker', 'compose', 'stop'], cwd=main_root, capture_output=True)
+            raise
+        n.run.update(stash=stash, start_head=n.env.main_head(), stack_started=bool(notes.get('stack_started')))
+    n.apply_salvage(ok)
+    n.run.setdefault('salvages', []).append({'at': now(), 'items': [it['id'] for it, _ in ok],
+                                             'refused': [i for i, _ in refused]})
+    if reopen:
+        n.reopen_run()
+    old = load(d / 'FINISH', {})
+    finishing = reopen or bool(old)      # --no-push alone must not make an open run park its queued items
+    if finishing:      # never turn an earlier finish --no-push back into a push
+        save(d / 'FINISH', {'no_push': bool(args.no_push or old.get('no_push')), 'at': now(), 'salvage': True})
+    n.save()
+    restart_loop(d)
+    if not finishing:
+        print(f'night: run {d.name} was not closed; it carries on with the re-queued items. '
+              f'scripts/night.py finish closes it.')
+    elif args.no_wait:
+        print('night: scripts/night.py status --report shows the report once it is written.')
+    else:
+        no_push = bool(args.no_push or old.get('no_push'))
+        print(f'night: run {d.name} is finishing with the salvaged items: the pipeline, then the full check run, the '
+              f'UI walk of what landed now, the closing commit{"" if no_push else ", the push"} and the report.',
+              flush=True)
+        wait_until_closed(d)
 
 
 def cmd_stop(args):
@@ -2457,6 +2780,12 @@ def main(argv=None):
     s = sub.add_parser('start')
     s.add_argument('items', nargs='+', help='a queue file, or item ids')
     s.add_argument('--lanes', type=int, default=4, help='most lanes at once (default 4, at most 6)')
+    sv = sub.add_parser('salvage', help='re-queue parked items whose lane is kept')
+    sv.add_argument('items', nargs='*', help='ids of the parked items')
+    sv.add_argument('--all', action='store_true', help='every parked item (those that cannot be salvaged are listed)')
+    sv.add_argument('--no-push', action='store_true', help='close the run again but do not push')
+    sv.add_argument('--no-wait', action='store_true', help='return at once instead of waiting for the report')
+    sv.add_argument('--run', help='run id (default: the latest)')
     parsers = {name: sub.add_parser(name) for name in ('status', 'resume', 'stop', 'finish')}
     for p in parsers.values():
         p.add_argument('--run', help='run id (default: the latest)')
@@ -2465,10 +2794,10 @@ def main(argv=None):
     parsers['finish'].add_argument('--no-wait', action='store_true', help='return at once instead of waiting '
                                    'for the report')
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume'):
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage'):
         raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status')
     {'start': cmd_start, 'status': cmd_status, 'resume': cmd_resume, 'stop': cmd_stop,
-     'finish': cmd_finish}[args.cmd](args)
+     'finish': cmd_finish, 'salvage': cmd_salvage}[args.cmd](args)
 
 
 if __name__ == '__main__':
