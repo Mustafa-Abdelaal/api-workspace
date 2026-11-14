@@ -1097,7 +1097,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-base-url-chip | P3 | S | Beginner | "No base URL" chip beside an absolute URL and in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. **First half SHIPPED 2026-11-14** (the **From <name>** marker); the called URL is still open (see `UX-env-switch-stale-response-b` below). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-create-side-effects | P3 | S | Beginner | New project switches the workspace and adds unannounced environments. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-viewonly-contract-nudge | P3 | S | QA | "Save as Resource" nudge shown to members who can't edit. **SHIPPED 2026-11-12.** (already hidden when the member can't edit) | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -1227,3 +1227,11 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** same-named projects in the sidebar are told apart by description or creation time. The audit that raised `UX-sidebar-same-name-projects` asked for the owner's name, which reads better than a date, but the project resource carries no owner name.
 **Recommended shape:** add the owner's display name to the project data the API returns, as a new field only (rule 10, additive contracts), and use it as the hint first.
 **Brief.** Files: the project Resource and its TypeScript type, `frontend/src/lib/projectDisambiguation.ts`. Tests: the 4-tier backend tests for the new field; a colliding group shows owner names.
+
+## Proposed 2026-11-14: found by the Opus review of UX-env-switch-stale-response-a
+
+### UX-env-switch-stale-response-b Show the called URL in the response header, and mark a response when no environment is selected
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-env-switch-stale-response-a`; the URL half is the rest of `UX-env-switch-stale-response`. **Level:** P3. **Size:** S.
+**Problem:** the response header still doesn't say which URL was called. The **From <name>** marker also needs a selected environment to compare against, so a response sent in Local stays unmarked after the user switches to **No Environment** (the marker can't tell "nothing selected" from "environment list still loading").
+**Recommended shape:** show the called URL (host included) in the response header. Show the marker when the environment list has loaded and the selected environment is null, with the tooltip "Sent with Local; no environment is selected now".
+**Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
