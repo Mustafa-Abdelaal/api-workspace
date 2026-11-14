@@ -53,7 +53,9 @@ class ProxyService
         for ($hop = 0; ; $hop++) {
             [$uri, $host, $port] = $this->parseTarget($url);
 
+            $lookupStart = microtime(true);
             $connectIp = $this->resolveAndGuard($host);
+            $dnsMs = $this->durationMs($lookupStart);
             if ($connectIp === null) {
                 // Fail closed: an unresolvable name is never handed to a client that might
                 // resolve it differently (hex/octal IPv4 shorthand, /etc/hosts, a rebinding
@@ -72,7 +74,14 @@ class ProxyService
             if (! in_array($response->getStatusCode(), self::REDIRECT_STATUSES, true)
                 || $location === ''
                 || $hop >= self::MAX_REDIRECTS) {
-                return $this->buildResult($response, $result['body'], $result['truncated'], $result['incomplete'] ?? false, $start);
+                return $this->buildResult(
+                    $response,
+                    $result['body'],
+                    $result['truncated'],
+                    $result['incomplete'] ?? false,
+                    $start,
+                    $this->phaseTimings($result['stats'] ?? [], $dnsMs),
+                );
             }
 
             $next = UriResolver::resolve($uri, new Uri($location));
@@ -109,13 +118,14 @@ class ProxyService
 
     /**
      * @param  array<string, string>  $headers
-     * @return array{response?: ResponseInterface, body?: string, truncated?: bool, incomplete?: bool, failure?: array<string, mixed>}
+     * @return array{response?: ResponseInterface, body?: string, truncated?: bool, incomplete?: bool, stats?: array<string, mixed>, failure?: array<string, mixed>}
      */
     private function send(string $method, string $url, array $headers, ?string $body, string $host, int $port, string $connectIp, float $start): array
     {
         $sink = new CappedStream(Utils::streamFor(Utils::tryFopen('php://temp', 'w+b')), self::MAX_RESPONSE_BYTES);
         $headersResponse = null;
         $connectedIp = null;
+        $handlerStats = [];
 
         $pin = str_contains($connectIp, ':') ? "[{$connectIp}]" : $connectIp;
         $curl = [
@@ -136,8 +146,9 @@ class ProxyService
             'on_headers' => function (ResponseInterface $response) use (&$headersResponse): void {
                 $headersResponse = $response;
             },
-            'on_stats' => function (TransferStats $stats) use (&$connectedIp): void {
+            'on_stats' => function (TransferStats $stats) use (&$connectedIp, &$handlerStats): void {
                 $connectedIp = $stats->getHandlerStat('primary_ip') ?: null;
+                $handlerStats = $stats->getHandlerStats();
             },
         ];
         if ($body !== null) {
@@ -163,6 +174,7 @@ class ProxyService
                     'body' => $sink->contents(),
                     'truncated' => $sink->overflowed(),
                     'incomplete' => ! $sink->overflowed(),
+                    'stats' => $handlerStats,
                 ];
             }
 
@@ -174,7 +186,7 @@ class ProxyService
 
         [$responseBody, $overCap] = $this->readCapped($response);
 
-        return ['response' => $response, 'body' => $responseBody, 'truncated' => $sink->overflowed() || $overCap];
+        return ['response' => $response, 'body' => $responseBody, 'truncated' => $sink->overflowed() || $overCap, 'stats' => $handlerStats];
     }
 
     /**
@@ -242,7 +254,7 @@ class ProxyService
         return [$body, $truncated];
     }
 
-    private function buildResult(ResponseInterface $response, string $body, bool $truncated, bool $incomplete, float $start): array
+    private function buildResult(ResponseInterface $response, string $body, bool $truncated, bool $incomplete, float $start, ?array $timings = null): array
     {
         // Captured before any truncation note — the target already answered with a real
         // status/headers, regardless of what happened streaming the body. Discarding these
@@ -259,12 +271,52 @@ class ProxyService
             $body .= "\n\n[Response body incomplete — the transfer failed after the target returned {$status} {$statusText} (e.g. the 30s timeout).]";
         }
 
-        return [
+        $result = [
             'status' => $status,
             'statusText' => $statusText,
             'headers' => $this->flattenHeaders($response->getHeaders()),
             'body' => $body,
             'durationMs' => $this->durationMs($start),
+        ];
+        if ($timings !== null) {
+            $result['timings'] = $timings;
+        }
+
+        return $result;
+    }
+
+    /**
+     * Splits cURL's cumulative timestamps (seconds since the transfer began) into each
+     * phase's own share, in milliseconds, for the last hop of the request. `dns` is this
+     * server's own lookup in resolveAndGuard(): the connection is pinned to the guarded
+     * address, so cURL itself never resolves the name. `tls` is null for plain HTTP.
+     * Null when the handler reported no timings (a faked client).
+     *
+     * @param  array<string, mixed>  $stats
+     * @return array{dns: int, connect: int, tls: ?int, wait: int, download: int}|null
+     */
+    public function phaseTimings(array $stats, int $dnsMs): ?array
+    {
+        if (($stats['total_time'] ?? 0) <= 0) {
+            return null;
+        }
+
+        $namelookup = (float) ($stats['namelookup_time'] ?? 0);
+        $connect = (float) ($stats['connect_time'] ?? 0);
+        $appconnect = (float) ($stats['appconnect_time'] ?? 0);
+        $firstByte = (float) ($stats['starttransfer_time'] ?? 0);
+        $total = (float) $stats['total_time'];
+        $secure = $appconnect > 0;
+        $requestStart = $secure ? $appconnect : $connect;
+
+        $ms = static fn (float $seconds): int => max(0, (int) round($seconds * 1000));
+
+        return [
+            'dns' => $dnsMs,
+            'connect' => $ms($connect - $namelookup),
+            'tls' => $secure ? $ms($appconnect - $connect) : null,
+            'wait' => $ms($firstByte - $requestStart),
+            'download' => $ms($total - $firstByte),
         ];
     }
 

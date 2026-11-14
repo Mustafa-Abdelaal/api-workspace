@@ -1,4 +1,5 @@
 import type { HttpMethod } from '@/types/endpoint'
+import type { ResponseTimings } from '@/types/execution'
 
 // ── Request Draft ─────────────────────────────────────────────────────────────
 
@@ -70,4 +71,5 @@ export interface ResponseResult {
   headers: Record<string, string>
   body: string
   durationMs: number
+  timings?: ResponseTimings
 }

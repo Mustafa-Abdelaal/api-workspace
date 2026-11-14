@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
 import { useMemo, useState } from 'react'
-import { Check, Copy, FoldVertical, History, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
+import { Check, Copy, Download, FoldVertical, History, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -10,6 +10,10 @@ import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
 import { ResponseHeadersView } from './ResponseHeadersView'
+import { ResponseCookiesView } from './ResponseCookiesView'
+import { ResponseTimeBadge } from './ResponseTimeBadge'
+import { parseResponseCookies } from '@/lib/parseSetCookie'
+import { downloadResponseBody, responseBodyFileName } from '@/lib/downloadResponseBody'
 import type { BodyMode } from './ResponseBodyView'
 import { contractFieldMaxDepth } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
@@ -17,7 +21,7 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
 import { copyToClipboard } from '@/lib/clipboard'
 
-type ViewTab = 'body' | 'headers' | 'validation'
+type ViewTab = 'body' | 'headers' | 'cookies' | 'validation'
 
 interface ResponseViewerProps {
   tabId: string
@@ -78,7 +82,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     () => new Set((resourceFields ?? []).map((f) => f.name)),
     [resourceFields],
   )
-  const [viewTab, setViewTab] = useState<ViewTab>('body')
+  const [selectedTab, setViewTab] = useState<ViewTab>('body')
   // The summary card's drift line asks this panel to show Validation. Adjusted while rendering
   // (not in an effect) and remembered per request number so a remount never replays an old one.
   const validationTabRequest = useUIStore((s) => s.validationTabRequest)
@@ -185,6 +189,9 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const headerCount = Object.keys(response.headers).length
   const contentType =
     Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? null
+  const cookies = parseResponseCookies(response.headers)
+  // The Cookies tab exists only while the response set cookies; fall back to Body when it is gone.
+  const viewTab: ViewTab = selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
   const hasResource = !!resourceId
   const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
 
@@ -208,12 +215,11 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             {response.status === 0 ? 'Error' : response.status} {response.statusText}
           </span>
           {!response.saved && (
-            <span
-              className={cn('font-mono', latencyColorClass(response.durationMs))}
-              aria-label="Response time"
-            >
-              {response.durationMs} ms
-            </span>
+            <ResponseTimeBadge
+              durationMs={response.durationMs}
+              timings={response.timings}
+              className={latencyColorClass(response.durationMs)}
+            />
           )}
           <span className="font-mono text-muted-foreground" aria-label="Response size">
             {formatBodySize(response.body)}
@@ -259,6 +265,16 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         >
           {copied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Copy size={13} />}
         </button>
+        <button
+          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+          onClick={() =>
+            downloadResponseBody(response.body, responseBodyFileName(endpoint?.name, contentType), contentType)
+          }
+          aria-label="Save response body to a file"
+          title="Save response body to a file"
+        >
+          <Download size={13} />
+        </button>
       </div>
 
       <div className="flex items-stretch h-8 border-b border-border gap-0">
@@ -289,6 +305,21 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           >
             Headers ({headerCount})
           </button>
+          {cookies.length > 0 && (
+            <button
+              role="tab"
+              aria-selected={viewTab === 'cookies'}
+              onClick={() => setViewTab('cookies')}
+              className={cn(
+                'px-3 text-xs font-medium border-b-2 transition-colors',
+                viewTab === 'cookies'
+                  ? 'border-foreground text-foreground'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )}
+            >
+              Cookies ({cookies.length})
+            </button>
+          )}
           {hasResource && (
             <button
               role="tab"
@@ -357,6 +388,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
+      {viewTab === 'cookies' && <ResponseCookiesView cookies={cookies} />}
       {viewTab === 'validation' && hasResource && (
         <div className="flex flex-col gap-3">
           {requestFailed ? (

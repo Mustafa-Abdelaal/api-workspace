@@ -9,12 +9,23 @@ export interface ExecutionRequest {
   body: string | null
 }
 
+/** Each phase's own share of the response time. `tls` is null for plain HTTP. */
+export interface ResponseTimings {
+  dns: number
+  connect: number
+  tls: number | null
+  wait: number
+  download: number
+}
+
 export interface ExecutionResponse {
   status: number
   statusText: string
   headers: Record<string, string>
   body: string
   durationMs: number
+  /** Where the time went, in milliseconds, for a request sent through the proxy; absent on rows saved before, on a direct send, and on a saved Example. */
+  timings?: ResponseTimings
   /** An Example's saved response, shown before any Send: its time was never measured, so none is shown. */
   saved?: boolean
 }

@@ -270,6 +270,73 @@ describe('ResponseViewer', () => {
     expect(screen.getByLabelText('Copy response body')).toBeInTheDocument()
   })
 
+  // ── Save to file, cookies, timing breakdown ───────────────────────────────
+
+  it('saves the body as a file named after the endpoint, with an extension from the content type', async () => {
+    let saved: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob
+      return 'blob:test'
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    let fileName = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      fileName = this.download
+    })
+    seedResponse(ok())
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={{ ...ENDPOINT, name: 'List users' }} />)
+
+    fireEvent.click(screen.getByLabelText('Save response body to a file'))
+
+    expect(fileName).toBe('List users.json')
+    expect(await saved?.text()).toBe('{"hello":"world"}')
+    vi.restoreAllMocks()
+  })
+
+  it('shows a Cookies tab only when the response set cookies', () => {
+    seedResponse(ok({ headers: { 'content-type': 'application/json', 'Set-Cookie': 'sid=abc; Path=/; HttpOnly\nprefs=dark' } }))
+    render()
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Cookies (2)' }))
+
+    expect(screen.getByText('sid')).toBeInTheDocument()
+    expect(screen.getByText('abc')).toBeInTheDocument()
+    expect(screen.getByText('prefs')).toBeInTheDocument()
+  })
+
+  it('has no Cookies tab without a Set-Cookie header', () => {
+    seedResponse(ok())
+    render()
+    expect(screen.queryByRole('tab', { name: /Cookies/ })).not.toBeInTheDocument()
+  })
+
+  it('falls back to the Body tab when a new response sets no cookies', () => {
+    seedResponse(ok({ headers: { 'content-type': 'application/json', 'Set-Cookie': 'sid=abc' } }))
+    render()
+    fireEvent.click(screen.getByRole('tab', { name: 'Cookies (1)' }))
+
+    act(() => seedResponse(ok()))
+
+    expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByText('No cookies set.')).not.toBeInTheDocument()
+  })
+
+  it('opens the time breakdown from the time badge when the proxy sent one', async () => {
+    seedResponse(ok({ timings: { dns: 2, connect: 10, tls: 30, wait: 60, download: 18 } }))
+    render()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Response time 120 ms' }))
+
+    expect(await screen.findByText('Download')).toBeInTheDocument()
+    expect(screen.getByText('TLS')).toBeInTheDocument()
+  })
+
+  it('keeps the time a plain label without a breakdown (history rows, direct sends)', () => {
+    seedResponse(ok())
+    render()
+    expect(screen.getByLabelText('Response time').tagName).toBe('SPAN')
+  })
+
   // fireEvent, not userEvent: userEvent.setup() swaps in its own clipboard stub.
   it('shows a check once the browser accepts the copied body', async () => {
     const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)

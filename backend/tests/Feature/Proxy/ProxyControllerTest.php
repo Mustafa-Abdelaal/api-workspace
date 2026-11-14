@@ -45,6 +45,8 @@ class ProxyControllerTest extends TestCase
 
         $this->assertStringContainsString('"ok":true', $response->json('body'));
         $this->assertIsInt($response->json('durationMs'));
+        // A faked client reports no cURL timings, so the optional field is simply absent.
+        $response->assertJsonMissingPath('timings');
 
         Http::assertSent(function (HttpClientRequest $request) {
             return $request->url() === 'https://93.184.215.14/widgets'
