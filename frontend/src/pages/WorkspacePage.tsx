@@ -356,6 +356,7 @@ export function WorkspacePage() {
   // "don't discard an unsaved endpoint edit" check.
   const { requestClose, dialog: unsavedTabCloseDialog } = useUnsavedTabCloseGuard()
   const openTab = useUIStore((s) => s.openTab)
+  const reopenClosedTab = useUIStore((s) => s.reopenClosedTab)
   const requestBaseUrlFocus = useUIStore((s) => s.requestBaseUrlFocus)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
@@ -722,13 +723,13 @@ export function WorkspacePage() {
   // example has since been deleted.
   useEffect(() => {
     if (isRequestTab && activeTab && endpoints !== undefined && activeEndpoint === undefined) {
-      closeTab(activeTab.id)
+      closeTab(activeTab.id, { remember: false })
     } else if (
       activeTab?.type === 'example' &&
       activeEndpointExamples !== undefined &&
       !activeEndpointExamples.some((e) => e.id === activeTab.exampleId)
     ) {
-      closeTab(activeTab.id)
+      closeTab(activeTab.id, { remember: false })
     }
   }, [activeTab, isRequestTab, endpoints, activeEndpoint, activeEndpointExamples, closeTab])
 
@@ -745,6 +746,10 @@ export function WorkspacePage() {
         if (!e.shiftKey && e.code === 'KeyW') {
           e.preventDefault()
           if (activeTabId) requestClose(activeTabId)
+        } else if (e.shiftKey && e.code === 'KeyW') {
+          // Reopen closed tab: Chrome keeps Alt+Shift+T for itself, so the chord sits next to Alt+W.
+          e.preventDefault()
+          reopenClosedTab()
         } else if (e.shiftKey && e.code === 'KeyD') {
           e.preventDefault()
           toggleTheme()
@@ -840,6 +845,7 @@ export function WorkspacePage() {
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [
+    reopenClosedTab,
     activeTabId,
     openTabs,
     requestClose,

@@ -12,6 +12,7 @@ import {
   Settings,
   Sun,
   Terminal,
+  Undo2,
   Upload,
   Download,
   Variable,
@@ -169,6 +170,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Terminal size={12} className={iconClass} />
     case 'export-postman':
       return <Download size={12} className={iconClass} />
+    case 'reopen-closed-tab':
+      return <Undo2 size={12} className={iconClass} />
   }
 }
 

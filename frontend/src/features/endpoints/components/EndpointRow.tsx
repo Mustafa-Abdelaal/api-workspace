@@ -327,7 +327,11 @@ export function EndpointRow({
           : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(endpoint)}
-        onDoubleClick={(e) => { e.stopPropagation(); if (canRename) startRename() }}
+        onDoubleClick={(e) => {
+          e.stopPropagation()
+          useUIStore.getState().pinTab(endpoint.id)
+          if (canRename) startRename()
+        }}
         aria-label={`Open ${endpoint.method} ${endpoint.path}${openLabelNotes.length > 0 ? ` (${openLabelNotes.join('; ')})` : ''}`}
       >
         {endpoint.name ? (

@@ -1151,6 +1151,21 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     await waitFor(() => expect(useUIStore.getState().openTabs.length).toBe(before - 1))
   })
 
+  it('Alt+Shift+W reopens the tab that was just closed', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const before = useUIStore.getState().openTabs.map((t) => t.id)
+    expect(before.length).toBeGreaterThan(1)
+    const closing = useUIStore.getState().activeTabId as string
+    act(() => useUIStore.getState().closeTab(closing))
+    expect(useUIStore.getState().openTabs).toHaveLength(before.length - 1)
+
+    fireEvent.keyDown(document, { key: '„', code: 'KeyW', altKey: true, shiftKey: true })
+
+    await waitFor(() => expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual(before))
+    expect(useUIStore.getState().activeTabId).toBe(closing)
+  })
+
   it('Alt+W closes the last open tab too, like its × button', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

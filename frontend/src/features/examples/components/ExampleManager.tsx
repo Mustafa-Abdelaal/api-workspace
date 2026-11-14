@@ -127,7 +127,7 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
     const example = sorted.find((e) => e.id === id)
     await deleteExample.mutateAsync(id)
     // Its tab (if open) would otherwise sit in the tab bar on "Loading…" forever.
-    closeTab(exampleTabId(id))
+    closeTab(exampleTabId(id), { remember: false })
     if (selectedExampleId === id) setSelectedExampleId(null)
     setDeletingId(null)
     if (example) {

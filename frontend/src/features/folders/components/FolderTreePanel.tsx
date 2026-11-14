@@ -87,6 +87,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
   const activeTabId = useUIStore((s) => s.activeTabId)
   const openTab = useUIStore((s) => s.openTab)
+  const openPreviewTab = useUIStore((s) => s.openPreviewTab)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const closeEndpointTabs = useUIStore((s) => s.closeEndpointTabs)
   const initDraft = useUIStore((s) => s.initDraft)
@@ -328,7 +329,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   }
 
   function handleOpenEndpoint(endpoint: Endpoint) {
-    openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
+    openPreviewTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId })
     recordRecentEndpoint({
       endpointId: endpoint.id,
       projectId,

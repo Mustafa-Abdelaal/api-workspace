@@ -590,6 +590,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       return
     }
 
+    useUIStore.getState().pinTab(tabId)
     setLoading(tabId)
     setDispatchedEmptyKeys(built.emptyKeys)
 

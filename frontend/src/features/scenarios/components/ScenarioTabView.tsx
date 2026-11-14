@@ -49,7 +49,7 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
       // Create mode: swap this tab's client-only temp id for the real, persisted suite id —
       // the new tab re-seeds its draft fresh from the server response (defaultForm(created)
       // inside ScenarioSuiteEditView) rather than carrying over the temp draft object.
-      closeTab(tabId)
+      closeTab(tabId, { remember: false })
       discardScenarioDraft(tabId)
       openTab({ type: 'scenario', id: created.id, endpointId: '', projectId: created.project_id })
       setScenarioTabViewMode(created.id, 'edit')

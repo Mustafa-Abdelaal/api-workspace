@@ -579,7 +579,19 @@ export interface WorkspaceTab {
   projectId: string
   /** Display label for project tabs (project name). */
   label?: string
+  /** Endpoint tabs opened by a single sidebar click: shown in italics and replaced by the
+   *  next preview open until the user pins it (double-click, an edit, a Send or a drag). */
+  preview?: boolean
 }
+
+/** A closed tab and the strip position it had, for "Reopen closed tab". */
+export interface ClosedTab {
+  tab: WorkspaceTab
+  index: number
+}
+
+/** How many closed tabs "Reopen closed tab" remembers. */
+export const RECENTLY_CLOSED_CAP = 10
 
 interface TabState {
   openTabs: WorkspaceTab[]
@@ -592,12 +604,31 @@ interface TabState {
   openTab: (tab: WorkspaceTab) => void
 
   /**
+   * Open an endpoint tab as a preview (a single sidebar click): it replaces the strip's
+   * existing preview tab in place; opening an endpoint that already has a tab just focuses it.
+   */
+  openPreviewTab: (tab: WorkspaceTab) => void
+
+  /** Turn a preview tab into a permanent one. No-op for any other tab. */
+  pinTab: (id: string) => void
+
+  /** Move the tab `fromId` to the position of the tab `toId` (drag to reorder). */
+  reorderTabs: (fromId: string, toId: string) => void
+
+  /** Tabs closed by the user, newest last, capped at `RECENTLY_CLOSED_CAP`. */
+  recentlyClosed: ClosedTab[]
+
+  /** Reopen the most recently closed tab at its old index (or the end) and activate it. */
+  reopenClosedTab: () => void
+
+  /**
    * Close a tab by its id.
    * When closing the active tab, the adjacent tab (right if available, else left) is activated.
    * When no tabs remain, activeTabId is set to null.
    * Also removes the tab's request draft and response result from the store.
    */
-  closeTab: (id: string) => void
+  /** `remember: false` is for closes the app makes itself (a deleted example, a pruned or swapped tab): they never feed "Reopen closed tab". */
+  closeTab: (id: string, opts?: { remember?: boolean }) => void
 
   setActiveTab: (id: string) => void
 
@@ -1239,7 +1270,68 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set({ openTabs: next, activeTabId: tab.id, selectedProjectId: tab.projectId || selectedProjectId })
   },
 
-  closeTab: (id) => {
+  openPreviewTab: (tab) => {
+    const { openTabs, selectedProjectId } = get()
+    const existing = openTabs.find((t) => t.id === tab.id)
+    if (existing) {
+      _persistTabs(openTabs, existing.id)
+      set({ activeTabId: existing.id, selectedProjectId: existing.projectId || selectedProjectId })
+      return
+    }
+    const previewTab: WorkspaceTab = { ...tab, preview: true }
+    const previewIdx = openTabs.findIndex((t) => t.preview)
+    const next = previewIdx === -1
+      ? [...openTabs, previewTab]
+      : openTabs.map((t, i) => (i === previewIdx ? previewTab : t))
+    _persistTabs(next, tab.id)
+    set({ openTabs: next, activeTabId: tab.id, selectedProjectId: tab.projectId || selectedProjectId })
+  },
+
+  pinTab: (id) => {
+    const { openTabs, activeTabId } = get()
+    if (!openTabs.some((t) => t.id === id && t.preview)) return
+    const next = openTabs.map((t) => (t.id === id ? { ...t, preview: false } : t))
+    _persistTabs(next, activeTabId)
+    set({ openTabs: next })
+  },
+
+  reorderTabs: (fromId, toId) => {
+    const { openTabs, activeTabId } = get()
+    const from = openTabs.findIndex((t) => t.id === fromId)
+    const to = openTabs.findIndex((t) => t.id === toId)
+    if (from === -1 || to === -1 || from === to) return
+    const next = [...openTabs]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved.preview ? { ...moved, preview: false } : moved)
+    _persistTabs(next, activeTabId)
+    set({ openTabs: next })
+  },
+
+  recentlyClosed: [],
+
+  reopenClosedTab: () => {
+    const { recentlyClosed, openTabs, selectedProjectId } = get()
+    // A tab that is open again by another route (e.g. its endpoint was clicked) is dropped.
+    const rest = [...recentlyClosed]
+    let entry: ClosedTab | undefined
+    while ((entry = rest.pop()) && openTabs.some((t) => t.id === entry!.tab.id)) { /* skip */ }
+    if (!entry) {
+      set({ recentlyClosed: rest })
+      return
+    }
+    const tab = { ...entry.tab, preview: false }
+    const at = Math.min(entry.index, openTabs.length)
+    const next = [...openTabs.slice(0, at), tab, ...openTabs.slice(at)]
+    _persistTabs(next, tab.id)
+    set({
+      openTabs: next,
+      activeTabId: tab.id,
+      selectedProjectId: tab.projectId || selectedProjectId,
+      recentlyClosed: rest,
+    })
+  },
+
+  closeTab: (id, opts) => {
     const { openTabs, activeTabId } = get()
     const idx = openTabs.findIndex((t) => t.id === id)
     if (idx === -1) return
@@ -1266,6 +1358,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // the saved state, except for what Save never writes, a source-managed endpoint's method,
     // path and query keys tried in Send (ADR 038 §2, F24-RUN), which reopening resets.
     const closing = openTabs[idx]
+    const remember = opts?.remember !== false
+    // An app-driven close also drops the tab's own entry, so a stale copy can't be reopened.
+    const recentlyClosed = remember
+      ? [...get().recentlyClosed, { tab: closing, index: idx }].slice(-RECENTLY_CLOSED_CAP)
+      : get().recentlyClosed.filter((c) => c.tab.id !== id)
     const { requestDrafts, queryParamDrafts, pathParamDrafts, saveStatus } = get()
     const reseed = closing.type === 'endpoint' && saveStatus[id] === 'saved'
       ? {
@@ -1282,6 +1379,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       activeTabId: nextActiveId,
       selectedProjectId: _projectIdForTab(next, nextActiveId) || get().selectedProjectId,
       ...reseed,
+      recentlyClosed,
       // A reopened History tab starts as recorded.
       historySendModes: _without(get().historySendModes, id),
       historyAuthModes: _without(get().historyAuthModes, id),
@@ -1313,7 +1411,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const ids = get().openTabs
       .filter((t) => t.id === endpointId || (t.type === 'example' && t.endpointId === endpointId) || (t.type === 'history' && t.endpointId === endpointId))
       .map((t) => t.id)
-    for (const id of ids) get().closeTab(id)
+    for (const id of ids) get().closeTab(id, { remember: false })
+    // A deleted endpoint's tabs can't come back.
+    set({ recentlyClosed: get().recentlyClosed.filter((c) => c.tab.id !== endpointId && c.tab.endpointId !== endpointId) })
   },
 
   reconcileTabsWithProjects: (validProjectIds) => {
@@ -1393,6 +1493,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       authDrafts: nextAuthDrafts,
       saveStatus: nextSaveStatus,
       draftChanges: nextDraftChanges,
+      // A removed project's tabs can't come back (and pruning never adds to the reopen stack).
+      recentlyClosed: get().recentlyClosed.filter((c) => c.tab.projectId === '' || validIds.has(c.tab.projectId)),
     })
   },
 
@@ -2048,6 +2150,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   saveStatus: {},
 
   setSaveStatus: (tabId, status) => {
+    // Any edit to the draft pins a preview tab.
+    if (status === 'unsaved') get().pinTab(tabId)
     set((s) => ({ saveStatus: { ...s.saveStatus, [tabId]: status } }))
   },
 
@@ -2281,6 +2385,7 @@ export function clearSessionOnLogout(): void {
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
+    recentlyClosed: [],
     selectedProjectId: null,
     activeEnvironmentId: null,
     recentEndpoints: [],
@@ -2324,6 +2429,7 @@ export function resetUIStore() {
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
+    recentlyClosed: [],
     selectedProjectId: null,
     requestDrafts: {},
     disabledProjectHeaders: {},

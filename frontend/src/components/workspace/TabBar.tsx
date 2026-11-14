@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
+import { DndContext, PointerSensor, type Announcements, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
+import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { BookOpen, ChevronDown, History, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
@@ -181,10 +184,43 @@ const TAB_CLOSE_BUTTON_CLASS = cn(
   'outline-none focus-visible:ring-2 focus-visible:ring-ring',
 )
 
-/** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×. */
+// What `TabItem` hands the `TabShell` below it: the tab's id (for middle-click close, a double-click
+// pin and the sortable node) and the close path the × button uses, so a middle-click shows the same
+// unsaved-changes confirm.
+const TabShellContext = createContext<{ tabId: string; onClose: (id: string) => void } | null>(null)
+
+/** What a tab shows as its label, read from the strip so announcements say the same words. */
+function tabLabel(tabId: string): string {
+  const shell = Array.from(document.querySelectorAll<HTMLElement>('[data-tab-id]')).find((el) => el.dataset.tabId === tabId)
+  const text = shell?.querySelector('[role="tab"]')?.textContent?.replace(/^\s*,\s*/, '').trim()
+  return text ? `tab ${text}` : 'tab'
+}
+
+/** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×.
+ *  Also the drag-to-reorder node (pointer listeners only — the `role="tab"` inside keeps its own role,
+ *  and the arrow keys stay `lib/tablistKeys.ts`'s), the middle-click-to-close target and the
+ *  double-click-to-pin target. */
 function TabShell({ children, closeButton }: { children: ReactNode; closeButton: ReactNode }) {
+  const ctx = useContext(TabShellContext)
+  const pinTab = useUIStore((s) => s.pinTab)
+  const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: ctx?.tabId ?? '', disabled: !ctx })
+  const style: CSSProperties = { transform: CSS.Translate.toString(transform), transition }
   return (
-    <div className="relative flex shrink-0 group">
+    <div
+      ref={setNodeRef}
+      data-tab-id={ctx?.tabId}
+      style={style}
+      className={cn('relative flex shrink-0 group', isDragging && 'z-30 opacity-80')}
+      {...listeners}
+      // Button 1 would start the browser's autoscroll on mousedown.
+      onMouseDown={(e) => { if (e.button === 1) e.preventDefault() }}
+      onAuxClick={(e) => {
+        if (e.button !== 1 || !ctx) return
+        e.preventDefault()
+        ctx.onClose(ctx.tabId)
+      }}
+      onDoubleClick={() => { if (ctx) pinTab(ctx.tabId) }}
+    >
       {children}
       {closeButton}
     </div>
@@ -265,10 +301,11 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
           <>
             <MethodBadge method={endpoint.method} className="w-auto" />
             {endpoint.name ? (
-              <span className="max-w-32 truncate" title={endpoint.name}>{endpoint.name}</span>
+              <span className={cn('max-w-32 truncate', tab.preview && 'italic pr-1')} title={endpoint.name}>{endpoint.name}</span>
             ) : (
-              <span className="font-mono max-w-32 truncate" title={endpoint.path}>{endpoint.path}</span>
+              <span className={cn('font-mono max-w-32 truncate', tab.preview && 'italic pr-1')} title={endpoint.path}>{endpoint.path}</span>
             )}
+            {tab.preview && <span className="sr-only">, preview</span>}
             <StatusDot tabId={tab.id} />
           </>
         ) : (
@@ -536,6 +573,10 @@ interface TabRowProps extends TabItemProps {
   onCloseToRight: (id: string) => void
   onCloseToLeft: (id: string) => void
   onCloseAll: () => void
+  hasClosedTab: boolean
+  onReopenClosed: () => void
+  onMove: (id: string, delta: -1 | 1) => void
+  onKeepOpen: (id: string) => void
 }
 
 function TabItem({
@@ -549,6 +590,10 @@ function TabItem({
   onCloseToRight,
   onCloseToLeft,
   onCloseAll,
+  hasClosedTab,
+  onReopenClosed,
+  onMove,
+  onKeepOpen,
 }: TabRowProps) {
   let content: ReactNode
   if (tab.type === 'project') {
@@ -569,7 +614,9 @@ function TabItem({
     <ContextMenu>
       {/* `contents` keeps this wrapper out of the flex layout — `TabShell` underneath
           stays the direct flex-item so its own shrink-0 (and horizontal scroll) is unaffected. */}
-      <ContextMenuTrigger className="contents">{content}</ContextMenuTrigger>
+      <ContextMenuTrigger className="contents">
+        <TabShellContext.Provider value={{ tabId: tab.id, onClose }}>{content}</TabShellContext.Provider>
+      </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onClick={() => onClose(tab.id)}>
           <X size={12} className="shrink-0" />
@@ -587,6 +634,22 @@ function TabItem({
         </ContextMenuItem>
         <ContextMenuItem disabled={index <= 0} onClick={() => onCloseToLeft(tab.id)}>
           Close Tabs to the Left
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        {tab.preview && (
+          <ContextMenuItem onClick={() => onKeepOpen(tab.id)}>
+            Keep Open
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem disabled={index <= 0} onClick={() => onMove(tab.id, -1)}>
+          Move Left
+        </ContextMenuItem>
+        <ContextMenuItem disabled={index >= totalTabs - 1} onClick={() => onMove(tab.id, 1)}>
+          Move Right
+        </ContextMenuItem>
+        <ContextMenuSeparator />
+        <ContextMenuItem disabled={!hasClosedTab} onClick={onReopenClosed}>
+          Reopen Closed Tab
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
@@ -861,6 +924,30 @@ export function TabBar() {
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const saveStatusByTab = useUIStore((s) => s.saveStatus)
+  const reorderTabs = useUIStore((s) => s.reorderTabs)
+  const pinTab = useUIStore((s) => s.pinTab)
+  const reopenClosedTab = useUIStore((s) => s.reopenClosedTab)
+  const hasClosedTab = useUIStore((s) => s.recentlyClosed.length > 0)
+  // A small activation distance keeps a plain click (and a double-click) a click.
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }))
+  const tabIds = useMemo(() => openTabs.map((t) => t.id), [openTabs])
+  const handleDragStart = (e: DragStartEvent) => pinTab(String(e.active.id))
+  const handleDragEnd = (e: DragEndEvent) => {
+    if (e.over) reorderTabs(String(e.active.id), String(e.over.id))
+  }
+  const moveTab = (id: string, delta: -1 | 1) => {
+    const neighbour = openTabs[openTabs.findIndex((t) => t.id === id) + delta]
+    if (neighbour) reorderTabs(id, neighbour.id)
+  }
+  // dnd-kit would speak the tab's raw id; name it by what the strip shows instead.
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => `Picked up ${tabLabel(String(active.id))}.`,
+    onDragOver: ({ active, over }) =>
+      over ? `${tabLabel(String(active.id))} is over ${tabLabel(String(over.id))}.` : `${tabLabel(String(active.id))} is no longer over a tab.`,
+    onDragEnd: ({ active, over }) =>
+      over ? `${tabLabel(String(active.id))} was dropped on ${tabLabel(String(over.id))}.` : `${tabLabel(String(active.id))} was dropped.`,
+    onDragCancel: ({ active }) => `Dragging ${tabLabel(String(active.id))} was cancelled.`,
+  }
 
   const scrollRef = useRef<HTMLDivElement>(null)
   useScrollActiveTabIntoView(scrollRef, activeTabId, openTabs.length)
@@ -981,6 +1068,15 @@ export function TabBar() {
           role="tablist" onKeyDown={handleTablistKeyDown}
           aria-label="Open endpoints"
         >
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            modifiers={[({ transform }) => ({ ...transform, y: 0 })]}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            accessibility={{ announcements }}
+          >
+          <SortableContext items={tabIds} strategy={horizontalListSortingStrategy}>
           {openTabs.map((tab, index) => (
             <TabItem
               key={tab.id}
@@ -994,8 +1090,14 @@ export function TabBar() {
               onCloseToRight={closeTabsToRight}
               onCloseToLeft={closeTabsToLeft}
               onCloseAll={closeAllTabs}
+              hasClosedTab={hasClosedTab}
+              onReopenClosed={reopenClosedTab}
+              onMove={moveTab}
+              onKeepOpen={pinTab}
             />
           ))}
+          </SortableContext>
+          </DndContext>
         </div>
         {showLeftFade && (
           <div

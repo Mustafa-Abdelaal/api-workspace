@@ -358,6 +358,20 @@ describe('FolderTreePanel', () => {
     expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
   })
 
+  it('a single click opens the endpoint as a preview tab; a double-click keeps it', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/${PROJECT_ID}/folders`, () => HttpResponse.json({ data: [] })),
+    )
+    renderPanel()
+    await waitFor(() => screen.getAllByText('/users'))
+    const row = screen.getByRole('treeitem', { name: /open get \/users/i })
+    await user.click(row)
+    expect(useUIStore.getState().openTabs[0].preview).toBe(true)
+    await user.dblClick(row)
+    expect(useUIStore.getState().openTabs[0].preview).toBe(false)
+  })
+
   // ── Endpoint search ───────────────────────────────────────────────────────
 
   it('shows the filter input on mount, without a search button to click first', async () => {

@@ -16,6 +16,7 @@ export type GlobalSearchActionId =
   | 'run-workflow'
   | 'switch-environment'
   | 'switch-login'
+  | 'reopen-closed-tab'
 
 export interface GlobalSearchAction {
   id: GlobalSearchActionId

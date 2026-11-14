@@ -125,6 +125,17 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].response?.status).toBe(200)
   })
 
+  it('Send keeps a preview tab open', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({ ok: true })))
+    seedDraft()
+    useUIStore.setState({ openTabs: [{ type: 'endpoint', id: TAB_ID, endpointId: TAB_ID, projectId: 'proj-1', preview: true }] })
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().openTabs[0].preview).toBe(false)
+  })
+
   describe('records which extraction rules a Send actually saved (the Extractions tab says "Saved" for them)', () => {
     const rule = { id: 'r1', jsonPath: 'data.token', variableKey: 'token', scope: 'global' as const }
 

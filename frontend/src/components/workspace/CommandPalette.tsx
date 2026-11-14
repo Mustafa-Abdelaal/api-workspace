@@ -67,6 +67,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const openTab = useUIStore((s) => s.openTab)
+  const reopenClosedTab = useUIStore((s) => s.reopenClosedTab)
+  const hasClosedTab = useUIStore((s) => s.recentlyClosed.length > 0)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
@@ -127,6 +129,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${shownLoginArea.name}` : selectedProject.name,
         }]
       : []),
+    ...(hasClosedTab ? [{ id: 'reopen-closed-tab' as const, label: 'Reopen closed tab' }] : []),
     ...(selectedProject
       ? [{ id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name }]
       : []),
@@ -220,6 +223,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       return
     }
     if (actionId === 'toggle-theme') toggleTheme()
+    else if (actionId === 'reopen-closed-tab') reopenClosedTab()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
     else if (actionId === 'import-postman') triggerImportEntrypoint()
     else if (actionId === 'import-curl') setCurlImportDialogOpen(true)

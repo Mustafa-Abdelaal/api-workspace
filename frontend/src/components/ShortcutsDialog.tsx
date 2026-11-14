@@ -17,6 +17,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Send request (address field)', mac: '↵', win: 'Enter' },
   { action: 'Save endpoint',          mac: '⌘S',   win: 'Ctrl+S' },
   { action: 'Close active tab',       mac: '⌥W',   win: 'Alt+W' },
+  { action: 'Reopen closed tab',       mac: '⌥⇧W',  win: 'Alt+Shift+W' },
   { action: 'Search endpoints',       mac: '⌘K',   win: 'Ctrl+K' },
   { action: 'Search everywhere',      mac: '⇧ ⇧',  win: 'Shift Shift' },
   { action: 'Search everywhere',      mac: '⌘⇧K',  win: 'Ctrl+Shift+K' },

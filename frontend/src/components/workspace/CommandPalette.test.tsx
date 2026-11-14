@@ -102,6 +102,19 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     expect(screen.queryByRole('button', { name: /switch environment/i })).not.toBeInTheDocument()
   })
 
+  it('"Reopen closed tab" brings back the last closed tab and closes the palette', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    act(() => {
+      const s = useUIStore.getState()
+      s.openTab({ type: 'endpoint', id: 'ep-gone', endpointId: 'ep-gone', projectId: projectA.id })
+      s.closeTab('ep-gone')
+    })
+    await user.click(await screen.findByRole('button', { name: /reopen closed tab/i }))
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual(['ep-gone'])
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('lists recently opened endpoints when the query is empty and opens one on click', async () => {
     const user = userEvent.setup()
     const { onOpenChange } = renderPalette(true)

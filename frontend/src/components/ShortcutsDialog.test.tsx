@@ -52,6 +52,7 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Alt+W')).toBeInTheDocument()
     expect(screen.getByText('Alt+Shift+D')).toBeInTheDocument()
     expect(screen.getByText('Alt+Shift+N')).toBeInTheDocument()
+    expect(screen.getByText('Alt+Shift+W')).toBeInTheDocument()
     expect(screen.queryByText(/desktop app also accepts/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Ctrl\+W|Ctrl\+Shift\+T|Ctrl\+Shift\+N/)).not.toBeInTheDocument()
   })
