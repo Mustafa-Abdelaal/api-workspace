@@ -20,7 +20,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { MethodBadge } from '@/components/MethodBadge'
-import { splitChangeKey, summarizeOpenApiDocument } from '@/lib/importOpenApi'
+import { originalPathsByKey, splitChangeKey, summarizeOpenApiDocument } from '@/lib/importOpenApi'
 import type { OpenApiImportBody } from '@/lib/importOpenApi'
 import type { OpenApiImportTarget } from '@/features/projects/api'
 import type { OpenApiImportChange, OpenApiImportChangeKind, OpenApiImportResult } from '@/types/openApiImport'
@@ -73,6 +73,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
   // The server returns 404 to members who may not edit (ADR 025), so they aren't offered.
   const editableProjects = projects.filter((p) => p.my_can_edit)
   const document = summarizeOpenApiDocument(file.body.spec)
+  const originalPaths = originalPathsByKey(file.body.spec)
 
   const [phase, setPhase] = useState<Phase>('preview')
   const [destinationMode, setDestinationMode] = useState<'new' | 'existing'>('new')
@@ -267,7 +268,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                   </Button>
                 </>
               )}
-              {target && preview.data && <ChangeSummary result={preview.data} resetsEdits={resetsEdits} fill />}
+              {target && preview.data && <ChangeSummary result={preview.data} resetsEdits={resetsEdits} fill originalPaths={originalPaths} />}
             </div>
 
             <p className="text-[10px] text-muted-foreground leading-snug">
@@ -300,7 +301,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
                 {result.status === 'unchanged' ? 'Already up to date' : 'Import complete'}
               </span>
             </div>
-            <ChangeSummary result={result} resetsEdits={resetsEdits} />
+            <ChangeSummary result={result} resetsEdits={resetsEdits} originalPaths={originalPaths} />
             <p className="text-xs text-muted-foreground">The project has been selected in the sidebar.</p>
           </div>
         )}
@@ -359,7 +360,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
 
 /** The import's counts and its changed endpoints grouped by change (Rule 13: never raw JSON). With
  *  Override on, the endpoints the file didn't change are reset too, and that is said up front. */
-function ChangeSummary({ result, resetsEdits, fill = false }: { result: OpenApiImportResult; resetsEdits: boolean; fill?: boolean }) {
+function ChangeSummary({ result, resetsEdits, fill = false, originalPaths }: { result: OpenApiImportResult; resetsEdits: boolean; fill?: boolean; originalPaths: Map<string, string> }) {
   const { summary } = result
   const reset = resetsEdits ? summary.unchanged : 0
   const groups = CHANGE_GROUPS
@@ -401,7 +402,7 @@ function ChangeSummary({ result, resetsEdits, fill = false }: { result: OpenApiI
               </h3>
               <ul>
                 {group.changes.map((change) => (
-                  <ChangeRow key={change.key} change={change} />
+                  <ChangeRow key={change.key} change={change} originalPaths={originalPaths} />
                 ))}
               </ul>
             </section>
@@ -416,14 +417,15 @@ function resetCount(count: number): string {
   return count === 1 ? '1 endpoint' : `${count} endpoints`
 }
 
-function ChangeRow({ change }: { change: OpenApiImportChange }) {
+function ChangeRow({ change, originalPaths }: { change: OpenApiImportChange; originalPaths: Map<string, string> }) {
   const { method, path } = splitChangeKey(change.key)
+  const displayPath = originalPaths.get(change.key) ?? path
   return (
     <li className="flex h-7 items-center gap-2 px-3 text-xs">
       {method ? <MethodBadge method={method} /> : <span className="w-14 shrink-0" />}
       <span className="truncate text-foreground" title={change.name}>{change.name}</span>
-      <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={path}>
-        {path}
+      <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={displayPath}>
+        {displayPath}
       </span>
     </li>
   )

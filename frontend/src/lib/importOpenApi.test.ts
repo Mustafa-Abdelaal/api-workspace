@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { splitChangeKey, summarizeOpenApiDocument, toOpenApiImportBody } from './importOpenApi'
+import { originalPathsByKey, splitChangeKey, summarizeOpenApiDocument, toOpenApiImportBody } from './importOpenApi'
 
 const SPEC = {
   openapi: '3.1.0',
@@ -64,5 +64,42 @@ describe('splitChangeKey', () => {
 
   it('keeps an unknown method in the path', () => {
     expect(splitChangeKey('HEAD /x')).toEqual({ method: null, path: 'HEAD /x' })
+  })
+})
+
+
+describe('originalPathsByKey', () => {
+  it('maps normalized keys to the path as written', () => {
+    expect(originalPathsByKey(SPEC).get('GET /{}/api/v1/barcodes')).toBe('/{tenant}/api/v1/barcodes')
+    expect(originalPathsByKey(SPEC).get('POST /{}/api/v1/barcodes')).toBe('/{tenant}/api/v1/barcodes')
+    expect(originalPathsByKey(SPEC).get('GET /api/health')).toBe('/api/health')
+    // A path-level `parameters` entry is not a method and adds no key.
+    expect(originalPathsByKey(SPEC).size).toBe(3)
+  })
+
+  it('keeps the first path when two normalize to the same key', () => {
+    const spec = {
+      openapi: '3.1.0',
+      paths: {
+        '/books/{id}': { get: { responses: {} } },
+        '/books/{bookId}': { get: { responses: {} } },
+      },
+    }
+    expect(originalPathsByKey(spec).get('GET /books/{}')).toBe('/books/{id}')
+  })
+
+  it('skips methods Postboy does not import and non-object entries', () => {
+    const spec = {
+      openapi: '3.1.0',
+      paths: {
+        '/api/health': { head: { responses: {} }, get: { responses: {} } },
+        '/not-an-object': 'nope',
+        '/an-array': [{ get: { responses: {} } }],
+      },
+    }
+    const map = originalPathsByKey(spec)
+    // Only the importable GET on /api/health counts.
+    expect(map.size).toBe(1)
+    expect(map.get('GET /api/health')).toBe('/api/health')
   })
 })

@@ -55,6 +55,24 @@ export function summarizeOpenApiDocument(spec: Record<string, unknown>): OpenApi
   }
 }
 
+/** Maps each normalized import change key to the path exactly as written in the spec. The reply's
+ *  `changes[].key` is normalized (`{}` for every parameter), so the original parameter names are
+ *  looked up here; a key with no match keeps its own path. */
+export function originalPathsByKey(spec: Record<string, unknown>): Map<string, string> {
+  const result = new Map<string, string>()
+  const paths = isObject(spec.paths) ? spec.paths : {}
+  for (const [path, item] of Object.entries(paths)) {
+    if (!path.startsWith('/') || !isObject(item)) continue
+    const normalizedPath = path.replace(/\{[^{}/]*\}/g, '{}')
+    for (const method of IMPORTABLE_METHODS) {
+      if (!isObject(item[method])) continue
+      const key = `${method.toUpperCase()} ${normalizedPath}`
+      if (!result.has(key)) result.set(key, path)
+    }
+  }
+  return result
+}
+
 /** Splits an import change key (`GET /{}/api/v1/customers`) into its method and path. */
 export function splitChangeKey(key: string): { method: HttpMethod | null; path: string } {
   const space = key.indexOf(' ')

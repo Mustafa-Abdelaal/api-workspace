@@ -171,11 +171,30 @@ describe('OpenAPI file import', () => {
     const added = await screen.findByRole('region', { name: 'New endpoints' })
     expect(within(added).getByText('New · 2')).toBeInTheDocument()
     expect(within(added).getByText('Customers index')).toBeInTheDocument()
-    // GET and POST share the path; each row shows it next to its method.
-    expect(within(added).getAllByText('/{}/api/v1/customers')).toHaveLength(2)
+    // GET and POST share the path; each row shows the path as written in the file.
+    expect(within(added).getAllByText('/{tenant}/api/v1/customers')).toHaveLength(2)
+    expect(screen.queryByText('/{}/api/v1/customers')).not.toBeInTheDocument()
     const updated = screen.getByRole('region', { name: 'Updated endpoints' })
     expect(within(updated).getByText('Health')).toBeInTheDocument()
     expect(requests[0].body).toEqual({ spec: SPEC, dry_run: true, override: true, name: 'ISupply RX' })
+  })
+
+  it('falls back to the key\'s path when the spec has no such path', async () => {
+    server.use(
+      http.post(`${API}/openapi-import`, async () => {
+        return HttpResponse.json({
+          data: result({
+            changes: [{ key: 'GET /{}/gone', change: 'added', name: 'Gone' }],
+            summary: { added: 1, changed: 0, removed: 0, unchanged: 0, deleted: 0, detached_steps: 0 },
+          }),
+        })
+      }),
+    )
+    renderDialog()
+
+    const added = await screen.findByRole('region', { name: 'New endpoints' })
+    expect(within(added).getByText('Gone')).toBeInTheDocument()
+    expect(within(added).getByText('/{}/gone')).toBeInTheDocument()
   })
 
   it('imports into a new project and selects it', async () => {
