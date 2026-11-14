@@ -89,7 +89,7 @@ Matching is fuzzy — letters just need to appear in order, not consecutively. P
 Pressing `Shift` twice (or `Cmd/Ctrl+Shift+K`) opens a separate, bigger **Search everywhere** — a
 centered overlay that searches *every* project you're a member of in one ranked list: Endpoints,
 Resources, Workflows, variables, Environments and Projects, plus commands (Send request, Run workflow,
-Switch environment, New project, Toggle theme, Keyboard shortcuts). This automation session couldn't reliably
+Switch environment, New project, Toggle theme, Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). This automation session couldn't reliably
 trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 [the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
 </details>
@@ -98,7 +98,7 @@ trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 
 ## 3. Importing a Postman collection — every option and quirk
 
-The upload icon in the top bar opens an import menu; **Import Postman / OpenAPI** imports a whole Postman
+The **Import** menu in the top bar (an upload icon with the word *Import*; Search everywhere finds its entries too) opens an import menu; **Import Postman / OpenAPI** imports a whole Postman
 collection, with any of its environment and globals files (or an OpenAPI 3.x document). Drop the
 `.json` files (or click **Browse files**):
 

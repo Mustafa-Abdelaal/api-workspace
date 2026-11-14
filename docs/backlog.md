@@ -1043,7 +1043,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-render-cost | P2 | M | Power | No memoization; each thread result re-renders every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-synced-generic-labels | P3 | S | Both | Synced steps labelled "Store a newly created resource in storage"; default to METHOD + path. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-synced-generic-labels | P3 | S | Both | Synced steps labelled "Store a newly created resource in storage"; default to METHOD + path. **Shipped 2026-11-14:** a step picked from an endpoint with a shared or empty name starts labelled METHOD + path. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-step-required-markers | P3 | S | Beginner | Step body rows don't mark required DTO fields; path params don't suggest earlier variables. **Shipped 2026-11-14:** body rows carry the `required` tag; an empty path param's placeholder names an earlier step's variable (`required, e.g. {{cartId}}`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-step-duplicate | P3 | S | Power | No Duplicate step. **Shipped 2026-11-13:** a copy icon on each step's row inserts a copy below it, unsaved until Save. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-sidebar-meta | P3 | S | Both | Row says "1 thread" for a 5-thread race; names cut; no selected state; mono names. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1067,10 +1067,10 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-tabs-active-offscreen | P2 | S | Power | **Shipped 2026-11-12:** The tab strip scrolls horizontally to keep the active tab in view when opening or switching tabs. The scroll-margin fix applied the same day (the margin now sits on the scrolled tab, not its wrapper). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. **Shipped 2026-11-14:** the top-bar Import shows the word **Import**, and Search everywhere has Import Postman / OpenAPI, Import cURL and Export to Postman (the first-run Import card was settled by `UX-empty-screen-dead-cards`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-terminology-map | P2 | S | Both | No "Coming from Postman" map (collection→project, Runner→Workflows, scripts→Extractions). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-search-word-order | P3 | S | Power | "stats orders" and "GET /orders" find nothing; match tokens in any order, including the method. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-dto-field-writes | P3 | M | Power | DTO fields are written one request at a time; every progress line is announced. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-dto-field-writes | P3 | M | Power | DTO fields are written one request at a time; every progress line is announced. *(Done 2026-11-14.)* | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-shortcut-map | P3 | S | Power | Duplicate "Search everywhere" key; no Postman column; desktop Ctrl+W swallowed silently. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-curl-import-form-file | P3 | S | Power | `--form f=@file` becomes literal text; `--data-urlencode` without -G becomes query params. **SHIPPED 2026-11-13.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-export-findability | P3 | S | Both | Export only at the bottom of Settings → Overview; object URL revoked right after click. **Shipped 2026-11-12.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
@@ -1199,7 +1199,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: `EndpointMoveDialog.tsx`, the folder create hook. Tests: the button creates a folder and the endpoint ends up in it.
 
 ### UX-palette-import-export-commands Import and Export to Postman as Search everywhere commands
-**Status:** proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
+**Status:** **Shipped 2026-11-14** by `UX-postman-first-run-import` (commands **Import Postman / OpenAPI**, **Import cURL** and **Export to Postman**; Export runs directly with the Settings defaults and toasts the file name, it does not open a dialog). Proposed 2026-11-12. **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
 **Problem:** typing "export" or "import" in Search everywhere finds nothing, although both live in the top bar's Import / Export menu.
 **Recommended shape:** add two commands, **Import**, **Export to Postman**, that open the same dialogs.
 **Brief.** Files: the command palette's command list. Tests: typing each word shows the command and Enter opens the dialog.
@@ -1262,3 +1262,17 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-import-descriptions`. **Level:** P3. **Size:** S.
 **Problem:** in a long, clamped endpoint description the text sits inside the show-all toggle button, so links render underlined but can't be clicked.
 **Recommended shape:** move the expanded text out of the toggle button so its links are real links.
+
+## Proposed 2026-11-14: found by the Opus reviews of the Postman import and top-bar Import slices
+
+### UX-import-resource-field-chunks Send the import's Resource field writes in groups of 100
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-import-dto-field-writes`. **Level:** P3. **Size:** XS.
+**Problem:** the Postman import writes a Resource's fields in one batch request, and the batch route accepts at most 100. A saved response whose JSON body has more than 100 top-level keys makes the import fail with a 422 error. The DTO field writes are already sent in groups of 100.
+**Recommended shape:** send the Resource field writes in groups of up to 100, the same way the DTO writes are.
+**Brief.** Files: `frontend/src/lib/importPostman.ts` (the Resource-field batch call). Tests: a response body with 101 top-level keys imports without an error.
+
+### BUG-store-trigger-replays-on-remount Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-first-run-import`. **Level:** P3. **Size:** S.
+**Problem:** if the user opened Search everywhere or the Keyboard shortcuts dialog earlier through its store counter, it opens again by itself when they leave the workspace (for Profile or Admin) and come back. The import dialog had the same bug and `UX-postman-first-run-import` closed it for that dialog only.
+**Recommended shape:** the same fix used for the import dialog: skip the counter value already seen when the component mounts.
+**Brief.** Files: `frontend/src/components/workspace/CommandPalette.tsx`, the Keyboard shortcuts dialog, `frontend/src/lib/store.ts`. Tests: open the dialog, unmount and remount the workspace, and the dialog stays closed.

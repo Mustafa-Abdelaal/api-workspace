@@ -75,6 +75,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Personal sync codes and private `local` environments** that expire 24 h after the last push (F19–F23).
 - **Real deletion** of endpoints removed from every contract, behind a mass-delete net of 10 (F22).
 - **Two layers on synced endpoints**: sync owns contract, name, description, folder (locked with a reason); the team owns values, notes, auth, examples; try sync's fields in the Run view without saving (ADR 038, F24a–c, F24-RUN).
+- **Step label from the endpoint**: the label starts as the endpoint's name, or `METHOD path` when that name is shared by other endpoints or empty; a label you typed is kept (UX-workflow-synced-generic-labels).
 - **Manual OpenAPI file import**, same importer as the push.
 
 ## Postman interop
@@ -82,6 +83,8 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Import preview shows request names with the path muted; imported folders keep the collection's order.** (UX-import-preview-names, UX-import-folder-order)
 - **Importing into an existing project skips duplicates by default and lists only projects you can edit.** (UX-import-existing-project-defaults)
 - **OpenAPI import preview shows each path as written in the file, with its parameter names.** (UX-openapi-import-preview-paths)
+- **Postman import writes each endpoint's DTO fields in one request, and screen readers hear about ten progress updates per import instead of every log line.** (UX-import-dto-field-writes)
+- **The top-bar Import / Export menu now shows the word Import; Search everywhere finds Import Postman / OpenAPI, Import cURL and Export to Postman (Export only when a project is selected), in the same wording as the menu.** (UX-postman-first-run-import, 2026-11-14)
 - **Enrich synced endpoints from a Postman collection**: into a synced project the import adds a collection's examples, values and descriptions to the matching synced endpoints (Pick a match for ties, a checkbox per match, credentials in examples masked, credential headers left out) instead of creating copies, and lists what it leaves out (no match, unpicked, not brought over) with Copy list. (UX-sync-postman-enrich-import)
 - **Import environments and globals**, secrets as your own overrides, each environment's own host. (UX-postman-env-import)
 - **Token scripts become Extractions rules.** (c5a79ab)

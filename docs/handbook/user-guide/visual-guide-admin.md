@@ -18,7 +18,7 @@ and its [technical deep-dive](../technical/admin.md).
 Here's the top bar for a perfectly normal, logged-in project Owner — no shield icon anywhere near
 their email/Log out:
 
-![The Postboy top bar for a logged-in non-admin user: logo, environment selector, refresh/import/theme/variables/shortcuts icons, a green online indicator, then straight to the user's email and Log out — no admin icon in between](images/admin/01-topbar-non-admin.png)
+![The Postboy top bar for a logged-in non-admin user: logo, environment selector, refresh icon, the Import menu (icon and the word Import), theme/variables/shortcuts icons, a green online indicator, then straight to the user's email and Log out — no admin icon in between](images/admin/01-topbar-non-admin.png)
 
 Admin is a flag on the account, not something you can turn on for yourself. If this account isn't
 flagged, there is nothing in the UI to click your way into it.
