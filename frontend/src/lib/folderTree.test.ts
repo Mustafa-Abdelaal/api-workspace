@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   endpointDropFolderId,
+  folderPathLabel,
   isLockedEndpointMove,
   ROOT_DROP_ID,
   collectDescendantFolders,
@@ -190,5 +191,30 @@ describe('isLockedEndpointMove (ADR 038 §2)', () => {
   it('never refuses an unlocked endpoint', () => {
     expect(isLockedEndpointMove(dragged, 'f2', false, folders, endpoints)).toBe(false)
     expect(isLockedEndpointMove(dragged, ROOT_DROP_ID, false, folders, endpoints)).toBe(false)
+  })
+})
+
+describe('folderPathLabel', () => {
+  const users = makeFolder('Users', null)
+  const admin = { ...makeFolder('Admin', 'Users'), name: 'Admin' }
+  const tree = [users, admin]
+
+  it('gives a root folder its own name', () => {
+    expect(folderPathLabel(users.id, tree)).toBe('Users')
+  })
+
+  it('joins the names from the root folder down with " / "', () => {
+    expect(folderPathLabel(admin.id, tree)).toBe('Users / Admin')
+  })
+
+  it('returns "" for a null id and an unknown id', () => {
+    expect(folderPathLabel(null, tree)).toBe('')
+    expect(folderPathLabel('no-such-folder', tree)).toBe('')
+  })
+
+  it('terminates on a cyclic parent_id chain instead of looping forever', () => {
+    const x = makeFolder('X', 'Y')
+    const y = makeFolder('Y', 'X')
+    expect(folderPathLabel('X', [x, y])).toBe('Y / X')
   })
 })

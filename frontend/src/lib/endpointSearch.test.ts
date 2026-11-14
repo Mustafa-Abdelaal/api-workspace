@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { matchesEndpointQuery } from './endpointSearch'
+import { matchesEndpointQuery, endpointQueryScore } from './endpointSearch'
 import type { Endpoint } from '@/types/endpoint'
 
 function endpoint(overrides: Partial<Endpoint> = {}): Endpoint {
@@ -58,5 +58,36 @@ describe('matchesEndpointQuery', () => {
 
   it('matches a non-contiguous fuzzy subsequence against the path', () => {
     expect(matchesEndpointQuery(endpoint({ name: null, path: '/tasks' }), 'tks')).toBe(true)
+  })
+})
+
+describe('endpointQueryScore', () => {
+  it('scores a multi-word query against the name', () => {
+    expect(
+      endpointQueryScore(endpoint({ name: 'Add item to cart', path: '/cart/items' }), 'add item cart'),
+    ).not.toBeNull()
+  })
+
+  it('matches method plus path', () => {
+    expect(endpointQueryScore(endpoint({ method: 'GET', path: '/orders' }), 'get /orders')).not.toBeNull()
+  })
+
+  it('does not match the wrong method', () => {
+    expect(endpointQueryScore(endpoint({ method: 'GET', path: '/users' }), 'post')).toBeNull()
+  })
+
+  it('ranks an exact name above a scattered match on the path', () => {
+    const exact = endpointQueryScore(endpoint({ name: 'add item cart', path: '/something' }), 'add item cart')
+    const scattered = endpointQueryScore(
+      endpoint({ name: null, path: '/x/add item cart y' }),
+      'add item cart',
+    )
+    expect(exact).toBe(1000)
+    expect(scattered).not.toBeNull()
+    expect(scattered!).toBeLessThan(1000)
+  })
+
+  it('returns 0 for an empty query', () => {
+    expect(endpointQueryScore(endpoint(), '')).toBe(0)
   })
 })

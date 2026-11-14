@@ -1,4 +1,4 @@
-import { fuzzyMatch } from '@/lib/fuzzyMatch'
+import { fuzzyMatch, fuzzyScore } from '@/lib/fuzzyMatch'
 
 /** Case-insensitive fuzzy (order-preserving subsequence) match against an endpoint's
  * name/path — the single filter rule `FolderTreePanel.tsx`'s per-project search already
@@ -9,4 +9,23 @@ import { fuzzyMatch } from '@/lib/fuzzyMatch'
 export function matchesEndpointQuery(endpoint: { name: string | null; path: string }, query: string): boolean {
   if (!query.trim()) return true
   return fuzzyMatch(endpoint.name ?? '', query) || fuzzyMatch(endpoint.path, query)
+}
+
+/** How well `endpoint` matches `query`, the same ranking Search everywhere uses: the best
+ * `fuzzyScore` over the endpoint name (when it has one), its path, and `"<METHOD> <path>"` —
+ * so typing a method still narrows the list the way the old picker did. `null` when nothing
+ * matches; `0` for an empty query (every endpoint scores 0, so a stable sort keeps the
+ * list's current order). */
+export function endpointQueryScore(
+  endpoint: { method: string; name: string | null; path: string },
+  query: string,
+): number | null {
+  const q = query.trim()
+  if (!q) return 0
+  const scores = [
+    endpoint.name ? fuzzyScore(endpoint.name, query) : null,
+    fuzzyScore(endpoint.path, query),
+    fuzzyScore(`${endpoint.method} ${endpoint.path}`, query),
+  ].filter((score): score is number => score !== null)
+  return scores.length > 0 ? Math.max(...scores) : null
 }

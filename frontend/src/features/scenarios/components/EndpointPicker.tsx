@@ -1,7 +1,11 @@
 import { useId, useState } from 'react'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
+import { useFolderList } from '@/features/folders/queries/useFolderList'
 import type { Endpoint } from '@/types/endpoint'
-import { Lock } from 'lucide-react'
+import { endpointQueryScore } from '@/lib/endpointSearch'
+import { folderPathLabel } from '@/lib/folderTree'
+import { Lock, Folder } from 'lucide-react'
+import { MethodBadge } from '@/components/MethodBadge'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
@@ -43,6 +47,7 @@ export function EndpointPicker({
   sharedOnly = false,
 }: EndpointPickerProps) {
   const { data: endpoints, isLoading } = useEndpointList(projectId)
+  const { data: folders } = useFolderList(projectId)
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
@@ -50,16 +55,16 @@ export function EndpointPicker({
   const optionId = (index: number) => `${listboxId}-option-${index}`
 
   const selected = (endpoints ?? []).find((e) => e.id === value) ?? null
-  const filtered = (endpoints ?? []).filter((e) => {
-    if (sharedOnly && e.is_local) return false
-    const q = query.trim().toLowerCase()
-    if (!q) return true
-    return (
-      e.path.toLowerCase().includes(q) ||
-      e.method.toLowerCase().includes(q) ||
-      (e.name ?? '').toLowerCase().includes(q)
-    )
-  })
+  const q = query.trim()
+  const filtered = (endpoints ?? [])
+    .filter((endpoint) => !(sharedOnly && endpoint.is_local))
+    .map((endpoint) => ({
+      endpoint,
+      score: endpointQueryScore(endpoint, query),
+    }))
+    .filter((result): result is { endpoint: Endpoint; score: number } => result.score !== null)
+    .sort((a, b) => (q ? b.score - a.score : 0))
+    .map((result) => result.endpoint)
 
   function selectEndpoint(endpoint: Endpoint) {
     onSelect(endpoint)
@@ -124,38 +129,53 @@ export function EndpointPicker({
           role="listbox"
           aria-label="Endpoint suggestions"
           data-testid={stepKey ? `endpoint-picker-listbox-${stepKey}` : undefined}
-          className="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto bg-popover border border-border rounded-md shadow-md"
+          className="absolute top-full left-0 right-0 z-50 mt-1 max-h-64 overflow-y-auto bg-popover border border-border rounded-md shadow-md"
         >
-          {filtered.map((endpoint, index) => (
-            <button
-              key={endpoint.id}
-              id={optionId(index)}
-              type="button"
-              role="option"
-              // Options are reached via aria-activedescendant, not Tab — a tabbable option
-              // takes focus on Tab and is then unmounted by the input's blur timer.
-              tabIndex={-1}
-              aria-selected={index === highlightedIndex}
-              className={`w-full text-left px-2 py-1.5 text-xs flex flex-col ${
-                index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
-              }`}
-              onMouseDown={(e) => e.preventDefault()}
-              onMouseEnter={() => setHighlightedIndex(index)}
-              onClick={() => selectEndpoint(endpoint)}
-            >
-              <span className="font-mono">
-                <span className="text-muted-foreground">{endpoint.method}</span> {endpoint.path}
-              </span>
-              {endpoint.name && <span className="text-muted-foreground">{endpoint.name}</span>}
-              {endpoint.is_local && (
-                // ADR 037 §6.3: only your own local push has it; a step bound to it is labelled for everyone.
-                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-                  <Lock size={10} aria-hidden="true" />
-                  Private to you, removed when your local environment expires
+          {filtered.map((endpoint, index) => {
+            const folderLabel = folderPathLabel(endpoint.folder_id, folders ?? [])
+            return (
+              <button
+                key={endpoint.id}
+                id={optionId(index)}
+                type="button"
+                role="option"
+                // Options are reached via aria-activedescendant, not Tab — a tabbable option
+                // takes focus on Tab and is then unmounted by the input's blur timer.
+                tabIndex={-1}
+                aria-selected={index === highlightedIndex}
+                className={`w-full text-left px-2 py-1.5 text-xs flex flex-col ${
+                  index === highlightedIndex ? 'bg-accent' : 'hover:bg-accent'
+                }`}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setHighlightedIndex(index)}
+                onClick={() => selectEndpoint(endpoint)}
+              >
+                <span className="flex items-center gap-1">
+                  <MethodBadge method={endpoint.method} />{' '}
+                  <span className="font-mono">{endpoint.path}</span>
                 </span>
-              )}
-            </button>
-          ))}
+                {endpoint.name || folderLabel ? (
+                  <span className="text-muted-foreground">
+                    {endpoint.name}
+                    {folderLabel && (
+                      <>
+                        {endpoint.name && ' '}
+                        <Folder size={10} aria-hidden="true" />{' '}
+                        {folderLabel}
+                      </>
+                    )}
+                  </span>
+                ) : null}
+                {endpoint.is_local && (
+                  // ADR 037 §6.3: only your own local push has it; a step bound to it is labelled for everyone.
+                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
+                    <Lock size={10} aria-hidden="true" />
+                    Private to you, removed when your local environment expires
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       )}
       {open && !isLoading && filtered.length === 0 && (

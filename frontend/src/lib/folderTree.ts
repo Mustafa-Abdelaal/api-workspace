@@ -51,6 +51,23 @@ export function descendantIds(folderId: string, allFolders: Folder[]): Set<strin
   return ids
 }
 
+// The breadcrumb of one folder: its name and every ancestor's, from the project's root
+// folder down to `folderId`, joined with ` / ` (the same the Postman import preview uses).
+// '' for a null or unknown id; a visited set stops on a cyclic `parent_id` chain so bad
+// data can't loop forever (mirrors `descendantIds` and `collectDescendantFolders`).
+export function folderPathLabel(folderId: string | null, folders: Folder[]): string {
+  const path: string[] = []
+  const visited = new Set<string>()
+  let current: Folder | undefined = folderId ? folders.find((f) => f.id === folderId) : undefined
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id)
+    path.unshift(current.name)
+    const parentId = current.parent_id
+    current = parentId ? folders.find((f) => f.id === parentId) : undefined
+  }
+  return path.join(' / ')
+}
+
 export type FolderDropPosition = 'before' | 'after' | 'inside'
 
 // A folder drag used to only ever re-parent (audit §5 P1 — dragging a folder onto

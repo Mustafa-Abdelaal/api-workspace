@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockEndpoints, mockProjects } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockProjects, mockFolders } from '@/test/handlers'
 import { EndpointPicker } from './EndpointPicker'
 
 const API = 'http://localhost:8000/api'
@@ -169,6 +169,112 @@ describe('EndpointPicker', () => {
     await user.type(screen.getByLabelText('Search endpoints'), 'no-such-endpoint-xyz')
 
     expect(await screen.findByText('No endpoints found.')).toBeInTheDocument()
+  })
+
+  it('finds a multi-word query by name', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-cart', path: '/cart/items', name: 'Add item to cart' },
+            { ...mockEndpoints[0], id: 'ep-orders', path: '/orders', name: 'List orders' },
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await user.type(screen.getByLabelText('Search endpoints'), 'add item cart')
+
+    const option = await screen.findByRole('option', { name: /GET \/cart\/items/ })
+    expect(option).toBeInTheDocument()
+    expect(screen.getAllByRole('option')).toHaveLength(1)
+    expect(screen.queryByRole('option', { name: /GET \/orders/ })).not.toBeInTheDocument()
+  })
+
+  it('finds a method plus path', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-get-orders', method: 'GET', path: '/orders' },
+            { ...mockEndpoints[0], id: 'ep-post-orders', method: 'POST', path: '/orders' },
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await user.type(screen.getByLabelText('Search endpoints'), 'get /orders')
+
+    expect(await screen.findByRole('option', { name: 'GET /orders' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'POST /orders' })).not.toBeInTheDocument()
+  })
+
+  it('ranks the best match first', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockEndpoints[0], id: 'ep-archive', path: '/users/archive' },
+            { ...mockEndpoints[0], id: 'ep-users', path: '/users' },
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await user.type(screen.getByLabelText('Search endpoints'), 'users')
+
+    const options = screen.getAllByRole('option')
+    expect(options.map((option) => option.textContent ?? '')).toEqual([
+      'GET /users',
+      'GET /users/archive',
+    ])
+  })
+
+  it('shows the coloured method, the name and the folder path', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [
+            {
+              ...mockEndpoints[0],
+              id: 'ep-folder',
+              method: 'GET',
+              path: '/orders',
+              name: 'Create Order',
+              folder_id: mockFolders[1].id,
+            },
+            { ...mockEndpoints[0], id: 'ep-no-folder', method: 'POST', path: '/items' },
+          ],
+        }),
+      ),
+    )
+    renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+
+    await user.click(screen.getByLabelText('Search endpoints'))
+    await waitFor(() =>
+      expect(screen.getByRole('option', { name: /GET \/orders/ })).toBeInTheDocument(),
+    )
+    const folderOption = screen.getByRole('option', { name: /GET \/orders/ })
+    expect(folderOption.textContent).toContain('Create Order')
+    await waitFor(() => expect(folderOption.textContent).toContain('Users / Admin'))
+    const badge = within(folderOption).getByText('GET')
+    expect(badge).toHaveClass('text-blue-700')
+    // Badge and path sit on one horizontal row (method + path beside each other),
+    // matching GlobalSearchResults.tsx's endpoint row.
+    expect((badge.parentElement as HTMLElement).textContent).toBe('GET /orders')
+
+    const plainOption = screen.getByRole('option', { name: /POST \/items/ })
+    expect(plainOption.textContent).toBe('POST /items')
   })
 
   it('displays the selected endpoint\'s method + path when a value is provided and not focused', async () => {
