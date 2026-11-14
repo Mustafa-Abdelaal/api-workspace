@@ -751,7 +751,7 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
     )
     renderCard({ step: stepMatchingEndpoint() })
     expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
-    expect(screen.getByTitle(/method/)).toBeInTheDocument()
+    expect(screen.getByTitle(/Step differs from current endpoint config: method/)).toBeInTheDocument()
   })
 
   it('shows an indicator when the bound endpoint\'s path has since changed', async () => {
@@ -762,7 +762,18 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
     )
     renderCard({ step: stepMatchingEndpoint() })
     expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
-    expect(screen.getByTitle(/URL/)).toBeInTheDocument()
+    expect(screen.getByTitle(/Step differs from current endpoint config: URL/)).toBeInTheDocument()
+  })
+
+  it('applies the endpoint\'s method when Update from endpoint is clicked', async () => {
+    const user = userEvent.setup()
+    const onUpdate = vi.fn()
+    server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [{ ...boundEndpoint, method: 'POST' }] })))
+    renderCard({ step: stepMatchingEndpoint(), onUpdate })
+    expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
+    expect(screen.getByText('method')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Update from endpoint' }))
+    expect(onUpdate).toHaveBeenCalledWith({ method: 'POST' })
   })
 
   it('shows an indicator when the bound endpoint\'s auth type has since changed', async () => {
@@ -773,7 +784,7 @@ describe('ScenarioStepCard — step differs from current endpoint config (Phase 
     )
     renderCard({ step: stepMatchingEndpoint() })
     expect(await screen.findByText('Step differs from current endpoint config')).toBeInTheDocument()
-    expect(screen.getByTitle(/auth/)).toBeInTheDocument()
+    expect(screen.getByTitle(/Step differs from current endpoint config: auth/)).toBeInTheDocument()
   })
 
   it('shows no indicator for a custom (non-endpoint-bound) step', () => {

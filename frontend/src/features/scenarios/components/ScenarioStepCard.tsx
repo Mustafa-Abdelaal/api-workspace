@@ -63,6 +63,8 @@ import {
   type StepFieldTouched,
   type StepUrlContext,
 } from '@/lib/stepDraft'
+import { StepDivergenceNotice } from './StepDivergenceNotice'
+import { stepPatchFromEndpoint } from '@/lib/stepEndpointUpdate'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { StepRunAs } from '@/features/scenarios/components/StepRunAs'
@@ -543,6 +545,16 @@ export function ScenarioStepCard({
                 <AlertTriangle size={10} />
                 Step differs from current endpoint config
               </span>
+            )}
+            {boundEndpoint && divergedFields.length > 0 && (
+              <StepDivergenceNotice
+                fields={divergedFields}
+                disabled={isPending || dryRun?.status === 'sending'}
+                onUpdate={() => {
+                  onUpdate(stepPatchFromEndpoint(step, boundEndpoint))
+                  modeToggleRef.current?.focus()
+                }}
+              />
             )}
           </div>
           {frozenHost && boundEndpoint && (
