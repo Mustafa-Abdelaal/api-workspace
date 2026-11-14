@@ -982,7 +982,7 @@ These are not duplicated above. The existing row stays the one to build; the aud
 |:--|:--|:--|
 | `UX-workflow-sidebar-meta` | A-06 | Raise from P3 to P2. The Workflow name is cut to five letters (*POS c…*) because each row also shows *1 thread · 7 steps*, three icons and an arrow. Show the full name in the normal font; move *1 thread · 7 steps* to the tooltip; icons on hover. File `ScenarioSuitePanel.tsx`. Free-agent-ready. |
 | `UX-url-enter-no-send` | A-08 | Raise from P3 to P1: the strongest Postman reflex. Enter sends when the variable suggestion list is closed. Files `URLBar.tsx` and the `VariableInput` component. Free-agent-ready. Test both: list open (Enter picks the suggestion) and list closed (Enter sends). |
-| `UX-workflow-run-view-scan` | A-20 | The Run list repeats *1 thread* and *delay 0ms* on every row and says *Environment: No environment active*. Show threads only above 1 (badge **×5**), delay only above 0, the environment as a chip. Files `ScenarioRunView.tsx`, `ScenarioStepRunView.tsx`. P3, S. |
+| `UX-workflow-run-view-scan` | A-20 | The Run list repeats *1 thread* and *delay 0ms* on every row and says *Environment: No environment active*. Show threads only above 1 (badge **×5**), delay only above 0, the environment as a chip. Files `ScenarioRunView.tsx`, `ScenarioStepRunView.tsx`. P3, S. **Shipped 2026-11-14** with `UX-workflow-run-view-scan`. |
 | `UX-postman-polish-nits` | A-31 | Tabs carry up to two unexplained dots (green last response, amber unsaved; amber also means 4xx). Unsaved becomes the close **x** turning into a filled dot; the status dot keeps a tooltip. Files `TabBar.tsx`, `docs/rules/postman-ui.md`. P3, S. |
 | `UX-postman-shortcut-map` | A-39 | The shortcut list has no keys for new request, new endpoint, full-screen response, next or previous tab, or the four views, and lists *Search everywhere* twice. Proposed Alt+T, Alt+N, Alt+F, Alt+←/→, Alt+1 to 4; a **Postman** column. Trap: Alt+←/→ is Back in many browsers and Alt+F opens the browser menu on some systems, so check each against owner preference 6 before choosing keys. P2, S. |
 | `UX-project-create-side-effects` | A-47 | Creating a project pops a two-sentence notice about the environment; show nothing and pulse the environment picker once instead. File `TopBar.tsx`. P3, S. |
@@ -1027,7 +1027,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-variable-chip-contrast-light ⚑ | P1 | S | Both | Resolved `{{var}}` chips 3.22:1 in light (`variableChips.tsx:130`); use green-700/-400. **Shipped 2026-10-18** (green-800/-400). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-variable-input-combobox-a11y ⚑ | P1 | S | Both | `{{` autocomplete has no combobox role/active descendant (`VariableInput.tsx:303`); copy EndpointPicker. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-shortcut-target ⚑ | P1 | S | Power | Ctrl/Cmd+Shift+R runs the last sidebar-picked workflow, not the active tab. **Shipped 2026-10-18.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-run-view-scan | P2 | M | Both | No run summary or per-step ✓/✗; failure below the fold; 1-thread steps get full timelines. **Shipped 2026-11-14:** a verdict bar (badge, `n of m failed`, duration, **First failure**), ✓/✗/⚠ on step headings, no timeline for 1-thread steps, `×N` and delay only when above the default, the environment as a chip (this also ships A-20 below). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-expected-status-red ⚑ | P2 | S | Both | Expected 409s red, caught race green; colour threads by rule outcome, lead with the verdict. **Shipped 2026-11-12.** | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delay-copy-wrong | P2 | S | Beginner | "Wait before each thread starts" is wrong; delay is a pause between steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1035,16 +1035,16 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-dryrun-chain | P2 | M | Both | Step Send: required gate with no override, green chip before a value exists, no assertion check. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-add-to-existing | P2 | M | Both | "Add to workflow" always creates new; "Used in N" not clickable; no workflow from folder. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-rerun-failed-chains | P2 | M | Power | Re-run failed disabled for any extracting workflow; offer "Re-run from step N". | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-rerun-failed-chains | P2 | M | Power | Re-run failed disabled for any extracting workflow; offer "Re-run from step N". **Shipped 2026-11-14:** History shows an enabled **Re-run from step N** that replays the earlier extracting steps once, then the failed steps, as a new run. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-no-deep-link | P2 | S | Both | Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. **Shipped 2026-11-14:** Compare names the failing rule per side with passed/total threads across every thread, labels the columns Earlier/Later, shows each side's status distribution and marks allowed-to-fail steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-a11y-focus-names | P2 | M | Both | Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-render-cost | P2 | M | Power | No memoization; each thread result re-renders every step. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-synced-generic-labels | P3 | S | Both | Synced steps labelled "Store a newly created resource in storage"; default to METHOD + path. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-step-required-markers | P3 | S | Beginner | Step body rows don't mark required DTO fields; path params don't suggest earlier variables. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-step-required-markers | P3 | S | Beginner | Step body rows don't mark required DTO fields; path params don't suggest earlier variables. **Shipped 2026-11-14:** body rows carry the `required` tag; an empty path param's placeholder names an earlier step's variable (`required, e.g. {{cartId}}`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-step-duplicate | P3 | S | Power | No Duplicate step. **Shipped 2026-11-13:** a copy icon on each step's row inserts a copy below it, unsaved until Save. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-sidebar-meta | P3 | S | Both | Row says "1 thread" for a 5-thread race; names cut; no selected state; mono names. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-sidebar-reach | P3 | S | Power | Workflows ~1,400px down; Ctrl+Shift+S only scrolls (guide says it opens the menu). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1075,8 +1075,8 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-curl-import-form-file | P3 | S | Power | `--form f=@file` becomes literal text; `--data-urlencode` without -G becomes query params. **SHIPPED 2026-11-13.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-export-findability | P3 | S | Both | Export only at the bottom of Settings → Overview; object URL revoked right after click. **Shipped 2026-11-12.** | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-code-snippets | P3 | M | Power | Copy as cURL only; add fetch and Python requests (not SDK codegen). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-import-descriptions | P3 | S | Both | `info.description` isn't imported (the export writes it); markdown descriptions show raw. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-openapi-import-preview-paths | P3 | S | Power | The OpenAPI preview shows `{}` paths; show the original path. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-import-descriptions | P3 | S | Both | `info.description` isn't imported (the export writes it); markdown descriptions show raw. **Shipped 2026-11-14** (the import half was already in; this slice shows markdown formatted, in the endpoint Description line and the project Description). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-openapi-import-preview-paths | P3 | S | Power | The OpenAPI preview shows `{}` paths; show the original path. **Shipped 2026-11-14:** the preview and the done list show each path as written in the file, with its parameter names. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-polish-nits | P3 | S | Both | Dead ResponseDisplay.tsx; colour-only tab status dot; status aria-labels replace visible text. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-endpoint-move-no-visible ⚑ | P1 | S | Both | No *Move to…* for requests; T-FLD-01 failed for every tester. Add it to the endpoint menus (folder picker). **Shipped 2026-10-22 (ba8f98a).** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-settings-entry-hidden ⚑ | P1 | S | Both | Project Settings opens only from a hover gear; show it on the selected project and link from the Auth/Headers tabs. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -1235,3 +1235,30 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** the response header still doesn't say which URL was called. The **From <name>** marker also needs a selected environment to compare against, so a response sent in Local stays unmarked after the user switches to **No Environment** (the marker can't tell "nothing selected" from "environment list still loading").
 **Recommended shape:** show the called URL (host included) in the response header. Show the marker when the environment list has loaded and the selected environment is null, with the tooltip "Sent with Local; no environment is selected now".
 **Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
+
+## Proposed 2026-11-14: found by the Opus reviews of the Workflow run view, step markers, re-run, and description slices
+
+### UX-workflow-run-collapse-passed Collapse passed steps once a run has finished
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-run-view-scan`. **Level:** P3. **Size:** S.
+**Problem:** a long Workflow shows every step open after a run, so the failures are still buried even with the verdict bar and **First failure**.
+**Recommended shape:** once a run has finished, open only the failed and errored steps and leave passed ones collapsed to their heading, built on the `stepRunVerdict` helper (`lib/stepRunVerdict.ts`).
+
+### UX-workflow-history-row-marks Show each step's result mark in the History row summaries
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-run-view-scan`. **Level:** P3. **Size:** S.
+**Problem:** the ✓/✗/⚠ marks show only inside an opened run, so a past run can't be scanned without opening it.
+**Recommended shape:** a small row of the same marks in each collapsed History row, from `stepRunVerdict`.
+
+### UX-workflow-rerun-from-chosen-step Re-run from a step the user picks
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-rerun-failed-chains`. **Level:** P3. **Size:** S.
+**Problem:** **Re-run from step N** always starts at the first failed step; a user who wants to run from a different step, or a passed one, has no way to say so.
+**Recommended shape:** let the user choose the starting step; run from it onward, replaying the earlier extracting steps first (`stepIdsToReplay`).
+
+### UX-workflow-path-param-hint-id-only Suggest an earlier variable for a path param only when its name looks like an id
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-step-required-markers`. **Level:** P3 (Beginner). **Size:** S.
+**Problem:** the empty path param hint can fall back to any earlier extracted variable, so a login `token` could be offered for `:orderId`.
+**Recommended shape:** fall back only to a variable whose name looks like an id (ends in `Id`, `_id` or is `id`); otherwise show plain `required`. Files `PathParamRows.tsx`.
+
+### UX-description-links-in-long-text Make links clickable in an expanded long endpoint description
+**Status:** proposed 2026-11-14. **Found:** by the Opus review of `UX-import-descriptions`. **Level:** P3. **Size:** S.
+**Problem:** in a long, clamped endpoint description the text sits inside the show-all toggle button, so links render underlined but can't be clicked.
+**Recommended shape:** move the expanded text out of the toggle button so its links are real links.

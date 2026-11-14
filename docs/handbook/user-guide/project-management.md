@@ -30,7 +30,7 @@ Only the Owner can delete a project. Hover its row in the sidebar and click the 
 
 ## 2. Overview tab — name, description, Base URL
 
-The Overview tab holds the basics: **Name**, **Description**, and **Base URL**, plus **Export** below them, and the **Remove string from all endpoints** bulk-edit tool in a closed **Maintenance** group at the bottom. There's no Environments tab: a line under the Base URL says environments and their variables live in the **Variables panel**, and clicking it opens that panel on its Project tab.
+The Overview tab holds the basics: **Name**, **Description** (shown with markdown formatted: `**bold**`, `` `code` `` and `[links](https://…)`; editing it shows the raw text), and **Base URL**, plus **Export** below them, and the **Remove string from all endpoints** bulk-edit tool in a closed **Maintenance** group at the bottom. There's no Environments tab: a line under the Base URL says environments and their variables live in the **Variables panel**, and clicking it opens that panel on its Project tab.
 
 ### Base URL is one value, editable from two places
 
@@ -411,7 +411,7 @@ When you import into an existing project, **Override my edits** (on by default) 
 
 A project with an integration has no **Override my edits** box. Its imported endpoints are managed by sync, so the import works as a push does: it writes their contract, name, description and folder from the file, and their generated **From contract** examples, and keeps the values, headers, auth and examples your team added. The dialog says so where the box would be.
 
-Before anything is written, **What the import will do** shows how many endpoints are new, updated and unchanged (with Override on, in a project without an integration, the unchanged ones are counted as **Reset**, with a warning that your edits to them will be discarded), and lists the new and updated ones with their method, name and path. If the file can't be imported, the reason is shown there instead, with **Check again** to retry. Importing the same file again with Override off shows them all as unchanged; importing it into a project a push already fills updates the push's endpoints rather than adding copies. After **Import**, the dialog shows the same summary and selects the project in the sidebar.
+Before anything is written, **What the import will do** shows how many endpoints are new, updated and unchanged (with Override on, in a project without an integration, the unchanged ones are counted as **Reset**, with a warning that your edits to them will be discarded), and lists the new and updated ones with their method, name and path (the path exactly as written in the file, with its parameter names, e.g. `/orders/{orderId}`). If the file can't be imported, the reason is shown there instead, with **Check again** to retry. Importing the same file again with Override off shows them all as unchanged; importing it into a project a push already fills updates the push's endpoints rather than adding copies. After **Import**, the dialog shows the same summary and selects the project in the sidebar.
 
 ### Importing a Postman collection into a synced project
 

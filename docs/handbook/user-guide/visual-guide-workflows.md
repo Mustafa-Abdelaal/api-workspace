@@ -245,7 +245,9 @@ anything to catch.
 ## 9. Run History — comparing runs and re-running failures
 
 Every completed run is kept, reopenable to its exact timeline and assertion view. Select two rows
-(checkboxes) and **Compare selected** for a side-by-side diff that highlights only what changed:
+(checkboxes) and **Compare selected** for a side-by-side diff that highlights only what changed. The
+columns are labelled **Earlier** and **Later**, each side shows its status distribution and names a
+failing rule with how many threads passed it (the screenshot predates these labels):
 
 ![The Compare runs dialog: two columns headed by timestamps, each showing "Login," "Create Fixture (1 slot)," and "Race: claim the fixture" with matching "assertions failed" outcomes and thread/avg-duration stats on both sides — no divergence flagged since both runs used the identical step configuration](images/workflows/16-run-compare-dialog.png)
 
@@ -259,16 +261,17 @@ side the edited step's old identity doesn't exist, rather than misaligning the t
 runs with no edit in between (as pictured above) aligns cleanly.
 </details>
 
-Expanding any run with a failed step reveals a **Re-run failed step(s)** button — except this suite
-has extract rules on two of its three steps, so it stays visible but disabled, with an explanation
-rather than silently vanishing:
+Expanding any run with a failed step reveals a re-run button. This suite has extract rules on two of
+its three steps, so the button reads **Re-run from step 3** rather than **Re-run failed step(s)**.
+(The screenshot below predates this: it still shows the old greyed-out button.)
 
 ![An expanded failed run: a grayed-out "Re-run failed step" button, the run's Shared Thread Variables, and its Login/Create Fixture/race-step detail below](images/workflows/17-history-rerun-disabled.png)
 
-Hovering the disabled button reads: *"Unavailable — this suite extracts variables between steps, so a
-partial re-run could read a stale or missing value."* Re-running only the failed race step in
-isolation would mean racing against whatever fixture a *previous* run already fully claimed — not a
-fresh one — so the button correctly refuses rather than producing a misleading result.
+Re-running only the failed race step in isolation would mean racing against `{{fixtureId}}` — a fixture
+a *previous* run already fully claimed, not a fresh one. So the button first replays the earlier steps
+that set variables (Login and Create Fixture), once, then the failed race step, as a new run of its own.
+Hovering it says how many earlier steps it replays: *"Replays 2 earlier steps that set variables, then
+1 failed step, as a new run."* A suite with no extract rules keeps the plain **Re-run failed step(s)**.
 
 Once at least two runs share the exact same assertion rule with different outcomes, an amber
 **Flaky assertions** banner appears above the history list, showing a dot-per-run pass/fail pattern for
