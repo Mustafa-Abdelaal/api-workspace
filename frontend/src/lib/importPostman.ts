@@ -1386,7 +1386,7 @@ export function buildImportPlan(
     throw new Error(
       schema
         ? `Unsupported collection schema: "${schema}". Export as Postman Collection v2.1 or v2.0.`
-        : 'No schema field found in collection info. Export as Postman Collection v2.1 format.',
+        : 'No schema field found in collection info. Export as Postman Collection v2.0 or v2.1.',
     )
   }
 

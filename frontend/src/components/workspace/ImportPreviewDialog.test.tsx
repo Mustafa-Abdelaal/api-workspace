@@ -13,6 +13,9 @@ import type { Endpoint } from '@/types/endpoint'
 
 const API = 'http://localhost:8000/api'
 
+// The Import button carries the request count ("Import 3 requests") for a collection with requests.
+const IMPORT_BUTTON = /^Import( \d+ requests?)?$/
+
 // ── Mock importPostman module ─────────────────────────────────────────────────
 // Re-export detectFileType from the real module so file-type routing still works;
 // mock only buildImportPlan and executeImport to control orchestration.
@@ -339,14 +342,14 @@ describe('preview state', () => {
 
     await user.clear(screen.getByLabelText('Project name'))
 
-    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: IMPORT_BUTTON })).toBeDisabled()
   })
 
   it('Import button is enabled when project name is filled', async () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
     })
   })
 
@@ -359,10 +362,10 @@ describe('preview state', () => {
     const user = userEvent.setup()
     renderDialog()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     expect(screen.getByRole('checkbox', { name: /create resources from example responses/i })).not.toBeChecked()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
@@ -378,9 +381,9 @@ describe('preview state', () => {
     const user = userEvent.setup()
     renderDialog()
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await user.click(screen.getByRole('checkbox', { name: /create resources from example responses/i }))
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
@@ -405,18 +408,18 @@ describe('ignore duplicate endpoints', () => {
 
   it('is not offered when creating a new project', async () => {
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     expect(screen.queryByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeInTheDocument()
   })
 
   it('is offered, ticked, once importing into an existing project', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).toBeChecked()
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
         MOCK_PLAN,
@@ -431,12 +434,12 @@ describe('ignore duplicate endpoints', () => {
     vi.mocked(executeImport).mockResolvedValue({ ...MOCK_RESULT, skippedEndpointCount: 7 })
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).toBeChecked()
     expect(screen.getByText(/duplicates are left as they are/i)).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
@@ -454,14 +457,14 @@ describe('ignore duplicate endpoints', () => {
   it('does not apply the option after switching back to a new project', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     await user.click(screen.getByText('Ignore duplicate endpoints'))
 
     await user.click(screen.getByRole('combobox', { name: 'Destination' }))
     await user.click(await screen.findByRole('option', { name: 'Create new project' }))
     expect(screen.queryByRole('checkbox', { name: /ignore duplicate endpoints/i })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
@@ -544,10 +547,10 @@ describe('enrich synced endpoints', () => {
   it('is not offered for a project without an integration', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     expect(screen.queryByRole('checkbox', { name: /enrich synced endpoints/i })).not.toBeInTheDocument()
   })
 
@@ -562,13 +565,13 @@ describe('enrich synced endpoints', () => {
     )
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
-    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: IMPORT_BUTTON })).toBeDisabled()
     expect(screen.getByText(/checking whether this project is synced/i)).toBeInTheDocument()
     release()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     expect(executeImport).not.toHaveBeenCalled()
   })
 
@@ -576,11 +579,11 @@ describe('enrich synced endpoints', () => {
     server.use(http.get(`${API}/projects/:projectId/integrations`, () => HttpResponse.json({ message: 'Boom' }, { status: 500 })))
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(await screen.findByText(/couldn't check whether this project is synced/i, undefined, { timeout: 5000 })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: IMPORT_BUTTON })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   }, 10000)
 
@@ -588,7 +591,7 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     const matched = await screen.findByRole('region', { name: 'Matched requests' })
@@ -608,7 +611,7 @@ describe('enrich synced endpoints', () => {
     serveSynced({ notes: 'Ours' })
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(await screen.findByText(/replaces Team notes/)).toBeInTheDocument()
@@ -618,7 +621,7 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     await screen.findByRole('region', { name: 'Requests to pick a match for' })
 
@@ -649,7 +652,7 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     await screen.findByRole('region', { name: 'Requests to pick a match for' })
 
@@ -674,7 +677,7 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(await screen.findAllByText('2 requests pair to this endpoint; re-importing adds their examples again.')).toHaveLength(2)
@@ -687,7 +690,7 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     const matched = await screen.findByRole('region', { name: 'Matched requests' })
 
@@ -700,13 +703,13 @@ describe('enrich synced endpoints', () => {
     serveSynced()
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     await screen.findByRole('region', { name: 'Matched requests' })
 
     await user.click(screen.getByText('Enrich synced endpoints'))
     expect(screen.queryByRole('region', { name: 'Matched requests' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(executeImport).toHaveBeenCalled())
     const imported = vi.mocked(executeImport).mock.calls[0][0]
@@ -718,7 +721,7 @@ describe('enrich synced endpoints', () => {
     server.use(syncedProjectIntegrationsHandler(), http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [] })))
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     await screen.findByText('No request matched a synced endpoint.')
@@ -729,7 +732,7 @@ describe('enrich synced endpoints', () => {
     server.use(syncedProjectIntegrationsHandler(), http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ message: 'Boom' }, { status: 500 })))
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
 
     expect(await screen.findByText(/couldn't load the project's endpoints/i, undefined, { timeout: 5000 })).toBeInTheDocument()
@@ -741,7 +744,7 @@ describe('enrich synced endpoints', () => {
     vi.mocked(executeEnrich).mockResolvedValue({ ...ENRICH_RESULT, failed: [{ name: 'Search', message: 'Nope' }] })
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     await screen.findByRole('region', { name: 'Matched requests' })
     await user.click(screen.getByRole('button', { name: 'Enrich' }))
@@ -779,10 +782,10 @@ describe('parse error state', () => {
     renderDialog(true, makeFileList('other.json', JSON.stringify({ foo: 'bar' })))
 
     await waitFor(() => {
-      expect(screen.getByText(/No Postman Collection v2\.1, environment, globals or OpenAPI 3\.x file found/i)).toBeInTheDocument()
+      expect(screen.getByText(/other\.json isn't a Postman Collection v2\.0 or v2\.1, environment, globals or OpenAPI 3\.x file/i)).toBeInTheDocument()
     })
     // The refusal is announced, not only shown.
-    expect(screen.getByRole('alert')).toHaveTextContent(/No Postman Collection v2\.1, environment, globals or OpenAPI 3\.x file found/i)
+    expect(screen.getByRole('alert')).toHaveTextContent(/other\.json isn't a Postman Collection v2\.0 or v2\.1, environment, globals or OpenAPI 3\.x file/i)
     expect(buildImportPlan).not.toHaveBeenCalled()
   })
 })
@@ -820,7 +823,7 @@ describe('environment and globals files', () => {
     expect(screen.queryByText('Detected')).not.toBeInTheDocument()
     expect(screen.queryByText('Create resources from example responses')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(executeImport).toHaveBeenCalled())
     expect(vi.mocked(executeImport).mock.calls[0][1]).toEqual({ mode: 'existing', projectId: mockProjects[0].id })
@@ -835,7 +838,7 @@ describe('environment and globals files', () => {
     await waitFor(() => expect(screen.getByText('Import Postman Globals')).toBeInTheDocument())
     expect(screen.queryByRole('combobox', { name: 'Destination' })).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
     expect(vi.mocked(executeImport).mock.calls[0][1]).toBeNull()
@@ -856,7 +859,7 @@ describe('environment and globals files', () => {
     await waitFor(() => expect(screen.getByRole('list', { name: 'Environment and globals files' })).toHaveTextContent('Staging2 variables · 1 secret'))
     expect(screen.getByText(/Secret values become your personal overrides/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(screen.getByText(/1 secret value was saved as your personal override for their environment/)).toBeInTheDocument())
     expect(screen.getByText(/couldn't be saved as your overrides/)).toHaveTextContent('apiKey')
@@ -873,7 +876,7 @@ describe('environment and globals files', () => {
       "Each environment's host goes into {{apiHost}}, and the Base URL becomes {{apiHost}} — so Send uses the selected environment's host (an existing project's Base URL changes only while it's empty).",
     ))
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(screen.getByText(/so Send uses the selected environment's own host/)).toHaveTextContent('The Base URL is {{apiHost}}'))
   })
@@ -884,9 +887,9 @@ describe('environment and globals files', () => {
     useUIStore.setState({ selectedProjectId: mockProjects[0].id })
     const user = userEvent.setup()
     renderDialog(true, makeFileList('env.json', ENV_ONLY_CONTENT))
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(screen.getByText(/so every environment sends there/)).toHaveTextContent(
       "The project's Base URL stays https://staging.example.com, so every environment sends there — set it to {{apiHost}} in Project Settings to use each environment's own host.",
@@ -904,9 +907,9 @@ describe('environment and globals files', () => {
     })
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
     expect(useUIStore.getState().activeEnvironmentId).toBe('env-staging')
@@ -932,9 +935,9 @@ describe('progress state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
     })
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => {
       expect(screen.getByLabelText('Import progress')).toBeInTheDocument()
@@ -958,9 +961,9 @@ describe('progress state', () => {
     renderDialog()
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
     })
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: /^close$/i })).not.toBeInTheDocument()
@@ -978,9 +981,9 @@ describe('done state', () => {
     const user = userEvent.setup()
     renderDialog()
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
     })
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
     await waitFor(() => {
       expect(screen.getByText('Import complete')).toBeInTheDocument()
     })
@@ -1120,9 +1123,9 @@ describe('error state', () => {
     const user = userEvent.setup()
     renderDialog()
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
     })
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
     await waitFor(() => {
       expect(screen.getByText('Import failed')).toBeInTheDocument()
     })
@@ -1155,7 +1158,7 @@ describe('error state', () => {
     vi.mocked(executeImport).mockResolvedValue(MOCK_RESULT)
     await user.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Import' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: IMPORT_BUTTON })).toBeInTheDocument()
     })
   })
 

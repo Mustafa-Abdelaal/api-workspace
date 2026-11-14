@@ -523,6 +523,10 @@ export function TopBar() {
             open={importOpen}
             onOpenChange={handleImportOpenChange}
             initialFiles={importFiles}
+            onChooseAnother={() => {
+              handleImportOpenChange(false)
+              setEntrypointOpen(true)
+            }}
           />
         </LazyLoadBoundary>
       )}

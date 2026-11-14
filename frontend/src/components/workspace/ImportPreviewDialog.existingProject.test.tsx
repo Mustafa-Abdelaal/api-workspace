@@ -15,6 +15,9 @@ import type { Project } from '@/types/project'
 
 const API = 'http://localhost:8000/api'
 
+// The Import button carries the request count ("Import 3 requests") for a collection with requests.
+const IMPORT_BUTTON = /^Import( \d+ requests?)?$/
+
 // ── Mock importPostman module ─────────────────────────────────────────────────
 
 vi.mock('@/lib/importPostman', async (importOriginal) => {
@@ -167,7 +170,7 @@ describe('Add to existing project', () => {
   it('lists only editable projects in the Existing project select', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     // Re-open the select to inspect what it lists.
     await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
@@ -180,12 +183,12 @@ describe('Add to existing project', () => {
   it('sends skipDuplicateEndpoints false once the ticked box is unticked', async () => {
     const user = userEvent.setup()
     renderDialog()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled())
     await chooseExistingProject(user)
     expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).toBeChecked()
     await user.click(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i }))
 
-    await user.click(screen.getByRole('button', { name: 'Import' }))
+    await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
     await waitFor(() =>
       expect(executeImport).toHaveBeenCalledWith(
         expect.anything(),
@@ -203,10 +206,10 @@ describe('Add to existing project', () => {
     renderDialog(true, makeFileList('env.json', JSON.stringify({ values: [{ key: 'host', value: 'x', enabled: true }] })))
 
     await waitFor(() => expect(screen.getByText('Import Postman Environments')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: IMPORT_BUTTON })).toBeDisabled()
 
     await user.click(screen.getByRole('combobox', { name: 'Existing project' }))
     await user.click(await screen.findByRole('option', { name: 'Alpha API' }))
-    expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled()
+    expect(screen.getByRole('button', { name: IMPORT_BUTTON })).not.toBeDisabled()
   })
 })

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { Upload } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -8,6 +9,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
+import { describeSkippedFiles, isJsonFileName } from '@/lib/importFileErrors'
 
 interface ImportEntrypointDialogProps {
   open: boolean
@@ -18,6 +20,26 @@ interface ImportEntrypointDialogProps {
 export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: ImportEntrypointDialogProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [skippedNames, setSkippedNames] = useState<string[]>([])
+
+  function close(next: boolean) {
+    if (!next) setSkippedNames([])
+    onOpenChange(next)
+  }
+
+  // Hand over the .json files and say which others were left out. With no .json file the dialog stays open and
+  // names the skipped files; with some, the importer opens and a toast names the rest.
+  function acceptFiles(all: File[]) {
+    const files = all.filter((f) => isJsonFileName(f.name))
+    const skipped = all.filter((f) => !isJsonFileName(f.name)).map((f) => f.name)
+    if (!files.length) {
+      setSkippedNames(skipped)
+      return
+    }
+    if (skipped.length) toast.warning(describeSkippedFiles(skipped))
+    close(false)
+    onFileSelected(files)
+  }
 
   function handleBrowse() {
     fileInputRef.current?.click()
@@ -25,11 +47,9 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
 
   function handleFileInputChange(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files?.length) return
-    const files = Array.from(e.target.files).filter((f) => f.name.endsWith('.json'))
+    const all = Array.from(e.target.files)
     e.target.value = ''
-    if (!files.length) return
-    onOpenChange(false)
-    onFileSelected(files)
+    acceptFiles(all)
   }
 
   function handleDragOver(e: React.DragEvent<HTMLDivElement>) {
@@ -48,14 +68,11 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
     e.preventDefault()
     e.stopPropagation()
     setDragging(false)
-    const files = Array.from(e.dataTransfer.files).filter((f) => f.name.endsWith('.json'))
-    if (!files.length) return
-    onOpenChange(false)
-    onFileSelected(files)
+    acceptFiles(Array.from(e.dataTransfer.files))
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-sm font-semibold">Import a Collection or OpenAPI File</DialogTitle>
@@ -94,6 +111,12 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
           </Button>
         </div>
 
+        {skippedNames.length > 0 && (
+          <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+            {describeSkippedFiles(skippedNames)}
+          </p>
+        )}
+
         <input
           ref={fileInputRef}
           type="file"
@@ -110,7 +133,7 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
             variant="ghost"
             size="sm"
             className="h-7 px-3 text-xs"
-            onClick={() => onOpenChange(false)}
+            onClick={() => close(false)}
           >
             Cancel
           </Button>

@@ -49,6 +49,7 @@ import { projectVariableQueryKey } from '@/features/variables/queries/useProject
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
 import { useUIStore, setChosenNoEnvironment } from '@/lib/store'
+import { describeJsonParseFailure } from '@/lib/importFileErrors'
 
 type Phase = 'preview' | 'progress' | 'done' | 'error'
 
@@ -56,9 +57,11 @@ interface ImportPreviewDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   initialFiles: File[] | null
+  /** Lets the user go back and pick another file when the chosen one can't be imported. */
+  onChooseAnother?: () => void
 }
 
-export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: ImportPreviewDialogProps) {
+export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChooseAnother }: ImportPreviewDialogProps) {
   const queryClient = useQueryClient()
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
@@ -107,7 +110,15 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
 
     Promise.all(fileArray.map((f) => f.text()))
       .then((texts) => {
-        const parsed = texts.map((t) => JSON.parse(t) as unknown)
+        const parsed: unknown[] = []
+        for (let i = 0; i < texts.length; i++) {
+          try {
+            parsed.push(JSON.parse(texts[i]) as unknown)
+          } catch (parseErr) {
+            setParseError(describeJsonParseFailure(fileArray[i].name, texts[i], parseErr))
+            return
+          }
+        }
 
         const openApiIndex = parsed.findIndex((p) => toOpenApiImportBody(p) !== null)
         if (openApiIndex !== -1) {
@@ -126,7 +137,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
         }
 
         if (!collectionJson && variableFiles.length === 0) {
-          setParseError('No Postman Collection v2.1, environment, globals or OpenAPI 3.x file found. Export your collection as v2.1, or choose an OpenAPI 3.x JSON document.')
+          const names = fileArray.map((f) => f.name).join(', ')
+          setParseError(`${names} ${fileArray.length === 1 ? "isn't" : "aren't"} a Postman Collection v2.0 or v2.1, environment, globals or OpenAPI 3.x file. Export your collection as v2.0 or v2.1, or choose an OpenAPI 3.x JSON document.`)
           return
         }
 
@@ -181,6 +193,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
   const nothingSelected = hasSelectableContent && (selectedEndpointIds?.size ?? 0) === 0
   // What the import drops or changes, for the selected requests only (UX-import-silent-changes).
   const selectedPlan = plan && selectedEndpointIds ? filterImportPlan(plan, selectedEndpointIds) : null
+  const importLabel = enriching
+    ? 'Enrich'
+    : hasCollection && selectedPlan && selectedPlan.endpoints.length > 0
+      ? `Import ${selectedPlan.endpoints.length} request${selectedPlan.endpoints.length === 1 ? '' : 's'}`
+      : 'Import'
   const changes = selectedPlan
     ? [...selectedPlan.changes, ...collectionAuthChanges(selectedPlan, destinationMode), ...collectionDescriptionChanges(selectedPlan, destinationMode)]
     : []
@@ -929,6 +946,11 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
               >
                 Cancel
               </Button>
+              {parseError && onChooseAnother && (
+                <Button type="button" size="sm" className="h-7 text-xs" onClick={onChooseAnother}>
+                  Choose another file
+                </Button>
+              )}
               <Button
                 type="button"
                 size="sm"
@@ -943,7 +965,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 }
                 onClick={() => void handleImport()}
               >
-                {enriching ? 'Enrich' : 'Import'}
+                {importLabel}
               </Button>
             </>
           )}
