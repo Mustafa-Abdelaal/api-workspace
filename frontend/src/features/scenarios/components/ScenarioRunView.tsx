@@ -11,6 +11,7 @@ import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { stepHasRules } from '@/lib/threadTone'
+import { stepIdsToReplay } from '@/lib/scenarioReRunPlan'
 import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
@@ -583,6 +584,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           suiteName={suite.name}
           skippedStepIds={skippedStepIds}
           canReRunFailedSteps={!hasExtractRules}
+          planReRun={(failedIds) => stepIdsToReplay(enabledSteps, failedIds)}
           isRunning={isRunning}
           onReRunFailedSteps={reRunFailedSteps}
         />

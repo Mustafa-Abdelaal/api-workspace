@@ -29,6 +29,12 @@ interface ScenarioRunHistorySectionProps {
    * silently absent (2026-08-21 UX audit, "re-run failed steps only"). Defaults to `true` so
    * call sites that don't care about this (most existing tests) don't need to pass it. */
   canReRunFailedSteps?: boolean
+  /**
+   * When the suite extracts variables, returns the steps to send for a chained re-run:
+   * earlier variable-setting steps plus the failed steps. Optional — a caller that does not
+   * pass it keeps today's disabled button + tooltip; `ScenarioRunView` always passes it.
+   */
+  planReRun?: (failedStepIds: string[]) => string[]
   isRunning?: boolean
   onReRunFailedSteps?: (stepIds: string[]) => void
   /** The project's Secret switches (`useSecretKeyTest`); the name guess when omitted. */
@@ -76,6 +82,12 @@ interface ScenarioRunHistoryRowProps {
   selectionDisabledReason: string | null
   onToggleSelect: () => void
   canReRunFailedSteps: boolean
+  /**
+   * When the suite extracts variables, returns the steps to send for a chained re-run:
+   * earlier variable-setting steps plus the failed steps. Undefined keeps the plain
+   * disabled-button behaviour.
+   */
+  planReRun?: (failedStepIds: string[]) => string[]
   isRunning: boolean
   onReRunFailedSteps: (stepIds: string[]) => void
   isSecretKey: SecretKeyTest
@@ -89,6 +101,7 @@ function ScenarioRunHistoryRow({
   selectionDisabledReason,
   onToggleSelect,
   canReRunFailedSteps,
+  planReRun,
   isRunning,
   onReRunFailedSteps,
   isSecretKey,
@@ -99,6 +112,12 @@ function ScenarioRunHistoryRow({
   // A failed step since set to Skip in runs isn't re-run, so it isn't counted either.
   const reRunStepIds = failedStepIds.filter((id) => !skippedStepIds.has(id))
   const allFailedSkipped = failedStepIds.length > 0 && reRunStepIds.length === 0
+  // Chained re-run: the suite extracts variables, so replay the earlier steps that set
+  // variables once, then the failed ones, as a new run.
+  const chained = !canReRunFailedSteps && planReRun !== undefined
+  const replayStepIds = chained ? planReRun(reRunStepIds) : reRunStepIds
+  const fromStep = run.steps.findIndex((s) => s.stepId === reRunStepIds[0]) + 1
+  const replayedEarlierCount = replayStepIds.length - reRunStepIds.length
   // Recomputed live from the persisted `steps` snapshot rather than trusting the legacy
   // `run.passed` boolean — makes the three-state distinction available for every historical
   // row regardless of when it was persisted (Phase 6.2 P1-10). A persisted run is never
@@ -173,16 +192,20 @@ function ScenarioRunHistoryRow({
                 variant="outline"
                 size="sm"
                 className="h-6 px-2 text-[10px]"
-                disabled={!canReRunFailedSteps || isRunning || allFailedSkipped}
+                disabled={(!canReRunFailedSteps && !chained) || isRunning || allFailedSkipped}
                 title={
-                  canReRunFailedSteps
-                    ? `Re-run ${reRunStepIds.length} failed step${reRunStepIds.length === 1 ? '' : 's'} as a new run`
-                    : 'Unavailable — this suite extracts variables between steps, so a partial re-run could read a stale or missing value'
+                  chained
+                    ? replayedEarlierCount === 0
+                      ? `Re-run ${reRunStepIds.length} failed step${reRunStepIds.length === 1 ? '' : 's'} as a new run`
+                      : `Replays ${replayedEarlierCount} earlier step${replayedEarlierCount === 1 ? '' : 's'} that set variables, then ${reRunStepIds.length} failed step${reRunStepIds.length === 1 ? '' : 's'}, as a new run`
+                    : canReRunFailedSteps
+                      ? `Re-run ${reRunStepIds.length} failed step${reRunStepIds.length === 1 ? '' : 's'} as a new run`
+                      : 'Unavailable — this suite extracts variables between steps, so a partial re-run could read a stale or missing value'
                 }
-                onClick={() => onReRunFailedSteps(reRunStepIds)}
+                onClick={() => onReRunFailedSteps(replayStepIds)}
               >
                 <RotateCcw size={11} className="mr-1" />
-                Re-run failed step{(allFailedSkipped ? failedStepIds : reRunStepIds).length === 1 ? '' : 's'}
+                {chained ? `Re-run from step ${fromStep}` : `Re-run failed step${(allFailedSkipped ? failedStepIds : reRunStepIds).length === 1 ? '' : 's'}`}
               </Button>
             )}
             {allFailedSkipped && (
@@ -280,6 +303,7 @@ export function ScenarioRunHistorySection({
   suiteName = 'workflow',
   skippedStepIds = NO_SKIPPED_STEPS,
   canReRunFailedSteps = true,
+  planReRun,
   isRunning = false,
   onReRunFailedSteps = () => {},
   isSecretKey = looksSecretLike,
@@ -375,6 +399,7 @@ export function ScenarioRunHistorySection({
                 selectionDisabledReason={selectionDisabledReason(run.id)}
                 onToggleSelect={() => toggleSelect(run.id)}
                 canReRunFailedSteps={canReRunFailedSteps}
+                planReRun={planReRun}
                 isRunning={isRunning}
                 onReRunFailedSteps={onReRunFailedSteps}
                 isSecretKey={isSecretKey}

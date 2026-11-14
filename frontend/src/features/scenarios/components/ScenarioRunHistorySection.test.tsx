@@ -368,6 +368,60 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.queryByRole('button', { name: /re-run failed step/i })).not.toBeInTheDocument()
   })
 
+  it('offers an enabled "Re-run from step N" for an extracting suite and sends the planned ids', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeFailedRun()] })))
+    const received: string[][] = []
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        canReRunFailedSteps={false}
+        planReRun={(ids) => ['step-0', ...ids]}
+        onReRunFailedSteps={(stepIds) => received.push(stepIds)}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const rerunButton = screen.getByRole('button', { name: 'Re-run from step 1' })
+    expect(rerunButton).toBeEnabled()
+    expect(rerunButton).toHaveAttribute('title', expect.stringContaining('Replays 1 earlier step'))
+    fireEvent.click(rerunButton)
+    expect(received).toEqual([['step-0', 'step-1']])
+  })
+
+  it('numbers the step by its position in the run', async () => {
+    const failed = (stepId: string, label: string) => ({
+      stepId,
+      label,
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'error' as const, responseStatus: 500, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+      assertionResults: { perThread: [[{ pass: false, label: 'status eq 200' }]], batch: [] },
+    })
+    const passed = (stepId: string, label: string) => ({
+      stepId,
+      label,
+      blocking: true,
+      threads: [{ threadIndex: 0, status: 'success' as const, responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+      assertionResults: { perThread: [[{ pass: true, label: 'status eq 200' }]], batch: [] },
+    })
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({ data: [makeRun({ passed: false, steps: [passed('step-1', 'First'), failed('step-2', 'Pay')] })] }),
+      ),
+    )
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        canReRunFailedSteps={false}
+        planReRun={(ids) => ids}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.getByRole('button', { name: 'Re-run from step 2' })).toBeEnabled()
+  })
+
   it('shows an "N/M steps passed" fraction counting only steps that configured assertions', async () => {
     const run = makeRun({
       passed: false,
