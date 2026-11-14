@@ -2667,3 +2667,130 @@ describe('WorkspacePage — History tab Send', () => {
     })
   })
 })
+
+// ── "My recent sends": the sidebar list and Load into Run ──────────────────────
+
+describe('WorkspacePage — My recent sends', () => {
+  const projectId = mockProjects[0].id
+  const ep1 = mockEndpoints[0] // GET /users
+
+  const historyRow = {
+    id: '01HISTORY0000000000000009',
+    endpoint_id: ep1.id,
+    kind: 'request',
+    method: 'GET',
+    url: 'https://api.example.com/v1/users?page=3',
+    request_headers: { 'X-Trace': 'xyz' },
+    request_body: null,
+    response_status_code: 200,
+    response_headers: {},
+    response_body: '{}',
+    duration_ms: 12,
+    created_at: '2026-09-25T10:00:00Z',
+  }
+
+  function seed(entryId: string) {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem('auth-storage', JSON.stringify({ state: { token: 'valid-token', user: mockUser } }))
+    useUIStore.setState({
+      selectedProjectId: projectId,
+      openTabs: [],
+      activeTabId: null,
+      isCreatingProject: false,
+      recentSends: [{
+        id: entryId, endpointId: ep1.id, projectId, method: 'GET', name: 'List users',
+        url: 'https://api.example.com/v1/users?page=3', status: 200, sentAt: new Date().toISOString(), environmentName: null,
+      }],
+    })
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () => HttpResponse.json({ data: [historyRow] })),
+    )
+  }
+
+  it('lists the sends of the selected project in the sidebar and loads the clicked one into Run', async () => {
+    const user = userEvent.setup()
+    seed(historyRow.id)
+    renderWithProviders(<WorkspacePage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Load into Run: GET List users' }))
+
+    await waitFor(() => expect(useUIStore.getState().requestDrafts[ep1.id]?.url).toBe('/users?page=3'))
+    expect(useUIStore.getState().activeTabId).toBe(ep1.id)
+    expect(useUIStore.getState().requestDrafts[ep1.id].headers.map((h) => [h.key, h.value])).toEqual([['X-Trace', 'xyz']])
+    expect(useUIStore.getState().pendingSendLoad).toBeNull()
+  })
+
+  it('says so when the send is no longer in the endpoint History, instead of doing nothing', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(toast, 'warning').mockImplementation(() => 'id')
+    seed('01HISTORYPRUNED00000000000')
+    renderWithProviders(<WorkspacePage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Load into Run: GET List users' }))
+
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('That send is no longer in History.'))
+    expect(useUIStore.getState().activeTabId).toBe(ep1.id)
+    expect(useUIStore.getState().pendingSendLoad).toBeNull()
+    warn.mockRestore()
+  })
+
+  it("lists only the selected project's sends, all of them, and collapses", async () => {
+    const user = userEvent.setup()
+    seed(historyRow.id)
+    const sendOf = (n: number, project: string) => ({
+      id: `01SEND${project}${n}`, endpointId: ep1.id, projectId: project, method: 'GET' as const, name: `${project} send ${n}`,
+      url: 'https://api.example.com/v1/users', status: 200, sentAt: new Date().toISOString(), environmentName: null,
+    })
+    useUIStore.setState({
+      recentSends: [...Array.from({ length: 8 }, (_, i) => sendOf(i + 1, projectId)), sendOf(1, 'other-project')],
+    })
+    renderWithProviders(<WorkspacePage />)
+
+    const region = await screen.findByRole('region', { name: 'My recent sends' })
+    expect(within(region).getAllByRole('button', { name: /^Load into Run/ })).toHaveLength(8)
+    expect(within(region).queryByText('other-project send 1')).not.toBeInTheDocument()
+
+    await user.click(within(region).getByRole('button', { name: /My recent sends/ }))
+    expect(within(region).queryAllByRole('button', { name: /^Load into Run/ })).toHaveLength(0)
+  })
+
+  it('shows no list when every send belongs to another project', async () => {
+    seed(historyRow.id)
+    useUIStore.setState({ recentSends: [{ ...useUIStore.getState().recentSends[0], projectId: 'other-project' }] })
+    renderWithProviders(<WorkspacePage />)
+    await screen.findByRole('combobox', { name: 'HTTP method' }).catch(() => undefined)
+
+    expect(screen.queryByRole('region', { name: 'My recent sends' })).not.toBeInTheDocument()
+  })
+
+  it('offers a retry when the endpoint History cannot be read and clears the pending load', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(toast, 'warning').mockImplementation(() => 'id')
+    seed(historyRow.id)
+    server.use(
+      http.get('http://localhost:8000/api/endpoints/:endpointId/history', () => HttpResponse.json({ message: 'nope' }, { status: 500 })),
+    )
+    renderWithProviders(<WorkspacePage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Load into Run: GET List users' }))
+
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('History unavailable', expect.objectContaining({ action: expect.objectContaining({ label: 'Retry' }) })), { timeout: 8000 })
+    expect(useUIStore.getState().pendingSendLoad).toBeNull()
+    warn.mockRestore()
+  })
+
+  it('says the endpoint no longer exists when its tab closes itself, and clears the pending load', async () => {
+    const user = userEvent.setup()
+    const warn = vi.spyOn(toast, 'warning').mockImplementation(() => 'id')
+    seed(historyRow.id)
+    useUIStore.setState({ recentSends: [{ ...useUIStore.getState().recentSends[0], endpointId: 'missing-endpoint' }] })
+    renderWithProviders(<WorkspacePage />)
+
+    await user.click(await screen.findByRole('button', { name: 'Load into Run: GET List users' }))
+
+    await waitFor(() => expect(warn).toHaveBeenCalledWith('That endpoint no longer exists.'), { timeout: 8000 })
+    expect(useUIStore.getState().pendingSendLoad).toBeNull()
+    warn.mockRestore()
+  })
+})

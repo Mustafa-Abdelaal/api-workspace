@@ -42,6 +42,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useRestoreFromHistory } from '@/hooks/useRestoreFromHistory'
+import { RecentSendsList } from '@/components/workspace/RecentSendsList'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import type { RequestChangeLine, RequestSnapshot } from '@/lib/requestChanges'
 import { useExecutionStore, type TabExecution } from '@/stores/executionStore'
@@ -678,6 +679,72 @@ export function WorkspacePage() {
     executionAtLoad: TabExecution | undefined
   } | null>(null)
   const activeTabExecution = useExecutionStore((s) => s.tabs[activeTab?.id ?? ''])
+
+  /** History's "Load into Run" (the History view's row action and a "My recent sends" row share it). */
+  function loadEntryIntoRun(entry: JournalEntry) {
+    if (!activeTab) return
+    const result = restoreFromHistory(entry)
+    if (!result) {
+      // The endpoint is still loading its journal — can't rebase onto it yet.
+      toast.warning('Endpoint still loading. Try again.')
+      return
+    }
+    // Read here (in the click handler, not render) so a later Send can clear the marks.
+    const execution = useExecutionStore.getState().tabs[activeTab.id]
+    const pathWarnings: string[] = []
+    if (!result.pathMatched) {
+      pathWarnings.push('This request was sent to a different path than the endpoint has now; it was loaded with the current path.')
+    }
+    if (result.pathVariablesChanged) {
+      pathWarnings.push("A variable in this endpoint's path has a different value now than when this was sent, so Send will go to the new address.")
+    }
+    const kept = result.lines.filter((line) => line.kind === 'kept')
+    const changed = result.lines.length - kept.length
+    if (changed === 0 && pathWarnings.length === 0) {
+      // A load that changes nothing still says so (and why), never a silent return to the same screen.
+      setHistoryLoad(null)
+      toast.info(kept.length > 0 ? 'Loaded. Hidden values were kept.' : 'Loaded. Nothing changed.')
+    } else {
+      setHistoryLoad({ tabId: activeTab.id, before: result.before, kept, pathWarnings, executionAtLoad: execution })
+    }
+    setViewMode('run')
+  }
+
+  // A "My recent sends" row opened its endpoint's tab and left the send to load here: once that tab is active
+  // and its endpoint is loaded, find the entry in the endpoint's server history (it keeps 50 per endpoint, so
+  // it may be gone) and load it. Every outcome clears the request, so a click never does nothing.
+  const pendingSendLoad = useUIStore((s) => s.pendingSendLoad)
+  const setPendingSendLoad = useUIStore((s) => s.setPendingSendLoad)
+  const pendingLoadHistory = useRequestHistoryList(pendingSendLoad?.endpointId)
+  const loadAgain = (pending: NonNullable<typeof pendingSendLoad>) => setPendingSendLoad(pending)
+  const pendingLoadTabActive = activeTab?.type === 'endpoint' && activeTab.endpointId === pendingSendLoad?.endpointId
+  useEffect(() => {
+    if (!pendingSendLoad) return
+    if (!pendingLoadTabActive) {
+      setPendingSendLoad(null)
+      // Only a tab that closed itself means the endpoint is gone; a user who moved to another tab just
+      // cancels the load.
+      const tabStillOpen = openTabs.some((t) => t.type === 'endpoint' && t.endpointId === pendingSendLoad.endpointId)
+      if (!tabStillOpen) toast.warning('That endpoint no longer exists.')
+      return
+    }
+    if (!activeEndpoint || !pendingLoadHistory.isSuccess || pendingLoadHistory.isFetching) {
+      if (pendingLoadHistory.isError) {
+        setPendingSendLoad(null)
+        toast.warning('History unavailable', { action: { label: 'Retry', onClick: () => loadAgain(pendingSendLoad) } })
+      }
+      return
+    }
+    setPendingSendLoad(null)
+    const entry = pendingLoadHistory.data.find((e) => e.id === pendingSendLoad.entryId)
+    if (!entry) {
+      toast.warning('That send is no longer in History.')
+      return
+    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- hands a click's pending request to the freshly loaded tab; there is no event handler to run it in
+    loadEntryIntoRun(entry)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- loadEntryIntoRun is re-created each render; the effect runs on the inputs below
+  }, [pendingSendLoad, pendingLoadTabActive, openTabs, activeEndpoint, pendingLoadHistory.isSuccess, pendingLoadHistory.isFetching, pendingLoadHistory.isError, pendingLoadHistory.data])
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
   const [isEndpointModalOpen, setIsEndpointModalOpen] = useState(false)
 
@@ -878,6 +945,9 @@ export function WorkspacePage() {
           <ProjectPanel />
           {selectedProjectId && (
             <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
+          )}
+          {selectedProjectId && (
+            <RecentSendsList projectId={selectedProjectId} />
           )}
           {selectedProjectId && (
             <ScenarioSuitePanel projectId={selectedProjectId} />
@@ -1206,33 +1276,7 @@ export function WorkspacePage() {
                       endpointId={activeTab?.endpointId}
                       credentialKeys={activeEndpointCredentialKeys}
                       onOpenInTab={activeTab ? openHistoryRowInTab : undefined}
-                      onLoadIntoRun={activeTab ? (entry) => {
-                        const result = restoreFromHistory(entry)
-                        if (!result) {
-                          // The endpoint is still loading its journal — can't rebase onto it yet.
-                          toast.warning('Endpoint still loading. Try again.')
-                          return
-                        }
-                        // Read here (in the click handler, not render) so a later Send can clear the marks.
-                        const execution = useExecutionStore.getState().tabs[activeTab.id]
-                        const pathWarnings: string[] = []
-                        if (!result.pathMatched) {
-                          pathWarnings.push('This request was sent to a different path than the endpoint has now; it was loaded with the current path.')
-                        }
-                        if (result.pathVariablesChanged) {
-                          pathWarnings.push("A variable in this endpoint's path has a different value now than when this was sent, so Send will go to the new address.")
-                        }
-                        const kept = result.lines.filter((line) => line.kind === 'kept')
-                        const changed = result.lines.length - kept.length
-                        if (changed === 0 && pathWarnings.length === 0) {
-                          // A load that changes nothing still says so (and why), never a silent return to the same screen.
-                          setHistoryLoad(null)
-                          toast.info(kept.length > 0 ? 'Loaded. Hidden values were kept.' : 'Loaded. Nothing changed.')
-                        } else {
-                          setHistoryLoad({ tabId: activeTab.id, before: result.before, kept, pathWarnings, executionAtLoad: execution })
-                        }
-                        setViewMode('run')
-                      } : undefined}
+                      onLoadIntoRun={activeTab ? loadEntryIntoRun : undefined}
                     />
                   )}
                 </div>

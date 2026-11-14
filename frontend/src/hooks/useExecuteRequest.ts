@@ -16,7 +16,7 @@ import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { originKeyOf, ownTokenAuth, replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
 import type { AddressNote, HistoryAuthMode } from '@/lib/historySettings'
-import type { EndpointAuthType } from '@/types/endpoint'
+import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
@@ -684,7 +684,24 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         duration_ms: result.response.durationMs,
         ...(sentLoginName ? { auth_login_name: sentLoginName } : {}),
       }).then(
-        () => saveSettled('saved'),
+        (entry) => {
+          saveSettled('saved')
+          // "My recent sends": a light client-side record (never headers, bodies or credentials) keyed by
+          // the saved entry's id, so Load into Run can find the full, masked entry again.
+          if (entry && selectedProjectId) {
+            useUIStore.getState().recordRecentSend({
+              id: entry.id,
+              endpointId,
+              projectId: selectedProjectId,
+              method: request.method as HttpMethod,
+              name: endpointName ?? shared.url,
+              url: shared.url,
+              status: result.response.status,
+              sentAt: entry.timestamp,
+              environmentName: governingEnvironment?.name ?? null,
+            })
+          }
+        },
         () => saveSettled('failed'),
       )
     } else {

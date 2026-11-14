@@ -309,6 +309,58 @@ function _persistRecents(recents: RecentEndpoint[]): void {
 
 const _restoredRecents = _readPersistedRecents(_activeUserId)
 
+// ── My recent sends (UX-postman-history-global, option B) ───────────────────────
+// A light, client-side list of the requests this user sent from an endpoint tab, so
+// Search everywhere and the sidebar can reload one into Run. Namespaced by user id like
+// Recents. Only the redacted shared URL and a few labels are kept here: never headers,
+// bodies or credentials (the full request is re-read from the endpoint's own server
+// history, which masks secrets, when the user loads it). Server history keeps 50 per
+// endpoint, so a send can be gone by the time it is loaded (the load then says so).
+
+const SENDS_KEY = 'postboy:recent-sends'
+export const RECENT_SENDS_CAP = 12
+
+export interface RecentSend {
+  /** The server history entry's id: what Load into Run matches on. */
+  id: string
+  endpointId: string
+  projectId: string
+  method: HttpMethod
+  /** Endpoint name at send time (denormalized, like RecentEndpoint). */
+  name: string
+  /** The redacted (shared) URL. */
+  url: string
+  status: number
+  /** ISO timestamp of the send. */
+  sentAt: string
+  environmentName: string | null
+}
+
+function _sendsStorageKey(userId: string | null): string {
+  return `${SENDS_KEY}:${userId ?? '__anonymous__'}`
+}
+
+function _readPersistedSends(userId: string | null): RecentSend[] {
+  try {
+    const raw = localStorage.getItem(_sendsStorageKey(userId))
+    return raw ? (JSON.parse(raw) as RecentSend[]) : []
+  } catch {
+    return []
+  }
+}
+
+function _persistSends(sends: RecentSend[]): void {
+  localStorage.setItem(_sendsStorageKey(_activeUserId), JSON.stringify(sends))
+}
+
+const _restoredSends = _readPersistedSends(_activeUserId)
+
+/** A send the user asked to load into Run: consumed by WorkspacePage once the endpoint's tab is active. */
+export interface PendingSendLoad {
+  entryId: string
+  endpointId: string
+}
+
 // ── Favorite (pinned) endpoints ────────────────────────────────────────────────
 // Namespaced by user id, same rationale and pattern as Recents above (2026-08-20
 // UX audit §21 "Recents + favourites") — unlike Recents, never auto-evicted: a
@@ -655,6 +707,16 @@ interface TabState {
   /** Records (or moves-to-front) an endpoint in the recents list. Call alongside
    *  `openTab` wherever an endpoint is opened by the user's own action. */
   recordRecentEndpoint: (entry: RecentEndpoint) => void
+
+  /** The user's own latest sends, newest first, capped at `RECENT_SENDS_CAP` (client-side only). */
+  recentSends: RecentSend[]
+
+  /** Records a send; an entry with the same id replaces the older one. */
+  recordRecentSend: (send: RecentSend) => void
+
+  /** A recent send waiting to be loaded into its endpoint's Run view (set when its tab is opened). */
+  pendingSendLoad: PendingSendLoad | null
+  setPendingSendLoad: (load: PendingSendLoad | null) => void
 
   /** Endpoints the user has explicitly starred, in pin order. Unlike `recentEndpoints`,
    *  never auto-evicted — there's no cap on how many an endpoint a user can pin. */
@@ -1211,6 +1273,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     _persistRecents(next)
     set({ recentEndpoints: next })
   },
+
+  recentSends: _restoredSends,
+
+  recordRecentSend: (send) => {
+    const deduped = get().recentSends.filter((r) => r.id !== send.id)
+    const next = [send, ...deduped].slice(0, RECENT_SENDS_CAP)
+    _persistSends(next)
+    set({ recentSends: next })
+  },
+
+  pendingSendLoad: null,
+  setPendingSendLoad: (load) => set({ pendingSendLoad: load }),
 
   favoriteEndpoints: _restoredFavorites,
 
@@ -2359,6 +2433,8 @@ export function loadUIStoreForUser(userId: string): void {
     activeTabId,
     selectedProjectId: _projectIdForTab(openTabs, activeTabId),
     recentEndpoints: _readPersistedRecents(userId),
+    recentSends: _readPersistedSends(userId),
+    pendingSendLoad: null,
     favoriteEndpoints: _readPersistedFavorites(userId),
     recentSearchQueries: _readPersistedRecentSearches(userId),
     contractHealthLastViewedAt: _readPersistedContractHealthLastViewed(userId),
@@ -2389,6 +2465,8 @@ export function clearSessionOnLogout(): void {
     selectedProjectId: null,
     activeEnvironmentId: null,
     recentEndpoints: [],
+    recentSends: [],
+    pendingSendLoad: null,
     favoriteEndpoints: [],
     recentSearchQueries: [],
     contractHealthLastViewedAt: {},
@@ -2492,6 +2570,8 @@ export function resetUIStore() {
     requestResponseSplit: null,
     fieldColumnWidths: { request: {}, response: {} },
     recentEndpoints: [],
+    recentSends: [],
+    pendingSendLoad: null,
     favoriteEndpoints: [],
     recentSearchQueries: [],
     contractHealthLastViewedAt: {},

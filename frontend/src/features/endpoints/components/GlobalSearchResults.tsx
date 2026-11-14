@@ -108,6 +108,9 @@ export function SearchResultRow({
   preview,
   context,
   typeLabel,
+  trailing,
+  title,
+  ariaLabel,
   onClick,
   ariaCurrent,
 }: {
@@ -117,6 +120,10 @@ export function SearchResultRow({
   preview?: string
   context?: string
   typeLabel?: string
+  /** Extra content at the end of the first line (a status and time, for a send). */
+  trailing?: ReactNode
+  title?: string
+  ariaLabel?: string
   onClick: () => void
   ariaCurrent?: 'true' | 'false'
 }) {
@@ -126,11 +133,14 @@ export function SearchResultRow({
       className="w-full min-h-7 px-1.5 py-1 flex flex-col gap-0.5 rounded-sm text-left hover:bg-accent/60 focus:outline-none focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
       onClick={onClick}
       aria-current={ariaCurrent}
+      aria-label={ariaLabel}
+      title={title}
     >
       <span className="w-full flex items-center gap-1.5">
         {icon}
         <span className={`min-w-0 flex-1 truncate text-xs ${mono ? 'font-mono' : ''}`}>{label}</span>
         {typeLabel && <span className="shrink-0 text-[10px] text-muted-foreground">{typeLabel}</span>}
+        {trailing}
       </span>
       {(preview || context) && (
         <span className="w-full min-w-0 flex items-center gap-1.5 pl-6 text-[10px] text-muted-foreground">

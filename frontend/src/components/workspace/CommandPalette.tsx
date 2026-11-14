@@ -4,13 +4,16 @@ import { toast } from 'sonner'
 import { ArrowLeft, Braces, History, KeyRound } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { MethodBadge } from '@/components/MethodBadge'
-import { useUIStore, type RecentEndpoint } from '@/lib/store'
+import { useUIStore, type RecentEndpoint, type RecentSend } from '@/lib/store'
 import { activateEnvironment } from '@/features/variables/api'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import { environmentListQueryKey, useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useLoginSwitch } from '@/hooks/useLoginSwitch'
+import { useLoadRecentSend } from '@/hooks/useLoadRecentSend'
+import { formatRelativeTime } from '@/lib/formatTime'
+import { sendStatusClass, sendTooltip } from '@/lib/recentSends'
 import { activeLoginOf } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
@@ -37,6 +40,7 @@ interface CommandPaletteProps {
 
 /** How many recently opened endpoints the empty palette lists. */
 const RECENTS_SHOWN = 5
+const SENDS_SHOWN = 5
 
 const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide'
 
@@ -71,6 +75,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const hasClosedTab = useUIStore((s) => s.recentlyClosed.length > 0)
   const recentEndpoints = useUIStore((s) => s.recentEndpoints)
   const recordRecentEndpoint = useUIStore((s) => s.recordRecentEndpoint)
+  const recentSends = useUIStore((s) => s.recentSends)
+  const loadRecentSend = useLoadRecentSend()
   const openResourceFieldManager = useUIStore((s) => s.openResourceFieldManager)
   const activeScenarioSuiteId = useUIStore((s) => s.activeScenarioSuiteId)
   const setActiveScenarioSuiteId = useUIStore((s) => s.setActiveScenarioSuiteId)
@@ -172,6 +178,12 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     close(false)
   }
 
+  function handleRecentSendSelect(send: RecentSend) {
+    loadRecentSend(send)
+    skipFocusReturnRef.current = true
+    close(false)
+  }
+
   function handleResourceSelect(resource: Resource, project: Project) {
     setSelectedProject(project.id)
     openResourceFieldManager(resource.id)
@@ -255,6 +267,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     handleResultListKeyDown(e, { onExitToInput: () => inputRef.current?.focus(), onClose: () => close(false) })
 
   const projectNames = new Map((projects ?? []).map((p) => [p.id, p.name]))
+  const sends = recentSends.filter((r) => projects === undefined || projectNames.has(r.projectId)).slice(0, SENDS_SHOWN)
   const recents = recentEndpoints.filter((r) => projects === undefined || projectNames.has(r.projectId)).slice(0, RECENTS_SHOWN)
 
   const environmentMatches = environments
@@ -359,6 +372,31 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                 preview={recent.name !== recent.path ? recent.path : undefined}
                 context={projectNames.get(recent.projectId)}
                 onClick={() => handleRecentSelect(recent)}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {sends.length > 0 && (
+        <div className="px-1 py-1.5 flex flex-col gap-1">
+          <span className={SECTION_LABEL}>My recent sends</span>
+          <div className="flex flex-col gap-0.5">
+            {sends.map((send) => (
+              <SearchResultRow
+                key={send.id}
+                icon={<MethodBadge method={send.method} />}
+                label={send.name}
+                context={projectNames.get(send.projectId)}
+                title={sendTooltip(send)}
+                ariaLabel={`Load into Run: ${send.method} ${send.name}`}
+                trailing={(
+                  <>
+                    <span className={`shrink-0 text-[10px] font-mono ${sendStatusClass(send.status)}`}>{send.status || '—'}</span>
+                    <span className="shrink-0 text-[10px] text-muted-foreground">{formatRelativeTime(send.sentAt)}</span>
+                  </>
+                )}
+                onClick={() => handleRecentSendSelect(send)}
               />
             ))}
           </div>

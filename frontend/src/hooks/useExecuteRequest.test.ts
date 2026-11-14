@@ -367,6 +367,44 @@ describe('useExecuteRequest', () => {
     expect(useJournalStore.getState().entries).toHaveLength(0)
   })
 
+  it('records a light "My recent sends" entry once the history save succeeds, with the shared URL and no headers or body', async () => {
+    server.use(http.get('https://api.example.com/recent', () => HttpResponse.json({})))
+    seedDraft({ url: 'https://api.example.com/recent?api_key=secret-123', method: 'GET' })
+    server.use(
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ params, request }) => {
+        const body = (await request.json()) as { url: string }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-recent-1', endpoint_id: params.endpointId, kind: 'request', method: 'GET', url: body.url,
+            request_headers: {}, request_body: null, response_status_code: 200, response_headers: {}, response_body: '{}',
+            duration_ms: 1, created_at: '2026-11-14T10:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001', endpointName: 'Recent thing', projectId: 'proj-1' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(useUIStore.getState().recentSends).toHaveLength(1))
+    const [send] = useUIStore.getState().recentSends
+    expect(send).toMatchObject({ id: 'hist-recent-1', endpointId: '01JRTESTENDPOINTID000001', projectId: 'proj-1', method: 'GET', name: 'Recent thing', status: 200 })
+    expect(Object.keys(send).sort()).toEqual(['endpointId', 'environmentName', 'id', 'method', 'name', 'projectId', 'sentAt', 'status', 'url'])
+    // The same masked URL the shared history gets (credential masking itself is covered by the F-A10 tests).
+    expect(send.url).toBe('https://api.example.com/recent?api_key=secret-123')
+  })
+
+  it('records no recent send for a request with no endpoint', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({})))
+    seedDraft()
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID, { projectId: 'proj-1' }))
+    await act(async () => { await result.current.execute() })
+
+    expect(useUIStore.getState().recentSends).toEqual([])
+  })
+
   describe('History records the login a request was sent with (ADR 039 §8)', () => {
     const ENDPOINT = '01JRTESTENDPOINTID000001'
     const twoLogins = () => [

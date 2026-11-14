@@ -62,6 +62,8 @@ function renderPalette(open = true) {
     openScenarioSuiteTrigger: 0,
     isCreatingProject: false,
     recentEndpoints: [],
+    recentSends: [],
+    pendingSendLoad: null,
     sendActiveRequestTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,
     globalVariablesPanelOpen: false,
@@ -128,6 +130,27 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
 
     expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
     expect(useUIStore.getState().activeTabId).toBe('ep-recent')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('lists "My recent sends" when the query is empty and opens the endpoint with the send pending on click', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    useUIStore.setState({
+      recentSends: [{
+        id: 'hist-1', endpointId: 'ep-sent', projectId: projectB.id, method: 'POST', name: 'Create widget',
+        url: 'https://api.example.com/widgets', status: 201, sentAt: new Date().toISOString(), environmentName: 'Staging',
+      }],
+    })
+    expect(await screen.findByText('My recent sends')).toBeInTheDocument()
+    const row = screen.getByRole('button', { name: 'Load into Run: POST Create widget' })
+    expect(row).toHaveTextContent('201')
+    expect(row).toHaveAttribute('title', expect.stringContaining('Staging'))
+    await user.click(row)
+
+    expect(useUIStore.getState().selectedProjectId).toBe(projectB.id)
+    expect(useUIStore.getState().activeTabId).toBe('ep-sent')
+    expect(useUIStore.getState().pendingSendLoad).toEqual({ entryId: 'hist-1', endpointId: 'ep-sent' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 

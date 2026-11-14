@@ -13,7 +13,7 @@ import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { newStepDraft } from '@/lib/stepDraft'
 import type { JournalEntry } from '@/types/execution'
 import type { Field } from '@/types/field'
-import type { FavoriteEndpoint, RecentEndpoint } from './store'
+import type { FavoriteEndpoint, RecentEndpoint, RecentSend } from './store'
 
 function makeEntry(overrides: Partial<JournalEntry> = {}): JournalEntry {
   return {
@@ -1393,5 +1393,73 @@ describe('triggerRunActiveScenarioSuite (UX-workflow-run-shortcut-target)', () =
     useUIStore.getState().openTab({ type: 'endpoint', id: '01EP', endpointId: '01EP', projectId: '01PR' })
     useUIStore.getState().triggerRunActiveScenarioSuite()
     expect(useUIStore.getState().runScenarioSuiteTargetId).toBe('01SUITE-A')
+  })
+})
+
+// "My recent sends" (UX-postman-history-global): a light client-side list, capped, deduped by the
+// server history entry's id and kept per user, so one person's sends never show for another.
+describe('recentSends', () => {
+  beforeEach(() => {
+    resetUIStore()
+  })
+
+  function makeSend(overrides: Partial<RecentSend> = {}): RecentSend {
+    return {
+      id: crypto.randomUUID(),
+      endpointId: 'ep-1',
+      projectId: 'proj-1',
+      method: 'GET',
+      name: 'List tasks',
+      url: 'https://api.example.com/tasks',
+      status: 200,
+      sentAt: '2026-11-14T10:00:00.000Z',
+      environmentName: 'Staging',
+      ...overrides,
+    }
+  }
+
+  it('records the newest send first and persists it', () => {
+    const a = makeSend({ id: 'h1' })
+    const b = makeSend({ id: 'h2' })
+    useUIStore.getState().recordRecentSend(a)
+    useUIStore.getState().recordRecentSend(b)
+
+    expect(useUIStore.getState().recentSends).toEqual([b, a])
+    expect(JSON.parse(localStorage.getItem('postboy:recent-sends:__anonymous__') ?? '[]')).toEqual([b, a])
+  })
+
+  it('replaces a send recorded again with the same entry id instead of duplicating it', () => {
+    useUIStore.getState().recordRecentSend(makeSend({ id: 'h1', status: 500 }))
+    useUIStore.getState().recordRecentSend(makeSend({ id: 'h2' }))
+    useUIStore.getState().recordRecentSend(makeSend({ id: 'h1', status: 200 }))
+
+    const sends = useUIStore.getState().recentSends
+    expect(sends.map((x) => x.id)).toEqual(['h1', 'h2'])
+    expect(sends[0].status).toBe(200)
+  })
+
+  it('caps the list at 12 sends, dropping the oldest', () => {
+    for (let i = 0; i < 13; i++) useUIStore.getState().recordRecentSend(makeSend({ id: 'h' + i }))
+
+    const sends = useUIStore.getState().recentSends
+    expect(sends).toHaveLength(12)
+    expect(sends[0].id).toBe('h12')
+    expect(sends.find((x) => x.id === 'h0')).toBeUndefined()
+  })
+
+  it("keeps each user's sends apart across login, logout and a second login", () => {
+    loadUIStoreForUser('user-a')
+    useUIStore.getState().recordRecentSend(makeSend({ id: 'a1' }))
+
+    loadUIStoreForUser('user-b')
+    expect(useUIStore.getState().recentSends).toEqual([])
+    useUIStore.getState().recordRecentSend(makeSend({ id: 'b1' }))
+
+    clearSessionOnLogout()
+    expect(useUIStore.getState().recentSends).toEqual([])
+    expect(useUIStore.getState().pendingSendLoad).toBeNull()
+
+    loadUIStoreForUser('user-a')
+    expect(useUIStore.getState().recentSends.map((x) => x.id)).toEqual(['a1'])
   })
 })
