@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { QueryObserver, type QueryClient } from '@tanstack/react-query'
@@ -97,6 +97,34 @@ describe('TopBar', () => {
     expect(screen.queryByRole('textbox', { name: /search everywhere/i })).not.toBeInTheDocument()
     useUIStore.getState().triggerCommandPalette()
     expect(await screen.findByRole('textbox', { name: /search everywhere/i })).toBeInTheDocument()
+  })
+
+  it('shows the visible word Import on the Import / Export button', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Import / Export' })).toHaveTextContent('Import')
+  })
+
+  it('opens the import entrypoint dialog when importEntrypointTrigger is bumped externally', async () => {
+    renderTopBar()
+    expect(screen.queryByText('Import a Collection or OpenAPI File')).not.toBeInTheDocument()
+    act(() => {
+      useUIStore.getState().triggerImportEntrypoint()
+    })
+    expect(await screen.findByText('Import a Collection or OpenAPI File')).toBeInTheDocument()
+  })
+
+  it('does not reopen the import dialog on remount after a previous bump', async () => {
+    const first = renderTopBar()
+    act(() => {
+      useUIStore.getState().triggerImportEntrypoint()
+    })
+    expect(await screen.findByText('Import a Collection or OpenAPI File')).toBeInTheDocument()
+    first.unmount()
+
+    renderTopBar()
+    // Give the effect a chance to run.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByText('Import a Collection or OpenAPI File')).not.toBeInTheDocument()
   })
 
   // ── Persistent unresolved-variable indicator (2026-08-20 UX audit P2-11 remainder) ──

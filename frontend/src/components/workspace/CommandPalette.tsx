@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore, type RecentEndpoint } from '@/lib/store'
 import { activateEnvironment } from '@/features/variables/api'
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import { environmentListQueryKey, useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
@@ -80,6 +81,8 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const focusGlobalVariable = useUIStore((s) => s.focusGlobalVariable)
   const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
+  const triggerImportEntrypoint = useUIStore((s) => s.triggerImportEntrypoint)
+  const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const recentSearchQueries = useUIStore((s) => s.recentSearchQueries)
   const recordRecentSearchQuery = useUIStore((s) => s.recordRecentSearchQuery)
   const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
@@ -123,6 +126,9 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           label: 'Switch login',
           detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${shownLoginArea.name}` : selectedProject.name,
         }]
+      : []),
+    ...(selectedProject
+      ? [{ id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name }]
       : []),
     ...BASE_ACTIONS,
   ]
@@ -215,6 +221,14 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     }
     if (actionId === 'toggle-theme') toggleTheme()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
+    else if (actionId === 'import-postman') triggerImportEntrypoint()
+    else if (actionId === 'import-curl') setCurlImportDialogOpen(true)
+    else if (actionId === 'export-postman') {
+      if (!selectedProject) return
+      void downloadPostmanExport(selectedProject)
+        .then((r) => toast.success(`Exported ${r.fileName}`))
+        .catch(() => toast.error('Export failed'))
+    }
     else if (actionId === 'send-request') {
       if (activeTab) triggerSendActiveRequest(activeTab.id)
     }

@@ -387,7 +387,7 @@ describe('WorkspacePage', () => {
 
     expect(useUIStore.getState().scenarioPanelTrigger).toBe(before + 1)
     // (The top bar's own menu button is now labelled "Import / Export", so check the card itself rather than the top bar.)
-    expect(screen.getByText('Import').closest('button')).toBeNull()
+    expect(screen.getByText('Import', { selector: 'p' }).closest('button')).toBeNull()
   })
 
   it('a member who cannot edit sees the New Endpoint card as text, not a button', async () => {

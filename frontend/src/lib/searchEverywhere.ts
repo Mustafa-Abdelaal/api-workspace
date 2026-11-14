@@ -9,6 +9,9 @@ export type GlobalSearchActionId =
   | 'toggle-theme'
   | 'open-shortcuts'
   | 'new-project'
+  | 'import-postman'
+  | 'import-curl'
+  | 'export-postman'
   | 'send-request'
   | 'run-workflow'
   | 'switch-environment'
@@ -32,6 +35,8 @@ export type VariableSearchHit =
  *  when they would do something. */
 export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'new-project', label: 'New project' },
+  { id: 'import-postman', label: 'Import Postman / OpenAPI' },
+  { id: 'import-curl', label: 'Import cURL' },
   { id: 'toggle-theme', label: 'Toggle theme' },
   { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
 ]

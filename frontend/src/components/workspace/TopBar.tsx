@@ -132,6 +132,16 @@ export function TopBar() {
     setCommandPaletteOpen(true)
   }, [commandPaletteTrigger])
   const [entrypointOpen, setEntrypointOpen] = useState(false)
+  const importEntrypointTrigger = useUIStore((s) => s.importEntrypointTrigger)
+  // Remember the counter value seen at mount so a route-change remount (which re-runs
+  // this effect) does not reopen the dialog for a bump that already happened.
+  const seenImportTrigger = useRef(importEntrypointTrigger)
+  useEffect(() => {
+    if (importEntrypointTrigger === seenImportTrigger.current) return
+    seenImportTrigger.current = importEntrypointTrigger
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
+    setEntrypointOpen(true)
+  }, [importEntrypointTrigger])
   const [importOpen, setImportOpen] = useState(false)
   const [importFiles, setImportFiles] = useState<File[] | null>(null)
   const importMounted = useOpenedOnce(importOpen)
@@ -354,6 +364,7 @@ export function TopBar() {
               aria-label="Import / Export"
               title="Import / Export">
               <Upload size={14} />
+              <span className="text-xs">Import</span>
               <ChevronDown size={10} />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="min-w-[180px]">

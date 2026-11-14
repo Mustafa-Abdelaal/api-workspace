@@ -27,6 +27,15 @@ import { URLBar } from '@/features/request/components/URLBar'
 const API = 'http://localhost:8000/api'
 const [projectA, projectB] = mockProjects
 
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+
+vi.mock('@/lib/downloadPostmanExport', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/downloadPostmanExport')>()
+  return { ...actual, downloadPostmanExport: vi.fn() }
+})
+
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
+
 const mockEnvironment = {
   id: 'env-in-beta',
   project_id: projectB.id,
@@ -44,6 +53,7 @@ function renderPalette(open = true) {
     requestDrafts: {},
     theme: 'dark',
     shortcutsDialogTrigger: 0,
+    importEntrypointTrigger: 0,
     recentSearchQueries: [],
     selectedProjectId: null,
     activeEnvironmentId: null,
@@ -85,6 +95,8 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     renderPalette(true)
     expect(screen.getByText('Commands')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /new project/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /import postman \/ openapi/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /import curl/i })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /send request/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /run workflow/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /switch environment/i })).not.toBeInTheDocument()
@@ -387,6 +399,53 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
 
     expect(useUIStore.getState().theme).toBe('light')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('lists Import Postman / OpenAPI and Import cURL when typing "import"', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'import')
+    expect(await screen.findByRole('button', { name: /import postman \/ openapi/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /import curl/i })).toBeInTheDocument()
+  })
+
+  it('selecting Import Postman / OpenAPI bumps the entrypoint trigger and closes', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'import')
+    await user.click(await screen.findByRole('button', { name: /import postman \/ openapi/i }))
+    expect(useUIStore.getState().importEntrypointTrigger).toBe(1)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('selecting Import cURL opens the cURL import dialog', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'curl')
+    await user.click(await screen.findByRole('button', { name: /import curl/i }))
+    expect(useUIStore.getState().curlImportDialogOpen).toBe(true)
+  })
+
+  it('Export to Postman downloads and toasts success, or toasts failure', async () => {
+    const user = userEvent.setup()
+    vi.mocked(downloadPostmanExport).mockResolvedValue({ fileName: 'Shop API.postman_collection.json', endpointCount: 1, environmentNames: [] })
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))
+    const { onOpenChange } = renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectA.id })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /search everywhere/i })).toBeInTheDocument())
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'export')
+    await user.click(await screen.findByRole('button', { name: /export to postman/i }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Exported Shop API.postman_collection.json'))
+    expect(vi.mocked(downloadPostmanExport)).toHaveBeenCalledWith(projectA)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+
+    // rejected path
+    vi.mocked(downloadPostmanExport).mockRejectedValue(new Error('boom'))
+    vi.mocked(toast.success).mockClear()
+    vi.mocked(toast.error).mockClear()
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'export')
+    await user.click(await screen.findByRole('button', { name: /export to postman/i }))
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Export failed'))
   })
 
   it('selects a project result: opens its Settings tab', async () => {

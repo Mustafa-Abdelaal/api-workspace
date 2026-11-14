@@ -545,6 +545,10 @@ interface UIState {
   /** Bumped when a global search "Actions" result opens the keyboard-shortcuts reference — TopBar watches this and opens `ShortcutsDialog`, since that dialog's open state is local to TopBar. */
   shortcutsDialogTrigger: number
   triggerShortcutsDialog: () => void
+
+  /** Bumped when Search everywhere's "Import Postman / OpenAPI" command runs — TopBar watches this and opens the Import entrypoint dialog, since that dialog's open state is local to TopBar. */
+  importEntrypointTrigger: number
+  triggerImportEntrypoint: () => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -1161,6 +1165,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   shortcutsDialogTrigger: 0,
   triggerShortcutsDialog: () => set((s) => ({ shortcutsDialogTrigger: s.shortcutsDialogTrigger + 1 })),
+
+  importEntrypointTrigger: 0,
+  triggerImportEntrypoint: () => set((s) => ({ importEntrypointTrigger: s.importEntrypointTrigger + 1 })),
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
@@ -2350,6 +2357,7 @@ export function resetUIStore() {
     curlImportDialogOpen: false,
     isCreatingProject: false,
     shortcutsDialogTrigger: 0,
+    importEntrypointTrigger: 0,
     activeEnvironmentId: null,
     productionRunConfirmed: false,
     chainRules: {},

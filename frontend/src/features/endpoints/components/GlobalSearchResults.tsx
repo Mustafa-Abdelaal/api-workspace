@@ -11,6 +11,9 @@ import {
   Send,
   Settings,
   Sun,
+  Terminal,
+  Upload,
+  Download,
   Variable,
   Zap,
 } from 'lucide-react'
@@ -160,6 +163,12 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <ArrowLeftRight size={12} className={iconClass} />
     case 'switch-login':
       return <KeyRound size={12} className={iconClass} />
+    case 'import-postman':
+      return <Upload size={12} className={iconClass} />
+    case 'import-curl':
+      return <Terminal size={12} className={iconClass} />
+    case 'export-postman':
+      return <Download size={12} className={iconClass} />
   }
 }
 
