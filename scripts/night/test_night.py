@@ -890,6 +890,10 @@ class ClaudeDocsNote(unittest.TestCase):
         self.assertIsNone(night.extract_docs_note('- **Docs note (Important):** this is the blocker. It was denied.'))
         self.assertIsNone(night.extract_docs_note('Docs note: writing it was denied as a sensitive file\nPARKED: x'))
         self.assertIsNone(night.extract_docs_note('no note here'))
+        self.assertEqual(night.extract_docs_note('## Docs note\nSaved search now keeps the last query.\nDONE: x'),
+                         'Saved search now keeps the last query.')           # real notes may start with "Saved ..."
+        self.assertEqual(night.extract_docs_note('Docs note: Written replies show a Copy button; access denied banner stays.\nDONE: x'),
+                         'Written replies show a Copy button; access denied banner stays.')
         self.assertIsNone(night.extract_docs_note('## Docs note\nThe write was denied as a sensitive file.\nDONE: x'))
         self.assertIsNone(night.extract_docs_note('## Docs note\n- unchanged\nDONE: x'))
         # a blank line after the heading is not the end of the note; the bare words the prompt asks for are a heading
@@ -995,6 +999,70 @@ class Salvage(unittest.TestCase):
         rules = n.run['earlier_closes'][0]['rules']
         self.assertFalse(rules['committed'])
         self.assertIn('cut short by a salvage', rules['why'])
+
+    def test_a_close_that_died_during_the_rule_feedback_puts_the_rule_edits_back(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r.update(phase='closing', rules_dirty_before=['.idea/php.xml'])      # the step started; rules_changed never set
+        night.save(d / 'run.json', r)
+        night.Night(d).env.state(lambda s: s.update(main_dirty=['.idea/php.xml', 'docs/plans/AGENT.md', 'README.md']))
+        self.salvage(d, 'A', '--no-push')
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+        self.assertEqual(night.Night(d).env.main_dirty(), ['.idea/php.xml', 'README.md'])   # only the rule files go back
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertFalse(n.run['earlier_closes'][0]['rules']['committed'])
+
+    def test_a_rules_commit_that_went_through_before_the_close_died_counts_as_committed(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r.update(phase='closing', rules_dirty_before=[], rules_changed=['docs/plans/AGENT.md'],
+                 rules_main_before='an-older-main')                         # main has moved since: the commit happened
+        night.save(d / 'run.json', r)
+        self.salvage(d, 'A', '--no-push')
+        self.assertNotIn('restore-main docs/plans/AGENT.md', calls(d))
+        n = run_until(d)
+        self.assertTrue(n.run['earlier_closes'][0]['rules']['committed'])
+
+    def test_a_moved_main_with_a_rule_file_still_dirty_is_not_a_committed_rules_change(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r.update(phase='closing', rules_dirty_before=[], rules_changed=['docs/plans/AGENT.md'],
+                 rules_main_before='an-older-main')
+        night.save(d / 'run.json', r)
+        night.Night(d).env.state(lambda s: s.update(main_dirty=['docs/plans/AGENT.md', 'frontend/src/stray.tsx']))
+        out = self.salvage(d, 'A', '--no-push')
+        self.assertIn('restore-main docs/plans/AGENT.md', calls(d))
+        self.assertIn('still has uncommitted changes in frontend/src/stray.tsx', out)
+        n = run_until(d)
+        self.assertFalse(n.run['earlier_closes'][0]['rules']['committed'])
+
+    def test_a_salvage_on_an_open_run_says_no_push_only_applies_to_a_closing_run(self):
+        d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}, {'text': 'DONE: a', 'commit': True}]}})
+        r = night.load(d / 'run.json')
+        r['phase'] = 'running'
+        r.pop('close', None)
+        night.save(d / 'run.json', r)
+        out = self.salvage(d, 'A', '--no-push')
+        self.assertIn('--no-push only applies to a closing run', out)
+        self.assertIn('finish --no-push', out)
+
+    def test_a_docs_writer_or_item_step_still_running_blocks_the_salvage_too(self):
+        for holder in ('docs_job', 'item'):
+            d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
+            proc = subprocess.Popen(['python3', '-c', 'import time; time.sleep(30)', 'x.spec.json'])
+            self.addCleanup(proc.wait)
+            self.addCleanup(proc.kill)
+            r = night.load(d / 'run.json')
+            run = {'step': 'docs', 'pid': proc.pid, 'boot': night.boot_id(), 'spec': 'x.spec.json'}
+            if holder == 'docs_job':
+                r['docs_job'] = {'id': '_docs', 'running': run}
+            else:
+                night.save(d / 'items' / 'A' / 'item.json', dict(night.load(d / 'items' / 'A' / 'item.json'), running=run))
+            night.save(d / 'run.json', r)
+            with self.assertRaises(SystemExit) as e:
+                self.salvage(d, 'A')
+            self.assertIn('is still running', str(e.exception), holder)
 
     def test_a_close_step_still_running_blocks_the_salvage(self):
         d = self.parked({'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
@@ -1141,6 +1209,297 @@ def record_step(root, run, item, seq, step, seconds, ended=None, **result):
 class FakeTTY(io.StringIO):
     def isatty(self):
         return True
+
+
+class HoldBack(unittest.TestCase):
+    """Items planned to change the same code file are held back, and a Sonnet item is held on the files its planner's
+    brief names. 2026-11-14: a Sonnet item had no planned files, so it was never held, and two Workflow items that both
+    changed ScenarioSuiteEditView.tsx failed their tests after the second rebased onto the first. Everything else
+    runs side by side (an import-only rule was tried and dropped: it serialised a one-theme queue)."""
+
+    EDIT, STORE = ('frontend/src/features/scenarios/components/ScenarioSuiteEditView.tsx', 'frontend/src/lib/store.ts')
+
+    def concurrent(self, d):
+        seen = []
+        run_until(d, lambda n: seen.append({i['id'] for i in n.active() if i.get('running')
+                                            and i['running']['step'] in ('build', 'pickup')}) and False or
+                  all(i['state'] == 'landed' for i in n.items.values()))
+        return seen
+
+    def test_brief_names_resolve_to_files(self):
+        files = [self.EDIT, self.STORE, 'frontend/src/a/index.ts', 'frontend/src/b/index.ts', 'frontend/src/c/index.ts',
+                 'frontend/src/d/index.ts', 'docs/x.md']
+        text = ('Change `lib/store.ts` (2385 lines) and ScenarioSuiteEditView.tsx; new file NewThing.tsx; index.ts is '
+                'everywhere; docs/x.md')
+        self.assertEqual(night.resolve_touches(text, files), sorted([self.EDIT, self.STORE]))
+
+    def test_brief_names_with_the_at_alias_resolve(self):
+        files = [self.EDIT, self.STORE, 'frontend/src/other/store.ts']
+        self.assertEqual(night.resolve_touches('Import from `@/lib/store.ts` only', files), [self.STORE])
+
+    def test_items_changing_the_same_file_never_build_at_once_and_unrelated_ones_do(self):
+        d = make([{'id': 'A', 'touches': self.EDIT}, {'id': 'B', 'touches': f'{self.EDIT}, {self.STORE}'},
+                  {'id': 'C', 'touches': 'frontend/src/features/folders/FolderRow.tsx'}],
+                 {'A': {'build': [{'sleep': 0.6, 'commit': True}]}, 'C': {'build': [{'sleep': 0.6, 'commit': True}]}})
+        seen = self.concurrent(d)
+        self.assertFalse(any({'A', 'B'} <= s for s in seen))
+        self.assertTrue(any({'A', 'C'} <= s for s in seen))           # unrelated: side by side
+        self.assertIn(f'waits for A: both change {self.EDIT}', (d / 'events.log').read_text())
+
+    def test_a_file_that_one_imports_from_the_other_holds_nothing(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/features/scenarios/components/EndpointPicker.tsx'},
+                  {'id': 'B', 'touches': self.EDIT}],
+                 {'A': {'build': [{'sleep': 0.6, 'commit': True}]}, 'B': {'build': [{'sleep': 0.6, 'commit': True}]}})
+        self.assertTrue(any({'A', 'B'} <= s for s in self.concurrent(d)))
+
+    def test_a_sonnet_item_gets_planned_files_from_its_brief_and_is_held_like_any_other(self):
+        brief = 'FIT: sonnet\n8 code files\nChange `lib/store.ts` and ScenarioSuiteEditView.tsx.\n'
+        d = make([{'id': 'A', 'touches': self.EDIT}, {'id': 'B'}],
+                 {'A': {'build': [{'sleep': 0.8, 'commit': True}]}, 'B': {'plan': [{'text': brief}],
+                                                                           'pickup': [{'sleep': 0.4, 'text': 'DONE: b', 'commit': True}]}})
+        night.save(d / 'fake-files.json', [self.EDIT, self.STORE])
+        seen = self.concurrent(d)
+        self.assertFalse(any({'A', 'B'} <= s for s in seen))
+        self.assertIn('waits for A', (d / 'events.log').read_text())
+        n = night.Night(d)
+        self.assertEqual(sorted(n.items['B']['touches']), sorted([self.EDIT, self.STORE]))
+
+    def test_keep_items_have_no_planned_files_and_are_not_held(self):
+        d = make([{'id': 'A', 'touches': self.EDIT}, {'id': 'B', 'keep': True}],
+                 {'A': {'build': [{'sleep': 0.6, 'commit': True}]}, 'B': {'pickup': [{'sleep': 0.6, 'text': 'DONE: b', 'commit': True}]}})
+        self.assertTrue(any({'A', 'B'} <= s for s in self.concurrent(d)))
+
+    def test_an_item_already_building_is_not_held_again_on_a_retry(self):
+        d = make([{'id': 'A', 'touches': self.EDIT}, {'id': 'B', 'touches': self.EDIT}],
+                 {'A': {'build': [{'sleep': 0.3, 'commit': True}]}})
+        n = run_until(d, lambda n: n.items['A'].get('begun'))
+        self.assertTrue(n.items['A']['begun'])
+        self.assertFalse(n.overlaps(n.items['A']))                    # nothing can hold the one that began first
+        self.assertTrue(n.overlaps(n.items['B']) or n.items['B'].get('begun'))
+        run_until(d)
+
+
+class RedRebase(unittest.TestCase):
+    """A red rebase whose only failures are a few Vitest files gets one isolated re-run of just those files before
+    parking. verify.sh's land log keeps only the last 60 lines of Vitest's output (for a Testing Library failure a DOM
+    dump, no FAIL line), so the failing files come from the full log it names."""
+
+    FILE = 'src/features/scenarios/components/ScenarioSuiteEditView.test.tsx'
+    LAND = ('lane a: main moved since the lane started; rebasing\nverify: eslint ... ok\nverify: tsc (frontend) ... ok\n'
+            'verify: vitest (related) ... FAILED\n'
+            '----- vitest (related) (last 60 lines; full log: {full}) -----\n'
+            '            <label class="flex items-center gap-2">Thread count</label>\n'
+            '              <input id="suite-delay-ms" type="number" value="1" />\n'
+            ' Test Files  1 failed | 110 passed (111)\n      Tests  1 failed | 2959 passed (2960)\n-----\n'
+            'verify: FAILED \u2014 {names}\nlane: checks failed on the rebased lane a (log above); lane/a is rebased but '
+            'not landed\n')
+    FULL = ('{fails}Error: expect(element).toHaveValue(POST /users)\n{extra}'
+            ' Test Files  {n} failed | 110 passed (111)\n      Tests  {n} failed | 2959 passed (2960)\n')
+
+    def full_log(self, files=(FILE,), n=None, extra=''):
+        f = tempfile.NamedTemporaryFile('w', suffix='-vitest--related-.log', delete=False)
+        self.addCleanup(os.unlink, f.name)
+        f.write(self.FULL.format(fails=''.join(f' FAIL   shared  {x} > edit view > rapid back-to-back selections\n'
+                                              for x in files), n=len(files) if n is None else n, extra=extra))
+        f.close()
+        return f.name
+
+    def land(self, full, names='vitest (related)'):
+        return self.LAND.format(full=full, names=names)
+
+    def red(self, full=None, names='vitest (related)'):
+        return {'rc': 1, 'text': self.land(full or self.full_log(), names)}
+
+    def test_failing_files_come_from_the_full_log_the_land_log_names(self):
+        land = self.land(self.full_log())
+        self.assertNotIn('FAIL ', land)                                     # the 60-line tail has no FAIL line
+        self.assertEqual(night.failing_test_files(land), [self.FILE])
+        two = self.full_log(files=(self.FILE, 'src/a/B.test.ts'))
+        self.assertEqual(night.failing_test_files(self.land(two)), ['src/a/B.test.ts', self.FILE])
+
+    def test_no_files_when_vitest_was_not_the_only_red_check_or_the_log_is_missing(self):
+        full = self.full_log()
+        self.assertEqual(night.failing_test_files(self.land(full, names='tsc (frontend) vitest (related)')), [])
+        self.assertEqual(night.failing_test_files(self.land(full, names='phpunit')), [])
+        self.assertEqual(night.failing_test_files(self.land('/no/such/vitest--related-.log')), [])
+        self.assertEqual(night.failing_test_files(self.land(full).replace('full log:', 'log:')), [])
+
+    def test_a_count_that_differs_from_the_files_found_is_no_flake(self):
+        one_visible = self.full_log(files=(self.FILE,), n=2)                # Vitest says 2 files failed, one FAIL line
+        self.assertEqual(night.failing_test_files(self.land(one_visible)), [])
+
+    def test_unhandled_errors_are_no_flake(self):
+        full = self.full_log(extra='Vitest caught 1 unhandled error during the test run.\n')
+        self.assertEqual(night.failing_test_files(self.land(full)), [])
+
+    def test_a_flaky_file_passes_alone_and_the_item_lands(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [self.red(), {'rc': 0, 'text': 'LANDED'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[-3:], ['land', 'rerun', 'land'])
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertEqual(n.items['A']['rerun_files'], [self.FILE])
+
+    def test_the_rerun_is_isolated_on_one_worker(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [self.red()]}})
+        n = run_until(d, lambda n: n.items['A'].get('next') == 'rerun')
+        n.items['A']['lane'] = 'a'
+        cmd = n.spec(n.items['A'], 'rerun')['cmd']
+        self.assertEqual(cmd[:5], ['scripts/lane.sh', 'run', 'a', 'fe', 'env'])
+        self.assertEqual(cmd[5:], ['VITEST_ISOLATE=1', 'npx', 'vitest', 'run', '--maxWorkers=1', self.FILE])
+        run_until(d)
+
+    def test_a_file_that_fails_alone_too_is_a_real_break_and_parks(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'land': [self.red()], 'rerun': [{'rc': 1, 'text': 'AssertionError'}]}})
+        n = run_until(d)
+        self.assertEqual(steps(d, 'A')[-2:], ['land', 'rerun'])
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('failed again when run alone', n.items['A']['reason'])
+        self.assertTrue(n.items['A']['reason'].startswith('its checks failed after rebasing'))     # salvage still refuses it
+
+    def test_other_red_checks_park_without_a_rerun(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [self.red(names='tsc (frontend) vitest (related)')]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertNotIn('rerun', steps(d, 'A'))
+
+    def test_many_failing_files_are_no_flake(self):
+        files = tuple(f'src/x/F{i}.test.ts' for i in range(night.RERUN_MAX_FILES + 1))
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [self.red(self.full_log(files=files))]}})
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertNotIn('rerun', steps(d, 'A'))
+
+
+class FinishGrace(unittest.TestCase):
+    """`finish` gives work in flight a time limit; past it the long work steps are stopped and parked for salvage."""
+
+    def finish(self, d, minutes_ago=60, grace_min=10, **extra):
+        night.save(d / 'FINISH', {'no_push': False, 'at': time.time() - minutes_ago * 60, 'grace_min': grace_min, **extra})
+
+    def test_default_limit_comes_from_the_recorded_step_times(self):
+        self.assertEqual(night.default_grace_s({}), 1500)                       # 1.5 x the 1000 s pickup median
+        self.assertEqual(night.default_grace_s({'pickup': 100, 'fixer': 100, 'fix': 100}), 1200)   # at least 20 minutes
+        self.assertEqual(night.default_grace_s({'pickup': 9000}), 2700)                            # at most 45 minutes
+
+    def test_a_worker_still_running_past_the_deadline_is_stopped_and_parked_for_salvage(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'sleep': 30, 'text': 'DONE: a', 'commit': True}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'pickup')
+        self.finish(d)
+        n = run_until(d)
+        a = n.items['A']
+        self.assertEqual(a['state'], 'parked')
+        self.assertIn('finish time limit (10 minutes after finish at', a['reason'])
+        self.assertIn('ran out while pickup was running', a['reason'])
+        self.assertIn('scripts/night.py salvage A', a['reason'])
+        self.assertEqual(n.stopped_step(a), 'pickup')
+        self.assertEqual(n.salvage_refusal(a)[0], None)                           # salvage accepts it
+        self.assertNotIn('lane-rm a', calls(d))                                    # the lane and its work are kept
+        self.assertEqual(night.park_group(a['reason']), 'Cut off when its finish time limit ran out')
+        self.assertIn('finish time limit: 10 minutes', ' '.join(n.run['notes']))
+        self.assertIn('stopped and parked with their work kept: A', (d / 'REPORT.md').read_text())
+
+    def test_before_the_deadline_nothing_is_cut(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'sleep': 1, 'text': 'DONE: a', 'commit': True}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'pickup')
+        self.finish(d, minutes_ago=1, grace_min=30)
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+
+    def test_limit_zero_means_no_limit(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'sleep': 1, 'text': 'DONE: a', 'commit': True}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'pickup')
+        self.finish(d, minutes_ago=600, grace_min=0)
+        self.assertIsNone(night.Night(d).grace_info())
+        self.assertEqual(run_until(d).items['A']['state'], 'landed')
+
+    def test_a_review_in_flight_is_never_cut(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'review': [{'sleep': 1.5, 'text': 'Verdict: APPROVE'}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'review')
+        self.finish(d)
+        self.assertEqual(run_until(d).items['A']['state'], 'landed')
+
+    def test_a_fix_that_would_start_after_the_deadline_is_parked_instead(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}],
+                 {'A': {'review': [{'sleep': 1.2, 'text': 'Verdict: CHANGES REQUESTED\n| 1 | Important |'}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'review')
+        self.finish(d)
+        n = run_until(d)
+        a = n.items['A']
+        self.assertEqual(a['state'], 'parked')
+        self.assertIn('ran out before fix could start', a['reason'])
+        self.assertNotIn('fix', steps(d, 'A'))
+        self.assertEqual(n.stopped_step(a), 'fix')
+        self.assertEqual(n.salvage_refusal(a), (None, 'fix'))
+
+    def test_a_free_step_whose_runner_is_checking_its_commit_is_left_to_end(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'build': [{'sleep': 1.5, 'commit': True}]}})
+        n = run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'build')
+        n.env.state(lambda s: s['lanes']['a'].update(phase='verify'))
+        self.finish(d)
+        self.assertEqual(run_until(d).items['A']['state'], 'landed')
+
+    def test_a_killed_claude_step_has_no_cost_and_the_report_says_so(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'sleep': 30, 'text': 'DONE: a', 'commit': True}]}})
+        run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'pickup')
+        self.finish(d)
+        n = run_until(d)
+        self.assertEqual(n.items['A']['cost_unknown'], 1)
+        self.assertNotIn('Sonnet worker', n.run.get('spend', {}))
+        self.assertIn('cost of 1 stopped Claude run not counted', ' '.join(n.run['notes']))
+        self.assertIn('cost of 1 stopped Claude run not counted', (d / 'REPORT.md').read_text())
+
+    def test_the_views_show_the_deadline_and_what_happened(self):
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'sleep': 30, 'text': 'DONE: a', 'commit': True}]}})
+        n = run_until(d, lambda n: (n.items['A'].get('running') or {}).get('step') == 'pickup')
+        self.finish(d, minutes_ago=1, grace_min=10)
+        snap = night.Night(d).snapshot()
+        self.assertEqual((snap['grace']['minutes'], snap['grace']['expired']), (10, False))
+        lines = '\n'.join(night.render_status(snap, night.Style(False), 160))
+        self.assertIn('TIME LIMIT', lines)
+        self.assertIn('10 min after finish at', lines)
+        self.assertIn('stops at ~', lines)
+        self.assertIn('work in flight stops ~', night.render_status(snap, night.Style(False), 160, compact=True)[0])
+        self.finish(d, minutes_ago=60, grace_min=10)
+        snap = night.Night(d).snapshot()
+        self.assertTrue(snap['grace']['expired'])
+        self.assertIn('passed at', '\n'.join(night.render_status(snap, night.Style(False), 160)))
+        run_until(d)
+
+    def test_no_view_without_a_finish(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        self.assertIsNone(night.Night(d).snapshot()['grace'])
+
+    def test_the_limit_is_decided_once_and_a_new_finish_starts_a_new_one(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        self.finish(d, minutes_ago=0, grace_min=None)
+        n = night.Night(d)
+        g = n.grace_info(persist=True)
+        self.assertEqual((g['minutes'], g['source'].startswith('default')), (25, True))
+        self.assertEqual(n.grace_info()['deadline'], g['deadline'])
+        self.finish(d, minutes_ago=0, grace_min=5)
+        self.assertEqual(night.Night(d).grace_info()['minutes'], 5)
+
+    def test_finish_option_env_and_salvage_keep_the_limit(self):
+        ns = lambda g: type('A', (), {'grace': g})()
+        self.assertEqual(night.grace_minutes(ns(15)), 15)
+        self.assertEqual(night.grace_minutes(ns(0)), 0)
+        self.assertIsNone(night.grace_minutes(ns(None)))
+        with mock.patch.dict(os.environ, {'NIGHT_FINISH_GRACE_MIN': '40'}):
+            self.assertEqual(night.grace_minutes(ns(None)), 40)
+            self.assertEqual(night.grace_minutes(ns(5)), 5)                      # the option wins
+        with mock.patch.dict(os.environ, {'NIGHT_FINISH_GRACE_MIN': 'soon'}), self.assertRaises(SystemExit):
+            night.grace_minutes(ns(None))
+        d = make([{'id': 'A', 'keep': True}], {'A': {'pickup': [{'text': 'PARKED: x', 'commit': False}]}})
+        run_until(d)
+        self.finish(d, grace_min=17)
+        os.environ['NIGHT_DIR'] = str(d.parent)
+        try:
+            with mock.patch.object(night, 'spawn_loop'), contextlib.redirect_stdout(io.StringIO()):
+                night.main(['salvage', '--run', d.name, '--no-wait', 'A', '--no-push'])
+        finally:
+            del os.environ['NIGHT_DIR']
+        self.assertEqual(night.load(d / 'FINISH')['grace_min'], 17)
 
 
 class Views(unittest.TestCase):

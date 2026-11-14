@@ -127,9 +127,16 @@ SALVAGE_STEP = {'pickup': 'pickup', 'build': 'pickup', 'fixer': 'fixer', 'fix': 
 GRAPHIFY_TIMEOUT_S = 300                  # it hung for 20 minutes once; on timeout it is skipped and listed
 # Later steps first, so items finish before new ones take the Claude slots.
 RANK = {'land': 9, 'resolve': 8, 'squash': 8, 'rereview': 7, 'fixer': 6, 'fix': 6, 'review': 5, 'prefix': 5,
-        'freereview': 4, 'mustfail': 4, 'recheck': 4,
+        'freereview': 4, 'mustfail': 4, 'recheck': 4, 'rerun': 9,
         'pickup': 3, 'build': 2, 'plan': 1}
 CODE_PREFIXES = ('backend/', 'frontend/', 'e2e/')
+PATH_TOKEN = re.compile(r'(?:@/)?[A-Za-z0-9_./-]+\.(?:tsx?|php)\b')
+MAX_TOKEN_MATCHES = 3                     # a name that matches more files than this (index.ts) says nothing
+# `finish` gives work in flight a time limit; these long steps are stopped at it. Review, squash, land, the
+# checks and the conflict resolver are never cut: they are nearly done, or they leave the lane mid-rebase.
+GRACE_STEPS = ('build', 'prefix', 'fix', 'pickup', 'fixer')
+GRACE_MIN_S, GRACE_MAX_S, GRACE_FACTOR = 20 * 60, 45 * 60, 1.5
+RERUN_MAX_FILES = 6                       # more failing test files than this after a rebase is no flake
 
 
 # ---- small helpers ------------------------------------------------------------------------------------------
@@ -285,6 +292,54 @@ def code_files(paths):
     return {p for p in paths if p.startswith(CODE_PREFIXES)}
 
 
+def resolve_touches(text, files):
+    """The code files a planner's brief names. It writes paths as it reads them ("lib/store.ts", "FolderRow.tsx"):
+    each is matched to the repository's files by path suffix; a name that matches more than MAX_TOKEN_MATCHES files
+    says nothing and is dropped; a name that matches none (a new file) is ignored."""
+    found = set()
+    for token in set(PATH_TOKEN.findall(text)):
+        token = token.lstrip('./')
+        if token.startswith('@/'):
+            token = 'frontend/src/' + token[2:]
+        hits = [f for f in files if f == token or f.endswith('/' + token)]
+        if 0 < len(hits) <= MAX_TOKEN_MATCHES:
+            found.update(hits)
+    return sorted(code_files(found))
+
+
+def failing_test_files(land_log, read=None):
+    """The Vitest files that failed in a land log, when it is certain which they are (else []). Only when Vitest was
+    the one check that failed: tsc, ESLint or PHP red is not a flake. The land log keeps the last 60 lines of
+    Vitest's output, which for a Testing Library failure is a DOM dump, so the FAIL lines are read from the full log
+    whose path verify.sh prints ("full log: <path>"). The number of files found has to equal Vitest's own
+    "Test Files  N failed", and a run with unhandled errors is never a flake: a file missing from the list would
+    land broken after a green re-run. Paths are relative to frontend/, as `npx vitest run` takes them."""
+    ansi = re.compile(r'\x1b\[[0-9;]*m')
+    land_log = ansi.sub('', land_log)
+    m = re.search(r'^verify: FAILED \u2014 (.*)$', land_log, re.M)
+    if not m or not re.fullmatch(r'vitest[^()]*\(related\)', m.group(1).strip()):
+        return []
+    path = re.search(r'^----- vitest \(related\) .*?full log: (\S+?)\) -----$', land_log, re.M)
+    if not path:
+        return []
+    try:
+        full = ansi.sub('', (read or (lambda p: Path(p).read_text(errors='ignore')))(path.group(1)))
+    except OSError:
+        return []
+    if re.search(r'Vitest caught \d+ unhandled error', full):
+        return []
+    count = re.findall(r'^\s*Test Files\s+(\d+) failed', full, re.M)
+    files = sorted(set(re.findall(r'^\s*FAIL\s+(?:\S+\s+)?(src/\S+?\.test\.tsx?)\b', full, re.M)))
+    return files if count and len(files) == int(count[-1]) else []
+
+
+def default_grace_s(medians):
+    """The time limit `finish` gives work in flight: one and a half times the longest typical work step of a worker
+    (pickup, fixer, fix), never under 20 or over 45 minutes."""
+    longest = max(medians.get(s, DEFAULT_STEP_S[s]) for s in ('pickup', 'fixer', 'fix'))
+    return int(min(GRACE_MAX_S, max(GRACE_MIN_S, GRACE_FACTOR * longest)))
+
+
 def qjoin(paths):
     return ' '.join(shlex.quote(p) for p in paths)
 
@@ -314,7 +369,7 @@ def extract_docs_note(text):
     status = re.compile(r'^\W*(DONE|PARKED|FAILED|NOTHING):')
     heading = re.compile(r'^\s*(#{1,6}\s|\*\*[^*\n]+\*\*\s*$)')
     listish = re.compile(r'^\s*([-*+]\s|\d+[.)]\s|\||\s)')
-    junk = re.compile(r'(written|saved|could not|couldn.t|was denied|unchanged)\b|.*(denied|sensitive file)', re.I)
+    junk = re.compile(r'(could not|couldn.t|was denied|denied as)\b.*\b(writ|sav|note)|.*sensitive file|unchanged\b', re.I)
     for i in range(len(lines) - 1, -1, -1):
         m = re.match(r'^[ \t]*(#{1,6}[ \t]*)?(\*\*|__)?[ \t]*docs note\b(.*)$', lines[i], re.I)
         if not m:
@@ -524,6 +579,11 @@ class RealEnv:
     def main_head(self):
         return self.git('rev-parse', 'main')
 
+    def repo_files(self, d):
+        """The code files of a lane (what a planner's brief can name)."""
+        out = self.sh(['git', 'ls-files', '--', 'backend', 'frontend', 'e2e'], cwd=d).stdout
+        return [f for f in out.splitlines() if f.endswith(('.ts', '.tsx', '.php'))]
+
     def lane_exists(self, lane):
         return self.sh(['git', 'show-ref', '--verify', '-q', f'refs/heads/lane/{lane}']).returncode == 0 \
             or Path(self.sh(['scripts/lane.sh', 'path', lane]).stdout.strip() or '/nonexistent').exists()
@@ -705,6 +765,9 @@ class FakeEnv(RealEnv):
     def lane_exists(self, lane):
         return lane in self.state()['lanes']
 
+    def repo_files(self, d):
+        return load(self.dir / 'fake-files.json', [])
+
     def lane_kept(self, lane, d):
         return lane in self.state()['lanes']
 
@@ -834,6 +897,7 @@ FAKE_DEFAULTS = {
     'fixer': {'text': 'DONE: abc', 'commit': True},
     'squash': {'rc': 0, 'commit': True},
     'land': {'rc': 0, 'text': 'LANDED'},
+    'rerun': {'rc': 0, 'text': 'Tests passed'},
     'full': {'rc': 0, 'text': 'verify: all green'},
     'walk': {'text': 'OK'},
     'docs': {'text': 'DONE: docs', 'main_commit': True},
@@ -919,7 +983,7 @@ def cmd_fake(run_dir, item_id, step, lane):
 DEFAULT_STEP_S = {'plan': 100, 'build': 1500, 'mustfail': 15, 'freereview': 270, 'prefix': 300, 'review': 100,
                   'fix': 800, 'fixer': 350, 'rereview': 60, 'pickup': 1000, 'squash': 5, 'land': 270,
                   'recheck': 300, 'resolve': 600, 'docs': 110, 'rules': 60, 'rulesreview': 90, 'rulesapply': 5,
-                  'full': 330, 'walk': 550, 'closecommit': 5, 'push': 10, 'graphify': 300}
+                  'rerun': 120, 'full': 330, 'walk': 550, 'closecommit': 5, 'push': 10, 'graphify': 300}
 MIN_SAMPLES = 2
 MAX_STEP_S = 6 * 3600                     # a recorded duration longer than this is a stalled step, not a typical one
 # The steps an item goes through when nothing goes wrong. "Step x of y" counts the steps it has taken (a retry of
@@ -1061,6 +1125,8 @@ def steps_after(it, step, taken):
         return ['rereview', 'land'] if it.get('resolved') else list(HAPPY_FREE[1:])
     if step == 'resolve':
         return ['recheck', 'rereview', 'land']
+    if step == 'rerun':
+        return ['land']
     return []
 
 
@@ -1149,6 +1215,7 @@ PARK_GROUPS = (
     (r'the conflict resol|a second rebase conflict|its checks failed after rebasing|checks red after the conflict'
      r'|landing was interrupted|land failed|squash commit failed', 'Landing went wrong (conflict, red checks or a failed land)'),
     (r'stopped mid-build', 'Stopped mid-build when the run was finishing'),
+    (r'finish time limit', 'Cut off when its finish time limit ran out'),
     (r'\w+ worker (PARKED|FAILED)', 'A Claude worker gave up'),
     (r'.* died \d+ times', 'A step kept dying'),
     (r'could not prepare|could not cut a lane', 'A step or lane could not be set up'),
@@ -1212,6 +1279,8 @@ def render_status(snap, style, width, compact=False):
                 f'queued {c["queued"]}', f'parked {c["parked"]}']
         if eta['done_by']:
             bits.append(f'done by ~{hhmm(eta["done_by"])}')
+        if snap.get('grace') and not snap['grace']['expired']:
+            bits.append(f'work in flight stops ~{hhmm(snap["grace"]["deadline"])}')
         if snap['pause']:
             bits.append(f'Claude paused until {hhmm(snap["pause"]["until"])}')
         if snap['phase'] == 'closed':
@@ -1264,6 +1333,15 @@ def render_status(snap, style, width, compact=False):
         if len(snap['parked_items']) > len(shown):
             lines.append(f'and {len(snap["parked_items"]) - len(shown)} more (scripts/night.py status --report)')
         out += labeled(style, 'PARKED', lines, width, 'red')
+    g = snap.get('grace')
+    if g:
+        end = hhmm(g['deadline'])
+        how = f'{g["minutes"]} min after finish at {hhmm(g["finish_at"])}; {g["source"]}'
+        out += labeled(style, 'TIME LIMIT', [
+            (f'passed at {end} ({how}): work still running was stopped and parked with its lane kept; '
+             f'scripts/night.py salvage takes it up again' if g['expired'] else
+             f'work in flight is stopped at ~{end} ({how}) and parked with its lane kept; '
+             f'review, squash and land are never cut')], width, 'yellow' if g['expired'] else None)
     out.append('')
     pause, pauses = snap['pause'], snap['pauses']
     if pause:
@@ -1381,6 +1459,7 @@ class Night:
             self.park_orphans()
             if self.finishing():
                 self.wind_down()
+                self.enforce_grace(t)
             ready = [it for it in self.active() if not it.get('running') and it.get('next')
                      and it.get('wait_until', 0) <= t]
             for it in sorted(ready, key=lambda i: -RANK.get(i['next'], 0)):
@@ -1442,6 +1521,56 @@ class Night:
                 self.kill(it)
             else:
                 it['finish_decided'] = True
+
+    # -- finish's time limit for work in flight
+    def grace_info(self, medians=None, persist=False):
+        """The time limit `finish` set for items in flight: {'deadline', 'minutes', 'source', 'finish_at'}, or None when
+        the run is not finishing or the limit is off (--grace 0). Kept in run.json once decided, so every view and
+        every tick shows the same deadline; `finish` again (or salvage) starts a new one."""
+        fin = self.finishing()
+        if not fin or not fin.get('at'):
+            return None
+        key = [fin['at'], fin.get('grace_min')]
+        g = self.run.get('grace')
+        if not g or g.get('key') != key:
+            if fin.get('grace_min') is not None:
+                minutes, source = fin['grace_min'], 'set by the owner'
+            else:
+                minutes = round(default_grace_s(medians or step_medians(self.dir.parent)) / 60)
+                source = 'default, from the recorded step times'
+            g = {'key': key, 'minutes': minutes, 'source': source, 'finish_at': fin['at'],
+                 'deadline': fin['at'] + minutes * 60, 'cut': []}
+            if persist:
+                self.run['grace'] = g
+        return g if g['minutes'] > 0 else None
+
+    def enforce_grace(self, t):
+        """Past the deadline: stop the long work steps still running (the item is parked, its lane and work kept, and
+        `salvage` takes it up again) and park an item whose next step is one of them. Steps that are nearly done
+        end by themselves: review, squash, land, the checks, the conflict resolver; so does a free step whose
+        runner is already checking its commit."""
+        g = self.grace_info(persist=True)
+        if not g or t < g['deadline']:
+            return
+        for it in self.active():
+            if not it.get('lane') or it.get('stopping'):
+                continue
+            r = it.get('running')
+            step = r['step'] if r else it.get('next')
+            if step not in GRACE_STEPS:
+                continue
+            if r and step in ('build', 'prefix', 'fix') and self.env.runner_phase(it['lane'], it['id']) == 'verify':
+                continue
+            why = (f'finish time limit ({g["minutes"]} minutes after finish at {hhmm(g["finish_at"])}) ran out '
+                   f'{"while " + step + " was running" if r else "before " + step + " could start"}; the work stays '
+                   f'in {it["lane_dir"]} and `scripts/night.py salvage {it["id"]}` takes it up again')
+            g['cut'].append(it['id'])
+            if r:
+                it.update(stopping='grace', grace_reason=why)
+                self.event(it, f'finish time limit ran out; stopping {step}')
+                self.kill(it)
+            else:
+                self.park(it, why)
 
     # -- close: full run, UI walk, closing commit, push, housekeeping, report
     def close_tick(self, t):
@@ -1640,6 +1769,9 @@ class Night:
         self.close_done(c, 'rules')
 
     def drop_rules(self, files, why):
+        if not files:                     # nothing of the rule feedback is in the tree: no diff, nothing to put back
+            self.run['rules'] = {'committed': False, 'why': why}
+            return
         proposed = self.dir / 'rules-proposed.diff'
         proposed.write_text(self.env.main_diff(files))
         self.env.restore_main(files)
@@ -1717,6 +1849,15 @@ class Night:
         if self.run.get('stack_started'):
             self.env.stop_stack()
             notes.append('stopped the Docker stack the run had started')
+        unknown = sum(i.get('cost_unknown', 0) for i in list(self.items.values()) + self.jobs())
+        if unknown:
+            notes.append(f'cost of {unknown} stopped Claude run{"s" if unknown != 1 else ""} not counted '
+                         f'(a killed run writes no cost); the spend is understated by that much')
+        g = self.run.get('grace')
+        if g and g.get('cut'):
+            notes.append(f'finish time limit: {g["minutes"]} minutes after finish at {hhmm(g["finish_at"])} '
+                         f'({g["source"]}); stopped and parked with their work kept: {", ".join(g["cut"])}; '
+                         f'scripts/night.py salvage <id> takes them up again')
         self.run.update(phase='closed', closed_at=now())
         self.event(None, 'closed')
         (self.dir / 'REPORT.md').write_text(self.report())
@@ -1725,7 +1866,8 @@ class Night:
     def stopped_step(self, it):
         """The step a parked item stopped at: the one its reason names ("could not prepare pickup"), else the last
         one its log shows started."""
-        m = re.match(r'could not prepare (\w+)', it.get('reason') or '')
+        m = re.match(r'could not prepare (\w+)', it.get('reason') or '') \
+            or re.match(r'finish time limit .*? ran out (?:while|before) (\w+)', it.get('reason') or '')
         if m:
             return m.group(1)
         steps = re.findall(r': (\w+) started \(try', '\n'.join(it.get('log', [])))
@@ -1787,7 +1929,8 @@ class Night:
         for it, stopped in plan:
             back, old = SALVAGE_STEP[stopped], it['reason']
             self.recover_docs_note(it)
-            for k in ('reason', 'finish_decided', 'stopping', 'prep_failures', 'wait_until', 'overlap_noted'):
+            for k in ('reason', 'finish_decided', 'stopping', 'grace_reason', 'prep_failures', 'wait_until',
+                      'overlap_noted'):
                 it.pop(k, None)
             it.update(state='active', next=back, running=None, salvaged=it.get('salvaged', 0) + 1, salvaged_from=old)
             for k in ('pickup', 'fixer', 'mustfail', 'freereview', 'review', 'rereview', 'recheck', 'squash', 'land',
@@ -1805,10 +1948,20 @@ class Night:
         pipeline and closes again: the earlier close, with its notes, is kept in the record; the new one starts clean
         (a fresh full run) and only walks what landed since."""
         r = self.run
-        if r.get('rules_changed') and 'rules' not in r:
-            # cut short between the rule feedback and its commit: the edits sit uncommitted in the main checkout, and
-            # a land refuses a dirty one. Put them back (the diff stays as a proposal); the candidates count as handled.
-            self.drop_rules(r['rules_changed'], 'the close was cut short by a salvage')
+        if ('rules_dirty_before' in r or r.get('rules_changed')) and 'rules' not in r:
+            # cut short somewhere between the start of the rule feedback and its commit (during the step itself,
+            # `rules_changed` is not set yet): edits may sit uncommitted in the main checkout, and a land refuses a
+            # dirty one. Put them back (the diff stays as a proposal); the candidates count as handled. The commit
+            # itself may have gone through without being recorded.
+            dirty = self.new_dirty()
+            if r.get('rules_main_before') and self.env.main_head() != r['rules_main_before'] \
+                    and not any(f in dirty for f in r.get('rules_changed', [])):
+                r['rules'] = {'committed': True, 'commit': self.env.main_head()}
+            else:
+                files = [f for f in dirty if f in RULE_FILES] or r.get('rules_changed', [])
+                self.drop_rules(files, 'the close was cut short by a salvage')
+            # anything else the cut-short close left dirty in main: a land refuses it, the owner has to clean it
+            self.reopen_leftover = [f for f in self.new_dirty()]
         c = r.get('close') or {}
         walk = r.get('walk')
         walked = [it['id'] for it in self.to_walk()] if walk and not walk.startswith('not run') else []
@@ -1921,7 +2074,7 @@ class Night:
         step = it['next']
         if step in CLAUDE and (self.paused(t) or self.claude_running() >= CLAUDE_MAX):
             return
-        if step == 'build' and self.overlaps(it):
+        if step in ('build', 'pickup') and not it.get('begun') and not it.get('start') and self.overlaps(it):
             return
         # Landing moves main in the main checkout, where the docs writer edits: one at a time.
         if step == 'land' and (self.landing() or self.docs_running()):
@@ -1947,12 +2100,17 @@ class Night:
         self.save()           # a tick that fails after this point must not launch the same step again
 
     def overlaps(self, it):
+        """A new item waits while an item that has begun its work plans to change one of the same code files.
+        Keep items have no planned files and are never held."""
         mine = code_files(it.get('touches', []))
         for other in self.active():
-            if other is not it and other.get('start') and mine & code_files(other.get('touches', [])):
+            if other is it or not (other.get('start') or other.get('begun')):
+                continue
+            same = mine & code_files(other.get('touches', []))
+            if same:
                 if not it.get('overlap_noted'):
                     it['overlap_noted'] = True
-                    self.event(it, f'waits for {other["id"]}: both change {", ".join(sorted(mine & code_files(other["touches"])))}')
+                    self.event(it, f'waits for {other["id"]}: both change {", ".join(sorted(same))}')
                 return True
         return False
 
@@ -1970,6 +2128,8 @@ class Night:
         it['running'] = {'step': step, 'pid': pid, 'boot': boot_id(), 'spec': f'{base}.spec.json',
                          'result': spec['result'], 'started': now()}
         it.pop('overlap_noted', None)
+        if step in ('build', 'pickup'):
+            it['begun'] = True          # others now hold back from what this item changes
         self.event(it, f'{step} started (try {tries[step]})')
 
     def claude_spec(self, it, step, prompt):
@@ -2175,6 +2335,10 @@ class Night:
                                                        'squash', it['start'], str(msg)]}
         if step == 'land':
             return {'kind': 'shell', 'cwd': self.run['main_root'], 'cmd': ['scripts/lane.sh', 'land', it['lane']]}
+        if step == 'rerun':
+            return {'kind': 'shell', 'cwd': self.run['main_root'],
+                    'cmd': ['scripts/lane.sh', 'run', it['lane'], 'fe', 'env', 'VITEST_ISOLATE=1', 'npx', 'vitest', 'run',
+                            '--maxWorkers=1', *it['rerun_files']]}
         raise RuntimeError(f'unknown step {step}')
 
     def clear_docs_note(self, it):
@@ -2319,6 +2483,13 @@ class Night:
     def on_died(self, it, step):
         n = it['tries'].get(step, 0)
         stopping = it.pop('stopping', None)
+        if step in CLAUDE:
+            # `claude -p` reports its cost only on its final result line, which a killed run never writes.
+            it['cost_unknown'] = it.get('cost_unknown', 0) + 1
+            self.event(it, f'{step} ended without a result; its Claude cost is unknown and not counted')
+        if stopping == 'grace':
+            self.park(it, it.pop('grace_reason'))
+            return
         if stopping == 'pickup':
             it.update(next='pickup', start_reason='the run was finishing and the free agent had ticked at least half '
                                                   'of its tasks: finish the rest')
@@ -2426,7 +2597,8 @@ class Night:
         fit = re.search(r'^\W*FIT:\s*(free|sonnet)', text, re.M | re.I)
         plan = Path(it['lane_dir']) / 'docs' / 'plans' / f'{it["id"]}.md'
         if fit and fit.group(1).lower() == 'sonnet':
-            it.update(brief=text, next='pickup', start_reason='the planner found it over the free-agent size cap')
+            it.update(brief=text, next='pickup', start_reason='the planner found it over the free-agent size cap',
+                      touches=resolve_touches(text, self.env.repo_files(it['lane_dir'])))
             self.event(it, 'planner: FIT sonnet; a Sonnet worker builds it')
             return
         header = plan_header(plan.read_text()) if fit and plan.exists() else None
@@ -2680,6 +2852,8 @@ class Night:
         elif rc == 3:
             self.park(it, f'a second rebase conflict after one resolution; branch lane/{it["lane"]} kept: '
                           f'{text.strip()[-300:]}')
+        elif 'checks failed on the rebased lane' in text and self.flaky_rerun(it):
+            return
         elif 'checks failed on the rebased lane' in text:
             # lane.sh leaves the lane rebased; a retry would see main as an ancestor and land it unchecked.
             self.park(it, f'its checks failed after rebasing onto what landed before it; branch lane/{it["lane"]} '
@@ -2689,6 +2863,36 @@ class Night:
             self.event(it, f'land failed ({text.strip()[-200:]}); retrying')
         else:
             self.park(it, f'land failed: {text.strip()[-300:]}')
+
+    def flaky_rerun(self, it):
+        """A red rebase where only a few Vitest files failed (everything else, tsc and ESLint included, was green): the
+        suite is load-sensitive when two lanes and the docs writer share the machine, so run just those files alone
+        once before parking, each on its own worker and isolated. True when the rerun was queued."""
+        if it.get('reran'):
+            return False
+        log = self.idir(it) / f'{it["seq"]:02d}-land.log'
+        files = failing_test_files(log.read_text(errors='ignore') if log.exists() else '')
+        if not files or len(files) > RERUN_MAX_FILES:
+            return False
+        it.update(next='rerun', rerun_files=files, reran=True)
+        self.event(it, f'checks red after the rebase in {len(files)} test file(s) only; running just those alone '
+                       f'({", ".join(files)})')
+        return True
+
+    def after_rerun(self, it, rc, text, res):
+        # Each file ran alone and isolated (VITEST_ISOLATE=1, one worker). A pass means the file is not broken by
+        # itself, not that it leaks no state into its neighbours: the close's full run is the backstop for that.
+        # A failure here is a real one.
+        if rc == 0:
+            # lane.sh land sees main as an ancestor of the rebased branch and lands it: its own checks already ran
+            # (everything but these files was green, and these files just passed).
+            it.update(next='land', wait_until=0)
+            it['tries']['land'] = 0
+            self.event(it, 'the failing test files pass when run alone (load-sensitive); landing')
+        else:
+            self.park(it, f'its checks failed after rebasing onto what landed before it; the failing test files '
+                          f'({", ".join(it["rerun_files"])}) failed again when run alone, so it is a real break; '
+                          f'branch lane/{it["lane"]} is rebased and kept: {text.strip()[-300:]}')
 
     # -- the morning report
     def decisions(self, sha):
@@ -2855,6 +3059,7 @@ class Night:
         by = {s: [i for i in self.items.values() if i['state'] == s] for s in ('landed', 'active', 'queued', 'parked')}
         paused = self.paused(t)
         closed = self.run.get('phase') == 'closed'
+        grace = self.grace_info(medians) if not closed and by['active'] else None
         rows, busy = [], []
         for it in by['active']:
             pos = item_position(it)
@@ -2880,6 +3085,8 @@ class Night:
                 note = f'retries at {hhmm(it["wait_until"])}'
             elif not r and step in CLAUDE and self.claude_running() >= CLAUDE_MAX:
                 note = 'waits for a free Claude slot'
+            if grace and step in GRACE_STEPS and t < grace['deadline']:
+                note = (note + ' · ' if note else '') + f'stops at ~{hhmm(grace["deadline"])}'
             rows.append({'id': it['id'], 'step': step, 'x': x, 'y': y, 'eta_s': None if held else left,
                          'lands_at': t + remaining + (self.run['pause_until'] - t if held else 0) if not closed else None,
                          'note': note, 'waiting': not r, 'paused': held, 'remaining_s': remaining})
@@ -2922,6 +3129,8 @@ class Night:
             'shipped_items': [i['id'] for i in by['landed']],
             'parked_items': [{'id': i['id'], 'reason': i.get('reason', '')} for i in by['parked']],
             'items': rows,
+            'grace': {k: grace[k] for k in ('deadline', 'minutes', 'source', 'finish_at')}
+                     | {'expired': t >= grace['deadline'], 'cut': list(grace['cut'])} if grace else None,
             'pause': {'until': self.run['pause_until']} if paused else None,
             'pauses': pauses, 'paused_total_s': self.paused_seconds(t),
             'machine': {'mem_free_mb': mem, 'mem_low_mb': peak.get('min_avail_mb'), 'load': load5(),
@@ -3245,6 +3454,16 @@ def cmd_resume(args):
     print(f'night: run {d.name} resumed. Steps that died while it was down restart on the next tick.')
 
 
+def grace_minutes(args):
+    """The owner's time limit for work in flight after `finish`, in minutes: --grace, else NIGHT_FINISH_GRACE_MIN,
+    else None (the run decides from its recorded step times). 0 turns the limit off."""
+    given = args.grace if args.grace is not None else os.environ.get('NIGHT_FINISH_GRACE_MIN')
+    try:
+        return None if given in (None, '') else max(0, int(given))
+    except ValueError:
+        raise SystemExit(f'night: the time limit must be a whole number of minutes, not {given!r}')
+
+
 def cmd_finish(args):
     """The owner's "finish only what you started": no new item, in-flight items end their rounds, then the full
     run, the UI walk, the closing commit, the push (when the full run is green) and the report."""
@@ -3262,16 +3481,20 @@ def cmd_finish(args):
             else:
                 code, out = n.env.push(sha)
                 n.run['push'] = {'ok': code == 0, 'head': sha, 'text': out[-500:]}
-        save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
+        save(d / 'FINISH', {'no_push': args.no_push, 'at': now(), 'grace_min': grace_minutes(args)})
         n.save()
         (d / 'REPORT.md').write_text(n.report())
         print(n.terminal_report(style_for(sys.stdout), term_size()[0]))
         return
-    save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
+    grace = grace_minutes(args)
+    save(d / 'FINISH', {'no_push': args.no_push, 'at': now(), 'grace_min': grace})
     if not loop_alive(d):
         restart_loop(d)
-    print(f'night: run {d.name} is finishing: no new item starts, items in flight finish their rounds, then the full '
-          f'check run, the UI walk, the closing commit{"" if args.no_push else ", the push"} and the report.', flush=True)
+    print(f'night: run {d.name} is finishing: no new item starts, items in flight finish their rounds'
+          + ('' if grace == 0 else f' (work still running {"after " + str(grace) + " minutes" if grace else "after a limit "
+             "taken from the recorded step times (20 to 45 minutes)"} is stopped and parked with its lane kept)')
+          + f', then the full check run, the UI walk, the closing commit{"" if args.no_push else ", the push"} '
+            f'and the report.', flush=True)
     if args.no_wait:
         print('night: scripts/night.py status --report shows the report once it is written.')
         return
@@ -3378,10 +3601,11 @@ def cmd_salvage(args):
         raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
                          f'the loop is not running, then salvage (the loop rewrites the state files every tick)')
     n = Night(d)
-    c = n.run.get('close') or {}
-    if c.get('running') and alive(c['running']):
-        raise SystemExit(f'night: a {c["running"]["step"]} step of run {d.name} is still running (pid '
-                         f'{c["running"]["pid"]}); wait until it ends, then salvage')
+    holders = [(n.run.get('close') or {}), (n.run.get('docs_job') or {})] + list(n.items.values())
+    for h in holders:
+        if h.get('running') and alive(h['running']):
+            raise SystemExit(f'night: a {h["running"]["step"]} step of run {d.name} is still running '
+                             f'({h.get("id", "the close")}, pid {h["running"]["pid"]}); wait until it ends, then salvage')
     finished = n.run.get('phase') == 'closed'
     reopen = finished or n.run.get('phase') == 'closing' or bool(n.run.get('close'))   # a close that was cut short too
     ids = [i for i in n.run['items'] if n.items[i]['state'] == 'parked'] if args.all else list(dict.fromkeys(args.items))
@@ -3410,15 +3634,23 @@ def cmd_salvage(args):
                                              'refused': [i for i, _ in refused]})
     if reopen:
         n.reopen_run()
+        for f in getattr(n, 'reopen_leftover', []):
+            print(f'night: the main checkout still has uncommitted changes in {f} (left by the cut-short close): '
+                  f'clean or commit them before a land can go through')
     old = load(d / 'FINISH', {})
     finishing = reopen or bool(old)      # --no-push alone must not make an open run park its queued items
     if finishing:      # never turn an earlier finish --no-push back into a push
-        save(d / 'FINISH', {'no_push': bool(args.no_push or old.get('no_push')), 'at': now(), 'salvage': True})
+        grace = grace_minutes(args)
+        save(d / 'FINISH', {'no_push': bool(args.no_push or old.get('no_push')), 'at': now(), 'salvage': True,
+                            'grace_min': grace if grace is not None else old.get('grace_min')})
     n.save()
     restart_loop(d)
     if not finishing:
         print(f'night: run {d.name} was not closed; it carries on with the re-queued items. '
               f'scripts/night.py finish closes it.')
+        if args.no_push:
+            print('night: --no-push only applies to a closing run: an open run never pushes by itself; '
+                  'close it with `scripts/night.py finish --no-push`.')
     elif args.no_wait:
         print('night: scripts/night.py status --report shows the report once it is written.')
     else:
@@ -3454,6 +3686,8 @@ def main(argv=None):
     sv.add_argument('--all', action='store_true', help='every parked item (those that cannot be salvaged are listed)')
     sv.add_argument('--no-push', action='store_true', help='close the run again but do not push')
     sv.add_argument('--no-wait', action='store_true', help='return at once instead of waiting for the report')
+    sv.add_argument('--grace', type=int, metavar='MINUTES', help='time limit for the re-queued work before the close '
+                    '(default: the earlier finish\'s, else taken from recorded step times; 0 = none)')
     sv.add_argument('--run', help='run id (default: the latest)')
     parsers = {name: sub.add_parser(name) for name in ('status', 'watch', 'resume', 'stop', 'finish')}
     for p in parsers.values():
@@ -3462,6 +3696,9 @@ def main(argv=None):
     parsers['status'].add_argument('--raw', action='store_true', help='with --report: REPORT.md as written')
     parsers['status'].add_argument('--json', action='store_true', help='the snapshot as JSON, for other programs')
     parsers['watch'].add_argument('--interval', type=float, help='seconds between redraws (default 5; 60 off a terminal)')
+    parsers['finish'].add_argument('--grace', type=int, metavar='MINUTES', help='how long work in flight may run on '
+                                   'after finish before it is stopped and parked (default: 1.5x the longest typical '
+                                   'worker step, 20 to 45 minutes; 0 = no limit; env NIGHT_FINISH_GRACE_MIN)')
     parsers['finish'].add_argument('--no-push', action='store_true', help='close the run but do not push')
     parsers['finish'].add_argument('--no-wait', action='store_true', help='return at once instead of waiting '
                                    'for the report')
