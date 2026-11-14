@@ -697,6 +697,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 **Problem:** history is per endpoint (50, shared, no sender or environment); a Postman user can't find "what I sent on Tuesday".
 **Options:** **B (recommended first, M):** a client-side "My recent sends" list in Search everywhere and the sidebar, with Load into Run. **A (L):** an additive project history endpoint filtered to the viewer, with `user_id` and environment name on new rows.
 **Size:** L (A) · M (B). **Decision (user, 2026-10-17):** **B now** ("My recent sends"). A (a server-side project history) stays deferred.
+- [x] **Option B done 2026-11-14 (night run, `2bc32e16`):** a client-side "My recent sends" list (the last 12 sends, per user, in this browser only) in Search everywhere (newest 5, with project names) and in a collapsible sidebar section above Workflows (every kept send of the selected project); a row is Load into Run. Option A stays deferred. Follow-ups are listed under *Proposed 2026-11-14: found by the Opus reviews of My recent sends and the tab gestures*.
 
 ## ⚑ Examples: text bodies and response headers (UX-examples-text-headers)
 **Found:** 2026-10-17 by `/ux-audit deep postman-switch`.
@@ -1116,7 +1117,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-variable-empty-resolves-green | P2 | S | Both | An empty variable shows a green chip and sends `/api//books`; add an amber "empty" state. **Shipped 2026-10-22:** amber chip with "has no value in <env>", and a non-blocking note under the URL bar after Send. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-sidebar-filter-enter-collapses | P2 | S | Power | **Shipped 2026-11-12:** Filter → ↓ lands on the first matching endpoint (not the folder); a changed query re-opens folders collapsed during a search. The scroll-margin fix applied the same day. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-tabs-active-offscreen | P2 | S | Power | **Shipped 2026-11-12:** The tab strip scrolls horizontally to keep the active tab in view when opening or switching tabs. The scroll-margin fix applied the same day (the margin now sits on the scrolled tab, not its wrapper). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
-| UX-tabs-postman-gestures | P2 | M | Power | No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
+| UX-tabs-postman-gestures | P2 | M | Power | **Done 2026-11-14 (night run, `6d498624`):** preview tabs, reorder, middle-click close and reopen-closed shipped; drafts and responses lost on reload stay in `UX-restore-tabs-after-reload`. Was: No preview tabs, reorder, middle-click, reopen closed; drafts and responses lost on reload. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-response-tools-gap | P2 | M | Power | No save to file, cookies or timing breakdown; body capped at max-h-72; search Pretty-only. **Shipped 2026-11-14 (save to file, cookies, timing breakdown):** a Download icon, a Cookies (n) tab and a DNS / Connect / TLS / Wait / Download breakdown behind the response time; the body cap and Pretty-only search stay in `UX-response-search-and-raw`. | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-first-run-import | P2 | S | Both | The first-run screen has no Import; Import is icon-only; no Import/Export in the palette. **Shipped 2026-11-14:** the top-bar Import shows the word **Import**, and Search everywhere has Import Postman / OpenAPI, Import cURL and Export to Postman (the first-run Import card was settled by `UX-empty-screen-dead-cards`). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
 | UX-postman-terminology-map | P2 | S | Both | No "Coming from Postman" map (collection→project, Runner→Workflows, scripts→Extractions). **SHIPPED 2026-11-14** (handbook page only; the done-screen line and in-app links were not built: no in-app docs URL, text budget). | [report](audits/2026-10-17-ux-audit-postman-switch/findings.md) |
@@ -1374,3 +1375,23 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the phases cover only the last redirect hop, so a request that followed redirects shows phases that don't add up to the total.
 **Recommended shape:** a backend change that reports the time of the earlier hops as a Redirects row.
+
+## Proposed 2026-11-14: found by the Opus reviews of My recent sends and the tab gestures
+
+### UX-recent-sends-search Search my recent sends by name or URL as you type in Search everywhere
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
+**Problem:** Search everywhere lists only the 5 newest sends when its box is empty, so "what I sent on Tuesday" still needs the sidebar or a trip into the endpoint's History.
+**Recommended shape:** once something is typed, match the kept sends by endpoint name, method and URL and list them as a results group.
+
+### UX-recent-sends-pinned Keep My recent sends reachable at the bottom of the sidebar
+**Status:** Proposed 2026-11-14. **Found:** by the Opus re-review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
+**Problem:** the section sits inside the scrolling sidebar, between Resources and Workflows, so a long Resources list pushes it out of sight.
+**Recommended shape:** pin the section at the bottom of the sidebar, outside the scrolling area, still collapsible.
+
+### UX-tabs-preview-setting A setting to turn preview tabs off
+**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-tabs-postman-gestures`. **Level:** P3. **Size:** S.
+**Problem:** a user who wants every click to keep its tab has no way to say so; Postman has a setting for it.
+**Recommended shape:** a user setting (kept in this browser) that makes every sidebar click open a normal tab.
+
+### Open owner decision: double-clicking a sidebar endpoint keeps the tab and also starts a rename
+**Status:** Open question, raised 2026-11-14 by the Opus review of `UX-tabs-postman-gestures`. For members who can edit, a double-click on an endpoint's name keeps the preview tab and also starts renaming it, because the owner earlier asked for double-click to rename. Postman's own double-click only keeps the tab. Decide whether the double-click should keep the tab only (rename stays in the **…** menu and right-click menu) or keep both.

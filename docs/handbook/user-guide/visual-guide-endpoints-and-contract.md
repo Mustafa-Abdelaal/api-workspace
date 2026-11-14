@@ -30,7 +30,7 @@ that) to open the new-project dialog:
 ![The New Project dialog with a single "Project name" field](images/endpoints-and-contract/02-new-project-dialog.png)
 
 Once a project exists, the sidebar fills in with three sections — **Endpoints**, **Resources**, and
-**Workflows** — and the main panel shows a "Select an endpoint" prompt with three starting points:
+**Workflows** (a fourth, **My recent sends**, appears between Resources and Workflows once you have sent a request) — and the main panel shows a "Select an endpoint" prompt with three starting points:
 **New Endpoint** (opens the new-endpoint form; plain text for members who can't edit the project), **Import** (points you to the top bar's Import menu)
 and **Workflows** (brings the sidebar's Workflows section into view):
 
@@ -89,7 +89,7 @@ Matching is fuzzy — letters just need to appear in order, not consecutively. P
 Pressing `Shift` twice (or `Cmd/Ctrl+Shift+K`) opens a separate, bigger **Search everywhere** — a
 centered overlay that searches *every* project you're a member of in one ranked list: Endpoints,
 Resources, Workflows, variables, Environments and Projects, plus commands (Send request, Run workflow,
-Switch environment, New project, Toggle theme, Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). This automation session couldn't reliably
+Switch environment, Reopen closed tab once a tab has been closed, New project, Toggle theme, Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). With the box empty it also lists your 5 newest **My recent sends**; click one to load that request into Run. This automation session couldn't reliably
 trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 [the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
 </details>
