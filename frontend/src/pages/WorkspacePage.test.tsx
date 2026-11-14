@@ -1457,7 +1457,9 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
         HttpResponse.json({ data: createdSuite ? [...mockScenarioSuites, createdSuite] : mockScenarioSuites }),
       ),
     )
-    const tempTabId = 'temp-new-workflow-tab'
+    // An unsaved Workflow tab's id is a dashed UUID (crypto.randomUUID()); a non-UUID id is
+    // treated as a saved Workflow and closed once the suite list loads (ScenarioTabView).
+    const tempTabId = crypto.randomUUID()
     useUIStore.setState({
       selectedProjectId: projectId,
       openTabs: [{ type: 'scenario', id: tempTabId, endpointId: '', projectId }],

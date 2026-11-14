@@ -38,6 +38,7 @@ import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSo
 import { EndpointEnvironmentBadges } from '@/features/endpoints/components/EndpointEnvironmentBadges'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
+import { openWorkflowFromLink, useWorkflowLinkQuery } from '@/lib/workflowLink'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
@@ -352,6 +353,7 @@ export function WorkspacePage() {
   })
   const [sidebarDrawerOpen, setSidebarDrawerOpen] = useState(false)
   const activeTab = useActiveTab()
+  const workflowQuery = useWorkflowLinkQuery(activeTab)
   const closeTab = useUIStore((s) => s.closeTab)
   // Alt+W shares this guard with TabBar's own × button (2026-08-30 harden pass) — same
   // "don't discard an unsaved endpoint edit" check.
@@ -571,6 +573,12 @@ export function WorkspacePage() {
   useEffect(() => {
     const projectId = searchParams.get('p')
     if (!projectId) return
+    // ?p=&w= (optionally &run=) opens a saved Workflow tab instead — then the mirror
+    // effect below re-writes the address bar with ?p=&w=.
+    if (openWorkflowFromLink(searchParams)) {
+      setSearchParams({}, { replace: true })
+      return
+    }
     const endpointId = searchParams.get('e')
     if (endpointId) {
       setSelectedProject(projectId)
@@ -594,17 +602,21 @@ export function WorkspacePage() {
   // still-deferred half of this opportunity). Project tabs mirror their active sub-tab too
   // (2026-08-22 UX audit follow-up — previously only endpoint tabs got a URL at all, so
   // reloading or sharing a link while e.g. Contract Health was open silently lost that
-  // context). Scratchpad/scenario tabs still clear the params — no addressable identity yet.
+  // context). Scratchpad tabs still clear the params — no addressable identity yet. A saved
+  // Workflow tab mirrors ?p=&w= (plus &run= for an expanded History run) by this effect below.
   useEffect(() => {
     if (activeTab?.type === 'endpoint') {
       setSearchParams({ p: activeTab.projectId, e: activeTab.endpointId }, { replace: true })
+    } else if (workflowQuery) {
+      // A saved Workflow tab is linkable: ?p=&w=, plus &run= for an expanded History run.
+      setSearchParams(new URLSearchParams(workflowQuery), { replace: true })
     } else if (activeTab?.type === 'project') {
       const subTab = activeProjectSettingsSubTab[activeTab.projectId] ?? 'overview'
       setSearchParams({ p: activeTab.projectId, s: subTab }, { replace: true })
     } else {
       setSearchParams({}, { replace: true })
     }
-  }, [activeTab?.type, activeTab?.projectId, activeTab?.endpointId, activeProjectSettingsSubTab, setSearchParams])
+  }, [activeTab?.type, activeTab?.projectId, activeTab?.endpointId, activeProjectSettingsSubTab, workflowQuery, setSearchParams])
 
   // Drop persisted tabs referencing projects the current user doesn't own — e.g. a stale
   // tab restored from localStorage after a different account signs in on the same browser.

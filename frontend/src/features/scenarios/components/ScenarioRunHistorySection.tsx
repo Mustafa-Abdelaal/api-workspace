@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ChevronRight, Download, GitCompare, History, RotateCcw } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -8,6 +8,7 @@ import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunL
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { looksSecretLike } from '@/lib/headerDedupe'
+import { useUIStore } from '@/lib/store'
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import { redactRunForHistory } from '@/lib/scenarioRunRedaction'
 import { saveTextFile, scenarioRunExportJson, scenarioRunFileName, scenarioRunJUnitXml } from '@/lib/scenarioRunExport'
@@ -106,7 +107,17 @@ function ScenarioRunHistoryRow({
   onReRunFailedSteps,
   isSecretKey,
 }: ScenarioRunHistoryRowProps) {
-  const [expanded, setExpanded] = useState(false)
+  const setScenarioLinkedRun = useUIStore((s) => s.setScenarioLinkedRun)
+  /** This row is the linked run from a `?w=&run=` URL — starts expanded and owns `run=`. */
+  const linked = useUIStore((s) => s.scenarioLinkedRunId[run.scenario_suite_id]) === run.id
+  const [expanded, setExpanded] = useState(linked)
+  const rowRef = useRef<HTMLDivElement>(null)
+
+  // A link that landed on this run opens its row already expanded — scroll it into view.
+  useEffect(() => {
+    if (linked) rowRef.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [linked])
+
   const fraction = stepPassFraction(run.steps)
   const failedStepIds = run.steps.filter(isStepFailed).map((step) => step.stepId)
   // A failed step since set to Skip in runs isn't re-run, so it isn't counted either.
@@ -128,8 +139,20 @@ function ScenarioRunHistoryRow({
   // credential fields and credential-like values are masked on screen, revealed per thread.
   const maskedSteps = useMemo(() => redactRunForHistory(run.steps, run.thread_variables, new Set(), []).steps, [run])
 
+  // Opening makes this row the linked run (the last one opened wins in the URL);
+  // collapsing the linked row clears the link. Closing another row leaves it.
+  function handleToggle() {
+    const next = !expanded
+    setExpanded(next)
+    if (next) {
+      setScenarioLinkedRun(run.scenario_suite_id, run.id)
+    } else if (linked) {
+      setScenarioLinkedRun(run.scenario_suite_id, null)
+    }
+  }
+
   return (
-    <div className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
+    <div ref={rowRef} className="flex flex-col gap-1.5 rounded-sm bg-muted/10">
       <div className="flex items-center gap-1">
         {/* WF-04 — a plain wrapper, not a <label>: the row's expand button sits right beside it,
             and the checkbox's enlarged hit area is kept inside this 24px cell so a click on the
@@ -146,7 +169,7 @@ function ScenarioRunHistoryRow({
         <button
           type="button"
           className="h-7 px-1.5 flex items-center gap-1.5 flex-1 text-left rounded-sm hover:bg-accent hover:text-accent-foreground"
-          onClick={() => setExpanded((e) => !e)}
+          onClick={handleToggle}
           aria-expanded={expanded}
         >
           <ChevronRight

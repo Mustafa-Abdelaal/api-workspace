@@ -1051,6 +1051,15 @@ interface ScenarioDraftState {
   setScenarioTabViewMode: (tabId: string, mode: ScenarioTabViewMode) => void
 
   /**
+   * The run a linked Workflow tab's History row started expanded as, keyed by suite id.
+   * UI state only (in-memory, never persisted) — the single source shared by the row's
+   * initial expanded state and the `&run=` in the address bar.
+   */
+  scenarioLinkedRunId: Record<string, string>
+  /** Sets the linked run for a suite, or deletes the key when `runId` is null (collapsing the linked row). */
+  setScenarioLinkedRun: (suiteId: string, runId: string | null) => void
+
+  /**
    * One-shot create-mode seed for a brand-new Workflow tab (`tabId` is the temp uuid the
    * opener generated) — carries whatever `ScenarioSuiteEditView` needs to apply on its first
    * mount ("Add to Workflow" from an Endpoint's Contract tab, or a starter template picked
@@ -2394,6 +2403,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ activeScenarioTabViewMode: { ...s.activeScenarioTabViewMode, [tabId]: mode } }))
   },
 
+  scenarioLinkedRunId: {},
+  setScenarioLinkedRun: (suiteId, runId) => {
+    set((s) => {
+      if (runId === null) {
+        const next = { ...s.scenarioLinkedRunId }
+        delete next[suiteId]
+        return { scenarioLinkedRunId: next }
+      }
+      return { scenarioLinkedRunId: { ...s.scenarioLinkedRunId, [suiteId]: runId } }
+    })
+  },
+
   pendingScenarioSeed: {},
   setPendingScenarioSeed: (tabId, seed) => {
     set((s) => ({ pendingScenarioSeed: { ...s.pendingScenarioSeed, [tabId]: seed } }))
@@ -2473,6 +2494,10 @@ export function clearSessionOnLogout(): void {
     historySendModes: {},
     historyAuthModes: {},
     responseFullScreen: {},
+    // A linked run is UI state for this session only; on logout the next person must not
+    // open this person's linked run expanded. (activeScenarioTabViewMode is intentionally
+    // left set — it matches existing practice and defaults to 'edit' per tab id.)
+    scenarioLinkedRunId: {},
   })
   resetScenarioRunStore()
   // The login switcher's failures name the previous person's attempts (ADR 039 §6).
@@ -2547,6 +2572,7 @@ export function resetUIStore() {
     urlencodedRows: {},
     scenarioDrafts: {},
     activeScenarioTabViewMode: {},
+    scenarioLinkedRunId: {},
     pendingScenarioSeed: {},
     activeProjectSettingsSubTab: {},
     pendingBaseUrlFocusProjectId: null,

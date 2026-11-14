@@ -4,6 +4,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser, mockScenarioSuites } from '@/test/handlers'
 import { ScenarioRunHistorySection } from './ScenarioRunHistorySection'
 import type { ScenarioRun } from '@/types/scenario'
@@ -40,6 +41,7 @@ function makeRun(overrides: Partial<ScenarioRun> = {}): ScenarioRun {
 
 describe('ScenarioRunHistorySection', () => {
   beforeEach(() => {
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
@@ -196,6 +198,39 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.getByText(/1\. Redeem Coupon/)).toBeInTheDocument()
   })
 
+  it('starts the store-linked run expanded, and leaves another row collapsed', async () => {
+    useUIStore.getState().setScenarioLinkedRun(suiteId, 'run-1')
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun(), makeRun({ id: 'run-2' })] })),
+    )
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    // the linked run's row starts expanded: its step details are visible
+    await waitFor(() => expect(screen.getByText(/1\. Redeem Coupon/)).toBeInTheDocument())
+    // the other row stays collapsed: its step details are not rendered
+    expect(screen.queryAllByText(/1\. Redeem Coupon/)).toHaveLength(1)
+    expect(useUIStore.getState().scenarioLinkedRunId[suiteId]).toBe('run-1')
+  })
+
+  it('opening a collapsed row makes it the linked run; collapsing clears the link', async () => {
+    const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T11:00:00.000000Z' })
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun(), runB] })),
+    )
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText(new Date(runB.created_at).toLocaleString())).toBeInTheDocument())
+
+    expect(useUIStore.getState().scenarioLinkedRunId[suiteId]).toBeUndefined()
+
+    // open the second row → it becomes the linked run
+    fireEvent.click(screen.getAllByRole('button', { expanded: false })[1])
+    expect(useUIStore.getState().scenarioLinkedRunId[suiteId]).toBe('run-2')
+
+    // collapse it again → the link is cleared
+    fireEvent.click(screen.getAllByRole('button', { expanded: true })[0])
+    expect(useUIStore.getState().scenarioLinkedRunId[suiteId]).toBeUndefined()
+  })
+
   it('re-runs only failed steps that still run, and says when every failed step is now skipped', async () => {
     const failed = (stepId: string, label: string) => ({
       stepId,
@@ -222,6 +257,11 @@ describe('ScenarioRunHistorySection', () => {
     expect(reRuns).toEqual([['step-2']])
     unmount()
 
+    // nothing clears the link when a Workflow tab closes — closeTab doesn't touch
+    // scenarioLinkedRunId — so reopening the same Workflow re-expands its linked run
+    // and puts &run= back in the address bar. Clear it here to model a session that
+    // never opened this run, so the second render starts collapsed.
+    useUIStore.getState().setScenarioLinkedRun(suiteId, null)
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} skippedStepIds={new Set(['step-1', 'step-2'])} />)
     await waitFor(() => expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument())
     fireEvent.click(screen.getByRole('button', { expanded: false }))

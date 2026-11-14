@@ -1,10 +1,11 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { Pencil, Play } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { ScenarioSuiteEditView } from '@/features/scenarios/components/ScenarioSuiteEditView'
 import { ScenarioRunView } from '@/features/scenarios/components/ScenarioRunView'
+import { isSavedWorkflowId } from '@/lib/workflowLink'
 import { useUIStore } from '@/lib/store'
 import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
 import type { ScenarioSuite } from '@/types/scenario'
@@ -31,6 +32,16 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
   const discardScenarioDraft = useUIStore((s) => s.discardScenarioDraft)
   const runTabRef = useRef<HTMLButtonElement>(null)
   const editTabRef = useRef<HTMLButtonElement>(null)
+
+  // A link to a saved Workflow whose suite is gone (deleted, or in another project) must not
+  // open a blank create form: once the suite list has loaded and doesn't contain this tab's
+  // saved id, close the tab instead. Placed before the is-loading return so the hook always
+  // runs; a failed list (suites still undefined) deliberately does not close a good tab.
+  useEffect(() => {
+    if (suites !== undefined && suite === undefined && isSavedWorkflowId(tabId)) {
+      closeTab(tabId)
+    }
+  }, [suites, suite, tabId, closeTab])
 
   // Gate on the suite list actually having loaded before deciding create-vs-edit — without
   // this, a real (already-saved) suite whose list query hasn't resolved yet would briefly
