@@ -1,7 +1,7 @@
 ---
 name: night
-description: Start, watch, finish, resume or stop an unattended overnight run of a work queue through scripts/night.py — a resumable script (no Claude coordinator) that plans, builds with free models in parallel lanes, reviews with Opus, lands on local main, and on finish runs the full checks, the UI walk, commits, pushes to origin/main and writes the morning report. Invoke with /night start <queue file | item ids> [--lanes N], /night status, /night finish [--no-push], /night salvage <ids> [--no-push], /night resume, /night stop, or when the owner asks to start, check, finish or salvage the overnight run.
-argument-hint: "start <queue file | ids> [--lanes N] | status | report | finish [--no-push] | salvage <ids | --all> [--no-push] | resume | stop"
+description: Start, watch, finish, resume or stop an unattended overnight run of a work queue through scripts/night.py — a resumable script (no Claude coordinator) that plans, builds with free models in parallel lanes, reviews with Opus, lands on local main, and on finish runs the full checks, the UI walk, commits, pushes to origin/main and writes the morning report. Invoke with /night start <queue file | item ids> [--lanes N], /night status, /night watch, /night finish [--no-push], /night salvage <ids> [--no-push], /night resume, /night stop, or when the owner asks to start, check, finish or salvage the overnight run.
+argument-hint: "start <queue file | ids> [--lanes N] | status | watch | report | finish [--no-push] | salvage <ids | --all> [--no-push] | resume | stop"
 ---
 
 # Skill: night
@@ -21,9 +21,10 @@ At most 2 Claude runs at a time, each with a hard budget cap. Lanes alternate wh
 | Owner says | Run | Then |
 | :--- | :--- | :--- |
 | start (a queue file or item ids) | `scripts/night.py start <queue file \| ids> [--lanes N]` | Relay its 2–3 lines: items, lanes, whether the owner's uncommitted work was stashed (it comes back at close). |
-| how is it going | `scripts/night.py status` | Relay the paragraph. |
-| the report | `scripts/night.py status --report` | Relay it as the report section below says. |
-| finish | `scripts/night.py finish [--no-push]` with `run_in_background` | It waits until the run has closed and prints the report; you are notified when it exits. Relay the report. |
+| how is it going | `scripts/night.py status` | Relay the snapshot (below). `status --json` gives the same data for a program; never parse the text. |
+| watch it live | the owner runs `scripts/night.py watch` in their own terminal | Tell them; never run it yourself: it redraws until the run closes. Ctrl-C only stops watching. |
+| the report | `scripts/night.py status --report` | A readable summary; relay it as the report section below says. `--raw` prints REPORT.md as written. |
+| finish | `scripts/night.py finish [--no-push]` with `run_in_background` | It shows the watch view while it waits (one compact line a minute when output is not a terminal), then prints the report summary; you are notified when it exits. Relay the summary. |
 | salvage parked items | `scripts/night.py salvage <id>... [--no-push]` (or `--all`) with `run_in_background` | See "Salvage" below. It waits for the re-closed run and prints the report; relay it like `finish`'s. |
 | resume (after a shutdown or crash) | `scripts/night.py resume` | Safe while it runs (it says so). Steps that died restart by themselves. |
 | stop (pause the night, keep everything) | `scripts/night.py stop` | Running steps end on their own; `resume` continues later. |
@@ -35,6 +36,15 @@ At most 2 Claude runs at a time, each with a hard budget cap. Lanes alternate wh
 - The start runs `scripts/lane.sh doctor`; if it fails, relay what it says and stop.
 
 **`finish` is the owner's command only.** It pushes to `origin/main`, which starts the production deploy. Never run it on your own, and never run it because the queue ran out: a run whose queue runs out closes by itself without pushing, and the owner's `finish` then only pushes. `--no-push` closes without pushing.
+
+## What the views show
+
+`status` is a short multi-line snapshot; `watch` and `finish` redraw the same view in place every 5 seconds on a terminal (colour only on a terminal and never with `NO_COLOR`; lines are cut with an ellipsis at the terminal width, never wrapped).
+- Header: the run, its state and elapsed time, lanes in use, and whether the loop is running. Then the counts (shipped, in progress, queued, parked) and **Done by**, the run's estimated end.
+- **IN PROGRESS** has one row per item: its step and `x/y`, the step's ETA and when the item should land. `x/y` is the step the item is on out of the steps it has taken plus the steps still expected if nothing goes wrong (free build: build, test-must-fail check, free review, Opus review, squash, land; a Sonnet worker has no free review; a fix round adds its steps). A step retry counts once. A build with ticked tasks shows them (`4/7 tasks`) and its ETA follows that pace.
+- Every ETA is an estimate (marked `~`): typical step durations are the median of the recorded steps in the run folders under the night root (built-in defaults for a step kind with fewer than 2 recorded); the run's end spreads the queued items over the lanes, adds the usage-limit pause still ahead and the close sequence. It does not know about fix rounds that have not happened yet.
+- **USAGE LIMIT** (paused until, or the pauses so far), **MACHINE**, **SPEND** (Claude only), **OPENROUTER**, **PARKED** (first reasons) and the last events.
+- Pauses are recorded in `run.json` as they happen and listed in REPORT.md; an older run's are read from its `events.log`.
 
 ## What finish does
 
@@ -49,11 +59,11 @@ At most 2 Claude runs at a time, each with a hard budget cap. Lanes alternate wh
 - recovers the docs note from the earlier worker's reply when the note file could not be written;
 - lets the normal pipeline finish it: the fixer's fix gets the narrow Opus re-review, then squash, land, the docs writer, and the usual close (full check run, UI walk of the newly landed items only, a closing commit named `after salvage N`, the push unless `--no-push`, a new report; the old one is kept as `REPORT.before-salvage-N.md`). Rule feedback does not run again for candidates an earlier close of the run already handled.
 
-It refuses, and says why per item: an item that is not parked, never started (`not started`, `depends on`: those go back to the queue with a normal `start`), whose lane is gone, that the owner has to decide (a product `RETHINK`, findings still open after two fix rounds), or whose lane is mid-landing or rebased (finish those by hand with `scripts/lane.sh land <lane>`). Only the loop is not allowed to be running: `scripts/night.py stop` first, wait until `status` says the loop is not running. A closed run is reopened (the owner's stash is taken again until it closes); a run stopped during its close is reopened too and gets a fresh full check run (the stale one is dropped). A reopened run, or one with an earlier `finish`, finishes by itself after the salvaged items are done (an earlier `finish --no-push` is never turned back into a push; `--no-push` is merged into that `finish`); a run that was only stopped, with no `finish`, just continues and `finish` closes it (`--no-push` alone changes nothing there: a run that closes by itself never pushes).
+It refuses, and says why per item: an item that is not parked, never started (`not started`, `depends on`: those go back to the queue with a normal `start`), whose lane is gone, that the owner has to decide (a product `RETHINK`, findings still open after two fix rounds), or whose lane is mid-landing or rebased (finish those by hand with `scripts/lane.sh land <lane>`). Only the loop is not allowed to be running: `scripts/night.py stop` first, wait until `scripts/night.py status --json` shows `"loop_alive": false` (a closed run never prints the "loop is NOT running" line). A closed run is reopened (the owner's stash is taken again until it closes); a run stopped during its close is reopened too and gets a fresh full check run (the stale one is dropped). A reopened run, or one with an earlier `finish`, finishes by itself after the salvaged items are done (an earlier `finish --no-push` is never turned back into a push; `--no-push` is merged into that `finish`); a run that was only stopped, with no `finish`, just continues and `finish` closes it (`--no-push` alone changes nothing there: a run that closes by itself never pushes).
 
 ## Relaying the report
 
-Give the owner, in plain words (CLAUDE.md §4a.10 and the global writing rules):
+`status --report` and the end of `finish` print a summary (headline counts and spend, one line per shipped item with its commit, parked items grouped by reason, the usage-limit pauses with the total paused time, the checks, what to run yourself) and name the full `REPORT.md`; read that file for the decisions, the free models per item and the details. Give the owner, in plain words (CLAUDE.md §4a.10 and the global writing rules):
 - what shipped, per item, in user terms, with commit hashes, and whether it was pushed;
 - what was parked and why, and where its work is;
 - the full check run and the UI walk results (any problem the walk found, per item);

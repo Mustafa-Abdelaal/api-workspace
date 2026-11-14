@@ -536,8 +536,9 @@ AUTH-something keep - ...
 
 ```bash
 scripts/night.py start queue.txt --lanes 6   # start; lanes follow free memory, 6 is only the ceiling
-scripts/night.py status                      # one paragraph: landed, in flight (step), parked, memory, spend
-scripts/night.py status --report             # the morning report (REPORT.md)
+scripts/night.py status                      # a short snapshot: counts, each item's step (x of y) and ETA, pause, memory, spend
+scripts/night.py watch                       # the same view redrawn live until the run closes (Ctrl-C only stops watching)
+scripts/night.py status --report             # the morning report as a readable summary (--raw: REPORT.md as written)
 scripts/night.py stop                        # pause: running steps end, nothing new starts
 scripts/night.py resume                      # continue after stop, a crash or a shutdown (safe if already running)
 scripts/night.py finish                      # morning: finish what's started, full checks, commit, PUSH to origin/main
@@ -545,6 +546,7 @@ scripts/night.py finish --no-push            # the same without the push
 scripts/night.py salvage ID ID --no-push     # give parked items whose lane is kept a second go (see below)
 ```
 
+- `watch` and `finish` redraw one live view in place every 5 seconds: per item its step (`review 6/9`) and the step's ETA, when it should land, the run's estimated end (`Done by ~11:40`), any usage-limit pause, free memory and load, Claude spend and the last events. The `~` figures are estimates from how long each kind of step took in earlier runs under `.git/night` (built-in defaults before there is history); they don't foresee fix rounds that haven't happened. Colour only appears on a terminal and never with `NO_COLOR` set. `status --json` prints the same data for a program.
 - **`finish` pushes to `origin/main`, which deploys production.** Only you run it. It pushes only when the full check run is green. If the queue already ran out and the run closed itself, `finish` only does the push.
 - `finish` while items are still running: nothing new starts, items in review land or park, a build at least half done gets one Sonnet pickup, the rest are parked with their work kept.
 - Shut the machine down whenever you like; `resume` picks everything up.
@@ -553,7 +555,7 @@ scripts/night.py salvage ID ID --no-push     # give parked items whose lane is k
 
 **In the morning: read the report**
 
-`scripts/night.py status --report` (or `.git/night/<run>/REPORT.md`) lists what shipped with commit hashes, what was parked and why (and where its lane is), the full check run and UI walk results, spend per role, which free model built what, and a **Run these yourself** block (any `sudo` cleanup, kept lanes, a stash it could not give back). The script never runs `sudo`.
+`scripts/night.py status --report` prints a readable summary (what shipped, one line each; what was parked, grouped by reason; the usage-limit pauses and the total time paused; the checks; **Run these yourself**) and names the full `.git/night/<run>/REPORT.md`, which also lists where each parked lane is, spend per role, which free model built what, the decisions made, and a **Run these yourself** block (any `sudo` cleanup, kept lanes, a stash it could not give back). The script never runs `sudo`.
 
 **Where things live**
 

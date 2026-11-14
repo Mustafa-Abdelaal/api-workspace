@@ -2,8 +2,10 @@
 """Overnight scheduler: runs a queue of items through lanes with no long-lived Claude coordinator.
 
   scripts/night.py start <queue file | item ids...> [--lanes N]   preflight, then the loop in the background
-  scripts/night.py status [--run ID]                              one paragraph: done, in flight, parked, lanes,
-                                                                  memory, pause, spend
+  scripts/night.py status [--run ID] [--json]                     a short snapshot: counts, each item's step (x of y)
+                                                                  and ETA, usage-limit pause, memory, spend, events
+  scripts/night.py watch [--interval S] [--run ID]                the same view redrawn in place until the run closes
+                                                                  (Ctrl-C only stops watching, never the run)
   scripts/night.py resume [--run ID]                              continue after a shutdown or crash (safe while
                                                                   the loop runs: it says so and exits)
   scripts/night.py stop [--run ID]                                start no new step, let running ones end, exit
@@ -13,8 +15,10 @@
                                                                   gets one Sonnet pickup, below that it is parked);
                                                                   then the full check run, the live UI walk, the
                                                                   closing commit, the push to origin/main if the
-                                                                  full run is green, housekeeping, and the report
-  scripts/night.py status --report                                the morning report (REPORT.md in the run folder)
+                                                                  full run is green, housekeeping, and the report;
+                                                                  it shows the watch view while it waits
+  scripts/night.py status --report [--raw]                        the morning report as a readable terminal summary
+                                                                  (--raw prints REPORT.md in the run folder as is)
   scripts/night.py salvage <id>... | --all [--no-push] [--no-wait] [--run ID]
                                                                   re-queue parked items whose lane is kept, each at
                                                                   the step it stopped at, keeping the lane's work;
@@ -54,6 +58,7 @@ Docker, OpenCode or Claude; see scripts/night/test_night.py), NIGHT_CO_AUTHOR (t
 """
 
 import argparse
+import datetime
 import fcntl
 import json
 import os
@@ -62,6 +67,7 @@ import shlex
 import shutil
 import signal
 import sqlite3
+import statistics
 import string
 import subprocess
 import sys
@@ -79,6 +85,7 @@ LANE_MB, RESERVE_MB = 1434, 3072          # docs/plans/overnight-v2.md section 5
 YOUNG_LANE_S = 600                        # a lane cut this recently doesn't show its memory yet: count it
 LOAD_MAX = 7.0                            # no new lane while the 5-minute load average is above this
 CLAUDE_MAX = 2                            # Opus/Sonnet runs at once, so parallel reviews don't drain the window
+RESTART_GRACE_S = 15                      # `finish` restarts a dead loop only this long after it last started one
 STEP_TRIES = 3                            # a step that dies without a result is restarted, at most this often
 BACKOFF_MIN = (10, 20, 40, 60)            # usage-limit pause when the reset time can't be read
 LIMIT_WAIT_S, LIMIT_WAITS = 1800, 2       # every free model at its limit and the tree clean: wait, then retry
@@ -485,11 +492,12 @@ def cmd_step(spec_path):
         env.pop(k, None)
     env['NIGHT_STEP'] = '1'      # a worker or reviewer may not start, finish (push) or stop a run
     stdin = open(spec['stdin']) if spec.get('stdin') else subprocess.DEVNULL
+    started = now()
     with open(spec['log'], 'ab') as log:
         proc = subprocess.Popen(spec['cmd'], cwd=spec['cwd'], env=env, stdin=stdin, stdout=log,
                                 stderr=subprocess.STDOUT)
         rc = proc.wait()
-    res = {'rc': rc, 'ended': now()}
+    res = {'rc': rc, 'started': started, 'ended': now()}
     if spec['kind'] == 'claude':
         res.update(parse_claude_log(spec['log']))
     else:
@@ -899,6 +907,400 @@ def cmd_fake(run_dir, item_id, step, lane):
     else:
         print(text)
     sys.exit(out.get('rc', 0))
+
+
+# ---- how a run looks in a terminal ---------------------------------------------------------------------------
+# Everything here is read-only: it turns run.json, the item files and events.log into text. The estimates ("~")
+# come from how long each kind of step took in the runs under the night root, with built-in defaults for a kind
+# that has too little history.
+
+# Typical seconds per step kind, from the runs of 2026-11-13 and 2026-11-14 (medians); used until a kind has
+# MIN_SAMPLES recorded durations.
+DEFAULT_STEP_S = {'plan': 100, 'build': 1500, 'mustfail': 15, 'freereview': 270, 'prefix': 300, 'review': 100,
+                  'fix': 800, 'fixer': 350, 'rereview': 60, 'pickup': 1000, 'squash': 5, 'land': 270,
+                  'recheck': 300, 'resolve': 600, 'docs': 110, 'rules': 60, 'rulesreview': 90, 'rulesapply': 5,
+                  'full': 330, 'walk': 550, 'closecommit': 5, 'push': 10, 'graphify': 300}
+MIN_SAMPLES = 2
+MAX_STEP_S = 6 * 3600                     # a recorded duration longer than this is a stalled step, not a typical one
+# The steps an item goes through when nothing goes wrong. "Step x of y" counts the steps it has taken (a retry of
+# the same step counts once, a fix round counts) plus the steps still expected on this list.
+HAPPY_FREE = ('build', 'mustfail', 'freereview', 'review', 'squash', 'land')
+HAPPY_WORKER = ('pickup', 'mustfail', 'review', 'squash', 'land')
+CLOSE_ORDER = ('docs', 'full', 'walk', 'closecommit', 'graphify')
+LABEL_W = 13                              # width of the section labels (USAGE LIMIT, MACHINE, ...)
+EVENT_LINES = 5
+
+
+class Style:
+    """Bold and colour only when asked for: night.py output on a terminal gets them, a pipe or a file never."""
+
+    def __init__(self, color=False):
+        self.color = color
+
+    def _wrap(self, code, text):
+        return f'\x1b[{code}m{text}\x1b[0m' if self.color and text else text
+
+    def bold(self, text):
+        return self._wrap('1', text)
+
+    def dim(self, text):
+        return self._wrap('2', text)
+
+    def red(self, text):
+        return self._wrap('31', text)
+
+    def green(self, text):
+        return self._wrap('32', text)
+
+    def yellow(self, text):
+        return self._wrap('33', text)
+
+
+def is_tty(stream):
+    try:
+        return bool(stream.isatty())
+    except (AttributeError, ValueError):
+        return False
+
+
+def style_for(stream):
+    """Colour on a terminal unless NO_COLOR is set (any non-empty value, no-color.org) or TERM is dumb."""
+    return Style(is_tty(stream) and not os.environ.get('NO_COLOR') and os.environ.get('TERM') != 'dumb')
+
+
+def term_size():
+    size = shutil.get_terminal_size((100, 24))
+    return max(40, size.columns), max(10, size.lines)
+
+
+def trunc(text, width):
+    """text cut to width characters with an ellipsis (never wrapped)."""
+    text = re.sub(r'\s*[\r\n\t]+\s*', ' ', str(text))
+    return text if len(text) <= width else text[:max(0, width - 1)].rstrip() + '…'
+
+
+def fmt_dur(seconds):
+    """3h12m, 19 min, 45 s."""
+    s = int(max(0, seconds))
+    if s < 60:
+        return f'{s} s'
+    if s < 3600:
+        return f'{round(s / 60)} min'
+    return f'{s // 3600}h{s % 3600 // 60:02d}m'
+
+
+def fmt_eta(seconds):
+    """An estimate: ~18 min, ~1h05m, <1 min."""
+    if seconds < 60:
+        return '<1 min'
+    return '~' + fmt_dur(seconds)
+
+
+def clean_text(text):
+    """A log line without what a person cannot use: absolute paths become …/name, session ids go."""
+    text = re.sub(r'\s*\bsession=\S+', '', text)
+    return re.sub(r'(?:/[\w.@:+~-]+){2,}', lambda m: '…/' + m.group(0).rsplit('/', 1)[1], text)
+
+
+def short_model(model):
+    """opencode/beam-free -> beam-free; openrouter/nvidia/nemotron-3.5-super-vl:free -> nemotron-3.5-super-vl."""
+    return trunc((model or '').split('/')[-1].replace(':free', ''), 22)
+
+
+def step_medians(root):
+    """Typical seconds per step kind: the median over the recorded steps of every run folder under `root`
+    (result file `ended` minus its start: `started` when recorded, else the spec file's mtime, which is when the
+    step was launched), the built-in default for a kind with fewer than MIN_SAMPLES. Steps that hit the usage
+    limit are left out: their duration says nothing about the work."""
+    seen = {}
+    for spec in sorted(Path(root).glob('*/items/*/*.spec.json')):
+        m = re.match(r'^\d+-(\w+)\.spec\.json$', spec.name)
+        res = load(str(spec)[:-len('.spec.json')] + '.result.json')
+        if not m or not res or res.get('limit') or 'ended' not in res:
+            continue
+        try:
+            start = res.get('started') or spec.stat().st_mtime
+        except OSError:
+            continue
+        if 0 <= res['ended'] - start <= MAX_STEP_S:
+            seen.setdefault(m.group(1), []).append(res['ended'] - start)
+    out = dict(DEFAULT_STEP_S)
+    for step, durations in seen.items():
+        if len(durations) >= MIN_SAMPLES:
+            out[step] = max(1.0, statistics.median(durations))
+    return out
+
+
+def taken_steps(it):
+    """The steps an item has started, in order, from its log (a retry of the step just taken counts once)."""
+    seq = []
+    for step in re.findall(r': (\w+) started \(try', '\n'.join(it.get('log', []))):
+        if not seq or seq[-1] != step:
+            seq.append(step)
+    return seq
+
+
+def uses_worker(it, taken):
+    return bool(it.get('keep') or it.get('brief') or 'pickup' in taken)
+
+
+def steps_after(it, step, taken):
+    """The steps still expected after `step` when nothing else goes wrong."""
+    tail = HAPPY_WORKER if uses_worker(it, taken) else HAPPY_FREE
+    if step == 'plan':
+        return list(tail)
+    if step in tail:
+        return list(tail[tail.index(step) + 1:])
+    if step == 'prefix':
+        return ['review', 'squash', 'land']
+    if step in ('fix', 'fixer'):
+        return ['review', 'squash', 'land'] if it.get('pre_round') else ['rereview', 'squash', 'land']
+    if step == 'rereview':
+        return ['land'] if it.get('resolved') else ['squash', 'land']
+    if step == 'recheck':
+        return ['rereview', 'land'] if it.get('resolved') else list(HAPPY_FREE[1:])
+    if step == 'resolve':
+        return ['recheck', 'rereview', 'land']
+    return []
+
+
+def item_position(it):
+    """(current step, x, y, steps still expected) for an active item: x is the step it is on (or waits to start),
+    y is x plus the steps still expected. None when it has no step."""
+    r = it.get('running')
+    cur = r['step'] if r else it.get('next')
+    if not cur:
+        return None
+    taken = taken_steps(it)
+    if not taken or taken[-1] != cur:
+        taken.append(cur)
+    after = steps_after(it, cur, taken)
+    return cur, len(taken), len(taken) + len(after), after
+
+
+def step_left(it, medians, t, progress=None):
+    """Seconds this item's current step still needs: its typical time less what has passed (a build with ticked
+    tasks: the pace so far for the tasks left); a step over its typical time is guessed at a quarter of it."""
+    r = it.get('running')
+    step = r['step'] if r else it.get('next')
+    typical = medians.get(step, 60)
+    if not r:
+        return typical
+    elapsed = max(0, t - r['started'])
+    if step == 'build' and progress and progress[0] and progress[1]:
+        return max(30, elapsed / progress[0] * (progress[1] - progress[0]))
+    return typical - elapsed if typical > elapsed else max(60, typical / 4)
+
+
+def queued_cost(it, medians, has_plan):
+    """Seconds an item that has not started needs, nothing going wrong."""
+    path = HAPPY_WORKER if it.get('keep') else HAPPY_FREE
+    return sum(medians.get(s, 60) for s in path) + (0 if has_plan or it.get('keep') else medians['plan'])
+
+
+def spread_over_lanes(busy, queued, lanes):
+    """When the last item ends: `busy` are the seconds each running item still needs, `queued` the costs of those
+    waiting, started in order on whichever of `lanes` lanes frees first."""
+    free = list(busy) + [0.0] * max(0, lanes - len(busy))
+    for cost in queued:
+        free.sort()
+        free[0] += cost
+    return max(free) if free else 0.0
+
+
+def merge_intervals(spans):
+    out = []
+    for start, end, by in sorted(spans, key=lambda x: x[0]):
+        if out and start <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([start, end, by])
+    return out
+
+
+def derive_pauses(events_text, created):
+    """The usage-limit pauses of a run recorded before they were kept in run.json, from events.log lines like
+    '03:59 UX-a: review hit the usage limit; paused until 06:11' (times of day; a clock that goes backwards is the
+    next day)."""
+    cur = datetime.datetime.fromtimestamp(created).replace(second=0, microsecond=0)
+    spans = []
+    for line in events_text.splitlines():
+        m = re.match(r'^(\d\d):(\d\d) (\S+): (\w+) hit the usage limit; paused until (\d\d):(\d\d)', line)
+        t = re.match(r'^(\d\d):(\d\d) ', line)
+        if not t:
+            continue
+        at = cur.replace(hour=int(t.group(1)), minute=int(t.group(2)))
+        if at < cur:
+            at += datetime.timedelta(days=1)
+        cur = at
+        if m:
+            until = at.replace(hour=int(m.group(5)), minute=int(m.group(6)))
+            if until <= at:
+                until += datetime.timedelta(days=1)
+            spans.append((at.timestamp(), until.timestamp(), f'{m.group(3)} {m.group(4)}'))
+    return [{'from': a, 'until': b, 'by': by} for a, b, by in merge_intervals(spans)]
+
+
+PARK_GROUPS = (
+    (r'not started', 'Never started (the run was finishing)'),
+    (r'depends on ', 'Waiting on an item that was parked'),
+    (r'the product review says RETHINK', 'The product review wants a direction from you'),
+    (r'findings still open after', 'Review findings still open after two fix rounds'),
+    (r'the conflict resol|a second rebase conflict|its checks failed after rebasing|checks red after the conflict'
+     r'|landing was interrupted|land failed|squash commit failed', 'Landing went wrong (conflict, red checks or a failed land)'),
+    (r'stopped mid-build', 'Stopped mid-build when the run was finishing'),
+    (r'\w+ worker (PARKED|FAILED)', 'A Claude worker gave up'),
+    (r'.* died \d+ times', 'A step kept dying'),
+    (r'could not prepare|could not cut a lane', 'A step or lane could not be set up'),
+    (r'runner refused|the free reviewer left edits', 'The free runner or reviewer refused or misbehaved'),
+)
+
+
+LABEL_IS_REASON = {'Never started (the run was finishing)', 'Waiting on an item that was parked',
+                   'Stopped mid-build when the run was finishing'}     # groups whose label is the reason
+
+
+def park_group(reason):
+    for pattern, label in PARK_GROUPS:
+        if re.match(pattern, reason or ''):
+            return label
+    return 'Other'
+
+
+def short_reason(reason, width):
+    """One readable line of a park reason: no paths, the first sentence, cut to width."""
+    text = re.sub(r'^(\w+) worker (?:PARKED|FAILED): ', r'\1: ', clean_text(reason or ''))
+    return trunc(re.split(r'(?<=[a-z\)])\.\s|;\s', text, maxsplit=1)[0].rstrip('.'), width)
+
+
+class ViewCache:
+    """What a redrawn view should not recompute every few seconds: the typical step durations (a scan of every run
+    folder) and OpenCode's request count (a database query)."""
+
+    def __init__(self, root, medians_ttl=300, openrouter_ttl=60):
+        self.root, self.ttl = Path(root), {'medians': medians_ttl, 'openrouter': openrouter_ttl}
+        self.at, self.value = {}, {}
+
+    def _get(self, key, fn):
+        if key not in self.at or now() - self.at[key] > self.ttl[key]:
+            self.value[key], self.at[key] = fn(), now()
+        return self.value[key]
+
+    def medians(self):
+        return self._get('medians', lambda: step_medians(self.root))
+
+    def openrouter(self):
+        return self._get('openrouter', openrouter_requests_today)
+
+
+def labeled(style, label, lines, width, tone=None):
+    """Section rows: a bold label in a fixed column, then the text lines cut to the rest of the width."""
+    out = []
+    for i, line in enumerate(lines):
+        text = trunc(line, width - LABEL_W)
+        text = getattr(style, tone)(text) if tone else text
+        out.append((style.bold(label.ljust(LABEL_W)) if i == 0 else ' ' * LABEL_W) + text)
+    return out
+
+
+def render_status(snap, style, width, compact=False):
+    """The status view as a list of lines for one snapshot (Night.snapshot). Plain text apart from bold, dim and
+    colour when `style` has them; every line is at most `width` characters long."""
+    c, eta, mach = snap['counts'], snap['eta'], snap['machine']
+    if compact:
+        bits = [hhmm(snap['now']), f'shipped {c["shipped"]}', f'in progress {c["in_progress"]}',
+                f'queued {c["queued"]}', f'parked {c["parked"]}']
+        if eta['done_by']:
+            bits.append(f'done by ~{hhmm(eta["done_by"])}')
+        if snap['pause']:
+            bits.append(f'Claude paused until {hhmm(snap["pause"]["until"])}')
+        if snap['phase'] == 'closed':
+            bits.append('run closed')
+        return [trunc(' · '.join(bits), width)]
+    out = []
+    when = (f'closed after {fmt_dur(snap["elapsed_s"])}' if snap['phase'] == 'closed'
+            else f'{snap["label"]} {fmt_dur(snap["elapsed_s"])}')
+    head = f'Night run {snap["id"]} · {when}'
+    if snap['phase'] != 'closed':
+        head += f' · {snap["lanes_in_use"]} of {snap["lanes_max"]} lanes' + (' · loop running' if snap['loop_alive'] else '')
+    out.append(style.bold(trunc(f'{head} · {hhmm(snap["now"])}', width)))
+    if snap['phase'] != 'closed' and not snap['loop_alive']:
+        out.append(style.red(trunc('The loop is NOT running: scripts/night.py resume starts it again', width)))
+    left_parts = [('Shipped', c['shipped'], 'green'), ('In progress', c['in_progress'], None),
+                  ('Queued', c['queued'], None), ('Parked', c['parked'], 'red' if c['parked'] else None)]
+    left = '   '.join(f'{k} {v}' for k, v, _ in left_parts)
+    right = (f'Done by ~{hhmm(eta["done_by"])}' if eta['done_by'] else '') if snap['phase'] != 'closed' else ''
+    joined = bool(right) and len(left) + 2 + len(right) <= width       # on a narrow terminal it gets a line of its own
+    gap = max(2, width - len(left) - len(right)) if joined else 0
+    colored = '   '.join(getattr(style, tone)(f'{k} {v}') if tone else f'{k} {v}' for k, v, tone in left_parts)
+    out.append(colored + (' ' * gap + style.bold(right) if joined else '') if len(left) <= width else trunc(left, width))
+    if right and not joined:
+        out.append(style.bold(trunc(right, width)))
+    out.append('')
+    items = snap['items']
+    if items:
+        cells = [(i['id'], f'{i["step"]} {i["x"]}/{i["y"]}' if i['y'] else i['step'],
+                  'paused' if i['paused'] else fmt_eta(i['eta_s']) if i['eta_s'] is not None else '',
+                  f'~{hhmm(i["lands_at"])}' if i['lands_at'] else '', i['note'], i) for i in items[:12]]
+        stepw = max([4] + [len(x[1]) for x in cells])
+        etaw = max([8] + [len(x[2]) for x in cells])
+        landw = max([5] + [len(x[3]) for x in cells])
+        idw = max(11, min(max(len(x[0]) for x in cells), width - stepw - etaw - landw - 6))
+        out.append(style.bold(trunc('IN PROGRESS'.ljust(idw) + '  ' + 'STEP'.ljust(stepw) + '  ' + 'STEP ETA'.ljust(etaw)
+                                   + '  ' + 'LANDS', width)))
+        for ident, step, step_eta, lands, note, i in cells:
+            row = trunc(ident, idw).ljust(idw) + '  ' + step.ljust(stepw) + '  ' + step_eta.ljust(etaw) + '  ' \
+                + lands.ljust(landw)
+            room = width - len(row) - 2
+            row = trunc((row + '  ' + trunc(note, room) if note and room >= 8 else row).rstrip(), width)
+            out.append(style.yellow(row) if i['paused'] else style.dim(row) if i['waiting'] else row)
+        if len(items) > len(cells):
+            out.append(style.dim(f'  and {len(items) - len(cells)} more'))
+    else:
+        out += labeled(style, 'IN PROGRESS', ['nothing is running right now'], width)
+    if snap['parked_items']:
+        shown = snap['parked_items'][:4]
+        lines = [f'{p["id"]}: {short_reason(p["reason"], 70)}' for p in shown]
+        if len(snap['parked_items']) > len(shown):
+            lines.append(f'and {len(snap["parked_items"]) - len(shown)} more (scripts/night.py status --report)')
+        out += labeled(style, 'PARKED', lines, width, 'red')
+    out.append('')
+    pause, pauses = snap['pause'], snap['pauses']
+    if pause:
+        out += labeled(style, 'USAGE LIMIT', [f'paused until {hhmm(pause["until"])} ({fmt_dur(pause["until"] - snap["now"])} '
+                                              f'left). Claude steps wait; free builders keep going'], width, 'yellow')
+    elif pauses:
+        out += labeled(style, 'USAGE LIMIT', [f'not paused now; {len(pauses)} pause{"s" if len(pauses) != 1 else ""} '
+                                              f'so far, {fmt_dur(snap["paused_total_s"])} in all'], width)
+    gb = lambda mb: f'{mb / 1024:.1f} GB'
+    mem = f'memory {gb(mach["mem_free_mb"])} free' + (f' (lowest {gb(mach["mem_low_mb"])})' if mach['mem_low_mb'] is not None
+                                                      else '')
+    out += labeled(style, 'MACHINE', [f'{mem} · load {mach["load"]:.1f} on {mach["cores"]} cores · lanes '
+                                      f'{snap["lanes_in_use"]}/{snap["lanes_max"]}'], width)
+    sp = snap['spend']
+    roles = [f'{k} ${v:.2f}' for k, v in sorted(sp['by_role'].items(), key=lambda kv: -kv[1])]
+    tail = [f'${sp["per_shipped"]:.2f} per shipped item'] if sp['per_shipped'] is not None else []
+    dropped = False
+    while True:
+        text = ' · '.join([f'Claude ${sp["total"]:.2f}'] + roles + (['…'] if dropped else []) + tail)
+        if len(text) <= width - LABEL_W or not roles:
+            break
+        roles.pop()
+        dropped = True
+    out += labeled(style, 'SPEND', [text], width)
+    orq = snap['openrouter']
+    out += labeled(style, 'OPENROUTER', [
+        "unknown (OpenCode's database can't be read), so its daily cap isn't applied" if orq is None
+        else f'{orq} of {OPENROUTER_DAY_CAP} requests today (UTC)' + (' - past the cap, no new OpenRouter model' if orq >= OPENROUTER_DAY_CAP else '')],
+        width)
+    if snap['events']:
+        out.append('')
+        for i, e in enumerate(snap['events']):
+            out.append((style.bold('LAST EVENTS'.ljust(LABEL_W)) if i == 0 else ' ' * LABEL_W)
+                       + style.dim(trunc(clean_text(e), width - LABEL_W)))
+    if snap['label'] == 'stopping':
+        out.append(style.yellow(trunc('Stopping: no new steps start; scripts/night.py resume continues', width)))
+    return out
 
 
 # ---- the scheduler -------------------------------------------------------------------------------------------
@@ -1987,7 +2389,7 @@ class Night:
                     self.discard_docs_leftovers(it)    # lands go on while it waits for the reset
                 if step == 'rules':
                     self.discard_rules_leftovers()     # it starts again clean after the reset
-                self.pause(res.get('reset'))
+                self.pause(res.get('reset'), f'{it["id"]} {step}')
                 it.pop('note_updated', None)      # the retry starts from the saved note
                 it['tries'][step] -= 1
                 it['next'] = step
@@ -1997,7 +2399,7 @@ class Night:
             (self.idir(it) / f'{step}.reply.md').write_text(text)
         getattr(self, f'after_{step}')(it, rc, text, res)
 
-    def pause(self, reset):
+    def pause(self, reset, by=None):
         if reset and reset > now():
             until = reset + 60
         else:
@@ -2005,6 +2407,13 @@ class Night:
             until = now() + 60 * BACKOFF_MIN[min(hits, len(BACKOFF_MIN) - 1)]
         self.run['limit_hits'] = self.run.get('limit_hits', 0) + 1
         self.run['pause_until'] = max(self.run.get('pause_until', 0), until)
+        if 'pauses' not in self.run:       # an older run: keep the pauses its events.log shows
+            self.run['pauses'] = [dict(p) for p in self.pauses()]
+        pauses = self.run['pauses']
+        if pauses and pauses[-1]['until'] > now():          # still the same pause: it only got longer
+            pauses[-1]['until'] = max(pauses[-1]['until'], until)
+        else:
+            pauses.append({'from': now(), 'until': until, 'by': by})
 
     def retry_or_park(self, it, step, reason):
         if it['tries'].get(step, 0) < 2:
@@ -2306,6 +2715,16 @@ class Night:
             return 'not pushed (finish --no-push)'
         return 'not pushed yet: `scripts/night.py finish` pushes'
 
+    def run_yourself(self, landed, parked):
+        """The commands the owner has to run by hand (the script never runs sudo): cleanups, kept lanes."""
+        yours = list(self.run.get('sudo', [])) + list(self.run.get('run_yourself', []))
+        yours += [f'scripts/lane.sh rm {it["lane"]}   # when you are done with parked {it["id"]}: removes its lane '
+                  f'(the branch stays while it has commits that are not on main)'
+                  for it in parked if it.get('lane') and not it.get('lane_removed')]
+        yours += [f'scripts/lane.sh rm {it["lane"]}   # landed {it["id"]}, but its lane could not be removed: '
+                  f'{it["lane_rm_failed"][-120:]}' for it in landed if it.get('lane_rm_failed')]
+        return yours
+
     def report(self):
         r, items = self.run, list(self.items.values())
         landed, parked = self.landed(), [i for i in items if i['state'] == 'parked']
@@ -2379,55 +2798,225 @@ class Night:
         out += ['', '## Machine', '', f'- Most lanes at once: {peak.get("max_lanes", 0)} (limit '
                 f'{r["settings"]["lanes"]}). Lowest free memory seen: {peak.get("min_avail_mb", "?")} MB.',
                 f'- {openrouter_line(openrouter_requests_today())}']
+        pauses = self.pauses()
+        out += ['', '## Usage-limit pauses', '']
+        if pauses:
+            end = r.get('closed_at') or now()
+            out.append(f'- Claude steps were paused {len(pauses)} time(s), {fmt_dur(self.paused_seconds(now()))} in total '
+                       f'of a {fmt_dur(end - r["created"])} run. Free and mechanical steps kept going.')
+            out += [f'- {hhmm(p["from"])} to {hhmm(p["until"])} ({fmt_dur(min(p["until"], end) - p["from"])})'
+                    + (f', first hit by {p["by"]}' if p.get('by') else '') for p in pauses]
+        else:
+            out.append('- Claude was never paused by a usage limit.')
         decided = [f'- {it["id"]}: {d}' for it in landed for d in self.decisions(it['commit'])]
         out += ['', '## Decisions made without asking', ''] + (decided or ['- None recorded.'])
         if r.get('notes'):
             out += ['', '## Notes', ''] + [f'- {n}' for n in r['notes']]
-        yours = list(r.get('sudo', [])) + list(r.get('run_yourself', []))
-        yours += [f'scripts/lane.sh rm {it["lane"]}   # when you are done with parked {it["id"]}: removes its lane '
-                  f'(the branch stays while it has commits that are not on main)'
-                  for it in parked if it.get('lane') and not it.get('lane_removed')]
-        yours += [f'scripts/lane.sh rm {it["lane"]}   # landed {it["id"]}, but its lane could not be removed: '
-                  f'{it["lane_rm_failed"][-120:]}' for it in landed if it.get('lane_rm_failed')]
+        yours = self.run_yourself(landed, parked)
         out += ['', '## Run these yourself', ''] + (['```bash'] + yours + ['```'] if yours else ['Nothing.'])
         return '\n'.join(out) + '\n'
 
-    # -- status
-    def status(self):
-        t = now()
-        by = {s: [i for i in self.items.values() if i['state'] == s] for s in ('landed', 'active', 'queued', 'parked')}
-        flight = []
-        for it in by['active']:
-            r = it.get('running')
-            what = (f'{r["step"]} since {hhmm(r["started"])}' if r else f'waiting for {it.get("next")}')
-            if it.get('model') and r and r['step'] in ('build', 'fix'):
-                what += f' on {it["model"]}'
-            flight.append(f'{it["id"]} ({what})')
-        spend = self.run.get('spend', {})
+    # -- status and the terminal views
+    def pauses(self):
+        """The usage-limit pauses so far: [{'from', 'until', 'by'}], merged. From run.json; a run recorded before
+        pauses were kept there gets them from the 'hit the usage limit' lines of events.log."""
+        raw = self.run.get('pauses')
+        if raw is None:
+            raw = derive_pauses(tail(self.dir / 'events.log', 10 ** 7), self.run.get('created', 0))
+        return [{'from': a, 'until': b, 'by': by} for a, b, by in
+                merge_intervals([(p['from'], p['until'], p.get('by')) for p in raw])]
+
+    def paused_seconds(self, t):
+        """Seconds Claude steps were held back up to now (or the close, when the run has closed)."""
+        end = self.run.get('closed_at') or t
+        return sum(max(0.0, min(p['until'], end) - p['from']) for p in self.pauses())
+
+    def phase_label(self):
         phase = self.run.get('phase', 'running')
-        state = {'closing': ' (closing: full check run, UI walk, commit, push)', 'closed': ' (closed)'}.get(phase, '')
+        if (self.dir / 'STOP').exists() and phase != 'closed':
+            return 'stopping'
         if phase == 'running' and self.finishing():
-            state = ' (finishing: no new item starts)'
-        parts = [f'Run {self.run["id"]}{state}: {len(by["landed"])} landed'
-                 + (f' ({", ".join(i["id"] for i in by["landed"])})' if by['landed'] else ''),
-                 f'{len(by["active"])} in flight' + (f': {"; ".join(flight)}' if flight else ''),
-                 f'{len(by["queued"])} queued',
-                 f'{len(by["parked"])} parked' + (f' ({", ".join(i["id"] for i in by["parked"])})' if by['parked'] else '')]
+            return 'finishing'
+        return phase
+
+    def close_left(self, medians):
+        """Seconds the close sequence still needs (docs, full run, UI walk, closing commit, graphify)."""
+        done = (self.run.get('close') or {}).get('done', [])
+        want = [s for s in CLOSE_ORDER if s not in done and (s != 'docs' or self.docs_pending())
+                and (s != 'walk' or self.to_walk())]
+        return sum(medians.get(s, 60) for s in want)
+
+    def snapshot(self, medians=None, openrouter=Ellipsis, t=None):
+        """Everything the status views show, as plain data (status --json prints it). `medians` and `openrouter`
+        can be passed in so a redrawn view does not recompute them every few seconds (ViewCache)."""
+        t = t or now()
+        medians = medians or step_medians(self.dir.parent)
+        openrouter = openrouter_requests_today() if openrouter is Ellipsis else openrouter
+        by = {s: [i for i in self.items.values() if i['state'] == s] for s in ('landed', 'active', 'queued', 'parked')}
+        paused = self.paused(t)
+        closed = self.run.get('phase') == 'closed'
+        rows, busy = [], []
+        for it in by['active']:
+            pos = item_position(it)
+            if pos is None:
+                continue
+            step, x, y, after = pos
+            r = it.get('running')
+            progress = self.env.progress(it['lane'], it['id']) if r and step == 'build' else None
+            left = step_left(it, medians, t, progress)
+            remaining = left + sum(medians.get(s, 60) for s in after)
+            busy.append(remaining)
+            held = bool(not r and step in CLAUDE and paused)
+            note = ''
+            if r and step in ('build', 'fix', 'prefix', 'freereview') and it.get('model'):
+                note = short_model(it['model'])
+                if step == 'build' and progress and progress[1]:
+                    note += f', {progress[0]}/{progress[1]} tasks'
+            elif r and step in CLAUDE:
+                note = CLAUDE[step][0].capitalize()
+            elif held:
+                note = 'waits for the usage limit to reset'
+            elif not r and it.get('wait_until', 0) > t:
+                note = f'retries at {hhmm(it["wait_until"])}'
+            elif not r and step in CLAUDE and self.claude_running() >= CLAUDE_MAX:
+                note = 'waits for a free Claude slot'
+            rows.append({'id': it['id'], 'step': step, 'x': x, 'y': y, 'eta_s': None if held else left,
+                         'lands_at': t + remaining + (self.run['pause_until'] - t if held else 0) if not closed else None,
+                         'note': note, 'waiting': not r, 'paused': held, 'remaining_s': remaining})
+        for job in self.jobs():
+            r = job.get('running')
+            if r:
+                rows.append({'id': {'_close': 'closing the run', '_docs': 'docs writer'}.get(job['id'], job['id']),
+                             'step': r['step'], 'x': 0, 'y': 0, 'eta_s': max(30, medians.get(r['step'], 60) - (t - r['started'])),
+                             'lands_at': None, 'note': '', 'waiting': False, 'paused': False, 'remaining_s': 0})
+        finishing = bool(self.finishing()) or (self.dir / 'STOP').exists()
+        queued = [] if finishing else [queued_cost(it, medians, (self.idir(it) / 'plan.md').exists())
+                                       for it in by['queued']]
+        done_by = None
+        if not closed:
+            peak_lanes = self.run.get('peak', {}).get('max_lanes', 0)       # memory and load may keep it below the ceiling
+            lanes = min(self.run['settings']['lanes'], peak_lanes) if peak_lanes else self.run['settings']['lanes']
+            work = spread_over_lanes(busy, queued, lanes)
+            if self.run.get('phase') == 'closing':
+                work = 0.0
+            pause_left = max(0.0, self.run.get('pause_until', 0) - t)
+            if work or self.run.get('phase') == 'closing' or by['active']:
+                done_by = t + work + (pause_left if work else 0) + self.close_left(medians)
+        spend = self.run.get('spend', {})
+        total = sum(spend.values())
+        mem = mem_avail_mb()
         peak = self.run.get('peak', {})
-        line = '; '.join(parts) + '.'
-        line += (f' Lanes {len(self.lanes_in_use())} of {self.run["settings"]["lanes"]}; memory {mem_avail_mb()} MB'
-                 f' free now (lowest {peak.get("min_avail_mb", "?")} MB), load {load5():.1f}.')
-        if self.paused(t):
-            line += f' Claude steps paused until {hhmm(self.run["pause_until"])} (usage limit).'
-        line += ' ' + openrouter_line(openrouter_requests_today())
-        if (self.dir / 'STOP').exists():
-            line += ' Stopping: no new steps start.'
-        line += f' Spend ${sum(spend.values()):.2f}' + (
-            f' ({", ".join(f"{k} ${v:.2f}" for k, v in sorted(spend.items()))})' if spend else '') + '.'
-        hb = self.run.get('heartbeat')
-        line += f' Loop {"running" if loop_alive(self.dir) else "not running"}' + (
-            f', last tick {hhmm(hb)}.' if hb else '.')
-        return line
+        events = tail(self.dir / 'events.log', 4000).splitlines()[-EVENT_LINES:]
+        pauses = self.pauses()
+        for i in rows:                      # a lands-at beyond the run's own end makes no sense: cap it
+            if done_by and i['lands_at']:
+                i['lands_at'] = min(i['lands_at'], done_by)
+        return {
+            'id': self.run['id'], 'now': t, 'phase': self.run.get('phase', 'running'), 'label': self.phase_label(),
+            'created': self.run.get('created'), 'closed_at': self.run.get('closed_at'),
+            'elapsed_s': (self.run.get('closed_at') or t) - self.run.get('created', t),
+            'loop_alive': loop_alive(self.dir), 'heartbeat': self.run.get('heartbeat'),
+            'lanes_in_use': len(self.lanes_in_use()), 'lanes_max': self.run['settings']['lanes'],
+            'counts': {'shipped': len(by['landed']), 'in_progress': len(by['active']), 'queued': len(by['queued']),
+                       'parked': len(by['parked'])},
+            'shipped_items': [i['id'] for i in by['landed']],
+            'parked_items': [{'id': i['id'], 'reason': i.get('reason', '')} for i in by['parked']],
+            'items': rows,
+            'pause': {'until': self.run['pause_until']} if paused else None,
+            'pauses': pauses, 'paused_total_s': self.paused_seconds(t),
+            'machine': {'mem_free_mb': mem, 'mem_low_mb': peak.get('min_avail_mb'), 'load': load5(),
+                        'cores': os.cpu_count() or 1},
+            'spend': {'total': total, 'by_role': dict(spend),
+                      'per_shipped': total / len(by['landed']) if by['landed'] else None},
+            'openrouter': openrouter,
+            'eta': {'done_by': done_by, 'estimate': True,
+                    'basis': 'median step durations of the runs under the night root, built-in defaults for a '
+                             'step kind with fewer than %d recorded' % MIN_SAMPLES},
+            'events': events,
+        }
+
+    def status_lines(self, style=None, width=None, **cache):
+        return render_status(self.snapshot(**cache), style or Style(False), width or term_size()[0])
+
+    def status(self):
+        """The plain-text status view for one snapshot (what `status` prints without colour)."""
+        return '\n'.join(self.status_lines())
+
+    def terminal_report(self, style=None, width=None):
+        """The morning report as a readable terminal summary: headline counts and spend, one line per shipped item,
+        parked items grouped by reason, the usage-limit pauses, the checks, what to run yourself. REPORT.md has the
+        whole story and is named at the end."""
+        style, width = style or Style(False), width or term_size()[0]
+        r, t = self.run, now()
+        items = list(self.items.values())
+        landed, parked = self.landed(), [i for i in items if i['state'] == 'parked']
+        going = [i for i in items if i['state'] not in ('landed', 'parked')]
+        spend = r.get('spend', {})
+        total = sum(spend.values())
+        closed = r.get('phase') == 'closed'
+        out = [style.bold(trunc(f'Night run {r["id"]} · ' + (f'closed {hhmm(r["closed_at"])}, ran '
+                                                              f'{fmt_dur(r["closed_at"] - r["created"])}' if closed
+                                                              else f'still going, {fmt_dur(t - r["created"])} so far'), width))]
+        out.append(style.green(f'Shipped {len(landed)}') + f'   ' + (style.red(f'Parked {len(parked)}') if parked else 'Parked 0')
+                   + (f'   Still queued or in flight {len(going)}' if going else '')
+                   + f'   Claude spend ${total:.2f}'
+                   + (f' (${total / len(landed):.2f} per shipped item)' if landed else ''))
+        out.append(trunc((lambda text: text[:1].upper() + text[1:])(self.push_line().replace('`', '')) + '.', width))
+
+        def section(title, lines, tone=None):
+            out.extend(['', style.bold(title)] + [('  ' + (getattr(style, tone)(l) if tone else l)) for l in lines])
+
+        idw = min(max([len(i['id']) for i in landed] + [8]), max(12, width // 3))
+        rows = []
+        for it in landed:
+            subject = clean_text(self.env.commit_text(it['commit'], '%s'))
+            tail_ = f' ({it["commit"][:8]}, ${it.get("cost", 0):.2f})'
+            rows.append(trunc(it['id'], idw).ljust(idw) + '  ' + trunc(subject, max(10, width - idw - 6 - len(tail_))) + tail_)
+        section(f'SHIPPED ({len(landed)})', rows or ['nothing'], None)
+        groups = {}
+        for it in parked:
+            groups.setdefault(park_group(it.get('reason')), []).append(it)
+        lines = []
+        for label, members in groups.items():
+            lines.append(f'{label} ({len(members)})')
+            reasons = [short_reason(i.get('reason'), max(10, width - idw - 8)) for i in members]
+            same = len(members) > 1 and len(set(reasons)) == 1
+            if same and label in LABEL_IS_REASON:        # the label already says it
+                lines += [f'  {trunc(i["id"], idw)}' for i in members]
+            elif same:                                   # one reason for all: said once
+                lines += [f'  {reasons[0]}'] + [f'  {trunc(i["id"], idw)}' for i in members]
+            else:
+                lines += [f'  {trunc(i["id"], idw).ljust(idw)}  {why}' for i, why in zip(members, reasons)]
+        section(f'PARKED ({len(parked)})', lines or ['nothing'], 'red' if parked else None)
+        pauses = self.pauses()
+        if pauses:
+            paused = self.paused_seconds(t)
+            span = (r.get('closed_at') or t) - r['created']
+            lines = [f'{len(pauses)} pause{"s" if len(pauses) != 1 else ""}, {fmt_dur(paused)} paused in total '
+                     f'({round(100 * paused / span) if span else 0}% of the run). Claude steps waited; free steps went on.']
+            lines += [f'{hhmm(p["from"])} to {hhmm(p["until"])} ({fmt_dur(min(p["until"], r.get("closed_at") or t) - p["from"])})'
+                      + (f', first hit by {p["by"]}' if p.get('by') else '') for p in pauses]
+            section('USAGE LIMIT PAUSES', [trunc(l, width - 2) for l in lines], 'yellow')
+        else:
+            section('USAGE LIMIT PAUSES', ['none'])
+        full = r.get('full')
+        checks = ['Full check run: ' + ('not run' if not full else 'green' if full['green'] else 'RED'),
+                  'Live UI walk: ' + self.walk_summary().split('\n')[0],
+                  'Shared docs: ' + self.docs_line()[len('Docs: '):]]
+        if r.get('push') and not r['push']['ok']:
+            checks.append('The push failed: ' + clean_text(r['push']['text'])[-200:])
+        section('CHECKS', [trunc(l, width - 2) for l in checks])
+        if r.get('notes'):
+            section('NOTES', [trunc(clean_text(n), width - 2) for n in r['notes']])
+        yours = self.run_yourself(landed, parked)
+        out += ['', style.bold('RUN THESE YOURSELF')] + (['  ' + y for y in yours] if yours else ['  Nothing.'])
+        decided = sum(len(self.decisions(it['commit'])) for it in landed)
+        out += ['', trunc(f'Decisions made without asking: {decided} (listed in REPORT.md).', width)]
+        report = self.dir / 'REPORT.md'
+        out.append(trunc(f'Full report: {report}' if report.exists() else
+                         'REPORT.md is written when the run closes; scripts/night.py status --report --raw builds it now.',
+                         10 ** 6))
+        return '\n'.join(out)
 
 
 # ---- commands ------------------------------------------------------------------------------------------------
@@ -2620,10 +3209,16 @@ def cmd_start(args):
 
 def cmd_status(args):
     n = Night(run_dir(args))
-    if args.report:
+    out = sys.stdout
+    style, width = style_for(out), term_size()[0]
+    if args.json:
+        print(json.dumps(n.snapshot(), indent=1, default=str))
+    elif args.report and args.raw:
         print((n.dir / 'REPORT.md').read_text() if (n.dir / 'REPORT.md').exists() else n.report())
+    elif args.report:
+        print(n.terminal_report(style, width))
     else:
-        print(n.status())
+        print('\n'.join(n.status_lines(style, width)))
 
 
 def restart_loop(d):
@@ -2641,7 +3236,7 @@ def restart_loop(d):
 def cmd_resume(args):
     d = run_dir(args)
     if loop_alive(d):
-        print(f'night: run {d.name} is already running. {Night(d).status()}')
+        print(f'night: run {d.name} is already running.\n{Night(d).status()}')
         return
     if load(d / 'run.json').get('phase') == 'closed':
         print(f'night: run {d.name} is closed. scripts/night.py status --report shows its report.')
@@ -2670,7 +3265,7 @@ def cmd_finish(args):
         save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
         n.save()
         (d / 'REPORT.md').write_text(n.report())
-        print((d / 'REPORT.md').read_text())
+        print(n.terminal_report(style_for(sys.stdout), term_size()[0]))
         return
     save(d / 'FINISH', {'no_push': args.no_push, 'at': now()})
     if not loop_alive(d):
@@ -2683,21 +3278,95 @@ def cmd_finish(args):
     wait_until_closed(d)
 
 
+def nap(seconds):
+    time.sleep(seconds)
+
+
+def view_interval(tty):
+    """Seconds between redraws: every 5 on a terminal, every 60 as one compact line elsewhere (NIGHT_WATCH_INTERVAL
+    or NIGHT_FINISH_POLL overrides, for the tests)."""
+    given = os.environ.get('NIGHT_WATCH_INTERVAL') or os.environ.get('NIGHT_FINISH_POLL')
+    return float(given) if given else (5.0 if tty else 60.0)
+
+
+class Screen:
+    """Redraws a block of lines in place on a terminal; on anything else it prints each block as it comes."""
+
+    def __init__(self, out):
+        self.out, self.tty, self.drawn = out, is_tty(out), 0
+
+    def show(self, lines):
+        if self.tty:
+            rows = term_size()[1]
+            lines = lines[:max(5, rows - 1)]
+            self.out.write((f'\x1b[{self.drawn}A\r' if self.drawn else '') + ''.join(l + '\x1b[K\n' for l in lines)
+                           + '\x1b[J')
+            self.drawn = len(lines)
+        else:
+            self.out.write('\n'.join(lines) + '\n')
+        self.out.flush()
+
+    def hide_cursor(self, hide):
+        if self.tty:
+            self.out.write('\x1b[?25l' if hide else '\x1b[?25h')
+            self.out.flush()
+
+
+def follow(d, finishing=False, interval=None, out=None):
+    """Show a run until it closes, then its report. On a terminal the view is redrawn in place every few seconds;
+    elsewhere the whole view is printed once and then one compact line per interval. `finishing` is what `finish`
+    adds: a loop that stopped is restarted (at most 3 times) and a stopped run ends the wait. Ctrl-C ends the
+    view and leaves the run alone. True when the run closed."""
+    out = out or sys.stdout
+    screen = Screen(out)
+    interval = interval if interval is not None else view_interval(screen.tty)
+    cache = ViewCache(d.parent)
+    restarts, first = 0, True
+    spawned = now()                      # `finish` has just started the loop (or found it running): give it time
+    grace = float(os.environ.get('NIGHT_RESTART_GRACE', RESTART_GRACE_S))
+    screen.hide_cursor(True)
+    try:
+        while True:
+            n = Night(d)
+            closed = n.run.get('phase') == 'closed' and not loop_alive(d)
+            if finishing and not closed:
+                if (d / 'STOP').exists():
+                    raise SystemExit('night: the run was stopped while finishing; scripts/night.py finish continues it')
+                if not loop_alive(d) and n.run.get('phase') != 'closed' and now() - spawned >= grace:
+                    # (a loop that was only just started doesn't hold its lock yet: restarting it now would run two)
+                    if restarts >= 3:
+                        raise SystemExit(f'night: the loop keeps stopping; see {d / "loop.log"}')
+                    restarts += 1
+                    restart_loop(d)
+                    spawned = now()
+            if closed:
+                break
+            try:
+                snap = n.snapshot(medians=cache.medians(), openrouter=cache.openrouter())
+                lines = render_status(snap, style_for(out), term_size()[0], compact=not screen.tty and not first)
+                screen.show(lines)
+            except Exception as e:        # a view bug must never end the wait (or its loop-restart guard)
+                screen.show([trunc(f'night: could not draw the view ({e!r}); still waiting', term_size()[0])])    # inside the frame
+            first = False
+            nap(interval)
+    except KeyboardInterrupt:
+        screen.hide_cursor(False)
+        print('\nnight: stopped watching; the run itself is not affected.', file=out)
+        return False
+    finally:
+        screen.hide_cursor(False)
+    print('', file=out)
+    print(Night(d).terminal_report(style_for(out), term_size()[0]), file=out)
+    return True
+
+
 def wait_until_closed(d):
-    """Poll until the run has closed (restarting a loop that stopped, at most 3 times), then print its report."""
-    restarts = 0
-    while True:
-        time.sleep(float(os.environ.get('NIGHT_FINISH_POLL', '10')))
-        if load(d / 'run.json').get('phase') == 'closed' and not loop_alive(d):
-            break
-        if (d / 'STOP').exists():
-            raise SystemExit('night: the run was stopped while finishing; scripts/night.py finish continues it')
-        if not loop_alive(d) and load(d / 'run.json').get('phase') != 'closed':
-            if restarts >= 3:
-                raise SystemExit(f'night: the loop keeps stopping; see {d / "loop.log"}')
-            restarts += 1
-            restart_loop(d)
-    print((d / 'REPORT.md').read_text())
+    """`finish` and `salvage` wait here: the live view until the run has closed, then its report."""
+    follow(d, finishing=True)
+
+
+def cmd_watch(args):
+    follow(run_dir(args), interval=args.interval)
 
 
 def cmd_salvage(args):
@@ -2707,7 +3376,7 @@ def cmd_salvage(args):
     d = run_dir(args)
     if loop_alive(d):
         raise SystemExit(f'night: the loop of run {d.name} is running: scripts/night.py stop, wait until status says '
-                         f'"Loop not running", then salvage (the loop rewrites the state files every tick)')
+                         f'the loop is not running, then salvage (the loop rewrites the state files every tick)')
     n = Night(d)
     c = n.run.get('close') or {}
     if c.get('running') and alive(c['running']):
@@ -2786,17 +3455,20 @@ def main(argv=None):
     sv.add_argument('--no-push', action='store_true', help='close the run again but do not push')
     sv.add_argument('--no-wait', action='store_true', help='return at once instead of waiting for the report')
     sv.add_argument('--run', help='run id (default: the latest)')
-    parsers = {name: sub.add_parser(name) for name in ('status', 'resume', 'stop', 'finish')}
+    parsers = {name: sub.add_parser(name) for name in ('status', 'watch', 'resume', 'stop', 'finish')}
     for p in parsers.values():
         p.add_argument('--run', help='run id (default: the latest)')
-    parsers['status'].add_argument('--report', action='store_true', help='print the morning report')
+    parsers['status'].add_argument('--report', action='store_true', help='print the morning report as a summary')
+    parsers['status'].add_argument('--raw', action='store_true', help='with --report: REPORT.md as written')
+    parsers['status'].add_argument('--json', action='store_true', help='the snapshot as JSON, for other programs')
+    parsers['watch'].add_argument('--interval', type=float, help='seconds between redraws (default 5; 60 off a terminal)')
     parsers['finish'].add_argument('--no-push', action='store_true', help='close the run but do not push')
     parsers['finish'].add_argument('--no-wait', action='store_true', help='return at once instead of waiting '
                                    'for the report')
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage'):
-        raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status')
-    {'start': cmd_start, 'status': cmd_status, 'resume': cmd_resume, 'stop': cmd_stop,
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage', 'watch'):
+        raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status (watch never ends)')
+    {'start': cmd_start, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
      'finish': cmd_finish, 'salvage': cmd_salvage}[args.cmd](args)
 
 

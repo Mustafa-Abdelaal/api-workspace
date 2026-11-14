@@ -1127,6 +1127,388 @@ class Salvage(unittest.TestCase):
         self.assertNotIn('- A:', walk)                                  # the second walk is B alone
 
 
+def record_step(root, run, item, seq, step, seconds, ended=None, **result):
+    """A finished step as the script records it: a spec file (launch time = its mtime) and a result file."""
+    folder = Path(root) / run / 'items' / item
+    folder.mkdir(parents=True, exist_ok=True)
+    ended = ended or time.time()
+    spec = folder / f'{seq:02d}-{step}.spec.json'
+    spec.write_text('{}')
+    os.utime(spec, (ended - seconds, ended - seconds))
+    (folder / f'{seq:02d}-{step}.result.json').write_text(json.dumps({'rc': 0, 'ended': ended, **result}))
+
+
+class FakeTTY(io.StringIO):
+    def isatty(self):
+        return True
+
+
+class Views(unittest.TestCase):
+    """The terminal views: estimates, the status snapshot, the report summary, colour, watch and finish."""
+
+    def setUp(self):
+        self.env = mock.patch.dict(os.environ, {'COLUMNS': '100'})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def active(self, d, **changes):
+        """The run `d` with item A mid-build, as the loop would leave it (nothing saved)."""
+        n = night.Night(d)
+        n.items['A'].update(state='active', lane='a', lane_dir=str(d / 'lane-a'), ordinal=0, model='opencode/beam-free',
+                            next=None, log=['02:40 A: lane a cut; next: build', '02:41 A: build started (try 1)'],
+                            running={'step': 'build', 'started': time.time() - 300, 'pid': 1, 'boot': 'x', 'spec': 's',
+                                     'result': 'r'}, **changes)
+        n.env.state(lambda s: s['lanes'].setdefault('a', {}).update(ticks=[4, 7]))
+        return n
+
+    # -- estimates
+    def test_typical_step_durations_are_medians_of_the_recorded_steps(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        for i, secs in enumerate((60, 120, 600)):
+            record_step(root, 'r0', f'I{i}', 1, 'review', secs)
+        record_step(root, 'r0', 'I0', 2, 'build', 9999)                 # one sample only: not enough
+        record_step(root, 'r0', 'I0', 3, 'land', 5000, limit=True)       # hit the usage limit: says nothing
+        record_step(root, 'r0', 'I1', 3, 'land', 30, started=time.time() - 40)   # `started`, when recorded, wins
+        record_step(root, 'r0', 'I2', 3, 'land', 50)
+        med = night.step_medians(root)
+        self.assertEqual(med['review'], 120)
+        self.assertEqual(med['build'], night.DEFAULT_STEP_S['build'])
+        self.assertAlmostEqual(med['land'], 45, delta=2)                 # median of 40 and 50
+
+    def test_without_any_history_the_built_in_defaults_apply(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root, True)
+        self.assertEqual(night.step_medians(root), night.DEFAULT_STEP_S)
+        self.assertEqual(night.step_medians(root / 'missing'), night.DEFAULT_STEP_S)
+
+    def test_the_step_position_counts_the_steps_taken_and_the_ones_still_expected(self):
+        log = lambda *steps: [f'02:4{i} A: {s} started (try 1)' for i, s in enumerate(steps)]
+        free = {'id': 'A', 'log': log('build'), 'running': {'step': 'build'}}
+        self.assertEqual(night.item_position(free)[:3], ('build', 1, 6))      # + mustfail freereview review squash land
+        planned = {'id': 'A', 'log': log('plan', 'build', 'build'), 'running': {'step': 'build'}}
+        self.assertEqual(night.item_position(planned)[:3], ('build', 2, 7))   # a retry counts once; the plan counted
+        worker = {'id': 'A', 'keep': True, 'log': log('pickup'), 'running': {'step': 'pickup'}}
+        self.assertEqual(night.item_position(worker)[:3], ('pickup', 1, 5))
+        fixing = {'id': 'A', 'log': log('build', 'mustfail', 'freereview', 'prefix', 'review', 'fix'),
+                  'running': {'step': 'fix'}}
+        self.assertEqual(night.item_position(fixing)[:3], ('fix', 6, 9))      # + rereview squash land
+        waiting = {'id': 'A', 'log': log('build', 'mustfail'), 'running': None, 'next': 'freereview'}
+        self.assertEqual(night.item_position(waiting)[:3], ('freereview', 3, 6))
+        self.assertIsNone(night.item_position({'id': 'A', 'log': [], 'running': None, 'next': None}))
+
+    def test_a_running_step_has_its_typical_time_less_what_has_passed(self):
+        med = {'review': 600, 'build': 1800}
+        it = {'running': {'step': 'review', 'started': 1000}}
+        self.assertEqual(night.step_left(it, med, 1250), 350)
+        self.assertEqual(night.step_left(it, med, 5000), 150)              # over its time: a quarter of it
+        build = {'running': {'step': 'build', 'started': 0}}
+        self.assertEqual(night.step_left(build, med, 400, (2, 8)), 1200)   # 200 s per task, 6 tasks left
+        self.assertEqual(night.step_left({'running': None, 'next': 'review'}, med, 0), 600)
+
+    def test_the_run_ends_when_the_last_item_does_across_the_lanes(self):
+        self.assertEqual(night.spread_over_lanes([100, 300], [200, 200, 200], 2), 500)
+        self.assertEqual(night.spread_over_lanes([], [], 4), 0)
+        self.assertEqual(night.spread_over_lanes([50], [100, 100, 100], 1), 350)
+
+    # -- snapshot and status
+    def test_the_snapshot_says_where_every_item_is_and_when_it_will_be_done(self):
+        d = make([{'id': 'A'}, {'id': 'B'}, {'id': 'C', 'after': ['A']}], lanes=2)
+        n = self.active(d)
+        n.run.update(spend={'Opus review': 6.0, 'planner': 4.0}, peak={'min_avail_mb': 5500, 'max_lanes': 2})
+        n.items['C'].update(state='landed')
+        t = time.time()
+        snap = n.snapshot(medians=dict(night.DEFAULT_STEP_S, build=1800), openrouter=412, t=t)
+        self.assertEqual(snap['counts'], {'shipped': 1, 'in_progress': 1, 'queued': 1, 'parked': 0})
+        row = snap['items'][0]
+        self.assertEqual((row['id'], row['step'], row['x'], row['y']), ('A', 'build', 1, 6))
+        self.assertIn('beam-free, 4/7 tasks', row['note'])
+        self.assertAlmostEqual(row['eta_s'], 300 / 4 * 3, delta=2)                  # the pace of the ticked tasks
+        self.assertGreater(snap['eta']['done_by'], t + row['eta_s'])                 # plus the queued item B
+        self.assertEqual(snap['spend']['per_shipped'], 10.0)
+        self.assertEqual((snap['openrouter'], snap['machine']['mem_low_mb']), (412, 5500))
+        json.dumps(snap)                                                             # --json prints it
+
+    def test_status_text_shows_the_layout_and_labels_estimates(self):
+        d = make([{'id': 'A'}, {'id': 'B'}])
+        n = self.active(d)
+        (d / 'events.log').write_text('02:41 A: build started (try 1)\n')
+        n.run['pause_until'] = time.time() + 19 * 60
+        n.run['pauses'] = [{'from': time.time() - 60, 'until': n.run['pause_until'], 'by': 'A review'}]
+        text = '\n'.join(night.render_status(n.snapshot(openrouter=412), night.Style(False), 100))
+        for want in ('Night run r1 · running', '1 of 4 lanes', 'Shipped 0   In progress 1   Queued 1   Parked 0',
+                     'Done by ~', 'IN PROGRESS', 'STEP ETA', 'build 1/6', 'USAGE LIMIT  paused until',
+                     '(19 min left)', 'free builders keep going', 'MACHINE', 'SPEND', 'Claude $0.00',
+                     'OPENROUTER   412 of 900 requests today', 'LAST EVENTS'):
+            self.assertIn(want, text)
+        self.assertNotIn('\x1b', text)
+
+    def test_status_lines_fit_a_narrow_terminal_without_wrapping(self):
+        d = make([{'id': 'UX-an-item-with-a-very-long-name-that-goes-on-and-on-and-on'}])
+        n = night.Night(d)
+        it = n.items['UX-an-item-with-a-very-long-name-that-goes-on-and-on-and-on']
+        it.update(state='active', lane='l', lane_dir='x', ordinal=0, model='openrouter/nvidia/nemotron-3.5-super-vl:free',
+                  next=None, log=['02:41 x: build started (try 1)'], running={'step': 'build', 'started': time.time()})
+        n.run['spend'] = {'Opus review': 6.1, 'planner': 4.3, 'Sonnet worker': 3.0, 'docs writer': 1.1}
+        for width in (40, 60, 80, 120):
+            lines = night.render_status(n.snapshot(openrouter=None), night.Style(False), width)
+            self.assertTrue(all(len(l) <= width for l in lines), [l for l in lines if len(l) > width])
+        self.assertIn('…', '\n'.join(night.render_status(n.snapshot(openrouter=None), night.Style(False), 60)))
+
+    def test_a_paused_item_waits_for_the_reset_and_gets_no_step_eta(self):
+        d = make([{'id': 'A'}])
+        n = self.active(d)
+        n.items['A'].update(running=None, next='review')
+        n.run['pause_until'] = time.time() + 3600
+        snap = n.snapshot(openrouter=None)
+        self.assertTrue(snap['items'][0]['paused'])
+        self.assertIsNone(snap['items'][0]['eta_s'])
+        self.assertIn('paused', '\n'.join(night.render_status(snap, night.Style(False), 100)))
+        self.assertGreater(snap['eta']['done_by'], time.time() + 3600)              # the pause is part of the estimate
+
+    def test_compact_snapshot_is_one_line(self):
+        d = make([{'id': 'A'}])
+        line, = night.render_status(self.active(d).snapshot(openrouter=None), night.Style(False), 100, compact=True)
+        self.assertIn('in progress 1', line)
+        self.assertIn('done by ~', line)
+
+    # -- the report summary
+    def closed_run(self, **extra):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B'}],
+                 {'B': {'plan': [{'rc': 1, 'text': 'x'}] * 3}})
+        run_until(d)
+        n = night.Night(d)
+        n.items['B'].update(state='parked', reason='pickup worker PARKED: allow writing `/home/u/p/lanes/b/x.md`')
+        n.run.update(extra)
+        n.save()
+        return night.Night(d)
+
+    def test_the_terminal_report_has_the_sections_and_the_pauses(self):
+        now = time.time()
+        n = self.closed_run(pauses=[{'from': now - 7200, 'until': now - 3600, 'by': 'A review'},
+                                    {'from': now - 3000, 'until': now - 1200, 'by': None}],
+                            run_yourself=['graphify update .   # skipped'])
+        n.run['created'], n.run['closed_at'] = now - 7300, now - 100
+        text = n.terminal_report(night.Style(False), 100)
+        for want in ('Night run r1 · closed', 'Shipped 1', 'Parked 1', 'SHIPPED (1)', 'PARKED (1)',
+                     'A Claude worker gave up (1)', 'pickup: allow writing', 'USAGE LIMIT PAUSES',
+                     '2 pauses, 1h30m paused in total', 'first hit by A review', 'CHECKS', 'Full check run: green',
+                     'RUN THESE YOURSELF', 'graphify update .', 'Full report: ' + str(d_report(n))):
+            self.assertIn(want, text)
+        self.assertNotIn('/home/u/p', text)                                          # paths are shortened
+        self.assertNotIn('\x1b', text)
+
+    def test_the_terminal_report_lists_no_pauses_when_there_were_none(self):
+        self.assertIn('USAGE LIMIT PAUSES\n  none', self.closed_run().terminal_report(night.Style(False), 100))
+
+    def test_a_pause_is_recorded_when_it_happens_and_report_md_lists_it(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}, {'id': 'B'}], {'B': {'plan': [{'limit': 3600}, {}]}})
+        n = run_until(d, lambda n: n.run.get('pause_until', 0) > time.time() + 3000)
+        self.assertEqual(len(n.run['pauses']), 1)
+        self.assertEqual(n.run['pauses'][0]['by'], 'B plan')
+        n.pause(None, 'A review')                                                    # same pause, only longer
+        self.assertEqual(len(n.run['pauses']), 1)
+        run_until(d, t=n.run['pause_until'] + 1)
+        report = (d / 'REPORT.md').read_text()
+        self.assertIn('## Usage-limit pauses', report)
+        self.assertIn('paused 1 time(s)', report)
+        self.assertIn('first hit by B plan', report)
+
+    def test_pauses_of_an_older_run_come_from_its_event_log(self):
+        created = time.mktime((2026, 11, 14, 2, 40, 0, 0, 0, -1))
+        events = '\n'.join(['02:41 A: build started (try 1)',
+                            '03:59 UX-a: review hit the usage limit; paused until 06:11',
+                            '06:12 UX-a: review started (try 2)',
+                            '08:08 UX-b: review hit the usage limit; paused until 11:11',
+                            '08:08 UX-c: pickup hit the usage limit; paused until 11:11',
+                            '23:50 UX-d: review hit the usage limit; paused until 00:20', ''])
+        pauses = night.derive_pauses(events, created)
+        self.assertEqual([(night.hhmm(p['from']), night.hhmm(p['until']), p['by']) for p in pauses],
+                         [('03:59', '06:11', 'UX-a review'), ('08:08', '11:11', 'UX-b review'),
+                          ('23:50', '00:20', 'UX-d review')])                        # 08:08 twice is one pause
+        self.assertEqual(pauses[2]['until'] - pauses[2]['from'], 30 * 60)           # past midnight
+        d = make([{'id': 'A'}])
+        (d / 'events.log').write_text(events)
+        n = night.Night(d)
+        n.run['created'] = created
+        self.assertEqual(len(n.pauses()), 3)                                         # no `pauses` in run.json: derived
+        self.assertEqual(round(n.paused_seconds(created + 86400) / 60), 132 + 183 + 30)
+
+    def test_eta_text_at_the_minute_boundaries(self):
+        self.assertEqual([night.fmt_eta(x) for x in (0, 44, 45, 59, 60, 61, 1080, 3900)],
+                         ['<1 min', '<1 min', '<1 min', '<1 min', '~1 min', '~1 min', '~18 min', '~1h05m'])
+
+    def test_finish_with_the_loop_down_restarts_it_exactly_once(self):
+        d = make([{'id': 'A'}])
+        restarts = []
+        def nap(seconds):
+            night.Night(d).tick()
+            time.sleep(0.02)
+        env = {'NIGHT_DIR': str(d.parent), 'NIGHT_RESTART_GRACE': '3600'}
+        with mock.patch.dict(os.environ, env), mock.patch.object(night, 'nap', nap), \
+                mock.patch.object(night, 'restart_loop', lambda x: restarts.append(x)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            night.main(['finish', '--run', d.name])
+        self.assertEqual(restarts, [d])                                  # follow's own check did not start a second loop
+        self.assertEqual(night.load(d / 'run.json')['phase'], 'closed')
+
+    def test_a_loop_that_stays_dead_is_restarted_after_the_grace_period(self):
+        d = make([{'id': 'A'}])
+        night.save(d / 'FINISH', {'no_push': True})
+        restarts = []
+        def restart(x):
+            restarts.append(x)
+        with mock.patch.dict(os.environ, {'NIGHT_RESTART_GRACE': '0'}), mock.patch.object(night, 'nap', lambda s: None), \
+                mock.patch.object(night, 'restart_loop', restart):
+            with self.assertRaises(SystemExit) as stopped:
+                night.follow(d, finishing=True, interval=0, out=io.StringIO())
+        self.assertEqual(len(restarts), 3)
+        self.assertIn('keeps stopping', str(stopped.exception))
+
+    def test_a_view_that_fails_to_draw_does_not_end_the_wait(self):
+        d = make([{'id': 'A'}])
+        out = io.StringIO()
+        naps = []
+        def nap(seconds):
+            naps.append(1)
+            night.Night(d).tick()
+            time.sleep(0.02)
+        with mock.patch.object(night, 'nap', nap), mock.patch.object(night, 'render_status', side_effect=ValueError('x')), \
+                mock.patch.object(night, 'loop_alive', lambda x: night.load(Path(x) / 'run.json')['phase'] != 'closed'):
+            self.assertTrue(night.follow(d, interval=0, out=out))
+        self.assertIn('could not draw the view', out.getvalue())
+        self.assertEqual(night.load(d / 'run.json')['phase'], 'closed')
+
+    def test_a_pause_in_an_older_run_keeps_the_pauses_its_event_log_shows(self):
+        d = make([{'id': 'A'}])
+        n = night.Night(d)
+        n.run['created'] = time.time() - 86400
+        t = time.localtime(time.time() - 7200)
+        (d / 'events.log').write_text(f'{t.tm_hour:02d}:{t.tm_min:02d} A: review hit the usage limit; paused until '
+                                      f'{(t.tm_hour + 1) % 24:02d}:{t.tm_min:02d}\n')
+        n.pause(time.time() + 3600, 'B plan')
+        self.assertEqual(len(n.run['pauses']), 2)
+        self.assertEqual(n.run['pauses'][0]['by'], 'A review')
+
+    def test_the_run_estimate_uses_the_lanes_the_run_has_really_reached(self):
+        d = make([{'id': f'Q{i}'} for i in range(4)], lanes=6)
+        n = night.Night(d)
+        n.run['peak'] = {'min_avail_mb': 5000, 'max_lanes': 1}
+        med = dict(night.DEFAULT_STEP_S)
+        one = n.snapshot(medians=med, openrouter=None, t=1000.0)['eta']['done_by']
+        n.run['peak'] = {'min_avail_mb': 5000, 'max_lanes': 4}
+        four = n.snapshot(medians=med, openrouter=None, t=1000.0)['eta']['done_by']
+        self.assertGreater(one, four)
+
+    def test_parked_reasons_are_said_once_where_the_label_does_not_say_them(self):
+        n = self.closed_run()
+        for i, reason in (('P1', 'its checks failed after rebasing onto what landed before it; branch lane/a is kept'),
+                          ('P2', 'its checks failed after rebasing onto what landed before it; branch lane/b is kept'),
+                          ('P3', 'not started: the run was finishing'), ('P4', 'not started: the run was finishing')):
+            n.items.setdefault(i, dict(n.items['B'], id=i)).update(state='parked', reason=reason, id=i)
+        text = n.terminal_report(night.Style(False), 100)
+        self.assertEqual(text.count('its checks failed after rebasing'), 1)       # once under the label, ids below
+        self.assertEqual(text.count('not started: the run was finishing'), 0)     # the label is the reason
+        self.assertIn('Not pushed yet: scripts/night.py finish pushes', text)      # only the first letter is raised
+
+    # -- colour
+    def test_colour_only_on_a_terminal_and_never_with_no_colour(self):
+        plain, tty = io.StringIO(), FakeTTY()
+        with mock.patch.dict(os.environ, {'TERM': 'xterm'}):
+            os.environ.pop('NO_COLOR', None)
+            self.assertFalse(night.style_for(plain).color)
+            self.assertTrue(night.style_for(tty).color)
+            os.environ['NO_COLOR'] = '1'
+            self.assertFalse(night.style_for(tty).color)
+        with mock.patch.dict(os.environ, {'TERM': 'dumb'}):
+            os.environ.pop('NO_COLOR', None)
+            self.assertFalse(night.style_for(tty).color)
+        d = make([{'id': 'A'}])
+        snap = self.active(d).snapshot(openrouter=None)
+        self.assertIn('\x1b[1m', '\n'.join(night.render_status(snap, night.Style(True), 100)))
+        self.assertNotIn('\x1b', '\n'.join(night.render_status(snap, night.Style(False), 100)))
+        self.assertNotIn('\x1b', night.Style(False).bold('x'))
+
+    def test_a_terminal_view_redraws_in_place(self):
+        out = FakeTTY()
+        screen = night.Screen(out)
+        screen.show(['one', 'two', 'three'])
+        screen.show(['one', 'TWO'])
+        text = out.getvalue()
+        self.assertIn('\x1b[3A\r', text)                                              # back up over the three lines drawn
+        self.assertTrue(text.endswith('TWO\x1b[K\n\x1b[J'))                           # and clear what is left below
+        plain = io.StringIO()
+        night.Screen(plain).show(['a', 'b'])
+        self.assertEqual(plain.getvalue(), 'a\nb\n')                                  # a pipe gets plain lines
+
+    # -- watch and finish
+    def ticking(self, d):
+        """nap(): one loop tick instead of sleeping; and a loop that counts as alive until the run has closed."""
+        def nap(seconds):
+            night.Night(d).tick()
+            time.sleep(0.02)
+        return (mock.patch.object(night, 'nap', nap),
+                mock.patch.object(night, 'loop_alive', lambda x: night.load(Path(x) / 'run.json')['phase'] != 'closed'))
+
+    def test_watch_shows_the_run_until_it_closes_then_its_report(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        out = io.StringIO()
+        nap, alive = self.ticking(d)
+        with nap, alive:
+            self.assertTrue(night.follow(d, interval=0, out=out))
+        text = out.getvalue()
+        self.assertEqual(night.load(d / 'run.json')['phase'], 'closed')
+        self.assertIn('Night run r1 · running', text)                                 # the full view once
+        self.assertIn('in progress', text)                                            # then compact lines
+        self.assertIn('SHIPPED (1)', text)                                            # and the report at the end
+        self.assertIn('Full report:', text)
+
+    def test_watch_on_a_closed_run_prints_the_report_and_returns(self):
+        d = make([{'id': 'A'}])
+        run_until(d)
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), contextlib.redirect_stdout(out):
+            night.main(['watch', '--run', d.name])
+        self.assertIn('SHIPPED (1)', out.getvalue())
+        self.assertNotIn('IN PROGRESS', out.getvalue())
+
+    def test_ctrl_c_stops_watching_and_leaves_the_run_alone(self):
+        d = make([{'id': 'A'}])
+        out = FakeTTY()
+        with mock.patch.object(night, 'nap', side_effect=KeyboardInterrupt):
+            self.assertFalse(night.follow(d, interval=1, out=out))
+        self.assertIn('stopped watching; the run itself is not affected', out.getvalue())
+        self.assertIn('\x1b[?25h', out.getvalue())                                  # the cursor is back
+        self.assertEqual(night.load(d / 'run.json')['phase'], 'running')
+        self.assertFalse((d / 'STOP').exists())
+        self.assertFalse((d / 'FINISH').exists())
+
+    def test_finish_shows_the_view_while_it_waits_and_ends_with_the_report(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}])
+        run_until(d, lambda n: n.items['A'].get('model'))
+        night.save(d / 'FINISH', {'no_push': False})
+        out = io.StringIO()
+        nap, alive = self.ticking(d)
+        with nap, alive, mock.patch.object(night, 'restart_loop', side_effect=AssertionError('loop was alive')):
+            night.follow(d, finishing=True, interval=0, out=out)
+        self.assertIn('finishing', out.getvalue())
+        self.assertIn('pushed to origin/main', out.getvalue().replace('Pushed', 'pushed'))
+        self.assertIn('SHIPPED (1)', out.getvalue())
+
+    def test_status_json_and_report_commands(self):
+        d = self.closed_run().dir
+        for argv, want in ((['status', '--json'], '"counts"'), (['status', '--report'], 'SHIPPED (1)'),
+                           (['status', '--report', '--raw'], '# Night run r1'), (['status'], 'Night run r1 · closed')):
+            out = io.StringIO()
+            with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), contextlib.redirect_stdout(out):
+                night.main(argv + ['--run', d.name])
+            self.assertIn(want, out.getvalue(), argv)
+
+
+def d_report(n):
+    return n.dir / 'REPORT.md'
+
+
 class Parsing(unittest.TestCase):
     def test_queue_lines(self):
         q = night.parse_queue(['# tonight', '', 'F28', '- F40 — shorter dialog [after: F28]',
