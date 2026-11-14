@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
+import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -187,6 +188,7 @@ const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token
 
 export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
+  const verdict = stepRunVerdict(rawStep)
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
@@ -198,8 +200,21 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
   )
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div
+      className="flex flex-col gap-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+      data-run-failure={isRunFailure(rawStep) && !rulesPending ? 'true' : undefined}
+      tabIndex={isRunFailure(rawStep) && !rulesPending ? -1 : undefined}
+    >
       <span className="text-xs font-mono text-foreground/90 flex items-center gap-1.5">
+        {!rulesPending && verdict === 'passed' && (
+          <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" aria-label="Step passed" />
+        )}
+        {!rulesPending && verdict === 'failed' && (
+          <XCircle size={12} className="text-red-700 dark:text-red-400 shrink-0" aria-label="Step failed" />
+        )}
+        {!rulesPending && verdict === 'error' && (
+          <AlertTriangle size={12} className="text-amber-700 dark:text-amber-400 shrink-0" aria-label="Step error" />
+        )}
         {index + 1}. {step.label}
         {/* Sync had deleted the step's endpoint when this ran (ADR 037 §6.4). */}
         {step.detachedFrom && (
@@ -296,7 +311,9 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
       {openThread && (
         <ThreadDetail key={openThread.threadIndex} id={detailId} maskedStep={step} rawStep={rawStep} threadIndex={openThread.threadIndex} />
       )}
-      <ConcurrencyTimeline threads={step.threads} tones={tones} rulesPending={rulesPending} />
+      {step.threads.length > 1 && (
+        <ConcurrencyTimeline threads={step.threads} tones={tones} rulesPending={rulesPending} />
+      )}
       {likelySerialized && (
         <div className="flex items-start gap-1 text-[10px] text-amber-700 dark:text-amber-400" role="status">
           <AlertTriangle size={11} className="shrink-0 mt-0.5" />

@@ -142,10 +142,25 @@ describe('ScenarioRunView', () => {
     }
     renderWithProviders(<ScenarioRunView suite={suite} />)
     // The override reads in words, not only weight or a hover title (A11Y-07).
-    expect(screen.getByText('50 threads (own)')).toHaveAttribute('title', "This step's own thread count")
+    expect(screen.getByText('×50 (own)')).toHaveAttribute('title', "This step's own thread count")
     expect(screen.getByText('delay 0ms (own)')).toHaveAttribute('title', "This step's own delay")
-    expect(screen.getByText('1 thread')).toHaveAttribute('title', 'Inherits the workflow thread count')
+    expect(screen.queryByText('1 thread')).not.toBeInTheDocument()
+    expect(screen.queryByText('×1')).not.toBeInTheDocument()
     expect(screen.getByText('delay 100ms')).toHaveAttribute('title', 'Inherits the workflow delay')
+  })
+
+  it('shows no delay 0ms and no thread text for an all-inherited 1-thread 0-delay plan', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      delay_ms: 0,
+      steps: [{ ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Setup' }],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    const plan2 = screen.getByRole('list', { name: 'Step plan' })
+    expect(within(plan2).queryByText(/delay 0ms/)).not.toBeInTheDocument()
+    expect(within(plan2).queryByText('1 thread')).not.toBeInTheDocument()
+    expect(within(plan2).queryByText('×1')).not.toBeInTheDocument()
   })
 
   it("shows the workflow's description under its name (UX-workflow-run-intent-hidden)", () => {
@@ -578,7 +593,7 @@ describe('ScenarioRunView', () => {
     useUIStore.setState({ activeEnvironmentId: 'env-1' })
 
     renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
-    await waitFor(() => expect(screen.getByText(/environment: storefront dev/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText(/storefront dev/i)).toBeInTheDocument())
   })
 
   // ── Run Outcome Badge (Phase 6.2 P1-10) ─────────────────────────────────────
@@ -667,6 +682,42 @@ describe('ScenarioRunView', () => {
       // Matched by content, not just class — the "No environment active" header note shares the amber tint.
       const badge = [...document.querySelectorAll('span.text-amber-700')].find((el) => el.textContent?.startsWith('run error'))
       expect(badge?.textContent).toBe('run error · 1 step assertions also failed')
+    })
+  })
+
+  it('moves focus to the first failing step when First failure is clicked', async () => {
+    server.use(http.post(STEP_URL, () => HttpResponse.json({ ok: true }, { status: 201 })))
+
+    const suite = {
+      ...mockScenarioSuites[0],
+      thread_count: 1,
+      steps: [
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-pass',
+          label: 'Pass',
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 201 }] },
+        },
+        {
+          ...mockScenarioSuites[0].steps[0],
+          id: 'step-fail',
+          label: 'Fail',
+          assertions: { perThread: [{ type: 'status' as const, operator: 'eq' as const, expected: 999 }] },
+        },
+      ],
+    }
+
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /First failure/ })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /First failure/ }))
+
+    await waitFor(() => {
+      const active = document.activeElement as HTMLElement | null
+      expect(active).not.toBeNull()
+      expect(active?.getAttribute('data-run-failure')).toBe('true')
+      expect(active?.textContent).toContain('Fail')
     })
   })
 

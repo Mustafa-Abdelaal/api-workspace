@@ -492,4 +492,70 @@ describe('ScenarioStepRunView', () => {
     expect(dot.className).not.toContain('bg-muted-foreground')
     expect(dot.className).toContain('bg-red-500')
   })
+
+  // ── Run verdict marks (UX-workflow-run-view-scan) ─────────────────────────────
+
+  it('shows Step failed and data-run-failure on a failed step', () => {
+    const step = makeStep({
+      assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByLabelText('Step failed')).toBeInTheDocument()
+    expect(container.firstChild).toHaveAttribute('data-run-failure', 'true')
+  })
+
+  it('shows Step passed and no data-run-failure on a passing step', () => {
+    const step = makeStep({
+      assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
+    })
+    const { container } = render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByLabelText('Step passed')).toBeInTheDocument()
+    expect(container.firstChild).not.toHaveAttribute('data-run-failure')
+  })
+
+  it('shows Step error on a status-0 step', () => {
+    const step = makeStep({
+      threads: [{ threadIndex: 0, status: 'error', responseStatus: 0, durationMs: 12, responseBody: null, firedAtMs: 100 }],
+    })
+    render(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByLabelText('Step error')).toBeInTheDocument()
+  })
+
+  it('shows no mark on a step without rules, but does show one once rules exist', () => {
+    const ruled = makeStep({
+      assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
+    })
+    const { unmount } = render(<ScenarioStepRunView step={ruled} index={0} />)
+    expect(screen.getByLabelText('Step passed')).toBeInTheDocument()
+    unmount()
+
+    const ruleless = makeStep()
+    render(<ScenarioStepRunView step={ruleless} index={0} />)
+    expect(screen.queryByLabelText('Step passed')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Step failed')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Step error')).not.toBeInTheDocument()
+  })
+
+  it('shows no mark while rulesPending, but shows it once judged', () => {
+    const step = makeStep({
+      assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+    })
+    const { rerender } = render(<ScenarioStepRunView step={step} index={0} rulesPending />)
+    expect(screen.queryByLabelText('Step failed')).not.toBeInTheDocument()
+
+    rerender(<ScenarioStepRunView step={step} index={0} />)
+    expect(screen.getByLabelText('Step failed')).toBeInTheDocument()
+  })
+
+  it('renders no concurrency-bar for a 1-thread step but still for a 2-thread step', () => {
+    const single = makeStep({
+      threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+    })
+    const { unmount } = render(<ScenarioStepRunView step={single} index={0} />)
+    expect(document.body.querySelectorAll('[data-testid^="concurrency-bar-"]')).toHaveLength(0)
+    unmount()
+
+    render(<ScenarioStepRunView step={makeStep()} index={0} />)
+    expect(document.body.querySelectorAll('[data-testid^="concurrency-bar-"]')).toHaveLength(2)
+  })
 })

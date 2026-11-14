@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -16,8 +16,9 @@ import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariab
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { ScenarioRunHistorySection } from '@/features/scenarios/components/ScenarioRunHistorySection'
-import { RunOutcomeBadge } from '@/features/scenarios/components/RunOutcomeBadge'
+import { RunVerdictBar } from '@/features/scenarios/components/RunVerdictBar'
 import { computeRunOutcome, countStepsWithFailedAssertions, type ScenarioRunOutcome } from '@/lib/scenarioRunOutcome'
+import { summarizeRun } from '@/lib/stepRunVerdict'
 import { hasUnsavedSuiteChanges, resolvedStepUrl } from '@/lib/stepDraft'
 import { personalExtractKeys } from '@/lib/scenarioVariables'
 import { createRunRedactionCache, isSecretThreadVariable, redactRunForHistory } from '@/lib/scenarioRunRedaction'
@@ -100,6 +101,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // Bodies, URLs and messages show the same masked copy History saves, revealed per thread. The
   // cache reuses every step the store didn't replace, so a thread result re-masks only its step.
   const [redactionCache] = useState(createRunRedactionCache)
+  const resultsRef = useRef<HTMLDivElement>(null)
+  const runSummary = run && run.status === 'done' ? summarizeRun(run.steps) : null
   const maskedSteps = useMemo(
     () =>
       run && run.status !== 'blocked'
@@ -240,11 +243,15 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           <span className="text-sm font-medium font-mono">{suite.name}</span>
           <span
             className={cn(
-              'text-xs font-normal',
-              governingEnvironment ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400',
+              'shrink-0 rounded-sm border px-1 text-[10px]',
+              governingEnvironment
+                ? 'border-border text-muted-foreground'
+                : 'border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-400',
             )}
+            title="The environment this workflow runs in"
           >
-            · Environment: {governingEnvironment ? governingEnvironment.name : 'No environment active'}
+            <span className="sr-only">Environment: </span>
+            {governingEnvironment ? governingEnvironment.name : 'No environment active'}
           </span>
         </div>
         {/* UX-workflow-run-intent-hidden — what this run is meant to prove, before and after it runs. */}
@@ -263,12 +270,6 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                 {' '}· {totalRequests} request{totalRequests === 1 ? '' : 's'} · peak {peakThreads} thread
                 {peakThreads === 1 ? '' : 's'}
               </>
-            )}
-            {run?.status === 'done' && (
-              <RunOutcomeBadge
-                outcome={computeRunOutcome(run.steps, false)}
-                additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
-              />
             )}
           </span>
           <div className="flex items-center gap-2">
@@ -296,6 +297,23 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             )}
           </div>
         </div>
+
+        {run?.status === 'done' && (
+          <RunVerdictBar
+            outcome={computeRunOutcome(run.steps, false)}
+            additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
+            failed={runSummary!.failed}
+            total={runSummary!.total}
+            durationMs={runSummary!.durationMs}
+            onJump={() => {
+              const el = resultsRef.current?.querySelector('[data-run-failure="true"]') as HTMLElement | null
+              if (el) {
+                el.scrollIntoView({ block: 'center' })
+                el.focus()
+              }
+            }}
+          />
+        )}
 
         {/* The full plan, not only the steps that override concurrency — listing just the
             overrides under "8 steps" read as a truncated, stale list. A step's own override says
@@ -352,26 +370,30 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                     <span className="flex-1 min-w-0 truncate text-[10px] font-mono text-muted-foreground" title={stepUrl}>
                       {stepUrl}
                     </span>
-                    <span
-                      className={cn(
-                        'shrink-0 text-[10px] font-mono',
-                        step.thread_count !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                      )}
-                      title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
-                    >
-                      {threads} thread{threads === 1 ? '' : 's'}
-                      {step.thread_count !== null && ' (own)'}
-                    </span>
-                    <span
-                      className={cn(
-                        'w-28 shrink-0 whitespace-nowrap text-right text-[10px] font-mono',
-                        step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
-                      )}
-                      title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
-                    >
-                      delay {delay}ms
-                      {step.delay_ms !== null && ' (own)'}
-                    </span>
+                    {(threads > 1 || step.thread_count !== null) && (
+                      <span
+                        className={cn(
+                          'shrink-0 text-[10px] font-mono',
+                          step.thread_count !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                        )}
+                        title={step.thread_count !== null ? "This step's own thread count" : 'Inherits the workflow thread count'}
+                      >
+                        ×{threads}
+                        {step.thread_count !== null && ' (own)'}
+                      </span>
+                    )}
+                    {(delay > 0 || step.delay_ms !== null) && (
+                      <span
+                        className={cn(
+                          'w-28 shrink-0 whitespace-nowrap text-right text-[10px] font-mono',
+                          step.delay_ms !== null ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                        )}
+                        title={step.delay_ms !== null ? "This step's own delay" : 'Inherits the workflow delay'}
+                      >
+                        delay {delay}ms
+                        {step.delay_ms !== null && ' (own)'}
+                      </span>
+                    )}
                   </div>
                   <StepRuleSummary
                     assertions={step.assertions}
@@ -508,7 +530,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
 
         {run && run.status !== 'blocked' && (
-          <div className="flex flex-col gap-3">
+          <div ref={resultsRef} className="flex flex-col gap-3">
             {run.steps.map((step, index) => {
               const suiteStep = suiteStepsById.get(step.stepId)
               const noLogin = !!suiteStep &&
