@@ -30,6 +30,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
+import { BASE_URL_VARIABLE_HINT } from '@/features/request/components/variableChips'
 import type { ScenarioStep, ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
@@ -428,7 +429,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             <AlertTriangle size={12} className="mt-0.5 shrink-0" />
             <span>
               Run will be blocked until {unresolvedVariables.length === 1 ? 'this resolves' : 'these resolve'}:{' '}
-              <span className="font-mono">{unresolvedVariables.map(formatUnresolvedKey).join(', ')}</span>
+              <span className="font-mono" title={unresolvedVariables.includes('baseUrl') ? BASE_URL_VARIABLE_HINT : undefined}>{unresolvedVariables.map(formatUnresolvedKey).join(', ')}</span>
             </span>
           </p>
         )}

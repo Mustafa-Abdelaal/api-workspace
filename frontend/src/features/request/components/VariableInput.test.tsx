@@ -10,6 +10,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { mockUser, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
 import { VariableInput } from './VariableInput'
 import { VariableOverrideProjectContext } from './variableOverrideProject'
+import { BASE_URL_VARIABLE_HINT } from './variableChips'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 
 const SUGGESTIONS: VariableSuggestion[] = [
@@ -34,7 +35,9 @@ function ControlledInput({
   onKeyDown,
   chips,
   className,
+  baseUrlHint,
 }: {
+  baseUrlHint?: boolean
   initialValue?: string
   suggestions?: VariableSuggestion[]
   onChangeSpy?: (v: string) => void
@@ -53,6 +56,7 @@ function ControlledInput({
       aria-label="Test input"
       chips={chips}
       className={className}
+      baseUrlHint={baseUrlHint}
     />
   )
 }
@@ -498,6 +502,30 @@ describe('VariableInput', () => {
         <ControlledInput initialValue="{{baseUrl}}/users" chips className="text-foreground" />,
       )
       expect(screen.getByRole('combobox', { name: 'Test input' })).toHaveClass('text-transparent')
+    })
+
+    it('explains an unresolved baseUrl chip in a request URL, but not in other fields', async () => {
+      const user = userEvent.setup()
+      useUIStore.setState({ activeEnvironmentId: 'env-1' })
+      const { unmount: unmount1 } = renderWithProviders(<ControlledInput initialValue="{{baseUrl}}/users" chips baseUrlHint suggestions={[]} />)
+      await user.hover(screen.getByText('{{baseUrl}}'))
+      expect(await screen.findByText(BASE_URL_VARIABLE_HINT)).toBeInTheDocument()
+      unmount1()
+
+      // The Project Settings Base URL field (no hint flag): `{{baseUrl}}` is a supported template there.
+      const { unmount: unmountField } = renderWithProviders(<ControlledInput initialValue="https://{{baseUrl}}/api" chips suggestions={[]} />)
+      const userField = userEvent.setup()
+      await userField.hover(screen.getByText('{{baseUrl}}'))
+      expect(await screen.findByText('baseUrl is not defined in the active environment')).toBeInTheDocument()
+      expect(screen.queryByText(BASE_URL_VARIABLE_HINT)).not.toBeInTheDocument()
+      unmountField()
+
+      // A different unresolved key keeps its original "not defined" wording.
+      const { unmount } = renderWithProviders(<ControlledInput initialValue="{{other}}/users" chips baseUrlHint suggestions={[]} />)
+      const user2 = userEvent.setup()
+      await user2.hover(screen.getByText('{{other}}'))
+      expect(await screen.findByText('other is not defined in the active environment')).toBeInTheDocument()
+      unmount()
     })
   })
 

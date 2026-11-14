@@ -419,15 +419,16 @@ export function ScenarioStepCard({
                     ))}
                   </SelectContent>
                 </Select>
-                <div className="flex-[2] min-w-0">
+                <div className="flex-[2] min-w-0" title="A path starting with / is added to the project Base URL.">
                   <VariableInput
                     value={step.url}
                     onChange={(url) => onUpdate({ url })}
                     suggestions={headerSuggestions}
-                    placeholder="https://api.example.com/path"
+                    placeholder="/path or full URL"
                     aria-label={`Step ${index + 1} URL`}
                     className="h-7 text-xs font-mono"
                     chips
+                    baseUrlHint
                   />
                 </div>
               </>

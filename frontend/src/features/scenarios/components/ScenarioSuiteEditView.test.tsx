@@ -151,7 +151,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Register' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/register' },
     })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -178,7 +178,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
@@ -206,7 +206,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
@@ -235,7 +235,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
@@ -256,7 +256,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     clickBodyRawTab()
@@ -285,7 +285,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
     clickAssertionsRawTab()
@@ -314,7 +314,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     clickAssertionsRawTab()
@@ -343,7 +343,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
     openSection('Extract')
@@ -380,7 +380,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     openSection('Extract')
@@ -413,7 +413,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Login' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/login' },
     })
     openSection('Extract')
@@ -494,7 +494,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Redeem Coupon' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
     openSection('Options')
@@ -524,7 +524,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Step' } })
-    fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), {
+    fireEvent.change(screen.getByPlaceholderText('/path or full URL'), {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -579,7 +579,7 @@ function addCustomStep(label: string, url: string) {
   fireEvent.click(screen.getByRole('button', { name: /add step/i }))
   fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
   fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: label } })
-  fireEvent.change(screen.getByPlaceholderText('https://api.example.com/path'), { target: { value: url } })
+  fireEvent.change(screen.getByPlaceholderText('/path or full URL'), { target: { value: url } })
 }
 
 describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
@@ -1028,7 +1028,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Me' } })
-    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+    fireEvent.change(screen.getAllByPlaceholderText('/path or full URL')[1], {
       target: { value: 'https://api.example.com/me' },
     })
     // Step 1 is on its Extract tab, so only step 2's Auth is on screen.
@@ -1085,7 +1085,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Order' } })
-    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+    fireEvent.change(screen.getAllByPlaceholderText('/path or full URL')[1], {
       target: { value: 'https://api.example.com/orders' },
     })
     openSection('Extract', 2)
@@ -1127,7 +1127,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Me' } })
-    fireEvent.change(screen.getAllByPlaceholderText('https://api.example.com/path')[1], {
+    fireEvent.change(screen.getAllByPlaceholderText('/path or full URL')[1], {
       target: { value: 'https://api.example.com/me' },
     })
     // Step 1 is on its Extract tab, so only step 2's Auth is on screen.
@@ -1192,7 +1192,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('/path or full URL')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /use custom url instead/i })).toBeInTheDocument()
   })
 
@@ -1594,7 +1594,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
-    expect(screen.getByPlaceholderText('https://api.example.com/path')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('/path or full URL')).toBeInTheDocument()
+    expect(screen.getByTitle('A path starting with / is added to the project Base URL.')).toBeInTheDocument()
     expect(screen.queryByLabelText('Search endpoints')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /pick an existing endpoint instead/i })).toBeInTheDocument()
   })
@@ -1614,7 +1615,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     openStep()
     expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
-    expect(screen.queryByPlaceholderText('https://api.example.com/path')).not.toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('/path or full URL')).not.toBeInTheDocument()
   })
 
   // ── Rapid cross-step selection — Phase 6.2 P2-10 ──────────────────────────────

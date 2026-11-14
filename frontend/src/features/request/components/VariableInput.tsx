@@ -82,11 +82,14 @@ export interface VariableInputProps {
    * the row into a personal override of it).
    */
   onSelectSuggestion?: (suggestion: VariableSuggestion) => void
+  /** Set on a request URL field: an unresolved `{{baseUrl}}` chip then explains that a
+   *  `/path` already gets the project Base URL. */
+  baseUrlHint?: boolean
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion, baseUrlHint = false },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -369,7 +372,7 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
                     {part.content}
                   </span>
                 ) : (
-                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} inheritFontSize={!!overlayBox} />
+                  <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} inheritFontSize={!!overlayBox} baseUrlHint={baseUrlHint} />
                 ),
               )}
             </span>

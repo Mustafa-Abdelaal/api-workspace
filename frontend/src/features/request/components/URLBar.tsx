@@ -397,7 +397,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
                 if (part.type === 'pathParam') {
                   return <PathParamChipSpan key={i} token={part.token} />
                 }
-                return <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} />
+                return <VariableChipSpan key={i} varKey={part.key} suggestions={suggestions} baseUrlHint />
               })}
             </span>
           </div>

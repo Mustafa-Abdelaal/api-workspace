@@ -18,12 +18,18 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 // Chip parsing lives in variableChipParsing.ts — react-refresh requires this
 // file to export only components.
 
+export const BASE_URL_VARIABLE_HINT = 'Postboy adds the project Base URL to paths that start with /. Remove {{baseUrl}}.'
+
 interface VariableChipSpanProps {
   varKey: string
   suggestions: VariableSuggestion[]
   /** Takes the surrounding overlay's font size instead of `text-xs` — `VariableInput` sets
    *  it from the real input, so the chip stays as wide as the text it covers. */
   inheritFontSize?: boolean
+  /** The chip sits in a request URL, where an unresolved `{{baseUrl}}` is better removed
+   *  (a `/path` already gets the project Base URL). Other fields — the Project Settings
+   *  Base URL itself — keep the plain "not defined" line. */
+  baseUrlHint?: boolean
 }
 
 const fieldClass =
@@ -38,7 +44,7 @@ const fieldClass =
  * `{{var}}`-accepting field (endpoint, Workflow and Variables panel), so the override
  * affordance is the same everywhere.
  */
-export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false }: VariableChipSpanProps) {
+export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false, baseUrlHint = false }: VariableChipSpanProps) {
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
 
@@ -110,13 +116,15 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false 
                 ? <span className="truncate">
                     {`${varKey} = ${concealed ? maskValue(resolvedLabel) : resolvedLabel}`}
                   </span>
-                : <span className="truncate italic">
+                : <span className={cn('italic', !(baseUrlHint && varKey === 'baseUrl') && 'truncate')}>
                     {isWorkflowValue
                       ? `${varKey} is set by an earlier step of this workflow`
                       : isEmpty
                         ? <EmptyValueLabel varKey={varKey} scope={emptyScope} />
                       : activeEnvironmentId
-                        ? `${varKey} is not defined in the active environment`
+                        ? baseUrlHint && varKey === 'baseUrl'
+                          ? BASE_URL_VARIABLE_HINT
+                          : `${varKey} is not defined in the active environment`
                         : 'No environment selected'}
                   </span>
               }

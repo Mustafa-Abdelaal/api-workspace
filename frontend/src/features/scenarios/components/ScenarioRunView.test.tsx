@@ -12,6 +12,7 @@ import { environmentListQueryKey, environmentVariableQueryKey } from '@/features
 import { authAreasQueryKey } from '@/features/projects/queries/useAuthAreas'
 import { defaultForm } from '@/lib/stepDraft'
 import { ScenarioRunView } from './ScenarioRunView'
+import { BASE_URL_VARIABLE_HINT } from '@/features/request/components/variableChips'
 
 const API = 'http://localhost:8000/api'
 const STEP_URL = 'https://api.example.com/coupons/redeem'
@@ -228,6 +229,15 @@ describe('ScenarioRunView', () => {
     expect(screen.getByText(/run will be blocked until these resolve/i)).toBeInTheDocument()
     expect(screen.getByText(':couponId, {{raceBaseUrl}}')).toBeInTheDocument()
     expect(screen.queryByText(/click run to fire/i)).not.toBeInTheDocument()
+  })
+
+  it('explains an unresolved baseUrl in the pre-flight warning', () => {
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: '{{baseUrl}}/users' }],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    expect(screen.getByText('{{baseUrl}}')).toHaveAttribute('title', BASE_URL_VARIABLE_HINT)
   })
 
   it('prompts to run before the suite has been run in this session, without a false "no runs yet" claim the History section below could contradict', () => {
