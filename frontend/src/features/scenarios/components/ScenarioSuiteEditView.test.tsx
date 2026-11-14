@@ -1220,7 +1220,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     await user.click(option)
 
     await waitFor(() =>
-      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+      expect(screen.getAllByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toHaveLength(2),
     )
     await waitFor(() => {
       const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
@@ -1296,7 +1296,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
 
     expect(screen.queryByText(/no steps yet/i)).not.toBeInTheDocument()
     await waitFor(() =>
-      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+      expect(screen.getAllByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toHaveLength(2),
     )
     await waitFor(() => {
       const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
@@ -1524,7 +1524,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     await user.click(option)
 
     await waitFor(() =>
-      expect(screen.getByDisplayValue(`${absoluteEndpoint.method} ${absoluteEndpoint.path}`)).toBeInTheDocument(),
+      expect(screen.getAllByDisplayValue(`${absoluteEndpoint.method} ${absoluteEndpoint.path}`)).toHaveLength(2),
     )
 
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -1577,7 +1577,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     await user.click(option)
 
     await waitFor(() =>
-      expect(screen.getByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toBeInTheDocument(),
+      expect(screen.getAllByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toHaveLength(2),
     )
 
     expect(await screen.findByText(`${endpoint.method} https://real-project-base.example.com${endpoint.path}`)).toBeInTheDocument()

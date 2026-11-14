@@ -22,6 +22,8 @@ import { ApiError } from '@/lib/api'
 import { pickPathParams } from '@/lib/urlTokens'
 import { ScenarioStepCard } from '@/features/scenarios/components/ScenarioStepCard'
 import { duplicateStepAfter } from '@/lib/duplicateStepAfter'
+import { endpointStepLabel } from '@/lib/endpointStepLabel'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { canEditProject } from '@/lib/permissions'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
@@ -437,7 +439,9 @@ export function ScenarioSuiteEditView({
       url: splitUrl.url,
       queryRows: [...splitUrl.queryRows, ...endpointQueryRows],
       pathParams: pickPathParams(endpoint.path, endpoint.path_params) ?? {},
-      label: form?.steps.find((s) => s.key === key)?.label.trim() || endpoint.name || endpoint.path,
+      label:
+        form?.steps.find((s) => s.key === key)?.label.trim() ||
+        endpointStepLabel(endpoint, queryClient.getQueryData<Endpoint[]>(endpointListQueryKey(projectId)) ?? []),
       // Finding 11 — snapshot the endpoint's own auth at selection time, same as method/url/headers/body.
       authType: endpoint.auth_type,
       authConfig: endpoint.auth_config,
