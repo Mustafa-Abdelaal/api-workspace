@@ -535,4 +535,30 @@ describe('EndpointSummaryCard – description (UX-sync-endpoint-descriptions)', 
     renderCard({ ...mockEndpoints[0], description: 'List all users', source: null })
     expect(screen.queryByText(/managed by sync/)).not.toBeInTheDocument()
   })
+
+  it('shows bold and code as formatted text in a short description', () => {
+    renderCard({ ...mockEndpoints[0], description: 'Makes it **Public** via `POST /books`' })
+    expect(screen.getByText('Public').tagName).toBe('STRONG')
+    expect(screen.getByText('POST /books').tagName).toBe('CODE')
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/`/)).not.toBeInTheDocument()
+  })
+
+  it('renders a link as a real anchor in a short description', () => {
+    renderCard({ ...mockEndpoints[0], description: 'See [docs](https://x.test)' })
+    const link = screen.getByRole('link', { name: 'docs' })
+    expect(link).toHaveAttribute('href', 'https://x.test')
+  })
+
+  it('renders a link as underlined text inside the clamped toggle, not an anchor', async () => {
+    const user = userEvent.setup()
+    const description = `Lists every cash register transaction for the tenant. ${'It pages the results and filters by date. '.repeat(4)} See [docs](https://x.test)`
+    renderCard({ ...mockEndpoints[0], description })
+    expect(screen.getByText('docs')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'docs' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: /Lists every cash register.*\(show all\)/s })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  })
 })

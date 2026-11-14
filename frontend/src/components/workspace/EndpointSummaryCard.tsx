@@ -1,6 +1,7 @@
 import { useState, useId } from 'react'
 import { useUIStore } from '@/lib/store'
 import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
+import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -282,7 +283,11 @@ const DESCRIPTION_CLAMP_CHARS = 160
 function EndpointDescription({ description, managed }: { description: string; managed: boolean }) {
   const [expanded, setExpanded] = useState(false)
   const long = description.length > DESCRIPTION_CLAMP_CHARS || description.split('\n').length > 2
-  const text = <span className={cn('whitespace-pre-line break-words', long && !expanded && 'line-clamp-2')}>{description}</span>
+  const text = (
+    <span className={cn('whitespace-pre-line break-words', long && !expanded && 'line-clamp-2')}>
+      <InlineMarkdown text={description} links={!long} />
+    </span>
+  )
   return (
     <div className="flex items-start gap-1.5 min-w-0 text-xs text-muted-foreground">
       <BookOpen size={12} className="mt-0.5 shrink-0" aria-hidden="true" />

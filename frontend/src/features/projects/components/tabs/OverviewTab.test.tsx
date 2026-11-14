@@ -166,6 +166,17 @@ describe('OverviewTab', () => {
     expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
   })
 
+  it('renders a markdown project description as formatted text', () => {
+    renderWithProviders(
+      <OverviewTab project={makeProject({ my_role: 'qa', description: 'Books **Public** API, see [docs](https://x.test)' })} />,
+    )
+    expect(screen.getByText('Public').tagName).toBe('STRONG')
+    const link = screen.getByRole('link', { name: 'docs' })
+    expect(link).toHaveAttribute('href', 'https://x.test')
+    expect(link.getAttribute('rel')).toContain('noopener')
+    expect(screen.queryByText(/\*\*/)).not.toBeInTheDocument()
+  })
+
   it('offers "Remove string from all endpoints" to a non-owner granted edit rights', async () => {
     const user = userEvent.setup()
     renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa', my_can_edit: true })} />)

@@ -12,6 +12,7 @@ import { useUpdateProject } from '@/features/projects/queries/useProjectMutation
 import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
 import { ExportPostmanSection } from '@/features/projects/components/ExportPostmanSection'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { canEditProject } from '@/lib/permissions'
 import { useUIStore } from '@/lib/store'
 import { toastSaveError } from '@/lib/toastError'
@@ -82,7 +83,9 @@ export function OverviewTab({ project }: OverviewTabProps) {
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Description</p>
-          <p className="text-sm text-muted-foreground">{project.description ?? '—'}</p>
+          <p className="text-sm text-muted-foreground whitespace-pre-line break-words">
+            {project.description ? <InlineMarkdown text={project.description} /> : '—'}
+          </p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground mb-1">Base URL</p>
