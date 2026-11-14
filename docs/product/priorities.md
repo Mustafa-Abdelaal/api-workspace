@@ -80,9 +80,9 @@ Rows in the same group touch the same files and must be built one after the othe
 | 50 | UX-history-mine-server-side, UX-history-tab-raw-body-inline-diff, UX-masked-header-echo-in-body, UX-login-delete-step-count | P3 | S–M | 🎨 Review follow-ups for History and logins. |
 | 51 | UX-description-links-in-long-text, UX-import-resource-field-chunks, UX-sidebar-same-name-owner-hint | P3 | XS–S | Small review follow-ups. The owner hint needs an additive API field. |
 | 52 | AUTH-CONFIG-LEGACY-REMOVE | P3 | S | Approved 2026-11-14: remove the old per-environment login endpoints (a public route; reviewer required). |
-| 53 | LOGIN-STAGE-MOTION (slices a to e) | P3 | L | 🎨 The owner's new item, *"not really urgent"*: the sign-in screen reacts to you and opens onto the app with light from the disc, a smooth theme cross-fade, richer scenes, `window.postboyTumbleweed()` and `window.postboyEye()`. |
+| 53 | LOGIN-STAGE-MOTION (slices a to f) | P3 | XL | The owner's item, *"not really urgent"*; **design settled 2026-11-14** against a clickable mock (branch `prototype/login-stage-motion`): the card's reference shake, the disc as a garage-door eyelid opening onto the light, a circle-from-the-disc theme switch, desert and space scenery, tumbleweeds with the whistle, and the red-moon Rinne Sharingan with four on-screen triggers. |
 
 ## Waiting on the owner
 
 - **Owner actions, not code:** the teammate session of UX-AUDIT-TASKS; re-push the PMS dev copy with `--dry-run` (UX-sync-dev-copy-stale).
-- **🎨 Design looks:** every row marked 🎨 above waits for the owner's design sessions. Owner's choice 2026-11-14: two separate sessions, one for the 16 app rows (a page of sketches and clickable demos answered in one sitting), then one for LOGIN-STAGE-MOTION with the real sign-in screen running. The owner starts the next `/night` run on the unmarked rows themselves.
+- **🎨 Design looks:** every row marked 🎨 above waits for the owner's design sessions. Owner's choice 2026-11-14: two separate sessions, one for the 16 app rows (a page of sketches and clickable demos answered in one sitting), then one for LOGIN-STAGE-MOTION with the real sign-in screen running (held 2026-11-14; that item is no longer waiting). The owner starts the next `/night` run on the unmarked rows themselves.
