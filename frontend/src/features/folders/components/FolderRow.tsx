@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { ChevronRight, Folder as FolderIcon, FolderInput, FolderOpen, FolderPlus, GripVertical, MoreHorizontal, Pencil, Trash2, Workflow } from 'lucide-react'
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
+import { useUIStore } from '@/lib/store'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
@@ -143,9 +144,28 @@ export function FolderRow({
   const updateFolder = useUpdateFolder(projectId)
   const deleteFolder = useDeleteFolder(projectId)
   const createFolder = useCreateFolder(projectId)
+  const openTab = useUIStore((s) => s.openTab)
+  const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
+  const setPendingScenarioSeed = useUIStore((s) => s.setPendingScenarioSeed)
 
   const children = childrenOf(folder.id)
   const endpoints = endpointsInFolder(folder.id)
+  const hasWorkflowEndpoints = subtreeHasEndpoint(folder.id, () => true, childrenOf, endpointsInFolder)
+  // A new Workflow with one step per endpoint here and in every subfolder, in the order the sidebar
+  // draws them (each folder: its subfolders first, then its own endpoints), named after the folder;
+  // opened like ScenarioSuitePanel's New Workflow (a temp tab id, a one-shot seed).
+  function endpointsInSidebarOrder(folderId: string): Endpoint[] {
+    const own = [...endpointsInFolder(folderId)].sort((a, b) => a.order - b.order || a.created_at.localeCompare(b.created_at))
+    const subfolders = [...childrenOf(folderId)].sort((a, b) => a.order - b.order)
+    return [...subfolders.flatMap((f) => endpointsInSidebarOrder(f.id)), ...own]
+  }
+  function startWorkflowFromFolder() {
+    const seeded = endpointsInSidebarOrder(folder.id)
+    const tabId = crypto.randomUUID()
+    setPendingScenarioSeed(tabId, { initialEndpoints: seeded, initialName: folder.name })
+    openTab({ type: 'scenario', id: tabId, endpointId: '', projectId })
+    setScenarioTabViewMode(tabId, 'edit')
+  }
   const descendantFolders = showDeleteDialog ? collectDescendantFolders(folder.id, childrenOf) : []
   // Every endpoint that will be re-homed to root on delete — this folder's own, plus every
   // descendant folder's (a 2-level-cap-era count would have missed endpoints held several
@@ -412,7 +432,7 @@ export function FolderRow({
                 </button>
               </span>
             )}
-            {canEdit && (
+            {(canEdit || hasWorkflowEndpoints) && (
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className="hidden @min-[150px]:@max-[256px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 data-popup-open:opacity-100 hover:text-foreground rounded-sm absolute right-1 top-1/2 -translate-y-1/2 bg-accent"
@@ -422,53 +442,81 @@ export function FolderRow({
                   <MoreHorizontal size={13} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={startRename}>
-                    <Pencil size={12} className="shrink-0" />
-                    Rename
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={startNewSubFolder}>
-                    <FolderPlus size={12} className="shrink-0" />
-                    New Subfolder
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setIsMoveDialogOpen(true)}>
-                    <FolderInput size={12} className="shrink-0" />
-                    Move to…
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-                    onClick={() => setShowDeleteDialog(true)}
-                  >
-                    <Trash2 size={12} className="shrink-0" />
-                    Delete
-                  </DropdownMenuItem>
+                  {canEdit && (
+                    <>
+                      <DropdownMenuItem onClick={startRename}>
+                        <Pencil size={12} className="shrink-0" />
+                        Rename
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={startNewSubFolder}>
+                        <FolderPlus size={12} className="shrink-0" />
+                        New Subfolder
+                      </DropdownMenuItem>
+                    </>
+                  )}
+                  {hasWorkflowEndpoints && (
+                    <DropdownMenuItem onClick={startWorkflowFromFolder}>
+                      <Workflow size={12} className="shrink-0" />
+                      New workflow from folder
+                    </DropdownMenuItem>
+                  )}
+                  {canEdit && (
+                    <>
+                      <DropdownMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+                        <FolderInput size={12} className="shrink-0" />
+                        Move to…
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem
+                        className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+                        onClick={() => setShowDeleteDialog(true)}
+                      >
+                        <Trash2 size={12} className="shrink-0" />
+                        Delete
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
           </div>
         </ContextMenuTrigger>
-        {canEdit && (
+        {(canEdit || hasWorkflowEndpoints) && (
           <ContextMenuContent>
-            <ContextMenuItem onClick={startRename}>
-              <Pencil size={12} className="shrink-0" />
-              Rename
-            </ContextMenuItem>
-            <ContextMenuItem onClick={startNewSubFolder}>
-              <FolderPlus size={12} className="shrink-0" />
-              New Subfolder
-            </ContextMenuItem>
-            <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>
-              <FolderInput size={12} className="shrink-0" />
-              Move to…
-            </ContextMenuItem>
-            <ContextMenuSeparator />
-            <ContextMenuItem
-              className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
-              onClick={() => setShowDeleteDialog(true)}
-            >
-              <Trash2 size={12} className="shrink-0" />
-              Delete
-            </ContextMenuItem>
+            {canEdit && (
+              <>
+                <ContextMenuItem onClick={startRename}>
+                  <Pencil size={12} className="shrink-0" />
+                  Rename
+                </ContextMenuItem>
+                <ContextMenuItem onClick={startNewSubFolder}>
+                  <FolderPlus size={12} className="shrink-0" />
+                  New Subfolder
+                </ContextMenuItem>
+              </>
+            )}
+            {hasWorkflowEndpoints && (
+              <ContextMenuItem onClick={startWorkflowFromFolder}>
+                <Workflow size={12} className="shrink-0" />
+                New workflow from folder
+              </ContextMenuItem>
+            )}
+            {canEdit && (
+              <>
+                <ContextMenuItem onClick={() => setIsMoveDialogOpen(true)}>
+                  <FolderInput size={12} className="shrink-0" />
+                  Move to…
+                </ContextMenuItem>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  className="text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400"
+                  onClick={() => setShowDeleteDialog(true)}
+                >
+                  <Trash2 size={12} className="shrink-0" />
+                  Delete
+                </ContextMenuItem>
+              </>
+            )}
           </ContextMenuContent>
         )}
       </ContextMenu>

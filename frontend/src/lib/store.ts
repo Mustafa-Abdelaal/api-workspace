@@ -1026,6 +1026,16 @@ export interface ScenarioSuiteDraft {
 
 export type ScenarioTabViewMode = 'edit' | 'run'
 
+/** What a Workflow tab applies once on first mount. `initialEndpoints` (with an optional
+ *  `initialName`) seeds a new Workflow, one step per endpoint; `appendEndpoints` adds one open step
+ *  per endpoint to an existing Workflow's draft, whether or not its tab was already open. */
+export interface PendingScenarioSeed {
+  initialEndpoints?: Endpoint[]
+  appendEndpoints?: Endpoint[]
+  initialName?: string
+  initialTemplate?: ScenarioSuiteTemplateKey
+}
+
 interface ScenarioDraftState {
   /** Per-tab Workflow authoring draft, keyed by tabId (a real suite id in edit mode, or a
    *  client-only temp uuid for an unsaved new Workflow). */
@@ -1066,8 +1076,8 @@ interface ScenarioDraftState {
    * from the sidebar's New Workflow menu). Consumed and cleared by `ScenarioSuiteEditView`
    * once applied; a tab with no entry here just seeds a blank Workflow.
    */
-  pendingScenarioSeed: Record<string, { initialEndpoint?: Endpoint; initialTemplate?: ScenarioSuiteTemplateKey }>
-  setPendingScenarioSeed: (tabId: string, seed: { initialEndpoint?: Endpoint; initialTemplate?: ScenarioSuiteTemplateKey }) => void
+  pendingScenarioSeed: Record<string, PendingScenarioSeed>
+  setPendingScenarioSeed: (tabId: string, seed: PendingScenarioSeed) => void
   clearPendingScenarioSeed: (tabId: string) => void
 }
 

@@ -1,11 +1,12 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints } from '@/test/handlers'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { mockUser, mockEndpoints, mockScenarioSuites } from '@/test/handlers'
 import { ContractWorkflowUsage } from './ContractWorkflowUsage'
 
 const API = 'http://localhost:8000/api'
@@ -20,6 +21,7 @@ function renderUsage(endpoint = bareEndpoint) {
 // Moved from ContractView.test.tsx: the indicator now lives in the endpoint's view row (Contract mode).
 describe('ContractWorkflowUsage', () => {
   beforeEach(() => {
+    resetUIStore()
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
   })
 
@@ -94,7 +96,8 @@ describe('ContractWorkflowUsage', () => {
     renderUsage(bareEndpoint)
     await waitFor(() => expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
+    await userEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'New workflow' }))
 
     const { openTabs, activeTabId, activeScenarioTabViewMode, pendingScenarioSeed } = useUIStore.getState()
     const newTab = openTabs.find((t) => t.type === 'scenario')!
@@ -102,7 +105,7 @@ describe('ContractWorkflowUsage', () => {
     expect(newTab.projectId).toBe(bareEndpoint.project_id)
     expect(activeTabId).toBe(newTab.id)
     expect(activeScenarioTabViewMode[newTab.id]).toBe('edit')
-    expect(pendingScenarioSeed[newTab.id]).toEqual({ initialEndpoint: bareEndpoint })
+    expect(pendingScenarioSeed[newTab.id]).toEqual({ initialEndpoints: [bareEndpoint] })
   })
 
   // Workflows are member-level (ADR 025): the button doesn't depend on the viewer's edit right.
@@ -115,5 +118,56 @@ describe('ContractWorkflowUsage', () => {
       expect(screen.getByText(/not used in any workflow yet/i)).toBeInTheDocument(),
     )
     expect(screen.getByRole('button', { name: /add to workflow/i })).toBeInTheDocument()
+  })
+
+  it('"Add to workflow" lists the project\'s existing workflows, narrowed by the filter box', async () => {
+    const other = { ...mockScenarioSuites[0], id: 'suite-other', name: 'Checkout Flow' }
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [mockScenarioSuites[0], other] })),
+    )
+    renderUsage(bareEndpoint)
+    await userEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
+    const list = await screen.findByRole('list', { name: 'Existing workflows' })
+    await waitFor(() => expect(within(list).getAllByRole('button')).toHaveLength(2))
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter workflows' }), 'checkout')
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual(['Checkout Flow'])
+    expect(screen.queryByText('No matches')).not.toBeInTheDocument()
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Filter workflows' }), 'zzz')
+    expect(screen.getByText('No matches')).toBeInTheDocument()
+  })
+
+  it('picking an existing workflow opens its tab in Edit with the endpoint to append', async () => {
+    renderUsage(bareEndpoint)
+    await userEvent.click(screen.getByRole('button', { name: /add to workflow/i }))
+    const list = await screen.findByRole('list', { name: 'Existing workflows' })
+    await userEvent.click(await within(list).findByRole('button', { name: mockScenarioSuites[0].name }))
+
+    const { openTabs, activeTabId, activeScenarioTabViewMode, pendingScenarioSeed } = useUIStore.getState()
+    const tab = openTabs.find((t) => t.id === activeTabId)!
+    expect(tab.id).toBe(mockScenarioSuites[0].id)
+    expect(tab.projectId).toBe(bareEndpoint.project_id)
+    expect(activeTabId).toBe(tab.id)
+    expect(activeScenarioTabViewMode[tab.id]).toBe('edit')
+    expect(pendingScenarioSeed[tab.id]).toEqual({ appendEndpoints: [bareEndpoint] })
+  })
+
+  it('"Used in N workflows" is a button that lists those workflows and opens the picked one in Run', async () => {
+    const usingSuite = { ...mockScenarioSuites[0], steps: [{ ...mockScenarioSuites[0].steps[0], endpoint_id: bareEndpoint.id }] }
+    const unrelated = { ...mockScenarioSuites[0], id: 'suite-other', name: 'Checkout Flow' }
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [usingSuite, unrelated] })),
+    )
+    renderUsage(bareEndpoint)
+    await userEvent.click(await screen.findByRole('button', { name: /used in 1 workflow/i }))
+    const list = await screen.findByRole('list', { name: 'Workflows using this endpoint' })
+    expect(within(list).getAllByRole('button').map((b) => b.textContent)).toEqual([usingSuite.name])
+
+    await userEvent.click(within(list).getByRole('button', { name: usingSuite.name }))
+    const { openTabs, activeTabId, activeScenarioTabViewMode } = useUIStore.getState()
+    const tab = openTabs.find((t) => t.id === activeTabId)!
+    expect(tab.id).toBe(usingSuite.id)
+    expect(activeScenarioTabViewMode[tab.id]).toBe('run')
   })
 })

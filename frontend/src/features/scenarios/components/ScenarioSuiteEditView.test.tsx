@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, fireEvent, within } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -1247,7 +1247,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
         HttpResponse.json({ data: [{ ...defaultExample, request_headers: { Authorization: '[redacted]', 'X-Key': '[redacted]', Accept: 'application/json' } }] })),
     )
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
 
     renderWithProviders(
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
@@ -1267,7 +1267,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
         HttpResponse.json({ data: [{ ...defaultExample, request_headers: { Cookie: '[redacted]', 'X-Session-Key': '[redacted]', Accept: 'application/json' } }] })),
     )
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
 
     renderWithProviders(
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
@@ -1280,7 +1280,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     })
   })
 
-  // Workflow-as-a-Tab (P2-7) — `initialEndpoint`/`initialTemplate` are no longer component
+  // Workflow-as-a-Tab (P2-7) — `initialEndpoints`/`initialTemplate` are no longer component
   // props; the opener (ScenarioSuitePanel/ContractView) sets them via `pendingScenarioSeed`
   // in the store before opening the tab. Set it directly here to exercise the same seeding
   // path `ScenarioSuiteEditView`'s one-time seed effect consumes.
@@ -1288,7 +1288,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
   it('P1-14: a pending "Add to Workflow" seed binds a step to that endpoint on mount, without a manual picker interaction', async () => {
     const endpoint = mockEndpoints[0]
     const defaultExample = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
 
     renderWithProviders(
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
@@ -1309,7 +1309,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
   })
 
   it('P1-14: a pending endpoint seed is ignored in edit mode — the suite\'s own steps seed the form instead', () => {
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: mockEndpoints[0] })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [mockEndpoints[0]] })
     renderWithProviders(
       <ScenarioSuiteEditView
         tabId={TAB_ID}
@@ -1321,6 +1321,72 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(screen.getByText('Edit Workflow')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(mockScenarioSuites[0].steps.length)
     mockScenarioSuites[0].steps.forEach((step) => expect(screen.getByText(step.label)).toBeInTheDocument())
+  })
+
+  it('a pending seed of several endpoints makes one open step each, in order, with the given name', async () => {
+    const [first, second] = [mockEndpoints[0], mockEndpoints[1]]
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [first, second], initialName: 'Users' })
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+    expect(screen.getByLabelText('Workflow name')).toHaveValue('Users')
+    await waitFor(() => {
+      expect(screen.getByDisplayValue(`${first.method} ${first.path}`)).toBeInTheDocument()
+      expect(screen.getByDisplayValue(`${second.method} ${second.path}`)).toBeInTheDocument()
+    })
+    expect(screen.queryAllByRole('button', { name: /^Expand step/ })).toHaveLength(0)
+    expect(screen.getByRole('tablist', { name: 'Step 2 sections' })).toBeInTheDocument()
+    expect(useUIStore.getState().pendingScenarioSeed[TAB_ID]).toBeUndefined()
+  })
+
+  it("an append seed adds one prefilled open step after a saved workflow's own steps, which stay closed", async () => {
+    const suite = mockScenarioSuites[0]
+    const endpoint = mockEndpoints[0]
+    useUIStore.getState().setPendingScenarioSeed(suite.id, { appendEndpoints: [endpoint] })
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={suite.id} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
+    const n = suite.steps.length
+    await waitFor(() => expect(screen.getByRole('tablist', { name: `Step ${n + 1} sections` })).toBeInTheDocument())
+    expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(n)
+    // The picked endpoint fills both the new step's label and its endpoint search.
+    expect(screen.getByLabelText(`Step ${n + 1} label`)).toHaveValue(`${endpoint.method} ${endpoint.path}`)
+    expect(screen.getByRole('combobox', { name: 'Search endpoints' })).toHaveValue(`${endpoint.method} ${endpoint.path}`)
+    expect(useUIStore.getState().scenarioDrafts[suite.id].form.steps).toHaveLength(n + 1)
+    expect(useUIStore.getState().pendingScenarioSeed[suite.id]).toBeUndefined()
+  })
+
+  it('an append seed reaches a draft the tab already held, and keeps the edits made in it', async () => {
+    const suite = mockScenarioSuites[0]
+    const first = renderWithProviders(
+      <ScenarioSuiteEditView tabId={suite.id} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed in the draft' } })
+    first.unmount()
+
+    useUIStore.getState().setPendingScenarioSeed(suite.id, { appendEndpoints: [mockEndpoints[0]] })
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={suite.id} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
+
+    const n = suite.steps.length
+    await waitFor(() => expect(screen.getByRole('tablist', { name: `Step ${n + 1} sections` })).toBeInTheDocument())
+    expect(screen.getByLabelText('Workflow name')).toHaveValue('Renamed in the draft')
+    expect(useUIStore.getState().scenarioDrafts[suite.id].form.steps).toHaveLength(n + 1)
+    expect(useUIStore.getState().pendingScenarioSeed[suite.id]).toBeUndefined()
+  })
+
+  it('an append seed set while the tab is already showing Edit adds the step once', async () => {
+    const suite = mockScenarioSuites[0]
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={suite.id} projectId={projectId} suite={suite} onSaved={vi.fn()} />,
+    )
+    act(() => {
+      useUIStore.getState().setPendingScenarioSeed(suite.id, { appendEndpoints: [mockEndpoints[0]] })
+    })
+    const n = suite.steps.length
+    await waitFor(() => expect(screen.getByRole('tablist', { name: `Step ${n + 1} sections` })).toBeInTheDocument())
+    expect(useUIStore.getState().scenarioDrafts[suite.id].form.steps).toHaveLength(n + 1)
   })
 
   it('a pending template seed "race-single-endpoint" seeds one step and a 20 suite thread count', async () => {
@@ -1907,7 +1973,7 @@ describe('ScenarioSuiteEditView — closed steps', () => {
   })
 
   it('opens the step an endpoint\'s Add to Workflow created, with nothing else in the way', async () => {
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: mockEndpoints[0] })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [mockEndpoints[0]] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     expect(await screen.findByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
   })
@@ -2070,7 +2136,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
         { key: 'prefix_search', value: '1', enabled: false },
       ],
     }
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     const names = await screen.findAllByLabelText('Query param name')
@@ -2084,7 +2150,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
 
   it("prefills the body from the endpoint's own saved request when it has no Example, ahead of its DTO", async () => {
     const endpoint = { ...mockEndpoints[1], body: '{"email": "ann@example.com", "name": "Ann"}', body_mode: 'raw' as const }
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     await waitFor(() => {
@@ -2111,7 +2177,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
         }],
       })),
     )
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     await waitFor(() => {
@@ -2128,7 +2194,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     const endpoint = { ...mockEndpoints[0], method: 'POST' as const, body: '{"keyword": "aspirin"}', body_mode: 'raw' as const }
     const example = mockExamples.find((e) => e.endpoint_id === endpoint.id && e.order === 0)!
     expect(example.request_body).toBeNull()
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     await waitFor(() => expect(screen.getByLabelText('Body row key')).toHaveValue('keyword'))
@@ -2146,7 +2212,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
       }),
     )
     const endpoint = { ...mockEndpoints[1], path: 'https://api.example.com/users' }
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     server.use(
       http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [mockEndpoints[0], endpoint] })),
     )

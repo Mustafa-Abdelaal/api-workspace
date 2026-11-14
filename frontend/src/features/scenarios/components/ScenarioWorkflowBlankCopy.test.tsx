@@ -46,7 +46,7 @@ describe('ScenarioWorkflowBlankCopy', () => {
   it("a picked endpoint's saved extract rules fill the step", async () => {
     const chainRules: EndpointChainRule[] = [{ json_path: 'data.token', variable_key: 'token', scope: 'env' }]
     const endpoint = { ...mockEndpoints[0], chain_rules: chainRules }
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: endpoint })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
 
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
@@ -69,7 +69,7 @@ describe('ScenarioWorkflowBlankCopy', () => {
     mockEndpoints[0].chain_rules = [{ json_path: 'data.token', variable_key: 'token', scope: 'env' }]
     const first = mockEndpoints[0]
     const second = mockEndpoints[1]
-    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoint: first })
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [first] })
 
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 

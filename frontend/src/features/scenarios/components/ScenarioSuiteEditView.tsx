@@ -143,7 +143,7 @@ export function ScenarioSuiteEditView({
   // Endpoint's Contract tab, or a starter template from the sidebar's New Workflow menu) —
   // see store.ts's `pendingScenarioSeed`. Read once via a lazy initializer (not a live
   // selector) since it must be consumed exactly once and then cleared.
-  const [{ initialEndpoint, initialTemplate }] = useState(
+  const [{ initialEndpoints, initialName, initialTemplate }] = useState(
     () => useUIStore.getState().pendingScenarioSeed[tabId] ?? {},
   )
   const clearPendingScenarioSeed = useUIStore((s) => s.clearPendingScenarioSeed)
@@ -311,8 +311,8 @@ export function ScenarioSuiteEditView({
     if (initialTemplate) {
       return applyScenarioSuiteTemplate(defaultForm(undefined), initialTemplate)
     }
-    if (initialEndpoint) {
-      return { ...defaultForm(undefined), steps: [newStepDraft()] }
+    if (initialEndpoints?.length) {
+      return { ...defaultForm(undefined), name: initialName ?? '', steps: initialEndpoints.map(() => newStepDraft()) }
     }
     return defaultForm(undefined)
   })
@@ -575,14 +575,45 @@ export function ScenarioSuiteEditView({
     // A new Workflow's steps (a starter template's, or the one an endpoint's Add to Workflow made) are
     // empty and open; only a saved workflow's steps start closed.
     if (!draftAlreadyExisted && !isEditMode) setCollapsedKeys(() => [])
-    if (!draftAlreadyExisted && !isEditMode && initialEndpoint) {
-      void handleEndpointSelect(initialForm.steps[0].key, initialEndpoint)
+    if (!draftAlreadyExisted && !isEditMode) {
+      initialEndpoints?.forEach((endpoint, i) => void handleEndpointSelect(initialForm.steps[i].key, endpoint))
     }
-    if (!draftAlreadyExisted) clearPendingScenarioSeed(tabId)
-    // Deliberately runs once per tab id — re-running on suite/initialEndpoint identity
+    // An append seed is left for the effect below, which also serves a tab whose draft already exists.
+    if (!draftAlreadyExisted && !useUIStore.getState().pendingScenarioSeed[tabId]?.appendEndpoints) {
+      clearPendingScenarioSeed(tabId)
+    }
+    // Deliberately runs once per tab id — re-running on suite/initialEndpoints identity
     // churn (e.g. a background refetch of the suite list) would fight the seed-once guard.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tabId])
+
+  // "Add to existing workflow": each endpoint becomes one new open step on this workflow's draft,
+  // prefilled like a picked endpoint. Consumed from the store right here (so a remount or a second
+  // effect run can't add it twice) and watched live, so it also reaches a draft the tab already
+  // held, or a tab that was open and showing Edit when the endpoint was added. Edits stay untouched.
+  const appendEndpoints = useUIStore((s) => s.pendingScenarioSeed[tabId]?.appendEndpoints)
+  const hasDraft = !!draft
+  const scrollToStepKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    const pending = useUIStore.getState().pendingScenarioSeed[tabId]?.appendEndpoints
+    if (!pending?.length || !useUIStore.getState().scenarioDrafts[tabId]) return
+    clearPendingScenarioSeed(tabId)
+    const added = pending.map((endpoint) => ({ endpoint, step: newStepDraft() }))
+    setForm((s) => ({ ...s, steps: [...s.steps, ...added.map((a) => a.step)] }))
+    added.forEach(({ endpoint, step }) => void handleEndpointSelect(step.key, endpoint))
+    scrollToStepKeyRef.current = added[added.length - 1].step.key
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fires on a new seed only; the handlers are re-created each render
+  }, [tabId, appendEndpoints, hasDraft])
+
+  // Once the appended step's card is on screen, bring it into view (a long workflow opens at the top).
+  useEffect(() => {
+    const key = scrollToStepKeyRef.current
+    if (!key) return
+    const card = document.querySelector(`[data-step-key="${key}"]`)
+    if (!card) return
+    scrollToStepKeyRef.current = null
+    card.scrollIntoView?.({ block: 'nearest' })
+  })
 
   // A step's Send is a real request: a write method at a production-like environment asks
   // first, once per login session, like the endpoint Send (UX-env-prod-send-unguarded). A body

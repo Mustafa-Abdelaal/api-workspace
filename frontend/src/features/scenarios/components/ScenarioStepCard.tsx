@@ -292,6 +292,7 @@ export function ScenarioStepCard({
   return (
     <div
       ref={setNodeRef}
+      data-step-key={step.key}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn('@container flex flex-col gap-2 p-2 rounded-sm border border-border/50', isDragging && 'opacity-50')}
     >
