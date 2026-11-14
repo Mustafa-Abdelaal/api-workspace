@@ -84,5 +84,5 @@ Rows in the same group touch the same files and must be built one after the othe
 
 ## Waiting on the owner
 
-- **Owner actions, not code:** pick the tumbleweed sound for slice d of LOGIN-STAGE-MOTION from the clips found 2026-11-14 (see its backlog entry); the teammate session of UX-AUDIT-TASKS; re-push the PMS dev copy with `--dry-run` (UX-sync-dev-copy-stale).
-- **🎨 Design looks:** every row marked 🎨 above waits for the owner's design session.
+- **Owner actions, not code:** the teammate session of UX-AUDIT-TASKS; re-push the PMS dev copy with `--dry-run` (UX-sync-dev-copy-stale).
+- **🎨 Design looks:** every row marked 🎨 above waits for the owner's design sessions. Owner's choice 2026-11-14: two separate sessions, one for the 16 app rows (a page of sketches and clickable demos answered in one sitting), then one for LOGIN-STAGE-MOTION with the real sign-in screen running. The owner starts the next `/night` run on the unmarked rows themselves.
