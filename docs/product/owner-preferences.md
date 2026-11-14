@@ -30,6 +30,7 @@ Add a rule when the owner decides something that will come up again. Keep the so
 
 20. **Replay what was recorded, exactly, unless the user chooses today's settings, and show every difference.** Re-sending from History is faithful by default; using the current environment, login and headers is a visible choice, and what differs from the recording is shown (see 24 for how), for the user's own edits too. *Revised 2026-11-10: the first build showed the differences as a text list, which the owner rejected.* (*"exact/faithful replay but also give the option to use current environment configs … show them what changed … my biggest worry in the app is being confusing"*, 2026-11-09, UX-history-open-in-tab.)
 21. **A control that changes little or nothing says so and why.** An action that is a no-op or only partly applies (a masked value it can't bring back, a value already equal) tells the user what it did and didn't do, never a silent return to the same screen. (*"the history load did literally nothing!"*, 2026-11-09, UX-history-load-into-run-noop.)
+28. **Coming back keeps your place.** Switching away from a tab and back restores where the user was (scroll position, opened and folded nodes) as long as the content is the same and the tab stayed open; only new content starts at the top. (*"changed active tab to something else then went back it's always at the top again and they have to scroll down. can we preserve scroll state a bit?"*, 2026-11-14, UX-response-keep-scroll.)
 22. **A results area uses all the space it is given, and a focus mode keeps the controls beside it.** The response grows and shrinks with its area, and a full-screen response keeps the request editor on a side menu, so trying inputs never means leaving the large view. (2026-11-09, UX-response-fills-space, UX-response-fullscreen.)
 
 ## Sync
@@ -41,6 +42,7 @@ Add a rule when the owner decides something that will come up again. Keep the so
 
 14. **Build what real projects need.** Scope cuts follow the owner's actual projects (OAuth 2.0 was deferred until a need appeared). Non-goals in `PRODUCT.md` stand: no script engine, no Postman two-way sync, no AI features, no assertion DSL. (2026-10-15 Won't-do list.)
 15. **Decide design calls from precedent; demo only true taste calls.** Don't park UX questions the big apps have answered; build a clickable demo when there is genuinely no right answer. (2026-10-09.)
+27. **Personal, non-commercial project: fan references are fine.** Postboy is the owner's personal project, not a commercial product, so copyright is not a blocker for fan easter eggs the owner asks for (a faithful Sharingan, a film's whistle). Mention a risk once, then build what was asked; never download copyrighted media yourself, let the owner supply it. (*"It's a personal project not commercial so don't worry about copy rights"*, 2026-11-14, LOGIN-STAGE-MOTION.)
 16. **Hands-off development.** The owner reviews outcomes, not steps; anything that removes a manual step from the loop is welcome. ("I want the implementation to be more hands-off", 2026-10-22.)
 
 ## Discoverability
