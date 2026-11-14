@@ -26,7 +26,7 @@ vi.mock('@/features/folders/api', () => ({ createFolder: vi.fn(), listFolders: v
 vi.mock('@/features/endpoints/api', () => ({ createEndpoint: vi.fn(), updateEndpoint: vi.fn(), listEndpoints: vi.fn() }))
 vi.mock('@/features/dtos/api', () => ({ createDTO: vi.fn() }))
 vi.mock('@/features/resources/api', () => ({ createResource: vi.fn() }))
-vi.mock('@/features/fields/api', () => ({ createFieldForDTO: vi.fn(), createBatchFieldsForResource: vi.fn() }))
+vi.mock('@/features/fields/api', () => ({ createFieldForDTO: vi.fn(), createBatchFieldsForDTO: vi.fn(), createBatchFieldsForResource: vi.fn() }))
 vi.mock('@/features/examples/api', () => ({ createExample: vi.fn(), listExamples: vi.fn() }))
 vi.mock('@/features/variables/api', () => ({
   createEnvironment: vi.fn(),

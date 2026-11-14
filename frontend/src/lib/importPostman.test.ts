@@ -39,7 +39,7 @@ vi.mock('@/features/resources/api', () => ({
   createResource: vi.fn(),
 }))
 vi.mock('@/features/fields/api', () => ({
-  createFieldForDTO: vi.fn(),
+  createBatchFieldsForDTO: vi.fn(),
   createBatchFieldsForResource: vi.fn(),
 })  )
 vi.mock('@/features/examples/api', () => ({
@@ -68,7 +68,7 @@ import { createFolder, listFolders } from '@/features/folders/api'
 import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
-import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
+import { createBatchFieldsForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
   activateEnvironment,
@@ -2015,11 +2015,7 @@ describe('executeImport', () => {
       id: DTO_ID, endpoint_id: EP_ID, description: null,
       used_by_count: 1, used_by: null, created_at: '', updated_at: '',
     })
-    vi.mocked(createFieldForDTO).mockResolvedValue({
-      id: 'field-1', fieldable_id: DTO_ID, fieldable_type: 'dto', name: 'email',
-      type: 'string', required: false, nullable: false, default_value: null,
-      example: null, description: null, enum_values: null, enum_labels: null, sample_value: null, resource_id: null, created_at: '', updated_at: '',
-    })
+    vi.mocked(createBatchFieldsForDTO).mockResolvedValue([])
     vi.mocked(createResource).mockResolvedValue({
       id: RESOURCE_ID, project_id: PROJ_ID, parent_id: null, name: 'GetItemsResource',
       description: null, source: null, created_at: '', updated_at: '',
@@ -2644,7 +2640,35 @@ describe('executeImport', () => {
     const plan = buildImportPlan(col, null)
     await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
     expect(createDTO).toHaveBeenCalledTimes(1)
-    expect(createFieldForDTO).toHaveBeenCalledTimes(2)
+    expect(createBatchFieldsForDTO).toHaveBeenCalledTimes(1)
+    expect(createBatchFieldsForDTO).toHaveBeenCalledWith(DTO_ID, [
+      { name: 'name', type: 'string', required: false },
+      { name: 'qty', type: 'integer', required: false },
+    ])
+  })
+
+  it('creates DTO fields in chunks of at most 100', async () => {
+    const body: Record<string, string> = {}
+    for (let i = 0; i < 101; i++) body[`key${i}`] = 'v'
+    const col = makeCollection({
+      item: [{
+        name: 'Create', request: {
+          method: 'POST', url: { raw: '/items' },
+          body: { mode: 'raw', raw: JSON.stringify(body) },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(createDTO).toHaveBeenCalledTimes(1)
+    const calls = vi.mocked(createBatchFieldsForDTO).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0][0]).toBe(DTO_ID)
+    expect(calls[0][1]).toHaveLength(100)
+    expect(calls[0][1][0]).toEqual({ name: 'key0', type: 'string', required: false })
+    expect(calls[1][0]).toBe(DTO_ID)
+    expect(calls[1][1]).toHaveLength(1)
+    expect(calls[1][1][0]).toEqual({ name: 'key100', type: 'string', required: false })
   })
 
   it('creates examples for each saved response', async () => {

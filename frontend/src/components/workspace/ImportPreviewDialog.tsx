@@ -37,6 +37,7 @@ import { EnrichSyncedPreview, LeftOutList, NotBroughtOverLine } from '@/componen
 import { executeEnrich, leftOutRequests, matchPostmanRequests, notBroughtOver } from '@/lib/enrichPostman'
 import type { EnrichPair, EnrichResult, LeftOutRequest, NotBroughtOver } from '@/lib/enrichPostman'
 import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
+import { ProgressAnnouncement } from '@/components/workspace/ProgressAnnouncement'
 import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
 import { useProjectList, projectsQueryKey } from '@/features/projects/queries/useProjectList'
@@ -677,7 +678,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
             <div
               ref={progressRef}
               className="h-48 overflow-y-auto rounded-md border border-border bg-muted/20 p-3 font-mono text-[11px] text-muted-foreground flex flex-col gap-0.5"
-              aria-live="polite"
+              role="log"
+              aria-live="off"
               aria-label="Import progress"
             >
               {progressLines.map((line, i) => (
@@ -688,6 +690,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles }: Import
                 Working…
               </span>
             </div>
+            <ProgressAnnouncement lines={progressLines} />
           </div>
         )}
 

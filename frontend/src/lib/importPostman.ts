@@ -4,7 +4,7 @@ import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoi
 import { pickPathParams } from '@/lib/urlTokens'
 import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
-import { createFieldForDTO, createBatchFieldsForResource } from '@/features/fields/api'
+import { createBatchFieldsForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
 import {
   activateEnvironment,
@@ -2111,12 +2111,15 @@ export async function executeImport(
 
     if (ep.dtoFields.length > 0) {
       const dto = await createDTO(created.id, {})
-      for (const field of ep.dtoFields) {
-        await createFieldForDTO(dto.id, {
-          name: field.name,
-          type: field.type,
-          required: false,
-        })
+      const fields = ep.dtoFields.map((field) => ({
+        name: field.name,
+        type: field.type,
+        required: false,
+      }))
+      // The batch route rejects more than 100 fields per request; send them in chunks
+      // so an endpoint whose body has 101+ top-level keys still imports.
+      for (let i = 0; i < fields.length; i += 100) {
+        await createBatchFieldsForDTO(dto.id, fields.slice(i, i + 100))
       }
       result.dtoCount++
       step(`Created DTO for "${ep.name}"`)

@@ -939,6 +939,8 @@ describe('progress state', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Import progress')).toBeInTheDocument()
     })
+    expect(screen.getByLabelText('Import progress')).toHaveAttribute('aria-live', 'off')
+    expect(screen.getByRole('status')).toHaveTextContent('Importing: 2 of 3')
     expect(screen.getByText(/Created project/)).toBeInTheDocument()
     expect(screen.getByText(/Created endpoint "Login"/)).toBeInTheDocument()
 
