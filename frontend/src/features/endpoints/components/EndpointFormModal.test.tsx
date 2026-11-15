@@ -6,7 +6,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockEndpoints, mockProjects, mockCreatedEndpointId, setMockGlobalVariables, syncedProjectIntegrationsHandler } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockFolders, mockProjects, mockCreatedEndpointId, setMockGlobalVariables, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { EndpointFormModal } from './EndpointFormModal'
 
 const API = 'http://localhost:8000/api'
@@ -462,7 +462,9 @@ describe('EndpointFormModal — Request Schema (DTO) picker usage badge', () => 
   })
 
   it('shows a usage badge only for DTOs referenced by more than one endpoint', async () => {
+    const user = userEvent.setup()
     renderCreateModal()
+    await user.click(screen.getByRole('button', { name: 'More options' }))
     fireEvent.click(screen.getByRole('combobox', { name: 'Request Schema (DTO)' }))
 
     await waitFor(() => expect(screen.getByText('POST /users')).toBeInTheDocument())
@@ -576,5 +578,175 @@ describe('EndpointFormModal — relative path Base URL warning', () => {
     await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
 
     expect(screen.getByText(/no base url is configured for this project/i)).toBeInTheDocument()
+  })
+})
+
+describe('EndpointFormModal — More options', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+  })
+
+  it('create needs only method and path', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json(
+          { data: { ...mockEndpoints[0], id: mockCreatedEndpointId, path: '/users/{{id}}' } },
+          { status: 201 },
+        )
+      }),
+    )
+    renderCreateModal()
+
+    const pathInput = screen.getByRole('combobox', { name: 'Endpoint path' })
+    const nameInput = screen.getByRole('textbox', { name: 'Endpoint name' })
+    // Method + Path comes first; Name follows; everything else is behind More options
+    expect(nameInput.compareDocumentPosition(pathInput) & Node.DOCUMENT_POSITION_PRECEDING).toBeGreaterThan(0)
+    expect(screen.queryByRole('combobox', { name: 'Authentication type' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Response Resource' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Request Schema (DTO)' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Endpoint description' })).not.toBeInTheDocument()
+
+    fireEvent.input(pathInput, { target: { value: '/users/{{id}}' } })
+    expect(pathInput).toHaveDisplayValue('/users/{{id}}')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload).toMatchObject({
+      method: 'GET',
+      path: '/users/{{id}}',
+      name: null,
+      auth_type: 'inherit',
+      folder_id: null,
+    })
+  })
+
+  it('More options opens the five hidden fields and submits them', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockEndpoints[0], id: mockCreatedEndpointId } }, { status: 201 })
+      }),
+    )
+    renderCreateModal()
+
+    fireEvent.input(screen.getByRole('combobox', { name: 'Endpoint path' }), {
+      target: { value: '/users' },
+    })
+
+    const more = screen.getByRole('button', { name: 'More options' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    await user.click(more)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+
+    await user.type(screen.getByRole('textbox', { name: 'Endpoint description' }), 'Lists users.')
+    await user.click(screen.getByRole('combobox', { name: 'Authentication type' }))
+    await user.click(await screen.findByRole('option', { name: 'No Auth' }))
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload).toMatchObject({ description: 'Lists users.', auth_type: 'none' })
+  })
+
+  it('a closed folder choice is still submitted', async () => {
+    const user = userEvent.setup()
+    let payload: Record<string, unknown> | undefined
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, async ({ request }) => {
+        payload = (await request.json()) as Record<string, unknown>
+        return HttpResponse.json({ data: { ...mockEndpoints[0], id: mockCreatedEndpointId } }, { status: 201 })
+      }),
+    )
+    renderWithProviders(
+      <EndpointFormModal
+        projectId={projectId}
+        defaultFolderId={mockFolders[0].id}
+        open={true}
+        onOpenChange={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByRole('button', { name: 'More options' })).toBeInTheDocument()
+    fireEvent.input(screen.getByRole('combobox', { name: 'Endpoint path' }), {
+      target: { value: '/users/{{id}}' },
+    })
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(payload).toBeDefined())
+    expect(payload).toMatchObject({ folder_id: mockFolders[0].id })
+  })
+
+  it('an error on a hidden field opens the section', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json(
+          { message: 'Invalid.', errors: { request_schema_id: ['The selected request schema is invalid.'] } },
+          { status: 422 },
+        ),
+      ),
+    )
+    renderCreateModal()
+
+    await user.type(screen.getByRole('combobox', { name: 'Endpoint path' }), '/users')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('The selected request schema is invalid.'),
+    )
+    expect(screen.getByRole('button', { name: 'More options' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('combobox', { name: 'Request Schema (DTO)' })).toBeInTheDocument()
+  })
+
+  it('closes the section again when the dialog reopens', async () => {
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    const { rerender } = renderWithProviders(
+      <EndpointFormModal
+        projectId={projectId}
+        open={true}
+        onOpenChange={onOpenChange}
+        onSaved={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    expect(screen.getByRole('combobox', { name: 'Authentication type' })).toBeInTheDocument()
+
+    rerender(
+      <EndpointFormModal projectId={projectId} open={false} onOpenChange={onOpenChange} onSaved={vi.fn()} />,
+    )
+    rerender(
+      <EndpointFormModal projectId={projectId} open={true} onOpenChange={onOpenChange} onSaved={vi.fn()} />,
+    )
+
+    expect(screen.queryByRole('combobox', { name: 'Authentication type' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More options' })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('the request schema explanation is a tooltip', async () => {
+    const user = userEvent.setup()
+    renderCreateModal()
+    await user.click(screen.getByRole('button', { name: 'More options' }))
+    expect(screen.getByRole('button', { name: 'About request schema' })).toBeInTheDocument()
+  })
+
+  it('edit mode shows every field and no More options button', () => {
+    renderEditModal()
+    expect(screen.getByRole('textbox', { name: 'Endpoint description' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Authentication type' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Response Resource' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Request Schema (DTO)' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More options' })).not.toBeInTheDocument()
   })
 })

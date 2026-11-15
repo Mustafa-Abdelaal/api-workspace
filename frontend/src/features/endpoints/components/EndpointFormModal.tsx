@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ApiError } from '@/lib/api'
 import {
@@ -27,6 +28,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { ManagedBySyncNotice } from '@/components/ManagedBySyncNotice'
+import { InfoTip } from '@/components/InfoTip'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
 import { VariableInput } from '@/features/request/components/VariableInput'
@@ -60,6 +62,10 @@ const CREDENTIAL_VARIABLE_DEFAULT: Partial<Record<EndpointAuthType, string>> = {
   basic: 'username',
   api_key: 'api_key',
 }
+
+// The fields behind the **More options** section in create mode: a server error on any of them
+// opens the section by itself (all values stay in `form` while it is closed).
+const MORE_OPTION_FIELDS = ['description', 'notes', 'auth_type', 'auth_config', 'resource_id', 'request_schema_id', 'folder_id']
 
 function getCredentialVariable(endpoint?: Endpoint): string {
   const c = endpoint?.auth_config
@@ -127,6 +133,8 @@ export function EndpointFormModal({
 }: EndpointFormModalProps) {
   const isEditMode = !!endpoint
   const [form, setForm] = useState<FormState>(() => defaultForm(endpoint, defaultFolderId))
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreId = useId()
   const { data: resources } = useResourceList(projectId)
   const { data: projectDTOs } = useDTOList(projectId)
   const { data: folders } = useFolderList(projectId)
@@ -153,7 +161,7 @@ export function EndpointFormModal({
   useEffect(() => {
     if (open) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setForm(defaultForm(endpoint, defaultFolderId))
+      setForm(defaultForm(endpoint, defaultFolderId)); setMoreOpen(false)
       createEndpoint.reset()
       updateEndpoint.reset()
     }
@@ -163,13 +171,23 @@ export function EndpointFormModal({
 
   const mutation = isEditMode ? updateEndpoint : createEndpoint
 
+  const apiError = mutation.error instanceof ApiError ? mutation.error : null
+  const hiddenFieldError = apiError
+    ? MORE_OPTION_FIELDS
+        .map((key) => apiError.payload.errors?.[key]?.[0])
+        .find((message) => message != null) ?? null
+    : null
+
   const errorMessage = mutation.isError
     ? mutation.error instanceof ApiError
       ? (mutation.error.payload.errors?.path?.[0] ??
         mutation.error.payload.errors?.method?.[0] ??
+        hiddenFieldError ??
         mutation.error.payload.message)
       : 'An unexpected error occurred'
     : null
+
+  const showMore = isEditMode || moreOpen || hiddenFieldError !== null
 
   const showCredentialField = form.auth_type === 'bearer' || form.auth_type === 'basic' || form.auth_type === 'api_key'
 
@@ -245,24 +263,6 @@ export function EndpointFormModal({
               authentication and notes are your team&apos;s to set.
             </ManagedBySyncNotice>
           )}
-          {/* Name */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-name" className="text-xs text-muted-foreground">
-              Name
-              <span className="ml-1 text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              id="endpoint-name"
-              className={cn('h-8 text-xs', lockedClass)}
-              placeholder="e.g. List Users"
-              value={form.name}
-              onChange={(e) => setForm((s): FormState => ({ ...s, name: e.target.value }))}
-              disabled={mutation.isPending}
-              aria-label="Endpoint name"
-              {...lockedProps}
-            />
-          </div>
-
           {/* Method + Path row */}
           <div className="flex gap-2 items-end">
             <div className="flex flex-col gap-1.5">
@@ -317,175 +317,209 @@ export function EndpointFormModal({
             </div>
           </div>
 
-          {/* Description */}
+          {/* Name */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-description" className="text-xs text-muted-foreground">
-              Description
+            <Label htmlFor="endpoint-name" className="text-xs text-muted-foreground">
+              Name
               <span className="ml-1 text-muted-foreground">(optional)</span>
             </Label>
             <Input
-              id="endpoint-description"
+              id="endpoint-name"
               className={cn('h-8 text-xs', lockedClass)}
-              placeholder="What does this endpoint do?"
-              value={form.description}
-              onChange={(e) => setForm((s) => ({ ...s, description: e.target.value }))}
+              placeholder="e.g. List Users"
+              value={form.name}
+              onChange={(e) => setForm((s): FormState => ({ ...s, name: e.target.value }))}
               disabled={mutation.isPending}
-              aria-label="Endpoint description"
+              aria-label="Endpoint name"
               {...lockedProps}
             />
           </div>
 
-          {/* Team notes — never written by a sync push */}
-          {showNotes && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="endpoint-notes" className="text-xs text-muted-foreground">
-                Notes
-                <span className="ml-1 text-muted-foreground">(your team&apos;s, kept on every push)</span>
-              </Label>
-              <Textarea
-                id="endpoint-notes"
-                className="min-h-16 text-xs"
-                placeholder="What should your team know about calling this endpoint?"
-                value={form.notes}
-                onChange={(e) => setForm((s) => ({ ...s, notes: e.target.value }))}
-                disabled={mutation.isPending}
-                maxLength={10000}
-              />
-            </div>
+          {!isEditMode && (
+            <button
+              type="button"
+              className="flex min-w-0 items-center gap-1.5 h-6 text-xs rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => setMoreOpen(!moreOpen)}
+              aria-expanded={showMore}
+              aria-controls={moreId}
+            >
+              <ChevronRight size={12} className={cn('shrink-0 text-muted-foreground transition-transform', showMore && 'rotate-90')} aria-hidden="true" />
+              <span className="font-medium">More options</span>
+            </button>
           )}
 
-          {/* Auth type */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-auth-type" className="text-xs text-muted-foreground">
-              Authentication
-            </Label>
-            <Select
-              value={form.auth_type}
-              onValueChange={(v) =>
-                setForm((s): FormState => ({
-                  ...s,
-                  auth_type: v as EndpointAuthType,
-                  credential_variable: '',
-                }))
-              }
-            >
-              <SelectTrigger id="endpoint-auth-type" className="h-8 text-xs" aria-label="Authentication type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.entries(AUTH_TYPE_LABELS) as [EndpointAuthType, string][]).map(([value, label]) => (
-                  <SelectItem key={value} value={value} className="text-xs">
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
+          {showMore && (
+            <div id={moreId} className="flex flex-col gap-4">
+              {/* Description */}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="endpoint-description" className="text-xs text-muted-foreground">
+                  Description
+                  <span className="ml-1 text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="endpoint-description"
+                  className={cn('h-8 text-xs', lockedClass)}
+                  placeholder="What does this endpoint do?"
+                  value={form.description}
+                  onChange={(e) => setForm((s): FormState => ({ ...s, description: e.target.value }))}
+                  disabled={mutation.isPending}
+                  aria-label="Endpoint description"
+                  {...lockedProps}
+                />
+              </div>
 
-          {/* Credential variable (shown for bearer / basic / api_key) */}
-          {showCredentialField && (
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="endpoint-credential-var" className="text-xs text-muted-foreground">
-                {CREDENTIAL_VARIABLE_LABEL[form.auth_type]}
-                <span className="ml-1 text-muted-foreground">
-                  (default: {CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]})
-                </span>
-              </Label>
-              <Input
-                id="endpoint-credential-var"
-                className="h-8 font-mono text-xs"
-                placeholder={CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]}
-                value={form.credential_variable}
-                onChange={(e) => setForm((s) => ({ ...s, credential_variable: e.target.value }))}
-                disabled={mutation.isPending}
-                aria-label="Credential variable name"
-              />
+              {/* Team notes — never written by a sync push */}
+              {showNotes && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="endpoint-notes" className="text-xs text-muted-foreground">
+                    Notes
+                    <span className="ml-1 text-muted-foreground">(your team&apos;s, kept on every push)</span>
+                  </Label>
+                  <Textarea
+                    id="endpoint-notes"
+                    className="min-h-16 text-xs"
+                    placeholder="What should your team know about calling this endpoint?"
+                    value={form.notes}
+                    onChange={(e) => setForm((s): FormState => ({ ...s, notes: e.target.value }))}
+                    disabled={mutation.isPending}
+                    maxLength={10000}
+                  />
+                </div>
+              )}
+
+              {/* Auth type */}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="endpoint-auth-type" className="text-xs text-muted-foreground">
+                  Authentication
+                </Label>
+                <Select
+                  value={form.auth_type}
+                  onValueChange={(v) =>
+                    setForm((s): FormState => ({
+                      ...s,
+                      auth_type: v as EndpointAuthType,
+                      credential_variable: '',
+                    }))
+                  }
+                >
+                  <SelectTrigger id="endpoint-auth-type" className="h-8 text-xs" aria-label="Authentication type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.entries(AUTH_TYPE_LABELS) as [EndpointAuthType, string][]).map(([value, label]) => (
+                      <SelectItem key={value} value={value} className="text-xs">
+                        {label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Credential variable (shown for bearer / basic / api_key) */}
+              {showCredentialField && (
+                <div className="flex flex-col gap-1.5">
+                  <Label htmlFor="endpoint-credential-var" className="text-xs text-muted-foreground">
+                    {CREDENTIAL_VARIABLE_LABEL[form.auth_type]}
+                    <span className="ml-1 text-muted-foreground">
+                      (default: {CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]})
+                    </span>
+                  </Label>
+                  <Input
+                    id="endpoint-credential-var"
+                    className="h-8 font-mono text-xs"
+                    placeholder={CREDENTIAL_VARIABLE_DEFAULT[form.auth_type]}
+                    value={form.credential_variable}
+                    onChange={(e) => setForm((s): FormState => ({ ...s, credential_variable: e.target.value }))}
+                    disabled={mutation.isPending}
+                    aria-label="Credential variable name"
+                  />
+                </div>
+              )}
+
+              {/* Response Resource */}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
+                  Response Resource
+                  <span className="ml-1 text-muted-foreground">(optional)</span>
+                </Label>
+                <Select
+                  value={form.resource_id || '__none__'}
+                  onValueChange={(v) =>
+                    setForm((s): FormState => ({ ...s, resource_id: v && v !== '__none__' ? v : '' }))
+                  }
+                  disabled={managed}
+                >
+                  <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Response Resource">
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                      None
+                    </SelectItem>
+                    {(resources ?? []).map((r) => (
+                      <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
+                        {r.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Request Schema (DTO) */}
+              <div className="flex flex-col gap-1.5">
+                <div className="flex items-center gap-1">
+                  <Label htmlFor="endpoint-request-schema" className="text-xs text-muted-foreground">
+                    Request Schema (DTO)
+                    <span className="ml-1 text-muted-foreground">(optional)</span>
+                  </Label>
+                  <InfoTip label="request schema">
+                    The expected shape of this endpoint&apos;s request body — reuse one from another
+                    endpoint to keep both in sync, or leave unset.
+                  </InfoTip>
+                </div>
+                <Select
+                  value={form.request_schema_id || '__none__'}
+                  onValueChange={(v) =>
+                    setForm((s): FormState => ({ ...s, request_schema_id: v && v !== '__none__' ? v : '' }))
+                  }
+                  disabled={managed}
+                >
+                  <SelectTrigger id="endpoint-request-schema" className="h-8 text-xs" aria-label="Request Schema (DTO)">
+                    <SelectValue placeholder="None" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" className="text-xs text-muted-foreground">
+                      None
+                    </SelectItem>
+                    {(projectDTOs ?? []).map((d) => (
+                      <SelectItem key={d.id} value={d.id} className="text-xs font-mono">
+                        {d.endpoint.name ?? `${d.endpoint.method} ${d.endpoint.path}`}
+                        {(d.used_by_count ?? 0) > 1 && (
+                          <span className="ml-1.5 text-muted-foreground font-sans">
+                            · used in {d.used_by_count} APIs
+                          </span>
+                        )}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* Folder */}
+              <div className="flex flex-col gap-1.5">
+                <Label className="text-xs text-muted-foreground">
+                  Folder
+                  <span className="ml-1 text-muted-foreground">(optional)</span>
+                </Label>
+                <FolderTreePicker
+                  folders={folders ?? []}
+                  value={form.folder_id}
+                  onChange={(folderId) => setForm((s): FormState => ({ ...s, folder_id: folderId }))}
+                  disabled={mutation.isPending || managed}
+                />
+              </div>
             </div>
           )}
-
-          {/* Response Resource */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-resource" className="text-xs text-muted-foreground">
-              Response Resource
-              <span className="ml-1 text-muted-foreground">(optional)</span>
-            </Label>
-            <Select
-              value={form.resource_id || '__none__'}
-              onValueChange={(v) =>
-                setForm((s): FormState => ({ ...s, resource_id: v && v !== '__none__' ? v : '' }))
-              }
-              disabled={managed}
-            >
-              <SelectTrigger id="endpoint-resource" className="h-8 text-xs" aria-label="Response Resource">
-                <SelectValue placeholder="None" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__" className="text-xs text-muted-foreground">
-                  None
-                </SelectItem>
-                {(resources ?? []).map((r) => (
-                  <SelectItem key={r.id} value={r.id} className="text-xs font-mono">
-                    {r.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* Request Schema (DTO) */}
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="endpoint-request-schema" className="text-xs text-muted-foreground">
-              Request Schema (DTO)
-              <span className="ml-1 text-muted-foreground">(optional)</span>
-            </Label>
-            <Select
-              value={form.request_schema_id || '__none__'}
-              onValueChange={(v) =>
-                setForm((s): FormState => ({ ...s, request_schema_id: v && v !== '__none__' ? v : '' }))
-              }
-              disabled={managed}
-            >
-              <SelectTrigger id="endpoint-request-schema" className="h-8 text-xs" aria-label="Request Schema (DTO)">
-                <SelectValue placeholder="None" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__none__" className="text-xs text-muted-foreground">
-                  None
-                </SelectItem>
-                {(projectDTOs ?? []).map((d) => (
-                  <SelectItem key={d.id} value={d.id} className="text-xs font-mono">
-                    {d.endpoint.name ?? `${d.endpoint.method} ${d.endpoint.path}`}
-                    {(d.used_by_count ?? 0) > 1 && (
-                      <span className="ml-1.5 text-muted-foreground font-sans">
-                        · used in {d.used_by_count} APIs
-                      </span>
-                    )}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {/* "DTO" is unexplained jargon to anyone who hasn't read the contract-first
-                docs — a QA/first-time persona hits this control with no idea what picking
-                one does (2026-08-24 launch-readiness audit P2). */}
-            <p className="text-[11px] text-muted-foreground">
-              The expected shape of this endpoint&apos;s request body — reuse one from another
-              endpoint to keep both in sync, or leave unset.
-            </p>
-          </div>
-
-          {/* Folder */}
-          <div className="flex flex-col gap-1.5">
-            <Label className="text-xs text-muted-foreground">
-              Folder
-              <span className="ml-1 text-muted-foreground">(optional)</span>
-            </Label>
-            <FolderTreePicker
-              folders={folders ?? []}
-              value={form.folder_id}
-              onChange={(folderId) => setForm((s): FormState => ({ ...s, folder_id: folderId }))}
-              disabled={mutation.isPending || managed}
-            />
-          </div>
 
           {/* Error message */}
           {errorMessage && (
