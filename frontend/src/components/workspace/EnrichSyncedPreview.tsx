@@ -23,11 +23,12 @@ interface EnrichSyncedPreviewProps {
 }
 
 function describeCounts(planned: ImportPlanEndpoint): string {
-  const { examples, values, notes } = enrichCounts(planned)
+  const { examples, values, notes, rules } = enrichCounts(planned)
   const parts = [
     examples > 0 && `${examples} example${examples === 1 ? '' : 's'}`,
     values > 0 && `${values} value${values === 1 ? '' : 's'}`,
     notes > 0 && `${notes} description${notes === 1 ? '' : 's'}`,
+    rules > 0 && `${rules} rule${rules === 1 ? '' : 's'}`,
   ].filter(Boolean)
   return parts.length > 0 ? parts.join(' · ') : 'nothing to add'
 }
@@ -98,7 +99,7 @@ export function EnrichSyncedPreview({ plan, matches, picks, onPick, skipped, onT
   const ambiguous = matches.filter((m): m is Extract<EnrichMatch, { kind: 'ambiguous' }> => m.kind === 'ambiguous')
   const unmatched: LeftOutRequest[] = matches.flatMap((m) => {
     const p = planned.get(m.planId)
-    return m.kind === 'unmatched' && p ? [{ name: p.name, method: p.method, path: p.matchPath, reason: 'No match' as const }] : []
+    return m.kind === 'unmatched' && p ? [{ name: p.name, method: p.method, path: p.matchPath, reason: 'No match' as const, planId: m.planId }] : []
   })
 
   return (

@@ -34,6 +34,7 @@ import type { ImportPlan, ImportResult } from '@/lib/importPostman'
 import type { AuthConfig } from '@/lib/authInjector'
 import { PostmanImportTree } from '@/components/workspace/PostmanImportTree'
 import { EnrichSyncedPreview, LeftOutList, NotBroughtOverLine } from '@/components/workspace/EnrichSyncedPreview'
+import { EnrichLeftOutStep } from '@/components/workspace/EnrichLeftOutStep'
 import { executeEnrich, leftOutRequests, matchPostmanRequests, notBroughtOver } from '@/lib/enrichPostman'
 import type { EnrichPair, EnrichResult, LeftOutRequest, NotBroughtOver } from '@/lib/enrichPostman'
 import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
@@ -917,6 +918,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
             {enrichSummary && (
               <>
                 <LeftOutList heading="Left out" items={enrichSummary.leftOut} showReason />
+                <EnrichLeftOutStep plan={plan!} leftOut={enrichSummary.leftOut} projectId={existingProjectId} />
                 <NotBroughtOverLine groups={enrichSummary.notBrought} />
               </>
             )}

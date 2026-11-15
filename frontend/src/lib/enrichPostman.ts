@@ -189,7 +189,6 @@ export interface NotBroughtOver {
 export function notBroughtOver(plan: ImportPlan, planIds: string[]): NotBroughtOver[] {
   const paired = plan.endpoints.filter((p) => planIds.includes(p._id))
   const groups: NotBroughtOver[] = [
-    { what: "test-script Extractions rules", names: paired.filter((p) => (p.chainRules?.length ?? 0) > 0).map((p) => p.name) },
     { what: "request auth", names: paired.filter((p) => p.authType !== 'inherit').map((p) => p.name) },
     { what: "path-variable values", names: paired.filter((p) => p.pathParams !== null).map((p) => p.name) },
   ]
@@ -197,12 +196,13 @@ export function notBroughtOver(plan: ImportPlan, planIds: string[]): NotBroughtO
 }
 
 /** What an enrich writes onto one endpoint, for the preview's per-request counts. */
-export function enrichCounts(planned: ImportPlanEndpoint): { examples: number; values: number; notes: number } {
+export function enrichCounts(planned: ImportPlanEndpoint): { examples: number; values: number; notes: number; rules: number } {
   const bodyKeys = planned.body ? (parseObject(planned.body) ? Object.keys(parseObject(planned.body)!).length : 1) : 0
   return {
     examples: planned.examples.length,
     values: (planned.queryParams?.filter((q) => !isCredentialName(q.key)).length ?? 0) + (planned.headers?.filter((h) => !isCredentialHeader(h.key)).length ?? 0) + bodyKeys,
     notes: (planned.description ? 1 : 0) + Object.keys(planned.fieldNotes).length,
+    rules: planned.chainRules?.length ?? 0,
   }
 }
 
@@ -333,6 +333,8 @@ export interface LeftOutRequest {
   method: string
   path: string
   reason: 'No match' | 'Pick a match: none chosen' | 'Unticked'
+  /** The planned request's id, so the left-out step can rebuild its plan exactly. */
+  planId: string
 }
 
 /** Every request the import will not enrich: no match, a near-tie nobody picked, a matched one unticked. */
@@ -351,7 +353,7 @@ export function leftOutRequests(
       : m.kind === 'ambiguous' ? ((picks[m.planId] ?? ENRICH_NO_PICK) === ENRICH_NO_PICK ? 'Pick a match: none chosen' : null)
       : skipped.has(m.planId) ? 'Unticked'
       : null
-    return reason ? [{ name: p.name, method: p.method, path: p.matchPath, reason }] : []
+    return reason ? [{ name: p.name, method: p.method, path: p.matchPath, reason, planId: m.planId }] : []
   })
 }
 
@@ -443,6 +445,18 @@ export async function executeEnrich(
       else if (body) {
         Object.assign(payload, body)
         received = true
+      }
+      // A test script's Extractions rules land on the endpoint: never replace one it already has for
+      // the same variable, cap the total at the backend's max:50, drop the rest.
+      const chainRules = planned.chainRules ?? []
+      if (chainRules.length > 0) {
+        const savedRules = saved.chain_rules ?? []
+        const added = chainRules.filter((r) => !savedRules.some((s) => s.variable_key === r.variable_key))
+        const toAdd = added.slice(0, Math.max(0, 50 - savedRules.length))
+        if (toAdd.length > 0) {
+          payload.chain_rules = [...savedRules, ...toAdd]
+          received = true
+        }
       }
       const updated = await updateEndpoint(saved.id, payload)
       // Kept current, so a second request paired to the same endpoint merges onto this one's result.

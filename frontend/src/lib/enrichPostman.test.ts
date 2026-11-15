@@ -1,10 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { buildImportPlan, importCollectionVariables } from './importPostman'
-import { executeEnrich, matchPostmanRequests, maskImportedExample, mergeBody, withoutCredentialFields } from './enrichPostman'
+import { executeEnrich, enrichCounts, leftOutRequests, matchPostmanRequests, maskImportedExample, mergeBody, notBroughtOver, withoutCredentialFields } from './enrichPostman'
 import { listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createExample, listExamples, updateExample } from '@/features/examples/api'
 import type { Endpoint } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
+import type { EnrichMatch } from '@/lib/enrichPostman'
 
 vi.mock('./importPostman', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./importPostman')>()
@@ -421,5 +422,120 @@ describe('executeEnrich', () => {
     expect(result.failed).toEqual([{ name: 'Create', message: 'Nope' }])
     expect(result.keptBodyNames).toEqual(['Create'])
     expect(result.enrichedCount).toBe(1)
+  })
+
+  it("writes a request's token-script rule onto the endpoint", async () => {
+    vi.mocked(listEndpoints).mockResolvedValue([synced('e-login', 'POST', '/login')])
+    const plan = planWith({
+      id: 'item-login',
+      name: 'Login',
+      event: [{ listen: 'test', script: { exec: ["pm.environment.set('accessToken', pm.response.json().token);"] } }],
+      request: {
+        method: 'POST',
+        url: { raw: '{{url}}/login' },
+      },
+      response: [],
+    })
+
+    const result = await executeEnrich(plan, [{ planId: plan.endpoints[0]._id, endpointId: 'e-login' }], 'p1')
+
+    expect(updateEndpoint).toHaveBeenCalledTimes(1)
+    const [id, payload] = vi.mocked(updateEndpoint).mock.calls[0]
+    expect(id).toBe('e-login')
+    expect(payload.chain_rules).toEqual([{ json_path: 'token', variable_key: 'accessToken', scope: 'env' }])
+    // The rule is the only thing this request adds, yet it counts as enriched.
+    expect(result.enrichedCount).toBe(1)
+  })
+
+  it('keeps a rule the endpoint already has for the same variable and adds the others', async () => {
+    vi.mocked(listEndpoints).mockResolvedValue([
+      synced('e-login', 'POST', '/login', {
+        chain_rules: [{ json_path: 'other', variable_key: 'accessToken', scope: 'env' }],
+      }),
+    ])
+    const plan = planWith({
+      id: 'item-login',
+      name: 'Login',
+      event: [
+        { listen: 'test', script: { exec: ["pm.environment.set('accessToken', pm.response.json().token);"] } },
+        { listen: 'test', script: { exec: ["pm.environment.set('refreshToken', pm.response.json().refresh_token);"] } },
+      ],
+      request: {
+        method: 'POST',
+        url: { raw: '{{url}}/login' },
+      },
+      response: [],
+    })
+
+    await executeEnrich(plan, [{ planId: plan.endpoints[0]._id, endpointId: 'e-login' }], 'p1')
+
+    const payload = vi.mocked(updateEndpoint).mock.calls[0][1]
+    expect(payload.chain_rules).toEqual([
+      { json_path: 'other', variable_key: 'accessToken', scope: 'env' },
+      { json_path: 'refresh_token', variable_key: 'refreshToken', scope: 'env' },
+    ])
+    expect(payload.chain_rules).toHaveLength(2)
+  })
+
+  it('caps the total rules at 50, dropping the rest', async () => {
+    const saved = Array.from({ length: 49 }, (_, i) => ({
+      json_path: `p${i}`,
+      variable_key: `saved${i}`,
+      scope: 'env' as const,
+    }))
+    vi.mocked(listEndpoints).mockResolvedValue([
+      synced('e-login', 'POST', '/login', { chain_rules: saved }),
+    ])
+    const plan = planWith({
+      id: 'item-login',
+      name: 'Login',
+      event: [
+        { listen: 'test', script: { exec: ["pm.environment.set('newA', pm.response.json().a);"] } },
+        { listen: 'test', script: { exec: ["pm.environment.set('newB', pm.response.json().b);"] } },
+      ],
+      request: {
+        method: 'POST',
+        url: { raw: '{{url}}/login' },
+      },
+      response: [],
+    })
+
+    await executeEnrich(plan, [{ planId: plan.endpoints[0]._id, endpointId: 'e-login' }], 'p1')
+
+    const payload = vi.mocked(updateEndpoint).mock.calls[0][1]
+    expect(payload.chain_rules).toHaveLength(50)
+    expect(payload.chain_rules!.slice(0, 49)).toEqual(saved)
+    expect(payload.chain_rules![49]).toEqual({ json_path: 'a', variable_key: 'newA', scope: 'env' })
+  })
+})
+
+describe('script rules in the counts, left-out list and not brought over', () => {
+  function planWith(item: unknown) {
+    return buildImportPlan(collection([item], [{ key: 'url', value: 'https://pms.test' }]))
+  }
+
+  it('no longer lists Extractions rules under not brought over, and counts rules', () => {
+    const plan = planWith({
+      id: 'item-login',
+      name: 'Login',
+      event: [{ listen: 'test', script: { exec: ["pm.environment.set('accessToken', pm.response.json().token);"] } }],
+      request: {
+        method: 'POST',
+        url: { raw: '{{url}}/login' },
+      },
+    })
+
+    const groups = notBroughtOver(plan, [plan.endpoints[0]._id])
+    expect(groups.some((g) => g.what === "test-script Extractions rules")).toBe(false)
+    expect(enrichCounts(plan.endpoints[0]).rules).toBe(1)
+  })
+
+  it('leftOutRequests carries the plan id', () => {
+    const plan = planWith({ id: 'item-login', name: 'Login', request: { method: 'GET', url: { raw: '{{url}}/login' } } })
+    const matches: EnrichMatch[] = [{ kind: 'unmatched', planId: plan.endpoints[0]._id }]
+
+    const leftOut = leftOutRequests(plan, matches, {}, new Set())
+
+    expect(leftOut).toEqual([{ name: 'Login', method: 'GET', path: '{{url}}/login', reason: 'No match', planId: plan.endpoints[0]._id }])
   })
 })
