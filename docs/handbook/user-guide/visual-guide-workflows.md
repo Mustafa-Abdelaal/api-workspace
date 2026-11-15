@@ -85,9 +85,9 @@ race** template pre-fills exactly this shape (a 1-thread setup step, then a high
 step) if you'd rather start from that. Either way, the Workflow opens as its own tab — not a popup —
 with a **Run / Edit** toggle at the top (Run stays disabled until the first save):
 
-![The empty New Workflow form: Workflow name and Description fields, Thread count and Delay (ms) fields, and an empty Steps section reading "No steps yet — add at least one request to run."](images/workflows/02-new-workflow-empty.png)
+![The empty New Workflow form: Workflow name and Description fields, Threads and Pause between steps (ms) fields, and an empty Steps section reading "No steps yet — add at least one request to run."](images/workflows/02-new-workflow-empty.png)
 
-Name it, describe it, and leave the suite-level **Thread count** at `1` — every step inherits this
+Name it, describe it, and leave the suite-level **Threads** at `1` — every step inherits this
 unless overridden individually, and only the race step needs a higher number.
 
 ---
@@ -154,9 +154,9 @@ endpoint's Path back in §2, now resolved at run time from what step 2 just extr
 the same step's **Checks** tab, the **batch assertion** is the actual race-condition detector — set to expect exactly
 one `201` and exactly forty-nine `409`s across all 50 threads:
 
-![The bottom of step 3: the Whole batch must… section with two rules — "Status 201 count = 1" and "Status 409 count = 49" — plus the Each thread must… and Extract Variables sections, both empty](images/workflows/07-step-race-assertions.png)
+![The bottom of step 3: the Whole batch section with two rules — "Status 201 count = 1" and "Status 409 count = 49" — plus the Each thread must… and Extract Variables sections, both empty](images/workflows/07-step-race-assertions.png)
 
-Save the Workflow (**Create**). It's now listed in the sidebar as `1 thread · 3 steps` — the workflow-level
+Save the Workflow with **Create** (pinned at the top right of Edit; it opens the new Workflow on its **Run** view). It's now listed in the sidebar as `1 thread · 3 steps` — the workflow-level
 thread count stays `1`; only step 3's own override is `50`.
 
 ---

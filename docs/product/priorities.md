@@ -48,7 +48,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 9 | UX-restore-tabs-after-reload | P1 | M | Tabs and the last project are lost on reload. Before 13. |
 | 10 | UX-empty-screen-dead-cards | P1 | S | A view-only member's New Endpoint card does nothing (preference 9). Free-agent-ready. |
 | 11 | UX-pasted-token-warning | P1 | M | Decided 2026-11-14: mask plus one-click **Move to my variable**, never block (preferences 8, 10). |
-| 12 | UX-workflow-editor-compact (slices 2 and 3; absorbs UX-workflow-delay-copy-wrong, UX-workflow-helper-prose-repeated, UX-workflow-editor-scale) | P1 | M | Slice 1 (closed steps, small tabs) shipped 2026-11-13; the copy and the Save and Create flow remain. |
+| 12 | UX-workflow-editor-compact (slices 2 and 3; absorbs UX-workflow-delay-copy-wrong, UX-workflow-helper-prose-repeated, UX-workflow-editor-scale) | P1 | M | **Shipped.** Slice 1 (closed steps, small tabs) 2026-11-13; the copy and the Save and Create flow 2026-11-15 (`b3992bda`). |
 | 13 | UX-one-project-sidebar | P1 | L | Decided 2026-11-14: one project at a time, a switcher on top, tabs from other projects carry a letter and switch the project. The top confusion of the audit (a Send under the wrong environment). Last of the sidebar group, after 9. |
 | 14 | UX-send-empty-address | P2 | S | An empty address writes a "GET ERR" History row on every press. Free-agent-ready. |
 | 15 | BUG-store-trigger-replays-on-remount | P2 | S | Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace. Reproduce first. |
@@ -63,7 +63,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 24 | UX-search-everywhere-commands (with UX-search-word-order), UX-postman-shortcut-map | P2 | M | Commands like "settings" find nothing; the shortcut list lacks the common actions (check preference 6). Import/Export commands shipped. |
 | 25 | UX-workflow-sidebar-meta | P2 | S | Workflow names cut to five letters. Free-agent-ready. |
 | 26 | UX-401-add-auth-button | P2 | S | A 401 with no auth gives no next step; must work in a History tab too (preference 25). After 6. |
-| 27 | UX-settings-integrations-words, UX-empty-states-pattern, UX-contract-empty-state-words (with UX-contract-empty-state-synced), UX-network-error-short, UX-new-endpoint-fewer-fields | P2 | S each | The wordiness cleanup (preference 23), one slice each, all free-agent-ready. |
+| 27 | UX-settings-integrations-words, UX-empty-states-pattern, UX-contract-empty-state-words (with UX-contract-empty-state-synced), UX-network-error-short, UX-new-endpoint-fewer-fields | P2 | S each | The wordiness cleanup (preference 23), one slice each, all free-agent-ready. Shipped 2026-11-15: UX-settings-integrations-words (`6a38459c`) and UX-network-error-short (`0a1372fc`). |
 | 28 | UX-workflow-rule-empty-value-dropped | P2 | S | An unfilled expected value vanishes on Save and the step reads "no rules set". |
 | 29 | UX-history-tab-login-mismatch, UX-history-tab-compare-recorded | P2 | S–M | Replaying the past (pain theme 6): say which login recorded a row; compare today's answer with the recorded one. |
 | 30 | UX-workflow-run-as-for-one-run | P2 | S–M | QA plays another role for one run without editing the Workflow (builds on ADR 039). |

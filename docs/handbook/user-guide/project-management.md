@@ -317,12 +317,14 @@ This view does **not** show live drift status (the green/yellow/gray indicator y
 
 ## 8. Integrations tab — let your backend push its API contract
 
+The tab opens with one line, "Your backend pushes its OpenAPI contract here.", an info icon (the key names the project, the secret token authorizes each push) and a **How it works** button. **How it works** is closed by default; press it to open the fuller explanation below, and press it again to close it.
+
 An **integration** lets one of your own backends (for example a Laravel app) send its API contract to this project, so the project's endpoints, request schemas and resources follow the code instead of being typed in by hand. Each integration has two parts:
 
 - a **key**, such as `pms` — the name the backend sends with every push, so Postboy knows which project it's for. Lowercase letters, digits and hyphens, 2–63 characters. A key can belong to only one project anywhere in Postboy, and it can't be renamed later.
 - a secret **token** (it starts with `pbi_`) — proves the push really comes from your backend.
 
-**Adding one (project owner only).** Type the key under **Add integration** and press **Add**. The token appears once, in a box above the list, masked except for its last four characters (the eye button shows it) — copy it with the copy button and store it as a secret where the backend runs (its `.env` file, or your CI/CD variables). Postboy keeps only a fingerprint of it, so once you press **Done** or leave the page it can't be shown again. If you lose it, rotate it.
+**Adding one (project owner only).** Type the key under **Add integration** (the box shows `key, e.g. pms`; the info icon beside its label gives the rule: lowercase letters, digits and hyphens, and a key the server refuses shows that rule as the error) and press **Add**. The token appears once, in a box above the list, masked except for its last four characters (the eye button shows it) — copy it with the copy button and store it as a secret where the backend runs (its `.env` file, or your CI/CD variables). Postboy keeps only a fingerprint of it, so once you press **Done** or leave the page it can't be shown again. If you lose it, rotate it.
 
 **One per project.** A push always carries the backend's whole contract, so a project holds only one integration: once it has one, **Add integration** disappears. To use a different key, delete the integration and add a new one.
 
@@ -341,14 +343,14 @@ Dry runs don't count as pushes and never show here. Every member sees this, not 
 
 Members who aren't the owner see the same list, read-only.
 
-**Personal codes — push your local work as yourself.** The integration's token belongs to your deployments. When you want to push the contract of the code running on your own machine, use a **personal code** instead: it tells Postboy exactly who pushed, and it only ever pushes to your own `local` environment, so your work in progress never lands in development, staging or production. Under the integration, **Personal codes** shows:
+**Personal codes — push your local work as yourself.** The integration's token belongs to your deployments. When you want to push the contract of the code running on your own machine, use a **personal code** instead: it tells Postboy exactly who pushed, and it only ever pushes to your own `local` environment, so your work in progress never lands in development, staging or production. Under the integration, **Personal codes** (headed "Push your local work as you." with an info icon that says a personal push goes only to your private `local` environment, which expires 24 hours after your last push, and that deployments keep using the project's token) shows:
 
 - **Your personal code** (members who can edit the project, owner included). Press **Generate personal code**: the code (it starts with `pbu_`) appears once, masked until you press the eye button, with a copy button. Keep it in your local `.env`, never in shared CI variables; once you press **Done** it can't be shown again. Afterwards the card shows its last four characters, when it was last used, and the request to send from your machine, with a copy button:
 
   ```
   PUT <push URL>
   Authorization: Bearer <your personal code>
-  { "environment": "local", "dry_run": true, "spec": <your OpenAPI document> }
+  { "environment": "local", "spec": <your OpenAPI document> }
   ```
 
   The circular-arrows button **rotates** it (the old code stops working at once and the new one is shown once); the bin button **revokes** it.
