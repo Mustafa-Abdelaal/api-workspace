@@ -927,4 +927,118 @@ describe('ResponseViewer', () => {
       expect(screen.getByLabelText('Response status code')).toHaveTextContent('202 Accepted')
     })
   })
+
+  // ── Called URL row ─────────────────────────────────────────────────────────
+
+  describe('called URL', () => {
+    it('(a) shows the method and full called URL under the status row', () => {
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, { method: 'GET', url: 'https://dev.example.com/api/tasks?page=2', headers: {}, body: null })
+      seedResponse(ok())
+      render()
+      const row = screen.getByTestId('called-url')
+      expect(row).toHaveTextContent('https://dev.example.com/api/tasks?page=2')
+      expect(row).toHaveAttribute('title', 'https://dev.example.com/api/tasks?page=2')
+      expect(screen.getByText('GET')).toBeInTheDocument()
+    })
+
+    it('(b) masks a credential query parameter', () => {
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, { method: 'GET', url: 'https://x.test/a?api_key=SECRET&b=1', headers: {}, body: null }, { headers: [], query: ['api_key'] })
+      seedResponse(ok())
+      render()
+      const row = screen.getByTestId('called-url')
+      expect(row).toHaveTextContent('https://x.test/a?api_key=[redacted]&b=1')
+      expect(row).toHaveAttribute('title', 'https://x.test/a?api_key=[redacted]&b=1')
+      expect(document.body.textContent).not.toContain('SECRET')
+    })
+
+    it('(c) a later Send replaces the shown URL', async () => {
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, { method: 'GET', url: 'https://first.example.com/x', headers: {}, body: null })
+      seedResponse(ok())
+      render()
+      expect(screen.getByTestId('called-url')).toHaveTextContent('https://first.example.com/x')
+
+      act(() => {
+        useExecutionStore.getState().setLoading(TAB_ID)
+        useExecutionStore.getState().setLastExecutedRequest(TAB_ID, { method: 'GET', url: 'https://second.example.com/y', headers: {}, body: null })
+        useExecutionStore.getState().setSuccess(TAB_ID, ok())
+      })
+
+      await waitFor(() => expect(screen.getByTestId('called-url')).toHaveTextContent('https://second.example.com/y'))
+      expect(screen.queryByText('https://first.example.com/x')).not.toBeInTheDocument()
+    })
+
+    it('(f) masks a Secret variable value in the URL path and query', () => {
+      useExecutionStore.getState().setLastExecutedRequest(
+        TAB_ID,
+        { method: 'GET', url: 'https://x.test/p/supersecretvalue?q=supersecretvalue', headers: {}, body: null },
+        undefined,
+        undefined,
+        ['supersecretvalue'],
+      )
+      seedResponse(ok())
+      render()
+      const row = screen.getByTestId('called-url')
+      expect(row).toHaveTextContent('https://x.test/p/[redacted]?q=[redacted]')
+      expect(row).toHaveAttribute('title', 'https://x.test/p/[redacted]?q=[redacted]')
+      expect(document.body.textContent).not.toContain('supersecretvalue')
+    })
+
+    it('(g) masks a variable that was switched to Secret after the Send, and only that one', async () => {
+      server.use(
+        http.get(`${API}/projects/proj-1/variables`, () =>
+          HttpResponse.json({
+            data: [
+              { id: 'pv-1', project_id: 'proj-1', key: 'region', value: 'eu-west-restricted', is_secret: true, created_at: '', updated_at: '' },
+              { id: 'pv-2', project_id: 'proj-1', key: 'stage', value: 'staging-visible', is_secret: false, created_at: '', updated_at: '' },
+            ],
+          }),
+        ),
+      )
+      // Sent while neither variable was Secret: nothing was collected as a secret value.
+      useExecutionStore.getState().setLastExecutedRequest(
+        TAB_ID,
+        { method: 'GET', url: 'https://x.test/eu-west-restricted/staging-visible', headers: {}, body: null },
+        undefined,
+        undefined,
+        [],
+        { region: 'eu-west-restricted', stage: 'staging-visible' },
+      )
+      seedResponse(ok())
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} projectId="proj-1" />)
+      await waitFor(() => expect(screen.getByTestId('called-url')).toHaveTextContent('https://x.test/[redacted]/staging-visible'))
+      expect(screen.getByTestId('called-url')).toHaveAttribute('title', 'https://x.test/[redacted]/staging-visible')
+      expect(document.body.textContent).not.toContain('eu-west-restricted')
+    })
+
+    it('(h) a failed Send shows the called URL above the failure, masked; a block before dispatch shows none', () => {
+      useExecutionStore.getState().setLastExecutedRequest(
+        TAB_ID,
+        { method: 'POST', url: 'https://x.test/p/supersecretvalue', headers: {}, body: null },
+        undefined,
+        undefined,
+        ['supersecretvalue'],
+      )
+      useExecutionStore.getState().setError(TAB_ID, 'Could not resolve host', true)
+      render()
+      expect(screen.getByTestId('called-url')).toHaveTextContent('https://x.test/p/[redacted]')
+      expect(screen.getByText('Request Failed')).toBeInTheDocument()
+      expect(document.body.textContent).not.toContain('supersecretvalue')
+
+      // The next error is a pre-flight block: the stored request is an earlier Send's, so no URL.
+      act(() => { useExecutionStore.getState().setError(TAB_ID, 'Unresolved variable') })
+      expect(screen.queryByTestId('called-url')).not.toBeInTheDocument()
+    })
+
+    it('(d) a saved Example response renders no Called URL element', () => {
+      seedResponse(ok({ saved: true }))
+      render()
+      expect(screen.queryByTestId('called-url')).not.toBeInTheDocument()
+    })
+
+    it('(e) a response with no recorded sent request renders none', () => {
+      seedResponse(ok())
+      render()
+      expect(screen.queryByTestId('called-url')).not.toBeInTheDocument()
+    })
+  })
 })

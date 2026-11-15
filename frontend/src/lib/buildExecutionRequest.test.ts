@@ -357,6 +357,26 @@ describe('buildExecutionRequest — query params', () => {
   })
 })
 
+describe('buildExecutionRequest — URL secret values', () => {
+  it('collects the Secret variables of the URL text, a path parameter and the Base URL, and nothing else', () => {
+    const { urlSecretValues, urlVariableValues } = buildExecutionRequest({
+      method: 'GET',
+      url: '/users/:owner?t={{authToken}}&page={{page}}',
+      pathParams: { owner: '{{userSecret}}' },
+      rawBody: null,
+      explicitHeaders: [],
+      scopes: [{ authToken: 'url-token-value-2', userSecret: 'path-secret-value-3', page: '2', hostSecret: 'host-secret-value-4' }],
+      authType: 'none',
+      authConfig: null,
+      projectDefaultHeaders: [],
+      baseUrl: 'https://{{hostSecret}}.example.com',
+    })
+    expect([...urlSecretValues].sort()).toEqual(['host-secret-value-4', 'path-secret-value-3', 'url-token-value-2'])
+    // Every variable the address used is kept by name, so one switched to Secret later can be masked.
+    expect(urlVariableValues).toEqual({ authToken: 'url-token-value-2', page: '2', userSecret: 'path-secret-value-3', hostSecret: 'host-secret-value-4' })
+  })
+})
+
 describe('buildExecutionRequest — :name path params', () => {
   const base = {
     method: 'GET',

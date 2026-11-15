@@ -8,7 +8,7 @@ import type { ScenarioStep, ScenarioStepRun } from '@/types/scenario'
 
 /** A secret shorter than this is still redacted where it is stored as a variable, but not searched
  *  for inside bodies, URLs and assertion messages: masking every "42" would wreck them. */
-const MIN_MASKED_VALUE_LENGTH = 6
+export const MIN_MASKED_VALUE_LENGTH = 6
 
 /** JSON body fields that hold a credential whatever the variable rules say — a login response's
  *  token is masked in history even when no rule extracts it. Matched by name ignoring case, `_`
@@ -197,7 +197,7 @@ function maskBody(body: string, values: string[]): string {
 }
 
 /** A URL holds a secret as typed or percent-encoded (`+` as `%2B`). */
-function maskUrl(url: string, values: string[]): string {
+export function maskUrl(url: string, values: string[]): string {
   return maskPlain(url, values.flatMap((value) => [...new Set([value, encodeURIComponent(value)])]))
 }
 
@@ -229,6 +229,23 @@ export function secretVariableValues(
     if (!isSecretKey(key)) continue
     const value = lookup(key)
     if (value) values.push(value)
+  }
+  return values
+}
+
+/** Every `{{key}}` in `templates` with the non-empty value `lookup` resolves it to, by name — what a
+ *  request sent in their place, kept so a variable switched to Secret later can still be masked
+ *  wherever that request is shown (SEC-03). */
+export function referencedVariableValues(
+  templates: Iterable<string>,
+  lookup: (key: string) => string | null,
+): Record<string, string> {
+  const keys = new Set<string>()
+  for (const template of templates) referencedKeys(template, keys)
+  const values: Record<string, string> = {}
+  for (const key of keys) {
+    const value = lookup(key)
+    if (value) values[key] = value
   }
   return values
 }

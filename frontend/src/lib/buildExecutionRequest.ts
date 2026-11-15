@@ -3,7 +3,7 @@ import { combineBaseAndPath, appendQueryParams } from '@/lib/urlUtils'
 import { resolveRequestAuthHeaders, resolveRequestAuthQueryParams } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { dedupeProjectDefaultHeaders, setHeader, normalizeHeaderKey } from '@/lib/headerDedupe'
-import { secretVariableValues } from '@/lib/scenarioRunRedaction'
+import { referencedVariableValues, secretVariableValues } from '@/lib/scenarioRunRedaction'
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
@@ -106,6 +106,12 @@ export interface BuiltExecutionRequest {
    *  as — masked, with its credential fields, in the copy shared History and Examples store
    *  (`redactSharedRequestBody`, HIST-MASK-REQ). */
   bodySecretValues: string[]
+  /** The values the URL's credential-named variables (`{{password}}`, `{{apiKey}}`) were sent
+   *  as — masked in the on-screen called-URL line (SEC-03). */
+  urlSecretValues: string[]
+  /** Every variable the URL, a path parameter or the Base URL used, by name, with the value it was
+   *  sent as — so the called-URL line can mask one switched to Secret after the Send (SEC-03). */
+  urlVariableValues: Record<string, string>
 }
 
 /**
@@ -266,10 +272,18 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   }
   resolvedUrl = appendQueryParams(resolvedUrl, authQueryParams)
 
+  const urlSecretTemplates = [url, ...Object.values(pathParams ?? {}).map((v) => String(v ?? '')), baseTemplate]
+  const lookupUrlVariable = (key: string) =>
+    Object.prototype.hasOwnProperty.call(flatVariableMap, key) ? flatVariableMap[key] : null
+  const urlSecretValues = secretVariableValues(urlSecretTemplates, lookupUrlVariable, isSecretKey)
+  const urlVariableValues = referencedVariableValues(urlSecretTemplates, lookupUrlVariable)
+
   return {
     request: { method, url: resolvedUrl, headers, body },
     unresolvedKeys: Array.from(unresolved),
     emptyKeys: Array.from(empty),
     bodySecretValues,
+    urlSecretValues,
+    urlVariableValues,
   }
 }

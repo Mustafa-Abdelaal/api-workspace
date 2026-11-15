@@ -11,7 +11,7 @@ import { rawQueryPairs } from '@/lib/historyRestore'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { originKeyOf, ownTokenAuth, replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
@@ -406,8 +406,19 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     // The params are interpolated above, before the builder sees them, so their empty
     // variables are found here.
     const paramEmptyKeys = emptyVariableKeys(enabledParams.map((p) => p.value), scopes)
-    if (paramEmptyKeys.length === 0) return { ...built, addressNote }
-    return { ...built, addressNote, emptyKeys: [...new Set([...built.emptyKeys, ...paramEmptyKeys])] }
+    // The same goes for the Secret variables in the Params rows: the builder only sees their filled-in values,
+    // so the called-URL line's masking collects them here from the raw keys and values (SEC-03).
+    // Their variable values are kept by name too, so one switched to Secret after this Send is masked then.
+    const paramTemplates = enabledParams.flatMap((p) => [p.key, p.value])
+    const lookupParamVariable = (key: string) => resolveFromScopes(key, scopes) || null
+    const withParamSecrets = {
+      ...built,
+      addressNote,
+      urlSecretValues: [...built.urlSecretValues, ...secretVariableValues(paramTemplates, lookupParamVariable, isSecretKey)],
+      urlVariableValues: { ...built.urlVariableValues, ...referencedVariableValues(paramTemplates, lookupParamVariable) },
+    }
+    if (paramEmptyKeys.length === 0) return withParamSecrets
+    return { ...withParamSecrets, emptyKeys: [...new Set([...built.emptyKeys, ...paramEmptyKeys])] }
   }, [
     replacedBy,
     environmentHosts,
@@ -567,6 +578,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     let request = built.request
     let retyped = retypedBody(request.body)
     let bodySecrets = [...built.bodySecretValues, ...retyped.replaced]
+    let urlSecrets = [...built.urlSecretValues]
+    let urlVariables = built.urlVariableValues
     const { unresolvedKeys } = built
 
     // Block entirely — zero dispatch — when any `{{variable}}`/`{pathParam}` is still
@@ -594,7 +607,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     setLoading(tabId)
     setDispatchedEmptyKeys(built.emptyKeys)
 
-    setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
+    setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
     let result = await dispatch(request, { signal: controller.signal })
 
     // A 401 might just mean the token expired since it was last fetched — refresh
@@ -610,7 +623,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           request = retryBuilt.request
           retyped = retypedBody(request.body)
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
-          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
+          urlSecrets = [...retryBuilt.urlSecretValues]
+          urlVariables = retryBuilt.urlVariableValues
+          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -622,7 +637,9 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
           request = retryBuilt.request
           retyped = retypedBody(request.body)
           bodySecrets = [...retryBuilt.bodySecretValues, ...retyped.replaced]
-          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets)
+          urlSecrets = [...retryBuilt.urlSecretValues]
+          urlVariables = retryBuilt.urlVariableValues
+          setLastExecutedRequest(tabId, request, credentialKeys, bodySecrets, urlSecrets, urlVariables)
           result = await dispatch(request, { signal: controller.signal })
         }
       }
@@ -636,7 +653,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     }
 
     if (result.response.status === 0) {
-      setError(tabId, result.response.statusText)
+      setError(tabId, result.response.statusText, true)
     } else {
       setSuccess(tabId, result.response, governingEnvironment ? { id: governingEnvironment.id, name: governingEnvironment.name } : null)
     }

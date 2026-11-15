@@ -21,6 +21,9 @@ import { contractFieldMaxDepth } from '@/lib/responseContract'
 import type { Endpoint } from '@/types/endpoint'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { parseJsonContainer } from '@/lib/readableJson'
+import { redactSharedRequest } from '@/lib/headerDedupe'
+import { MIN_MASKED_VALUE_LENGTH, maskUrl } from '@/lib/scenarioRunRedaction'
+import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { copyToClipboard } from '@/lib/clipboard'
 
 type ViewTab = 'body' | 'headers' | 'cookies' | 'validation'
@@ -78,6 +81,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const setShowsRecorded = useExecutionStore((s) => s.setShowsRecorded)
   const { violations, checklist, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const { environmentId, environment } = useGoverningEnvironment(projectId)
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const isSecretKey = useSecretKeyTest(projectId ?? selectedProjectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
   // no extra request. Only the root resource's fields are matched (see JsonTreeNode's
   // CONTRACT_FIELD_MAX_DEPTH), not nested resources it references.
@@ -128,6 +133,27 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     tabExecution.lastExecutedRequest !== recorded.request
   const showRecorded = canCompare && tabExecution?.showsRecorded === true
   const response = showRecorded ? recorded.response : tabExecution?.response ?? null
+  // The request that produced the response on screen (resolved URL + credential keys), kept across
+  // loading/error so a Send's URL can be shown even after a stopped Send. Null for a saved Example
+  // response, which has no sent request. The Recorded side of a History tab shows the recorded request.
+  const sentRequest = response?.saved ? null : (showRecorded ? recorded.request : (tabExecution?.lastExecutedRequest ?? null))
+  // The URL's Secret values: those it was sent with, plus any variable it used that has been switched
+  // to Secret since (the Secret switch is read now, not as of the Send).
+  const urlSecrets = [
+    ...(tabExecution?.lastExecutedUrlSecrets ?? []),
+    ...Object.entries(tabExecution?.lastExecutedUrlVariables ?? {}).filter(([key]) => isSecretKey(key)).map(([, value]) => value),
+  ].filter((v) => v.length >= MIN_MASKED_VALUE_LENGTH)
+  // Longest first, so a value that contains a shorter secret is masked whole.
+  const sortedUrlSecrets = [...new Set(urlSecrets)].sort((a, b) => b.length - a.length)
+  const calledUrl = sentRequest
+    ? maskUrl(
+        redactSharedRequest(
+          { url: sentRequest.url, headers: {} },
+          tabExecution?.lastExecutedCredentialKeys ?? { headers: [], query: [] },
+        ).url,
+        sortedUrlSecrets,
+      )
+    : null
   // Expand/Collapse all only mean something for an object or array tree — not for an
   // HTML/text body (2026-10-05 UX audit UX-response-extract-nonjson).
   const responseBody = response?.body
@@ -194,6 +220,17 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     </div>
   )
 
+  // The method and called URL, one muted line (its tooltip is the full URL). The error view shows it
+  // too, but only for a failed Send: an error before dispatch holds an earlier Send's request.
+  const calledUrlRow = calledUrl ? (
+    <div className="flex items-baseline gap-1.5 min-w-0 max-w-full text-xs font-mono text-muted-foreground">
+      <span className="shrink-0 font-medium">{sentRequest?.method}</span>
+      <span className="truncate" title={calledUrl} data-testid="called-url">
+        {calledUrl}
+      </span>
+    </div>
+  ) : null
+
   if (errorMessage) {
     const isBrowserConnectFailure = errorMessage === BROWSER_CONNECT_FAILED_MESSAGE
     return (
@@ -202,6 +239,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
           {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           {stopped && stoppedNote('result')}
+          {tabExecution?.errorAfterSend && calledUrlRow && <div className="flex max-w-full px-4">{calledUrlRow}</div>}
           {isBrowserConnectFailure ? (
             <ConnectionFailure />
           ) : (
@@ -335,6 +373,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <Download size={13} />
         </button>
       </div>
+      {calledUrlRow}
 
       <div className="flex items-stretch h-8 border-b border-border gap-0">
         <div className="flex items-stretch gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Response sections">

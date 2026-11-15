@@ -542,6 +542,34 @@ describe('useExecuteRequest', () => {
     expect([...result.current.sentEmptyVariables].sort()).toEqual(['page', 'team'])
   })
 
+  it("keeps the Secret variable values of the URL, a path parameter and a Params row for the called-URL line's masking (SEC-03)", async () => {
+    server.use(http.get(/^https:\/\/api\.example\.com\/geo\//, () => HttpResponse.json({})))
+    useUIStore.setState({
+      sessionOverrides: { apiKey: 'AIzaSyParamsKey1', authToken: 'url-token-value-2', userSecret: 'path-secret-value-3', region: 'eu-west-1', zone: 'zone-42' },
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: 'https://api.example.com/geo/:owner?t={{authToken}}&r={{region}}', headers: [], body: '' } },
+      pathParamDrafts: { [TAB_ID]: { owner: '{{userSecret}}' } },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { queryParams: [{ key: 'key', value: '{{apiKey}}', enabled: true }, { key: 'z', value: '{{zone}}', enabled: true }] }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    const stored = useExecutionStore.getState().tabs[TAB_ID]
+    expect(stored?.lastExecutedUrlSecrets).toEqual(
+      expect.arrayContaining(['AIzaSyParamsKey1', 'url-token-value-2', 'path-secret-value-3']),
+    )
+    // Every variable is kept by name, the ones not Secret-like too (`region` in the URL, `zone` in a Params row),
+    // for one switched to Secret after the Send.
+    expect(stored?.lastExecutedUrlVariables).toMatchObject({
+      apiKey: 'AIzaSyParamsKey1',
+      authToken: 'url-token-value-2',
+      userSecret: 'path-secret-value-3',
+      region: 'eu-west-1',
+      zone: 'zone-42',
+    })
+  })
+
   it("masks the sent body's credential fields and credential-named variables in shared history, and sends them as typed (HIST-MASK-REQ)", async () => {
     let wireBody: unknown = null
     let historyBody: { request_body: string | null } | null = null
@@ -1132,6 +1160,36 @@ describe('useExecuteRequest', () => {
     expect(message).toContain('no host')
     expect(message).toContain('/health')
     expect(message).toContain('Set a Base URL in Project Settings')
+  })
+
+  it('flags a failed dispatch as an error after the Send, with the URL just sent, so the error view can show it', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.error()))
+    seedDraft()
+
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+
+    const tab = useExecutionStore.getState().tabs[TAB_ID]
+    expect(tab.status).toBe('error')
+    expect(tab.errorAfterSend).toBe(true)
+    expect(tab.lastExecutedRequest?.url).toBe(TEST_URL)
+  })
+
+  it('does not flag an error raised before the dispatch, so an earlier Send\'s URL is not shown with it', async () => {
+    server.use(http.get(TEST_URL, () => HttpResponse.json({})))
+    seedDraft()
+    const { result } = renderHookWithProviders(() => useExecuteRequest(TAB_ID))
+    await act(async () => { await result.current.execute() })
+    expect(useExecutionStore.getState().tabs[TAB_ID].status).toBe('success')
+
+    // A path with no Base URL is blocked before anything is sent.
+    act(() => { seedDraft({ url: '/health' }) })
+    await act(async () => { await result.current.execute() })
+
+    const tab = useExecutionStore.getState().tabs[TAB_ID]
+    expect(tab.status).toBe('error')
+    expect(tab.errorAfterSend).toBe(false)
+    expect(tab.lastExecutedRequest?.url).toBe(TEST_URL)
   })
 
   it('still sends a typed full URL when no Base URL is set', async () => {
