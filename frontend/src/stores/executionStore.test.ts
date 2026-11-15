@@ -56,6 +56,25 @@ describe('executionStore', () => {
     expect(tab.sentEnvironment).toBeNull()
   })
 
+  // ── setShowsRecorded ──────────────────────────────────────────────────────
+
+  it('setShowsRecorded sets the flag and keeps the response', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    useExecutionStore.getState().setShowsRecorded(TAB, true)
+    const tab = useExecutionStore.getState().tabs[TAB]
+    expect(tab.showsRecorded).toBe(true)
+    expect(tab.response).toEqual(RESPONSE)
+  })
+
+  it('a new Send returns to Now', () => {
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    useExecutionStore.getState().setShowsRecorded(TAB, true)
+    useExecutionStore.getState().setLoading(TAB)
+    expect(useExecutionStore.getState().tabs[TAB].showsRecorded).toBeUndefined()
+    useExecutionStore.getState().setSuccess(TAB, RESPONSE)
+    expect(useExecutionStore.getState().tabs[TAB].showsRecorded).toBe(false)
+  })
+
   // ── setError ──────────────────────────────────────────────────────────────
 
   it('setError sets status to error and stores the error string', () => {

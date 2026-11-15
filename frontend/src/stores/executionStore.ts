@@ -25,6 +25,9 @@ export interface TabExecution {
   /** The environment this response was sent with — used to show a "From <name>" marker when
    * the selected environment differs. Client-only, never persisted. */
   sentEnvironment?: { id: string; name: string } | null
+  /** Whether the tab is showing the recorded response instead of its latest Send — per tab,
+   * kept across tab switches, reset back to Now on every Send. */
+  showsRecorded?: boolean
 }
 
 /** What became of the History row one Send of a History tab tried to save, keyed to the request it sent
@@ -66,6 +69,7 @@ interface ExecutionState {
   /** Puts the tab back to `previous` (its state before the stopped Send) and marks it stopped. */
   setStopped: (tabId: string, previous: TabExecution | undefined) => void
   setLastExecutedRequest: (tabId: string, request: ExecutionRequest, credentialKeys?: CredentialKeys, bodySecrets?: string[]) => void
+  setShowsRecorded: (tabId: string, value: boolean) => void
   clearTab: (tabId: string) => void
 }
 
@@ -98,7 +102,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
     set((s) => ({
       tabs: {
         ...s.tabs,
-        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: [], sentEnvironment: sentEnvironment ?? null },
+        [tabId]: { ...s.tabs[tabId], status: 'success', response, error: null, stopped: false, lastAppliedRules: [], sentEnvironment: sentEnvironment ?? null, showsRecorded: false },
       },
     })),
 
@@ -109,7 +113,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
 
   setError: (tabId, error) =>
     set((s) => ({
-      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'error', response: null, error, stopped: false } },
+      tabs: { ...s.tabs, [tabId]: { ...s.tabs[tabId], status: 'error', response: null, error, stopped: false, showsRecorded: false } },
     })),
 
   setStopped: (tabId, previous) =>
@@ -142,6 +146,14 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
           lastExecutedBodySecrets: bodySecrets ?? null,
           lastExecutedAt: new Date().toISOString(),
         },
+      },
+    })),
+
+  setShowsRecorded: (tabId, value) =>
+    set((s) => ({
+      tabs: {
+        ...s.tabs,
+        [tabId]: { ...s.tabs[tabId], showsRecorded: value },
       },
     })),
 

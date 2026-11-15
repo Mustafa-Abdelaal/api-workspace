@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
 import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import { ResponseViewer } from './ResponseViewer'
-import type { ExecutionResponse } from '@/types/execution'
+import type { ExecutionRequest, ExecutionResponse, JournalEntry } from '@/types/execution'
 import type { Endpoint } from '@/types/endpoint'
 import { environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 
@@ -729,5 +729,202 @@ describe('ResponseViewer', () => {
       useUIStore.setState({ activeEnvironmentId: 'env-local' })
     })
     expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+  })
+
+  // ── History tab Now | Recorded switch ─────────────────────────────────────
+
+  const RECORDED_REQUEST: ExecutionRequest = {
+    method: 'GET',
+    url: 'http://localhost:8000/api/users',
+    headers: {},
+    body: null,
+  }
+  const OTHER_REQUEST: ExecutionRequest = {
+    method: 'GET',
+    url: 'http://localhost:8000/api/users',
+    headers: {},
+    body: null,
+  }
+  const RECORDED_RESPONSE: ExecutionResponse = {
+    status: 200,
+    statusText: 'OK',
+    headers: { 'content-type': 'application/json' },
+    body: '{"yesterday":"answer"}',
+    durationMs: 100,
+  }
+  const NEW_RESPONSE: ExecutionResponse = ok({ status: 201, statusText: 'Created', body: '{"today":"answer"}' })
+
+  const seedHistoryTab = (entry: JournalEntry) => {
+    useExecutionStore.getState().setRecordedEntry(TAB_ID, entry)
+    useExecutionStore.getState().setSuccess(TAB_ID, entry.response)
+    useExecutionStore.getState().setLastExecutedRequest(TAB_ID, entry.request)
+  }
+
+  const historyEntry = (overrides: Partial<JournalEntry> = {}): JournalEntry => ({
+    id: 'hist-1',
+    endpointName: 'List users',
+    endpointId: ENDPOINT.id,
+    method: 'GET',
+    url: 'http://localhost:8000/api/users',
+    status: 200,
+    durationMs: 100,
+    timestamp: '2026-11-01T10:00:00Z',
+    request: RECORDED_REQUEST,
+    response: RECORDED_RESPONSE,
+    ...overrides,
+  })
+
+  describe('History tab Now | Recorded switch', () => {
+    it('shows no switch before the History tab has sent again', () => {
+      seedHistoryTab(historyEntry())
+      render()
+      expect(screen.queryByRole('tab', { name: 'Recorded' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Now' })).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200 OK')
+      expect(screen.getByText((c) => c.includes('yesterday'))).toBeInTheDocument()
+
+      // A second Send (different request, new response) must bring the switch up, Now selected —
+      // the pre-change code never renders it.
+      act(() => {
+        useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+        useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      })
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Recorded' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created')
+      expect(screen.getByText((c) => c.includes('today'))).toBeInTheDocument()
+    })
+
+    it('shows the switch after a Send, on Now', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      render()
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Recorded' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created')
+      expect(screen.getByText((c) => c.includes('today'))).toBeInTheDocument()
+    })
+
+    it('Recorded shows the recorded status and body, and Now brings the new one back', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      render()
+      expect(screen.getByText((c) => c.includes('today'))).toBeInTheDocument()
+      expect(screen.queryByText((c) => c.includes('yesterday'))).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.getByRole('tab', { name: 'Recorded' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('200 OK')
+      expect(screen.getByText((c) => c.includes('yesterday'))).toBeInTheDocument()
+      expect(screen.queryByText((c) => c.includes('today'))).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Now' }))
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created')
+      expect(screen.getByText((c) => c.includes('today'))).toBeInTheDocument()
+      expect(screen.queryByText((c) => c.includes('yesterday'))).not.toBeInTheDocument()
+    })
+
+    it('Recorded hides the Validation tab', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
+      expect(screen.getByRole('tab', { name: /^Validation/ })).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.queryByRole('tab', { name: /^Validation/ })).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'Now' }))
+      expect(screen.getByRole('tab', { name: /^Validation/ })).toBeInTheDocument()
+    })
+
+    it('the From environment marker shows on Now and is gone on Recorded', async () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE, { id: 'env-local', name: 'Local' })
+      server.use(
+        http.get(`${API}/projects/proj-1/environments`, () =>
+          HttpResponse.json({
+            data: [
+              { id: 'env-local', project_id: 'proj-1', name: 'Local', is_active: true, created_at: '', updated_at: '' },
+              { id: 'env-dev', project_id: 'proj-1', name: 'Dev', is_active: true, created_at: '', updated_at: '' },
+            ],
+          }),
+        ),
+      )
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-dev' })
+      const { queryClient } = renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} projectId="proj-1" />)
+      await waitFor(() => expect(queryClient.getQueryData(environmentListQueryKey('proj-1'))).toBeDefined())
+      // env-local != env-dev, so the marker shows on Now
+      expect(screen.getByText('From Local')).toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.queryByText(/^From /)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('tab', { name: 'Now' }))
+      expect(screen.getByText('From Local')).toBeInTheDocument()
+    })
+
+    it('clicking Recorded falls back from Validation to Body and shows the recorded body', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={ENDPOINT} />)
+      fireEvent.click(screen.getByRole('tab', { name: /^Validation/ }))
+      expect(screen.getByRole('tab', { name: /^Validation/ })).toHaveAttribute('aria-selected', 'true')
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.getByRole('tab', { name: 'Body' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByText((c) => c.includes('yesterday'))).toBeInTheDocument()
+      expect(screen.queryByText((c) => c.includes('today'))).not.toBeInTheDocument()
+    })
+
+    it('the switch is offered after a failed Send and Recorded still shows the old answer', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      useExecutionStore.getState().setError(TAB_ID, 'Network down')
+      render()
+      expect(screen.getByText('Request Failed')).toBeInTheDocument()
+      expect(screen.getByText('Network down')).toBeInTheDocument()
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.getByText((c) => c.includes('yesterday'))).toBeInTheDocument()
+      expect(screen.queryByText((c) => c.includes('today'))).not.toBeInTheDocument()
+    })
+
+    it('no switch when the row recorded no response', () => {
+      // A row that recorded no response (status 0) never shows the switch even after a second Send.
+      seedHistoryTab(historyEntry({ status: 0, response: { status: 0, statusText: 'Failed to fetch', headers: {}, body: '', durationMs: 0 } }))
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      render()
+      expect(screen.queryByRole('tab', { name: 'Recorded' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('tab', { name: 'Now' })).not.toBeInTheDocument()
+
+      // The guard that suppresses it is the same canCompare path that shows the switch for a
+      // recorded response after a second Send — that positive case must still appear.
+      act(() => {
+        seedHistoryTab(historyEntry())
+        useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+        useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      })
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'Recorded' })).toBeInTheDocument()
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('201 Created')
+      expect(screen.getByText((c) => c.includes('today'))).toBeInTheDocument()
+    })
+
+    it('a new Send returns to Now', () => {
+      seedHistoryTab(historyEntry())
+      useExecutionStore.getState().setLastExecutedRequest(TAB_ID, OTHER_REQUEST)
+      useExecutionStore.getState().setSuccess(TAB_ID, NEW_RESPONSE)
+      render()
+      fireEvent.click(screen.getByRole('tab', { name: 'Recorded' }))
+      expect(screen.getByRole('tab', { name: 'Recorded' })).toHaveAttribute('aria-selected', 'true')
+      act(() => {
+        useExecutionStore.getState().setLoading(TAB_ID)
+        useExecutionStore.getState().setSuccess(TAB_ID, ok({ status: 202, statusText: 'Accepted' }))
+      })
+      expect(screen.getByRole('tab', { name: 'Now' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByLabelText('Response status code')).toHaveTextContent('202 Accepted')
+    })
   })
 })

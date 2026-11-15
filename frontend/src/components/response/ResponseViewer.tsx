@@ -74,6 +74,8 @@ function formatBodySize(body: string): string {
 export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
   const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
+  const recorded = useExecutionStore((s) => s.recordedEntries[tabId])
+  const setShowsRecorded = useExecutionStore((s) => s.setShowsRecorded)
   const { violations, checklist, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const { environmentId, environment } = useGoverningEnvironment(projectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
@@ -116,14 +118,58 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     setExpandToken((t) => (t ?? 0) + 1)
   }
 
-  const response = tabExecution?.response ?? null
+  // A History tab that has sent again can show the response it was recorded with instead of the
+  // latest one: a recorded entry exists, it got a response (status !== 0), and the tab's last Send
+  // used a different request than the one recorded (compared by identity, as HistoryTabHeader does).
+  const canCompare =
+    !!recorded &&
+    recorded.status !== 0 &&
+    !!tabExecution?.lastExecutedRequest &&
+    tabExecution.lastExecutedRequest !== recorded.request
+  const showRecorded = canCompare && tabExecution?.showsRecorded === true
+  const response = showRecorded ? recorded.response : tabExecution?.response ?? null
   // Expand/Collapse all only mean something for an object or array tree — not for an
   // HTML/text body (2026-10-05 UX audit UX-response-extract-nonjson).
   const responseBody = response?.body
   const bodyHasJsonTree = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
-  const errorMessage = tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null
+  const errorMessage = showRecorded ? null : (tabExecution?.status === 'error' ? (tabExecution.error ?? 'Request failed') : null)
   // The user stopped the last Send: the tab shows what it showed before it, under a neutral note.
-  const stopped = tabExecution?.stopped === true
+  const stopped = showRecorded ? false : (tabExecution?.stopped === true)
+
+  // Now | Recorded switch: only for a History tab that has sent again (canCompare). Which side is
+  // shown is `showsRecorded` on the tab's execution record, toggled by setShowsRecorded.
+  const compareSwitch = canCompare ? (
+    <div className="flex items-stretch gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Compare responses">
+      <button
+        role="tab"
+        aria-selected={!showRecorded}
+        onClick={() => setShowsRecorded(tabId, false)}
+        className={cn(
+          'px-3 text-xs font-medium border-b-2 transition-colors',
+          showRecorded
+            ? 'border-transparent text-muted-foreground hover:text-foreground'
+            : 'border-foreground text-foreground',
+        )}
+        title="The response of this tab's latest Send"
+      >
+        Now
+      </button>
+      <button
+        role="tab"
+        aria-selected={showRecorded}
+        onClick={() => setShowsRecorded(tabId, true)}
+        className={cn(
+          'px-3 text-xs font-medium border-b-2 transition-colors',
+          showRecorded
+            ? 'border-foreground text-foreground'
+            : 'border-transparent text-muted-foreground hover:text-foreground',
+        )}
+        title="The response this History row was recorded with"
+      >
+        Recorded
+      </button>
+    </div>
+  ) : null
 
   // Screen-reader status (WCAG 4.1.3), the Workflow run view's pattern: one live region that
   // stays mounted across the empty / error / result branches below, so a result landing, a
@@ -154,6 +200,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       <>
         {liveRegion}
         <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+          {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           {stopped && stoppedNote('result')}
           {isBrowserConnectFailure ? (
             <ConnectionFailure />
@@ -179,6 +226,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       <>
         {liveRegion}
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+          {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
             <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
           </div>
@@ -200,7 +248,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     Object.entries(response.headers).find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? null
   const cookies = parseResponseCookies(response.headers)
   // The Cookies tab exists only while the response set cookies; fall back to Body when it is gone.
-  const viewTab: ViewTab = selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
+  const viewTab: ViewTab =
+    showRecorded && selectedTab === 'validation' ? 'body' : selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
   const hasResource = !!resourceId
   const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
 
@@ -210,6 +259,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       <div className="flex flex-col gap-2 p-2 flex-1 min-h-0">
         {stopped && stoppedNote('response')}
         <div className="flex items-center gap-3 text-xs">
+          {compareSwitch}
           <span
             className={cn(
               // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
@@ -233,7 +283,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <span className="font-mono text-muted-foreground" aria-label="Response size">
             {formatBodySize(response.body)}
           </span>
-          {tabExecution?.sentEnvironment && environmentId && tabExecution.sentEnvironment.id !== environmentId && (
+          {tabExecution?.sentEnvironment && environmentId && !showRecorded && tabExecution.sentEnvironment.id !== environmentId && (
             <span
               className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
               aria-label="Sent with another environment"
@@ -329,7 +379,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
               Cookies ({cookies.length})
             </button>
           )}
-          {hasResource && (
+          {hasResource && !showRecorded && (
             <button
               role="tab"
               aria-selected={viewTab === 'validation'}
