@@ -1,4 +1,4 @@
-import { beforeEach, describe, it, expect } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -14,9 +14,9 @@ const endpointWithResource: Endpoint = {
   resource_id: mockResources[0].id,
 }
 
-function renderLinker(endpoint: Endpoint = endpointNoResource, canEdit = true) {
+function renderLinker(endpoint: Endpoint = endpointNoResource, canEdit = true, onOpenExamples?: () => void) {
   return renderWithProviders(
-    <ResourceLinker endpoint={endpoint} resources={mockResources} canEdit={canEdit} />,
+    <ResourceLinker endpoint={endpoint} resources={mockResources} canEdit={canEdit} onOpenExamples={onOpenExamples} />,
   )
 }
 
@@ -90,6 +90,34 @@ describe('ResourceLinker', () => {
     renderLinker(endpointNoResource, false)
     expect(screen.queryByRole('combobox', { name: /select or create resource/i })).not.toBeInTheDocument()
     expect(screen.getByText('No Resource linked')).toBeInTheDocument()
+  })
+
+  it('says the code defines no response shape for a synced endpoint', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const endpoint = { ...endpointNoResource, source: { key: 'GET /users', removed_at: null } }
+    renderLinker(endpoint, false)
+    expect(await screen.findByText('The code defines no response shape yet')).toBeInTheDocument()
+    expect(screen.queryByText('No Resource linked')).not.toBeInTheDocument()
+  })
+
+  it('calls onOpenExamples when See examples is clicked', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const endpoint = { ...endpointNoResource, source: { key: 'GET /users', removed_at: null } }
+    const onOpenExamples = vi.fn()
+    renderWithProviders(
+      <ResourceLinker endpoint={endpoint} resources={mockResources} canEdit={false} onOpenExamples={onOpenExamples} />,
+    )
+    expect(await screen.findByText('The code defines no response shape yet')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /see examples/i }))
+    expect(onOpenExamples).toHaveBeenCalledTimes(1)
+  })
+
+  it('renders no See examples button when onOpenExamples is not given', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const endpoint = { ...endpointNoResource, source: { key: 'GET /users', removed_at: null } }
+    renderLinker(endpoint, false)
+    expect(await screen.findByText('The code defines no response shape yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /see examples/i })).not.toBeInTheDocument()
   })
 
   it('hides the Unlink button when canEdit is false and a resource is linked', () => {

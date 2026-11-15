@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Eye, Layers, Link2Off, Pencil, Plus } from 'lucide-react'
+import { BookOpen, Eye, Layers, Link2Off, Pencil, Plus } from 'lucide-react'
 import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
+import { Button } from '@/components/ui/button'
 import {
   Select,
   SelectContent,
@@ -34,9 +35,17 @@ interface ResourceLinkerProps {
   /** The viewer's edit right on the project's Resources; defaults to `canEdit`. Labels the linked
    *  Resource's open button Edit or View, with the Resource's own source-managed state (ADR 038 §2). */
   canEditResources?: boolean
+  /** Switch the workspace to the Examples view for this endpoint; rendered only when given. */
+  onOpenExamples?: () => void
 }
 
-export function ResourceLinker({ endpoint, resources, canEdit, canEditResources = canEdit }: ResourceLinkerProps) {
+export function ResourceLinker({
+  endpoint,
+  resources,
+  canEdit,
+  canEditResources = canEdit,
+  onOpenExamples,
+}: ResourceLinkerProps) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showUnlinkAlert, setShowUnlinkAlert] = useState(false)
   const linkResource = useLinkResource(endpoint.project_id)
@@ -47,6 +56,7 @@ export function ResourceLinker({ endpoint, resources, canEdit, canEditResources 
     : null
   const linkedManaged = useIsSourceManaged(linkedResource)
   const linkedEditable = canEditResources && !linkedManaged
+  const endpointManaged = useIsSourceManaged(endpoint)
 
   function handleSelect(value: string) {
     if (value === CREATE_NEW) {
@@ -96,7 +106,17 @@ export function ResourceLinker({ endpoint, resources, canEdit, canEditResources 
           )}
         </span>
       ) : !canEdit ? (
-        <span className="text-xs text-muted-foreground">No Resource linked</span>
+        <>
+          <span className="text-xs text-muted-foreground">
+            {endpointManaged ? 'The code defines no response shape yet' : 'No Resource linked'}
+          </span>
+          {endpointManaged && onOpenExamples && (
+            <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={onOpenExamples}>
+              <BookOpen size={12} aria-hidden="true" />
+              See examples
+            </Button>
+          )}
+        </>
       ) : (
         <Select onValueChange={(value) => { if (typeof value === 'string') handleSelect(value) }} disabled={linkResource.isPending}>
           <SelectTrigger className="h-7 text-xs w-72 max-w-full" aria-label="Select or create resource">

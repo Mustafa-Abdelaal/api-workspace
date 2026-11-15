@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
-import { FileCode2, Layers } from 'lucide-react'
+import { FileCode2, Info, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { RestrictedAccessNotice } from '@/components/RestrictedAccessNotice'
 import { ManagedBySyncNotice } from '@/components/ManagedBySyncNotice'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIsSourceManaged } from '@/features/projects/queries/useProjectIntegrations'
 import { DTOManager } from './DTOManager'
 import { GenerateDTODialog } from './GenerateDTODialog'
@@ -27,12 +28,31 @@ interface ContractViewProps {
   endpoint: Endpoint
   tabId: string
   canEdit: boolean
+  /** Switch the workspace to the Examples view for this endpoint's saved examples; rendered only when given. */
+  onOpenExamples?: () => void
 }
 
 const RESPONSE_INFO =
   'The shape your API returns. Postboy checks every live response against it and flags drift. One Resource can serve many endpoints; the shape controls say how this endpoint wraps it.'
 
-export function ContractView({ endpoint, tabId, canEdit: canEditProject }: ContractViewProps) {
+/** The old empty-tab explanation, now behind the "What is a contract?" control — one copy feeds both the
+ *  tooltip and its `sr-only` mirror, so the words never drift apart. Editor-only sentences only appear
+ *  when there is something to edit. */
+const CONTRACT_ABOUT =
+  'Contracts catch bad requests and drifted responses automatically — before your users do. A Request Schema describes what your API expects in the body. A Response Resource describes what it returns, so Postboy can flag drift — when a live response stops matching what you documented.'
+
+const CONTRACT_BUILD =
+  'The data already exists in your last request and response; build the contract instead of typing it by hand.'
+
+const CONTRACT_UNLOCK =
+  'Add a request body, or get a 2xx JSON response in the Run tab, to unlock either action.'
+
+export function ContractView({
+  endpoint,
+  tabId,
+  canEdit: canEditProject,
+  onOpenExamples,
+}: ContractViewProps) {
   // A source-managed endpoint's contract is sync's source layer, read-only here (ADR 038 §2).
   const managed = useIsSourceManaged(endpoint)
   const canEdit = canEditProject && !managed
@@ -57,8 +77,13 @@ export function ContractView({ endpoint, tabId, canEdit: canEditProject }: Contr
   const [generateOpen, setGenerateOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
 
-  // Nothing configured yet — teach instead of presenting two bare, unrelated empty panels.
   const showGuidedEmptyState = !dtoLoading && !dto && !linkedResource
+
+  // The explainer behind "What is a contract?": one string for both the tooltip and its sr-only mirror.
+  const contractExplainer = () =>
+    [CONTRACT_ABOUT, canEdit && CONTRACT_BUILD, canEdit && !hasBody && !hasSuccessResponse && CONTRACT_UNLOCK]
+      .filter(Boolean)
+      .join(' ')
 
   return (
     // No ambient texture here: this view is data the user reads field by field (DESIGN.md).
@@ -75,39 +100,25 @@ export function ContractView({ endpoint, tabId, canEdit: canEditProject }: Contr
 
         {showGuidedEmptyState && (
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1">
-              <p className="text-sm text-foreground font-semibold">
-                Contracts catch bad requests and drifted responses automatically — before your users do.
-              </p>
-              <p className="text-xs text-muted-foreground leading-relaxed max-w-prose">
-                A <span className="font-mono text-foreground">Request Schema</span> describes what your API
-                expects in the body. A <span className="font-mono text-foreground">Response Resource</span>{' '}
-                describes what it returns, so Postboy can flag <span className="font-mono text-foreground">drift</span> — when
-                a live response stops matching what you documented.
-                {canEdit &&
-                  ' The data already exists in your last request and response; generate the contract instead of typing it by hand.'}
-              </p>
-            </div>
-
-            {/* Annotated example */}
-            <div className="max-w-md rounded-md border border-border/60 bg-muted/30 px-3 py-2 font-mono text-[11px] leading-relaxed">
-              <div className="text-muted-foreground">{'{'}</div>
-              <div className="pl-3">
-                <span className="text-foreground">"id"</span>
-                <span className="text-muted-foreground ml-2">integer</span>
-                <span className="text-muted-foreground ml-2">// inferred from your JSON</span>
-              </div>
-              <div className="pl-3">
-                <span className="text-foreground">"email"</span>
-                <span className="text-muted-foreground ml-2">string</span>
-              </div>
-              <div className="text-muted-foreground">{'}'}</div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold text-foreground">No contract yet</h2>
+              <Tooltip>
+                <TooltipTrigger
+                  className="h-6 shrink-0 flex items-center gap-1 rounded-md border-0 bg-transparent px-1 text-[11px] text-muted-foreground hover:text-foreground"
+                  aria-describedby="contract-empty-info"
+                >
+                  <Info size={12} aria-hidden="true" />
+                  What is a contract?
+                </TooltipTrigger>
+                <TooltipContent side="bottom" align="start" className="max-w-sm leading-relaxed">
+                  {contractExplainer()}
+                </TooltipContent>
+              </Tooltip>
+              <span id="contract-empty-info" className="sr-only">{contractExplainer()}</span>
             </div>
 
             {canEdit && (
               <div className="flex items-center gap-2">
-                {/* The one action that can run right now is the primary one — a GET has no body, so
-                    "Generate from body" used to be a permanently disabled primary button there. */}
                 <Button
                   size="sm"
                   variant={hasBody || !hasSuccessResponse ? 'default' : 'outline'}
@@ -116,7 +127,7 @@ export function ContractView({ endpoint, tabId, canEdit: canEditProject }: Contr
                   disabled={!hasBody}
                 >
                   <FileCode2 size={12} />
-                  Generate from body
+                  Build from the request body
                 </Button>
                 <Button
                   size="sm"
@@ -126,14 +137,9 @@ export function ContractView({ endpoint, tabId, canEdit: canEditProject }: Contr
                   disabled={!hasSuccessResponse}
                 >
                   <Layers size={12} />
-                  Save last response as Resource
+                  Build from the last response
                 </Button>
               </div>
-            )}
-            {canEdit && !hasBody && !hasSuccessResponse && (
-              <p className="text-[11px] text-muted-foreground">
-                Add a request body, or get a 2xx JSON response in the Run tab, to unlock either action.
-              </p>
             )}
           </div>
         )}
@@ -158,7 +164,13 @@ export function ContractView({ endpoint, tabId, canEdit: canEditProject }: Contr
             info={RESPONSE_INFO}
             meta={
               <>
-                <ResourceLinker endpoint={endpoint} resources={resources} canEdit={canEdit} canEditResources={canEditProject} />
+                <ResourceLinker
+                  endpoint={endpoint}
+                  resources={resources}
+                  canEdit={canEdit}
+                  canEditResources={canEditProject}
+                  onOpenExamples={onOpenExamples}
+                />
                 {linkedResource && resourceFields && (
                   <span className="text-xs text-muted-foreground">
                     {resourceFields.length} {linkedResource.parent_id ? 'own ' : ''}field{resourceFields.length === 1 ? '' : 's'}

@@ -1265,7 +1265,7 @@ export function WorkspacePage() {
                     </>
                   )}
                   {viewMode === 'contract' && activeEndpoint && (
-                    <ContractView endpoint={activeEndpoint} tabId={activeTab.id} canEdit={canEditActiveProject} />
+                    <ContractView endpoint={activeEndpoint} tabId={activeTab.id} canEdit={canEditActiveProject} onOpenExamples={() => setViewMode('examples')} />
                   )}
                   {viewMode === 'examples' && (
                     <ExampleManager tab={activeTab} />

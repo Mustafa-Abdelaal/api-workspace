@@ -7,7 +7,7 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore, setChosenNoEnvironment } from '@/lib/store'
-import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples, mockResources } from '@/test/handlers'
+import { mockUser, mockProjects, mockEndpoints, mockScenarioSuites, mockCreatedProjectId, mockCreatedEndpointId, mockCreatedScenarioSuiteId, mockExamples, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import type { CreateScenarioSuitePayload, ScenarioSuite } from '@/types/scenario'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -643,8 +643,32 @@ describe('WorkspacePage — Contract view mode', () => {
 
     // Contract tab's guided empty state is visible
     await waitFor(() =>
-      expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'No contract yet' })).toBeInTheDocument(),
     )
+    expect(screen.getByRole('button', { name: /build from the request body/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /build from the last response/i })).toBeInTheDocument()
+  })
+
+  it('"See examples" on a synced endpoint with no response shape opens the Examples view', async () => {
+    const user = userEvent.setup()
+    const imported = { ...mockEndpoints[0], source: { key: 'GET /users', removed_at: null } }
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({ data: mockEndpoints.filter((e) => e.project_id === imported.project_id).map((e) => (e.id === imported.id ? imported : e)) }),
+      ),
+      syncedProjectIntegrationsHandler(),
+      http.get(`${API}/endpoints/:endpointId/dto`, () =>
+        HttpResponse.json({ message: 'Not Found.' }, { status: 404 }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await user.click(screen.getByRole('tab', { name: 'Contract' }))
+
+    expect(await screen.findByText('The code defines no response shape yet')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /see examples/i }))
+
+    expect(screen.getByRole('tab', { name: 'Examples' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'false')
   })
 
   it('Search everywhere "Send request" from Contract switches back to Run, where the request panel answers it once', async () => {

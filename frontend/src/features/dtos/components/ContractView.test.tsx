@@ -1,5 +1,5 @@
-import { beforeEach, describe, it, expect } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -39,37 +39,72 @@ describe('ContractView', () => {
     )
   })
 
-  it('shows the guided teaching empty state when neither a DTO nor a resource exists', async () => {
+  it('greets a new endpoint with a heading, two named buttons and one explainer control', async () => {
     renderContractView()
     await waitFor(() =>
-      expect(
-        screen.getByText(/generate the contract instead of typing it by hand/i),
-      ).toBeInTheDocument(),
+      expect(screen.getByRole('heading', { name: 'No contract yet' })).toBeInTheDocument(),
     )
-    expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /build from the request body/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /build from the last response/i })).toBeInTheDocument()
+    expect(screen.getByText('What is a contract?')).toBeInTheDocument()
+    // The old explanation is only reachable through the control: in the tooltip and its sr-only copy,
+    // never as a visible paragraph or a code sample.
+    const explained = screen.getAllByText(/contracts catch bad requests/i)
+    expect(explained.length).toBeGreaterThan(0)
+    expect(
+      explained.every((el) => el.classList.contains('sr-only') || el.closest('[data-slot="tooltip-content"]') === el),
+    ).toBe(true)
+    expect(screen.queryByText(/email/i)).not.toBeInTheDocument()
+  })
+
+  it('the explainer is still reachable through the control, not only on hover', async () => {
+    renderContractView()
+    await waitFor(() => expect(screen.getByText('What is a contract?')).toBeInTheDocument())
+    expect(screen.getByText('What is a contract?')).toHaveAccessibleDescription(
+      /catch bad requests and drifted responses/i,
+    )
+  })
+
+  // The editor-only sentences: "build the contract" and, while neither action can run yet, how to unlock them.
+  it('tells an editor to build the contract, and how to unlock the buttons while neither can run', async () => {
+    renderContractView()
+    await waitFor(() => expect(screen.getByText('What is a contract?')).toBeInTheDocument())
+    const trigger = screen.getByText('What is a contract?')
+    expect(trigger).toHaveAccessibleDescription(/build the contract instead of typing it by hand/i)
+    expect(trigger).toHaveAccessibleDescription(/to unlock either action/i)
+  })
+
+  it('stops telling an editor how to unlock the buttons once a request body exists', async () => {
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: '/users', headers: [], body: '{"email":"a@b.com"}' } },
+    })
+    renderContractView()
+    await waitFor(() => expect(screen.getByText('What is a contract?')).toBeInTheDocument())
+    const trigger = screen.getByText('What is a contract?')
+    expect(trigger).toHaveAccessibleDescription(/build the contract instead of typing it by hand/i)
+    expect(trigger).not.toHaveAccessibleDescription(/to unlock either action/i)
   })
 
   it('disables both guided actions when there is no body draft and no successful response', async () => {
     renderContractView()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /generate from body/i })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /build from the request body/i })).toBeInTheDocument(),
     )
-    expect(screen.getByRole('button', { name: /generate from body/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /build from the request body/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /build from the last response/i })).toBeDisabled()
   })
 
-  it('enables "Generate from body" once the tab has a request body draft', async () => {
+  it('enables "Build from the request body" once the tab has a request body draft', async () => {
     useUIStore.setState({
       requestDrafts: { [TAB_ID]: { method: 'POST', url: '/users', headers: [], body: '{"email":"a@b.com"}' } },
     })
     renderContractView()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /generate from body/i })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: /build from the request body/i })).toBeEnabled(),
     )
   })
 
-  it('enables "Save last response as Resource" once a successful JSON response exists', async () => {
+  it('enables "Build from the last response" once a successful JSON response exists', async () => {
     useExecutionStore.setState({
       tabs: {
         [TAB_ID]: {
@@ -82,12 +117,12 @@ describe('ContractView', () => {
     })
     renderContractView()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /save last response as resource/i })).toBeEnabled(),
+      expect(screen.getByRole('button', { name: /build from the last response/i })).toBeEnabled(),
     )
   })
 
   // An HTML/text 2xx has no shape to save (2026-10-05 UX audit UX-response-extract-nonjson).
-  it('keeps "Save last response as Resource" disabled for a 2xx response that is not JSON', async () => {
+  it('keeps "Build from the last response" disabled for a 2xx response that is not JSON', async () => {
     useExecutionStore.setState({
       tabs: {
         [TAB_ID]: {
@@ -99,12 +134,12 @@ describe('ContractView', () => {
       },
     })
     renderContractView()
-    expect(await screen.findByRole('button', { name: /save last response as resource/i })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: /build from the last response/i })).toBeDisabled()
   })
 
-  // A GET has no body, so its one runnable action — Save as Resource — must be the primary button, not a
-  // permanently disabled primary "Generate from body".
-  it('makes "Save last response as Resource" the primary action when there is no body but a 2xx response', async () => {
+  // A GET has no body, so its one runnable action — Build from the last response — must be the primary button,
+  // not a permanently disabled primary "Build from the request body".
+  it('makes "Build from the last response" the primary action when there is no body but a 2xx response', async () => {
     useExecutionStore.setState({
       tabs: {
         [TAB_ID]: {
@@ -116,9 +151,9 @@ describe('ContractView', () => {
       },
     })
     renderContractView()
-    const extract = await screen.findByRole('button', { name: /save last response as resource/i })
+    const extract = await screen.findByRole('button', { name: /build from the last response/i })
     expect(extract).toHaveClass('bg-primary')
-    expect(screen.getByRole('button', { name: /generate from body/i })).not.toHaveClass('bg-primary')
+    expect(screen.getByRole('button', { name: /build from the request body/i })).not.toHaveClass('bg-primary')
   })
 
   it('describes each section to assistive tech, not only in the hover tooltip', async () => {
@@ -145,16 +180,17 @@ describe('ContractView', () => {
     expect(screen.getByText(/the shape your api returns/i)).toHaveClass('sr-only')
   })
 
-  it('hides Generate from body / Save last response as Resource in the guided empty state when canEdit is false', async () => {
+  it('a view-only member sees the heading and the explainer but no build buttons', async () => {
     renderContractView(bareEndpoint, false)
-    // The guided state still teaches a read-only member, minus the "generate the contract" call
-    // to action they can't take (2026-10-05 UX audit UX-readonly-contract-ctas).
-    await waitFor(() =>
-      expect(screen.getByText(/contracts catch bad requests and drifted responses/i)).toBeInTheDocument(),
-    )
-    expect(screen.queryByText(/generate the contract instead of typing it by hand/i)).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /generate from body/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /save last response as resource/i })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'No contract yet' })).toBeInTheDocument())
+    expect(screen.getByText('What is a contract?')).toBeInTheDocument()
+    // A viewer can't build anything, so the explainer never tells them to (UX-readonly-contract-ctas).
+    expect(screen.getByText('What is a contract?')).toHaveAccessibleDescription(/catch bad requests/i)
+    expect(screen.getByText('What is a contract?')).not.toHaveAccessibleDescription(/build the contract instead of typing it by hand/i)
+    expect(screen.getByText('What is a contract?')).not.toHaveAccessibleDescription(/to unlock either action/i)
+    expect(screen.queryByRole('button', { name: /build from the request body/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /build from the last response/i })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'View only' })).toBeInTheDocument())
   })
 
   // ── Restricted-role banner (Phase 5.12 Track 3) ────────────────────────────
@@ -168,9 +204,7 @@ describe('ContractView', () => {
 
   it('does not show the restricted-access notice when canEdit is true', async () => {
     renderContractView(bareEndpoint, true)
-    await waitFor(() =>
-      expect(screen.getByText(/generate the contract instead of typing it by hand/i)).toBeInTheDocument(),
-    )
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'No contract yet' })).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'View only' })).not.toBeInTheDocument()
   })
 })
@@ -262,8 +296,24 @@ describe('ContractView — source-managed endpoint (ADR 038 §2)', () => {
       queryKey: projectIntegrationsQueryKey(bareEndpoint.project_id),
       queryFn: () => listProjectIntegrations(bareEndpoint.project_id),
     })
-    expect(await screen.findByRole('button', { name: /generate from body/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /build from the request body/i })).toBeInTheDocument()
     expect(screen.queryByText('From OpenAPI, managed by sync.')).not.toBeInTheDocument()
+  })
+
+  it('offers the saved examples on a synced endpoint with no Resource', async () => {
+    server.use(syncedProjectIntegrationsHandler())
+    const onOpenExamples = vi.fn()
+    renderWithProviders(
+      <ContractView
+        endpoint={{ ...bareEndpoint, source: { key: 'GET /users', removed_at: null } }}
+        tabId={TAB_ID}
+        canEdit
+        onOpenExamples={onOpenExamples}
+      />,
+    )
+    expect(await screen.findByText('The code defines no response shape yet')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /see examples/i }))
+    expect(onOpenExamples).toHaveBeenCalledTimes(1)
   })
 })
 
