@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { useUIStore, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
+import { useUIStore } from '@/lib/store'
+import { requestPaneLayout, useHasSent, MIN_REQUEST_HEIGHT, MIN_RESPONSE_HEIGHT } from '@/lib/requestPaneLayout'
 import type { WorkspaceTab } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
@@ -24,8 +25,6 @@ import type { JournalEntry } from '@/types/execution'
 import { cn } from '@/lib/utils'
 
 const TAB_ID = 'scratchpad'
-const MIN_REQUEST_HEIGHT = 100
-const MIN_RESPONSE_HEIGHT = 200
 // What the full-screen side menu needs of a tab; the Scratchpad has no project or endpoint.
 const SCRATCHPAD_TAB: WorkspaceTab = { type: 'scratchpad', id: TAB_ID, endpointId: '', projectId: '' }
 
@@ -36,6 +35,7 @@ export function ScratchpadPanel() {
   const draftUrl = useUIStore((s) => s.requestDrafts[TAB_ID]?.url)
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
+  const hasSent = useHasSent(TAB_ID)
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
 
@@ -150,13 +150,15 @@ export function ScratchpadPanel() {
 
   if (draftMethod === undefined) return null
 
+  const layout = requestPaneLayout({ split: requestResponseSplit, started: hasSent, fullScreen })
+
   return (
     <div ref={containerRef} className={cn('flex flex-col h-full', fullScreen && 'bg-background outline-none')} {...regionProps}>
       {/* ── Request pane ──────────────────────────────────────────────────── */}
       <div
         // Full screen: only the bar (method, address, Send) stays, at its natural height.
-        className={cn('flex flex-col overflow-y-auto shrink-0', fullScreen && 'max-h-[50%]')}
-        style={fullScreen ? undefined : { height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
+        className={cn('flex flex-col overflow-y-auto', fullScreen && 'shrink-0 max-h-[50%]')}
+        style={layout.request}
       >
         {/* ── Context row ─────────────────────────────────────────────────── */}
         {!fullScreen && <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
@@ -221,16 +223,17 @@ export function ScratchpadPanel() {
         <div
           className="h-1 shrink-0 cursor-row-resize bg-border/40 hover:bg-primary/40 active:bg-primary/60 transition-colors"
           onMouseDown={handleDragStart}
-          title="Drag to resize"
+          onDoubleClick={() => setRequestResponseSplit(null)}
+          title="Drag to resize · Double-click to reset"
         />
       )}
 
       {/* ── Response pane (+ the full-screen request side menu beside it) ──── */}
-      <div className="flex flex-1 relative" style={{ minHeight: MIN_RESPONSE_HEIGHT }}>
+      <div className="flex relative" style={layout.response}>
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border">
           <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
             <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">
-              Response
+              Response{layout.collapsed && ' · nothing sent yet'}
             </span>
             {/* Buttons never wrap inside the fixed-height row; they drop to their icon below 448px. */}
             <div className="flex items-center gap-1 whitespace-nowrap [&>button]:shrink-0">
@@ -245,7 +248,7 @@ export function ScratchpadPanel() {
               />
             </div>
           </div>
-          <div className="flex-1 min-h-0 overflow-auto flex flex-col">
+          <div className={layout.collapsed ? 'hidden' : 'flex-1 min-h-0 overflow-auto flex flex-col'}>
             <ResponseViewer tabId={TAB_ID} />
           </div>
           {/* No endpointId — the client-only local journal (Phase 6.2 P1-9), the only

@@ -1,6 +1,7 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, useCallback } from 'react'
 import { cn } from '@/lib/utils'
-import { useUIStore, REQUEST_PANE_DEFAULT_HEIGHT } from '@/lib/store'
+import { useUIStore } from '@/lib/store'
+import { requestPaneLayout, useHasSent, MIN_REQUEST_HEIGHT, MIN_RESPONSE_HEIGHT } from '@/lib/requestPaneLayout'
 import { useExecutionStore } from '@/stores/executionStore'
 import type { WorkspaceTab } from '@/lib/store'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -85,8 +86,6 @@ interface RequestPanelProps {
   historyLoad?: { before: RequestSnapshot; kept: RequestChangeLine[]; pathWarnings: string[]; onDismiss: () => void }
 }
 
-const MIN_REQUEST_HEIGHT = 100
-const MIN_RESPONSE_HEIGHT = 200
 const EMPTY_FORM_CHANGES: DraftFieldChange[] = []
 
 export function RequestPanel({
@@ -143,6 +142,7 @@ export function RequestPanel({
   const urlencodedRowsDraft = useUIStore((s) => s.urlencodedRows[tab.id])
   const chainRulesDraft = useUIStore((s) => s.chainRules[tab.id])
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
+  const hasSent = useHasSent(tab.id)
   const setRequestResponseSplit = useUIStore((s) => s.setRequestResponseSplit)
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
@@ -645,6 +645,8 @@ export function RequestPanel({
 
   if (draftMethod === undefined) return null
 
+  const layout = requestPaneLayout({ split: requestResponseSplit, started: hasSent, fullScreen })
+
   const activeMethod = draftMethod
   const showContractNudge = canSaveAsResource && resourceActionsAllowed && !isHistoryTab && !endpoint.resource_id && !contractNudgeDismissed
   // Once the team has a real example of its own, there is nothing left to nudge; the generated
@@ -693,8 +695,8 @@ export function RequestPanel({
       <div
         ref={requestPaneRef}
         // Full screen: only the bar (method, address, Send) and the notes about the last Send stay, at their natural height.
-        className={cn('flex flex-col overflow-y-auto shrink-0', fullScreen && 'max-h-[50%]')}
-        style={fullScreen ? undefined : { height: requestResponseSplit ?? REQUEST_PANE_DEFAULT_HEIGHT, minHeight: MIN_REQUEST_HEIGHT }}
+        className={cn('flex flex-col overflow-y-auto', fullScreen && 'shrink-0 max-h-[50%]')}
+        style={layout.request}
       >
         {/* The description + save-status/Save button that used to live in a dedicated row
             here now render in WorkspacePage's Run/Contract/Examples/History tab row instead
@@ -819,16 +821,17 @@ export function RequestPanel({
         <div
           className="h-1 shrink-0 cursor-row-resize bg-border/40 hover:bg-primary/40 active:bg-primary/60 transition-colors"
           onMouseDown={handleDragStart}
-          title="Drag to resize"
+          onDoubleClick={() => setRequestResponseSplit(null)}
+          title="Drag to resize · Double-click to reset"
         />
       )}
 
       {/* ── Response pane (+ the full-screen request side menu beside it) ──── */}
-      <div className="flex flex-1 relative" style={{ minHeight: MIN_RESPONSE_HEIGHT }}>
+      <div className="flex relative" style={layout.response}>
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border">
         <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
           <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">
-            Response
+            Response{layout.collapsed && ' · nothing sent yet'}
           </span>
           {/* Buttons never wrap inside the fixed-height row; the two full-screen buttons drop to their icon below 448px. */}
           <div className="flex items-center gap-1 whitespace-nowrap [&>button]:shrink-0">
@@ -939,7 +942,7 @@ export function RequestPanel({
           </div>
         )}
         <OAuth2SignInNotice className="px-3 py-1.5 border-b border-border/50 shrink-0" />
-        <div className="flex-1 min-h-0 overflow-auto flex flex-col">
+        <div className={layout.collapsed ? 'hidden' : 'flex-1 min-h-0 overflow-auto flex flex-col'}>
           <ResponseViewer
             tabId={tab.id}
             endpoint={endpoint}

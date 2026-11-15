@@ -112,7 +112,7 @@ describe('ScratchpadPanel — request sub-tabs', () => {
 
 // UX-env-prod-send-unguarded — the Scratchpad sends against the selected project's
 // environment, so a write Send there asks first like an endpoint tab does.
-// UX-request-response-split (decided 2026-10-15): 40/60 until the user drags the divider.
+// UX-run-view-editor-space: the editor gets the room until the first Send, then 50/50; a dragged divider wins.
 describe('ScratchpadPanel — request/response split', () => {
   beforeEach(() => {
     resetUIStore()
@@ -125,10 +125,29 @@ describe('ScratchpadPanel — request/response split', () => {
     return screen.getByText('Scratchpad — not saved').parentElement!.parentElement!
   }
 
-  it('gives the request pane 40% of the height by default', () => {
+  it('gives the request pane the room and shrinks the response to its header row before a Send', () => {
     renderWithProviders(<ScratchpadPanel />)
-    expect(requestPane().style.height).toBe('40%')
-    expect(requestPane().style.minHeight).toBe('100px')
+    expect(requestPane().style.height).toBe('')
+    expect(requestPane().style.minHeight).toBe('180px')
+    expect(screen.getByText('Response · nothing sent yet')).toBeInTheDocument()
+  })
+
+  it('splits 50/50 once a Send has a response', () => {
+    renderWithProviders(<ScratchpadPanel />)
+    act(() => useExecutionStore.getState().setSuccess('scratchpad', entry.response))
+    expect(screen.queryByText(/nothing sent yet/)).not.toBeInTheDocument()
+    expect(requestPane().style.flexGrow).toBe('1')
+    expect(requestPane().style.height).toBe('')
+  })
+
+  it('resets a dragged height with a double-click on the divider', () => {
+    useUIStore.setState({ requestResponseSplit: 520 })
+    localStorage.setItem('postboy:request-response-split', '520')
+    renderWithProviders(<ScratchpadPanel />)
+    fireEvent.doubleClick(screen.getByTitle('Drag to resize · Double-click to reset'))
+    expect(useUIStore.getState().requestResponseSplit).toBeNull()
+    expect(localStorage.getItem('postboy:request-response-split')).toBeNull()
+    expect(requestPane().style.height).toBe('')
   })
 
   it('keeps a height the user dragged to', () => {
@@ -139,7 +158,7 @@ describe('ScratchpadPanel — request/response split', () => {
 
   it('stores the dragged height in px', () => {
     renderWithProviders(<ScratchpadPanel />)
-    const handle = screen.getByTitle('Drag to resize')
+    const handle = screen.getByTitle('Drag to resize · Double-click to reset')
     // jsdom lays nothing out, so the drag clamps to the 100px minimum.
     fireEvent.mouseDown(handle)
     fireEvent.mouseMove(document, { clientY: 300 })

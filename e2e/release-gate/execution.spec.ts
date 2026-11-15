@@ -112,7 +112,7 @@ test('response tree grows when the divider is dragged up', async ({
   assertProxiedFlight(requests, 'httpbin.org');
 
   // Drag the divider up to make the response area taller
-  const divider = page.getByTitle('Drag to resize', { exact: true });
+  const divider = page.getByTitle('Drag to resize · Double-click to reset', { exact: true });
   const dividerBox = await divider.boundingBox();
   expect(dividerBox).not.toBeNull();
 

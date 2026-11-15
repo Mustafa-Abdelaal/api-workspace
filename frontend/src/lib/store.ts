@@ -124,17 +124,13 @@ const _storedSidebarWidth = Number(localStorage.getItem('sidebarWidth') || '256'
 /** The full-screen response's request side menu (width in px, drag-resized like the Variables panel). */
 export const RESPONSE_SIDE_MENU_DEFAULT_WIDTH = 380
 const _storedResponseSideMenuWidth = Number(localStorage.getItem('responseSideMenuWidth') || String(RESPONSE_SIDE_MENU_DEFAULT_WIDTH))
-// No stored height → null: the request pane takes REQUEST_PANE_DEFAULT_HEIGHT of the run view
-// (40/60, user decision 2026-10-15 on UX-request-response-split) instead of the old fixed 400px,
-// which left a GET's empty Params area outweighing the response on shorter windows. A height the
-// user dragged to is stored in px and keeps winning, including one saved before this change.
+// No stored height → null: lib/requestPaneLayout.ts sizes the panes (request pane fills the Run view
+// until the first Send, then 50/50). A height the user dragged to is stored in px and keeps winning;
+// a double-click on the divider clears it again.
 const _requestResponseSplitRaw = localStorage.getItem('postboy:request-response-split')
 const _storedRequestResponseSplit = _requestResponseSplitRaw !== null && Number.isFinite(Number(_requestResponseSplitRaw)) && Number(_requestResponseSplitRaw) > 0
   ? Number(_requestResponseSplitRaw)
   : null
-
-/** The request pane's share of the run view until the user drags the divider. */
-export const REQUEST_PANE_DEFAULT_HEIGHT = '40%'
 
 export type FieldColumnSide = 'request' | 'response'
 export type FieldColumn = 'name' | 'type'
@@ -506,9 +502,9 @@ interface UIState {
   setSidebarWidth: (width: number) => void
 
   /** Request/response split height in px, persisted to localStorage key `postboy:request-response-split`;
-   *  null until the user drags the divider, meaning REQUEST_PANE_DEFAULT_HEIGHT (a 40/60 ratio). */
+   *  null until the user drags the divider (or after a double-click on it), meaning the default layout. */
   requestResponseSplit: number | null
-  setRequestResponseSplit: (px: number) => void
+  setRequestResponseSplit: (px: number | null) => void
 
   /** Contract field tables' Field/Type column widths in px, one set per side (request body vs
    *  response) so the response's extra-keys table and Resource tree stay aligned. A missing width is
@@ -1177,7 +1173,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   requestResponseSplit: _storedRequestResponseSplit,
   setRequestResponseSplit: (px) => {
-    localStorage.setItem('postboy:request-response-split', String(px))
+    if (px === null) localStorage.removeItem('postboy:request-response-split')
+    else localStorage.setItem('postboy:request-response-split', String(px))
     set({ requestResponseSplit: px })
   },
 
