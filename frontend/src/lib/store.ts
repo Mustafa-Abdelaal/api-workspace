@@ -597,6 +597,14 @@ interface UIState {
   /** Bumped when Search everywhere's "Import Postman / OpenAPI" command runs — TopBar watches this and opens the Import entrypoint dialog, since that dialog's open state is local to TopBar. */
   importEntrypointTrigger: number
   triggerImportEntrypoint: () => void
+
+  /** Bumped by Search everywhere's "New endpoint" command — `WorkspacePage` opens the new-endpoint dialog, since its open state is local there. */
+  newEndpointTrigger: number
+  triggerNewEndpoint: () => void
+  /** Set by Search everywhere's "New folder" command: the project whose sidebar tree should open its inline new-folder row. A request, not a counter, so a tree that mounts afterwards (the project was collapsed) still picks it up; the tree clears it once used. */
+  pendingNewFolderProjectId: string | null
+  requestNewFolder: (projectId: string) => void
+  clearPendingNewFolder: () => void
 }
 
 // ── Tab State ─────────────────────────────────────────────────────────────────
@@ -1270,13 +1278,21 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setCurlImportDialogOpen: (open) => set({ curlImportDialogOpen: open }),
 
   isCreatingProject: false,
-  setIsCreatingProject: (creating) => set({ isCreatingProject: creating }),
+  // The new-project form sits in the sidebar, which full screen hides, so opening it leaves full screen first.
+  setIsCreatingProject: (creating) => set((s) => (creating ? { isCreatingProject: true, responseFullScreen: _leaveActiveFullScreen(s) } : { isCreatingProject: false })),
 
   shortcutsDialogTrigger: 0,
   triggerShortcutsDialog: () => set((s) => ({ shortcutsDialogTrigger: s.shortcutsDialogTrigger + 1 })),
 
   importEntrypointTrigger: 0,
   triggerImportEntrypoint: () => set((s) => ({ importEntrypointTrigger: s.importEntrypointTrigger + 1 })),
+
+  newEndpointTrigger: 0,
+  triggerNewEndpoint: () => set((s) => ({ newEndpointTrigger: s.newEndpointTrigger + 1 })),
+  pendingNewFolderProjectId: null,
+  // The sidebar is only hidden in full screen, so the request leaves it first: the new row must be visible.
+  requestNewFolder: (projectId) => set((s) => ({ pendingNewFolderProjectId: projectId, responseFullScreen: _leaveActiveFullScreen(s) })),
+  clearPendingNewFolder: () => set({ pendingNewFolderProjectId: null }),
 
   // ── Tabs ─────────────────────────────────────────────────────────────────────
   openTabs: _restoredTabs.openTabs,
@@ -2574,6 +2590,8 @@ export function resetUIStore() {
     isCreatingProject: false,
     shortcutsDialogTrigger: 0,
     importEntrypointTrigger: 0,
+    newEndpointTrigger: 0,
+    pendingNewFolderProjectId: null,
     activeEnvironmentId: null,
     productionRunConfirmed: false,
     chainRules: {},

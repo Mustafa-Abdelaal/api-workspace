@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
@@ -536,6 +536,18 @@ describe('ProjectNavItem', () => {
 
     await user.click(screen.getByRole('button', { name: 'Expand endpoints' }))
     expect(screen.getByText('Endpoints')).toBeInTheDocument()
+  })
+
+  it('expands a collapsed project when Search everywhere asks for a new folder in it, and opens the new-folder row', async () => {
+    const user = userEvent.setup()
+    renderItem({ isSelected: true })
+    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().requestNewFolder(mockProject.id))
+
+    expect(await screen.findByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
+    expect(useUIStore.getState().pendingNewFolderProjectId).toBeNull()
   })
 
   it('auto-expands when re-selected after being collapsed via the chevron', async () => {

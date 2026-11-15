@@ -2,6 +2,7 @@ import type { RefObject } from 'react'
 import { Maximize2, Minimize2, PanelRightClose, PanelRightOpen } from 'lucide-react'
 import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
 import { ChangedDot } from '@/components/journal/ChangeMarks'
+import { isMacPlatform } from '@/lib/platform'
 
 interface FullScreenControlsProps {
   fullScreen: boolean
@@ -45,7 +46,7 @@ export function FullScreenControls({ fullScreen, sideMenuOpen, sideMenuId, fullS
         className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-sm transition-colors inline-flex items-center gap-1.5"
         aria-label={fullScreen ? 'Exit full screen' : 'Full screen'}
         onClick={onToggleFullScreen}
-        title={fullScreen ? 'Leave full screen (Esc)' : 'Full screen'}
+        title={fullScreen ? 'Leave full screen (Esc)' : `Full screen (${isMacPlatform() ? '⌥⇧F' : 'Alt+Shift+F'})`}
       >
         {fullScreen ? <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />}
         <span className="hidden @md:inline">{fullScreen ? 'Exit full screen' : 'Full screen'}</span>

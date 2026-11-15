@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Braces, History, KeyRound } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { MethodBadge } from '@/components/MethodBadge'
+import { canEditProject } from '@/lib/permissions'
 import { useUIStore, type RecentEndpoint, type RecentSend } from '@/lib/store'
 import { activateEnvironment } from '@/features/variables/api'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
@@ -36,6 +37,8 @@ import type { AuthLogin } from '@/types/authArea'
 interface CommandPaletteProps {
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** The top bar's guarded logout (asks first when tabs have unsaved changes). The Log out command shows only when given. */
+  onLogout?: () => void
 }
 
 /** How many recently opened endpoints the empty palette lists. */
@@ -54,7 +57,7 @@ const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground upperc
  * something. Send and Run go through the same once-per-login production confirmation as their
  * buttons: the palette bumps the trigger those surfaces already answer, so it never sends
  * anything itself. */
-export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
+export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteProps) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<'search' | 'environment' | 'login'>('search')
   const [firstResultName, setFirstResultName] = useState<string | null>(null)
@@ -89,6 +92,10 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const focusGlobalVariable = useUIStore((s) => s.focusGlobalVariable)
   const triggerShortcutsDialog = useUIStore((s) => s.triggerShortcutsDialog)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
+  const openScratchpad = useUIStore((s) => s.openScratchpad)
+  const triggerNewEndpoint = useUIStore((s) => s.triggerNewEndpoint)
+  const requestNewFolder = useUIStore((s) => s.requestNewFolder)
+  const showGlobalVariablesPanel = useUIStore((s) => s.showGlobalVariablesPanel)
   const triggerImportEntrypoint = useUIStore((s) => s.triggerImportEntrypoint)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
   const recentSearchQueries = useUIStore((s) => s.recentSearchQueries)
@@ -136,10 +143,22 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         }]
       : []),
     ...(hasClosedTab ? [{ id: 'reopen-closed-tab' as const, label: 'Reopen closed tab' }] : []),
+    // New endpoint / New folder only for a member who may edit the project — otherwise the
+    // command would close the palette and do nothing.
+    ...(selectedProject && canEditProject(selectedProject)
+      ? [
+          { id: 'new-endpoint' as const, label: 'New endpoint', detail: selectedProject.name },
+          { id: 'new-folder' as const, label: 'New folder', detail: selectedProject.name },
+        ]
+      : []),
     ...(selectedProject
-      ? [{ id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name }]
+      ? [
+          { id: 'project-settings' as const, label: 'Project settings', detail: selectedProject.name },
+          { id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name },
+        ]
       : []),
     ...BASE_ACTIONS,
+    ...(onLogout ? [{ id: 'log-out' as const, label: 'Log out', keywords: ['sign out', 'logout'] }] : []),
   ]
 
   function resetAndClose() {
@@ -244,6 +263,29 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
       void downloadPostmanExport(selectedProject)
         .then((r) => toast.success(`Exported ${r.fileName}`))
         .catch(() => toast.error('Export failed'))
+    }
+    else if (actionId === 'new-request') {
+      // The request tab's cursor lands in the URL bar; closing the palette must not steal it back.
+      skipFocusReturnRef.current = true
+      openScratchpad()
+    }
+    else if (actionId === 'new-endpoint') triggerNewEndpoint()
+    else if (actionId === 'new-folder') {
+      // The inline new-folder input autofocuses; an empty name cancels, so focus must not return to the opener.
+      if (!selectedProject) return
+      skipFocusReturnRef.current = true
+      requestNewFolder(selectedProject.id)
+    }
+    else if (actionId === 'open-variables') showGlobalVariablesPanel()
+    else if (actionId === 'project-settings') {
+      if (!selectedProject) return
+      handleProjectSelect(selectedProject)
+      return
+    }
+    else if (actionId === 'log-out') {
+      // Through the guarded logout the top bar passes in, so unsaved tabs still ask first.
+      if (!onLogout) return
+      onLogout()
     }
     else if (actionId === 'send-request') {
       if (activeTab) triggerSendActiveRequest(activeTab.id)
@@ -440,10 +482,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         </div>
       </div>
 
-      <p className="px-2 pb-2 text-[10px] text-muted-foreground">
-        Type to search endpoints, resources, workflows, variables, environments, and projects. Press Shift twice to open
-        this from anywhere.
-      </p>
+      <p className="px-2 pb-2 text-[10px] text-muted-foreground">↑↓ move · Enter open</p>
     </div>
   )
 

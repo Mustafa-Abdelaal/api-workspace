@@ -51,3 +51,21 @@ export function fuzzyScore(text: string, query: string): number | null {
   }
   return Math.max(1, 400 + wordStarts * 20 - Math.min(gaps, 300) - lengthPenalty)
 }
+
+/** `fuzzyScore` for a query of several words typed in any order: every space-separated word
+ * must match `text` (each scored on its own) and the lowest word score counts, so "stats orders"
+ * finds "Orders stats". The whole query is scored as one string too and the better of the two
+ * wins, so a query that matched in order before ranks exactly as before. One word is just
+ * `fuzzyScore`. `null` when the query matches neither way. */
+export function fuzzyWordsScore(text: string, query: string): number | null {
+  const whole = fuzzyScore(text, query)
+  const words = query.trim().split(/\s+/)
+  if (words.length < 2) return whole
+  let lowest = Infinity
+  for (const word of words) {
+    const score = fuzzyScore(text, word)
+    if (score === null) return whole
+    lowest = Math.min(lowest, score)
+  }
+  return whole === null ? lowest : Math.max(whole, lowest)
+}

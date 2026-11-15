@@ -531,7 +531,7 @@ export function TopBar() {
         </LazyLoadBoundary>
       )}
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} />
+      <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} onLogout={logout} />
       <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
     </>
   )

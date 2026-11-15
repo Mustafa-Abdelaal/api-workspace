@@ -57,6 +57,13 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
     if (isSelected) setIsExpanded(true)
   }, [isSelected])
 
+  // Search everywhere's "New folder" needs the tree on screen: open it when the request is for this project.
+  const hasPendingNewFolder = useUIStore((s) => s.pendingNewFolderProjectId === project.id)
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to a cross-panel store request, same as the auto-expand above
+    if (hasPendingNewFolder) setIsExpanded(true)
+  }, [hasPendingNewFolder])
+
   const openTab = useUIStore((s) => s.openTab)
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()

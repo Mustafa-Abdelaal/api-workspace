@@ -60,6 +60,7 @@ import type { JournalEntry } from '@/types/execution'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
+import { isMacPlatform } from '@/lib/platform'
 import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
 
 // Loaded on first use (UX-perf-no-route-splitting): none of these is on the first screen —
@@ -671,8 +672,9 @@ export function WorkspacePage() {
   // flag can never hide the chrome around a view with no way out.
   const setResponseFullScreen = useUIStore((s) => s.setResponseFullScreen)
   const fullScreenFlag = useUIStore((s) => (activeTab ? s.responseFullScreen[activeTab.id] ?? false : false))
-  const fullScreen = fullScreenFlag && !!activeTab
+  const supportsFullScreen = !!activeTab
     && ((activeTab.type === 'endpoint' && viewMode === 'run') || activeTab.type === 'scratchpad' || activeTab.type === 'example' || (activeTab.type === 'history' && !!activeHistoryEntry))
+  const fullScreen = fullScreenFlag && supportsFullScreen
   // Every way into the Variables panel (its top bar toggle, the "set in Variables" and "define this variable" links,
   // "New environment…") leaves full screen in the store, since the panel is not shown there.
   /** The sidebar is hidden in full screen, so a shortcut that acts on it (search, Workflows, new project) leaves first. */
@@ -759,6 +761,15 @@ export function WorkspacePage() {
   }, [pendingSendLoad, pendingLoadTabActive, openTabs, activeEndpoint, pendingLoadHistory.isSuccess, pendingLoadHistory.isFetching, pendingLoadHistory.isError, pendingLoadHistory.data])
   const [isProjectModalOpen, setIsProjectModalOpen] = useState(false)
   const [isEndpointModalOpen, setIsEndpointModalOpen] = useState(false)
+  // Search everywhere's "New endpoint": only presses made while mounted count.
+  const newEndpointTrigger = useUIStore((s) => s.newEndpointTrigger)
+  const handledNewEndpointTriggerRef = useRef(newEndpointTrigger)
+  useEffect(() => {
+    if (newEndpointTrigger === handledNewEndpointTriggerRef.current) return
+    handledNewEndpointTriggerRef.current = newEndpointTrigger
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to a cross-panel store trigger (the palette's New endpoint), not a render-driven derivation
+    if (canEditSelectedProject) setIsEndpointModalOpen(true)
+  }, [newEndpointTrigger, canEditSelectedProject])
 
   function handleEndpointCreated(endpoint: Endpoint) {
     setIsEndpointModalOpen(false)
@@ -822,6 +833,9 @@ export function WorkspacePage() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
+        // On a Mac, Option+Shift+letter, digit or bracket types a character (´ € ” …): in a text field every
+        // Alt+Shift chord here is left to type. (Alt+Shift+L lives in LoginSwitcher, not in this handler.)
+        if (e.shiftKey && isMacPlatform() && isEditableTarget(e.target)) return
         if (!e.shiftKey && e.code === 'KeyW') {
           e.preventDefault()
           if (activeTabId) requestClose(activeTabId)
@@ -836,6 +850,34 @@ export function WorkspacePage() {
           e.preventDefault()
           leaveFullScreenForChrome()
           setIsCreatingProject(true)
+        } else if (e.shiftKey && e.code === 'KeyE') {
+          // New endpoint: only where the member can add one (the palette command is gated the same way).
+          e.preventDefault()
+          if (!selectedProjectId) toast.info('Open a project first')
+          else if (!selectedProject) return // the project list is still loading
+          else if (!canEditSelectedProject) toast.info("View only: can't add endpoints here")
+          else {
+            leaveFullScreenForChrome()
+            setIsEndpointModalOpen(true)
+          }
+        } else if (e.shiftKey && e.code === 'KeyF') {
+          // Full-screen response (Alt+Shift+F), only on the views that have one.
+          e.preventDefault()
+          if (activeTab && supportsFullScreen) setResponseFullScreen(activeTab.id, !fullScreen)
+        } else if (e.shiftKey && /^Digit[1-4]$/.test(e.code)) {
+          // Switch view (Alt+Shift+1–4: Run, Contract, Examples, History), only where the view row is shown, an
+          // endpoint tab. Alt+1–4 alone are the browser's tab switch. Matched by `code`, since Shift changes `key`.
+          e.preventDefault()
+          if (activeTab?.type === 'endpoint') setViewMode(VIEW_TABS[Number(e.code.slice(5)) - 1].id)
+        } else if (e.shiftKey && (e.code === 'BracketLeft' || e.code === 'BracketRight')) {
+          // Previous / next open tab (Alt+Shift+[ and ]): browsers keep Ctrl+Tab and Alt+arrows for themselves.
+          e.preventDefault()
+          const currentIndex = openTabs.findIndex((t) => t.id === activeTabId)
+          if (openTabs.length > 0) {
+            const step = e.code === 'BracketRight' ? 1 : -1
+            const nextTab = openTabs[(Math.max(currentIndex, 0) + step + openTabs.length) % openTabs.length]
+            setActiveTab(nextTab.id)
+          }
         }
         return
       }
@@ -927,6 +969,13 @@ export function WorkspacePage() {
     reopenClosedTab,
     activeTabId,
     openTabs,
+    canEditSelectedProject,
+    selectedProjectId,
+    selectedProject,
+    activeTab,
+    supportsFullScreen,
+    fullScreen,
+    setResponseFullScreen,
     requestClose,
     toggleGlobalVariablesPanel,
     toggleTheme,

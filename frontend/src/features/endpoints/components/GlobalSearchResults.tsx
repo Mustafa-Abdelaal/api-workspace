@@ -2,14 +2,18 @@ import { forwardRef, type ReactNode, useEffect } from 'react'
 import {
   ArrowLeftRight,
   Braces,
+  FilePlus,
   FolderKanban,
+  FolderPlus,
   KeyRound,
   Keyboard,
   Layers,
+  LogOut,
   Moon,
   Play,
   Send,
   Settings,
+  SquarePen,
   Sun,
   Terminal,
   Undo2,
@@ -27,7 +31,9 @@ import { useAllProjectsScenarioSuiteList } from '@/features/scenarios/queries/us
 import { useAllProjectsEnvironmentList } from '@/features/variables/queries/useAllProjectsEnvironmentList'
 import { useAllEnvironmentVariableLists } from '@/features/variables/queries/useAllEnvironmentVariableLists'
 import { useGlobalVariableList } from '@/features/variables/queries/usePersonalVariables'
-import { fuzzyScore } from '@/lib/fuzzyMatch'
+import { fuzzyScore, fuzzyWordsScore } from '@/lib/fuzzyMatch'
+import { endpointWordsScore } from '@/lib/endpointSearch'
+import { useUIStore } from '@/lib/store'
 import {
   BASE_ACTIONS,
   PRESELECT_FIRST_ROW,
@@ -44,6 +50,19 @@ import type { Project } from '@/types/project'
 
 /** The most rows one query renders — the best-ranked ones; a longer list is noise. */
 const MAX_RESULTS = 50
+
+/** `fuzzyScore` of an exact match, and the small bonus a result from the open project gets. */
+const EXACT_SCORE = 1000
+const OPEN_PROJECT_BONUS = 5
+
+function bestKeywordScore(keywords: string[] | undefined, query: string): number | null {
+  let best: number | null = null
+  for (const keyword of keywords ?? []) {
+    const score = fuzzyWordsScore(keyword, query)
+    if (score !== null && (best === null || score > best)) best = score
+  }
+  return best
+}
 
 /** Environment variables are fetched (one list per environment) only from this query length. */
 const MIN_ENVIRONMENT_VARIABLE_QUERY = 2
@@ -182,6 +201,18 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Download size={12} className={iconClass} />
     case 'reopen-closed-tab':
       return <Undo2 size={12} className={iconClass} />
+    case 'new-request':
+      return <SquarePen size={12} className={iconClass} />
+    case 'new-endpoint':
+      return <FilePlus size={12} className={iconClass} />
+    case 'new-folder':
+      return <FolderPlus size={12} className={iconClass} />
+    case 'project-settings':
+      return <Settings size={12} className={iconClass} />
+    case 'open-variables':
+      return <Variable size={12} className={iconClass} />
+    case 'log-out':
+      return <LogOut size={12} className={iconClass} />
   }
 }
 
@@ -213,6 +244,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
   },
   ref,
 ) {
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { data: projects, isLoading: projectsLoading } = useProjectList()
   const projectIds = (projects ?? []).map((p) => p.id)
   const projectsReady = projects !== undefined
@@ -242,15 +274,16 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     for (const endpoint of endpointQueries[i]?.data ?? []) {
       const nameScore = endpoint.name ? fuzzyScore(endpoint.name, query) : null
       const pathScore = fuzzyScore(endpoint.path, query)
-      const score = Math.max(nameScore ?? -1, pathScore ?? -1)
+      const wordsScore = endpointWordsScore(endpoint, query)
+      const score = Math.max(nameScore ?? -1, pathScore ?? -1, wordsScore ?? -1)
       if (score >= 0) results.push({ kind: 'endpoint', key: `endpoint-${endpoint.id}`, score, endpoint, project })
     }
     for (const resource of resourceQueries[i]?.data ?? []) {
-      const score = fuzzyScore(resource.name, query)
+      const score = fuzzyWordsScore(resource.name, query)
       if (score !== null) results.push({ kind: 'resource', key: `resource-${resource.id}`, score, resource, project })
     }
     for (const suite of workflowQueries[i]?.data ?? []) {
-      const score = fuzzyScore(suite.name, query)
+      const score = fuzzyWordsScore(suite.name, query)
       if (score !== null) results.push({ kind: 'workflow', key: `workflow-${suite.id}`, score, suite, project })
     }
     for (const environment of environmentQueries[i]?.data ?? []) {
@@ -267,10 +300,10 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
           })
         }
       }
-      const score = fuzzyScore(environment.name, query)
+      const score = fuzzyWordsScore(environment.name, query)
       if (score !== null) results.push({ kind: 'environment', key: `environment-${environment.id}`, score, environment, project })
     }
-    const projectScore = fuzzyScore(project.name, query)
+    const projectScore = fuzzyWordsScore(project.name, query)
     if (projectScore !== null) results.push({ kind: 'project', key: `project-${project.id}`, score: projectScore, project })
   })
   for (const variable of globalVariables ?? []) {
@@ -278,13 +311,18 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     if (score !== null) results.push({ kind: 'variable', key: `global-variable-${variable.id}`, score, hit: { scope: 'global', variable } })
   }
   for (const action of actions) {
-    const score = fuzzyScore(action.label, query)
+    // The label wins; a hidden keyword only finds the command when the label does not.
+    const score = fuzzyWordsScore(action.label, query) ?? bestKeywordScore(action.keywords, query)
     if (score !== null) results.push({ kind: 'action', key: `action-${action.id}`, score, action })
   }
 
   // Array.prototype.sort is stable, so equal scores keep category, then project, order.
+  // The open project's results get a small bonus: enough to win near-ties, never enough to
+  // outrank an exact match from another project.
+  const rankScore = (r: SearchResult) =>
+    r.score < EXACT_SCORE && 'project' in r && r.project.id === selectedProjectId ? r.score + OPEN_PROJECT_BONUS : r.score
   const ranked = results
-    .sort((a, b) => b.score - a.score || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
+    .sort((a, b) => rankScore(b) - rankScore(a) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind])
     .slice(0, MAX_RESULTS)
 
   // Notify the palette of the first result's name for screen reader accessibility.

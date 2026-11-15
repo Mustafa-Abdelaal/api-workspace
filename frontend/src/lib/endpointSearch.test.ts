@@ -90,4 +90,14 @@ describe('endpointQueryScore', () => {
   it('returns 0 for an empty query', () => {
     expect(endpointQueryScore(endpoint(), '')).toBe(0)
   })
+
+  it('finds an endpoint by words in any order, method included', () => {
+    const orders = endpoint({ method: 'GET', name: 'Orders stats', path: '/orders/stats' })
+    expect(endpointQueryScore(orders, 'stats orders')).not.toBeNull()
+    expect(endpointQueryScore(orders, 'GET /orders')).not.toBeNull()
+    const invoices = endpoint({ method: 'POST', name: 'Invoices cancel', path: '/invoices/cancel' })
+    expect(endpointQueryScore(invoices, 'cancel invoices')).not.toBeNull()
+    expect(endpointQueryScore(invoices, 'POST invoices')).not.toBeNull()
+    expect(endpointQueryScore(invoices, 'DELETE invoices')).toBeNull()
+  })
 })

@@ -54,6 +54,8 @@ function renderPalette(open = true) {
     theme: 'dark',
     shortcutsDialogTrigger: 0,
     importEntrypointTrigger: 0,
+    newEndpointTrigger: 0,
+    pendingNewFolderProjectId: null,
     recentSearchQueries: [],
     selectedProjectId: null,
     activeEnvironmentId: null,
@@ -87,10 +89,10 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: /search everywhere/i })).toHaveFocus())
   })
 
-  it('shows a hint naming what it searches and the double-Shift shortcut when the query is empty', () => {
+  it('shows only the key hint when the query is empty', () => {
     renderPalette(true)
-    expect(screen.getByText(/search endpoints, resources, workflows, variables, environments, and projects/i)).toBeInTheDocument()
-    expect(screen.getByText(/press shift twice/i)).toBeInTheDocument()
+    expect(screen.getByText('↑↓ move · Enter open')).toBeInTheDocument()
+    expect(screen.queryByText(/press shift twice/i)).not.toBeInTheDocument()
   })
 
   it('lists the context-free commands when the query is empty, and only those without a request, workflow or environment', () => {
@@ -482,6 +484,111 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'export')
     await user.click(await screen.findByRole('button', { name: /export to postman/i }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Export failed'))
+  })
+
+  it('finds Project settings by "settings" and opens the open project\'s Settings tab', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))
+    const { onOpenChange } = renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectA.id })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /search everywhere/i })).toBeInTheDocument())
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'settings')
+    await user.click(await screen.findByRole('button', { name: /project settings/i }))
+    expect(useUIStore.getState().activeTabId).toBe(projectA.id)
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('finds a command whatever the order of the words typed', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'variables open')
+    await user.click(await screen.findByRole('button', { name: /open variables/i }))
+    expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
+  })
+
+  it('New request opens the quick-request tab', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'new request')
+    await user.click(await screen.findByRole('button', { name: /new request/i }))
+    expect(useUIStore.getState().activeTabId).toBe('scratchpad')
+  })
+
+  it('New endpoint and New folder appear only with an editable project open, and bump their requests', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))
+    renderPalette(true)
+    expect(screen.queryByRole('button', { name: /new endpoint/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new folder/i })).not.toBeInTheDocument()
+    useUIStore.setState({ selectedProjectId: projectA.id })
+    await user.click(await screen.findByRole('button', { name: /new endpoint/i }))
+    expect(useUIStore.getState().newEndpointTrigger).toBe(1)
+  })
+
+  it('New folder asks the open project\'s tree to open its new-folder row', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectA.id })
+    await user.click(await screen.findByRole('button', { name: /new folder/i }))
+    expect(useUIStore.getState().pendingNewFolderProjectId).toBe(projectA.id)
+  })
+
+  it('a view-only member is not offered New endpoint or New folder', async () => {
+    const user = userEvent.setup()
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [{ ...projectA, my_can_edit: false }] })))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: projectA.id })
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'new')
+    await screen.findByRole('button', { name: /new request/i })
+    expect(screen.queryByRole('button', { name: /new endpoint/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /new folder/i })).not.toBeInTheDocument()
+    // Still there for the open project's other commands.
+    await user.clear(screen.getByRole('textbox', { name: /search everywhere/i }))
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'settings')
+    expect(await screen.findByRole('button', { name: /project settings/i })).toBeInTheDocument()
+  })
+
+  it('finds New request by a hidden word (scratchpad)', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'scratchpad')
+    expect(await screen.findByRole('button', { name: /new request/i })).toBeInTheDocument()
+  })
+
+  it('Log out goes through the guarded logout the top bar passes in, and is absent without one', async () => {
+    const user = userEvent.setup()
+    const onLogout = vi.fn()
+    const { rerender } = renderPalette(true)
+    expect(screen.queryByRole('button', { name: /log out/i })).not.toBeInTheDocument()
+    rerender(<CommandPalette open onOpenChange={vi.fn()} onLogout={onLogout} />)
+    await user.click(await screen.findByRole('button', { name: /log out/i }))
+    expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('ranks the open project\'s result first on a tie', async () => {
+    const user = userEvent.setup()
+    const one = { ...projectA, name: 'Orders one' }
+    const two = { ...projectB, name: 'Orders two' }
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [one, two] })))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: two.id })
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'orders')
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /orders/i })).toHaveLength(2))
+    expect(screen.getAllByRole('button', { name: /orders/i })[0]).toHaveTextContent('Orders two')
+  })
+
+  // Keeps existing behaviour (an exact name always won); guards the open-project bonus against outranking it.
+  it('an exact name in another project outranks a longer name in the open project', async () => {
+    const user = userEvent.setup()
+    const exact = { ...projectA, name: 'Orders' }
+    const open = { ...projectB, name: 'Orders hub' }
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [exact, open] })))
+    renderPalette(true)
+    useUIStore.setState({ selectedProjectId: open.id })
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'orders')
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /orders/i })).toHaveLength(2))
+    expect(screen.getAllByRole('button', { name: /orders/i })[0]).toHaveTextContent(/^Orders\s*Project/)
   })
 
   it('selects a project result: opens its Settings tab', async () => {

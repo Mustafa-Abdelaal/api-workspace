@@ -811,6 +811,72 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     expect(screen.getByRole('separator', { name: 'Resize variables panel' })).toBeInTheDocument()
   })
 
+  it('Alt+Shift+F turns the full-screen response on and off', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+
+    fireEvent.keyDown(document, { key: 'Í', code: 'KeyF', altKey: true, shiftKey: true })
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true))
+
+    fireEvent.keyDown(document, { key: 'Í', code: 'KeyF', altKey: true, shiftKey: true })
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+  })
+
+  it('Alt+Shift+1 to 4 switch the endpoint view (Run, Contract, Examples, History), matched by key code', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    const selectedView = () => screen.getAllByRole('tab', { selected: true }).map((t) => t.textContent)
+    expect(selectedView()).toContain('Run')
+
+    fireEvent.keyDown(document, { key: '@', code: 'Digit2', altKey: true, shiftKey: true })
+    await waitFor(() => expect(selectedView()).toContain('Contract'))
+    fireEvent.keyDown(document, { key: '€', code: 'Digit3', altKey: true, shiftKey: true })
+    await waitFor(() => expect(selectedView()).toContain('Examples'))
+    fireEvent.keyDown(document, { key: '⁄', code: 'Digit4', altKey: true, shiftKey: true })
+    await waitFor(() => expect(selectedView()).toContain('History'))
+    fireEvent.keyDown(document, { key: '!', code: 'Digit1', altKey: true, shiftKey: true })
+    await waitFor(() => expect(selectedView()).toContain('Run'))
+  })
+
+  it('Alt+Shift+2 from a full-screen response shows the Contract view with the sidebar', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    fireEvent.keyDown(document, { key: '@', code: 'Digit2', altKey: true, shiftKey: true })
+
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Contract' })).toHaveAttribute('aria-selected', 'true'))
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+  })
+
+  it('opening the new-project form leaves full screen so the sidebar form is visible', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    act(() => { useUIStore.getState().setIsCreatingProject(true) })
+
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+  })
+
+  it('Search everywhere\'s New folder request leaves full screen so the new row is visible', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<WorkspacePage />)
+    await waitForEndpointLoaded()
+    await user.click(screen.getByRole('button', { name: 'Full screen' }))
+    expect(useUIStore.getState().responseFullScreen[ep1.id]).toBe(true)
+
+    act(() => useUIStore.getState().requestNewFolder('p1'))
+
+    await waitFor(() => expect(useUIStore.getState().responseFullScreen[ep1.id]).toBeUndefined())
+    expect(document.querySelector('aside')).not.toHaveAttribute('hidden')
+  })
+
   it('leaves full screen first when Ctrl+K asks for the sidebar search, so the search is not opened in a hidden sidebar', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
@@ -1162,6 +1228,97 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     fireEvent.keyDown(document, { key: 'Î', code: 'KeyD', altKey: true, shiftKey: true })
 
     expect(useUIStore.getState().theme).not.toBe(before)
+  })
+
+  it('Alt+Shift+] and Alt+Shift+[ step to the next and previous open tab, wrapping round', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    fireEvent.keyDown(document, { key: '’', code: 'BracketRight', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[1].id)
+    fireEvent.keyDown(document, { key: '’', code: 'BracketRight', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[0].id)
+    fireEvent.keyDown(document, { key: '”', code: 'BracketLeft', altKey: true, shiftKey: true })
+    expect(useUIStore.getState().activeTabId).toBe(mockEndpoints[1].id)
+  })
+
+  it('Alt+Shift+E opens the New Endpoint dialog for an editor', async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Alpha API').length).toBeGreaterThan(0))
+
+    fireEvent.keyDown(document, { key: 'Ë', code: 'KeyE', altKey: true, shiftKey: true })
+
+    expect(await screen.findByRole('dialog', { name: /new endpoint/i })).toBeInTheDocument()
+  })
+
+  it('Search everywhere\'s New endpoint request opens the dialog for an editor, and a count from before mounting does not replay', async () => {
+    useUIStore.setState({ newEndpointTrigger: 3 })
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Alpha API').length).toBeGreaterThan(0))
+    expect(screen.queryByRole('dialog', { name: /new endpoint/i })).not.toBeInTheDocument()
+
+    act(() => useUIStore.getState().triggerNewEndpoint())
+
+    expect(await screen.findByRole('dialog', { name: /new endpoint/i })).toBeInTheDocument()
+  })
+
+  it('a view-only member\'s New endpoint request and Alt+Shift+E open nothing', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_can_edit: false })) }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Alpha API').length).toBeGreaterThan(0))
+
+    const info = vi.spyOn(toast, 'info').mockImplementation(() => 'id')
+    act(() => useUIStore.getState().triggerNewEndpoint())
+    fireEvent.keyDown(document, { key: 'Ë', code: 'KeyE', altKey: true, shiftKey: true })
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryByRole('dialog', { name: /new endpoint/i })).not.toBeInTheDocument()
+    expect(info).toHaveBeenCalledWith("View only: can't add endpoints here")
+    info.mockRestore()
+  })
+
+  it('Alt+Shift+E says to open a project first when none is open', async () => {
+    useUIStore.setState({ selectedProjectId: null, openTabs: [], activeTabId: null })
+    const info = vi.spyOn(toast, 'info').mockImplementation(() => 'id')
+    renderWithProviders(<WorkspacePage />)
+
+    fireEvent.keyDown(document, { key: 'Ë', code: 'KeyE', altKey: true, shiftKey: true })
+
+    expect(info).toHaveBeenCalledWith('Open a project first')
+    expect(screen.queryByRole('dialog', { name: /new endpoint/i })).not.toBeInTheDocument()
+    info.mockRestore()
+  })
+
+  it('on a Mac, Option+Shift+2, ] and E in a text field type their character instead of switching', async () => {
+    const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    const activeBefore = useUIStore.getState().activeTabId
+
+    const digit = new KeyboardEvent('keydown', { key: '€', code: 'Digit2', altKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(digit)
+    const bracket = new KeyboardEvent('keydown', { key: '’', code: 'BracketRight', altKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(bracket)
+
+    const letter = new KeyboardEvent('keydown', { key: '´', code: 'KeyE', altKey: true, shiftKey: true, bubbles: true, cancelable: true })
+    input.dispatchEvent(letter)
+
+    expect(digit.defaultPrevented).toBe(false)
+    expect(bracket.defaultPrevented).toBe(false)
+    expect(letter.defaultPrevented).toBe(false)
+    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
+    expect(useUIStore.getState().activeTabId).toBe(activeBefore)
+    input.remove()
+    platform.mockRestore()
   })
 
   it('Alt+W closes the active tab when more than one is open', async () => {

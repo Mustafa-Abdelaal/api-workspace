@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fuzzyMatch, fuzzyScore } from './fuzzyMatch'
+import { fuzzyMatch, fuzzyScore, fuzzyWordsScore } from './fuzzyMatch'
 
 describe('fuzzyMatch', () => {
   it('matches everything when the query is empty', () => {
@@ -54,5 +54,25 @@ describe('fuzzyScore', () => {
     for (const [text, query] of [['/tasks', 'tks'], ['/tasks', 'skt'], ['Create User', 'CREATE'], ['abc', 'abcd']]) {
       expect(fuzzyScore(text, query) !== null).toBe(fuzzyMatch(text, query))
     }
+  })
+})
+
+describe('fuzzyWordsScore', () => {
+  it('finds words typed in any order', () => {
+    expect(fuzzyWordsScore('Orders stats', 'stats orders')).not.toBeNull()
+    expect(fuzzyWordsScore('Invoices cancel', 'cancel invoices')).not.toBeNull()
+  })
+
+  it('needs every word to match', () => {
+    expect(fuzzyWordsScore('Orders stats', 'stats refunds')).toBeNull()
+  })
+
+  it('scores a single word exactly as fuzzyScore does', () => {
+    expect(fuzzyWordsScore('Orders stats', 'ord')).toBe(fuzzyScore('Orders stats', 'ord'))
+    expect(fuzzyWordsScore('abc', 'xyz')).toBeNull()
+  })
+
+  it('keeps the in-order score when the whole query matched as one string', () => {
+    expect(fuzzyWordsScore('Orders stats', 'orders stats')).toBe(1000)
   })
 })

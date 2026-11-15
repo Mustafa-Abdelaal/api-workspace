@@ -128,6 +128,18 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     searchInputRef.current?.focus()
   }, [sidebarSearchTrigger, isSelectedProject])
 
+  // Search everywhere's "New folder": a pending request for this project, which also covers a
+  // tree that mounts after the press (the command expands a collapsed project first). Cleared
+  // once used so it never replays.
+  const hasPendingNewFolder = useUIStore((s) => s.pendingNewFolderProjectId === projectId)
+  const clearPendingNewFolder = useUIStore((s) => s.clearPendingNewFolder)
+  useEffect(() => {
+    if (!hasPendingNewFolder) return
+    clearPendingNewFolder()
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to a cross-panel store request (the palette's New folder), not a render-driven derivation
+    if (canEdit) setIsCreatingRootFolder(true)
+  }, [hasPendingNewFolder, canEdit, clearPendingNewFolder])
+
   const createFolder = useCreateFolder(projectId)
   const updateFolder = useUpdateFolder(projectId)
   const moveEndpoint = useMoveEndpoint()

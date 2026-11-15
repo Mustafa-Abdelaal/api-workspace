@@ -34,6 +34,7 @@ describe('FolderTreePanel', () => {
       theme: 'dark',
       shortcutsDialogTrigger: 0,
       sidebarSearchTrigger: 0,
+      pendingNewFolderProjectId: null,
       selectedProjectId: null,
     })
   })
@@ -258,6 +259,33 @@ describe('FolderTreePanel', () => {
     await waitFor(() => screen.getByText('Users'))
     await user.click(screen.getByRole('button', { name: /new folder/i }))
     expect(screen.getByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
+  })
+
+  it('opens the new-folder row when Search everywhere asked for it before the tree mounted, once', async () => {
+    useUIStore.setState({ pendingNewFolderProjectId: PROJECT_ID })
+    renderPanel()
+    expect(await screen.findByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
+    expect(useUIStore.getState().pendingNewFolderProjectId).toBeNull()
+  })
+
+  it('opens the new-folder row when the request arrives while mounted', async () => {
+    renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    act(() => useUIStore.getState().requestNewFolder(PROJECT_ID))
+    expect(await screen.findByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
+  })
+
+  it('ignores a new-folder request for another project, and a view-only member\'s', async () => {
+    useUIStore.setState({ pendingNewFolderProjectId: 'someone-elses-project' })
+    const { unmount } = renderPanel()
+    await waitFor(() => screen.getByText('Users'))
+    expect(screen.queryByRole('textbox', { name: /new folder name/i })).not.toBeInTheDocument()
+    expect(useUIStore.getState().pendingNewFolderProjectId).toBe('someone-elses-project')
+    unmount()
+    useUIStore.setState({ pendingNewFolderProjectId: PROJECT_ID })
+    renderPanel(false)
+    await waitFor(() => screen.getByText('Users'))
+    expect(screen.queryByRole('textbox', { name: /new folder name/i })).not.toBeInTheDocument()
   })
 
   it('creates a root folder on Enter', async () => {

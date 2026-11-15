@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { screen, fireEvent } from '@testing-library/react'
+import { screen, fireEvent, within } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { ShortcutsDialog } from './ShortcutsDialog'
 
@@ -24,7 +24,7 @@ describe('ShortcutsDialog', () => {
 
   it('shows both Search everywhere shortcuts: Shift twice and Ctrl/Cmd+Shift+K (SEARCH-01)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getAllByText('Search everywhere')).toHaveLength(2)
+    expect(screen.getAllByText('Search everywhere')).toHaveLength(1)
     expect(screen.getByText('Shift Shift')).toBeInTheDocument()
     expect(screen.getByText('Ctrl+Shift+K')).toBeInTheDocument()
   })
@@ -38,6 +38,17 @@ describe('ShortcutsDialog', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Switch to tab 1–9')).toBeInTheDocument()
     expect(screen.getByText('New project')).toBeInTheDocument()
+  })
+
+  it('lists new endpoint and next/previous tab, and Postman\'s own keys for tab numbers and reopening a tab', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    expect(screen.getByText('New endpoint')).toBeInTheDocument()
+    expect(screen.getByText('Alt+Shift+E')).toBeInTheDocument()
+    expect(screen.getByText('Previous / next tab')).toBeInTheDocument()
+    expect(screen.getByText('Switch view: Run · Contract · Examples · History')).toBeInTheDocument()
+    expect(screen.getByText('Alt+Shift+1–4')).toBeInTheDocument()
+    expect(screen.getByText('Ctrl/⌘+1–8')).toBeInTheDocument()
+    expect(screen.getByText('Ctrl/⌘+Shift+T')).toBeInTheDocument()
   })
 
   it('shows the Phase 5.11 shortcuts (focus URL bar, format body, cycle environment)', () => {
@@ -67,6 +78,18 @@ describe('ShortcutsDialog', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     expect(screen.getByText('Mac')).toBeInTheDocument()
     expect(screen.getByText('Win / Linux')).toBeInTheDocument()
+  })
+
+  it('lists the Postman key beside ours, and a dash where Postman has none', () => {
+    renderWithProviders(<ShortcutsDialog open onOpenChange={vi.fn()} />)
+    expect(screen.getByText('In Postman')).toBeInTheDocument()
+    const closeRow = screen.getByText('Close active tab').closest('tr') as HTMLElement
+    expect(within(closeRow).getByText('Alt+W')).toBeInTheDocument()
+    expect(within(closeRow).getByText('Ctrl/⌘+W')).toBeInTheDocument()
+    const newRequestRow = screen.getByText('New request').closest('tr') as HTMLElement
+    expect(within(newRequestRow).getByText('Ctrl/⌘+T')).toBeInTheDocument()
+    const workflowRow = screen.getByText('Open Workflow panel').closest('tr') as HTMLElement
+    expect(within(workflowRow).getByText('—')).toBeInTheDocument()
   })
 
   it('calls onOpenChange(false) when the dialog close button is clicked', () => {

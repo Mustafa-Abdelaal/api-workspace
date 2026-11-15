@@ -1,4 +1,15 @@
-import { fuzzyMatch, fuzzyScore } from '@/lib/fuzzyMatch'
+import { fuzzyMatch, fuzzyScore, fuzzyWordsScore } from '@/lib/fuzzyMatch'
+
+/** A query of several words scored against the method, name and path together, in any word
+ * order ("stats orders", "POST invoices"). `null` for a single word (the other scores already
+ * cover it) and when a word matches nothing. */
+export function endpointWordsScore(
+  endpoint: { method: string; name: string | null; path: string },
+  query: string,
+): number | null {
+  if (query.trim().split(/\s+/).length < 2) return null
+  return fuzzyWordsScore(`${endpoint.method} ${endpoint.name ?? ''} ${endpoint.path}`, query)
+}
 
 /** Case-insensitive fuzzy (order-preserving subsequence) match against an endpoint's
  * name/path — the single filter rule `FolderTreePanel.tsx`'s per-project search already
@@ -26,6 +37,7 @@ export function endpointQueryScore(
     endpoint.name ? fuzzyScore(endpoint.name, query) : null,
     fuzzyScore(endpoint.path, query),
     fuzzyScore(`${endpoint.method} ${endpoint.path}`, query),
+    endpointWordsScore(endpoint, query),
   ].filter((score): score is number => score !== null)
   return scores.length > 0 ? Math.max(...scores) : null
 }

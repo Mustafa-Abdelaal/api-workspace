@@ -17,12 +17,20 @@ export type GlobalSearchActionId =
   | 'switch-environment'
   | 'switch-login'
   | 'reopen-closed-tab'
+  | 'new-request'
+  | 'new-endpoint'
+  | 'new-folder'
+  | 'project-settings'
+  | 'open-variables'
+  | 'log-out'
 
 export interface GlobalSearchAction {
   id: GlobalSearchActionId
   label: string
   /** A short preview of what the command acts on (e.g. the request it would send). */
   detail?: string
+  /** Extra words that also find the command but are never shown (e.g. "scratchpad" for New request). */
+  keywords?: string[]
 }
 
 /** A variable match: one row of an environment (edited in the Variables panel's Project tab)
@@ -32,10 +40,13 @@ export type VariableSearchHit =
   | { scope: 'global'; variable: GlobalVariable }
 
 /** Context-free workspace actions — reachable regardless of what's selected. The palette
- *  adds the context-bound commands (Send request, Run workflow, Switch environment, Switch login) to these
+ *  adds the context-bound commands (Send request, Run workflow, Switch environment, Switch login,
+ *  New endpoint, New folder, Project settings, Log out) to these
  *  when they would do something. */
 export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'new-project', label: 'New project' },
+  { id: 'new-request', label: 'New request', keywords: ['quick', 'scratchpad'] },
+  { id: 'open-variables', label: 'Open variables' },
   { id: 'import-postman', label: 'Import Postman / OpenAPI' },
   { id: 'import-curl', label: 'Import cURL' },
   { id: 'toggle-theme', label: 'Toggle theme' },
