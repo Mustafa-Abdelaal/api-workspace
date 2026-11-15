@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw, Trash2, UserRound, XCircle } from 'lucide-react'
 import { CopyValueButton } from '@/components/CopyValueButton'
+import { InfoTip } from '@/components/InfoTip'
+import { IntegrationsIntro } from './IntegrationsIntro'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -457,7 +459,7 @@ function personalPushSnippet(key: string): string {
     'Authorization: Bearer <your personal code>',
     'Content-Type: application/json',
     '',
-    '{ "environment": "local", "dry_run": true, "spec": <your OpenAPI document> }',
+    '{ "environment": "local", "spec": <your OpenAPI document> }',
   ].join('\n')
 }
 
@@ -516,12 +518,13 @@ function PersonalCodes({ integration, project }: PersonalCodesProps) {
     <section aria-labelledby={`personal-codes-${integration.id}`} className="flex flex-col gap-2 pt-3 border-t border-border">
       <div className="flex flex-col gap-0.5">
         <h3 id={`personal-codes-${integration.id}`} className="text-xs font-semibold">Personal codes</h3>
-        <p className="max-w-prose text-[11px] text-muted-foreground leading-relaxed">
-          A personal code pushes your local work as you, so Postboy knows who pushed. It pushes only to your own{' '}
-          <span className="font-mono">local</span> environment; deployments keep using the project&apos;s token. For
-          now a personal push is a preview: send <code className="font-mono">&quot;dry_run&quot;: true</code>, since
-          private local environments aren&apos;t available yet.
-        </p>
+        <div className="flex items-center gap-1">
+          <p className="text-[11px] text-muted-foreground">Push your local work as you.</p>
+          <InfoTip label="personal codes">
+            A personal code pushes only to your own private <span className="font-mono">local</span> environment, which
+            expires 24 hours after your last push. Deployments keep using the project&apos;s token.
+          </InfoTip>
+        </div>
       </div>
 
       {isLoading ? (
@@ -736,20 +739,25 @@ function AddIntegrationRow({ projectId, onTokenIssued }: AddIntegrationRowProps)
 
   return (
     <div className="flex flex-col gap-1.5 pt-3 border-t border-border mt-2">
-      <Label htmlFor="integration-key" className="text-[10px] uppercase tracking-wide text-muted-foreground">
-        Add integration
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label htmlFor="integration-key" className="text-[10px] uppercase tracking-wide text-muted-foreground">
+          Add integration
+        </Label>
+        <InfoTip label="the integration key">
+          The key the backend sends with each push. Lowercase letters, digits and hyphens.
+        </InfoTip>
+      </div>
       <div className="flex gap-2 items-center">
         <Input
           id="integration-key"
           className="h-8 text-xs font-mono"
-          placeholder="e.g. billing-service"
+          placeholder="key, e.g. pms"
           value={key}
           onChange={(e) => { setKey(e.target.value); setError(null) }}
           onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
           disabled={createIntegration.isPending}
           aria-invalid={error !== null}
-          aria-describedby={error ? 'integration-key-error' : 'integration-key-help'}
+          aria-describedby={error ? 'integration-key-error' : undefined}
         />
         <Button
           size="sm"
@@ -761,13 +769,7 @@ function AddIntegrationRow({ projectId, onTokenIssued }: AddIntegrationRowProps)
           Add
         </Button>
       </div>
-      {error ? (
-        <p id="integration-key-error" role="alert" className="text-[11px] text-destructive">{error}</p>
-      ) : (
-        <p id="integration-key-help" className="text-[11px] text-muted-foreground">
-          The key the backend sends with each push, e.g. pms. Lowercase letters, digits and hyphens.
-        </p>
-      )}
+      {error && <p id="integration-key-error" role="alert" className="text-[11px] text-destructive">{error}</p>}
     </div>
   )
 }
@@ -796,14 +798,7 @@ export function IntegrationsTab({ project }: IntegrationsTabProps) {
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="max-w-prose text-[11px] text-muted-foreground leading-relaxed">
-        A backend can push its OpenAPI contract to this project. Postboy then creates and updates the
-        project&apos;s endpoints, request schemas and resources from it. Each integration has a key that
-        identifies the project and a secret token that authorizes the push. The endpoints it brings in are
-        managed by sync: every push writes their contract, name, description and folder from the code, and
-        keeps the values, headers, auth and examples your team adds here. A push that sends{' '}
-        <code className="font-mono">&quot;override&quot;: false</code> rewrites only the contract parts that changed.
-      </p>
+      <IntegrationsIntro />
       {!isOwner && (
         <div className="flex items-start gap-2 px-3 py-2 rounded border border-border/60 bg-muted/20 text-[11px] text-muted-foreground leading-relaxed">
           <Lock size={12} className="shrink-0 mt-0.5 text-muted-foreground" />
