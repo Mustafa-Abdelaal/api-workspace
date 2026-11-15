@@ -63,6 +63,7 @@ class OpenApiImportService
         private readonly RequestDTOService $requestDTOService,
         private readonly FieldService $fieldService,
         private readonly SyncDeletionService $syncDeletionService,
+        private readonly AuthAreaService $authAreaService,
         private readonly EndpointExampleService $endpointExampleService,
     ) {}
 
@@ -165,7 +166,7 @@ class OpenApiImportService
         }
 
         try {
-            $result = $this->apply($project, $this->openApiMapper->map($dto->spec), $integration, $dto, $localOwner)
+            $result = $this->apply($project, $this->openApiMapper->map($dto->spec, $this->authAreaService->targetedFolderPaths($project)), $integration, $dto, $localOwner)
                 ->forProject($project->id);
 
             if ($dto->dryRun) {
@@ -239,11 +240,15 @@ class OpenApiImportService
         $writes = [];
         $sampleRepairs = [];
         $planned = [];
+        $vacatedFolderIds = [];
 
         foreach ($plan->endpoints as $endpoint) {
             $planned[$endpoint->key] = true;
             /** @var Endpoint|null $row */
             $row = $existing->get($endpoint->key);
+            if ($row?->folder_id !== null) {
+                $vacatedFolderIds[] = $row->folder_id;
+            }
             if ($row === null) {
                 $change = 'added';
             } elseif ($row->source_removed_at !== null) {
@@ -256,7 +261,8 @@ class OpenApiImportService
                 $baseline = $previous !== null ? $previous[$endpoint->key]['hash'] : $row->source_hash;
                 // An endpoint at the root that the document files in a folder is `changed` too: the folder
                 // it was in was deleted (which re-homes its endpoints to the root), so it is put back.
-                $change = $baseline !== $endpoint->hash || $this->isMisplaced($row, $endpoint) ? 'changed' : null;
+                // In a project with an integration the move alone is no change: `isRelabelled` below writes it.
+                $change = $baseline !== $endpoint->hash || (! $managed && $this->isMisplaced($row, $endpoint)) ? 'changed' : null;
             }
             $writable = $row !== null ? $this->canWrite($localOwner, $row) : ! $all->has($endpoint->key);
             if ($change === null) {
@@ -358,6 +364,7 @@ class OpenApiImportService
                 + array_fill_keys(array_keys($contract['resources']), true),
             $localOwner?->id,
         );
+        $this->syncDeletionService->deleteEmptyFolders($project->id, array_values(array_unique($vacatedFolderIds)));
         if ($managed) {
             $this->writeContractExamples($project, $plan, $localOwner);
         }

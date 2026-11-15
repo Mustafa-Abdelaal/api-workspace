@@ -53,7 +53,10 @@ final class OpenApiMapper
     /** @var array<string, true> every endpoint key of the document */
     private array $keys = [];
 
-    public function map(array $spec): ImportPlan
+    /**
+     * @param  list<list<string>>  $keptFolders  folder paths a login area targets: an endpoint under one never leaves it
+     */
+    public function map(array $spec, array $keptFolders = []): ImportPlan
     {
         $this->resolver = new SpecResolver($spec);
         $this->reachable = [];
@@ -62,6 +65,12 @@ final class OpenApiMapper
         $this->serverVariables = $this->readServerVariables($server);
         $operations = $this->operations($spec);
         $this->keys = array_fill_keys(array_column($operations, 'key'), true);
+
+        // Compute collapsed folder paths for all operations (UX-sync-folder-fragmentation)
+        $folders = FolderCollapse::paths(array_map($this->folderPath(...), $operations), $keptFolders);
+        foreach ($operations as $i => $operation) {
+            $operations[$i]['folderPath'] = $folders[$i];
+        }
 
         // Pass 1: the components 2xx responses reach are the ones that become Resources, and the
         // only ones a request field may link to.
@@ -109,7 +118,7 @@ final class OpenApiMapper
         );
     }
 
-    /** @return list<array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array}> */
+    /** @return list<array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array, folderPath?: list<string>}> */
     private function operations(array $spec): array
     {
         $operations = [];
@@ -150,7 +159,24 @@ final class OpenApiMapper
         return $operations;
     }
 
-    /** @param array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array} $operation */
+    /**
+     * Computes the folder path for an operation from its path scope and first tag.
+     *
+     * @return list<string>
+     */
+    private function folderPath(array $operation): array
+    {
+        $spec = $operation['operation'];
+        $tag = $this->list($spec['tags'] ?? null)[0] ?? null;
+        [$scope] = $this->splitScope($operation['path']);
+
+        return array_values(array_filter(array_map(
+            fn (string $segment) => $this->limit($this->humanizeTag($segment)),
+            [...$scope, ...(is_string($tag) ? explode('/', $tag) : [])],
+        ), fn (string $segment) => $segment !== ''));
+    }
+
+    /** @param array{key: string, method: string, path: string, operation: array, parameters: list<array>, responseSchema: ?array, response?: ?array, shape?: ?array, folderPath: list<string>} $operation */
     private function endpoint(array $operation): PlannedEndpoint
     {
         $spec = $operation['operation'];
@@ -219,12 +245,7 @@ final class OpenApiMapper
             }
         }
 
-        $tag = $this->list($spec['tags'] ?? null)[0] ?? null;
-        [$scope] = $this->splitScope($operation['path']);
-        $folderPath = array_values(array_filter(array_map(
-            fn (string $segment) => $this->limit($this->humanizeTag($segment)),
-            [...$scope, ...(is_string($tag) ? explode('/', $tag) : [])],
-        ), fn (string $segment) => $segment !== ''));
+        $folderPath = $operation['folderPath'];
 
         $security = array_key_exists('security', $spec) ? $spec['security'] : null;
 

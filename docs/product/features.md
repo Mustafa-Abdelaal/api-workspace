@@ -92,6 +92,7 @@ What a user can do in Postboy today, in user terms, with the job each feature se
 - **Two layers on synced endpoints**: sync owns contract, name, description, folder (locked with a reason); the team owns values, notes, auth, examples; try sync's fields in the Run view without saving (ADR 038, F24a–c, F24-RUN).
 - **Step label from the endpoint**: the label starts as the endpoint's name, or `METHOD path` when that name is shared by other endpoints or empty; a label you typed is kept (UX-workflow-synced-generic-labels).
 - **Manual OpenAPI file import**, same importer as the push.
+- **Single-endpoint tags no longer create folders** (UX-sync-folder-fragmentation): an endpoint whose tag would have only it goes into the parent folder (or project root); the folder appears when a second endpoint shares the tag, and disappears when only one remains. Generated folders left empty are removed; hand-made folders are never deleted.
 
 ## Postman interop
 - **Import collections** with a What changes report (dropped/changed), form-data as urlencoded, HEAD/OPTIONS as GET, `{{variables}}` declared. (63315d7)

@@ -342,18 +342,126 @@ class OpenApiMapperTest extends TestCase
             '/{org}/api/v1/teams' => ['get' => ['tags' => ['Teams'], 'responses' => []]],
         ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
 
+        // Single-endpoint folders collapse to the nearest parent with ≥2 endpoints (or root).
         $this->assertSame([
-            ['Pos', 'Cart Item'],
-            ['Not Production'],
             [],
-            ['Tenant', 'V1', 'Not Production'],
-            ['V1', 'Not Production'],
-            ['Tenant', 'V1', 'Media'],
+            [],
+            [],
+            ['Tenant', 'V1'],
+            [],
+            ['Tenant', 'V1'],
             ['Tenant'],
             [],
-            ['Tenant', 'Reports'],
-            ['Teams'],
+            ['Tenant'],
+            [],
         ], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
+    }
+
+    public function test_kept_folders_are_still_split_on_slashes_humanized_and_scoped_by_the_path_prefix(): void
+    {
+        $plan = $this->map([
+            '/a' => ['get' => ['tags' => ['Pos/CartItem', 'Other'], 'responses' => []]],
+            '/a2' => ['get' => ['tags' => ['Pos/CartItem'], 'responses' => []]],
+            '/b' => ['get' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/b2' => ['get' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/{tenant}/api/v1/media/{media_id}' => ['delete' => ['tags' => ['Media'], 'responses' => []]],
+            '/{tenant}/api/v1/media' => ['get' => ['tags' => ['Media'], 'responses' => []]],
+            '/{tenant}/api/user' => ['get' => ['responses' => []]],
+            '/{tenant}/api/me' => ['get' => ['responses' => []]],
+            '/{org}/api/v1/teams' => ['get' => ['tags' => ['Teams'], 'responses' => []]],
+            '/{org}/api/v1/teams/{id}' => ['get' => ['tags' => ['Teams'], 'responses' => []]],
+            // The landlord and tenant APIs of one controller land in different folders.
+            '/{tenant}/api/v1/not-production/update-barcode' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/{tenant}/api/v1/not-production/update-code' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/api/v1/not-production/update-statement' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/api/v1/not-production/update-total' => ['post' => ['tags' => ['NotProduction'], 'responses' => []]],
+            // The prefix stops at the first other segment.
+            '/{tenant}/api/admin/v2/reports' => ['get' => ['tags' => ['Reports'], 'responses' => []]],
+            '/{tenant}/api/admin/v2/reports/{id}' => ['get' => ['tags' => ['Reports'], 'responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
+
+        $this->assertSame([
+            ['Pos', 'Cart Item'],
+            ['Pos', 'Cart Item'],
+            ['Not Production'],
+            ['Not Production'],
+            ['Tenant', 'V1', 'Media'],
+            ['Tenant', 'V1', 'Media'],
+            ['Tenant'],
+            ['Tenant'],
+            ['Teams'],
+            ['Teams'],
+            ['Tenant', 'V1', 'Not Production'],
+            ['Tenant', 'V1', 'Not Production'],
+            ['V1', 'Not Production'],
+            ['V1', 'Not Production'],
+            ['Tenant', 'Reports'],
+            ['Tenant', 'Reports'],
+        ], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
+    }
+
+    public function test_a_folder_a_login_area_targets_is_kept_with_one_endpoint(): void
+    {
+        $plan = (new OpenApiMapper)->map([
+            'openapi' => '3.1.0',
+            'info' => ['title' => 'T', 'version' => '1'],
+            'paths' => [
+                '/a' => ['get' => ['tags' => ['Shop/Orders'], 'responses' => []]],
+                '/b' => ['get' => ['tags' => ['Shop/Carts'], 'responses' => []]],
+            ],
+        ], [['Shop', 'Orders']]);
+
+        $this->assertSame([['Shop', 'Orders'], ['Shop']], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
+    }
+
+    public function test_two_endpoints_with_same_tag_keep_the_full_path(): void
+    {
+        $plan = $this->map([
+            '/{tenant}/api/v1/items' => ['get' => ['tags' => ['NotProduction'], 'responses' => []]],
+            '/{tenant}/api/v1/items/{id}' => ['get' => ['tags' => ['NotProduction'], 'responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
+
+        $this->assertSame(
+            [['Tenant', 'V1', 'Not Production'], ['Tenant', 'V1', 'Not Production']],
+            array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints)
+        );
+    }
+
+    public function test_sibling_tags_with_one_endpoint_each_collapse_to_scope_folder(): void
+    {
+        $plan = $this->map([
+            '/{tenant}/api/v1/items' => ['get' => ['tags' => ['Items'], 'responses' => []]],
+            '/{tenant}/api/v1/orders' => ['get' => ['tags' => ['Orders'], 'responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
+
+        $this->assertSame(
+            [['Tenant', 'V1'], ['Tenant', 'V1']],
+            array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints)
+        );
+    }
+
+    public function test_lone_endpoint_in_document_lands_at_root(): void
+    {
+        $plan = $this->map([
+            '/api/items' => ['get' => ['tags' => ['Items'], 'responses' => []]],
+        ]);
+
+        $this->assertSame([[]], array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints));
+    }
+
+    public function test_parent_with_one_endpoint_and_child_with_two_keeps_both_folders(): void
+    {
+        $plan = $this->map([
+            '/{tenant}/api/v1/parent' => ['get' => ['tags' => ['Parent'], 'responses' => []]],
+            '/{tenant}/api/v1/parent/child' => ['get' => ['tags' => ['Parent/Child'], 'responses' => []]],
+            '/{tenant}/api/v1/parent/child/{id}' => ['get' => ['tags' => ['Parent/Child'], 'responses' => []]],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['tenant' => ['default' => '']]]]]);
+
+        // Parent has 1 direct + 2 descendants = 3, Child has 2 = both kept
+        $this->assertSame(
+            [['Tenant', 'V1', 'Parent'], ['Tenant', 'V1', 'Parent', 'Child'], ['Tenant', 'V1', 'Parent', 'Child']],
+            array_map(fn (PlannedEndpoint $e) => $e->folderPath, $plan->endpoints)
+        );
     }
 
     public function test_an_empty_security_list_means_no_auth(): void

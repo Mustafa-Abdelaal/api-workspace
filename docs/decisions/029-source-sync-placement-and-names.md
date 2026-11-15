@@ -55,3 +55,9 @@ Existing endpoints are not moved when the scope changes how new ones are placed;
 - ADR 028 §4's *Name* and *Folder* bullets are replaced by §1 and §2 above; its "folder … on create only" row in §3 holds except for §3 here.
 - The first push into a project built under ADR 028 files only *new* endpoints by the new rules; an existing project is best re-imported into a fresh one, as ADR 028 already advises for the first push.
 - The wire contract (`docs/source-sync.md` §4) stays the same: the sender sends standard OpenAPI, and the operation fields Postboy reads shrink (`summary` and `operationId` are no longer read).
+
+---
+
+## Amended 2026-11-12 (UX-sync-folder-fragmentation)
+
+A folder is now created only when the imported document places **two or more endpoints** in that folder (or in any subfolder below it). A tag with only one endpoint no longer gets its own folder; the endpoint is filed in the nearest ancestor folder that has ≥2 endpoints (or the project root). When a later push adds a second endpoint under the same tag, the folder is created and both endpoints are placed in it. Generated folders left empty by this collapse are removed (hand-made folders are never deleted). Folder placement remains source-layer (ADR 038 §2) and is written on every push; the folder structure is not part of the contract hash.

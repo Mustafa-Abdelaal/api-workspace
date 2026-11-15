@@ -6,6 +6,7 @@ use App\Models\Endpoint;
 use App\Models\EndpointExample;
 use App\Models\Environment;
 use App\Models\EnvironmentVariable;
+use App\Models\Folder;
 use App\Models\IntegrationContract;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
@@ -98,6 +99,25 @@ class OpenApiImportControllerTest extends TestCase
         $this->assertSame('acme', ProjectVariable::where('project_id', $this->project->id)->where('key', 'tenant')->value('value'));
     }
 
+    public function test_a_file_import_makes_no_folder_for_a_tag_with_one_endpoint_and_removes_the_one_it_empties(): void
+    {
+        $url = "/api/projects/{$this->project->id}/openapi-import";
+        $ok = ['responses' => ['204' => ['description' => '']]];
+        $both = ['/api/a' => ['get' => ['tags' => ['Orders'], ...$ok]], '/api/b' => ['get' => ['tags' => ['Orders'], ...$ok]]];
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($both)])->assertStatus(200);
+        $folder = Folder::where('project_id', $this->project->id)->where('name', 'Orders')->firstOrFail();
+        $a = Endpoint::where('source_key', 'GET /api/a')->firstOrFail();
+        $this->assertSame($folder->id, $a->folder_id);
+
+        $one = ['/api/a' => ['get' => ['tags' => ['Orders'], ...$ok]], '/api/b' => ['get' => ['tags' => ['Invoices'], ...$ok]]];
+        $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($one)])->assertStatus(200);
+
+        $this->assertModelMissing($folder);
+        $this->assertSame(0, Folder::where('project_id', $this->project->id)->count());
+        $this->assertSame([$a->id, null], [Endpoint::where('source_key', 'GET /api/a')->value('id'), Endpoint::where('source_key', 'GET /api/a')->value('folder_id')]);
+        $this->assertNull(Endpoint::where('source_key', 'GET /api/b')->value('folder_id'));
+    }
+
     public function test_every_placeholder_becomes_a_variable_in_every_environment(): void
     {
         $development = Environment::factory()->create(['project_id' => $this->project->id, 'name' => 'development']);
@@ -161,6 +181,13 @@ class OpenApiImportControllerTest extends TestCase
         $paths = $this->spec()['paths'];
         $paths['/{tenant}/api/v1/customers']['get']['parameters'] = [
             ['name' => 'status', 'in' => 'query', 'description' => 'Customer status', 'schema' => ['type' => 'string', 'enum' => ['active', 'blocked']]],
+        ];
+        // Add a second endpoint under the same tag so the folder is kept (UX-sync-folder-fragmentation).
+        $paths['/{tenant}/api/v1/customers/{id}'] = [
+            'get' => [
+                'tags' => ['Customers'],
+                'responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/CustomerResource']]]]],
+            ],
         ];
         $this->actingAs($this->owner)->postJson($url, ['spec' => $this->spec($paths)])->assertStatus(200);
 
@@ -380,9 +407,11 @@ class OpenApiImportControllerTest extends TestCase
     public function test_a_failed_import_into_a_new_project_leaves_no_project(): void
     {
         // A tag nested deeper than the folder limit makes the folder write fail after the project
-        // was created, inside the same transaction.
+        // was created, inside the same transaction. Two endpoints share the tag so it isn't collapsed.
         $paths = $this->spec()['paths'];
-        $paths['/api/health']['get']['tags'] = [implode('/', array_map(fn (int $i) => "L{$i}", range(1, 25)))];
+        $deepTag = implode('/', array_map(fn (int $i) => "L{$i}", range(1, 25)));
+        $paths['/api/health']['get']['tags'] = [$deepTag];
+        $paths['/api/other'] = ['get' => ['tags' => [$deepTag], 'responses' => ['204' => ['description' => '']]]];
 
         $this->actingAs($this->owner)
             ->postJson('/api/openapi-import', ['name' => 'ISupply RX', 'spec' => $this->spec($paths)])

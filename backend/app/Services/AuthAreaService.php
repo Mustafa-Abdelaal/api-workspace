@@ -164,6 +164,28 @@ class AuthAreaService extends BaseService
         ];
     }
 
+    /** The folder paths (names from the root down) of every folder a login area of the project
+     *  targets. The importer keeps an endpoint under one of them in it, so a sync never switches
+     *  the login an endpoint sends or deletes the target. @return list<list<string>> */
+    public function targetedFolderPaths(Project $project): array
+    {
+        $targeted = AuthAreaTarget::query()->where('project_id', $project->id)->whereNotNull('folder_id')->pluck('folder_id')->all();
+        if ($targeted === []) {
+            return [];
+        }
+        $folders = $project->folders()->get(['id', 'parent_id', 'name'])->keyBy('id');
+        $paths = [];
+        foreach ($targeted as $id) {
+            $path = [];
+            for ($folder = $folders->get($id); $folder !== null; $folder = $folders->get($folder->parent_id)) {
+                array_unshift($path, $folder->name);
+            }
+            $paths[] = $path;
+        }
+
+        return $paths;
+    }
+
     private function nextPosition(Project $project): int
     {
         return (int) $this->getQuery()->where('project_id', $project->id)->max('position') + 1;

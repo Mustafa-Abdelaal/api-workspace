@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuthAreaTarget;
 use App\Models\AuthLogin;
 use App\Models\Endpoint;
 use App\Models\Field;
@@ -173,10 +174,12 @@ class SyncDeletionService extends BaseService
     }
 
     /** Folders the importer created that are left with no endpoint of any kind and no subfolder, then
-     *  their parents likewise. A hand-made folder is never deleted.
+     *  their parents likewise. A hand-made folder is never deleted, and neither is one a login area
+     *  targets (deleting it would delete the target with it). Also called by the importer for
+     *  folders its moved endpoints left.
      *
      *  @param  list<string>  $folderIds */
-    private function deleteEmptyFolders(string $projectId, array $folderIds): void
+    public function deleteEmptyFolders(string $projectId, array $folderIds): void
     {
         $queue = array_unique($folderIds);
         while ($queue !== []) {
@@ -186,7 +189,8 @@ class SyncDeletionService extends BaseService
                 ->whereKey(array_pop($queue))
                 ->where('generated', true)
                 ->first();
-            if ($folder === null || $folder->endpoints()->exists() || $folder->children()->exists()) {
+            if ($folder === null || $folder->endpoints()->exists() || $folder->children()->exists()
+                || AuthAreaTarget::query()->where('folder_id', $folder->id)->exists()) {
                 continue;
             }
             $parentId = $folder->parent_id;

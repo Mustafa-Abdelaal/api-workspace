@@ -361,8 +361,9 @@ class IntegrationSyncControllerTest extends TestCase
         $this->push(['override' => false, 'spec' => $this->spec()])
             ->assertStatus(200)
             ->assertJsonPath('data.status', 'applied')
-            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 2, 'removed' => 0, 'unchanged' => 1, 'deleted' => 0, 'detached_steps' => 0])
-            ->assertJsonPath('data.changes.0', ['key' => 'GET /{}/api/v1/customers/{}', 'change' => 'changed', 'name' => 'My lookup']);
+            // Folder and name are the source layer (ADR 038 §2): putting them back is written, not a change.
+            ->assertJsonPath('data.summary', ['added' => 0, 'changed' => 0, 'removed' => 0, 'unchanged' => 3, 'deleted' => 0, 'detached_steps' => 0])
+            ->assertJsonPath('data.changes', []);
 
         $customers = Folder::where('project_id', $this->project->id)->where('name', 'Customers')->firstOrFail();
         $this->assertSame($customers->id, $show->fresh()->folder_id);
@@ -1045,8 +1046,11 @@ class IntegrationSyncControllerTest extends TestCase
     public function test_a_failed_import_rolls_back_and_is_recorded(): void
     {
         // 21 nested tag segments exceed the folder depth limit mid-import.
+        // Two endpoints share the tag so it isn't collapsed (UX-sync-folder-fragmentation).
         $paths = $this->paths();
-        $paths['/api/health']['get']['tags'] = [implode('/', array_map(fn (int $i) => "Level{$i}", range(1, 21)))];
+        $deepTag = implode('/', array_map(fn (int $i) => "Level{$i}", range(1, 21)));
+        $paths['/api/health']['get']['tags'] = [$deepTag];
+        $paths['/api/other'] = ['get' => ['tags' => [$deepTag], 'responses' => ['204' => ['description' => '']]]];
 
         $this->push(['source' => ['sha' => 'bad'], 'spec' => $this->spec($paths)])
             ->assertStatus(500)

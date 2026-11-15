@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuthArea;
+use App\Models\AuthAreaTarget;
 use App\Models\Endpoint;
 use App\Models\EndpointExample;
 use App\Models\Environment;
@@ -87,7 +89,10 @@ class SyncDeletionTest extends TestCase
     private function withGone(): array
     {
         return [
-            '/api/kept' => ['get' => ['responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/KeptResource']]]]]]],
+            '/api/kept' => ['get' => [
+                'tags' => ['Gone'],
+                'responses' => ['200' => ['description' => '', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/KeptResource']]]]]],
+            ],
             '/api/gone' => ['post' => [
                 'tags' => ['Gone'],
                 'requestBody' => ['content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/GoneRequest']]]],
@@ -207,6 +212,187 @@ class SyncDeletionTest extends TestCase
         $this->push(['/api/kept' => $this->withGone()['/api/kept']])->assertStatus(200);
 
         $this->assertModelExists($mine);
+    }
+
+    // -------------------------------------------------------------------------
+    // Single-endpoint tags make no folder (UX-sync-folder-fragmentation)
+    // -------------------------------------------------------------------------
+
+    /** `GET /api/{name}` for each name => tag (null: untagged). */
+    private function tagged(array $tags): array
+    {
+        $paths = [];
+        foreach ($tags as $name => $tag) {
+            $paths["/api/{$name}"] = ['get' => [...($tag === null ? [] : ['tags' => [$tag]]), 'responses' => ['204' => ['description' => '']]]];
+        }
+
+        return $paths;
+    }
+
+    private function folderNamed(string $name): ?Folder
+    {
+        return Folder::where('project_id', $this->project->id)->where('name', $name)->first();
+    }
+
+    public function test_a_tag_that_drops_to_one_endpoint_moves_it_to_the_root_and_removes_its_generated_folder(): void
+    {
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+        $a = $this->endpoint('GET /api/a');
+        $b = $this->endpoint('GET /api/b');
+        $this->assertSame([$folder->id, $folder->id], [$a->folder_id, $b->folder_id]);
+        $example = EndpointExample::factory()->create(['endpoint_id' => $a->id]);
+        $history = RequestHistoryEntry::factory()->create(['endpoint_id' => $a->id]);
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Invoices']))->assertStatus(200)->assertJsonPath('data.summary.deleted', 0);
+
+        $this->assertModelMissing($folder);
+        $this->assertNull($this->folderNamed('Invoices'));
+        $this->assertSame([$a->id, null], [$this->endpoint('GET /api/a')->id, $this->endpoint('GET /api/a')->folder_id]);
+        $this->assertSame([$b->id, null], [$this->endpoint('GET /api/b')->id, $this->endpoint('GET /api/b')->folder_id]);
+        $this->assertModelExists($example);
+        $this->assertModelExists($history);
+    }
+
+    public function test_a_single_endpoint_tag_goes_to_the_nearest_folder_that_holds_two(): void
+    {
+        $this->push($this->tagged(['a' => 'Shop/Orders', 'b' => 'Shop/Orders', 'c' => 'Shop/Carts']))->assertStatus(200);
+
+        $shop = $this->folderNamed('Shop');
+        $this->assertNull($this->folderNamed('Carts'));
+        $this->assertSame($shop->id, $this->endpoint('GET /api/c')->folder_id);
+        $this->assertSame($this->folderNamed('Orders')->id, $this->endpoint('GET /api/a')->folder_id);
+        $this->assertSame($shop->id, $this->folderNamed('Orders')->parent_id);
+    }
+
+    public function test_a_hand_made_folder_of_the_same_name_stays_when_its_tag_drops_to_one_endpoint(): void
+    {
+        $mine = Folder::factory()->create(['project_id' => $this->project->id, 'name' => 'Orders']);
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+        $a = $this->endpoint('GET /api/a');
+        $this->assertSame($mine->id, $a->folder_id);
+        $this->assertFalse($mine->fresh()->generated);
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => null]))->assertStatus(200);
+
+        $this->assertModelExists($mine);
+        $this->assertSame([$a->id, null], [$this->endpoint('GET /api/a')->id, $this->endpoint('GET /api/a')->folder_id]);
+        $this->assertNull($this->endpoint('GET /api/b')->folder_id);
+    }
+
+    public function test_a_tag_that_grows_from_one_endpoint_to_two_gets_its_folder_with_both_inside(): void
+    {
+        $this->push($this->tagged(['a' => 'Orders', 'b' => null]))->assertStatus(200);
+        $a = $this->endpoint('GET /api/a');
+        $b = $this->endpoint('GET /api/b');
+        $this->assertNull($this->folderNamed('Orders'));
+        $this->assertSame([null, null], [$a->folder_id, $b->folder_id]);
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+
+        $folder = $this->folderNamed('Orders');
+        $this->assertTrue($folder->generated);
+        $this->assertSame([$a->id, $folder->id], [$this->endpoint('GET /api/a')->id, $this->endpoint('GET /api/a')->folder_id]);
+        $this->assertSame([$b->id, $folder->id], [$this->endpoint('GET /api/b')->id, $this->endpoint('GET /api/b')->folder_id]);
+    }
+
+    public function test_a_folder_a_login_area_targets_is_kept_with_its_endpoint_and_its_target(): void
+    {
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+        $area = AuthArea::factory()->create(['project_id' => $this->project->id, 'name' => 'Tenant API']);
+        $target = AuthAreaTarget::query()->create(['auth_area_id' => $area->id, 'project_id' => $this->project->id, 'folder_id' => $folder->id]);
+
+        // `Orders` would hold one endpoint: without the target `a` would leave and the folder go.
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Invoices']))->assertStatus(200);
+
+        $this->assertModelExists($folder);
+        $this->assertModelExists($target);
+        $this->assertSame($folder->id, $this->endpoint('GET /api/a')->folder_id);
+        $this->assertNull($this->endpoint('GET /api/b')->folder_id);
+
+        // Nothing is left in it, and the target still holds the folder.
+        $this->push($this->tagged(['a' => null, 'b' => null]))->assertStatus(200);
+        $this->assertModelExists($folder);
+        $this->assertModelExists($target);
+    }
+
+    public function test_deleting_the_last_endpoint_of_a_targeted_folder_keeps_the_folder_and_its_target(): void
+    {
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders', 'c' => null]))->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+        $area = AuthArea::factory()->create(['project_id' => $this->project->id, 'name' => 'Tenant API']);
+        $target = AuthAreaTarget::query()->create(['auth_area_id' => $area->id, 'project_id' => $this->project->id, 'folder_id' => $folder->id]);
+
+        $this->push($this->tagged(['c' => null]))->assertStatus(200)->assertJsonPath('data.summary.deleted', 2);
+
+        $this->assertModelExists($folder);
+        $this->assertModelExists($target);
+    }
+
+    public function test_a_folder_holding_a_members_local_only_row_stays_when_the_shared_endpoints_leave(): void
+    {
+        $member = User::factory()->create();
+        ProjectMember::factory()->backend()->create(['project_id' => $this->project->id, 'user_id' => $member->id]);
+        IntegrationUserToken::factory()->create(['project_integration_id' => $this->integration->id, 'user_id' => $member->id, 'token_hash' => hash('sha256', self::PERSONAL)]);
+        $this->push($this->tagged(['l1' => 'Orders', 'l2' => 'Orders']), token: self::PERSONAL)->assertStatus(200);
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+        $this->assertSame([$folder->id, $folder->id], [$this->endpoint('GET /api/a')->folder_id, $this->endpoint('GET /api/l1')->folder_id]);
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => null]))->assertStatus(200);
+
+        $this->assertModelExists($folder);
+        $this->assertNull($this->endpoint('GET /api/a')->folder_id);
+        $this->assertSame($folder->id, $this->endpoint('GET /api/l1')->folder_id);
+    }
+
+    public function test_a_refused_push_rolls_the_folder_moves_back_with_the_deletions(): void
+    {
+        $paths = $this->tagged(['a' => 'Orders', 'b' => 'Orders']);
+        $paths += $this->items(14);
+        $this->push($paths)->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Invoices']))->assertStatus(409);
+
+        $this->assertModelExists($folder);
+        $this->assertSame([$folder->id, $folder->id], [$this->endpoint('GET /api/a')->folder_id, $this->endpoint('GET /api/b')->folder_id]);
+        $this->assertSame(16, Endpoint::where('project_id', $this->project->id)->count());
+    }
+
+    public function test_a_dry_run_keeps_the_folder_a_move_would_empty(): void
+    {
+        $this->push($this->tagged(['a' => 'Orders', 'b' => 'Orders']))->assertStatus(200);
+        $folder = $this->folderNamed('Orders');
+
+        $this->push($this->tagged(['a' => 'Orders', 'b' => null]), ['dry_run' => true])->assertStatus(200)->assertJsonPath('data.status', 'dry_run');
+
+        $this->assertModelExists($folder);
+        $this->assertSame($folder->id, $this->endpoint('GET /api/b')->folder_id);
+    }
+
+    public function test_a_personal_push_collapses_its_own_folders_and_leaves_shared_rows_where_they_are(): void
+    {
+        $member = User::factory()->create();
+        ProjectMember::factory()->backend()->create(['project_id' => $this->project->id, 'user_id' => $member->id]);
+        IntegrationUserToken::factory()->create(['project_integration_id' => $this->integration->id, 'user_id' => $member->id, 'token_hash' => hash('sha256', self::PERSONAL)]);
+        $this->push($this->tagged(['s1' => 'Shared', 's2' => 'Shared']))->assertStatus(200);
+        $shared = $this->folderNamed('Shared');
+        $this->push($this->tagged(['l1' => 'Mine', 'l2' => 'Mine']), token: self::PERSONAL)->assertStatus(200);
+        $mineFolder = $this->folderNamed('Mine');
+        $l1 = $this->endpoint('GET /api/l1');
+        $this->assertSame($mineFolder->id, $l1->folder_id);
+        $this->assertNotNull($l1->local_owner_id);
+
+        // Its document now has one `Mine` endpoint, and files the shared ones under no tag at all.
+        $this->push($this->tagged(['l1' => 'Mine', 'l2' => null, 's1' => null, 's2' => null]), token: self::PERSONAL)->assertStatus(200);
+
+        $this->assertModelMissing($mineFolder);
+        $this->assertSame([$l1->id, null], [$this->endpoint('GET /api/l1')->id, $this->endpoint('GET /api/l1')->folder_id]);
+        $this->assertModelExists($shared);
+        $this->assertSame([$shared->id, $shared->id], [$this->endpoint('GET /api/s1')->folder_id, $this->endpoint('GET /api/s2')->folder_id]);
+        $this->assertNull($this->endpoint('GET /api/s1')->local_owner_id);
     }
 
     public function test_a_dry_run_lists_deletions_and_detached_steps_and_keeps_everything(): void
