@@ -270,8 +270,9 @@ Examples as a deliberate exception (no role restriction at all).
 ## 7. Environments & Variables
 
 Open the **Variables panel** via the braces icon in the top bar. It opens on the **Global** tab. That's
-empty at first, apart from a note that everything on this tab is private to your account, plus an
-empty **Your overrides** section for the selected project (more on that
+empty at first, apart from a lock and **Only you** (hover it: everything on this tab is private to
+your account), plus an empty **My values for this project** section, reading **None yet**, for the
+selected project (more on that
 [below](#your-own-overrides)):
 
 ![The Variables panel's Global tab: a lock-icon note reading "Private to your account and synced across the web and desktop apps. Teammates never see these," an empty "No global variables yet" message with an Add Variable button, and below it an empty "Your overrides · Fleet Telemetry API" section explaining what an override is, with an Override a shared variable button](images/project-management/24-variables-panel-global-empty.png)
@@ -380,7 +381,7 @@ project's shared variables:
 
 ![The Global tab with a new row whose name field contains "{{", and a dropdown under it headed "Environment" listing "timeout 5" and "token" with its shared value](images/project-management/37-override-picker.png)
 
-Pick **token**. The row moves down into **Your overrides · Fleet Telemetry API**, and its value field is
+Pick **token**. The row moves down into **My values for this project**, and its value field is
 focused so you can paste your own token. It saves when you click away, masked like any other
 secret-looking value:
 
@@ -431,7 +432,7 @@ environments** if you click that first. Clearing the field, or **remove**, delet
 
 ![Hovering over a "{{timeout}}" chip in a header value field: a popover showing "timeout = 5", Local / All environments toggle buttons, and an empty "Your value for Local…" field](images/project-management/35-session-override-hover.png)
 
-The saved value shows up in **Your overrides** with its environment, and the chip resolves to it right away:
+The saved value shows up in **My values for this project** with its environment, and the chip resolves to it right away:
 
 ![The same popover now showing "timeout = 2" after saving your value for Local, with a "remove" link below the field](images/project-management/36-session-override-set.png)
 

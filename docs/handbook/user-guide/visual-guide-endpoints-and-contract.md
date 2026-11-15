@@ -241,8 +241,9 @@ type, required/nullable, a default, an example, allowed enum values, a descripti
 
 ### Extracting a Resource from a real response
 
-Instead of typing a shape by hand, click **Save as Resource** on a real JSON response (in the "Save this
-response shape as your contract?" banner, or in the response header once that banner is dismissed). The dialog shows
+Instead of typing a shape by hand, click **Use this response** on a real JSON response (a small button in the endpoint's summary card,
+beside "Response Resource: None linked"; once the endpoint has a Resource it is the **Save as Resource**
+icon in the response header). The dialog shows
 every top-level field pre-selected, and — critically — lets you decide what happens to each *nested*
 object or array individually:
 
