@@ -82,5 +82,7 @@ export function useHistoryAuth(tab: WorkspaceTab, endpoint: Endpoint | undefined
     /** The environments' origins the login may go to; empty until the environments have settled. */
     environmentOrigins: hostsSettled ? environmentOrigins : [],
     hostsSettled,
+    /** The login name the History row was recorded with, or `null` when the row predates it or sent none. */
+    recordedLoginName: recorded?.loginName ?? null,
   }
 }

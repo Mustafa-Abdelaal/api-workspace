@@ -9,6 +9,7 @@ import type { useHistoryAuth } from '@/hooks/useHistoryAuth'
 import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
 import { AuthPanel } from './AuthPanel'
 import { InheritedLoginMenu } from './InheritedLoginMenu'
+import { RecordedLoginMismatch } from './RecordedLoginMismatch'
 
 interface HistoryAuthPanelProps {
   tab: WorkspaceTab
@@ -27,7 +28,7 @@ export function HistoryAuthPanel({ tab, endpoint, auth }: HistoryAuthPanelProps)
   const name = useId()
   const authDraft = useUIStore((s) => s.authDrafts[tab.id])
   const setAuthDraft = useUIStore((s) => s.setAuthDraft)
-  const { mode, setMode, loginAvailable, loginBlockedByAddress, inherited } = auth
+  const { mode, setMode, loginAvailable, loginBlockedByAddress, inherited, recordedLoginName } = auth
   // The final address (after interpolation and session overrides) can still be one the login may not go to.
   const heldBack = useChangeMarks()?.loginHeldBack ?? false
 
@@ -95,6 +96,14 @@ export function HistoryAuthPanel({ tab, endpoint, auth }: HistoryAuthPanelProps)
               ? <InheritedLoginMenu projectId={tab.projectId} areaId={inherited.area.id} label={inherited.label} />
               : <span className="font-medium text-foreground">{inherited.label}</span>}
           </span>
+        )}
+        {mode === 'login' && loginAvailable && !heldBack && endpoint.auth_type === 'inherit' && inherited.label && inherited.area && (
+          <RecordedLoginMismatch
+            projectId={tab.projectId}
+            areaId={inherited.area.id}
+            recordedName={recordedLoginName}
+            activeName={inherited.login?.name ?? null}
+          />
         )}
         {mode === 'login' && (!loginAvailable || heldBack) && (
           <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400" title={notSentHint}>

@@ -134,6 +134,22 @@ describe('WorkspacePage — History tab, where Send goes and which credential it
     expect(screen.getAllByRole('tab', { name: /^Auth.*changed from the recording/ }).length).toBeGreaterThan(0)
   })
 
+  it('shows Use Buyer on the Auth tab when the row was recorded as Buyer with Seller active', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    expect(screen.getByRole('button', { name: 'Use Buyer' })).toBeInTheDocument()
+    expect(screen.getByTitle('Recorded with Buyer')).toBeInTheDocument()
+  })
+
+  it('hides the recorded-login marker on My own token and No auth', async () => {
+    const user = userEvent.setup()
+    await renderAndOpen(user)
+    await openAuthTab(user)
+    await user.click(screen.getByRole('radio', { name: 'No auth' }))
+    expect(screen.queryByRole('button', { name: 'Use Buyer' })).not.toBeInTheDocument()
+  })
+
   it('opens sending to the recorded address, with the current login in place of the credential History hid', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
