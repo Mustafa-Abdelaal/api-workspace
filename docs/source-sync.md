@@ -111,7 +111,7 @@ The sync code is one of two kinds (ADR 037 §2), told apart by its prefix:
 
 ### Operation fields Postboy reads (standard OpenAPI)
 
-Postboy maps only standard OpenAPI (ADR 028 §4): the folder is the path's scope (server variables, then a version such as `v1`; a literal `api` is dropped) followed by `tags[0]` (`/` separates nested folders), the endpoint name comes from the method and path alone (ADR 029; `summary` and `operationId` are not read), and it also reads `description`, `security` (`[]` means no auth), `parameters` (`in: path` and `in: query`), `requestBody` and the first 2xx response. Header parameters and 4xx/5xx responses are ignored.
+Postboy maps only standard OpenAPI (ADR 028 §4): the folder is the path's scope (server variables, then a version such as `v1`; a literal `api` is dropped) followed by `tags[0]` (`/` separates nested folders; ADR 029's 2026-11-12 amendment: a folder is made only when the imported document puts two or more endpoints in it or in a folder below it, otherwise the endpoint goes into the nearest ancestor folder that does, or the project root, and a folder that a login area targets is kept), the endpoint name comes from the method and path alone (ADR 029; `summary` and `operationId` are not read), and it also reads `description`, `security` (`[]` means no auth), `parameters` (`in: path` and `in: query`), `requestBody` and the first 2xx response. Header parameters and 4xx/5xx responses are ignored.
 
 ### The `x-postboy` extensions (optional; Postboy ignores them)
 

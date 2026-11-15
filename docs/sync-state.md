@@ -3,6 +3,13 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-15 (Search everywhere commands, workflow dry-run chain, called-URL line, sync folder fragmentation): NOT advanced,
+     still a3217fd. This pass wrote the README, handbook, ADR 029, source-sync, backlog, priorities, features, feedback and
+     stale-screenshots edits for 3283f51a + 19c37f35 (UX-search-everywhere-commands, UX-search-word-order,
+     UX-postman-shortcut-map), ddb866f8 (UX-workflow-dryrun-chain), bd9a439e (UX-env-switch-stale-response-b) and 638d7c4a
+     (UX-sync-folder-fragmentation). The value stays because a3217fd..HEAD is 141 commits (the sync bookmark was not moved
+     since 2026-11-02), and most of the commits between carry their own "Update the docs for ..." commits that this pass did
+     not re-check: advance it only after a pass that diffs a3217fd..bd9a439e. -->
 <!-- 2026-11-02 (VAR-SECRET-FLAG): advanced 239703e..a3217fd; every code commit in the range carries its own Docs: line
      (the one "none" is the Docker image change, no user-visible effect). The Secret switch commit on top carries its
      own README (Variables panel bullet, Workflow "Credentials stay masked"), user and technical project-management
