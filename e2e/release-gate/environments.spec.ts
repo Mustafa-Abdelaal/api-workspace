@@ -69,15 +69,14 @@ test.describe('Environment rename', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
 
-    // Name is an inline input within the env row; the row's Activate toggle is labelled
-    // with the saved name, so it only changes once the rename has persisted.
-    const nameInput = page
-      .getByRole('button', { name: `Activate ${originalName}` })
-      .locator('..')
-      .getByLabel('Environment name');
+    // The name is plain text until a double-click opens the name field; the row's Activate toggle
+    // is labelled with the saved name, so it only changes once the rename has persisted.
+    const row = page.getByRole('button', { name: `Activate ${originalName}` }).locator('..');
+    await row.getByText(originalName, { exact: true }).dblclick();
+    const nameInput = row.getByLabel('Environment name');
     const newName = uniqueName('RenamedEnv');
     await nameInput.fill(newName);
-    await nameInput.blur();
+    await nameInput.press('Enter');
 
     await expect(page.getByRole('button', { name: `Activate ${newName}` })).toBeVisible();
     await expect(page.getByRole('button', { name: `Activate ${originalName}` })).toHaveCount(0);
@@ -184,7 +183,8 @@ test.describe('Environment deletion', () => {
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
 
-    await page.getByRole('button', { name: `Delete environment ${envName}` }).click();
+    await page.getByRole('button', { name: `Actions for ${envName}` }).click();
+    await page.getByRole('menuitem', { name: 'Delete' }).click();
     await page.getByRole('dialog', { name: 'Delete environment' }).getByRole('button', { name: 'Delete' }).click();
 
     await expect(page.getByRole('button', { name: `Activate ${envName}` })).toHaveCount(0);

@@ -37,6 +37,12 @@ function mockProject(myRole: ProjectRole | null): Project {
   }
 }
 
+/** An environment row's "…" menu: Delete lives there, and still asks to confirm. */
+async function deleteEnvironmentViaMenu(user: ReturnType<typeof userEvent.setup>, environmentName: string) {
+  await user.click(screen.getByRole('button', { name: `Actions for ${environmentName}` }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+}
+
 function renderPanel() {
   return renderWithProviders(<GlobalVariablesPanel />)
 }
@@ -105,11 +111,15 @@ describe('GlobalVariablesPanel', () => {
     expect(await screen.findByText('No global variables yet. Add one below.')).toBeInTheDocument()
   })
 
-  it('discloses that Global variables are private to the account and synced across apps', () => {
+  it('says Global variables are "Only you", with the account and sync details in its tooltip', () => {
     renderPanel()
-    expect(
-      screen.getByText(/private to your account and synced across the web and desktop apps.*teammates never/i),
-    ).toBeInTheDocument()
+    const trigger = screen.getByText('Only you')
+    // The sentence reaches keyboard and screen-reader users through the trigger's description.
+    const describedBy = trigger.getAttribute('aria-describedby')
+    expect(describedBy).toBeTruthy()
+    expect(document.getElementById(describedBy as string)).toHaveTextContent(
+      /private to your account and synced between the web and desktop apps.*teammates never/i,
+    )
   })
 
   it('adds a pending global variable row when Add Variable is clicked', async () => {
@@ -180,25 +190,31 @@ describe('GlobalVariablesPanel', () => {
       useUIStore.setState({ selectedProjectId: 'proj-1' })
     }
 
-    it('shows an empty overrides section for the selected project explaining the {{ trigger', async () => {
+    it('shows an empty overrides section as just "None yet" under "My values for this project", with no shortcuts line', async () => {
       useSharedVariables()
       renderPanel()
 
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
-      expect(within(section).getByText(/None yet/)).toBeInTheDocument()
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
+      expect(within(section).getByText('My values for this project')).toBeInTheDocument()
+      expect(within(section).getByText('None yet')).toBeInTheDocument()
+      // The explanation is also readable text for screen readers, not only a hover title.
+      expect(within(section).getByText(/An override is your own value for one of this project's shared variables/)).toHaveClass('sr-only')
+      expect(within(section).queryByText(/swaps one of this project/)).not.toBeInTheDocument()
+      expect(screen.queryByText(/Shortcuts:/)).not.toBeInTheDocument()
+      expect(within(section).getByRole('button', { name: 'Override a shared variable' })).toBeInTheDocument()
     })
 
     it('does not show an overrides section when no project is selected', async () => {
       renderPanel()
       await screen.findByText('No global variables yet. Add one below.')
-      expect(screen.queryByRole('region', { name: /Your overrides/ })).not.toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: /My values for/ })).not.toBeInTheDocument()
     })
 
     it('typing {{ in a new variable name lists the project\'s shared variables, and picking one creates a private override', async () => {
       const user = userEvent.setup()
       useSharedVariables()
       renderPanel()
-      await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(screen.getByRole('button', { name: /add variable/i }))
       await user.type(screen.getByLabelText('Variable name'), '{{{{')
@@ -215,7 +231,7 @@ describe('GlobalVariablesPanel', () => {
         ]),
       )
       // Became an override row, not a global variable.
-      const section = screen.getByRole('region', { name: 'Your overrides for Test Project' })
+      const section = screen.getByRole('region', { name: 'My values for Test Project' })
       expect(await within(section).findByText('username')).toBeInTheDocument()
       expect(mockGlobalVariables).toHaveLength(0)
       expect(screen.queryByText('No global variables yet. Add one below.')).toBeInTheDocument()
@@ -225,7 +241,7 @@ describe('GlobalVariablesPanel', () => {
       const user = userEvent.setup()
       useSharedVariables()
       renderPanel()
-      await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(screen.getByRole('button', { name: /add variable/i }))
       const name = screen.getByLabelText('Variable name')
@@ -246,7 +262,7 @@ describe('GlobalVariablesPanel', () => {
       useSharedVariables()
       setMockVariableOverrides('proj-1', [{ key: 'username', value: 'me@example.com' }])
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await within(section).findByText('username')
 
       await user.click(screen.getByRole('button', { name: /add variable/i }))
@@ -262,7 +278,7 @@ describe('GlobalVariablesPanel', () => {
       useSharedVariables()
       setMockVariableOverrides('proj-1', [{ key: 'region', value: 'eu-1' }])
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       const valueInput = await within(section).findByDisplayValue('eu-1')
 
       await user.clear(valueInput)
@@ -279,7 +295,7 @@ describe('GlobalVariablesPanel', () => {
       setMockVariableOverrides('proj-1', [{ key: 'legacy_key', value: 'x' }])
       renderPanel()
 
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await within(section).findByText('legacy_key')
       expect(within(section).getByTitle(/No shared variable named "legacy_key"/)).toBeInTheDocument()
     })
@@ -292,7 +308,7 @@ describe('GlobalVariablesPanel', () => {
         { key: 'password', value: 'staging-pass', environment_id: 'env-1' },
       ])
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       const passwordScope = await within(section).findByRole('combobox', { name: 'Where your password applies' })
       expect(passwordScope).toHaveTextContent('Staging')
@@ -314,7 +330,7 @@ describe('GlobalVariablesPanel', () => {
       renderPanel()
 
       await user.click(screen.getByRole('tab', { name: 'Project' }))
-      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
       await user.click(screen.getByRole('button', { name: 'Expand' }))
 
       await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
@@ -329,7 +345,7 @@ describe('GlobalVariablesPanel', () => {
       renderPanel()
 
       await user.click(screen.getByRole('tab', { name: 'Project' }))
-      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
       await user.click(screen.getByRole('button', { name: 'Expand' }))
 
       await waitFor(() => expect(screen.getByDisplayValue('username')).toBeInTheDocument())
@@ -341,7 +357,7 @@ describe('GlobalVariablesPanel', () => {
       useSharedVariables()
       useUIStore.setState({ activeEnvironmentId: 'env-1' })
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
       const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
@@ -380,7 +396,7 @@ describe('GlobalVariablesPanel', () => {
       )
       useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
       const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
@@ -392,7 +408,7 @@ describe('GlobalVariablesPanel', () => {
       const user = userEvent.setup()
       useSharedVariables()
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
       const listbox = await screen.findByRole('listbox', { name: 'Shared variables' })
@@ -415,7 +431,7 @@ describe('GlobalVariablesPanel', () => {
       )
       useUIStore.setState({ activeEnvironmentId: 'env-local' })
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
       expect(await screen.findByText(/Applies in/)).toHaveTextContent('Applies in All environments, for you only')
@@ -430,7 +446,7 @@ describe('GlobalVariablesPanel', () => {
         ),
       )
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       const trigger = within(section).getByRole('button', { name: 'Override a shared variable' })
 
       await user.click(trigger)
@@ -445,7 +461,7 @@ describe('GlobalVariablesPanel', () => {
       useSharedVariables()
       useUIStore.setState({ activeEnvironmentId: 'env-1' })
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
       await user.click(within(await screen.findByRole('listbox', { name: 'Shared variables' })).getByText('username'))
@@ -465,7 +481,7 @@ describe('GlobalVariablesPanel', () => {
       useSharedVariables()
       setMockVariableOverrides('proj-1', [{ key: 'username', value: 'me@example.com' }])
       renderPanel()
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await within(section).findByDisplayValue('me@example.com')
 
       await user.click(within(section).getByRole('button', { name: 'Override a shared variable' }))
@@ -481,7 +497,7 @@ describe('GlobalVariablesPanel', () => {
       renderPanel()
 
       await user.click(screen.getByRole('tab', { name: 'Project' }))
-      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
       await user.click(screen.getByRole('button', { name: 'Expand' }))
       await user.click(await screen.findByRole('button', { name: 'Use my own value for username' }))
 
@@ -491,7 +507,7 @@ describe('GlobalVariablesPanel', () => {
         ]),
       )
       expect(screen.getByRole('tab', { name: 'Global' })).toHaveAttribute('aria-selected', 'true')
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
     })
 
@@ -522,12 +538,12 @@ describe('GlobalVariablesPanel', () => {
       renderPanel()
 
       await user.click(screen.getByRole('tab', { name: 'Project' }))
-      await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+      await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
       await user.click(screen.getByRole('button', { name: 'Expand' }))
       await user.click(await screen.findByRole('button', { name: 'Overridden by you: go to your username' }))
 
       expect(screen.getByRole('tab', { name: 'Global' })).toHaveAttribute('aria-selected', 'true')
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await waitFor(() => expect(within(section).getByDisplayValue('me-everywhere')).toHaveFocus())
       expect(mockVariableOverrides).toHaveLength(2)
     })
@@ -944,8 +960,8 @@ describe('GlobalVariablesPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
 
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
-    expect(screen.getByDisplayValue('Staging')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
+    expect(screen.getByText('Staging')).toBeInTheDocument()
   })
 
   // ── Environment comparison (2026-08-20 UX audit P2-11 remainder) ──────────
@@ -1012,32 +1028,106 @@ describe('GlobalVariablesPanel', () => {
     expect((capturedBody as { name: string }).name).toBe('Environment 1')
   })
 
-  it('renaming an environment fires an update mutation', async () => {
+  /** Opens the Project tab with one environment "Local" whose rename request is captured. */
+  async function openLocalEnvironment() {
     const user = userEvent.setup()
-    let capturedBody: unknown = null
+    const captured: { body: unknown } = { body: null }
     server.use(
       http.get(`${API}/projects/proj-1/environments`, () =>
         HttpResponse.json({ data: [makeEnv('env-1', 'Local')] }),
       ),
       http.put(`${API}/environments/env-1`, async ({ request }) => {
-        capturedBody = await request.json()
+        captured.body = await request.json()
         return HttpResponse.json({ data: makeEnv('env-1', 'Production') })
       }),
     )
-
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
-
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
+    return { user, captured }
+  }
 
-    const input = screen.getByDisplayValue('Local')
+  async function typeNewName(user: ReturnType<typeof userEvent.setup>, name: string) {
+    const input = await screen.findByRole('textbox', { name: 'Environment name' })
+    await user.clear(input)
+    await user.type(input, name)
+    await user.keyboard('{Enter}')
+  }
+
+  it('the name is plain text until you rename: no always-live name field', async () => {
+    await openLocalEnvironment()
+    expect(screen.queryByRole('textbox', { name: 'Environment name' })).not.toBeInTheDocument()
+  })
+
+  it('double-clicking the name renames an environment', async () => {
+    const { user, captured } = await openLocalEnvironment()
+    await user.dblClick(screen.getByText('Local'))
+    await typeNewName(user, 'Production')
+    await waitFor(() => expect((captured.body as { name: string } | null)?.name).toBe('Production'))
+  })
+
+  it('F2 on the row renames an environment', async () => {
+    const { user, captured } = await openLocalEnvironment()
+    screen.getByRole('button', { name: 'Activate Local' }).focus()
+    await user.keyboard('{F2}')
+    await typeNewName(user, 'Production')
+    await waitFor(() => expect((captured.body as { name: string } | null)?.name).toBe('Production'))
+  })
+
+  it('Rename in the … menu renames an environment', async () => {
+    const { user, captured } = await openLocalEnvironment()
+    await user.click(screen.getByRole('button', { name: 'Actions for Local' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    await typeNewName(user, 'Production')
+    await waitFor(() => expect((captured.body as { name: string } | null)?.name).toBe('Production'))
+  })
+
+  it('focus returns to the row\'s … menu button after a rename ends with Enter or Escape', async () => {
+    const { user } = await openLocalEnvironment()
+    const menuButton = screen.getByRole('button', { name: 'Actions for Local' })
+    screen.getByRole('button', { name: 'Activate Local' }).focus()
+    await user.keyboard('{F2}')
+    await user.keyboard('{Enter}')
+    await waitFor(() => expect(menuButton).toHaveFocus())
+
+    await user.dblClick(screen.getByText('Local'))
+    await screen.findByRole('textbox', { name: 'Environment name' })
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(menuButton).toHaveFocus())
+  })
+
+  it('Escape while renaming keeps the old name and sends nothing', async () => {
+    const { user, captured } = await openLocalEnvironment()
+    await user.dblClick(screen.getByText('Local'))
+    const input = await screen.findByRole('textbox', { name: 'Environment name' })
     await user.clear(input)
     await user.type(input, 'Production')
-    await user.tab()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Environment name' })).not.toBeInTheDocument())
+    expect(screen.getByText('Local')).toBeInTheDocument()
+    expect(captured.body).toBeNull()
+  })
 
-    await waitFor(() => expect(capturedBody).not.toBeNull())
-    expect((capturedBody as { name: string }).name).toBe('Production')
+  it('a click on the row opens the environment; the circle says active and production shows PROD', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Local'), makeEnv('env-2', 'production')] }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
+
+    expect(screen.getByText('PROD')).toBeInTheDocument()
+    expect(screen.getByText('active')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Deactivate Local' })).toHaveAttribute('title', expect.stringMatching(/active environment/))
+    expect(screen.getByRole('button', { name: 'Activate production' })).toHaveAttribute('title', expect.stringMatching(/Make production the active environment/))
+
+    await user.click(screen.getByText('production'))
+    expect(await screen.findByRole('region', { name: 'Variables in production' })).toBeInTheDocument()
   })
 
   it('Delete button shows a confirmation dialog without immediately firing the mutation', async () => {
@@ -1057,8 +1147,8 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+    await deleteEnvironmentViaMenu(user, 'Staging')
 
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
     expect(screen.getByText(/Delete environment.*Staging.*This will also delete all its variables/s)).toBeInTheDocument()
@@ -1077,8 +1167,8 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+    await deleteEnvironmentViaMenu(user, 'Staging')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -1086,7 +1176,7 @@ describe('GlobalVariablesPanel', () => {
     await waitFor(() =>
       expect(screen.queryByRole('heading', { name: 'Delete environment' })).not.toBeInTheDocument(),
     )
-    expect(screen.getByDisplayValue('Staging')).toBeInTheDocument()
+    expect(screen.getByText('Staging')).toBeInTheDocument()
   })
 
   it('Confirming the dialog fires the delete mutation', async () => {
@@ -1106,8 +1196,8 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+    await deleteEnvironmentViaMenu(user, 'Staging')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
@@ -1127,8 +1217,8 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
-    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
+    await deleteEnvironmentViaMenu(user, 'Staging')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
@@ -1146,7 +1236,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
@@ -1163,7 +1253,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
 
     const toggle = screen.getByRole('button', { name: 'Expand' })
     toggle.focus()
@@ -1191,7 +1281,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByDisplayValue('base_url')).toBeInTheDocument())
@@ -1216,7 +1306,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
@@ -1234,7 +1324,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('staging')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('staging')).toBeInTheDocument())
     expect(screen.queryByDisplayValue('local')).not.toBeInTheDocument()
     expect(screen.getByText('(private)')).toBeInTheDocument()
   })
@@ -1250,7 +1340,8 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await user.click(await screen.findByRole('button', { name: 'Delete environment local' }))
+    await screen.findByRole('button', { name: 'Actions for local' })
+    await deleteEnvironmentViaMenu(user, 'local')
 
     expect(screen.getByText(/Delete your private environment.*local.*endpoints and Resources only your pushes have/s)).toBeInTheDocument()
   })
@@ -1274,7 +1365,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('staging')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('staging')).toBeInTheDocument())
     expect(screen.getByText(text)).toHaveAttribute('title', expect.stringContaining('24 hours after your last push'))
     // A shared environment never expires, so it carries no note.
     expect(screen.getAllByText(/expires/)).toHaveLength(1)
@@ -1294,7 +1385,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
 
@@ -1363,7 +1454,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getAllByRole('button', { name: /add variable/i }).length).toBeGreaterThan(0))
     // Only the environment's own "Add Variable" button matches (the Project tab's is "Add Project Variable").
@@ -1397,7 +1488,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     expect(screen.getByRole('tab', { name: 'Project' })).toHaveAttribute('aria-selected', 'true')
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     // The active environment (env-1/Local), not the first one in the list, is the one
     // auto-expanded and pre-filled — matches what the error's "select an environment
     // that defines it" copy actually means: the one already governing this project.
@@ -1428,7 +1519,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     expect(useUIStore.getState().selectedProjectId).toBe('proj-1')
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     // Async: the pre-fill waits for env-1's own variable list to finish loading first —
     // see EnvVariables's prefill effect.
     await waitFor(() =>
@@ -1528,7 +1619,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^add variable$/i }).length).toBeGreaterThan(0))
     // Only the environment's own "Add Variable" button matches (the Project tab's is "Add Project Variable").
@@ -1583,7 +1674,7 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getAllByRole('button', { name: 'Expand' })[0])
     await waitFor(() => expect(screen.getByDisplayValue('host')).toBeInTheDocument())
     const remove = screen.getByRole('button', { name: 'Remove host from every environment' })
@@ -1678,11 +1769,11 @@ describe('GlobalVariablesPanel', () => {
     renderPanel()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Staging')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Staging')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getByText('No variables yet.')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'Delete environment Staging' }))
+    await deleteEnvironmentViaMenu(user, 'Staging')
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Delete environment' })).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Delete' }))
 
@@ -1708,7 +1799,7 @@ describe('GlobalVariablesPanel', () => {
     expect(screen.queryByDisplayValue('env_key')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     // Environment tab shows env_key only
@@ -1734,7 +1825,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByDisplayValue('auth_token')).toBeInTheDocument())
@@ -1761,7 +1852,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByDisplayValue('pin')).toBeInTheDocument())
@@ -1782,7 +1873,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByDisplayValue('42')).toBeInTheDocument())
@@ -1810,7 +1901,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getAllByRole('button', { name: 'Secret: pin' })).toHaveLength(2))
@@ -1850,7 +1941,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
     await waitFor(() => expect(screen.getByDisplayValue('4821')).toBeInTheDocument())
 
@@ -1872,7 +1963,7 @@ describe('GlobalVariablesPanel', () => {
     useUIStore.setState({ selectedProjectId: 'proj-1' })
     renderPanel()
     await user.click(screen.getByRole('tab', { name: 'Project' }))
-    await waitFor(() => expect(screen.getByDisplayValue('Local')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Local')).toBeInTheDocument())
     await user.click(screen.getByRole('button', { name: 'Expand' }))
 
     await waitFor(() => expect(screen.getByDisplayValue('https://api.example.com')).toBeInTheDocument())
@@ -1908,7 +1999,10 @@ describe('GlobalVariablesPanel', () => {
       expect(screen.queryByDisplayValue('Staging')).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^add variable$/i })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /add project variable/i })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: /delete environment/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Actions for Staging' })).not.toBeInTheDocument()
+      // No double-click rename either.
+      await user.dblClick(screen.getByText('Staging'))
+      expect(screen.queryByRole('textbox', { name: 'Environment name' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /add environment/i })).not.toBeInTheDocument()
       // Project variable shows as text (read-only), not an input
       expect(await screen.findByText('apiKey')).toBeInTheDocument()
@@ -1995,7 +2089,7 @@ describe('GlobalVariablesPanel', () => {
           { key: 'db_password', environment_id: 'env-1' },
         ]),
       )
-      const section = await screen.findByRole('region', { name: 'Your overrides for Test Project' })
+      const section = await screen.findByRole('region', { name: 'My values for Test Project' })
       await waitFor(() => expect(within(section).getByRole('combobox', { name: 'Variable value' })).toHaveFocus())
     })
   })
