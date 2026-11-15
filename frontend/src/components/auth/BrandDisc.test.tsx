@@ -85,4 +85,98 @@ describe('BrandDisc', () => {
     rerender(<BrandDisc theme="dark" onToggleTheme={vi.fn()} failedAttempts={2} />)
     expect(disc.className).toContain('animate-[disc-dim-again_1.5s_ease-in-out]')
   })
+
+  describe('holding the portal (the Sharingan trigger)', () => {
+    it('calls onHold after about 1.3s, fills a red ring meanwhile, and the release does not switch the theme', () => {
+      vi.useFakeTimers()
+      const onHold = vi.fn()
+      const onToggleTheme = vi.fn()
+      render(<BrandDisc theme="dark" onToggleTheme={onToggleTheme} onHold={onHold} />)
+      const disc = screen.getByTestId('brand-disc')
+      fireEvent.pointerDown(disc)
+      expect(screen.getByTestId('disc-hold-ring')).toBeInTheDocument()
+      act(() => {
+        vi.advanceTimersByTime(1299)
+      })
+      expect(onHold).not.toHaveBeenCalled()
+      act(() => {
+        vi.advanceTimersByTime(2)
+      })
+      expect(onHold).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('disc-hold-ring')).not.toBeInTheDocument()
+      fireEvent.pointerUp(disc)
+      fireEvent.click(disc)
+      expect(onToggleTheme).not.toHaveBeenCalled()
+      // The next short click switches the theme again.
+      fireEvent.pointerDown(disc)
+      fireEvent.pointerUp(disc)
+      fireEvent.click(disc)
+      expect(onToggleTheme).toHaveBeenCalledTimes(1)
+    })
+
+    it('a hold released off the disc does not swallow the next keyboard click', () => {
+      vi.useFakeTimers()
+      const onToggleTheme = vi.fn()
+      render(<BrandDisc theme="dark" onToggleTheme={onToggleTheme} onHold={vi.fn()} />)
+      const disc = screen.getByTestId('brand-disc')
+      fireEvent.pointerDown(disc)
+      act(() => {
+        vi.advanceTimersByTime(1400)
+      })
+      fireEvent.pointerLeave(disc)
+      fireEvent.click(disc)
+      expect(onToggleTheme).toHaveBeenCalledTimes(1)
+    })
+
+    it('letting go early does nothing, and a short click still switches the theme', () => {
+      vi.useFakeTimers()
+      const onHold = vi.fn()
+      const onToggleTheme = vi.fn()
+      render(<BrandDisc theme="dark" onToggleTheme={onToggleTheme} onHold={onHold} />)
+      const disc = screen.getByTestId('brand-disc')
+      fireEvent.pointerDown(disc)
+      act(() => {
+        vi.advanceTimersByTime(600)
+      })
+      fireEvent.pointerUp(disc)
+      fireEvent.click(disc)
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(onHold).not.toHaveBeenCalled()
+      expect(onToggleTheme).toHaveBeenCalledTimes(1)
+      expect(screen.queryByTestId('disc-hold-ring')).not.toBeInTheDocument()
+    })
+
+    it('does nothing without onHold (Wanderer)', () => {
+      vi.useFakeTimers()
+      render(<BrandDisc theme="light" onToggleTheme={vi.fn()} />)
+      fireEvent.pointerDown(screen.getByTestId('brand-disc'))
+      expect(screen.queryByTestId('disc-hold-ring')).not.toBeInTheDocument()
+    })
+
+    it('stops the timer on unmount', () => {
+      vi.useFakeTimers()
+      const onHold = vi.fn()
+      const { unmount } = render(<BrandDisc theme="dark" onToggleTheme={vi.fn()} onHold={onHold} />)
+      fireEvent.pointerDown(screen.getByTestId('brand-disc'))
+      unmount()
+      act(() => {
+        vi.advanceTimersByTime(2000)
+      })
+      expect(onHold).not.toHaveBeenCalled()
+    })
+
+    it('the portal face grows away while the eye is on', () => {
+      render(<BrandDisc theme="dark" onToggleTheme={vi.fn()} eyeOn />)
+      expect(screen.getByTestId('disc-face').className).toContain('scale-[.2]')
+    })
+
+    it('the dashed ring around the portal fades away with it while the eye is on', () => {
+      const { rerender } = render(<BrandDisc theme="dark" onToggleTheme={vi.fn()} />)
+      expect(screen.getByTestId('disc-ring').className).not.toContain('opacity-0')
+      rerender(<BrandDisc theme="dark" onToggleTheme={vi.fn()} eyeOn />)
+      expect(screen.getByTestId('disc-ring').className).toContain('opacity-0')
+    })
+  })
 })

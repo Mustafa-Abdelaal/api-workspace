@@ -6,9 +6,14 @@ import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useWandererHour } from '@/hooks/useWandererHour'
 import { formatHourStamp } from '@/lib/wandererClock'
 import { coverWithLoginLight, fadeLoginLight, farthestCorner } from '@/lib/loginLight'
+import { setEyeStage, toggleEye } from '@/lib/sharingan'
+import { useSharingan } from '@/hooks/useSharingan'
+import { useTypedWord } from '@/hooks/useTypedWord'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import { BrandDisc } from '@/components/auth/BrandDisc'
 import { DuelistBackdrop } from '@/components/auth/DuelistBackdrop'
+import { SharinganEye } from '@/components/auth/SharinganEye'
+import { SharinganTriggers } from '@/components/auth/SharinganTriggers'
 import { WandererBackdrop } from '@/components/auth/WandererBackdrop'
 
 /** What the login page asks of the stage. */
@@ -28,6 +33,8 @@ interface AuthLayoutProps {
 
 const THEME_CIRCLE_MS = 700
 const THEME_CIRCLE_CLASS = 'login-theme-circle'
+/** The eye's one pulse when Sign in is pressed; the dive waits for it to finish (`eye-pulse`, 0.9s). */
+const EYE_PULSE_MS = 900
 
 /**
  * The Duelist / Wanderer login stage (ADR-023 §3). A full-bleed animated backdrop with the
@@ -59,22 +66,61 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
   const [shookThrough, setShookThrough] = useState(0)
   const shaking = !prefersReducedMotion && failedAttempts > shookThrough
 
+  // The Rinne Sharingan (Duelist only): on or off, shared with its triggers and the console hook.
+  const eye = useSharingan()
+  const eyeOn = isDuelist && eye.on
+  const eyeRef = useRef<HTMLDivElement>(null)
+  const [diving, setDiving] = useState(false)
+  const signingInAt = useRef(0)
+  const diveTimer = useRef<number | undefined>(undefined)
+
+  useEffect(() => {
+    setEyeStage(isDuelist)
+    return () => setEyeStage(false)
+  }, [isDuelist])
+  useEffect(() => {
+    if (signingIn) signingInAt.current = performance.now()
+  }, [signingIn])
+  useEffect(() => () => window.clearTimeout(diveTimer.current), [])
+  useTypedWord('naruto', toggleEye)
+
   useImperativeHandle(
     ref,
     () => ({
       enter: async () => {
         const disc = discRef.current
         if (!disc) return
+        const world = isDuelist ? 'duelist' : 'wanderer'
+        if (eyeOn && !prefersReducedMotion && eyeRef.current) {
+          // The eye has been pulsing since Sign in was pressed; once that has finished, dive through the pupil.
+          const left = EYE_PULSE_MS - (performance.now() - signingInAt.current)
+          if (left > 0) await new Promise<void>((resolve) => (diveTimer.current = window.setTimeout(resolve, left)))
+          const box = eyeRef.current?.getBoundingClientRect()
+          if (box) {
+            flushSync(() => {
+              setEntering(true)
+              setDiving(true)
+            })
+            await coverWithLoginLight({
+              disc: disc.getBoundingClientRect(),
+              world,
+              reducedMotion: false,
+              onSwell: () => setWarp(true),
+              dive: { x: box.left + box.width / 2, y: box.top + box.height / 2, radius: box.width * 0.07 },
+            })
+            return
+          }
+        }
         flushSync(() => setEntering(true))
         await coverWithLoginLight({
           disc: disc.getBoundingClientRect(),
-          world: isDuelist ? 'duelist' : 'wanderer',
+          world,
           reducedMotion: prefersReducedMotion,
           onSwell: () => setWarp(true),
         })
       },
     }),
-    [isDuelist, prefersReducedMotion],
+    [isDuelist, prefersReducedMotion, eyeOn],
   )
 
   // The session is set and the route changes underneath the light: fade it onto the workspace.
@@ -110,6 +156,22 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-background">
       {isDuelist ? <DuelistBackdrop warp={warp} /> : <WandererBackdrop />}
+
+      {/* The Rinne Sharingan and the crow and red stars that wake it sit above the warp canvas
+          and the scenery (z-[2]), under the card. Holding the disc and typing "naruto" are the
+          other two triggers. */}
+      {isDuelist && (
+        <>
+          <SharinganEye
+            ref={eyeRef}
+            on={eyeOn}
+            motion={!prefersReducedMotion}
+            pulsing={signingIn && !entering}
+            diving={diving}
+          />
+          <SharinganTriggers eyeOn={eyeOn} stars={eye.stars} motion={!prefersReducedMotion} />
+        </>
+      )}
 
       <span
         className={cn(
@@ -173,6 +235,8 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
         onToggleTheme={switchTheme}
         signingIn={signingIn && !entering}
         failedAttempts={failedAttempts}
+        onHold={isDuelist ? toggleEye : undefined}
+        eyeOn={eyeOn}
       />
 
       {/* Positioner: placement plus the one-time load rise. Its classes never change after

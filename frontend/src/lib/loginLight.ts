@@ -14,6 +14,8 @@
 const LID_MS = 550
 const SWELL_MS = 500
 const FADE_MS = 450
+/** The dive through the Sharingan's pupil: the eye's own zoom (`eye-dive`, 1s) and the black from the pupil. */
+export const DIVE_MS = 1000
 const REDUCED_COVER_MS = 250
 /** If nothing fades the light (the route change failed), it fades itself after this long. */
 const SAFETY_FADE_MS = 1500
@@ -41,6 +43,12 @@ export interface LoginLightOptions {
   reducedMotion: boolean
   /** Called as the light starts to swell (Duelist speeds its warp tunnel up here). */
   onSwell?: () => void
+  /**
+   * The Sharingan is on and the screen dives through its pupil (slice f): instead of the eyelid
+   * and the light, black swells from the pupil (`x`, `y`, `radius` in screen px) over the screen.
+   * Ignored with reduced motion, which stays the plain fade.
+   */
+  dive?: { x: number; y: number; radius: number }
 }
 
 let current: { root: HTMLDivElement; safetyTimer: number | undefined } | null = null
@@ -73,7 +81,7 @@ export function farthestCorner(x: number, y: number): number {
  * Opens the eyelid and swells the light over the screen; resolves once the screen is covered.
  * With reduced motion the light is a plain fade over the screen.
  */
-export async function coverWithLoginLight({ disc, world, reducedMotion, onSwell }: LoginLightOptions): Promise<void> {
+export async function coverWithLoginLight({ disc, world, reducedMotion, onSwell, dive }: LoginLightOptions): Promise<void> {
   if (!canAnimate()) return
   removeNow()
 
@@ -88,6 +96,22 @@ export async function coverWithLoginLight({ disc, world, reducedMotion, onSwell 
   if (reducedMotion) {
     solid.classList.remove('opacity-0')
     await play(root, [{ opacity: 0 }, { opacity: 1 }], { duration: REDUCED_COVER_MS, easing: 'ease-out' })
+    armSafetyFade(root)
+    return
+  }
+
+  if (dive) {
+    // The eye is zooming at the same time: black swells from its pupil and the screen falls through.
+    onSwell?.()
+    solid.className = 'absolute inset-0 bg-black'
+    await play(
+      solid,
+      [
+        { clipPath: `circle(${dive.radius}px at ${dive.x}px ${dive.y}px)` },
+        { clipPath: `circle(${farthestCorner(dive.x, dive.y)}px at ${dive.x}px ${dive.y}px)` },
+      ],
+      { duration: DIVE_MS, easing: 'cubic-bezier(.55,0,.9,.4)' },
+    )
     armSafetyFade(root)
     return
   }

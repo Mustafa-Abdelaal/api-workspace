@@ -1,0 +1,167 @@
+import { useState, type AnimationEvent, type Ref } from 'react'
+import { cn } from '@/lib/utils'
+import { EYE_RINGS, TOMOE_PATH, ringTomoe } from '@/lib/sharingan'
+
+interface TomoeProps {
+  x?: number
+  y?: number
+  rotate?: number
+  size: number
+  fill: string
+}
+
+/** One comma-shaped tomoe, drawn in code. */
+export function Tomoe({ x = 0, y = 0, rotate = 0, size, fill }: TomoeProps) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rotate}) scale(${size})`} fill={fill}>
+      <circle r="1" />
+      <path d={TOMOE_PATH} />
+    </g>
+  )
+}
+
+// Dark seas, craters and grain: the moon the eye is drawn on.
+const SEAS = [
+  { cx: -38, cy: -30, rx: 34, ry: 22 },
+  { cx: 44, cy: 18, rx: 28, ry: 36 },
+  { cx: -20, cy: 52, rx: 30, ry: 16 },
+]
+const CRATERS = [
+  { cx: 60, cy: -48, r: 9 },
+  { cx: -66, cy: 24, r: 7 },
+  { cx: 14, cy: -66, r: 6 },
+  { cx: -4, cy: 70, r: 10 },
+  { cx: 72, cy: 52, r: 5 },
+]
+
+interface SharinganEyeProps {
+  on: boolean
+  /** With reduced motion nothing turns, grows or dives: the eye is simply there or not. */
+  motion: boolean
+  /** A sign-in request is running: the eye pulses once. */
+  pulsing?: boolean
+  /** Sign-in succeeded: the screen dives through the pupil. */
+  diving?: boolean
+  /** The eye's box, so the stage can find the pupil for the dive. */
+  ref?: Ref<HTMLDivElement>
+}
+
+/**
+ * The Rinne Sharingan on a red moon (LOGIN-STAGE-MOTION slice f, ADR-023 §3.10): a thick black
+ * rim, three thin rings with three tomoe each (the middle ring turned 60°) and a round pupil.
+ * The rings and tomoe turn together about every 9s; the moon stays still. It grows out of the
+ * portal's place, turns the stage Tsukuyomi red (a red colour blend over everything and a dark vignette under the card) and
+ * stays until turned off, then shrinks back. Inline SVG, so no image is downloaded.
+ */
+export function SharinganEye({ on, motion, pulsing = false, diving = false, ref }: SharinganEyeProps) {
+  const [wasOn, setWasOn] = useState(on)
+  const [closing, setClosing] = useState(false)
+  if (on !== wasOn) {
+    setWasOn(on)
+    setClosing(!on && motion)
+  }
+  if (!on && !closing) return null
+
+  function handleAnimationEnd(e: AnimationEvent<HTMLDivElement>) {
+    if (e.target === e.currentTarget && e.animationName.startsWith('eye-close')) setClosing(false)
+  }
+
+  const ring = (index: number) => (motion ? { animationDelay: `${0.25 + index * 0.18}s` } : undefined)
+
+  return (
+    <>
+      {/* The dark vignette sits under the card; the red colour blend covers everything, card and wordmark included. */}
+      <div
+        aria-hidden
+        data-testid="sharingan-vignette"
+        className={cn(
+          'pointer-events-none absolute inset-0 z-[3] [box-shadow:inset_0_0_240px_90px_rgba(40,0,6,.75)]',
+          motion && (closing ? 'animate-[eye-fade-out_0.5s_ease-in_forwards]' : 'animate-[eye-fade-in_0.7s_ease-out_both]'),
+        )}
+      />
+      <div
+        aria-hidden
+        data-testid="sharingan-tint"
+        className={cn(
+          'pointer-events-none absolute inset-0 z-[10] bg-[rgba(190,18,30,.34)] mix-blend-color',
+          motion && (closing ? 'animate-[eye-fade-out_0.5s_ease-in_forwards]' : 'animate-[eye-fade-in_0.7s_ease-out_both]'),
+        )}
+      />
+      <div
+        ref={ref}
+        aria-hidden
+        data-testid="sharingan-eye"
+        onAnimationEnd={handleAnimationEnd}
+        className={cn(
+          'pointer-events-none absolute inset-x-0 top-5 z-[4] mx-auto aspect-square w-[min(340px,90vw)]',
+          motion &&
+            (closing
+              ? 'animate-[eye-close_0.5s_ease-in_forwards]'
+              : diving
+                ? 'animate-[eye-dive_1s_cubic-bezier(.55,0,.9,.4)_forwards]'
+                : 'animate-[eye-open_0.7s_ease-out]'),
+        )}
+      >
+        <div className={cn('h-full w-full', motion && pulsing && 'animate-[eye-pulse_0.9s_ease-in-out]')}>
+          <svg viewBox="-100 -100 200 200" className="h-full w-full">
+            <defs>
+              <radialGradient id="sharingan-moon" cx="40%" cy="36%" r="75%">
+                <stop offset="0%" stopColor="#E0302E" />
+                <stop offset="55%" stopColor="#B3141C" />
+                <stop offset="100%" stopColor="#6A0810" />
+              </radialGradient>
+              <filter id="sharingan-grain" x="0" y="0" width="100%" height="100%">
+                <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="7" />
+                <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.5 0" />
+              </filter>
+              <clipPath id="sharingan-clip">
+                <circle r="98" />
+              </clipPath>
+            </defs>
+            <circle r="98" fill="url(#sharingan-moon)" />
+            <g clipPath="url(#sharingan-clip)">
+              {SEAS.map((sea, i) => (
+                <ellipse key={i} {...sea} fill="rgba(58,0,8,.4)" />
+              ))}
+              {CRATERS.map((crater, i) => (
+                <circle key={i} {...crater} fill="rgba(58,0,8,.22)" stroke="rgba(255,120,110,.25)" strokeWidth="1" />
+              ))}
+              <rect x="-100" y="-100" width="200" height="200" filter="url(#sharingan-grain)" opacity=".35" />
+            </g>
+            <g
+              data-testid="sharingan-turning"
+              className={cn(
+                '[transform-box:fill-box] origin-center',
+                motion && (diving ? 'animate-[eye-turn_1.2s_linear_infinite]' : 'animate-[eye-turn_9s_linear_infinite]'),
+              )}
+            >
+              {/* Invisible, so the turning group's box is centred on the pupil. */}
+              <circle r="100" fill="none" stroke="none" />
+              {EYE_RINGS.map((eyeRing, i) => (
+                <g key={eyeRing.r}>
+                  <circle
+                    r={eyeRing.r}
+                    fill="none"
+                    stroke="#14090A"
+                    strokeWidth="1.4"
+                    pathLength="1"
+                    strokeDasharray="1"
+                    className={cn(motion && 'animate-[eye-ring-draw_0.9s_ease-out_both]')}
+                    style={ring(i)}
+                  />
+                  <g className={cn(motion && 'animate-[eye-fade-in_0.5s_ease-out_both]')} style={ring(i + 2)}>
+                    {ringTomoe(eyeRing).map((spot, j) => (
+                      <Tomoe key={j} {...spot} size={eyeRing.size} fill="#14090A" />
+                    ))}
+                  </g>
+                </g>
+              ))}
+            </g>
+            <circle r="13" fill="#050203" />
+            <circle r="98" fill="none" stroke="#050203" strokeWidth="5" />
+          </svg>
+        </div>
+      </div>
+    </>
+  )
+}

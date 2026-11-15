@@ -47,6 +47,27 @@ describe('loginLight', () => {
       expect(keyframeSets.some((k) => k.includes('circle(59px at 159px 99px)'))).toBe(true)
     })
 
+    it('dives through the Sharingan: black swells from the pupil, with no eyelid', async () => {
+      const onSwell = vi.fn()
+      await coverWithLoginLight({
+        disc,
+        world: 'duelist',
+        reducedMotion: false,
+        onSwell,
+        dive: { x: 200, y: 190, radius: 24 },
+      })
+      expect(onSwell).toHaveBeenCalledTimes(1)
+      const keyframeSets = animate.mock.calls.map((call) => JSON.stringify(call[0]))
+      expect(keyframeSets.some((k) => k.includes('circle(24px at 200px 190px)'))).toBe(true)
+      expect(keyframeSets.some((k) => k.includes('inset(100% 0 0 0)'))).toBe(false)
+      expect(light()?.querySelector('.bg-black')).toBeInTheDocument()
+    })
+
+    it('with reduced motion a dive is ignored: the plain fade', async () => {
+      await coverWithLoginLight({ disc, world: 'duelist', reducedMotion: true, dive: { x: 200, y: 190, radius: 24 } })
+      expect(light()?.querySelector('.bg-black')).not.toBeInTheDocument()
+    })
+
     it('with reduced motion is a plain fade: no eyelid and no swell', async () => {
       const onSwell = vi.fn()
       await coverWithLoginLight({ disc, world: 'wanderer', reducedMotion: true, onSwell })

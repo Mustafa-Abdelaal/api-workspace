@@ -156,6 +156,121 @@ describe('AuthLayout', () => {
     })
   })
 
+  describe('the Rinne Sharingan (ADR-023 §3.10)', () => {
+    afterEach(() => {
+      act(() => window.postboyEye?.clear())
+      vi.useRealTimers()
+    })
+
+    function stage(props: Partial<{ signingIn: boolean }> = {}) {
+      return <AuthLayout {...props}><div>form content</div></AuthLayout>
+    }
+
+    it('is off at first, and the console call turns it on and off', () => {
+      render(stage())
+      expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
+      act(() => window.postboyEye?.())
+      expect(screen.getByTestId('sharingan-eye')).toBeInTheDocument()
+      act(() => window.postboyEye?.clear())
+      // It shrinks back into the portal before it leaves.
+      act(() => endAnimation(screen.getByTestId('sharingan-eye'), 'eye-close'))
+      expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
+    })
+
+    it('typing "naruto" outside a field wakes it; typing it in a field does not', async () => {
+      const user = userEvent.setup()
+      render(<AuthLayout><input aria-label="Email" /></AuthLayout>)
+      await user.type(screen.getByLabelText('Email'), 'naruto')
+      expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
+      await user.click(document.body)
+      await user.keyboard('naruto')
+      expect(screen.getByTestId('sharingan-eye')).toBeInTheDocument()
+    })
+
+    it('holding the portal for 1.3s wakes it without switching the theme', () => {
+      vi.useFakeTimers()
+      render(stage())
+      const disc = screen.getByTestId('brand-disc')
+      fireEvent.pointerDown(disc)
+      act(() => {
+        vi.advanceTimersByTime(1400)
+      })
+      fireEvent.pointerUp(disc)
+      fireEvent.click(disc)
+      expect(screen.getByTestId('sharingan-eye')).toBeInTheDocument()
+      expect(useUIStore.getState().theme).toBe('dark')
+    })
+
+    it('the crow and the red stars wake it and the portal face grows away', async () => {
+      const user = userEvent.setup()
+      render(stage())
+      await user.click(screen.getByRole('button', { name: 'Crow' }))
+      expect(screen.getByTestId('sharingan-eye')).toBeInTheDocument()
+      expect(screen.getByTestId('disc-face').className).toContain('scale-[.2]')
+      await user.click(screen.getByRole('button', { name: 'Crow' }))
+      for (let i = 0; i < 3; i++) await user.click(screen.getAllByRole('button', { name: 'Red star' })[0])
+      expect(screen.getByTestId('sharingan-eye')).toBeInTheDocument()
+    })
+
+    it('switching to Wanderer turns it off, and in Wanderer every trigger is quiet', async () => {
+      const user = userEvent.setup()
+      const info = vi.spyOn(console, 'info').mockImplementation(() => undefined)
+      render(stage())
+      act(() => window.postboyEye?.())
+      await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+      expect(useUIStore.getState().theme).toBe('light')
+      expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Crow' })).not.toBeInTheDocument()
+      await user.keyboard('naruto')
+      act(() => window.postboyEye?.())
+      expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
+      expect(info).toHaveBeenCalledTimes(1)
+      info.mockRestore()
+    })
+
+    it('pulses at once while signing in and the disc does not pulse', () => {
+      const { rerender } = render(stage())
+      act(() => window.postboyEye?.())
+      expect(screen.getByTestId('sharingan-eye').innerHTML).not.toContain('eye-pulse')
+      rerender(stage({ signingIn: true }))
+      expect(screen.getByTestId('sharingan-eye').innerHTML).toContain('eye-pulse')
+      expect(screen.getByTestId('disc-face').className).not.toContain('disc-pulse')
+    })
+
+    it('on success it dives through the pupil once the pulse has finished', async () => {
+      vi.useFakeTimers()
+      const handle = createRef<AuthStageHandle>()
+      const { rerender } = render(<AuthLayout ref={handle}><div>form content</div></AuthLayout>)
+      act(() => window.postboyEye?.())
+      rerender(<AuthLayout ref={handle} signingIn><div>form content</div></AuthLayout>)
+      let done = false
+      void handle.current?.enter().then(() => {
+        done = true
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(screen.getByTestId('sharingan-eye').className).not.toContain('eye-dive')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(screen.getByTestId('sharingan-eye').className).toContain('eye-dive')
+      expect(done).toBe(true)
+    })
+
+    it('with reduced motion nothing animates and success is the plain fade', async () => {
+      vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+      const handle = createRef<AuthStageHandle>()
+      render(<AuthLayout ref={handle} signingIn><div>form content</div></AuthLayout>)
+      act(() => window.postboyEye?.())
+      expect(screen.getByTestId('sharingan-eye').outerHTML).not.toContain('animate-')
+      await act(async () => {
+        await handle.current?.enter()
+      })
+      expect(screen.getByTestId('sharingan-eye').className).not.toContain('eye-dive')
+    })
+  })
+
   describe('theme switch: a circle out of the disc (ADR-023 §3.2)', () => {
     it('swaps at once where View Transitions are unavailable', async () => {
       const user = userEvent.setup()

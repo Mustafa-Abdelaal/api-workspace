@@ -1,4 +1,4 @@
-import { useState, type AnimationEvent, type Ref } from 'react'
+import { useEffect, useRef, useState, type AnimationEvent, type PointerEvent, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useWandererHour } from '@/hooks/useWandererHour'
@@ -14,7 +14,13 @@ interface BrandDiscProps {
   signingIn?: boolean
   /** Failed sign-in attempts so far; each new one dims the disc for about 1.5s. */
   failedAttempts?: number
+  /** Holding the disc this long calls it (the Sharingan's hold trigger); a shorter press does nothing extra. */
+  onHold?: () => void
+  /** The Sharingan is on: the portal's face has grown into the eye and is gone. */
+  eyeOn?: boolean
 }
+
+const HOLD_MS = 1300
 
 /**
  * The disc (ADR-023 §3.2) — one element with two jobs: the app's brand mark, and the
@@ -24,7 +30,7 @@ interface BrandDiscProps {
  * selected, since Duelist's portal doesn't move. It also reacts to signing in (ADR-023 §3.7):
  * a scale-only pulse while the request runs and an opacity dim after a failed attempt.
  */
-export function BrandDisc({ theme, onToggleTheme, ref, signingIn = false, failedAttempts = 0 }: BrandDiscProps) {
+export function BrandDisc({ theme, onToggleTheme, ref, signingIn = false, failedAttempts = 0, onHold, eyeOn = false }: BrandDiscProps) {
   const prefersReducedMotion = usePrefersReducedMotion()
   const hour = useWandererHour()
   // The attempt whose dim has finished; a newer attempt dims until its animation ends.
@@ -34,6 +40,43 @@ export function BrandDisc({ theme, onToggleTheme, ref, signingIn = false, failed
   const { xPercent, yPercent, isSun } = discPositionAtHour(hour)
   const dimmed = failedAttempts > dimmedThrough
 
+  // Holding: a red ring fills; at HOLD_MS `onHold` fires and the click that follows the release is swallowed.
+  const [holding, setHolding] = useState(false)
+  const holdTimer = useRef<number | undefined>(undefined)
+  const held = useRef(false)
+  useEffect(() => () => window.clearTimeout(holdTimer.current), [])
+
+  function startHold(e: PointerEvent<HTMLButtonElement>) {
+    held.current = false
+    if (!onHold || e.button > 0) return
+    window.clearTimeout(holdTimer.current)
+    setHolding(true)
+    holdTimer.current = window.setTimeout(() => {
+      held.current = true
+      setHolding(false)
+      onHold()
+    }, HOLD_MS)
+  }
+
+  function endHold() {
+    window.clearTimeout(holdTimer.current)
+    setHolding(false)
+  }
+
+  // Released off the disc: no click follows, so the swallow flag must not outlive this press.
+  function leaveDisc() {
+    endHold()
+    held.current = false
+  }
+
+  function handleClick() {
+    if (held.current) {
+      held.current = false
+      return
+    }
+    onToggleTheme()
+  }
+
   function handleAnimationEnd(e: AnimationEvent<HTMLButtonElement>) {
     if (e.target === e.currentTarget && e.animationName.startsWith('disc-dim')) setDimmedThrough(failedAttempts)
   }
@@ -42,7 +85,11 @@ export function BrandDisc({ theme, onToggleTheme, ref, signingIn = false, failed
     <button
       ref={ref}
       type="button"
-      onClick={onToggleTheme}
+      onClick={handleClick}
+      onPointerDown={startHold}
+      onPointerUp={endHold}
+      onPointerLeave={leaveDisc}
+      onPointerCancel={leaveDisc}
       onAnimationEnd={handleAnimationEnd}
       aria-label="Toggle theme"
       data-testid="brand-disc"
@@ -57,17 +104,40 @@ export function BrandDisc({ theme, onToggleTheme, ref, signingIn = false, failed
     >
       <span
         aria-hidden
+        data-testid="disc-ring"
         className={cn(
           'pointer-events-none absolute -inset-3.5 rounded-full border border-dashed border-white/20',
-          !prefersReducedMotion && 'animate-[spin-slow_24s_linear_infinite]',
+          !prefersReducedMotion && 'animate-[spin-slow_24s_linear_infinite] transition-opacity duration-500 ease-in-out',
+          eyeOn && 'opacity-0',
         )}
       />
+      {holding && (
+        <svg
+          aria-hidden
+          data-testid="disc-hold-ring"
+          viewBox="-60 -60 120 120"
+          className="pointer-events-none absolute -inset-2.5 h-[138px] w-[138px] -rotate-90"
+        >
+          <circle
+            r="56"
+            fill="none"
+            stroke="#E8252B"
+            strokeWidth="3"
+            strokeLinecap="round"
+            pathLength="1"
+            strokeDasharray="1"
+            className={cn(!prefersReducedMotion && 'animate-[disc-hold_1.3s_linear_forwards]')}
+          />
+        </svg>
+      )}
       <span
         aria-hidden
         data-testid="disc-face"
         className={cn(
           'pointer-events-none absolute inset-0',
-          signingIn && !prefersReducedMotion && 'animate-[disc-pulse_1.6s_ease-in-out_infinite]',
+          !prefersReducedMotion && 'transition-[transform,opacity] duration-500 ease-in-out',
+          eyeOn && 'scale-[.2] opacity-0',
+          signingIn && !eyeOn && !prefersReducedMotion && 'animate-[disc-pulse_1.6s_ease-in-out_infinite]',
         )}
       >
         {isDuelist ? (
