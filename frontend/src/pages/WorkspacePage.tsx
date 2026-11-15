@@ -508,7 +508,7 @@ export function WorkspacePage() {
   // `displayBaseUrl`/`displayBaseUrlSource` are the resolved value + which field is
   // driving it, for the URL bar chip to *display* — same resolution useExecuteRequest.ts
   // applies when it actually sends the request, so the chip never diverges from Send.
-  const { data: projects } = useProjectList()
+  const { data: projects, isPending: projectsPending } = useProjectList()
   const activeProject = projects?.find((p) => p.id === activeTab?.projectId)
   const resolvedBaseUrl = activeProject?.base_url ?? ''
   // `|| null`, not `?? null` — a scratchpad tab's `projectId` is `''` (not `null`/
@@ -833,9 +833,15 @@ export function WorkspacePage() {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.getModifierState('AltGraph')) {
-        // On a Mac, Option+Shift+letter, digit or bracket types a character (´ € ” …): in a text field every
-        // Alt+Shift chord here is left to type. (Alt+Shift+L lives in LoginSwitcher, not in this handler.)
-        if (e.shiftKey && isMacPlatform() && isEditableTarget(e.target)) return
+        // On a Mac, Option+Shift+digit or bracket types a character people use (€ ’ ”): in a text field those
+        // chords are left to type. The letter chords (W, D, N, E, F) keep firing there, as W, D and N always did.
+        // (Alt+Shift+L lives in LoginSwitcher, not in this handler.)
+        if (
+          e.shiftKey &&
+          isMacPlatform() &&
+          isEditableTarget(e.target) &&
+          (/^Digit[1-4]$/.test(e.code) || e.code === 'BracketLeft' || e.code === 'BracketRight')
+        ) return
         if (!e.shiftKey && e.code === 'KeyW') {
           e.preventDefault()
           if (activeTabId) requestClose(activeTabId)
@@ -853,8 +859,8 @@ export function WorkspacePage() {
         } else if (e.shiftKey && e.code === 'KeyE') {
           // New endpoint: only where the member can add one (the palette command is gated the same way).
           e.preventDefault()
-          if (!selectedProjectId) toast.info('Open a project first')
-          else if (!selectedProject) return // the project list is still loading
+          if (projectsPending && selectedProjectId) return // the project list is still loading
+          if (!selectedProject) toast.info('Open a project first') // none open, a stale id or a failed list
           else if (!canEditSelectedProject) toast.info("View only: can't add endpoints here")
           else {
             leaveFullScreenForChrome()
@@ -972,6 +978,7 @@ export function WorkspacePage() {
     canEditSelectedProject,
     selectedProjectId,
     selectedProject,
+    projectsPending,
     activeTab,
     supportsFullScreen,
     fullScreen,

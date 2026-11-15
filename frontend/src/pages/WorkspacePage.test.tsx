@@ -1296,10 +1296,11 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     info.mockRestore()
   })
 
-  it('on a Mac, Option+Shift+2, ] and E in a text field type their character instead of switching', async () => {
+  it('on a Mac, Option+Shift+2 and ] in a text field type their character, while the letter chord E still fires', async () => {
     const platform = vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel')
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getAllByText('Alpha API').length).toBeGreaterThan(0))
     const input = document.createElement('input')
     document.body.appendChild(input)
     const activeBefore = useUIStore.getState().activeTabId
@@ -1309,16 +1310,44 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     const bracket = new KeyboardEvent('keydown', { key: '’', code: 'BracketRight', altKey: true, shiftKey: true, bubbles: true, cancelable: true })
     input.dispatchEvent(bracket)
 
+    expect(digit.defaultPrevented).toBe(false)
+    expect(bracket.defaultPrevented).toBe(false)
+    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
+    expect(useUIStore.getState().activeTabId).toBe(activeBefore)
+
     const letter = new KeyboardEvent('keydown', { key: '´', code: 'KeyE', altKey: true, shiftKey: true, bubbles: true, cancelable: true })
     input.dispatchEvent(letter)
 
-    expect(digit.defaultPrevented).toBe(false)
-    expect(bracket.defaultPrevented).toBe(false)
-    expect(letter.defaultPrevented).toBe(false)
-    expect(screen.getByRole('tab', { name: 'Run' })).toHaveAttribute('aria-selected', 'true')
-    expect(useUIStore.getState().activeTabId).toBe(activeBefore)
+    expect(letter.defaultPrevented).toBe(true)
+    expect(await screen.findByRole('dialog', { name: /new endpoint/i })).toBeInTheDocument()
     input.remove()
     platform.mockRestore()
+  })
+
+  it('Alt+Shift+E stays quiet while the project list is still loading', async () => {
+    server.use(http.get(`${API}/projects`, () => new Promise(() => {})))
+    const info = vi.spyOn(toast, 'info').mockImplementation(() => 'id')
+    renderWithProviders(<WorkspacePage />)
+
+    fireEvent.keyDown(document, { key: 'Ë', code: 'KeyE', altKey: true, shiftKey: true })
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(info).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog', { name: /new endpoint/i })).not.toBeInTheDocument()
+    info.mockRestore()
+  })
+
+  it('Alt+Shift+E says to open a project first when the project list failed to load', async () => {
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })))
+    const info = vi.spyOn(toast, 'info').mockImplementation(() => 'id')
+    renderWithProviders(<WorkspacePage />)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    fireEvent.keyDown(document, { key: 'Ë', code: 'KeyE', altKey: true, shiftKey: true })
+
+    expect(info).toHaveBeenCalledWith('Open a project first')
+    expect(screen.queryByRole('dialog', { name: /new endpoint/i })).not.toBeInTheDocument()
+    info.mockRestore()
   })
 
   it('Alt+W closes the active tab when more than one is open', async () => {
