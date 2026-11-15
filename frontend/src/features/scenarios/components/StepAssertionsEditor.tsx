@@ -1,7 +1,8 @@
 import { useId } from 'react'
-import { X, Plus } from 'lucide-react'
+import { X, Plus, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Select,
   SelectContent,
@@ -87,9 +88,19 @@ export function StepAssertionsEditor({
       {/* WF-05 — the two halves are named for what they check, so "every thread got 200" and
           "exactly one thread got 200" can't be mistaken for each other. */}
       <div className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-each`}>
-        <span className="text-[10px] text-muted-foreground">
-          <span id={`${groupId}-each`} className="font-medium text-foreground/80">Each thread must…</span>
-          {' '}— checked against every thread's own response
+        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+          <span id={`${groupId}-each`} className="font-medium text-foreground/80">Each thread</span>
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="About each-thread rules"
+            >
+              <Info size={11} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent side="top" align="start" className="leading-relaxed">
+              Each thread must pass these rules — they are checked against every thread's own response.
+            </TooltipContent>
+          </Tooltip>
         </span>
         {perThreadRows.map((row) => (
           <div key={row.id} className="flex items-center gap-1 flex-wrap">
@@ -239,9 +250,21 @@ export function StepAssertionsEditor({
       </div>
 
       <div className="flex flex-col gap-1" role="group" aria-labelledby={`${groupId}-batch`}>
-        <span className="text-[10px] text-muted-foreground">
-          <span id={`${groupId}-batch`} className="font-medium text-foreground/80">Whole batch must…</span>
-          {' '}— counts responses by status across all of this step's threads
+        <span className="flex items-center gap-1 text-[10px] text-muted-foreground">
+          <span id={`${groupId}-batch`} className="font-medium text-foreground/80">Whole batch</span>
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex h-6 w-6 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="About whole-batch rules"
+            >
+              <Info size={11} aria-hidden="true" />
+            </TooltipTrigger>
+            <TooltipContent side="top" align="start" className="leading-relaxed">
+              The whole batch must pass these rules — they count responses by status across all of this step's threads.
+              Example: 5 threads redeem one coupon. “Each thread: status is 200” fails as soon as one thread is
+              refused; “Whole batch: exactly 1 response with status 200” passes when one wins and four are refused.
+            </TooltipContent>
+          </Tooltip>
         </span>
         {threadCount > 1 && !hasSavedBatchRule && <UnguardedRaceWarning threadCount={threadCount} />}
         {batchRows.map((row) => (
@@ -301,13 +324,6 @@ export function StepAssertionsEditor({
           Add rule
         </Button>
       </div>
-
-      <p className="text-[10px] leading-tight text-muted-foreground">
-        Example — 5 threads redeem one coupon. <span className="text-foreground/80">“Each thread must: status is 200”</span>{' '}
-        fails as soon as one thread is refused;{' '}
-        <span className="text-foreground/80">“Whole batch must: exactly 1 response with status 200”</span> passes when one
-        wins and four are refused.
-      </p>
     </div>
   )
 }

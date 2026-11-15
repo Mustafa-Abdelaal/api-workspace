@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Label } from '@/components/ui/label'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   Select,
   SelectContent,
@@ -35,7 +36,7 @@ interface StepRunAsProps {
  * that login whoever runs it and whichever is active, so a flow can go Seller → Buyer → Admin. The step
  * endpoint's area is listed first, then the others; a custom-URL step lists them all. Shown only once the
  * project has more than one login, since otherwise there is nothing to pick; a step with its own auth gets a
- * one-line hint instead.
+ * disabled "Own auth" control whose tooltip says how to enable the pick.
  */
 export function StepRunAs({ stepKey, projectId, endpointId, inherits, value, onChange, disabled }: StepRunAsProps) {
   const { data: areas } = useAuthAreas(projectId)
@@ -45,7 +46,31 @@ export function StepRunAs({ stepKey, projectId, endpointId, inherits, value, onC
   const loginCount = groups.reduce((n, area) => n + area.logins.length, 0)
   if (loginCount < 2) return null
   if (!inherits) {
-    return <p className="text-[10px] text-muted-foreground">Set Auth to Inherit from Project to pick which login this step runs as.</p>
+    // The reason lives in a tooltip on a disabled control, so the step shows no sentence of its own.
+    return (
+      <div className="flex items-center gap-2">
+        <Label id={`step-${stepKey}-run-as-label`} className="text-[10px] text-muted-foreground shrink-0">
+          Run as
+        </Label>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                aria-disabled="true"
+                aria-labelledby={`step-${stepKey}-run-as-label`}
+                className="inline-flex h-6 min-w-40 cursor-not-allowed items-center rounded-md border border-input px-2 text-left text-[11px] text-muted-foreground opacity-50"
+              />
+            }
+          >
+            Own auth
+          </TooltipTrigger>
+          <TooltipContent side="top" align="start">
+            Set Auth to Inherit from Project to pick which login this step runs as.
+          </TooltipContent>
+        </Tooltip>
+      </div>
+    )
   }
 
   const known = groups.some((area) => area.logins.some((login) => login.id === value))

@@ -1450,6 +1450,9 @@ describe('WorkspacePage — Workflow (scenario) tab routing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create' }))
 
     await waitFor(() => expect(useUIStore.getState().activeTabId).toBe(mockCreatedScenarioSuiteId))
+    // A new Workflow lands on its Run view; the Edit view is one tab away.
+    await waitFor(() => expect(useUIStore.getState().activeScenarioTabViewMode[mockCreatedScenarioSuiteId]).toBe('run'))
+    fireEvent.click(await screen.findByRole('tab', { name: /edit/i }))
     await waitFor(() => expect(screen.getByText('Edit Workflow')).toBeInTheDocument())
     expect(screen.getByDisplayValue('Checkout Flow')).toBeInTheDocument()
     // The saved step opens closed, as every saved step does: its summary row names it.

@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AlertTriangle, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -616,7 +617,7 @@ export function ScenarioStepCard({
               <div className="flex gap-2">
                 <span className="w-4 shrink-0" />
                 <div className="flex flex-col gap-1 flex-1 min-w-0">
-                  <Label className="text-[10px] text-muted-foreground">Query Params (optional)</Label>
+                  <Label className="text-[10px] text-muted-foreground">Query Params</Label>
                   <StepHeaderRows
                     kind="query"
                     headers={step.queryRows}
@@ -661,7 +662,7 @@ export function ScenarioStepCard({
                   Headers instead of squeezing its inputs to a few pixels. */}
               <div className="flex flex-col gap-2 @2xl:flex-row">
                 <div className="flex flex-col gap-1 flex-1 min-w-0">
-                  <Label className="text-[10px] text-muted-foreground">Headers (optional)</Label>
+                  <Label className="text-[10px] text-muted-foreground">Headers</Label>
                   {visibleProjectDefaults.length > 0 && (
                     <div className="flex flex-col gap-1">
                       {visibleProjectDefaults.map((ph) => (
@@ -698,7 +699,7 @@ export function ScenarioStepCard({
                 </div>
                 <div className="flex flex-col gap-1 flex-1 min-w-0">
                   <div className="flex items-center justify-between">
-                    <Label className="text-[10px] text-muted-foreground">Body (optional)</Label>
+                    <Label className="text-[10px] text-muted-foreground">Body</Label>
                     {/* Form-first: JSON is the explicit secondary mode for power users —
                         see docs/rules/postman-ui.md "Form-First Input Principle". */}
                     <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body input mode">
@@ -798,7 +799,7 @@ export function ScenarioStepCard({
                   </p>
                 )}
                 <div className="flex items-center justify-between">
-                  <Label className="text-[10px] text-muted-foreground">Assertions (optional)</Label>
+                  <Label className="text-[10px] text-muted-foreground">Assertions</Label>
                   {/* Form-first: JSON is the explicit secondary mode for power users —
                       see docs/rules/postman-ui.md "Form-First Input Principle". */}
                   <div className="flex items-center gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Assertions input mode">
@@ -894,7 +895,7 @@ export function ScenarioStepCard({
           {section === 'extract' && (
             <>
               <div className="flex flex-col gap-1">
-                <Label className="text-[10px] text-muted-foreground">Extract Variables (optional)</Label>
+                <Label className="text-[10px] text-muted-foreground">Extract Variables</Label>
                 <StepExtractRows
                   rows={step.extract}
                   onChange={(extract) => onUpdate({ extract })}
@@ -927,11 +928,21 @@ export function ScenarioStepCard({
               <div className="flex gap-2 items-center">
                   <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
                   <div className="flex flex-col gap-1 w-28">
-                    <Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground">
-                      Threads (opt.)
-                    </Label>
+                    <Tooltip>
+                      <TooltipTrigger render={<Label htmlFor={`step-${step.key}-thread-count`} className="text-[10px] text-muted-foreground" />}>
+                        Threads
+                      </TooltipTrigger>
+                      <TooltipContent side="top" align="start">
+                        Overrides the workflow's thread count for just this step. Use 1 to run a setup step once and race only the others.
+                      </TooltipContent>
+                    </Tooltip>
+                    <span id={`step-${step.key}-thread-count-hint`} className="sr-only">
+                      Overrides the workflow's thread count for just this step. Use 1 to run a setup step once and race only the others.
+                    </span>
                     <Input
                       id={`step-${step.key}-thread-count`}
+                      aria-label="Step threads"
+                      aria-describedby={`step-${step.key}-thread-count-hint`}
                       type="number"
                       min={1}
                       max={50}
@@ -942,12 +953,22 @@ export function ScenarioStepCard({
                       disabled={isPending}
                     />
                   </div>
-                  <div className="flex flex-col gap-1 w-28">
-                    <Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground">
-                      Delay ms (opt.)
-                    </Label>
+                  <div className="flex flex-col gap-1 w-40">
+                    <Tooltip>
+                      <TooltipTrigger render={<Label htmlFor={`step-${step.key}-delay-ms`} className="text-[10px] text-muted-foreground" />}>
+                        Pause before (ms)
+                      </TooltipTrigger>
+                      <TooltipContent side="top" align="start">
+                        Overrides the workflow's pause for this step. The pause happens before this step, not before the first.
+                      </TooltipContent>
+                    </Tooltip>
+                    <span id={`step-${step.key}-delay-ms-hint`} className="sr-only">
+                      Overrides the workflow's pause for this step. The pause happens before this step, not before the first.
+                    </span>
                     <Input
                       id={`step-${step.key}-delay-ms`}
+                      aria-label="Step pause before (ms)"
+                      aria-describedby={`step-${step.key}-delay-ms-hint`}
                       type="number"
                       min={0}
                       className="h-6 text-[11px]"
@@ -957,43 +978,61 @@ export function ScenarioStepCard({
                       disabled={isPending}
                     />
                   </div>
-                  <p className="text-[10px] text-muted-foreground leading-tight">
-                    Overrides the workflow-wide thread count/delay for just this step — use to run setup steps once
-                    and race only this one.
-                  </p>
                 </div>
               <div className="flex gap-2 items-center">
                 <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                <span id={`step-${step.key}-blocking-hint`} className="sr-only">Don't fail the run if this step fails.</span>
                 <Checkbox
                   aria-labelledby={`step-${step.key}-blocking-label`}
+                  aria-describedby={`step-${step.key}-blocking-hint`}
                   checked={!step.blocking}
                   onCheckedChange={(v) => onUpdate({ blocking: !(v as boolean) })}
                   disabled={isPending}
                 />
-                <Label
-                  id={`step-${step.key}-blocking-label`}
-                  className="text-[10px] text-muted-foreground cursor-pointer"
-                  onClick={() => onUpdate({ blocking: !step.blocking })}
-                >
-                  Continue on failure — don't fail the run if this step fails
-                </Label>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Label
+                        id={`step-${step.key}-blocking-label`}
+                        className="text-[10px] text-muted-foreground cursor-pointer"
+                        onClick={() => onUpdate({ blocking: !step.blocking })}
+                      />
+                    }
+                  >
+                    Continue on failure
+                  </TooltipTrigger>
+                  <TooltipContent side="top" align="start">
+                    Don't fail the run if this step fails.
+                  </TooltipContent>
+                </Tooltip>
               </div>
               {/* UX-workflow-postman-runner-parity — like unticking a request in Postman's Runner. */}
               <div className="flex gap-2 items-center">
                 <span className="text-[10px] text-muted-foreground w-4 shrink-0" />
+                <span id={`step-${step.key}-skip-hint`} className="sr-only">Run leaves this step out and sends nothing for it.</span>
                 <Checkbox
                   aria-labelledby={`step-${step.key}-skip-label`}
+                  aria-describedby={`step-${step.key}-skip-hint`}
                   checked={!step.enabled}
                   onCheckedChange={(v) => onUpdate({ enabled: !(v as boolean) })}
                   disabled={isPending}
                 />
-                <Label
-                  id={`step-${step.key}-skip-label`}
-                  className="text-[10px] text-muted-foreground cursor-pointer"
-                  onClick={() => onUpdate({ enabled: !step.enabled })}
-                >
-                  Skip in runs — Run leaves this step out and sends nothing for it
-                </Label>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Label
+                        id={`step-${step.key}-skip-label`}
+                        className="text-[10px] text-muted-foreground cursor-pointer"
+                        onClick={() => onUpdate({ enabled: !step.enabled })}
+                      />
+                    }
+                  >
+                    Skip
+                  </TooltipTrigger>
+                  <TooltipContent side="top" align="start">
+                    Run leaves this step out and sends nothing for it.
+                  </TooltipContent>
+                </Tooltip>
               </div>
             </>
           )}

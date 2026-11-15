@@ -3,7 +3,7 @@ import { screen, waitFor, fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
-import { mockUser, mockScenarioSuites } from '@/test/handlers'
+import { mockUser, mockScenarioSuites, mockCreatedScenarioSuiteId } from '@/test/handlers'
 import { ScenarioTabView } from './ScenarioTabView'
 
 const suite = mockScenarioSuites[0]
@@ -54,5 +54,13 @@ describe('ScenarioTabView', () => {
     expect(useUIStore.getState().activeScenarioTabViewMode['unsaved-workflow-tab']).toBeUndefined()
     expect(screen.getByRole('tab', { name: /run/i })).toBeDisabled()
     expect(editTab).toHaveAttribute('tabindex', '0')
+  })
+
+  it('lands on the Run view after a new workflow is created', async () => {
+    renderWithProviders(<ScenarioTabView tabId="unsaved-workflow-tab" projectId={suite.project_id} />)
+    fireEvent.change(await screen.findByLabelText('Workflow name'), { target: { value: 'Fresh workflow' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(useUIStore.getState().activeScenarioTabViewMode[mockCreatedScenarioSuiteId]).toBe('run'))
   })
 })

@@ -111,9 +111,13 @@ describe('StepRunAs (ADR 039 §7)', () => {
     expect(onChange).toHaveBeenLastCalledWith(null)
   })
 
-  it("explains how to pick a login on a step with its own auth, and offers no picker", async () => {
+  it("explains how to pick a login in a tooltip on a disabled Run as control, and offers no picker", async () => {
     mockAreas()
     renderPicker({ inherits: false })
+    const disabledRunAs = await screen.findByRole('button', { name: 'Run as' })
+    expect(disabledRunAs).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.queryByText('Set Auth to Inherit from Project to pick which login this step runs as.')).not.toBeInTheDocument()
+    await userEvent.setup().hover(disabledRunAs)
     expect(await screen.findByText('Set Auth to Inherit from Project to pick which login this step runs as.')).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Run as' })).not.toBeInTheDocument()
   })

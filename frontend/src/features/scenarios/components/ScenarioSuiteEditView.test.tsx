@@ -498,8 +498,8 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
     openSection('Options')
-    fireEvent.change(screen.getByLabelText(/threads \(opt\.\)/i), { target: { value: '50' } })
-    fireEvent.change(screen.getByLabelText(/delay ms \(opt\.\)/i), { target: { value: '100' } })
+    fireEvent.change(screen.getByLabelText('Step threads'), { target: { value: '50' } })
+    fireEvent.change(screen.getByLabelText('Step pause before (ms)'), { target: { value: '100' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
@@ -1329,7 +1329,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByDisplayValue('Race a single endpoint')).toBeInTheDocument()
-    expect(screen.getByLabelText('Thread count')).toHaveValue(20)
+    expect(screen.getAllByLabelText('Threads')[0]).toHaveValue(20)
     // A new workflow's seeded step is empty, so it opens: the user fills it in.
     expect(screen.getAllByRole('button', { name: /^Collapse step/ })).toHaveLength(1)
     expect(screen.getByDisplayValue('Race target')).toBeInTheDocument()
@@ -1341,7 +1341,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     expect(screen.getByDisplayValue('Login → setup → race')).toBeInTheDocument()
-    expect(screen.getByLabelText('Thread count')).toHaveValue(1)
+    expect(screen.getAllByLabelText('Threads')[0]).toHaveValue(1)
     expect(screen.queryByRole('button', { name: /^Expand step/ })).not.toBeInTheDocument()
     const labelInputs = screen.getAllByPlaceholderText('Label') as HTMLInputElement[]
     expect(labelInputs.map((i) => i.value)).toEqual(['Setup: Login', 'Race: target endpoint'])
@@ -2430,3 +2430,104 @@ describe('ScenarioSuiteEditView — keyboard reorder of steps', () => {
     expect(screen.getAllByPlaceholderText('Label').map((input) => (input as HTMLInputElement).value)).toEqual(['Log in', 'Race'])
   })
 })
+
+describe('ScenarioSuiteEditView — header Save and Ctrl+S', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetUIStore()
+  })
+
+  function captureSaves() {
+    const saves: Array<Record<string, unknown>> = []
+    server.use(
+      http.put(`${API}/scenario-suites/:suiteId`, async ({ request }) => {
+        saves.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: mockScenarioSuites[0] })
+      }),
+    )
+    return saves
+  }
+
+  function pressSave(init: KeyboardEventInit = { ctrlKey: true }) {
+    const event = new KeyboardEvent('keydown', { key: 's', bubbles: true, cancelable: true, ...init })
+    document.dispatchEvent(event)
+    return event
+  }
+
+  it('pins the Save button in a header row next to the title, not in a footer', () => {
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    const header = screen.getByText('Edit Workflow').parentElement!
+    expect(header).toHaveClass('sticky')
+    expect(within(header).getByRole('button', { name: 'Save' })).toHaveAttribute('type', 'submit')
+  })
+
+  it('Ctrl+S saves the workflow once it has changed', async () => {
+    const saves = captureSaves()
+    const onSaved = vi.fn()
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={onSaved} />,
+    )
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Saved with a key' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+
+    expect(pressSave().defaultPrevented).toBe(true)
+
+    await waitFor(() => expect(saves).toHaveLength(1))
+    expect(saves[0].name).toBe('Saved with a key')
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  })
+
+  it('Cmd+S saves too', async () => {
+    const saves = captureSaves()
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Renamed' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+    pressSave({ metaKey: true })
+    await waitFor(() => expect(saves).toHaveLength(1))
+  })
+
+  it('Ctrl+S on an untouched workflow, or with an empty name, saves nothing but still blocks the browser dialog', async () => {
+    const saves = captureSaves()
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+    expect(pressSave().defaultPrevented).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: '   ' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+    expect(pressSave().defaultPrevented).toBe(true)
+
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(saves).toHaveLength(0)
+  })
+
+  it('stops listening once the edit view is gone', () => {
+    const { unmount } = renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    unmount()
+    expect(pressSave().defaultPrevented).toBe(false)
+  })
+
+  it('names the pause between steps, and drops the "(optional)" tag and the wrong helper sentences', () => {
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} suite={mockScenarioSuites[0]} onSaved={vi.fn()} />,
+    )
+    expect(screen.getByLabelText('Pause between steps (ms)')).toBeInTheDocument()
+    expect(screen.getByLabelText('Threads')).toBeInTheDocument()
+    expect(screen.getByLabelText('Description')).toBeInTheDocument()
+    expect(screen.queryByText(/Delay \(ms\)/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Thread count/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Wait before each thread starts/)).not.toBeInTheDocument()
+    // The explanation is no visible sentence: only screen readers get it, as the field's description.
+    expect(screen.getByLabelText('Threads')).toHaveAccessibleDescription(/How many requests fire at once/)
+    expect(screen.getByText(/How many requests fire at once/)).toHaveClass('sr-only')
+    expect(screen.queryByText(/\(optional\)/)).not.toBeInTheDocument()
+  })
+})
+

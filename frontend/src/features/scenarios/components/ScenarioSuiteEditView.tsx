@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import { extractRowsOnPick } from '@/lib/chainRules'
@@ -57,6 +57,7 @@ import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { BODY_METHODS } from '@/lib/constants'
 import { defaultBodyMode } from '@/lib/serializeBody'
 import {
@@ -695,6 +696,10 @@ export function ScenarioSuiteEditView({
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    saveWorkflow()
+  }
+
+  function saveWorkflow() {
     setStepParseError(null)
     if (!form) return
     const trimmedName = form.name.trim()
@@ -729,12 +734,35 @@ export function ScenarioSuiteEditView({
     }
   }
 
+  // Ctrl/Cmd+S saves like the header button, the way it does in an endpoint tab. The browser's own Save Page
+  // dialog is always suppressed here; a save only fires when there is something to save and none is running.
+  // This view is mounted only in the Workflow's edit view, so an endpoint tab's own listener never overlaps it.
+  const onSaveShortcut = useEffectEvent(() => {
+    if (hasUnsavedChanges && form?.name.trim() && !mutation.isPending) saveWorkflow()
+  })
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        onSaveShortcut()
+      }
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
   if (!form) return null // seed effect hasn't committed yet — one-tick flash on first-ever mount
 
   return (
     <div className="flex-1 min-h-0 overflow-y-auto p-4">
-      <h2 className="text-sm font-medium mb-3">{isEditMode ? 'Edit Workflow' : 'New Workflow'}</h2>
       <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        {/* Save / Create stays pinned top right, so it is in reach however long the steps run. */}
+        <div className="sticky top-0 z-10 -mx-4 -mt-4 flex items-center justify-between gap-2 border-b border-border bg-background px-4 py-2">
+          <h2 className="text-sm font-medium">{isEditMode ? 'Edit Workflow' : 'New Workflow'}</h2>
+          <Button type="submit" size="sm" className="h-7 text-xs" disabled={mutation.isPending || !form.name.trim()}>
+            {mutation.isPending ? 'Saving…' : isEditMode ? 'Save' : 'Create'}
+          </Button>
+        </div>
         <div className="flex gap-2 items-end">
           <div className="flex flex-col gap-1.5 flex-1">
             <Label htmlFor="suite-name" className="text-xs text-muted-foreground">
@@ -751,7 +779,7 @@ export function ScenarioSuiteEditView({
           </div>
           <div className="flex flex-col gap-1.5 flex-1">
             <Label htmlFor="suite-description" className="text-xs text-muted-foreground">
-              Description <span className="text-muted-foreground">(optional)</span>
+              Description
             </Label>
             <Input
               id="suite-description"
@@ -766,11 +794,18 @@ export function ScenarioSuiteEditView({
 
         <div className="flex gap-2">
           <div className="flex flex-col gap-1.5 w-32">
-            <Label htmlFor="suite-thread-count" className="text-xs text-muted-foreground">
-              Thread count
-            </Label>
+            <Tooltip>
+              <TooltipTrigger render={<Label htmlFor="suite-thread-count" className="text-xs text-muted-foreground" />}>
+                Threads
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start">
+                How many requests fire at once, per step.
+              </TooltipContent>
+            </Tooltip>
+            <span id="suite-thread-count-hint" className="sr-only">How many requests fire at once, per step.</span>
             <Input
               id="suite-thread-count"
+              aria-describedby="suite-thread-count-hint"
               type="number"
               min={1}
               max={50}
@@ -779,14 +814,20 @@ export function ScenarioSuiteEditView({
               onChange={(e) => setForm((s) => ({ ...s, thread_count: e.target.value }))}
               disabled={mutation.isPending}
             />
-            <p className="text-[11px] text-muted-foreground">How many requests fire at once, per step.</p>
           </div>
-          <div className="flex flex-col gap-1.5 w-32">
-            <Label htmlFor="suite-delay-ms" className="text-xs text-muted-foreground">
-              Delay (ms)
-            </Label>
+          <div className="flex flex-col gap-1.5 w-44">
+            <Tooltip>
+              <TooltipTrigger render={<Label htmlFor="suite-delay-ms" className="text-xs text-muted-foreground" />}>
+                Pause between steps (ms)
+              </TooltipTrigger>
+              <TooltipContent side="top" align="start">
+                Pause between steps (not before the first). Threads in a step always fire together.
+              </TooltipContent>
+            </Tooltip>
+            <span id="suite-delay-ms-hint" className="sr-only">Pause between steps (not before the first). Threads in a step always fire together.</span>
             <Input
               id="suite-delay-ms"
+              aria-describedby="suite-delay-ms-hint"
               type="number"
               min={0}
               className="h-8 text-xs"
@@ -794,7 +835,6 @@ export function ScenarioSuiteEditView({
               onChange={(e) => setForm((s) => ({ ...s, delay_ms: e.target.value }))}
               disabled={mutation.isPending}
             />
-            <p className="text-[11px] text-muted-foreground">Wait before each thread starts, in milliseconds.</p>
           </div>
         </div>
 
@@ -878,17 +918,6 @@ export function ScenarioSuiteEditView({
             {errorMessage}
           </p>
         )}
-
-        <div className="flex items-center justify-end gap-2 -mx-4 -mb-4 border-t border-border bg-muted/50 px-4 py-4 rounded-b-xl">
-          <Button
-            type="submit"
-            size="sm"
-            className="h-7 text-xs"
-            disabled={mutation.isPending || !form.name.trim()}
-          >
-            {mutation.isPending ? 'Saving…' : isEditMode ? 'Save' : 'Create'}
-          </Button>
-        </div>
       </form>
       {productionRunDialog}
     </div>

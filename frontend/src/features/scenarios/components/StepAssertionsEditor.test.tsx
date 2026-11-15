@@ -33,18 +33,20 @@ function renderEditor(overrides: {
 }
 
 describe('StepAssertionsEditor', () => {
-  it('renders the "Each thread must…" and "Whole batch must…" sections with no rows by default', () => {
+  it('renders the "Each thread" and "Whole batch" sections with no rows by default', () => {
     renderEditor()
-    expect(screen.getByRole('group', { name: 'Each thread must…' })).toBeInTheDocument()
-    expect(screen.getByRole('group', { name: 'Whole batch must…' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Each thread' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Whole batch' })).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Add rule' })).toHaveLength(2)
   })
 
-  it('shows a worked example contrasting the two kinds of rule (WF-05)', () => {
+  it('keeps the worked example out of the step and shows it once, in the Whole batch tooltip (WF-05)', async () => {
     renderEditor()
-    expect(screen.getByText(/5 threads redeem one coupon/i)).toHaveTextContent(
-      /“Whole batch must: exactly 1 response with status 200” passes when one wins/,
-    )
+    expect(screen.queryByText(/5 threads redeem one coupon/i)).not.toBeInTheDocument()
+    await userEvent.setup().hover(screen.getByRole('button', { name: 'About whole-batch rules' }))
+    const examples = await screen.findAllByText(/5 threads redeem one coupon/i)
+    expect(examples).toHaveLength(1)
+    expect(examples[0]).toHaveTextContent(/“Whole batch: exactly 1 response with status 200” passes when one wins/)
   })
 
   it('warns that nothing limits how many threads may succeed on a multi-thread step with no Whole batch rule', () => {

@@ -29,9 +29,9 @@ describe('ShortcutsDialog', () => {
     expect(screen.getByText('Ctrl+Shift+K')).toBeInTheDocument()
   })
 
-  it('advertises the Save endpoint shortcut (2026-08-30 auto-save removal — Ctrl+S is real, was previously undocumented)', () => {
+  it('advertises the Save shortcut (2026-08-30 auto-save removal — Ctrl+S is real, was previously undocumented; it saves a workflow too)', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
-    expect(screen.getByText('Save endpoint')).toBeInTheDocument()
+    expect(screen.getByText('Save')).toBeInTheDocument()
   })
 
   it('shows the Track H tab-switching and new-project shortcuts', () => {

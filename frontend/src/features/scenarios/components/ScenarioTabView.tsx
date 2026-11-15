@@ -52,7 +52,7 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
       closeTab(tabId, { remember: false })
       discardScenarioDraft(tabId)
       openTab({ type: 'scenario', id: created.id, endpointId: '', projectId: created.project_id })
-      setScenarioTabViewMode(created.id, 'edit')
+      setScenarioTabViewMode(created.id, 'run')
     } else {
       setScenarioTabViewMode(tabId, 'run')
     }

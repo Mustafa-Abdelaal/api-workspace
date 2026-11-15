@@ -161,21 +161,21 @@ describe('ScenarioStepCard — expanded (default)', () => {
     // Request is open: its fields show, the other sections' do not.
     expect(screen.getByRole('tab', { name: 'Request' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('Auth')).toBeInTheDocument()
-    expect(screen.getByText('Headers (optional)')).toBeInTheDocument()
-    expect(screen.getByText('Body (optional)')).toBeInTheDocument()
-    expect(screen.queryByText('Assertions (optional)')).not.toBeInTheDocument()
-    expect(screen.queryByText('Extract Variables (optional)')).not.toBeInTheDocument()
+    expect(screen.getByText('Headers')).toBeInTheDocument()
+    expect(screen.getByText('Body')).toBeInTheDocument()
+    expect(screen.queryByText('Assertions')).not.toBeInTheDocument()
+    expect(screen.queryByText('Extract Variables')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: /continue on failure/i })).not.toBeInTheDocument()
 
     await openSection('Checks')
-    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
-    expect(screen.queryByText('Headers (optional)')).not.toBeInTheDocument()
+    expect(screen.getByText('Assertions')).toBeInTheDocument()
+    expect(screen.queryByText('Headers')).not.toBeInTheDocument()
     await openSection('Extract')
-    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Extract Variables')).toBeInTheDocument()
     await openSection('Options')
     expect(screen.getByRole('checkbox', { name: /continue on failure/i })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: /skip in runs/i })).toBeInTheDocument()
-    expect(screen.getByLabelText('Threads (opt.)')).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: /^skip$/i })).toBeInTheDocument()
+    expect(screen.getByLabelText('Step threads')).toBeInTheDocument()
   })
 
   it('moves between the section tabs with the arrow keys and opens one with Enter', async () => {
@@ -187,7 +187,7 @@ describe('ScenarioStepCard — expanded (default)', () => {
     await user.keyboard('{Enter}')
     expect(screen.getByRole('tab', { name: /^Checks/ })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', screen.getByRole('tab', { name: /^Checks/ }).id)
-    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Assertions')).toBeInTheDocument()
   })
 
   it('shows a count on the Checks and Extract tabs, a dot on Options for a non-default setting, a warning for a problem', () => {
@@ -227,8 +227,8 @@ describe('ScenarioStepCard — expanded (default)', () => {
   it('stacks Headers above Body unless the card is wide, without letting either column overflow', () => {
     const { container } = renderCard()
     expect(container.firstElementChild).toHaveClass('@container')
-    const headersColumn = screen.getByText('Headers (optional)').parentElement!
-    const bodyColumn = screen.getByText('Body (optional)').closest('div.flex-col')!
+    const headersColumn = screen.getByText('Headers').parentElement!
+    const bodyColumn = screen.getByText('Body').closest('div.flex-col')!
     expect(headersColumn.parentElement).toBe(bodyColumn.parentElement)
     expect(headersColumn.parentElement).toHaveClass('flex-col', '@2xl:flex-row')
     expect(headersColumn).toHaveClass('min-w-0')
@@ -496,14 +496,14 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
   it('renders no suggestion chips when no dry run has happened yet', async () => {
     renderCard()
     await openSection('Extract')
-    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Extract Variables')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
   it('renders no suggestion chips when the dry run errored', async () => {
     renderCard({ dryRun: { status: 'error', error: 'Network Error' } })
     await openSection('Extract')
-    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Extract Variables')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
@@ -512,7 +512,7 @@ describe('ScenarioStepCard — extract suggestion chips (Finding 6)', () => {
       dryRun: { status: 'done', responseStatus: 200, durationMs: 5, bodyPreview: 'ok', responseBody: 'ok' },
     })
     await openSection('Extract')
-    expect(screen.getByText('Extract Variables (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Extract Variables')).toBeInTheDocument()
     expect(screen.queryByText('Insert from last run:')).not.toBeInTheDocument()
   })
 
@@ -576,11 +576,11 @@ describe('ScenarioStepCard — step auth (Finding 11)', () => {
 describe('ScenarioStepCard — own thread count and delay (Options tab)', () => {
   it('keeps the Threads/Delay ms inputs in the Options tab, empty for a plain step', async () => {
     renderCard()
-    expect(screen.queryByLabelText('Threads (opt.)')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Delay ms (opt.)')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Step threads')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Step pause before (ms)')).not.toBeInTheDocument()
     await openSection('Options')
-    expect(screen.getByLabelText('Threads (opt.)')).toHaveValue(null)
-    expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(null)
+    expect(screen.getByLabelText('Step threads')).toHaveValue(null)
+    expect(screen.getByLabelText('Step pause before (ms)')).toHaveValue(null)
   })
 
   it('shows how many threads an open step fires in its header, on every tab', async () => {
@@ -594,13 +594,13 @@ describe('ScenarioStepCard — own thread count and delay (Options tab)', () => 
     renderCard({ step: { threadCountOverride: '50' } })
     expect(screen.getByRole('tab', { name: 'Options (non-default)' })).toBeInTheDocument()
     await openSection('Options')
-    expect(screen.getByLabelText('Threads (opt.)')).toHaveValue(50)
+    expect(screen.getByLabelText('Step threads')).toHaveValue(50)
   })
 
   it('shows an existing delay override in the Options tab', async () => {
     renderCard({ step: { delayMsOverride: '250' } })
     await openSection('Options')
-    expect(screen.getByLabelText('Delay ms (opt.)')).toHaveValue(250)
+    expect(screen.getByLabelText('Step pause before (ms)')).toHaveValue(250)
   })
 
   it('shows how many threads the step fires in its collapsed header, marking an override', () => {
@@ -618,7 +618,7 @@ describe('ScenarioStepCard — own thread count and delay (Options tab)', () => 
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
     await openSection('Options')
-    await user.type(screen.getByLabelText('Threads (opt.)'), '5')
+    await user.type(screen.getByLabelText('Step threads'), '5')
     expect(onUpdate).toHaveBeenCalledWith({ threadCountOverride: '5' })
   })
 })
@@ -655,13 +655,13 @@ describe('ScenarioStepCard — non-blocking step flag (Phase 6.2 P1-11)', () => 
   })
 })
 
-describe('ScenarioStepCard — Skip in runs (UX-workflow-postman-runner-parity)', () => {
+describe('ScenarioStepCard — Skip (UX-workflow-postman-runner-parity)', () => {
   it('is off for a step that runs, and turning it on skips the step', async () => {
     const user = userEvent.setup()
     const onUpdate = vi.fn()
     renderCard({ onUpdate })
     await openSection('Options')
-    const checkbox = screen.getByRole('checkbox', { name: /skip in runs/i })
+    const checkbox = screen.getByRole('checkbox', { name: /^skip$/i })
     expect(checkbox).not.toBeChecked()
     await user.click(checkbox)
     expect(onUpdate).toHaveBeenCalledWith({ enabled: false })
@@ -670,7 +670,7 @@ describe('ScenarioStepCard — Skip in runs (UX-workflow-postman-runner-parity)'
   it('shows a skipped step as checked, and as skipped in its collapsed header', async () => {
     const { unmount } = renderCard({ step: { enabled: false } })
     await openSection('Options')
-    expect(screen.getByRole('checkbox', { name: /skip in runs/i })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: /^skip$/i })).toBeChecked()
     unmount()
 
     renderCard({ isCollapsed: true, step: { enabled: false } })
@@ -710,14 +710,14 @@ describe('ScenarioStepCard — Matches-schema assertion nudge (Phase 6.2 P2-9)',
     )
     renderCard({ step: { mode: 'endpoint', endpointId: mockEndpoints[0].id } })
     await openSection('Checks')
-    await screen.findByText('Assertions (optional)')
+    await screen.findByText('Assertions')
     expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 
   it('shows no nudge for a custom (non-endpoint-bound) step', async () => {
     renderCard({ step: { mode: 'custom', endpointId: null } })
     await openSection('Checks')
-    expect(screen.getByText('Assertions (optional)')).toBeInTheDocument()
+    expect(screen.getByText('Assertions')).toBeInTheDocument()
     expect(screen.queryByText(/This endpoint has a linked/)).not.toBeInTheDocument()
   })
 })
@@ -849,7 +849,7 @@ describe('ScenarioStepCard — collapsed', () => {
     renderCard({ isCollapsed: true })
     expect(screen.queryByPlaceholderText('Label')).not.toBeInTheDocument()
     expect(screen.queryByText('Auth')).not.toBeInTheDocument()
-    expect(screen.queryByText('Headers (optional)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Headers')).not.toBeInTheDocument()
     expect(screen.queryByText('Assertions (JSON, optional)')).not.toBeInTheDocument()
     expect(screen.getByText('POST')).toBeInTheDocument()
     expect(screen.getByText('Register')).toBeInTheDocument()
@@ -998,6 +998,11 @@ describe('ScenarioStepCard — Run as (ADR 039 §7)', () => {
   it('has no picker on a step with its own auth, only a hint, and nothing with a single login', async () => {
     server.use(authAreasHandler(projectId, sellerAndBuyer()))
     const own = renderCard({ step: { authType: 'bearer', authConfig: { type: 'bearer' } } })
+    const disabledRunAs = await screen.findByRole('button', { name: 'Run as' })
+    expect(disabledRunAs).toHaveAttribute('aria-disabled', 'true')
+    // The reason is a tooltip, not a sentence in the step.
+    expect(screen.queryByText('Set Auth to Inherit from Project to pick which login this step runs as.')).not.toBeInTheDocument()
+    await userEvent.setup().hover(disabledRunAs)
     expect(await screen.findByText('Set Auth to Inherit from Project to pick which login this step runs as.')).toBeInTheDocument()
     expect(screen.queryByRole('combobox', { name: 'Run as' })).not.toBeInTheDocument()
     own.unmount()
