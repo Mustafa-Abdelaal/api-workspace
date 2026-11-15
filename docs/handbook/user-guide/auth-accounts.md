@@ -29,6 +29,8 @@ The sign-in screen reacts as you go: the disc at the top pulses while Postboy ch
 
 The scenery behind the card is full of small things to spot. In the light theme's desert: a windmill, a rider carrying the mail along the ridge, a telegraph line with a request running down the wire, cacti that flower by day, a signpost, a campfire that is lit at night, circling vultures and a dust devil now and then. In the dark theme's space: a ringed planet, a black hole, a drifting space station, floating duel cards, a passing space whale, ships leaving the warp tunnel, asteroids and a request log in the corner. The scene shifts slightly as you move the mouse, and in the desert the sand blows away from your pointer. With reduced motion everything stands still, and the travellers (the rider, the dust devil, the whale, the ships) stay away.
 
+Now and then a tumbleweed rolls across the desert to a western whistle (your browser plays sound only after you have clicked the page once). For a quiet sign-in screen, use the dark theme; with reduced motion no tumbleweed rolls by on its own. Developers can summon more from the browser console with `postboyTumbleweed()`, as many as they like.
+
 Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day. If a session does end (its token was regenerated or revoked, or it expired), the next time the app checks it you're taken back to the login screen with a **"Your session expired. Sign in again."** notice, so it's clear why.
 
 ---

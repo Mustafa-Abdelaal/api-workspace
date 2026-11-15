@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { DuelistBackdrop } from './DuelistBackdrop'
+// Installs window.postboyTumbleweed, as the sign-in page's desert backdrop does in the app.
+import '@/lib/tumbleweeds'
 
 describe('DuelistBackdrop', () => {
   afterEach(() => {
@@ -38,6 +40,15 @@ describe('DuelistBackdrop', () => {
     expect(canvas.compareDocumentPosition(scenery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(scenery.querySelector('[data-scenery="planet"]')).not.toBeNull()
     expect(container.querySelector('[data-scenery="request-log"]')).not.toBeNull()
+  })
+
+  it('answers postboyTumbleweed() with a quiet note: tumbleweeds are a desert thing', () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const { container } = render(<DuelistBackdrop />)
+    window.postboyTumbleweed?.()
+    expect(info).toHaveBeenCalledWith(expect.stringContaining('tumbleweeds live in the desert'))
+    expect(container.querySelector('[data-scenery="tumbleweed"]')).toBeNull()
+    info.mockRestore()
   })
 
   it('unmounts cleanly without throwing (rAF/timeout cleanup)', () => {

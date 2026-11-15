@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import { WandererBackdrop } from './WandererBackdrop'
 import { clearClockOverride, setClockOverride } from '@/lib/postboyClock'
 
 describe('WandererBackdrop', () => {
+  const originalAnimate = Element.prototype.animate
+
   afterEach(() => {
+    Element.prototype.animate = originalAnimate
     clearClockOverride()
     vi.unstubAllGlobals()
   })
@@ -51,6 +54,22 @@ describe('WandererBackdrop', () => {
     const night = render(<WandererBackdrop />)
     expect(night.container.querySelector('[data-scenery="saguaro-flower"]')).toBeNull()
     expect(night.container.querySelector('[data-scenery="campfire-glow"]')).not.toBeNull()
+  })
+
+  it('rolls a tumbleweed across the dunes for each postboyTumbleweed() call', () => {
+    vi.stubGlobal('Audio', class { currentTime = 0; play = () => Promise.resolve(); pause() {} addEventListener() {} })
+    // jsdom has no Web Animations API; without it a tumbleweed leaves at once. Restored in afterEach.
+    Element.prototype.animate = vi.fn(() => ({ cancel: vi.fn(), onfinish: null })) as unknown as typeof originalAnimate
+    const { container } = render(<WandererBackdrop />)
+    act(() => {
+      for (let i = 0; i < 30; i++) window.postboyTumbleweed?.()
+    })
+    const weeds = container.querySelectorAll('[data-scenery="tumbleweed"]')
+    expect(weeds).toHaveLength(30)
+    for (const weed of weeds) {
+      const layer = weed.closest('[data-testid^="wanderer-layer-"]')?.getAttribute('data-testid')
+      expect(['wanderer-layer-mid', 'wanderer-layer-near']).toContain(layer)
+    }
   })
 
   it('unmounts cleanly without throwing (rAF cleanup)', () => {

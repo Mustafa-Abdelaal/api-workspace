@@ -1,10 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useStagePointer } from '@/hooks/useStagePointer'
+import { useTumbleweeds } from '@/hooks/useTumbleweeds'
 import { useWandererHour } from '@/hooks/useWandererHour'
 import { DUNES, dunePath } from '@/lib/loginDunes'
 import { createParallax, resetParallax, startSceneLoop } from '@/lib/sceneLoop'
 import { discPositionAtHour, skyColorsAtHour } from '@/lib/wandererClock'
+import { TumbleweedSprite } from '@/components/auth/TumbleweedSprite'
 import { WandererFar, WandererMid, WandererNear, WandererSky } from '@/components/auth/WandererScenery'
 
 const GRAIN_COUNT = 80
@@ -53,6 +55,9 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
  * one loop, also moves the layers a few pixels against the pointer by depth (parallax) and
  * blows the sand away from it. It pauses while the tab is hidden; reduced motion draws one still
  * frame and leaves the layers in place.
+ *
+ * Tumbleweeds (ADR-023 §3.9) roll along the mid or near dune: a stray every 10 to 20 seconds and
+ * one per `postboyTumbleweed()` call from the console, each restarting the one whistle.
  */
 export function WandererBackdrop() {
   const hour = useWandererHour()
@@ -60,6 +65,7 @@ export function WandererBackdrop() {
   const prefersReducedMotion = usePrefersReducedMotion()
   const motion = !prefersReducedMotion
   const pointer = useStagePointer(motion)
+  const { weeds, remove: removeTumbleweed } = useTumbleweeds(motion)
   const skyCanvasRef = useRef<HTMLCanvasElement>(null)
   const sandCanvasRef = useRef<HTMLCanvasElement>(null)
   const skyLayerRef = useRef<HTMLDivElement>(null)
@@ -197,6 +203,11 @@ export function WandererBackdrop() {
           <path d={MID_DUNE} />
         </svg>
         <WandererMid motion={motion} isDay={isDay} />
+        {weeds
+          .filter((weed) => weed.dune === 'mid')
+          .map((weed) => (
+            <TumbleweedSprite key={weed.id} weed={weed} motion={motion} onGone={removeTumbleweed} />
+          ))}
       </div>
 
       <div ref={nearLayerRef} data-testid="wanderer-layer-near" className="absolute inset-0 z-[3]">
@@ -209,6 +220,11 @@ export function WandererBackdrop() {
           <path d={NEAR_DUNE} />
         </svg>
         <WandererNear motion={motion} isDay={isDay} />
+        {weeds
+          .filter((weed) => weed.dune === 'near')
+          .map((weed) => (
+            <TumbleweedSprite key={weed.id} weed={weed} motion={motion} onGone={removeTumbleweed} />
+          ))}
       </div>
 
       <canvas ref={sandCanvasRef} className="absolute inset-0 z-[4] h-full w-full" />
