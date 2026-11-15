@@ -58,6 +58,13 @@ Existing endpoints are not moved when the scope changes how new ones are placed;
 
 ---
 
-## Amended 2026-11-12 (UX-sync-folder-fragmentation)
+## Amended 2026-11-12 (UX-sync-folder-fragmentation; landed 2026-11-15, `638d7c4a`)
 
-A folder is now created only when the imported document places **two or more endpoints** in that folder (or in any subfolder below it). A tag with only one endpoint no longer gets its own folder; the endpoint is filed in the nearest ancestor folder that has ≥2 endpoints (or the project root). When a later push adds a second endpoint under the same tag, the folder is created and both endpoints are placed in it. Generated folders left empty by this collapse are removed (hand-made folders are never deleted). Folder placement remains source-layer (ADR 038 §2) and is written on every push; the folder structure is not part of the contract hash.
+A folder is now created only when the imported document places **two or more endpoints** in that folder (or in any subfolder below it). A tag with only one endpoint no longer gets its own folder; the endpoint is filed in the nearest ancestor folder that has ≥2 endpoints (or the project root). When a later push adds a second endpoint under the same tag, the folder is created and both endpoints are placed in it. Generated folders left empty by this collapse are removed, then their emptied generated parents (hand-made folders are never deleted). Folder placement remains source-layer (ADR 038 §2) and is written as ADR 038 §2 says: on every push in a project with an integration; on a file import with override on, or for an endpoint at the root that the document files in a folder, otherwise. The folder structure is not part of the contract hash. The endpoint is moved, not re-created, so its team layer, history, examples and Workflow steps stay.
+
+Four more rules:
+
+- **A folder a login area targets is kept** (ADR 039): no endpoint is collapsed out of it, and it is never removed while targeted, by this importer or by real deletion (`SyncDeletionService::deleteEmptyFolders` is shared), so a sync never switches the login an endpoint sends or deletes the target. A folder that still holds a member's local-only rows stays the same way, and the synced endpoint moves to the parent.
+- **Counting is per imported document**, not across environments: two environments that disagree take turns placing a shared endpoint, as they do for name and description (ADR 038). Counting across all of a project's shared environment contracts is a backlog proposal (`UX-sync-folder-counts-across-environments`).
+- **A hand-made folder with the same name as a tag that collapsed is not reused** for that endpoint.
+- **In a project with an integration a folder move alone is not a `changed` entry** in the push summary (ADR 038 §2: name, description and folder are source layer); without an integration it still counts, as the only way the endpoint is put back. A dry run and a push refused by the mass-delete net (409) keep everything, folders included. A personal (local) push behaves the same on its own document and only for the member's own rows; shared rows stay where they are.

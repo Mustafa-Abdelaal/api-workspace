@@ -4,7 +4,7 @@ The product owner's ranking of open work. `batch-run`, `night` and `project-plan
 
 **Levels.** **P0** unsafe or wrong: a secret leaks, data is lost, or the wrong request is sent. **P1** the owner's daily pain, a core persona's main job blocked, or a Postman switcher's dealbreaker. **P2** real friction with a workaround. **P3** polish. Within a level: how many users hit it × how often ÷ size, and items that build on recent work first.
 
-Last ranked: 2026-11-15, after the 2026-11-14 night run (7 items landed) and the owner's two calls the next morning: *"merge the items as you see fit"* and *"move login screen to the top with the things that started but didn't finish, then all the cool UI items I've reviewed last night and the real users' pains like endpoint response scroll preserve"*. The small items now run as **bundles**: one slice, one review and one commit for several items that change the same screen (owner preference 30; each bundle's parts are listed in `docs/backlog.md`, *⚑ DECIDED 2026-11-15: small items built together as bundles*). Shipped rows were dropped (they live in `features.md` and the backlog); older rankings are in git history (`git log -p docs/product/priorities.md`). **Status:** every row is `promoted` (⚑ 2026-11-14) unless it says otherwise.
+Last ranked: 2026-11-15, after the 2026-11-14 night run (7 items landed) and the owner's two calls the next morning: *"merge the items as you see fit"* and *"move login screen to the top with the things that started but didn't finish, then all the cool UI items I've reviewed last night and the real users' pains like endpoint response scroll preserve"*. The small items now run as **bundles**: one slice, one review and one commit for several items that change the same screen (owner preference 30; each bundle's parts are listed in `docs/backlog.md`, *⚑ DECIDED 2026-11-15: small items built together as bundles*). Shipped rows were dropped (they live in `features.md` and the backlog), except rows 5–10, which stay marked SHIPPED until the next re-rank; older rankings are in git history (`git log -p docs/product/priorities.md`). On 2026-11-15, after rows 5, 7, 9 and 10 landed, six items from their docs notes were added as **proposed** rows 56–61 (appended, so no row was renumbered; ranked among themselves by level, then by size). **Status:** every row is `promoted` (⚑ 2026-11-14) unless it says otherwise.
 
 **Before building any row:** confirm it still applies in the code (several audit rows were built by night runs before their backlog status was updated, so an unticked row can already be done). Rows marked *reproduce first* are bugs.
 
@@ -13,7 +13,7 @@ Last ranked: 2026-11-15, after the 2026-11-14 night run (7 items landed) and the
 ## The order, in four groups (owner, 2026-11-15)
 
 1. **The sign-in screen animation** (rows 1–4), the owner's item.
-2. **Work that started and didn't finish** (rows 5–10): each has a kept branch with commits on it. Bring it in with `scripts/night.py salvage <id> --run <run>` (the run is named in the row), fixing what broke rather than building again.
+2. **Work that started and didn't finish** (rows 5–10): each had a kept branch with commits on it; all six landed by hand on 2026-11-15 (see each row).
 3. **The designs the owner approved in the 2026-11-14 design session** (rows 11–21).
 4. **Real users' pains** (rows 22–23): a long response that jumps back to the top, and reading big responses in History.
 
@@ -24,13 +24,13 @@ Then **the rest of the queue** (rows 24 onward), ranked by level. Rows 24 and 25
 Rows in the same group touch the same files and must be built one after the other, in table order; rows in different groups can run in parallel lanes.
 
 - **Sign-in stage** (`components/auth/`): 1, 2, 3, 4, in order.
-- **Run view shell** (`RequestPanel.tsx`, `ResponseViewer.tsx`, `EndpointSummaryCard.tsx`, `URLBar.tsx`): 9, 11, 13, 46, 47.
+- **Run view shell** (`RequestPanel.tsx`, `ResponseViewer.tsx`, `EndpointSummaryCard.tsx`, `URLBar.tsx`): 9, 11, 13, 46, 47, then 58 (`ResponseViewer.tsx`).
 - **Response body** (`ResponseBodyView.tsx`): 12 (after 11), 22, 23.
 - **Sidebar and tabs** (`ProjectPanel`, `EndpointRow`, `TabBar.tsx`, `lib/store.ts`): 26, 27, 34, then 29 (one project at a time) last; 37 after 29.
 - **Scratchpad** (`ScratchpadPanel.tsx`): 30, after 26.
 - **Top bar** (`TopBar.tsx`): 35, then 36.
-- **Search everywhere** (`CommandPalette.tsx`): 5.
-- **Workflows** (`features/scenarios/`): 7, 8, then 15, 38, 41, 42, 43, 44.
+- **Search everywhere and shortcuts** (`CommandPalette.tsx`, `WorkspacePage.tsx`, `ShortcutsDialog.tsx`): 5 (shipped), then 57 and 59.
+- **Workflows** (`features/scenarios/`): 7, 8, then 15, 38, 41, 42, 43, 44, 60.
 - **Variables panel** (`GlobalVariablesPanel.tsx`): 14, then 53.
 - **`WorkspacePage.tsx`** is touched by almost everything; the night run makes items that edit it wait for each other, so the bundles above keep the number of separate items that edit it small.
 
@@ -42,12 +42,12 @@ Rows in the same group touch the same files and must be built one after the othe
 | 2 | LOGIN-STAGE-MOTION-d | P3 | L | Desert and space scenery, parallax, one loop per scene. After 1. |
 | 3 | LOGIN-STAGE-MOTION-e | P3 | M | Tumbleweeds with the one 4.57s whistle; they roll across the dune slots row 2 adds. After 2. |
 | 4 | LOGIN-STAGE-MOTION-f | P3 | L | The Rinne Sharingan on the red moon, its four triggers and the sign-in reaction. After 3. |
-| 5 | UX-search-everywhere-commands (with UX-search-word-order, UX-postman-shortcut-map) | P2 | M | **Started, 3 commits** on `lane/ux-search-everywhere-comma` (run `20261114-231121`). Parked with review findings still open after two fix rounds: commands shown where they can't act, a press lost while the sidebar is unmounted, commands acting on a sidebar hidden by full screen. |
+| 5 | UX-search-everywhere-commands (with UX-search-word-order, UX-postman-shortcut-map) | P2 | M | **SHIPPED 2026-11-15** (`3283f51a`, `19c37f35`): landed by hand from the kept branch, with the review's open findings fixed: the new commands shown only where they can act, words in any order with the open project first, a shortcut list with an In Postman column and the new Alt+Shift keys; a follow-up lets the Mac letter shortcuts work in text fields again. |
 | 6 | UX-new-endpoint-fewer-fields | P2 | S | **SHIPPED 2026-11-15** (`72aa4a7b`): landed by hand; its failed check was a run cut off by the time limit, not a failing test. |
-| 7 | UX-workflow-dryrun-chain | P2 | M | **Started, 1 commit** on `lane/ux-workflow-dryrun-chain` (run `20261114-024036`). Approved 2026-11-14; parked because writing its docs note was denied, then its tests failed after rebase. |
+| 7 | UX-workflow-dryrun-chain | P2 | M | **SHIPPED 2026-11-15** (`ddb866f8`): landed by hand from the kept branch: an empty required body field warns (amber Send, **Send anyway**) instead of blocking, workflow variable chips are amber until they have a value, and a **N/M pass** badge previews the checks beside Send. |
 | 8 | UX-workflow-add-to-existing, UX-workflow-no-deep-link | P2 | S–M | **SHIPPED 2026-11-15** (`75cb2aac`, `84216f53`): landed by hand; two tests updated for what landed meanwhile, and a flaky Workflow editor test fixed (`d3693532`). |
-| 9 | UX-env-switch-stale-response-b | P3 | S | **Started, 3 commits** on `lane/ux-env-switch-stale-respon-2` (run `20261113-233616`): an old response shows the address it called. Parked with two Important findings open (the called-URL line must also mask values of variables switched to Secret, and values filled in before the shared builder sees them). |
-| 10 | UX-sync-folder-fragmentation | P2 | M | **Started, 1 commit** on `lane/i3` (2026-11-12) and a plan in `docs/plans/UX-sync-folder-fragmentation.md` (the owner's staged file). One-endpoint tags make one-endpoint folders (18 of 39 on PMS). Not a night-run item: build it by hand from the branch and the plan. |
+| 9 | UX-env-switch-stale-response-b | P3 | S | **SHIPPED 2026-11-15** (`bd9a439e`): the response header shows the method and the full URL that was called, with Secret values masked, including variables switched to Secret after the Send (the two review findings fixed). The "No Environment" half moved to row 58. |
+| 10 | UX-sync-folder-fragmentation | P2 | M | **SHIPPED 2026-11-15** (`638d7c4a`): a tag with one endpoint no longer makes a folder; the endpoint goes into the nearest folder that holds two, or the project root. Finished by hand from the branch and the plan; a folder a login area targets is kept. Counting across environments is row 61. |
 | 11 | BUNDLE-response-header | P1 | M | Approved 2026-11-14: five rows of controls before the first JSON line become one; real users read 500-item lists. A 401 with no auth then offers **Add auth** (preference 25). |
 | 12 | UX-response-search-and-raw (rest of UX-response-tools-gap) | P2 | M | Approved 2026-11-14: search keeps the tree and shows a count, Raw gets search, "Only matches" starts off. After 11. |
 | 13 | BUNDLE-synced-run-view | P2 | M | Approved 2026-11-14: a sentence banner and jargon on every synced endpoint, and "No base URL" opens a paragraph instead of a field. Changes `docs/rules/postman-ui.md` (reviewer required). |
@@ -93,6 +93,12 @@ Rows in the same group touch the same files and must be built one after the othe
 | 53 | ENV-NONE-SERVER-SELECTION | P3 | S | Save "No Environment" as the account's selection on the server. After 14. |
 | 54 | UX-sidebar-same-name-owner-hint | P3 | S | Two projects with one name read alike; needs an additive API field. |
 | 55 | AUTH-CONFIG-LEGACY-REMOVE | P3 | S | Approved 2026-11-14: remove the old per-environment login endpoints (a public route; reviewer required). |
+| 56 | HIST-MASK-URL-SECRETS | P2 | S | **Proposed 2026-11-15** (found by the called-URL slice). History stores the sent URL with Secret variable values in clear, readable by every member in the History list and on a History tab's Recorded side. Mask them before the row is saved, as the body already is. Its own slice because it changes how credentials are stored. Reviewer required (masking). |
+| 57 | UX-import-shortcut-ctrl-o | P2 | S | **Proposed 2026-11-15** (found by the shortcut-list slice). Postman's `Ctrl/⌘+O` opens its full Import and Postboy has no key for it, so the list's Import cell stays empty; a switcher reaches for it first. |
+| 58 | UX-env-switch-stale-response-c | P3 | S | **Proposed 2026-11-15** (the split-off half of row 9). A response sent in Local stays unmarked after the user switches to **No Environment**; show the **From Local** marker once the environment list has loaded and nothing is selected. After 9. |
+| 59 | UX-palette-narrow-window-drawer | P3 | S | **Proposed 2026-11-15** (found by the Search everywhere slice). On a narrow window, **New folder** and **New project** from Search everywhere do nothing visible because the sidebar drawer is closed; open it first. After 57 (same file). |
+| 60 | UX-workflow-step-send-check-lines | P3 | S | **Proposed 2026-11-15** (found by the step Send slice). The step's Send result lists only the failed checks as text; list every check's pass or fail line. |
+| 61 | UX-sync-folder-counts-across-environments | P3 | M | **Proposed 2026-11-15** (found by the sync folder slice). Count folder membership across all of a project's shared environment contracts, so a shared endpoint doesn't flip folders between deploys while environments run different code. |
 
 ## Waiting on the owner
 
