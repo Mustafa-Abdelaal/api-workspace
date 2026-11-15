@@ -10,6 +10,7 @@ import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockResources, mockEndpoints } from '@/test/handlers'
 import { toast } from 'sonner'
 import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
+import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import { ResponseViewer } from './ResponseViewer'
 import type { ExecutionResponse } from '@/types/execution'
 import type { Endpoint } from '@/types/endpoint'
@@ -586,6 +587,22 @@ describe('ResponseViewer', () => {
 
     expect(await screen.findByText('Request Failed')).toBeInTheDocument()
     expect(screen.queryByText('Contract not evaluated')).not.toBeInTheDocument()
+  })
+
+  it('a browser connection failure shows the heading and two causes', () => {
+    useExecutionStore.getState().setError(TAB_ID, BROWSER_CONNECT_FAILED_MESSAGE)
+    const { unmount } = renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+
+    expect(screen.getByText('Could not connect')).toBeInTheDocument()
+    expect(screen.getByText('Blocked by the browser (CORS)')).toBeInTheDocument()
+    expect(screen.queryByText('Request Failed')).not.toBeInTheDocument()
+
+    unmount()
+    resetExecutionStore()
+    useExecutionStore.getState().setError(TAB_ID, 'Network down')
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+    expect(screen.getByText('Request Failed')).toBeInTheDocument()
+    expect(screen.getByText('Network down')).toBeInTheDocument()
   })
 
   it('shows the expected-fields checklist in the Validation tab, including missing fields', async () => {

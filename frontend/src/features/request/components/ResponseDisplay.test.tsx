@@ -5,6 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { resetUIStore } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { ResponseDisplay } from './ResponseDisplay'
+import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import type { ExecutionResponse } from '@/types/execution'
 
 const TAB_ID = 'response-display-test-tab'
@@ -37,6 +38,14 @@ describe('ResponseDisplay', () => {
     seedResult(null)
     renderDisplay()
     expect(screen.getByText('Send a request to see the response.')).toBeInTheDocument()
+  })
+
+  it('a browser connection failure shows the two causes', () => {
+    useExecutionStore.getState().setError(TAB_ID, BROWSER_CONNECT_FAILED_MESSAGE)
+    renderDisplay()
+    expect(screen.getByText('Could not connect')).toBeInTheDocument()
+    expect(screen.getByText('Server unreachable')).toBeInTheDocument()
+    expect(screen.queryByText('Network Error')).not.toBeInTheDocument()
   })
 
   // ── Status code display ────────────────────────────────────────────────────

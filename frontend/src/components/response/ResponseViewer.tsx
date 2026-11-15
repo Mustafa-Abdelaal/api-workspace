@@ -9,6 +9,8 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
+import { ConnectionFailure } from './ConnectionFailure'
+import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import { ResponseHeadersView } from './ResponseHeadersView'
 import { ResponseCookiesView } from './ResponseCookiesView'
 import { ResponseTimeBadge } from './ResponseTimeBadge'
@@ -147,13 +149,20 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   )
 
   if (errorMessage) {
+    const isBrowserConnectFailure = errorMessage === BROWSER_CONNECT_FAILED_MESSAGE
     return (
       <>
         {liveRegion}
         <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
           {stopped && stoppedNote('result')}
-          <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
-          <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+          {isBrowserConnectFailure ? (
+            <ConnectionFailure />
+          ) : (
+            <>
+              <span className="font-mono font-medium text-red-700 dark:text-red-400">Request Failed</span>
+              <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+            </>
+          )}
           {resourceId && requestFailed && (
             <div className="flex items-center gap-1.5 text-muted-foreground mt-1">
               <ShieldOff size={12} />

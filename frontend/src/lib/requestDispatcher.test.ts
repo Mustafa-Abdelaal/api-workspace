@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
-import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS, PROXY_UNREACHABLE_MESSAGE } from './requestDispatcher'
+import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS, PROXY_UNREACHABLE_MESSAGE, BROWSER_CONNECT_FAILED_MESSAGE } from './requestDispatcher'
 
 const URL = 'https://api.example.com/dispatch-test'
 // .env.test sets VITE_API_BASE_URL=http://localhost:8000/api — must match src/test/handlers.ts.
@@ -558,6 +558,8 @@ describe('dispatch — browser, localhost/private-network target (direct fetch)'
       })
       expect(result.response.status).toBe(0)
       expect(result.response.statusText).toContain('CORS')
+      expect(result.response.statusText).toBe(BROWSER_CONNECT_FAILED_MESSAGE)
+      expect(result.response.statusText).not.toContain('Check the server')
     } finally {
       globalThis.fetch = original
     }

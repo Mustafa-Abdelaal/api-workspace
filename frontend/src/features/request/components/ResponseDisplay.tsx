@@ -3,6 +3,8 @@ import { SendHorizonal } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { JsonTreeNode } from './JsonTreeNode'
+import { ConnectionFailure } from '@/components/response/ConnectionFailure'
+import { BROWSER_CONNECT_FAILED_MESSAGE } from '@/lib/requestDispatcher'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 type ViewMode = 'raw' | 'pretty'
@@ -34,10 +36,17 @@ export function ResponseDisplay({ tabId }: ResponseDisplayProps) {
   const [mode, setMode] = useState<ViewMode>('raw')
 
   if (errorMessage) {
+    const isBrowserConnectFailure = errorMessage === BROWSER_CONNECT_FAILED_MESSAGE
     return (
       <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
-        <span className="font-mono font-medium text-red-700 dark:text-red-400">Network Error</span>
-        <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+        {isBrowserConnectFailure ? (
+          <ConnectionFailure />
+        ) : (
+          <>
+            <span className="font-mono font-medium text-red-700 dark:text-red-400">Network Error</span>
+            <span className="text-muted-foreground text-center max-w-xs px-4">{errorMessage}</span>
+          </>
+        )}
       </div>
     )
   }

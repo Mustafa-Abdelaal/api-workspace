@@ -78,6 +78,10 @@ function describeProxyFailure(err: unknown): string {
 export const PROXY_UNREACHABLE_MESSAGE =
   'Could not reach the Postboy server, which sends requests to public hosts for you — check your connection and try again'
 
+/** Status text when a browser-build request cannot connect (unreachable host or browser CORS block). */
+export const BROWSER_CONNECT_FAILED_MESSAGE =
+  'Could not connect — server unreachable, or blocked by the browser (CORS)'
+
 /**
  * fetch() deliberately hides *why* a request failed (security), so a genuine
  * connection-refused/unreachable-host case and an actual CORS rejection both
@@ -106,7 +110,7 @@ function describeConnectionFailure(url: string, isElectronBuild: boolean): strin
     return `Could not connect to ${parsed?.host ?? 'the server'} — it appears to be unreachable (connection refused, or not running)`
   }
 
-  return 'Could not connect — the server may be unreachable, or blocking cross-origin requests (CORS), a browser-only restriction Postboy\'s desktop app doesn\'t hit. Check the server\'s CORS config, or switch to the desktop app'
+  return BROWSER_CONNECT_FAILED_MESSAGE
 }
 
 /** What `fetch()` rejects with when it cannot say why: Chromium, Safari and Firefox each word it
