@@ -122,9 +122,11 @@ describe('ResponseBodyView', () => {
   describe('search', () => {
     const BODY = '{"user":{"name":"Alice","email":"alice@example.com"},"count":3}'
 
-    it('shows a search box in Pretty mode', () => {
-      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
-      expect(screen.getByLabelText('Search response body')).toBeInTheDocument()
+    it('shows no search box until the viewer opens it', () => {
+      const { rerender } = renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+      rerender(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+      expect(screen.getByLabelText('Search response body')).toHaveFocus()
     })
 
     it('does not show a search box in Raw mode', () => {
@@ -134,7 +136,7 @@ describe('ResponseBodyView', () => {
 
     it('filters the tree as the user types', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
 
       await user.type(screen.getByLabelText('Search response body'), 'alice')
 
@@ -144,7 +146,7 @@ describe('ResponseBodyView', () => {
 
     it('shows a "no matches" message instead of an empty tree when nothing matches', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
 
       await user.type(screen.getByLabelText('Search response body'), 'zzzznomatch')
 
@@ -156,7 +158,7 @@ describe('ResponseBodyView', () => {
       const user = userEvent.setup()
       const parseSpy = vi.spyOn(JSON, 'parse')
       try {
-        renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+        renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
         const parsesOfBody = () => parseSpy.mock.calls.filter(([text]) => text === BODY).length
         expect(parsesOfBody()).toBe(1)
 
@@ -169,17 +171,27 @@ describe('ResponseBodyView', () => {
       }
     })
 
-    it('clears the query and restores the full tree', async () => {
+    it('Esc closes the box, clears the filter and restores the full tree', async () => {
       const user = userEvent.setup()
-      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+      const onSearchClose = vi.fn()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen onSearchClose={onSearchClose} />)
 
       await user.type(screen.getByLabelText('Search response body'), 'alice')
-      expect(screen.queryByText('count:')).not.toBeInTheDocument()
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
 
-      await user.click(screen.getByRole('button', { name: 'Clear search' }))
+      await user.keyboard('{Escape}')
 
+      expect(onSearchClose).toHaveBeenCalledTimes(1)
       expect(screen.getByLabelText('Search response body')).toHaveValue('')
       expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
+    })
+
+    it('the close button closes the box too', async () => {
+      const user = userEvent.setup()
+      const onSearchClose = vi.fn()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen onSearchClose={onSearchClose} />)
+      await user.click(screen.getByRole('button', { name: 'Close search' }))
+      expect(onSearchClose).toHaveBeenCalledTimes(1)
     })
   })
 
@@ -206,8 +218,7 @@ describe('ResponseBodyView', () => {
     expect(treeBox).toHaveClass('min-h-0')
     expect(treeBox).toHaveClass('overflow-auto')
     expect(treeBox).not.toHaveClass('max-h-72')
-    const searchInput = screen.getByLabelText('Search response body')
-    const wrapper = searchInput.closest('.min-h-24')
+    const wrapper = treeBox?.parentElement ?? null
     expect(wrapper).toHaveClass('flex-1')
     expect(wrapper).toHaveClass('min-h-24')
   })

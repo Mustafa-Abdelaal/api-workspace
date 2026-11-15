@@ -1545,37 +1545,25 @@ describe('RequestPanel', () => {
       })
     }
 
-    it('shows the dismissible nudge after a 2xx response when no resource is linked', async () => {
+    it('shows no banner after a 2xx response when no resource is linked', async () => {
       renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
-      expect(
-        await screen.findByText(/save this response shape as your contract/i),
-      ).toBeInTheDocument()
+      await screen.findByLabelText('Response status code')
+      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /dismiss contract nudge/i })).not.toBeInTheDocument()
     })
 
-    it('does not show the nudge before any response exists', async () => {
-      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
-      await waitForEndpointLoaded()
-
-      expect(
-        screen.queryByText(/save this response shape as your contract/i),
-      ).not.toBeInTheDocument()
-    })
-
-    it('dismisses the nudge and keeps it hidden on re-render', async () => {
-      const user = userEvent.setup()
+    it('opens the extract dialog when the summary card asks for it', async () => {
       renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
+      await screen.findByLabelText('Response status code')
 
-      await screen.findByText(/save this response shape as your contract/i)
-      await user.click(screen.getByRole('button', { name: /dismiss contract nudge/i }))
+      act(() => useUIStore.getState().requestExtract(ep1.id))
 
-      expect(
-        screen.queryByText(/save this response shape as your contract/i),
-      ).not.toBeInTheDocument()
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
     })
   })
 
@@ -1802,26 +1790,13 @@ describe('RequestPanel', () => {
       })
     }
 
-    it('offers it once — in the banner — while the banner is showing', async () => {
+    it('is not offered in the response header while no resource is linked (the summary card has "Use this response")', async () => {
       renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
       await waitForEndpointLoaded()
       seedSuccessResponse(ep1.id)
 
-      await screen.findByText(/save this response shape as your contract/i)
-      expect(screen.getAllByRole('button', { name: 'Save as Resource' })).toHaveLength(1)
-    })
-
-    it('moves to the response header, with emphasis, once the banner is dismissed', async () => {
-      const user = userEvent.setup()
-      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
-      await waitForEndpointLoaded()
-      seedSuccessResponse(ep1.id)
-
-      await user.click(await screen.findByRole('button', { name: /dismiss contract nudge/i }))
-
-      const buttons = screen.getAllByRole('button', { name: 'Save as Resource' })
-      expect(buttons).toHaveLength(1)
-      expect(buttons[0].className).toContain('text-primary')
+      await screen.findByLabelText('Response status code')
+      expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
     })
 
     it('is not offered for a 2xx response that is not JSON', async () => {
@@ -1831,10 +1806,31 @@ describe('RequestPanel', () => {
 
       await screen.findByText(/HTML response/)
       expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
-      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
     })
 
-    it('does not emphasize the button once the endpoint already has a linked resource', async () => {
+    it('is offered in full screen even with no linked resource, since the summary card is hidden there', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      act(() => useUIStore.getState().setResponseFullScreen(ep1.id, true))
+      await user.click(await screen.findByRole('button', { name: 'Save as Resource' }))
+
+      expect(await screen.findByRole('dialog')).toBeInTheDocument()
+    })
+
+    it('is not offered in full screen to a member who cannot edit', async () => {
+      renderWithProviders(<RequestPanel canEdit={false} tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedSuccessResponse(ep1.id)
+
+      act(() => useUIStore.getState().setResponseFullScreen(ep1.id, true))
+      await screen.findByRole('button', { name: 'Exit full screen' })
+      expect(screen.queryByRole('button', { name: 'Save as Resource' })).not.toBeInTheDocument()
+    })
+
+    it('stays one quiet icon in the header once the endpoint already has a linked resource', async () => {
       server.use(
         http.get(`${API}/projects/:id/endpoints`, () =>
           HttpResponse.json({ data: [{ ...ep1, resource_id: 'res-1' }] }),
@@ -1846,7 +1842,81 @@ describe('RequestPanel', () => {
 
       const button = await screen.findByRole('button', { name: 'Save as Resource' })
       expect(button.className).not.toContain('text-primary')
-      expect(screen.queryByText(/save this response shape as your contract/i)).not.toBeInTheDocument()
+    })
+  })
+
+  // ── One header row: sections, status, view mode and the actions ───────────
+
+  describe('the response header row', () => {
+    function seedResponse(tabId: string, status: number, body = '{"id":1}') {
+      useExecutionStore.setState({
+        tabs: {
+          [tabId]: {
+            status: 'success',
+            response: { status, statusText: status === 401 ? 'Unauthorized' : 'OK', headers: {}, body, durationMs: 5 },
+            error: null,
+            lastExecutedRequest: null,
+          },
+        },
+      })
+    }
+
+    it('puts the sections, status, view mode and Save as example / Full screen in one row', async () => {
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedResponse(ep1.id, 200)
+
+      const status = await screen.findByLabelText('Response status code')
+      const row = status.closest('.h-8') as HTMLElement
+      expect(within(row).getByRole('tab', { name: 'Body' })).toBeInTheDocument()
+      expect(within(row).getByRole('tab', { name: /pretty/i })).toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Save as example' })).toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Full screen' })).toBeInTheDocument()
+      expect(screen.queryByText(/^Response$/)).not.toBeInTheDocument()
+    })
+
+    it('offers Add auth on a 401 that sent no auth, and opens the Auth tab', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+      await waitForEndpointLoaded()
+      seedResponse(ep2.id, 401)
+
+      await user.click(await screen.findByRole('button', { name: 'Add auth' }))
+
+      expect(useUIStore.getState().activeSubTab[ep2.id]).toBe('auth')
+    })
+
+    it('offers no Add auth when the 401 went out with auth', async () => {
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      seedResponse(ep1.id, 401)
+
+      await screen.findByLabelText('Response status code')
+      expect(screen.queryByRole('button', { name: 'Add auth' })).not.toBeInTheDocument()
+    })
+
+    it('offers no Add auth when the 401 went out with a hand-written Authorization header', async () => {
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep2)} />)
+      await waitForEndpointLoaded()
+      seedResponse(ep2.id, 401)
+      act(() => {
+        useExecutionStore.getState().setLastExecutedRequest(ep2.id, { method: 'POST', url: '/users', headers: { Authorization: 'Bearer x' }, body: null })
+      })
+
+      await screen.findByLabelText('Response status code')
+      expect(screen.queryByRole('button', { name: 'Add auth' })).not.toBeInTheDocument()
+    })
+
+    it('offers Add auth on a History tab too', async () => {
+      const user = userEvent.setup()
+      const historyTab: WorkspaceTab = { type: 'history', id: 'history:entry-1', endpointId: ep2.id, projectId, historyEntryId: 'entry-1' }
+      useUIStore.setState({ requestDrafts: { [historyTab.id]: { method: 'POST', url: '/users', headers: [], body: '' } } })
+      renderWithProviders(<RequestPanel canEdit tab={historyTab} />)
+      seedResponse(historyTab.id, 401)
+
+      await user.click(await screen.findByRole('button', { name: 'Add auth' }))
+
+      expect(useUIStore.getState().activeSubTab[historyTab.id]).toBe('auth')
     })
   })
 

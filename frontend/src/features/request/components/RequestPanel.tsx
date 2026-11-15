@@ -13,7 +13,7 @@ import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useFieldListForDTO, useFieldListForEndpoint, useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useExecuteRequest } from '@/hooks/useExecuteRequest'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
-import { authInjectionKeys } from '@/lib/authInjector'
+import { authInjectionKeys, resolveEffectiveAuthConfig } from '@/lib/authInjector'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useReplayEnvironment } from '@/hooks/useReplayEnvironment'
@@ -47,7 +47,7 @@ import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ResponseSideMenu } from '@/components/response/ResponseSideMenu'
 import { useResponseFullScreen } from '@/hooks/useResponseFullScreen'
 import { FullScreenControls } from '@/components/response/FullScreenControls'
-import { ArrowRight, X, AlertTriangle, KeyRound } from 'lucide-react'
+import { ArrowRight, BookmarkPlus, X, AlertTriangle, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
 import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { LogInAgainButton } from './LogInAgainButton'
@@ -275,6 +275,14 @@ export function RequestPanel({
 
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
+  // The summary card's "Use this response" asks this tab's panel to open the extract dialog. Adjusted while
+  // rendering and remembered per request number, so a remount never replays an old one.
+  const extractRequest = useUIStore((s) => s.extractRequest)
+  const [handledExtractRequest, setHandledExtractRequest] = useState(extractRequest?.n ?? 0)
+  if (extractRequest && extractRequest.n !== handledExtractRequest) {
+    setHandledExtractRequest(extractRequest.n)
+    if (extractRequest.tabId === tab.id) setExtractOpen(true)
+  }
   const [curlCopied, setCurlCopied] = useState(false)
   const [curlPreviewOpen, setCurlPreviewOpen] = useState(false)
   const [curlEditMode, setCurlEditMode] = useState(false)
@@ -648,7 +656,6 @@ export function RequestPanel({
   const layout = requestPaneLayout({ split: requestResponseSplit, started: hasSent, fullScreen })
 
   const activeMethod = draftMethod
-  const showContractNudge = canSaveAsResource && resourceActionsAllowed && !isHistoryTab && !endpoint.resource_id && !contractNudgeDismissed
   // Once the team has a real example of its own, there is nothing left to nudge; the generated
   // "From contract" ones every push rewrites don't count. Waits for the list so it never flashes.
   const showExampleNudge =
@@ -656,6 +663,92 @@ export function RequestPanel({
     !contractNudgeDismissed &&
     endpointExamples !== undefined &&
     !endpointExamples.some((e) => !e.generated)
+  // A 401 that went out with no auth at all (a History tab: what the replay carried; any other tab: what Send
+  // adds) offers "Add auth", which opens the request's Auth tab (inside the side menu in full screen).
+  const sendsNoAuth = responseResult?.status === 401 && (isHistoryTab
+    ? sentAuth === 'none'
+    : resolveEffectiveAuthConfig(sendAuthType, sendAuthConfig, projectDefaultAuthType, projectDefaultAuthConfig) === null
+      && !Object.keys(lastExecutedRequest?.headers ?? {}).some((name) => name.toLowerCase() === 'authorization'))
+  const addAuth = () => {
+    setSubTab(tab.id, 'auth')
+    if (fullScreen) setSideMenuOpen(true)
+  }
+  const fullScreenControls = (
+    <FullScreenControls
+      fullScreen={fullScreen}
+      sideMenuOpen={sideMenuOpen}
+      sideMenuId={sideMenuId}
+      fullScreenButtonRef={fullScreenButtonRef}
+      sideMenuToggleRef={sideMenuToggleRef}
+      onToggleSideMenu={() => setSideMenuOpen(!sideMenuOpen)}
+      onToggleFullScreen={fullScreen ? leaveFullScreen : enterFullScreen}
+    />
+  )
+  const rowFullScreenControls = (
+    <FullScreenControls
+      fullScreen={fullScreen}
+      sideMenuOpen={sideMenuOpen}
+      sideMenuId={sideMenuId}
+      fullScreenButtonRef={fullScreenButtonRef}
+      sideMenuToggleRef={sideMenuToggleRef}
+      onToggleSideMenu={() => setSideMenuOpen(!sideMenuOpen)}
+      onToggleFullScreen={fullScreen ? leaveFullScreen : enterFullScreen}
+      compactLabels
+    />
+  )
+  // The response header's trailing actions. "Use this response" (a first Resource) lives in the summary card;
+  // an endpoint that already has one keeps a re-save button here.
+  const responseActions = (
+    <>
+      {responseResult?.status === 401 && inherited.area && isHistoryTab && !showsRecording && ownSave?.auth === 'login' && (
+        <LogInAgainButton projectId={tab.projectId} areaId={inherited.area.id} />
+      )}
+      {responseResult?.status === 401 && getNewOAuth2Token && (
+        <button
+          className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
+          disabled={isLoading}
+          aria-label="Get new token"
+          title="Get new token"
+          onClick={() => {
+            void getNewOAuth2Token().then((result) => {
+              if (result.ok) toast.success('New token stored — send the request again')
+              else toast.error(`OAuth2 token: ${result.error}`)
+            })
+          }}
+        >
+          <KeyRound className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="hidden @4xl:inline">Get new token</span>
+        </button>
+      )}
+      {responseResult && responseResult.status > 0 && !showsSavedExample && (
+        <>
+          {/* Full screen hides the summary card's "Use this response", so a first Resource is offered here too. */}
+          {canSaveAsResource && resourceActionsAllowed && !isHistoryTab && (!!endpoint.resource_id || fullScreen) && (
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-sm transition-colors"
+              onClick={() => setExtractOpen(true)}
+              aria-label="Save as Resource"
+              title="Save as Resource"
+            >
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          )}
+          {/* Hidden while the example nudge below offers the same action. */}
+          {!showExampleNudge && (
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted rounded-sm transition-colors"
+              onClick={() => setSaveModalOpen(true)}
+              aria-label="Save as example"
+              title="Save as example"
+            >
+              <BookmarkPlus size={13} aria-hidden="true" />
+            </button>
+          )}
+        </>
+      )}
+      {rowFullScreenControls}
+    </>
+  )
   // A source-managed endpoint's method and path are sync's: tried here for Send, never saved
   // (ADR 038 §2, F24-RUN). The hint names sync's values once the tab shows other ones.
   const sourceHintId = managed ? `${tab.id}-source-not-saved` : undefined
@@ -829,93 +922,12 @@ export function RequestPanel({
       {/* ── Response pane (+ the full-screen request side menu beside it) ──── */}
       <div className="flex relative" style={layout.response}>
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border">
-        <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
-          <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">
-            Response{layout.collapsed && ' · nothing sent yet'}
-          </span>
-          {/* Buttons never wrap inside the fixed-height row; the two full-screen buttons drop to their icon below 448px. */}
-          <div className="flex items-center gap-1 whitespace-nowrap [&>button]:shrink-0">
-            {responseResult?.status === 401 && inherited.area && isHistoryTab && !showsRecording && ownSave?.auth === 'login' && (
-              <LogInAgainButton projectId={tab.projectId} areaId={inherited.area.id} />
-            )}
-            {responseResult?.status === 401 && getNewOAuth2Token && (
-              <button
-                className="h-7 px-2 text-xs font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1.5 disabled:opacity-50"
-                disabled={isLoading}
-                onClick={() => {
-                  void getNewOAuth2Token().then((result) => {
-                    if (result.ok) toast.success('New token stored — send the request again')
-                    else toast.error(`OAuth2 token: ${result.error}`)
-                  })
-                }}
-              >
-                <KeyRound className="h-3.5 w-3.5 shrink-0" />
-                Get new token
-              </button>
-            )}
-            {responseResult && responseResult.status > 0 && !showsSavedExample && (
-              <>
-                {/* Hidden while the banner below offers the same action, so one action never
-                    shows as two buttons (2026-10-05 UX audit UX-response-duplicate-extract-cta). */}
-                {canSaveAsResource && resourceActionsAllowed && !isHistoryTab && !showContractNudge && (
-                  <button
-                    className={cn(
-                      'h-7 px-2 text-xs rounded-sm transition-colors inline-flex items-center gap-1.5',
-                      // No linked Resource yet — this is the entry point to the product's
-                      // signature response-to-contract loop, so it gets real presence instead
-                      // of competing on equal footing with "Save as Example" (2026-08-21 UX
-                      // audit, Signature Experience #1: "make the offer unmissable").
-                      endpoint.resource_id
-                        ? 'text-muted-foreground hover:text-foreground'
-                        : 'font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15',
-                    )}
-                    onClick={() => setExtractOpen(true)}
-                  >
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                    Save as Resource
-                  </button>
-                )}
-                {/* Hidden while the example nudge below offers the same action. */}
-                {!showExampleNudge && (
-                  <button
-                    className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground transition-colors"
-                    onClick={() => setSaveModalOpen(true)}
-                    aria-label="Save as example"
-                  >
-                    Save as Example
-                  </button>
-                )}
-              </>
-            )}
-            <FullScreenControls
-              fullScreen={fullScreen}
-              sideMenuOpen={sideMenuOpen}
-              sideMenuId={sideMenuId}
-              fullScreenButtonRef={fullScreenButtonRef}
-              sideMenuToggleRef={sideMenuToggleRef}
-              onToggleSideMenu={() => setSideMenuOpen(!sideMenuOpen)}
-              onToggleFullScreen={fullScreen ? leaveFullScreen : enterFullScreen}
-            />
-          </div>
-        </div>
-        {showContractNudge && (
-          <div className="flex items-center gap-2 px-3 py-1.5 border-b border-border/50 bg-muted/20 shrink-0">
-            <span className="text-xs text-muted-foreground flex-1">
-              Save this response shape as your contract?
+        {layout.collapsed && (
+          <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
+            <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">
+              Response · nothing sent yet
             </span>
-            <button
-              className="h-6 px-2 text-[11px] font-medium text-foreground hover:bg-muted rounded transition-colors"
-              onClick={() => setExtractOpen(true)}
-            >
-              Save as Resource
-            </button>
-            <button
-              className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-              onClick={() => dismissContractNudge(tab.id)}
-              aria-label="Dismiss contract nudge"
-            >
-              <X size={12} />
-            </button>
+            <div className="flex items-center gap-1 whitespace-nowrap [&>button]:shrink-0">{fullScreenControls}</div>
           </div>
         )}
         {showExampleNudge && (
@@ -948,6 +960,8 @@ export function RequestPanel({
             endpoint={endpoint}
             projectId={tab.projectId}
             onNavigateToContractField={onNavigateToContractField}
+            trailingActions={layout.collapsed ? undefined : responseActions}
+            onAddAuth={sendsNoAuth ? addAuth : undefined}
           />
         </div>
       </div>

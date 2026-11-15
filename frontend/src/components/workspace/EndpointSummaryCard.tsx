@@ -1,6 +1,6 @@
 import { useState, useId } from 'react'
 import { useUIStore } from '@/lib/store'
-import { FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
+import { ArrowRight, FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
@@ -31,6 +31,8 @@ interface EndpointSummaryCardProps {
   inheritedLabel?: string | null
   /** Read-only members get "None defined"/"None linked" as plain text, not contract CTAs. */
   canEdit: boolean
+  /** Set while the last response can be saved as the response Resource: shows "Use this response" beside "None linked". */
+  onUseResponse?: () => void
   /** Whether to show the "(unsaved)" mark — only endpoint tabs have a Save action. */
   showAuthUnsaved?: boolean
 }
@@ -92,10 +94,12 @@ function ResourceSummary({
   endpoint,
   canEdit,
   onNavigateToContract,
+  onUseResponse,
 }: {
   endpoint: Endpoint
   canEdit: boolean
   onNavigateToContract: (target?: ContractNavigateTarget) => void
+  onUseResponse?: () => void
 }) {
   const resourceId = endpoint.resource_id
   const { data: resources = [] } = useResourceList(endpoint.project_id)
@@ -134,14 +138,27 @@ function ResourceSummary({
           )}
         </button>
       ) : canEdit ? (
-        <button
-          type="button"
-          className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
-          onClick={() => onNavigateToContract()}
-          aria-label="Link response resource"
-        >
-          None linked
-        </button>
+        <span className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            className="block max-w-full truncate text-xs text-muted-foreground hover:text-foreground transition-colors text-left"
+            onClick={() => onNavigateToContract()}
+            aria-label="Link response resource"
+          >
+            None linked
+          </button>
+          {onUseResponse && (
+            <button
+              type="button"
+              className="h-5 px-1.5 shrink-0 text-[11px] font-medium text-primary bg-primary/6 dark:bg-primary/10 hover:ring-1 hover:ring-inset hover:ring-primary/40 dark:hover:bg-primary/15 rounded-sm transition-colors inline-flex items-center gap-1"
+              onClick={onUseResponse}
+              title="Save this response shape as your contract?"
+            >
+              <ArrowRight size={11} className="shrink-0" aria-hidden="true" />
+              Use this response
+            </button>
+          )}
+        </span>
       ) : (
         <span className="block max-w-full truncate text-xs text-muted-foreground">None linked</span>
       )}
@@ -349,6 +366,7 @@ export function EndpointSummaryCard({
   projectDefaultAuthType,
   inheritedLabel = null,
   canEdit: canEditProject,
+  onUseResponse,
   showAuthUnsaved = true,
 }: EndpointSummaryCardProps) {
   // No "define/link" calls to action for a source-managed endpoint: its contract is read-only (ADR 038 §2).
@@ -378,7 +396,7 @@ export function EndpointSummaryCard({
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
-          <ResourceSummary endpoint={endpoint} canEdit={canEdit} onNavigateToContract={onNavigateToContract} />
+          <ResourceSummary endpoint={endpoint} canEdit={canEdit} onNavigateToContract={onNavigateToContract} onUseResponse={onUseResponse} />
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">

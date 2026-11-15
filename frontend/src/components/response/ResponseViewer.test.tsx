@@ -1041,4 +1041,107 @@ describe('ResponseViewer', () => {
       expect(screen.queryByTestId('called-url')).not.toBeInTheDocument()
     })
   })
+
+  // ── One header row, the search icon and Add auth ──────────────────────────
+
+  describe('the one header row', () => {
+    it('holds the sections, status, size, view mode, the tree actions and the panel actions together', () => {
+      seedResponse(ok({ headers: { 'content-type': 'application/json', 'x-a': '1' } }))
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} trailingActions={<button>Panel action</button>} />)
+      const row = screen.getByLabelText('Response status code').closest('.h-8') as HTMLElement
+      for (const name of ['Body', 'Headers (2)', /raw/i, /pretty/i]) {
+        expect(within(row).getByRole('tab', { name })).toBeInTheDocument()
+      }
+      expect(within(row).getByLabelText('Response size')).toBeInTheDocument()
+      for (const name of ['Search response', 'Expand all', 'Collapse all', 'Copy response body', 'Panel action']) {
+        expect(within(row).getByRole('button', { name })).toBeInTheDocument()
+      }
+    })
+
+    it('keeps the panel actions in a slim row when there is no response yet', () => {
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} trailingActions={<button>Panel action</button>} />)
+      expect(screen.getByRole('button', { name: 'Panel action' })).toBeInTheDocument()
+    })
+  })
+
+  describe('body search', () => {
+    it('is closed until the search icon opens it, and Esc closes it', async () => {
+      const user = userEvent.setup()
+      seedResponse(ok())
+      render()
+      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Search response' }))
+      expect(screen.getByLabelText('Search response body')).toHaveFocus()
+
+      await user.keyboard('{Escape}')
+      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+    })
+
+    it('Ctrl+F opens it while focus is inside the response, and leaves the browser find alone elsewhere', async () => {
+      const user = userEvent.setup()
+      seedResponse(ok())
+      render()
+
+      // Focus elsewhere: the key event never reaches the response, so nothing is cancelled or opened.
+      const outside = fireEvent.keyDown(document.body, { key: 'f', ctrlKey: true })
+      expect(outside).toBe(true)
+      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+
+      screen.getByRole('tab', { name: 'Body' }).focus()
+      await user.keyboard('{Control>}f{/Control}')
+      expect(screen.getByLabelText('Search response body')).toBeInTheDocument()
+    })
+
+    it('Ctrl+F focuses the box again when it is already open, and closing returns focus to the search icon', async () => {
+      const user = userEvent.setup()
+      seedResponse(ok())
+      render()
+      await user.click(screen.getByRole('button', { name: 'Search response' }))
+      const box = screen.getByLabelText('Search response body')
+      expect(box).toHaveFocus()
+
+      screen.getByRole('tab', { name: 'Body' }).focus()
+      expect(box).not.toHaveFocus()
+      await user.keyboard('{Control>}f{/Control}')
+      expect(screen.getByLabelText('Search response body')).toHaveFocus()
+
+      await user.keyboard('{Escape}')
+      expect(screen.getByRole('button', { name: 'Search response' })).toHaveFocus()
+
+      await user.click(screen.getByRole('button', { name: 'Search response' }))
+      await user.click(screen.getByRole('button', { name: 'Close search' }))
+      expect(screen.getByRole('button', { name: 'Search response' })).toHaveFocus()
+    })
+
+    it('has no search icon in Raw mode, and Ctrl+F then does nothing', async () => {
+      const user = userEvent.setup()
+      seedResponse(ok())
+      render()
+      await user.click(screen.getByRole('tab', { name: /raw/i }))
+      expect(screen.queryByRole('button', { name: 'Search response' })).not.toBeInTheDocument()
+
+      screen.getByRole('tab', { name: 'Body' }).focus()
+      await user.keyboard('{Control>}f{/Control}')
+      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+    })
+  })
+
+  describe('Add auth', () => {
+    it('shows beside a 401 status when the panel offers it, and calls it', async () => {
+      const user = userEvent.setup()
+      const onAddAuth = vi.fn()
+      seedResponse(ok({ status: 401, statusText: 'Unauthorized' }))
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} onAddAuth={onAddAuth} trailingActions={<button>Get new token</button>} />)
+      await user.click(screen.getByRole('button', { name: 'Add auth' }))
+      expect(onAddAuth).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('button', { name: 'Get new token' })).toBeInTheDocument()
+    })
+
+    it('does not show on other statuses', () => {
+      seedResponse(ok())
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} onAddAuth={() => {}} />)
+      expect(screen.queryByRole('button', { name: 'Add auth' })).not.toBeInTheDocument()
+    })
+  })
 })

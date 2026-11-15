@@ -546,6 +546,9 @@ interface UIState {
    *  card is a button for it). `n` makes a repeat request distinguishable from the last one. */
   validationTabRequest: { tabId: string; n: number } | null
   requestValidationTab: (tabId: string) => void
+  /** The summary card's "Use this response" asks that tab's Request panel to open its extract dialog (same counter pattern as validationTabRequest). */
+  extractRequest: { tabId: string; n: number } | null
+  requestExtract: (tabId: string) => void
 
   /** Bumped each time Ctrl/Cmd+L is pressed — URLBar watches this to focus its input. */
   urlBarFocusTrigger: number
@@ -1242,6 +1245,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   validationTabRequest: null,
   requestValidationTab: (tabId) =>
     set((s) => ({ validationTabRequest: { tabId, n: (s.validationTabRequest?.n ?? 0) + 1 } })),
+  extractRequest: null,
+  requestExtract: (tabId) =>
+    set((s) => ({ extractRequest: { tabId, n: (s.extractRequest?.n ?? 0) + 1 } })),
 
   urlBarFocusTrigger: 0,
   triggerUrlBarFocus: () => set((s) => ({ urlBarFocusTrigger: s.urlBarFocusTrigger + 1 })),
@@ -2580,6 +2586,7 @@ export function resetUIStore() {
     urlBarFocusTrigger: 0,
     pendingUrlBarFocusTabId: null,
     validationTabRequest: null,
+    extractRequest: null,
     activeScenarioSuiteId: null,
     scenarioPanelTrigger: 0,
     runActiveScenarioSuiteTrigger: 0,

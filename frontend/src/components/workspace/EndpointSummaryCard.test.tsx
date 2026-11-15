@@ -47,7 +47,7 @@ function renderCard(
   endpoint: Endpoint,
   onNavigateToAuth: () => void = () => {},
   onNavigateToContract: (target?: { type: 'dto' } | { type: 'resource'; resourceId: string }) => void = () => {},
-  options: { projectDefaultAuthType?: EndpointAuthType | null; canEdit?: boolean } = {},
+  options: { projectDefaultAuthType?: EndpointAuthType | null; canEdit?: boolean; onUseResponse?: () => void } = {},
   showAuthUnsaved: boolean = true,
 ) {
   // `in`, not a destructuring default: an explicit `undefined` means "project not loaded yet".
@@ -61,6 +61,7 @@ function renderCard(
       onNavigateToAuth={onNavigateToAuth}
       projectDefaultAuthType={projectDefaultAuthType}
       canEdit={canEdit}
+      onUseResponse={options.onUseResponse}
       showAuthUnsaved={showAuthUnsaved}
     />,
   )
@@ -403,6 +404,20 @@ describe('EndpointSummaryCard – ResourceSummary click-to-edit parity', () => {
     await userEvent.click(btn)
     expect(onNavigateToContract).toHaveBeenCalledTimes(1)
     expect(onNavigateToContract).toHaveBeenCalledWith()
+  })
+
+  it('offers "Use this response" beside "None linked" while a response can be saved, with the old question as its tooltip', async () => {
+    const onUseResponse = vi.fn()
+    renderCard(epNoResource, () => {}, () => {}, { onUseResponse })
+    const btn = screen.getByRole('button', { name: 'Use this response' })
+    expect(btn).toHaveAttribute('title', 'Save this response shape as your contract?')
+    await userEvent.click(btn)
+    expect(onUseResponse).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows no "Use this response" when nothing can be saved, or to a read-only member', () => {
+    renderCard(epNoResource)
+    expect(screen.queryByRole('button', { name: 'Use this response' })).not.toBeInTheDocument()
   })
 
   it('shows a read-only member "None linked" as text, not a link-resource action', () => {

@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useWindowWidth } from '@/hooks/useWindowWidth'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useCanUseResponse } from '@/hooks/useCanUseResponse'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useImportLegacyGlobalVariables } from '@/hooks/useImportLegacyGlobalVariables'
 import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
@@ -547,6 +548,8 @@ export function WorkspacePage() {
   const displayBaseUrl = resolveEffectiveBaseUrl(resolvedBaseUrl, baseUrlScopeList)
   const displayBaseUrlSource = resolveBaseUrlSource(resolvedBaseUrl, baseUrlScopes)
   const canEditActiveProject = canEditProject(activeProject)
+  const requestExtract = useUIStore((s) => s.requestExtract)
+  const canUseResponse = useCanUseResponse(activeTab ?? undefined, activeEndpoint, canEditActiveProject)
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const canEditSelectedProject = canEditProject(selectedProject)
 
@@ -1322,6 +1325,7 @@ export function WorkspacePage() {
                     projectDefaultAuthType={activeInheritedAuth.authType}
                     inheritedLabel={activeInheritedAuth.label}
                     canEdit={canEditActiveProject}
+                    onUseResponse={canUseResponse ? () => requestExtract(activeTab.id) : undefined}
                     showAuthUnsaved={activeTab.type === 'endpoint'}
                   />
                 )}

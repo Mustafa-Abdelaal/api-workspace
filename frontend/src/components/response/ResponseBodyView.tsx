@@ -1,4 +1,4 @@
-import { memo, useDeferredValue, useMemo, useState } from 'react'
+import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
 import { renderHighlightedJson } from '@/lib/jsonHighlight'
@@ -23,6 +23,12 @@ interface ResponseBodyViewProps {
   resourceFieldNames?: Set<string>
   contractMaxDepth?: number
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
+  /** The search box shows only while the viewer's search icon (or Ctrl+F inside the response) has opened it. */
+  searchOpen?: boolean
+  /** Bumped by every open request, so a second Ctrl+F (or icon click) while the box is open focuses it again. */
+  searchFocusToken?: number
+  /** Esc in the box, or its close button: the viewer hides the box and the filter goes with it. */
+  onSearchClose?: () => void
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -74,6 +80,9 @@ export function ResponseBodyView({
   resourceFieldNames,
   contractMaxDepth,
   onNavigateToContractField,
+  searchOpen = false,
+  searchFocusToken = 0,
+  onSearchClose,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
   // Search-within-body (2026-08-20 UX audit §21/§23) — pretty/tree mode only, scoped to
@@ -103,6 +112,14 @@ export function ResponseBodyView({
   // The input keeps the typed text; the tree filters on a deferred copy, so a slow filter
   // over a big body never holds up the keystroke itself.
   const deferredQuery = useDeferredValue(query)
+  const searchRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (searchOpen) searchRef.current?.focus()
+  }, [searchOpen, searchFocusToken])
+  function closeSearch() {
+    setQuery('')
+    onSearchClose?.()
+  }
 
   if (isLarge && !forceRenderLarge) {
     return (
@@ -128,28 +145,35 @@ export function ResponseBodyView({
         </pre>
       ) : parsed && parsed.ok ? (
         <div className="flex flex-col gap-1 flex-1 min-h-24">
-          <div className="flex items-center gap-1 shrink-0">
-            <input
-              className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-              placeholder="Search response…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label="Search response body"
-            />
-            {query && (
+          {searchOpen && (
+            <div className="flex items-center gap-1 shrink-0">
+              <input
+                ref={searchRef}
+                className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
+                placeholder="Search response…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') {
+                    e.stopPropagation()
+                    closeSearch()
+                  }
+                }}
+                aria-label="Search response body"
+              />
               <button
                 className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                title="Clear search"
+                onClick={closeSearch}
+                aria-label="Close search"
+                title="Close search (Esc)"
               >
                 <X size={11} />
               </button>
-            )}
-          </div>
+            </div>
+          )}
           <ResponseTreeResult
             value={parsed.value}
-            query={deferredQuery}
+            query={searchOpen ? deferredQuery : ''}
             expandToken={expandToken}
             expandTarget={expandTarget}
             projectId={projectId}

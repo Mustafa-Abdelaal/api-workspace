@@ -1,6 +1,6 @@
 import { useUIStore } from '@/lib/store'
-import { useMemo, useState } from 'react'
-import { Check, Copy, Download, FoldVertical, History, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { Check, Copy, Download, FoldVertical, History, KeyRound, Search, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
@@ -39,6 +39,11 @@ interface ResponseViewerProps {
    * forwarded to the response tree's "View in contract" leaf action (2026-08-20 UX
    * audit §19/§20). Omitted disables the action. */
   onNavigateToContractField?: (resourceId: string, fieldName: string) => void
+  /** The request panel's own actions (Save as Example, Full screen, the 401 sign-in buttons), shown at the end of the
+   * response's one header row. Omitted for the Scratchpad, which has none of them. */
+  trailingActions?: ReactNode
+  /** Set while the response is a 401 that went out without auth: shows the amber "Add auth" key beside the status. */
+  onAddAuth?: () => void
 }
 
 function statusColorClass(status: number): string {
@@ -74,7 +79,7 @@ function formatBodySize(body: string): string {
   return `${(bytes / 1024).toFixed(1)} KB`
 }
 
-export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField }: ResponseViewerProps) {
+export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNavigateToContractField, trailingActions, onAddAuth }: ResponseViewerProps) {
   const resourceId = endpoint?.resource_id ?? null
   const tabExecution = useExecutionStore((s) => s.tabs[tabId])
   const recorded = useExecutionStore((s) => s.recordedEntries[tabId])
@@ -102,6 +107,15 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   }
   const [bodyMode, setBodyMode] = useState<BodyMode>('pretty')
   const [copied, setCopied] = useState(false)
+  // The body search box: closed until the search icon (or Ctrl+F while focus is inside the response) opens it.
+  const [searchOpen, setSearchOpen] = useState(false)
+  // Counts every open request (icon or Ctrl+F), so asking again while the box is open focuses it again.
+  const [searchFocusToken, setSearchFocusToken] = useState(0)
+  const searchButtonRef = useRef<HTMLButtonElement>(null)
+  function openSearch() {
+    setSearchOpen(true)
+    setSearchFocusToken((n) => n + 1)
+  }
   // undefined until the first Expand/Collapse-all click — JsonTreeNode falls back to its
   // own depth-based default expansion while this stays undefined.
   const [expandToken, setExpandToken] = useState<number | undefined>(undefined)
@@ -231,11 +245,19 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     </div>
   ) : null
 
+  // Without a response there is no tab row: the panel's own actions keep a slim row of their own.
+  const actionsOnlyRow = trailingActions ? (
+    <div className="@container flex items-center justify-end gap-1 h-9 px-3 border-b border-border/50 shrink-0 whitespace-nowrap [&>button]:shrink-0">
+      {trailingActions}
+    </div>
+  ) : null
+
   if (errorMessage) {
     const isBrowserConnectFailure = errorMessage === BROWSER_CONNECT_FAILED_MESSAGE
     return (
       <>
         {liveRegion}
+        {actionsOnlyRow}
         <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
           {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           {stopped && stoppedNote('result')}
@@ -263,6 +285,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     return (
       <>
         {liveRegion}
+        {actionsOnlyRow}
         <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
           {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
@@ -294,89 +317,24 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   return (
     <>
       {liveRegion}
-      <div className="flex flex-col gap-2 p-2 flex-1 min-h-0">
-        {stopped && stoppedNote('response')}
-        <div className="flex items-center gap-3 text-xs">
-          {compareSwitch}
-          <span
-            className={cn(
-              // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
-              // second line would clash with the chamfer clip-path below (only cuts the
-              // element's own box, not each wrapped line) — hardening pass, 2026-09-14.
-              'font-mono font-medium whitespace-nowrap shrink-0 dark:px-2 dark:py-0.5 dark:rounded-none dark:[clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]',
-              statusColorClass(response.status),
-              statusBannerClass(response.status),
-            )}
-            aria-label="Response status code"
-          >
-            {response.status === 0 ? 'Error' : response.status} {response.statusText}
-          </span>
-          {!response.saved && (
-            <ResponseTimeBadge
-              durationMs={response.durationMs}
-              timings={response.timings}
-              className={latencyColorClass(response.durationMs)}
-            />
-          )}
-          <span className="font-mono text-muted-foreground" aria-label="Response size">
-            {formatBodySize(response.body)}
-          </span>
-          {tabExecution?.sentEnvironment && environmentId && !showRecorded && tabExecution.sentEnvironment.id !== environmentId && (
-            <span
-              className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
-              aria-label="Sent with another environment"
-              title={`Sent with ${tabExecution.sentEnvironment.name}; ${environment?.name ?? 'another environment'} is selected now`}
-            >
-              <History size={12} aria-hidden="true" />
-              From {tabExecution.sentEnvironment.name}
-            </span>
-          )}
-          {showTreeControls && (
-            <>
-              <button
-                className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-                onClick={handleExpandAll}
-                aria-label="Expand all"
-                title="Expand all"
-              >
-                <UnfoldVertical size={13} />
-              </button>
-              <button
-                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-                onClick={handleCollapseAll}
-                aria-label="Collapse all"
-                title="Collapse all"
-              >
-                <FoldVertical size={13} />
-              </button>
-          </>
-        )}
-        <button
-          className={cn(
-            'w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
-            !showTreeControls && 'ml-auto',
-          )}
-          onClick={() => handleCopy(response.body)}
-          aria-label="Copy response body"
-          title="Copy response body"
-        >
-          {copied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Copy size={13} />}
-        </button>
-        <button
-          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-          onClick={() =>
-            downloadResponseBody(response.body, responseBodyFileName(endpoint?.name, contentType), contentType)
+      <div
+        className="@container flex flex-col gap-2 p-2 flex-1 min-h-0"
+        onKeyDown={(e) => {
+          // Ctrl/Cmd+F opens the body search only while focus is inside the response, so the browser's own find
+          // keeps working everywhere else — and on a body with no tree to search.
+          if (showTreeControls && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+            e.preventDefault()
+            openSearch()
           }
-          aria-label="Save response body to a file"
-          title="Save response body to a file"
-        >
-          <Download size={13} />
-        </button>
-      </div>
-      {calledUrlRow}
+        }}
+      >
+        {stopped && stoppedNote('response')}
+        {calledUrlRow}
 
-      <div className="flex items-stretch h-8 border-b border-border gap-0">
-        <div className="flex items-stretch gap-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Response sections">
+      {/* One row: the sections, the status line, the view mode and the actions. */}
+      <div className="flex items-stretch h-8 min-w-0 border-b border-border gap-0 whitespace-nowrap">
+        {compareSwitch}
+        <div className="flex items-stretch gap-0 shrink-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Response sections">
           <button
             role="tab"
             aria-selected={viewTab === 'body'}
@@ -448,8 +406,56 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           )}
         </div>
 
+        <div className="flex items-center gap-2 px-3 min-w-0 flex-1 overflow-hidden text-xs">
+          <span
+            className={cn(
+              // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
+              // second line would clash with the chamfer clip-path below (only cuts the
+              // element's own box, not each wrapped line) — hardening pass, 2026-09-14.
+              'font-mono font-medium whitespace-nowrap truncate min-w-0 dark:px-2 dark:py-0.5 dark:rounded-none dark:[clip-path:polygon(6px_0,100%_0,100%_calc(100%-6px),calc(100%-6px)_100%,0_100%,0_6px)]',
+              statusColorClass(response.status),
+              statusBannerClass(response.status),
+            )}
+            aria-label="Response status code"
+            title={`${response.status === 0 ? 'Error' : response.status} ${response.statusText}`}
+          >
+            {response.status === 0 ? 'Error' : response.status} {response.statusText}
+          </span>
+          {onAddAuth && response.status === 401 && (
+            <button
+              type="button"
+              className="w-6 h-6 shrink-0 flex items-center justify-center text-amber-700 dark:text-amber-400 hover:bg-amber-500/10 transition-colors rounded-sm"
+              onClick={onAddAuth}
+              aria-label="Add auth"
+              title="No auth was sent: open the Auth tab"
+            >
+              <KeyRound size={13} aria-hidden="true" />
+            </button>
+          )}
+          {!response.saved && (
+            <ResponseTimeBadge
+              durationMs={response.durationMs}
+              timings={response.timings}
+              className={latencyColorClass(response.durationMs)}
+            />
+          )}
+          <span className="font-mono text-muted-foreground" aria-label="Response size">
+            {formatBodySize(response.body)}
+          </span>
+          {tabExecution?.sentEnvironment && environmentId && !showRecorded && tabExecution.sentEnvironment.id !== environmentId && (
+            <span
+              className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
+              aria-label="Sent with another environment"
+              title={`Sent with ${tabExecution.sentEnvironment.name}; ${environment?.name ?? 'another environment'} is selected now`}
+            >
+              <History size={12} aria-hidden="true" />
+              From {tabExecution.sentEnvironment.name}
+            </span>
+          )}
+        </div>
+
         {viewTab === 'body' && (
-          <div className="flex items-stretch gap-0 ml-auto" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body view mode">
+          <div className="flex items-stretch gap-0 ml-auto shrink-0" role="tablist" onKeyDown={handleTablistKeyDown} aria-label="Body view mode">
             {(['raw', 'pretty'] as BodyMode[]).map((m) => (
               <button
                 key={m}
@@ -468,6 +474,57 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             ))}
           </div>
         )}
+
+        <div className={cn('flex items-center gap-1 pl-2 shrink-0 [&>button]:shrink-0', viewTab !== 'body' && 'ml-auto')}>
+          {showTreeControls && (
+            <>
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                ref={searchButtonRef}
+                onClick={openSearch}
+                aria-label="Search response"
+                title="Search response (Ctrl+F)"
+              >
+                <Search size={13} />
+              </button>
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                onClick={handleExpandAll}
+                aria-label="Expand all"
+                title="Expand all"
+              >
+                <UnfoldVertical size={13} />
+              </button>
+              <button
+                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+                onClick={handleCollapseAll}
+                aria-label="Collapse all"
+                title="Collapse all"
+              >
+                <FoldVertical size={13} />
+              </button>
+            </>
+          )}
+          <button
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+            onClick={() => handleCopy(response.body)}
+            aria-label="Copy response body"
+            title="Copy response body"
+          >
+            {copied ? <Check size={13} className="text-green-700 dark:text-green-400" /> : <Copy size={13} />}
+          </button>
+          <button
+            className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+            onClick={() =>
+              downloadResponseBody(response.body, responseBodyFileName(endpoint?.name, contentType), contentType)
+            }
+            aria-label="Save response body to a file"
+            title="Save response body to a file"
+          >
+            <Download size={13} />
+          </button>
+          {trailingActions}
+        </div>
       </div>
 
       {viewTab === 'body' && (
@@ -483,6 +540,13 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           resourceFieldNames={resourceFieldNames}
           contractMaxDepth={endpoint ? contractFieldMaxDepth(endpoint) : undefined}
           onNavigateToContractField={onNavigateToContractField}
+          searchOpen={searchOpen}
+          searchFocusToken={searchFocusToken}
+          onSearchClose={() => {
+            setSearchOpen(false)
+            // The box holds focus as it goes: put it back on the always-visible search icon.
+            searchButtonRef.current?.focus()
+          }}
         />
       )}
       {viewTab === 'headers' && <ResponseHeadersView headers={response.headers} />}
