@@ -44,12 +44,16 @@ This is home base for everything below.
 
 Click the **+** next to "Endpoints" in the sidebar to open the new-endpoint form:
 
-![The empty New Endpoint dialog: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO) with a one-line explanation under it, and Folder fields](images/endpoints-and-contract/04-new-endpoint-empty.png)
+![The empty New Endpoint dialog: Method and Path, an optional Name, and a closed More options section holding Description, Notes, Authentication, Response Resource, Request Schema (DTO) and Folder](images/endpoints-and-contract/04-new-endpoint-empty.png)
 
-The line under **Request Schema (DTO)** explains the jargon in place: it's the expected shape of this
-endpoint's request body — pick one another endpoint already uses to keep both in sync, or leave it unset.
+The dialog opens with only what a request needs: the method (GET is preselected), the path, and an
+optional name. Everything else sits behind **More options**, closed every time the dialog opens; if the
+server rejects a field in there, the section opens by itself so you can see why. The info icon next to
+**Request Schema (DTO)** explains the jargon in place: it's the expected shape of this endpoint's request
+body — pick one another endpoint already uses to keep both in sync, or leave it unset. Editing an
+endpoint shows every field at once, with no **More options**.
 
-Fill in a name, pick a method, and type a path. Everything else is optional:
+Pick a method, type a path, and give it a name if you like. Everything else is optional:
 
 ![The New Endpoint dialog filled in with name "List Users", method GET, path "/users", and a description; an amber note under Path warns that no Base URL is configured for this project](images/endpoints-and-contract/05-new-endpoint-filled.png)
 
@@ -61,7 +65,7 @@ Project Settings and the note disappears.
 <summary>⚙ Technical note</summary>
 
 The creation form does more than the minimum: alongside method/path/description/auth, it also lets you
-pick an existing **Response Resource** and **Request Schema (DTO)** right there, and a **Folder** to
+pick an existing **Response Resource** and **Request Schema (DTO)** right there (under **More options**), and a **Folder** to
 file it under — you don't have to create the endpoint first and attach a contract afterward. Every new
 endpoint's auth defaults to **Inherit from project**, matching what an imported endpoint also defaults
 to unless the source carried something worth keeping (see §4 below).

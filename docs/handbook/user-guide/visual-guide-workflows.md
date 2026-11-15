@@ -53,7 +53,7 @@ They're created exactly the way any Endpoint is (see
 [Endpoints & the API Contract, §2](visual-guide-endpoints-and-contract.md#2-creating-an-endpoint)) —
 the same New Endpoint dialog, nothing special about it:
 
-![The empty New Endpoint dialog: Name, Method, Path, Description, Authentication, Response Resource, Request Schema (DTO) with a one-line explanation under it, and Folder fields](images/workflows/00-new-endpoint-empty.png)
+![The empty New Endpoint dialog: Method and Path, an optional Name, and a closed More options section holding the other fields](images/workflows/00-new-endpoint-empty.png)
 
 <details>
 <summary>⚙ Technical note</summary>
