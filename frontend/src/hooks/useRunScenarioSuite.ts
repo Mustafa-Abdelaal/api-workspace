@@ -193,7 +193,7 @@ function missingOAuth2Tokens(
  * mutations `useExecuteRequest.ts` uses, in addition to the ephemeral run-local pool.
  */
 
-export function useRunScenarioSuite(suite: ScenarioSuite) {
+export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string | null) {
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === suite.project_id)
@@ -234,8 +234,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
   // in the step endpoint's area (ADR 039 §1); a custom-URL step is governed by the default area.
   const resolveInherited = useInheritedAuthResolver(suite.project_id)
   const inheritedFor = useCallback<InheritedFor>(
-    (step) => resolveInherited(step.endpoint_id, step.auth_type === 'inherit' ? step.auth_login_id : null),
-    [resolveInherited],
+    (step) => resolveInherited(step.endpoint_id, step.auth_type === 'inherit' ? (step.auth_login_id ?? runAsLoginId ?? null) : null),
+    [resolveInherited, runAsLoginId],
   )
 
   // Login Token Automation (UX-workflow-login-automation-ignored): a run whose steps send a login's
@@ -250,7 +250,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
     const logins: AutomatedLogin[] = []
     const candidates = [
       ...(authAreas ?? []).map(activeLoginOf),
-      ...suite.steps.map((step) => (step.auth_login_id ? inheritedFor(step).login : null)),
+      ...suite.steps.map((step) => (step.auth_login_id || (runAsLoginId && step.auth_type === 'inherit') ? inheritedFor(step).login : null)),
     ]
     for (const login of candidates) {
       if (!hasLoginAutomation(login)) continue
@@ -258,7 +258,7 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       if (tokenKey && !logins.some((entry) => entry.tokenKey === tokenKey)) logins.push({ login, tokenKey })
     }
     return logins
-  }, [authAreas, governingEnvironmentId, suite.steps, inheritedFor])
+  }, [authAreas, governingEnvironmentId, suite.steps, inheritedFor, runAsLoginId])
   const { refreshWithResult: refreshLoginToken, isPending: isRefreshingLoginToken } = useRefreshAuthToken({
     projectId: suite.project_id,
     environmentId: governingEnvironmentId,
@@ -750,6 +750,8 @@ export function useRunScenarioSuite(suite: ScenarioSuite) {
       refreshLoginToken,
       recordSentCredentials,
       secretKeys,
+      isSecretKey,
+      projectVarRows,
     ],
   )
 

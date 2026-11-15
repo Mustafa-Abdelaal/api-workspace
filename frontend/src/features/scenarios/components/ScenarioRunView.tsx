@@ -10,6 +10,7 @@ import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
 import { useProductionRunGuard } from '@/hooks/useProductionRunGuard'
 import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { RunAsMenu } from '@/features/scenarios/components/RunAsMenu'
 import { stepHasRules } from '@/lib/threadTone'
 import { stepIdsToReplay } from '@/lib/scenarioReRunPlan'
 import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
@@ -51,6 +52,13 @@ function formatUnresolvedKey(key: string): string {
 }
 
 export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
+  const [runAsLoginId, setRunAsLoginId] = useState<string | null>(null)
+  const { data: authAreasForRunAs } = useAuthAreas(suite.project_id)
+  const runAsLoginNames = useMemo(
+    () => new Map((authAreasForRunAs ?? []).flatMap((area) => area.logins.map((login) => [login.id, login.name] as const))),
+    [authAreasForRunAs],
+  )
+  const effectiveRunAs = runAsLoginId && runAsLoginNames.has(runAsLoginId) ? runAsLoginId : null
   const {
     execute,
     cancel,
@@ -65,7 +73,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     skippedExtractors,
     secretKeys,
     loginToken,
-  } = useRunScenarioSuite(suite)
+  } = useRunScenarioSuite(suite, effectiveRunAs)
   const focusVariablesPanelOnKey = useUIStore((s) => s.focusVariablesPanelOnKey)
   const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
   // WF-01 — Run fires the saved workflow, so edits still sitting in the Edit view would
@@ -154,8 +162,9 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const stepLogin = (step: ScenarioStep): { name: string; active: boolean } | null => {
     if (step.auth_type !== 'inherit' || loginCount < 2) return null
     if (Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')) return null
-    const pinned = step.auth_login_id ? loginNames.get(step.auth_login_id) : undefined
-    const login = pinned ? resolveInherited(step.endpoint_id, step.auth_login_id).login : resolveInherited(step.endpoint_id).login
+    const pickedId = step.auth_login_id ?? effectiveRunAs
+    const pinned = pickedId ? loginNames.get(pickedId) : undefined
+    const login = pinned ? resolveInherited(step.endpoint_id, pickedId).login : resolveInherited(step.endpoint_id).login
     if (!login || login.auth_type === 'none') return null
     return { name: login.name, active: !pinned }
   }
@@ -280,6 +289,9 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                 <RotateCcw size={12} className="mr-1" />
                 Clear
               </Button>
+            )}
+            {loginCount > 1 && (
+              <RunAsMenu areas={authAreas ?? []} value={effectiveRunAs} onChange={setRunAsLoginId} disabled={isRunning} />
             )}
             {isRunning ? (
               <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={cancel} aria-label="Stop run">
