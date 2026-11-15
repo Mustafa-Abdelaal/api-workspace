@@ -25,6 +25,8 @@ The login screen normally asks for your **email and password**. But there's a se
 
 The access-token method is mainly a convenience for development and testing — for example, a teammate or a script hands you a token string directly and you paste it in to log in as that account, without ever needing to know (or reset) its password. If you're a regular user, you'll almost always use email + password; the token option exists for people who specifically have a token in hand. The Token tab's helper says where one comes from: **From Profile → Access Token.** It isn't the API bearer token you send in an `Authorization` header (the kind shaped like `id|…`): paste one of those and the error says so and points you back to Profile → Access Token.
 
+The sign-in screen reacts as you go: the disc at the top pulses while Postboy checks your details, the card shakes and the disc dims for a moment when a sign-in fails (the message saying why stays on the card), and when it succeeds the disc opens like an eyelid and its light fills the screen before the workspace fades in. Clicking the disc switches between the light and dark themes, with the new theme growing out of the disc as a circle. If your system is set to reduce motion, none of this moves: the screen just fades onto the workspace and the theme switches at once.
+
 Either way, logging in gives your browser/desktop app a fresh session that stays valid for a long time (about a year by default) — you won't be asked to log in again every day. If a session does end (its token was regenerated or revoked, or it expired), the next time the app checks it you're taken back to the login screen with a **"Your session expired. Sign in again."** notice, so it's clear why.
 
 ---

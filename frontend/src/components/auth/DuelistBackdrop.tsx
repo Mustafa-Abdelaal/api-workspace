@@ -49,10 +49,16 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
  * rings + starfield are CSS/SVG; the warp tunnel and comets are a canvas + rAF loop, cleaned
  * up on unmount so nothing leaks across route changes. Constellation-line overlays and
  * ripple/shockwave pulses were explicitly tried and rejected (ADR-023 §5) — do not re-add them.
+ * `warp` races the tunnel while the sign-in light swells over the screen (ADR-023 §3.7).
  */
-export function DuelistBackdrop() {
+export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const prefersReducedMotion = usePrefersReducedMotion()
+  // Read by the running loop each frame, so turning it on doesn't restart the canvas.
+  const warpRef = useRef(warp)
+  useEffect(() => {
+    warpRef.current = warp
+  }, [warp])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -72,6 +78,7 @@ export function DuelistBackdrop() {
     }))
 
     const comets: Comet[] = []
+    let speedFactor = 1
     let cometTimeoutId: number | undefined
     let animationFrameId: number | undefined
 
@@ -111,9 +118,11 @@ export function DuelistBackdrop() {
       ctx.fillStyle = 'rgba(4,6,13,0.30)'
       ctx.fillRect(0, 0, width, height)
 
+      // Eases toward 9× while the sign-in light swells, back to 1× otherwise.
+      speedFactor += ((warpRef.current ? 9 : 1) - speedFactor) * 0.08
       for (const star of tunnelStars) {
         let prevDist = star.dist
-        star.dist += star.speed
+        star.dist += star.speed * speedFactor
         if (star.dist > maxDist) {
           star.dist = 0
           star.angle = Math.random() * Math.PI * 2

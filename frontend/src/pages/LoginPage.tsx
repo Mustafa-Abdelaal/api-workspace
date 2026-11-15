@@ -1,6 +1,6 @@
-import { type FormEvent, useState } from 'react'
+import { type FormEvent, useRef, useState } from 'react'
 import { Link, Navigate } from 'react-router-dom'
-import { AuthLayout } from '@/components/auth/AuthLayout'
+import { AuthLayout, type AuthStageHandle } from '@/components/auth/AuthLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -18,7 +18,11 @@ const BEARER_TOKEN_PASTED_MESSAGE =
 
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
-  const login = useLogin()
+  const stageRef = useRef<AuthStageHandle>(null)
+  // Plays the stage's success light before the session is set and the route changes.
+  const login = useLogin({ onBeforeEnter: async () => stageRef.current?.enter() })
+  // Each failed attempt shakes the card and dims the disc (ADR-023 §3.7).
+  const [failedAttempts, setFailedAttempts] = useState(0)
   const { data: config, isLoading: configLoading } = useAppConfig()
 
   const [activeTab, setActiveTab] = useState<LoginTab>('credentials')
@@ -41,6 +45,7 @@ export function LoginPage() {
       { email, password, device_name: getSanctumDeviceName() },
       {
         onError: (err) => {
+          setFailedAttempts((n) => n + 1)
           if (err instanceof ApiError && err.status === 422) {
             setFieldErrors(err.payload.errors ?? {})
           }
@@ -61,6 +66,7 @@ export function LoginPage() {
       { token: trimmed, device_name: getSanctumDeviceName() },
       {
         onError: (err) => {
+          setFailedAttempts((n) => n + 1)
           if (err instanceof ApiError && err.status === 422) {
             setTokenFieldError(
               // A Sanctum bearer (`id|secret`) is what an API developer reaches for first; the
@@ -85,7 +91,7 @@ export function LoginPage() {
       : null
 
   return (
-    <AuthLayout>
+    <AuthLayout ref={stageRef} signingIn={login.isPending} failedAttempts={failedAttempts}>
       <>
         {/* Header */}
         <div className="mb-4">

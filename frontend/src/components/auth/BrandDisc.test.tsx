@@ -1,8 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { BrandDisc } from './BrandDisc'
 import { clearClockOverride, setClockOverride } from '@/lib/postboyClock'
+
+
+/**
+ * jsdom has no AnimationEvent, so `fireEvent.animationEnd` drops `animationName` (set by hand here),
+ * and React then listens for the prefixed `webkitAnimationEnd` name, so both are fired.
+ */
+function endAnimation(el: Element, animationName: string) {
+  for (const type of ['animationend', 'webkitAnimationEnd']) {
+    fireEvent(el, Object.assign(new Event(type, { bubbles: true }), { animationName }))
+  }
+}
 
 describe('BrandDisc', () => {
   afterEach(() => {
@@ -55,5 +66,23 @@ describe('BrandDisc', () => {
     const disc = screen.getByRole('button', { name: 'Toggle theme' })
     expect(disc).not.toHaveAttribute('style')
     expect(disc.className).toContain('left-1/2')
+  })
+
+  it('pulses the face by scale only while signing in, never the button (whose transform centres it)', () => {
+    render(<BrandDisc theme="light" onToggleTheme={vi.fn()} signingIn />)
+    expect(screen.getByTestId('disc-face').className).toContain('animate-[disc-pulse')
+    expect(screen.getByTestId('brand-disc').className).not.toContain('disc-pulse')
+  })
+
+  it('dims after a failed attempt until the dim ends', () => {
+    const { rerender } = render(<BrandDisc theme="dark" onToggleTheme={vi.fn()} failedAttempts={0} />)
+    const disc = screen.getByTestId('brand-disc')
+    expect(disc.className).not.toContain('disc-dim')
+    rerender(<BrandDisc theme="dark" onToggleTheme={vi.fn()} failedAttempts={1} />)
+    expect(disc.className).toContain('animate-[disc-dim_1.5s_ease-in-out]')
+    act(() => endAnimation(disc, 'disc-dim'))
+    expect(disc.className).not.toContain('disc-dim')
+    rerender(<BrandDisc theme="dark" onToggleTheme={vi.fn()} failedAttempts={2} />)
+    expect(disc.className).toContain('animate-[disc-dim-again_1.5s_ease-in-out]')
   })
 })
