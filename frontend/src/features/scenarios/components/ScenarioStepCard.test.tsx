@@ -937,8 +937,64 @@ describe('ScenarioStepCard — collapsed', () => {
     const endpoint = mockEndpoints[1]
     server.use(http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [endpoint] })))
     renderCard({ isCollapsed: true, step: { mode: 'endpoint', endpointId: endpoint.id, method: endpoint.method, url: endpoint.path } })
-    expect(await screen.findByText(/Send is off until the required body field is filled/)).toBeInTheDocument()
+    expect(await screen.findByText(/Required body field is empty/)).toBeInTheDocument()
     expect(screen.getByText('Needs attention: required body field empty')).toBeInTheDocument()
+    // Amber warning, not a gate: Send stays clickable and says so in its tooltip.
+    const send = screen.getByRole('button', { name: 'Send step 1' })
+    expect(send).toBeEnabled()
+    expect(send).toHaveAttribute('title', 'Send anyway')
+    expect(send).toHaveClass('text-amber-700')
+  })
+
+  it('previews the step\'s checks against the last Send, beside the Send button', () => {
+    const assertions = JSON.stringify({
+      perThread: [
+        { type: 'status', operator: 'eq', expected: 201 },
+        { type: 'field', path: 'data.id', operator: 'exists' },
+      ],
+    })
+    const { unmount } = renderCard({
+      step: { assertionsText: assertions },
+      dryRun: { status: 'done', responseStatus: 201, durationMs: 5, bodyPreview: '', responseBody: '{"data":{"id":"x"}}' },
+    })
+    expect(screen.getByText('2/2 pass')).toHaveClass('text-green-700')
+    unmount()
+
+    renderCard({
+      step: { assertionsText: assertions },
+      dryRun: { status: 'done', responseStatus: 422, durationMs: 5, bodyPreview: '', responseBody: '{}' },
+    })
+    const failed = screen.getByText('0/2 pass')
+    expect(failed).toHaveClass('text-red-700')
+    expect(failed).toHaveAttribute('title', expect.stringContaining('Expected status to be 201 — got 422'))
+    // The failed lines are also text in the Send result, reachable without a hover.
+    const failedList = screen.getByRole('list', { name: 'Failed checks' })
+    expect(within(failedList).getByText(/Expected status to be 201 — got 422/)).toBeInTheDocument()
+  })
+
+  it('leaves batch checks to a run and shows no preview before a Send', () => {
+    const batchOnly = JSON.stringify({
+      batch: [{ type: 'statusDistribution', rules: [{ status: 201, count: { operator: 'eq', expected: 1 } }] }],
+    })
+    const { unmount } = renderCard({
+      step: { assertionsText: batchOnly },
+      dryRun: { status: 'done', responseStatus: 201, durationMs: 5, bodyPreview: '', responseBody: '{}' },
+    })
+    expect(screen.queryByText(/pass$/)).not.toBeInTheDocument()
+    unmount()
+    const mixed = renderCard({
+      step: {
+        assertionsText: JSON.stringify({
+          perThread: [{ type: 'status', operator: 'eq', expected: 201 }],
+          batch: [{ type: 'statusDistribution', rules: [{ status: 201, count: { operator: 'eq', expected: 1 } }] }],
+        }),
+      },
+      dryRun: { status: 'done', responseStatus: 201, durationMs: 5, bodyPreview: '', responseBody: '{}' },
+    })
+    expect(screen.getByText('1/1 pass')).toHaveAttribute('title', expect.stringContaining('Batch and schema checks need a run'))
+    mixed.unmount()
+    renderCard({ step: { assertionsText: JSON.stringify({ perThread: [{ type: 'status', operator: 'eq', expected: 200 }] }) } })
+    expect(screen.queryByText(/pass$/)).not.toBeInTheDocument()
   })
 
   it('shows the required tag on a bound endpoint required body field row', async () => {

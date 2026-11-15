@@ -1041,6 +1041,30 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     expect(useUIStore.getState().sessionOverrides).toEqual({})
   })
 
+  it('a later step\'s chip is amber until the step that extracts it has been sent, then green (UX-workflow-dryrun-chain)', async () => {
+    server.use(
+      http.get('https://api.example.com/login', () => HttpResponse.json({ data: { token: 'wf-token' } }, { status: 200 })),
+    )
+    renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
+    addCustomStep('Login', 'https://api.example.com/login')
+    openSection('Extract')
+    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
+    fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
+
+    fireEvent.click(screen.getAllByRole('button', { name: /add step/i })[0])
+    fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
+    fireEvent.change(screen.getAllByPlaceholderText('Label')[1], { target: { value: 'Me' } })
+    fireEvent.change(screen.getAllByPlaceholderText('/path or full URL')[1], {
+      target: { value: 'https://api.example.com/me/{{authToken}}' },
+    })
+    // Nothing has sent step 1 yet: the chip says which step sets it.
+    expect(screen.getByText('{{authToken}}')).toHaveClass('text-amber-800')
+
+    fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
+    await waitFor(() => expect(screen.getByText('{{authToken}}')).toHaveClass('text-green-800'))
+  })
+
   it('a Send that lands after logout writes nothing it extracted (WF-06)', async () => {
     let release!: () => void
     server.use(
@@ -2215,7 +2239,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     await waitFor(() => expect(screen.getByLabelText('Header name')).toHaveValue('Authorization'))
   })
 
-  it('keeps Send off while a required DTO body field is empty, and names it', async () => {
+  it('warns about an empty required DTO body field, names it and still lets Send go through', async () => {
     let posted: unknown = null
     server.use(
       http.post(/\/users$/, async ({ request }) => {
@@ -2230,16 +2254,22 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     )
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
-    expect(await screen.findByText(/Send is off until the required body field is filled/)).toHaveTextContent('email')
+    expect(await screen.findByText(/Required body field is empty/)).toHaveTextContent('email')
     const send = screen.getByRole('button', { name: /send step 1/i })
-    expect(send).toBeDisabled()
+    // The warning never blocks: a synced contract can be stale, so Send stays clickable.
+    expect(send).toBeEnabled()
+    expect(send).toHaveAttribute('title', 'Send anyway')
+
+    fireEvent.click(send)
+    await waitFor(() => expect(posted).not.toBeNull())
 
     const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
     const emailIndex = keys.findIndex((k) => k.value === 'email')
     fireEvent.change(screen.getAllByLabelText('Body row value')[emailIndex], { target: { value: 'ann@example.com' } })
-    expect(screen.queryByText(/Send is off/)).not.toBeInTheDocument()
-    expect(send).toBeEnabled()
+    expect(screen.queryByText(/Required body field is empty/)).not.toBeInTheDocument()
+    expect(send).not.toHaveAttribute('title')
 
+    posted = null
     fireEvent.click(send)
     await waitFor(() => expect(posted).toEqual({ email: 'ann@example.com', role: 'user' }))
   })

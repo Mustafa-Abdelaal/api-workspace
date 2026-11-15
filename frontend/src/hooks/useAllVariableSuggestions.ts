@@ -16,6 +16,9 @@ export interface VariableSuggestion {
   /** Whether the value is masked wherever suggestions show it (the Secret switch, else the name
    *  guess — `useSecretKeyTest`). Absent on a hand-made suggestion: `isSecretSuggestion` then guesses. */
   secret?: boolean
+  /** A `'workflow'` name no run has produced a value for yet: the 1-based number of the earliest
+   *  earlier step that extracts it. Its chip is amber ("set by step N — no value yet"). */
+  pendingStep?: number
 }
 
 /**

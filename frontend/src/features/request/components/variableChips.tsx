@@ -37,7 +37,8 @@ const fieldClass =
 
 /**
  * A single `{{varKey}}` chip: green if resolvable, amber if defined but empty (sent as an
- * empty string, UX-variable-empty-resolves-green), red if not. Hovering shows the
+ * empty string, UX-variable-empty-resolves-green) or set by a workflow step nothing has sent yet
+ * (UX-workflow-dryrun-chain), red if not. Hovering shows the
  * resolved value plus a field for the user's own value — a shortcut that saves the same
  * personal Variable Override the Variables panel's "Your overrides" list edits (VAR-01),
  * for the active environment by default or for every environment. Used by every
@@ -70,6 +71,8 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false,
   const isResolved = hasSessionValue || suggestion !== undefined
   // An earlier Workflow step's value only exists at run time, so it is never "empty" here.
   const isEmpty = isResolved && !isWorkflowValue && resolvedLabel === ''
+  // An earlier step sets it but nothing has sent that step yet: amber until a Send or Run gives it a value.
+  const pendingStep = isWorkflowValue ? suggestion.pendingStep : undefined
   const emptyScope = hasSessionValue ? 'session' : suggestion?.scope
 
   const show = useCallback(() => {
@@ -117,7 +120,9 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false,
                     {`${varKey} = ${concealed ? maskValue(resolvedLabel) : resolvedLabel}`}
                   </span>
                 : <span className={cn('italic', !(baseUrlHint && varKey === 'baseUrl') && 'truncate')}>
-                    {isWorkflowValue
+                    {pendingStep !== undefined
+                      ? `Set by step ${pendingStep} — no value yet`
+                      : isWorkflowValue
                       ? `${varKey} is set by an earlier step of this workflow`
                       : isEmpty
                         ? <EmptyValueLabel varKey={varKey} scope={emptyScope} />
@@ -175,7 +180,7 @@ export function VariableChipSpan({ varKey, suggestions, inheritFontSize = false,
         className={cn(
           'font-mono rounded-[3px] cursor-default pointer-events-auto underline decoration-dotted underline-offset-2',
           !inheritFontSize && 'text-xs',
-          isEmpty
+          isEmpty || pendingStep !== undefined
             ? 'text-amber-800 dark:text-amber-400 bg-amber-500/10 decoration-amber-500/50'
             : isResolved
               ? 'text-green-800 dark:text-green-400 bg-green-500/10 decoration-green-500/50'

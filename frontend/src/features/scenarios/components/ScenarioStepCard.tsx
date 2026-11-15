@@ -5,6 +5,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { isUnderData } from '@/lib/responseContract'
+import { evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { StepHeaderRows } from '@/features/scenarios/components/StepHeaderRows'
@@ -264,8 +265,8 @@ export function ScenarioStepCard({
     () => step.bodyMode === 'raw' && bodyTextNeedsRaw(step.bodyText),
     [step.bodyMode, step.bodyText],
   )
-  // WF-01 — a bound endpoint's request DTO says which body fields are required; Send waits
-  // until they're filled instead of firing a request that can only come back 422.
+  // WF-01 — a bound endpoint's request DTO says which body fields are required; Send warns
+  // when they are empty and still goes through (a synced DTO can be stale).
   const { data: requestDTO } = useDTOQuery(boundEndpoint && sendsBody ? boundEndpoint.id : '')
   const { data: requestDTOFields } = useFieldListForDTO(sendsBody ? requestDTO?.id : null)
   const missingRequiredFields = useMemo(
@@ -273,6 +274,27 @@ export function ScenarioStepCard({
     [sendsBody, step, requestDTOFields],
   )
   const missingRequiredId = `step-${step.key}-missing-required`
+  // UX-workflow-dryrun-chain — what this step's own per-thread checks say about the last Send,
+  // from the evaluator a Run uses. Batch rules (whole-run counts) and `schema` rules (they need
+  // the contract fields a Run loads) wait for a Run, so they are left out of the count.
+  const sendCheckPreview = useMemo(() => {
+    if (!dryRun || dryRun.status !== 'done') return null
+    const rules = (parsedAssertions?.perThread ?? []).filter((rule) => rule.type !== 'schema')
+    if (rules.length === 0) return null
+    const results = evaluatePerThreadAssertions(
+      rules,
+      { responseStatus: dryRun.responseStatus ?? null, responseBody: dryRun.responseBody ?? null },
+    )
+    const failed = results.filter((r) => !r.pass)
+    const needsRun = (parsedAssertions?.batch?.length ?? 0) > 0 || (parsedAssertions?.perThread?.length ?? 0) > rules.length
+    const detail = failed.length > 0 ? failed.map((r) => r.label).join('\n') : 'Every check on this response passed'
+    return {
+      failed: failed.length > 0,
+      failedLabels: failed.map((r) => r.label),
+      text: `${results.length - failed.length}/${results.length} pass`,
+      title: needsRun ? `${detail}\nBatch and schema checks need a run` : detail,
+    }
+  }, [dryRun, parsedAssertions])
 
   const requestProblem = bodyUnsendable
     ? 'body is not valid JSON'
@@ -438,13 +460,32 @@ export function ScenarioStepCard({
             {threadChipElement}
           </>
         )}
+        {sendCheckPreview && (
+          <span
+            className={cn(
+              'shrink-0 text-[10px] font-mono',
+              sendCheckPreview.failed ? 'text-red-700 dark:text-red-400' : 'text-green-700 dark:text-green-400',
+            )}
+            title={sendCheckPreview.title}
+          >
+            {sendCheckPreview.text}
+          </span>
+        )}
+        {/* A synced contract can be stale and a real Run may pass, so an empty required field warns
+            (amber) but never blocks Send. */}
         <button
           type="button"
-          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0 disabled:opacity-40"
+          className={cn(
+            'w-6 h-6 flex items-center justify-center rounded-sm shrink-0 disabled:opacity-40',
+            missingRequiredFields.length > 0
+              ? 'text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300'
+              : 'text-muted-foreground hover:text-foreground',
+          )}
           onClick={onDryRun}
           aria-label={`Send step ${index + 1}`}
+          title={missingRequiredFields.length > 0 ? 'Send anyway' : undefined}
           aria-describedby={missingRequiredFields.length > 0 ? missingRequiredId : undefined}
-          disabled={isPending || dryRun?.status === 'sending' || !step.url.trim() || missingRequiredFields.length > 0}
+          disabled={isPending || dryRun?.status === 'sending' || !step.url.trim()}
         >
           {dryRun?.status === 'sending' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
         </button>
@@ -516,7 +557,7 @@ export function ScenarioStepCard({
         <p id={missingRequiredId} className="flex items-start gap-1 pl-6 text-[10px] text-amber-700 dark:text-amber-400 leading-tight">
           <AlertTriangle size={10} className="mt-px shrink-0" aria-hidden="true" />
           <span>
-            Send is off until the required body {missingRequiredFields.length === 1 ? 'field is' : 'fields are'} filled:{' '}
+            Required body {missingRequiredFields.length === 1 ? 'field is' : 'fields are'} empty:{' '}
             <span className="font-mono">{missingRequiredFields.join(', ')}</span>
           </span>
         </p>
@@ -1065,6 +1106,15 @@ export function ScenarioStepCard({
                   </>
                 )}
               </div>
+              {/* The same failed checks the badge's tooltip lists, in text a keyboard or screen-reader
+                  user can reach (A11Y-07). */}
+              {sendCheckPreview && sendCheckPreview.failedLabels.length > 0 && (
+                <ul className="text-red-700 dark:text-red-400" aria-label="Failed checks">
+                  {sendCheckPreview.failedLabels.map((label, i) => (
+                    <li key={`${i}-${label}`}>{label}</li>
+                  ))}
+                </ul>
+              )}
               {/* Always shown alongside the outcome — makes it obvious whether the error/response
                   actually came from the intended host, versus a routing bug silently hitting the
                   app's own dev server or a stale base URL. */}

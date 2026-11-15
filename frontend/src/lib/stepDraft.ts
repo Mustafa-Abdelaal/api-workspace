@@ -476,7 +476,12 @@ export function stepVariableSuggestions(
   if (names.length === 0) return base
   const local = new Set(names)
   return [
-    ...names.map((key) => ({ key, value: workflowValues[key] ?? '', scope: 'workflow' as const })),
+    ...names.map((key) => {
+      if (key in workflowValues) return { key, value: workflowValues[key], scope: 'workflow' as const }
+      // No Send or Run has produced it yet: the chip says which step sets it.
+      const pendingStep = steps.findIndex((step) => step.extract.some((row) => row.scope === 'workflow' && row.variableKey.trim() === key)) + 1
+      return { key, value: '', scope: 'workflow' as const, pendingStep }
+    }),
     ...base.filter((suggestion) => !local.has(suggestion.key)),
   ]
 }

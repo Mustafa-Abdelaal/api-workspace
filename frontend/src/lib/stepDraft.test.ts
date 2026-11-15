@@ -598,10 +598,12 @@ describe('workflowVariableNames / stepVariableSuggestions (WF-06)', () => {
       { key: 'baseHost', value: 'h', scope: 'project' },
     ])
     expect(stepVariableSuggestions(steps, 2, {}, base)).toEqual([
-      { key: 'authToken', value: '', scope: 'workflow' },
-      { key: 'orderId', value: '', scope: 'workflow' },
+      { key: 'authToken', value: '', scope: 'workflow', pendingStep: 1 },
+      { key: 'orderId', value: '', scope: 'workflow', pendingStep: 2 },
       { key: 'baseHost', value: 'h', scope: 'project' },
     ])
+    // A name a Send or Run has produced a value for is no longer pending, even when that value is empty.
+    expect(stepVariableSuggestions(steps, 2, { authToken: '' }, base)[0]).toEqual({ key: 'authToken', value: '', scope: 'workflow' })
   })
 })
 

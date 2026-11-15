@@ -494,6 +494,25 @@ describe('VariableInput', () => {
       expect(await screen.findByText('orderId = o-1')).toBeInTheDocument()
     })
 
+    it('turns a workflow-local chip amber until the step that sets it has produced a value (UX-workflow-dryrun-chain)', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(
+        <ControlledInput
+          initialValue="{{authToken}}/{{orderId}}"
+          chips
+          suggestions={[
+            { key: 'authToken', value: '', scope: 'workflow', pendingStep: 2 },
+            { key: 'orderId', value: 'o-1', scope: 'workflow' },
+          ]}
+        />,
+      )
+      const pending = screen.getByText('{{authToken}}')
+      expect(pending).toHaveClass('text-amber-800')
+      expect(screen.getByText('{{orderId}}')).toHaveClass('text-green-800')
+      await user.hover(pending)
+      expect(await screen.findByText('Set by step 2 — no value yet')).toBeInTheDocument()
+    })
+
     it('keeps the real input text hidden even when a caller className sets a text color', () => {
       // HeadersEditor.tsx passed `text-foreground` alongside `chips` — tailwind-merge let
       // it win over the chip overlay's `text-transparent`, doubling up the raw value in
