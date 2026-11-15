@@ -334,6 +334,81 @@
   12%, 75% { opacity: 0.4; }
 }
 
+/* LOGIN-STAGE-MOTION slice d (ADR-023 §3.8) — the scenery's own loops, on WandererScenery and
+   DuelistScenery behind `usePrefersReducedMotion()`. Runs whose path is computed from a dune
+   curve or a random angle (the rider, the dust devil, the whale, the warp ships) use the Web
+   Animations API instead. */
+@keyframes scenery-gallop {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
+@keyframes scenery-flicker {
+  0%, 100% { transform: scale(1, 1); }
+  25% { transform: scale(0.92, 1.25); }
+  50% { transform: scale(1.06, 0.88); }
+  75% { transform: scale(0.96, 1.15); }
+}
+@keyframes scenery-glow {
+  0% { opacity: 0.55; }
+  33% { opacity: 0.85; }
+  66% { opacity: 0.6; }
+  100% { opacity: 0.8; }
+}
+@keyframes scenery-smoke {
+  from { transform: translate(0, 0) scale(1); opacity: 0.45; }
+  to { transform: translate(8px, -46px) scale(2.4); opacity: 0; }
+}
+/* An orbit from two sways a quarter-turn apart: x on the outer element, y on the inner one. */
+@keyframes scenery-orbit-x {
+  from { transform: translateX(-70px); }
+  to { transform: translateX(70px); }
+}
+@keyframes scenery-orbit-y {
+  from { transform: translateY(-18px); }
+  to { transform: translateY(18px); }
+}
+@keyframes scenery-flap {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(0.55); }
+}
+@keyframes scenery-swirl {
+  from { transform: translateX(-3px); }
+  to { transform: translateX(3px); }
+}
+@keyframes scenery-bands {
+  from { transform: translateX(-300px); }
+  to { transform: translateX(0); }
+}
+@keyframes scenery-flow {
+  to { stroke-dashoffset: -112; }
+}
+@keyframes scenery-torus {
+  to { stroke-dashoffset: 40; }
+}
+/* The station is 110px wide: it starts past the right edge and ends past the left one at any width. */
+@keyframes scenery-drift-across {
+  from { transform: translateX(108%); }
+  to { transform: translateX(calc(-14% - 110px)); }
+}
+@keyframes scenery-blink {
+  0% { opacity: 1; }
+  20%, 100% { opacity: 0.1; }
+}
+@keyframes scenery-card-spin {
+  0% { transform: perspective(500px) rotateY(0deg) rotateZ(-6deg) translateY(0); }
+  50% { transform: perspective(500px) rotateY(180deg) rotateZ(4deg) translateY(-14px); }
+  100% { transform: perspective(500px) rotateY(360deg) rotateZ(-6deg) translateY(0); }
+}
+@keyframes scenery-tumble {
+  0% { transform: rotate(0deg) translateY(0); }
+  50% { transform: rotate(180deg) translateY(-10px); }
+  100% { transform: rotate(360deg) translateY(0); }
+}
+@keyframes scenery-fluke {
+  from { transform: rotate(-7deg); }
+  to { transform: rotate(7deg); }
+}
+
 /* The login disc's theme switch (ADR-023 §3.2): AuthLayout grows the new scene as a circle out
    of the disc on `::view-transition-new(root)`. The class is on <html> only for that one
    transition, so the browser's default cross-fade stays for any other view transition. */

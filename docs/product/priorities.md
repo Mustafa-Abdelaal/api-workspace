@@ -39,7 +39,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | # | Item (bundles list their parts in the backlog) | Level | Size | Why this rank |
 |--:|:--|:--|:--|:--|
 | 1 | LOGIN-STAGE-MOTION-abc | P3 | L | **SHIPPED 2026-11-15** (drop at the next ranking). The owner's item, moved to the top 2026-11-15. The card and the disc: sign-in reactions, the garage-door eyelid on success, the circle theme switch. Design settled 2026-11-14 against the clickable mock (branch `prototype/login-stage-motion`). |
-| 2 | LOGIN-STAGE-MOTION-d | P3 | L | Desert and space scenery, parallax, one loop per scene. After 1. |
+| 2 | LOGIN-STAGE-MOTION-d | P3 | L | **SHIPPED 2026-11-15** (drop at the next ranking). Desert and space scenery, parallax, one loop per scene. After 1. |
 | 3 | LOGIN-STAGE-MOTION-e | P3 | M | Tumbleweeds with the one 4.57s whistle; they roll across the dune slots row 2 adds. After 2. |
 | 4 | LOGIN-STAGE-MOTION-f | P3 | L | The Rinne Sharingan on the red moon, its four triggers and the sign-in reaction. After 3. |
 | 5 | UX-search-everywhere-commands (with UX-search-word-order, UX-postman-shortcut-map) | P2 | M | **Started, 3 commits** on `lane/ux-search-everywhere-comma` (run `20261114-231121`). Parked with review findings still open after two fix rounds: commands shown where they can't act, a press lost while the sidebar is unmounted, commands acting on a sidebar hidden by full screen. |

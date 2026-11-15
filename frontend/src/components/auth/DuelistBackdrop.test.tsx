@@ -1,8 +1,20 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { render } from '@testing-library/react'
 import { DuelistBackdrop } from './DuelistBackdrop'
 
 describe('DuelistBackdrop', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('with the system set to reduce motion: no whale or ships, and the scenery stands still', () => {
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
+    const { container, getByTestId } = render(<DuelistBackdrop />)
+    expect(container.querySelector('[data-scenery="whale"]')).toBeNull()
+    expect(container.querySelector('[data-scenery="warp-ship"]')).toBeNull()
+    expect(getByTestId('duelist-layer-scenery').querySelector('[class*="animate-"]')).toBeNull()
+  })
+
   it('renders without crashing when canvas 2D context is unavailable (jsdom)', () => {
     const { getByTestId } = render(<DuelistBackdrop />)
     expect(getByTestId('duelist-backdrop')).toBeInTheDocument()
@@ -17,6 +29,15 @@ describe('DuelistBackdrop', () => {
   it('renders exactly one canvas for the warp tunnel/comets', () => {
     const { container } = render(<DuelistBackdrop />)
     expect(container.querySelectorAll('canvas')).toHaveLength(1)
+  })
+
+  it('puts the scenery above the warp canvas, whose trail fill would cover it', () => {
+    const { container, getByTestId } = render(<DuelistBackdrop />)
+    const canvas = container.querySelector('canvas')!
+    const scenery = getByTestId('duelist-layer-scenery')
+    expect(canvas.compareDocumentPosition(scenery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(scenery.querySelector('[data-scenery="planet"]')).not.toBeNull()
+    expect(container.querySelector('[data-scenery="request-log"]')).not.toBeNull()
   })
 
   it('unmounts cleanly without throwing (rAF/timeout cleanup)', () => {

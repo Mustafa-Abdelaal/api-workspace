@@ -1,10 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { useStagePointer } from '@/hooks/useStagePointer'
+import { createParallax, resetParallax, startSceneLoop } from '@/lib/sceneLoop'
+import { DuelistRequestLog, DuelistScenery } from '@/components/auth/DuelistScenery'
 
 const STAR_COUNT = 190
 const TUNNEL_STAR_COUNT = 260
 const CORNERS = ['tl', 'tr', 'bl', 'br'] as const
+// How far the scenery travels across the screen width (px). Only the scenery moves: the field
+// (grid, rings, stars) sits under the warp canvas, whose trail fill hides it after a few frames.
+const SCENERY_DEPTH = 16
 
 interface TunnelStar {
   angle: number
@@ -50,10 +56,17 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
  * up on unmount so nothing leaks across route changes. Constellation-line overlays and
  * ripple/shockwave pulses were explicitly tried and rejected (ADR-023 §5) — do not re-add them.
  * `warp` races the tunnel while the sign-in light swells over the screen (ADR-023 §3.7).
+ *
+ * The scenery (ADR-023 §3.8) sits above the warp canvas, whose trail fill would paint over
+ * anything below it. The warp loop, the scene's one loop, also moves the scenery a few pixels
+ * against the pointer; it pauses while the tab is hidden.
  */
 export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const sceneryLayerRef = useRef<HTMLDivElement>(null)
   const prefersReducedMotion = usePrefersReducedMotion()
+  const motion = !prefersReducedMotion
+  const pointer = useStagePointer(motion)
   // Read by the running loop each frame, so turning it on doesn't restart the canvas.
   const warpRef = useRef(warp)
   useEffect(() => {
@@ -80,7 +93,8 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
     const comets: Comet[] = []
     let speedFactor = 1
     let cometTimeoutId: number | undefined
-    let animationFrameId: number | undefined
+    const layers = [{ el: sceneryLayerRef.current, depth: SCENERY_DEPTH }]
+    const parallax = createParallax()
 
     function spawnComet() {
       const edge = Math.floor(Math.random() * 4)
@@ -110,7 +124,7 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
         vx = speed
         vy = (Math.random() - 0.5) * 4
       }
-      comets.push({ x, y, vx, vy, age: 0 })
+      if (!document.hidden) comets.push({ x, y, vx, vy, age: 0 })
       cometTimeoutId = window.setTimeout(spawnComet, 6000 + Math.random() * 5000)
     }
 
@@ -165,24 +179,23 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       }
     }
 
-    function loop() {
+    if (prefersReducedMotion) {
+      drawFrame() // one still frame
+      return
+    }
+
+    const stopLoop = startSceneLoop(() => {
       drawFrame()
-      if (!prefersReducedMotion) {
-        animationFrameId = requestAnimationFrame(loop)
-      }
-    }
-
-    loop() // always draw at least one static frame, even under reduced motion
-
-    if (!prefersReducedMotion) {
-      cometTimeoutId = window.setTimeout(spawnComet, 3000 + Math.random() * 3000)
-    }
+      parallax(layers, pointer.current)
+    })
+    cometTimeoutId = window.setTimeout(spawnComet, 3000 + Math.random() * 3000)
 
     return () => {
-      if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId)
+      stopLoop()
+      resetParallax(layers)
       if (cometTimeoutId !== undefined) window.clearTimeout(cometTimeoutId)
     }
-  }, [prefersReducedMotion])
+  }, [prefersReducedMotion, pointer])
 
   return (
     <div
@@ -263,6 +276,11 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       {/* Warp tunnel + comets — canvas, own rAF loop. */}
       <canvas ref={canvasRef} className="absolute inset-0 z-[2] h-full w-full" />
 
+      {/* Scenery, above the canvas (its trail fill would cover it) and moving with the parallax. */}
+      <div ref={sceneryLayerRef} data-testid="duelist-layer-scenery" className="absolute inset-0 z-[2]">
+        <DuelistScenery motion={motion} />
+      </div>
+
       {/* Holographic sweep. */}
       <div
         aria-hidden
@@ -286,6 +304,8 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
           )}
         />
       ))}
+
+      <DuelistRequestLog motion={motion} />
     </div>
   )
 }

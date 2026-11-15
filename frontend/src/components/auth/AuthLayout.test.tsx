@@ -65,8 +65,8 @@ describe('AuthLayout', () => {
         <div>form content</div>
       </AuthLayout>,
     )
-    expect(screen.getByText(/POS/)).toBeInTheDocument()
-    expect(screen.getByText(/BOY/)).toBeInTheDocument()
+    // Matched as one element: the Duelist request log also has "POST" lines.
+    expect(screen.getByText((_, el) => el?.tagName === 'SPAN' && el.textContent === 'POSBOY')).toBeInTheDocument()
   })
 
   it('shows the unchanged tagline', () => {

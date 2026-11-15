@@ -1,10 +1,25 @@
 import { useEffect, useRef } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
+import { useStagePointer } from '@/hooks/useStagePointer'
 import { useWandererHour } from '@/hooks/useWandererHour'
-import { skyColorsAtHour } from '@/lib/wandererClock'
+import { DUNES, dunePath } from '@/lib/loginDunes'
+import { createParallax, resetParallax, startSceneLoop } from '@/lib/sceneLoop'
+import { discPositionAtHour, skyColorsAtHour } from '@/lib/wandererClock'
+import { WandererFar, WandererMid, WandererNear, WandererSky } from '@/components/auth/WandererScenery'
 
 const GRAIN_COUNT = 80
 const WIND_ANGLE = -0.16
+/** Sand within this many px of the pointer is blown away from it. */
+const GUST_RADIUS = 110
+const GUST_STRENGTH = 6
+
+// How far each layer travels across the screen width (px): nearer layers move more. The dunes
+// are 110% of the stage wide, so even the near dune's shift never shows its ends.
+const DEPTH = { sky: 4, far: 8, mid: 14, near: 22 }
+
+const FAR_DUNE = dunePath(DUNES.far)
+const MID_DUNE = dunePath(DUNES.mid)
+const NEAR_DUNE = dunePath(DUNES.near)
 
 interface SandGrain {
   x: number
@@ -29,16 +44,28 @@ function setupCanvas(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D
 }
 
 /**
- * Wanderer (light theme) login backdrop — "desert" (ADR-023 §3.6). A three-layer parallax
- * dune silhouette + ruins + birds (SVG), a sandstorm canvas, and a real-time sky-gradient
- * canvas driven by the local clock (`useWandererHour`, shared with `BrandDisc` so the sky and
- * disc position never drift out of sync).
+ * Wanderer (light theme) login backdrop — "desert" (ADR-023 §3.6). A three-layer dune
+ * silhouette + ruins + birds (SVG), a sandstorm canvas, and a real-time sky-gradient canvas
+ * driven by the local clock (`useWandererHour`, shared with `BrandDisc` so the sky and disc
+ * position never drift out of sync).
+ *
+ * The scenery (ADR-023 §3.8) sits between the dune layers, and the sandstorm's loop, the scene's
+ * one loop, also moves the layers a few pixels against the pointer by depth (parallax) and
+ * blows the sand away from it. It pauses while the tab is hidden; reduced motion draws one still
+ * frame and leaves the layers in place.
  */
 export function WandererBackdrop() {
   const hour = useWandererHour()
+  const isDay = discPositionAtHour(hour).isSun
   const prefersReducedMotion = usePrefersReducedMotion()
+  const motion = !prefersReducedMotion
+  const pointer = useStagePointer(motion)
   const skyCanvasRef = useRef<HTMLCanvasElement>(null)
   const sandCanvasRef = useRef<HTMLCanvasElement>(null)
+  const skyLayerRef = useRef<HTMLDivElement>(null)
+  const farLayerRef = useRef<HTMLDivElement>(null)
+  const midLayerRef = useRef<HTMLDivElement>(null)
+  const nearLayerRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const canvas = skyCanvasRef.current
@@ -60,6 +87,14 @@ export function WandererBackdrop() {
     const setup = setupCanvas(canvas)
     if (!setup) return
     const { ctx, width, height } = setup
+    const origin = canvas.getBoundingClientRect()
+    const layers = [
+      { el: skyLayerRef.current, depth: DEPTH.sky },
+      { el: farLayerRef.current, depth: DEPTH.far },
+      { el: midLayerRef.current, depth: DEPTH.mid },
+      { el: nearLayerRef.current, depth: DEPTH.near },
+    ]
+    const parallax = createParallax()
 
     const grains: SandGrain[] = Array.from({ length: GRAIN_COUNT }, () => ({
       x: Math.random() * width,
@@ -69,12 +104,21 @@ export function WandererBackdrop() {
       opacity: 0.1 + Math.random() * 0.36,
     }))
 
-    let animationFrameId: number | undefined
-
     function drawFrame() {
+      const at = pointer.current
       ctx.clearRect(0, 0, width, height)
       for (const grain of grains) {
         grain.x += grain.speed
+        if (at) {
+          const dx = grain.x - (at.x - origin.left)
+          const dy = grain.y - (at.y - origin.top)
+          const dist = Math.hypot(dx, dy)
+          if (dist < GUST_RADIUS && dist > 0.1) {
+            const push = (1 - dist / GUST_RADIUS) * GUST_STRENGTH
+            grain.x += (dx / dist) * push
+            grain.y += (dy / dist) * push
+          }
+        }
         if (grain.x > width + 60) {
           grain.x = -60
           grain.y = Math.random() * height
@@ -88,64 +132,84 @@ export function WandererBackdrop() {
         ctx.lineTo(x2, y2)
         ctx.stroke()
       }
-      if (!prefersReducedMotion) {
-        animationFrameId = requestAnimationFrame(drawFrame)
-      }
     }
 
-    drawFrame() // always draw at least one static frame, even under reduced motion
-
+    if (prefersReducedMotion) {
+      drawFrame() // one still frame
+      return
+    }
+    const stopLoop = startSceneLoop(() => {
+      drawFrame()
+      parallax(layers, pointer.current)
+    })
     return () => {
-      if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId)
+      stopLoop()
+      resetParallax(layers)
     }
-  }, [prefersReducedMotion])
+  }, [prefersReducedMotion, pointer])
 
   return (
     <div aria-hidden data-testid="wanderer-backdrop" className="absolute inset-0 z-[1] overflow-hidden">
       <canvas ref={skyCanvasRef} className="absolute inset-0 z-0 h-full w-full" />
 
+      <div ref={skyLayerRef} data-testid="wanderer-layer-sky" className="absolute inset-0 z-[3]">
+        <WandererSky motion={motion} />
+      </div>
+
       {/* Layering (back to front) matches the reference artifact: far dune, then ruins/birds
-          on the horizon between far and mid dune, then mid/near dune in front of them. */}
-      <svg
-        viewBox="0 0 400 220"
-        preserveAspectRatio="none"
-        aria-hidden
-        className="absolute bottom-0 left-[-5%] z-[3] h-[220px] w-[110%] fill-[var(--w-dune-far)] opacity-90"
-      >
-        <path d="M0,150 Q100,75 200,120 T400,110 L400,220 L0,220 Z" />
-      </svg>
-      <svg
-        viewBox="0 0 90 60"
-        aria-hidden
-        className="absolute bottom-[42%] left-[7%] z-[3] w-[110px] fill-[var(--w-dune-near)] opacity-50"
-      >
-        <path d="M4 60 L4 24 L14 24 L14 40 L24 40 L24 14 L34 14 L34 60Z" />
-      </svg>
-      <svg
-        viewBox="0 0 60 20"
-        aria-hidden
-        fill="none"
-        className="absolute top-[90px] left-[64%] z-[3] w-[70px] stroke-[var(--w-text-dim)] opacity-40"
-      >
-        <path d="M2 10 Q8 2 14 10 Q20 2 26 10" strokeWidth="1.4" />
-        <path d="M32 6 Q38 -2 44 6 Q50 -2 56 6" strokeWidth="1.2" />
-      </svg>
-      <svg
-        viewBox="0 0 400 160"
-        preserveAspectRatio="none"
-        aria-hidden
-        className="absolute bottom-0 left-[-5%] z-[3] h-[160px] w-[110%] fill-[var(--w-dune-mid)]"
-      >
-        <path d="M0,110 Q120,160 220,95 T400,120 L400,160 L0,160 Z" />
-      </svg>
-      <svg
-        viewBox="0 0 400 108"
-        preserveAspectRatio="none"
-        aria-hidden
-        className="absolute bottom-0 left-[-5%] z-[3] h-[108px] w-[110%] fill-[var(--w-dune-near)]"
-      >
-        <path d="M0,64 Q140,14 260,66 T400,48 L400,108 L0,108 Z" />
-      </svg>
+          on the horizon between far and mid dune, then mid/near dune in front of them. Each
+          dune's scenery sits in front of it and behind the next dune. */}
+      <div ref={farLayerRef} data-testid="wanderer-layer-far" className="absolute inset-0 z-[3]">
+        <svg
+          viewBox="0 0 400 220"
+          preserveAspectRatio="none"
+          aria-hidden
+          className="absolute bottom-0 left-[-5%] z-[3] h-[220px] w-[110%] fill-[var(--w-dune-far)] opacity-90"
+        >
+          <path d={FAR_DUNE} />
+        </svg>
+        <svg
+          viewBox="0 0 90 60"
+          aria-hidden
+          className="absolute bottom-[42%] left-[7%] z-[3] w-[110px] fill-[var(--w-dune-near)] opacity-50"
+        >
+          <path d="M4 60 L4 24 L14 24 L14 40 L24 40 L24 14 L34 14 L34 60Z" />
+        </svg>
+        <svg
+          viewBox="0 0 60 20"
+          aria-hidden
+          fill="none"
+          className="absolute top-[90px] left-[64%] z-[3] w-[70px] stroke-[var(--w-text-dim)] opacity-40"
+        >
+          <path d="M2 10 Q8 2 14 10 Q20 2 26 10" strokeWidth="1.4" />
+          <path d="M32 6 Q38 -2 44 6 Q50 -2 56 6" strokeWidth="1.2" />
+        </svg>
+        <WandererFar motion={motion} />
+      </div>
+
+      <div ref={midLayerRef} data-testid="wanderer-layer-mid" className="absolute inset-0 z-[3]">
+        <svg
+          viewBox="0 0 400 160"
+          preserveAspectRatio="none"
+          aria-hidden
+          className="absolute bottom-0 left-[-5%] z-[3] h-[160px] w-[110%] fill-[var(--w-dune-mid)]"
+        >
+          <path d={MID_DUNE} />
+        </svg>
+        <WandererMid motion={motion} isDay={isDay} />
+      </div>
+
+      <div ref={nearLayerRef} data-testid="wanderer-layer-near" className="absolute inset-0 z-[3]">
+        <svg
+          viewBox="0 0 400 108"
+          preserveAspectRatio="none"
+          aria-hidden
+          className="absolute bottom-0 left-[-5%] z-[3] h-[108px] w-[110%] fill-[var(--w-dune-near)]"
+        >
+          <path d={NEAR_DUNE} />
+        </svg>
+        <WandererNear motion={motion} isDay={isDay} />
+      </div>
 
       <canvas ref={sandCanvasRef} className="absolute inset-0 z-[4] h-full w-full" />
     </div>
