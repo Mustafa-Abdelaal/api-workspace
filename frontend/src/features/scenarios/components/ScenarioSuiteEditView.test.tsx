@@ -1717,6 +1717,18 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
 
     const targets = [mockEndpoints[0], mockEndpoints[1], thirdEndpoint]
 
+    // Add step's reveal (lib/revealStep) puts the cursor in a new step's picker once the endpoint
+    // list loads (the last step's, or the first one's when the list answers late), opening it;
+    // each picker it passes through closes 150 ms after losing focus (its onBlur timer). Let that
+    // settle first: a timer still pending when the test opens picker 1 closes it mid-pick, a
+    // scheduling-dependent failure that is not the cross-wiring this test is about.
+    await waitFor(() => {
+      expect(inputs.filter((el) => el === document.activeElement)).toHaveLength(1)
+      inputs
+        .filter((el) => el !== document.activeElement)
+        .forEach((el) => expect(el).toHaveAttribute('aria-expanded', 'false'))
+    })
+
     async function selectInStep(testId: string, endpoint: (typeof targets)[number]) {
       await user.click(screen.getByTestId(testId))
       const listbox = await screen.findByTestId(testId.replace('-input-', '-listbox-'))
