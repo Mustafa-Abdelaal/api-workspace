@@ -4,6 +4,82 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-11-15: small items built together as bundles
+
+**The owner's words:** *"I feel like we have too many small UI items, can't we merge some of them together so it's faster to implement?"*, then *"Sure, merge the items as you see fit"*. **Status:** ⚑ promoted (every part was already promoted 2026-11-14).
+
+**Why bundles.** Every item pays the same fixed cost whatever its size: a planner, at least one Opus review, a docs note and a landing check. In the 2026-11-14 night run Opus review was $10.40 of $24.64, and the Claude usage limit paused the run for 5h56m. Fewer, bigger slices spend less of that limit per visible change, and items that edit the same files stop waiting for each other's lanes.
+
+**Rules for every bundle.**
+- One bundle is **one slice**: one plan, one branch, one review, one commit. The commit names every part's ID, and docs-sync ticks each part.
+- Its parts keep their own entries below, which stay the source for each part's design, Brief and tests. The bundle entry only lists them and their order. Build the parts in the order listed.
+- A part that already works in the code is skipped and named in `Decisions:` (several audit rows were built before their status was updated).
+- A bundle stays at about medium size, 6–8 code files. If the planner finds it larger, it builds the parts in order, stops at a clean point, and says which parts are left.
+- Merged only items that change the same screen and files. Bugs that need reproducing first, credential and permission changes beyond the leak pair, public API changes and anything L-sized stay on their own.
+
+### LOGIN-STAGE-MOTION-abc The card and the disc: sign-in reactions, the eyelid success, the circle theme switch
+Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale-only disc pulse while signing in, the owner's reference shake on a wrong password; on success the disc opens like a garage-door eyelid onto the light that covers the screen and fades onto the workspace; the theme switch grows the new scene as a circle out of the disc with View Transitions. All three live on `AuthLayout.tsx` and `BrandDisc.tsx`. Follow `LOGIN-STAGE-MOTION`'s Brief. (Slices d, e and f stay one each: the scenery and the Sharingan are each large, and the tumbleweeds roll across the dune slots the scenery adds.)
+
+### BUNDLE-postman-credential-leaks Postman export and import stop leaking credentials
+`UX-export-literal-bearer-token` (a Bearer token typed into an endpoint's auth goes into the export in clear with both credential switches off), then `UX-import-example-masking` (examples from a plain Postman import keep literal `Authorization`, `Cookie` and passwords). P0. Reviewer required (credentials and masking).
+
+### BUNDLE-response-body The response body keeps your place and reads denser
+`UX-response-keep-scroll` (real users: switching tabs puts a long response back at the top), `UX-response-denser-lines` (about 19px lines), `UX-response-hover-icons` (one copy icon, one distinct "save as variable" icon), `UX-response-tree-roving-focus` (arrow keys move through the tree). All in `ResponseBodyView.tsx` and the tree.
+
+### BUNDLE-response-header The response header in one row, with a next step on a 401
+`UX-response-header-one-row` (five rows of controls before the first JSON line become one; search as an icon), then `UX-401-add-auth-button` (a 401 on an endpoint with no auth offers **Add auth**, in a History tab too).
+
+### BUNDLE-history-reading One JSON tree everywhere, and an opened History row fills its area
+`UX-readable-json-matches-tree`, then `UX-history-row-fills-space`.
+
+### BUNDLE-history-followups History follow-ups
+`UX-history-tab-raw-body-inline-diff` (an inline diff for raw bodies on the Recorded view), `UX-masked-header-echo-in-body` (a masked request header's value echoed in the response stays readable). Reviewer required (masking).
+
+### BUNDLE-synced-run-view The synced endpoint's Run view in plain words, with a base URL you can type
+`UX-synced-run-view-words` (changes `docs/rules/postman-ui.md`: reviewer required), then `UX-base-url-popover-field` (both parts).
+
+### BUNDLE-variables-panel Split the Variables panel, then fix its words and icons
+`EXTRACT-ENV-VARIABLES-COMPONENT` first (the 1,700-line file split, no visible change), then `UX-variables-panel-words` and `UX-environment-row-controls`.
+
+### BUNDLE-sync-enrich Close the last gaps of the Postman enrich import
+`UX-sync-enrich-unmatched-step`, `UX-sync-enrich-script-rules`.
+
+### BUNDLE-empty-workspace The empty workspace screen
+`UX-empty-states-pattern` (one empty-state pattern), `UX-empty-screen-dead-cards` (a view-only member's New Endpoint card does nothing).
+
+### BUNDLE-tabs New request "+", and one Settings tab per project
+`UX-new-request-tab-plus`, `UX-one-settings-tab-per-project`, `UX-postman-polish-nits` (a tab's two unexplained dots: unsaved becomes the close **x** turning into a filled dot). All in `TabBar.tsx` and `lib/store.ts`.
+
+### BUNDLE-scratchpad The Scratchpad's gaps, and a harmless empty Send
+`UX-send-empty-address` (an empty address writes a "GET ERR" History row on every press), then `UX-quick-request-tab-gaps` with `UX-scratchpad-no-base-url-chip` and `UX-scratchpad-no-project-404s` (keep the name Scratchpad; Auth, an always-visible Save, no false chip, one cURL menu, no 404s).
+
+### BUNDLE-sidebar-menus Sidebar and endpoint menus
+`UX-endpoint-copy-link` (Postman's **Copy link**), `UX-endpoint-menu-edit-rename` with `UX-endpoint-rename-icon-f2`, `UX-project-row-menu` (a "…" and right-click menu instead of a bare trash icon), `UX-move-empty-new-folder`, `UX-export-menu-names-project`.
+
+### BUNDLE-address-bar The address bar and Enter
+`UX-urlbar-ctrl-l-steals-focus`, `UX-enter-sends-with-empty-variable-hint` (Enter must not send while the `{{` popup is only a hint).
+
+### BUNDLE-logins Login menu and login hints
+`UX-login-menu-heading`, `UX-summary-card-light-links` (names look like links in the light theme), `UX-token-pointer-when-configured` (names the area's login, ADR 039), `UX-login-delete-step-count`.
+
+### BUNDLE-summary-card Summary card follow-ups
+`UX-summary-resource-zero-fields-flash` (" · 0 fields" until the query settles), `UX-description-links-in-long-text`.
+
+### BUNDLE-import Import preview and large imports
+`UX-import-preview-maximize-and-counts`, `UX-import-resource-field-chunks`.
+
+### BUNDLE-workflow-sidebar Workflow names readable in the sidebar
+`UX-workflow-sidebar-meta` (names cut to five letters), `UX-workflow-sidebar-reach` (its smaller fallback only if `UX-one-project-sidebar` has not landed; skip it if it has).
+
+### BUNDLE-workflow-editor Workflow editor follow-ups
+`UX-workflow-rule-empty-value-dropped` (an unfilled expected value vanishes on Save), `UX-workflow-path-param-hint-id-only`, `UX-workflow-picker-flip-up`, `UX-workflow-template-duplicate-tabs`.
+
+### BUNDLE-workflow-run Workflow run screen polish
+`UX-workflow-flaky-banner`, `UX-workflow-run-collapse-passed`, `UX-workflow-divergence-icon-hover-only`, `UX-workflow-redacted-placeholder`, `UX-run-colour-vocabulary` (one colour meaning for every run result), `UX-workflow-polish-nits`.
+
+### BUNDLE-workflow-history Workflow run history
+`UX-workflow-history-step-count`, `UX-workflow-delete-history-undo`, `UX-workflow-history-row-marks`.
+
 ## 🔥 Real-user feedback 2026-11-09: the response area and History (top of the list)
 
 The owner brought these from real users who are unhappy with the experience, so they rank above everything else in `docs/product/priorities.md` (rows U1–U5). The designs were settled through `/product-owner` on 2026-11-09; the build go-ahead is still the owner's (say "build U1" or hand the rows to `/batch-run`). Build order is the table's order: the two bugs first, then the tree, then the History tab (which reuses the changes list that U2 builds), then full screen (which needs U1 and looks best with U3).
