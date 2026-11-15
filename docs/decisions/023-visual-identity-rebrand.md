@@ -118,6 +118,8 @@ A single circular element, ~118px, fixed top-center. It is simultaneously:
 - **The app's icon/brand mark**, and
 - **The dark/light theme toggle** — clicking it fires the *existing* `useUIStore` theme-toggle action (the same one `TopBar.tsx`'s Sun/Moon button already calls). Do not add new state for this.
 
+**The theme switch is a circle out of the disc** (LOGIN-STAGE-MOTION slice c, 2026-11-15; the owner *"really LOVE[s] the circle from disk"*). The click runs the same store action inside the browser's View Transitions (`document.startViewTransition`): the new scene grows as a circle from the disc's centre to the farthest corner of the screen in 0.7s (`cubic-bezier(.65,0,.35,1)`), animated on `::view-transition-new(root)` with the default cross-fade switched off by a class (`login-theme-circle`) that sits on `<html>` only for that one transition. The card, the wordmark and the scene move together; the old frame is a still image meanwhile, and only one backdrop is ever mounted. Without View Transitions, or with reduced motion, the theme swaps instantly. This replaces the earlier plan to mount both scenes and cross-fade them.
+
 **Duelist (dark) state — fixed, never moves:**
 ```css
 background: radial-gradient(circle at 36% 34%, rgba(185,243,255,0.9), rgba(10,17,48,0.97) 46%);
@@ -216,6 +218,17 @@ Layered back-to-front (order was tuned, keep it):
 ### 3.6 Background motion — Wanderer ("desert")
 
 Three-layer parallax dune silhouette (SVG wave paths, warm gradient tones lightening far→near), a small ruins silhouette + a pair of birds low in the frame — **deliberately subtle**, this is the actual answer to "Genshin-like, takes a while to appreciate," not a literal UI copy of that game — a sandstorm canvas (80 short angled streak-line particles, wind angle -0.16rad, full clear each frame, no motion-blur trail since the streaks are already line-shaped), the sky-gradient canvas, and the disc (§3.2) drifting behind/through the whole scene, including passing behind the card itself.
+
+### 3.7 Sign-in motion — the stage reacts to you (LOGIN-STAGE-MOTION slices a and b, 2026-11-15)
+
+Designed with the owner against a clickable mock (branch `prototype/login-stage-motion`, never merged; the owner's words are in `docs/product/feedback.md`, 2026-11-14 rows). The login form's behaviour and copy are unchanged; only the chrome reacts.
+
+- **On load** the card rises 12px and fades in (0.5s), once. The rise sits on a wrapper whose classes never change, so nothing re-runs it (in the mock it re-ran on a wrong password and the owner read it as the card glitching).
+- **While signing in** the disc's face pulses slowly by **scale only**. Not a brightness filter: a filter lights up a square around the disc's large soft shadow. The button's "Signing in…" is the progress state; there is no loading bar on the card.
+- **A failed attempt** (either tab) shakes the whole card with the owner's reference shake: sideways only, 0.4s, `cubic-bezier(0.36, 0.07, 0.19, 0.97)`, offsets −1px, +2px, −4px, +4px. No rotation, size, opacity or colour change; the card carries `will-change: transform` so it isn't re-rasterised. The disc dims (opacity, not a filter) for 1.5s; the error text stays as it was. A failure that arrives while the shake or dim is still running restarts it (the classes alternate between two identical keyframes per attempt).
+- **Success: the disc is an eyelid.** One lid: the disc's face rolls up from its bottom edge like a garage door (0.55s, ease in and out) with a thin lid-edge line, uncovering the light inside (white in Wanderer, a cyan-white glow in Duelist). Not two lids parting: that blink is kept for the Sharingan. The light then swells from the disc over the whole screen (0.5s, ease-in; Duelist's warp tunnel speeds up meanwhile), the session is set and the route changes underneath, and the light fades onto the workspace (0.45s). The animation starts when the server has accepted the sign-in, so a slow login never loops it; the sign-in request stays pending (the button keeps "Signing in…") until the screen is covered.
+- The light is plain DOM on `document.body` (`lib/loginLight.ts`), not part of the login page, because it must outlive the page. Without the Web Animations API nothing animates and sign-in goes straight through; if nothing fades the light within 1.5s it fades itself.
+- **Reduced motion:** no rise, shake or pulse; the success light is a plain fade over the screen and back.
 
 ---
 

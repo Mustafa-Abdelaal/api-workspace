@@ -1,17 +1,33 @@
-import type { ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState, type AnimationEvent, type ReactNode, type Ref } from 'react'
+import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { useWandererHour } from '@/hooks/useWandererHour'
 import { formatHourStamp } from '@/lib/wandererClock'
+import { coverWithLoginLight, fadeLoginLight, farthestCorner } from '@/lib/loginLight'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import { BrandDisc } from '@/components/auth/BrandDisc'
 import { DuelistBackdrop } from '@/components/auth/DuelistBackdrop'
 import { WandererBackdrop } from '@/components/auth/WandererBackdrop'
 
+/** What the login page asks of the stage. */
+export interface AuthStageHandle {
+  /** Opens the disc's eyelid and swells its light over the screen; resolves once it is covered. */
+  enter: () => Promise<void>
+}
+
 interface AuthLayoutProps {
   children: ReactNode
+  ref?: Ref<AuthStageHandle>
+  /** A sign-in request is running (the disc pulses). */
+  signingIn?: boolean
+  /** Failed sign-in attempts so far; each new one shakes the card and dims the disc. */
+  failedAttempts?: number
 }
+
+const THEME_CIRCLE_MS = 700
+const THEME_CIRCLE_CLASS = 'login-theme-circle'
 
 /**
  * The Duelist / Wanderer login stage (ADR-023 §3). A full-bleed animated backdrop with the
@@ -22,22 +38,78 @@ interface AuthLayoutProps {
  * artifact's actual CSS (`.brand-mark` z-index:8 vs `.form-card` z-index:6), which the ADR
  * guardrails name as canonical over the doc's prose when the two ever disagree.
  *
- * Only one backdrop is mounted at a time — the theme click hard-swaps it rather than
- * cross-fading both simultaneously, since running two canvases' worth of particles at once
- * for a page the user leaves within seconds isn't worth the cost (a deliberate simplification
- * from the reference artifact's always-both-mounted opacity cross-fade — this app's theme
- * toggle already swaps instantly everywhere else).
+ * Only one backdrop is mounted at a time. The theme click grows the new scene as a circle out
+ * of the disc with the browser's View Transitions (the old frame is a still image meanwhile),
+ * and swaps instantly where View Transitions or motion aren't available (ADR-023 §3.2).
+ *
+ * The stage reacts to signing in (ADR-023 §3.7): the card rises once on load, shakes on a
+ * failed attempt, and `enter()` plays the success light that opens onto the workspace.
  */
-export function AuthLayout({ children }: AuthLayoutProps) {
+export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 0 }: AuthLayoutProps) {
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const prefersReducedMotion = usePrefersReducedMotion()
   const hour = useWandererHour()
   const isDuelist = theme === 'dark'
+  const discRef = useRef<HTMLButtonElement>(null)
+  const [warp, setWarp] = useState(false)
+  // Sign-in accepted: the pulse stops so the eyelid opens on a still disc.
+  const [entering, setEntering] = useState(false)
+  // The attempt whose shake has finished; a newer attempt shakes until its animation ends.
+  const [shookThrough, setShookThrough] = useState(0)
+  const shaking = !prefersReducedMotion && failedAttempts > shookThrough
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      enter: async () => {
+        const disc = discRef.current
+        if (!disc) return
+        flushSync(() => setEntering(true))
+        await coverWithLoginLight({
+          disc: disc.getBoundingClientRect(),
+          world: isDuelist ? 'duelist' : 'wanderer',
+          reducedMotion: prefersReducedMotion,
+          onSwell: () => setWarp(true),
+        })
+      },
+    }),
+    [isDuelist, prefersReducedMotion],
+  )
+
+  // The session is set and the route changes underneath the light: fade it onto the workspace.
+  useEffect(() => fadeLoginLight, [])
+
+  function switchTheme() {
+    const disc = discRef.current
+    if (prefersReducedMotion || !disc || typeof document.startViewTransition !== 'function') {
+      toggleTheme()
+      return
+    }
+    const box = disc.getBoundingClientRect()
+    const x = box.left + box.width / 2
+    const y = box.top + box.height / 2
+    const root = document.documentElement
+    root.classList.add(THEME_CIRCLE_CLASS)
+    const transition = document.startViewTransition(() => flushSync(toggleTheme))
+    transition.ready
+      .then(() =>
+        root.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${farthestCorner(x, y)}px at ${x}px ${y}px)`] },
+          { duration: THEME_CIRCLE_MS, easing: 'cubic-bezier(.65,0,.35,1)', pseudoElement: '::view-transition-new(root)' },
+        ),
+      )
+      .catch(() => undefined) // skipped transition: the theme has already switched
+    void transition.finished.finally(() => root.classList.remove(THEME_CIRCLE_CLASS))
+  }
+
+  function handleCardAnimationEnd(e: AnimationEvent<HTMLDivElement>) {
+    if (e.target === e.currentTarget && e.animationName.startsWith('card-shake')) setShookThrough(failedAttempts)
+  }
 
   return (
     <div className="relative min-h-screen w-full overflow-hidden bg-background">
-      {isDuelist ? <DuelistBackdrop /> : <WandererBackdrop />}
+      {isDuelist ? <DuelistBackdrop warp={warp} /> : <WandererBackdrop />}
 
       <span
         className={cn(
@@ -95,21 +167,45 @@ export function AuthLayout({ children }: AuthLayoutProps) {
         </span>
       </div>
 
-      <BrandDisc theme={theme} onToggleTheme={toggleTheme} />
+      <BrandDisc
+        ref={discRef}
+        theme={theme}
+        onToggleTheme={switchTheme}
+        signingIn={signingIn && !entering}
+        failedAttempts={failedAttempts}
+      />
 
+      {/* Positioner: placement plus the one-time load rise. Its classes never change after
+          mount, so the rise can't re-run (in the mock it re-ran on a wrong password and read
+          as the card glitching). The shake lives on the card inside it. */}
       <div
         className={cn(
-          // Only the shell (shape/border/glow) carries the ADR-023 world treatment —
-          // the form content inside keeps using the app's normal foreground/muted-foreground/
-          // border tokens (unchanged), so LoginPage/RegisterPage's own markup, tests, and
-          // shadcn Input/Label/Button primitives stay exactly as they are today.
-          'absolute bottom-10 left-1/2 z-[6] w-[calc(100%-2rem)] max-w-[340px] -translate-x-1/2 p-[22px]',
-          isDuelist
-            ? 'border border-[var(--d-line)] bg-[var(--d-panel)] backdrop-blur-[3px] [clip-path:polygon(16px_0,100%_0,100%_calc(100%-16px),calc(100%-16px)_100%,0_100%,0_16px)]'
-            : 'rounded-[10px] border border-[var(--w-line)] bg-[var(--w-panel)] shadow-[0_20px_50px_rgba(80,40,10,.28)]',
+          'absolute bottom-10 left-1/2 z-[6] w-[calc(100%-2rem)] max-w-[340px] -translate-x-1/2',
+          !prefersReducedMotion && 'animate-[card-rise_0.5s_ease-out_backwards]',
         )}
       >
-        {children}
+        <div
+          data-testid="auth-card"
+          onAnimationEnd={handleCardAnimationEnd}
+          className={cn(
+            // Only the shell (shape/border/glow) carries the ADR-023 world treatment —
+            // the form content inside keeps using the app's normal foreground/muted-foreground/
+            // border tokens (unchanged), so LoginPage/RegisterPage's own markup, tests, and
+            // shadcn Input/Label/Button primitives stay exactly as they are today.
+            'p-[22px] will-change-transform',
+            isDuelist
+              ? 'border border-[var(--d-line)] bg-[var(--d-panel)] backdrop-blur-[3px] [clip-path:polygon(16px_0,100%_0,100%_calc(100%-16px),calc(100%-16px)_100%,0_100%,0_16px)]'
+              : 'rounded-[10px] border border-[var(--w-line)] bg-[var(--w-panel)] shadow-[0_20px_50px_rgba(80,40,10,.28)]',
+            // Two identical keyframes, alternated per attempt, so a failure during a running
+            // shake changes the animation name and restarts it instead of being swallowed.
+            shaking &&
+              (failedAttempts % 2
+                ? 'animate-[card-shake_0.4s_cubic-bezier(0.36,0.07,0.19,0.97)_both]'
+                : 'animate-[card-shake-again_0.4s_cubic-bezier(0.36,0.07,0.19,0.97)_both]'),
+          )}
+        >
+          {children}
+        </div>
       </div>
     </div>
   )

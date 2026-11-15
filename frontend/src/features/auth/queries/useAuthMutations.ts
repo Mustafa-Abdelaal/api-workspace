@@ -11,13 +11,23 @@ import { useJournalStore } from '@/stores/journalStore'
 
 // ─── Mutations ───────────────────────────────────────────────────────────────
 
-export function useLogin() {
+interface UseLoginOptions {
+  /**
+   * Runs after the server accepts the sign-in and before the session is set (the login
+   * stage's success light, ADR-023 §3.7). The request stays pending meanwhile; a failure
+   * here never blocks the sign-in.
+   */
+  onBeforeEnter?: () => Promise<void>
+}
+
+export function useLogin({ onBeforeEnter }: UseLoginOptions = {}) {
   const setAuth = useAuthStore((s) => s.setAuth)
   const navigate = useNavigate()
 
   return useMutation({
     mutationFn: login,
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
+      await onBeforeEnter?.().catch(() => undefined)
       setAuth(data.token, data.access_token, data.user)
       // Restore this user's own tabs/active-tab (2026-08-20 UX audit P1-1) — if this
       // machine still has a leftover session from a *different* account, this replaces

@@ -299,3 +299,46 @@
   0% { left: -60%; }
   40%, 100% { left: 130%; }
 }
+/* LOGIN-STAGE-MOTION (ADR-023 §3.7) — the card and the disc react to signing in. `card-rise`
+   runs once on load and nowhere else; `card-shake` is the owner's reference shake (sideways
+   only, the same easing on every step, nothing else changes); `disc-pulse` is scale only (a
+   filter would light up a square around the disc's large soft shadow); `disc-dim` is opacity. */
+@keyframes card-rise {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes card-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+/* The same shake and dim under a second name: alternating names per failed attempt restarts a
+   run still in progress (a class that doesn't change wouldn't). */
+@keyframes card-shake-again {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+@keyframes disc-dim-again {
+  0%, 100% { opacity: 1; }
+  12%, 75% { opacity: 0.4; }
+}
+@keyframes disc-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes disc-dim {
+  0%, 100% { opacity: 1; }
+  12%, 75% { opacity: 0.4; }
+}
+
+/* The login disc's theme switch (ADR-023 §3.2): AuthLayout grows the new scene as a circle out
+   of the disc on `::view-transition-new(root)`. The class is on <html> only for that one
+   transition, so the browser's default cross-fade stays for any other view transition. */
+.login-theme-circle::view-transition-old(root),
+.login-theme-circle::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}

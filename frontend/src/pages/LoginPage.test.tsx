@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -148,6 +148,36 @@ describe('LoginPage', () => {
       expect(screen.getByText('The provided credentials are incorrect.')).toBeInTheDocument(),
     )
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  // ── Stage reactions (ADR-023 §3.7) ─────────────────────────────────────────
+
+  it('a wrong password shakes the card and keeps the error text', async () => {
+    const user = userEvent.setup()
+    renderLoginPage()
+    await user.type(screen.getByLabelText('Email'), 'test@example.com')
+    await user.type(screen.getByLabelText('Password'), 'wrongpassword')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    await waitFor(() => expect(screen.getByTestId('auth-card').className).toContain('card-shake'))
+    expect(screen.getByText('The provided credentials are incorrect.')).toBeInTheDocument()
+  })
+
+  it('on success plays the eyelid light over the screen and still navigates', async () => {
+    const animate = vi.fn<(keyframes: Keyframe[]) => { finished: Promise<void> }>(() => ({ finished: Promise.resolve() }))
+    Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true })
+    try {
+      const user = userEvent.setup()
+      renderLoginPage()
+      await user.type(screen.getByLabelText('Email'), 'test@example.com')
+      await user.type(screen.getByLabelText('Password'), 'password123')
+      await user.click(screen.getByRole('button', { name: 'Sign in' }))
+      await waitFor(() => expect(screen.getByText('Workspace')).toBeInTheDocument())
+      expect(animate.mock.calls.some((call) => JSON.stringify(call[0]).includes('inset(100% 0 0 0)'))).toBe(true)
+      // The login page left, so the light fades onto the workspace and removes itself.
+      await waitFor(() => expect(document.querySelector('[data-testid="login-light"]')).not.toBeInTheDocument())
+    } finally {
+      delete (HTMLElement.prototype as { animate?: unknown }).animate
+    }
   })
 
   // ── Generic (non-422) error banner ────────────────────────────────────────
