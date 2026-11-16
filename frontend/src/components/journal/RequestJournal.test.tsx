@@ -336,7 +336,7 @@ describe('RequestJournal — endpoint scoping', () => {
     renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_A} />)
 
     expect(await screen.findByText('No requests yet')).toBeInTheDocument()
-    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
+    expect(screen.getByText('No requests yet')).toHaveAttribute('title', 'Send a request to this endpoint to see it recorded here.')
   })
 
   it('clicking Clear in a scoped view calls the per-endpoint delete route and empties the list', async () => {
@@ -362,7 +362,7 @@ describe('RequestJournal — endpoint scoping', () => {
     await waitFor(() => {
       expect(screen.getByText('No requests yet')).toBeInTheDocument()
     })
-    expect(screen.getByText('Send a request to this endpoint to see it recorded here.')).toBeInTheDocument()
+    expect(screen.getByText('No requests yet')).toHaveAttribute('title', 'Send a request to this endpoint to see it recorded here.')
   })
 
   // ── Sender and the Mine / Everyone filter (UX-history-no-sender) ──────────

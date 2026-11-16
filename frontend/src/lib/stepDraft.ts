@@ -664,6 +664,8 @@ export type ScenarioSuiteTemplateKey = 'race-single-endpoint' | 'login-setup-rac
 export interface ScenarioSuiteTemplate {
   key: ScenarioSuiteTemplateKey
   label: string
+  /** Shorter button text for the sidebar's empty Workflows state. */
+  shortLabel: string
   description: string
 }
 
@@ -676,11 +678,13 @@ export const SCENARIO_SUITE_TEMPLATES: ScenarioSuiteTemplate[] = [
   {
     key: 'race-single-endpoint',
     label: 'Race a single endpoint',
+    shortLabel: 'Race one endpoint',
     description: 'One step at a high thread count — pick the endpoint you want to hammer.',
   },
   {
     key: 'login-setup-race',
     label: 'Login → setup → race',
+    shortLabel: 'Login → setup → race',
     description: 'A 1-thread setup step, then a high-thread-count step to race.',
   },
 ]

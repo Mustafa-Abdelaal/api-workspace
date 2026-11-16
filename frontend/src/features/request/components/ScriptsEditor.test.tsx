@@ -96,7 +96,8 @@ describe('ScriptsEditor', () => {
 
   it('shows the empty state message when no rules exist', () => {
     render()
-    expect(screen.getByText(/no extraction rules/i)).toBeInTheDocument()
+    expect(screen.getByText('No rules')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Rule' })).toBeInTheDocument()
   })
 
   it('does not render any rule rows when no rules exist', () => {
@@ -121,7 +122,7 @@ describe('ScriptsEditor', () => {
 
     await user.click(screen.getByRole('button', { name: /add extraction rule/i }))
 
-    expect(screen.queryByText(/no extraction rules/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('No rules')).not.toBeInTheDocument()
   })
 
   it('renders multiple existing rules', () => {

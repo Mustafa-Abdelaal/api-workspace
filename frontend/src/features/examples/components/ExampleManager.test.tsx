@@ -131,29 +131,28 @@ describe('ExampleManager', () => {
 
   // ── Empty state ──────────────────────────────────────────────────────────────
 
-  it('shows "No examples yet." when the list is empty', async () => {
+  it('shows "No examples" when the list is empty', async () => {
     server.use(
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
         HttpResponse.json({ data: [] }),
       ),
     )
     renderManager()
-    await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
   })
 
-  it('shows a primary "Save your first example" CTA with an explanation in the empty state', async () => {
+  it('shows a "Add example" button whose tooltip explains it in the empty state', async () => {
     server.use(
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
         HttpResponse.json({ data: [] }),
       ),
     )
     renderManager()
-    await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
-    expect(screen.getByText(/regression reference/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save your first example' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: 'Add example' })).toHaveAttribute('title', expect.stringMatching(/regression reference/i))
   })
 
-  it('clicking the empty-state "Save your first example" button opens the create form', async () => {
+  it('clicking the empty-state "Add example" button opens the create form', async () => {
     const user = userEvent.setup()
     server.use(
       http.get(`${API}/endpoints/:endpointId/examples`, () =>
@@ -161,9 +160,9 @@ describe('ExampleManager', () => {
       ),
     )
     renderManager()
-    await waitFor(() => expect(screen.getByText('No examples yet.')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'Save your first example' }))
+    await user.click(screen.getByRole('button', { name: 'Add example' }))
 
     expect(screen.getByRole('heading', { name: 'New Example' })).toBeInTheDocument()
   })

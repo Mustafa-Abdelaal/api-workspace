@@ -194,27 +194,29 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
         {!isLoading && !isError && suites?.length === 0 && (
           // A first-timer had no reason to know the "+" dropdown above already offers
           // named starter templates (2026-08-24 launch-readiness audit) — surfacing
-          // them directly in the empty state instead of a bare "No workflows yet."
+          // them directly in the empty state. Short words only: each button's tooltip holds
+          // what the template builds (UX-empty-states-pattern).
           <div className="px-2 py-1.5 space-y-1.5">
-            <p className="text-xs text-muted-foreground">No workflows yet — start from a template:</p>
+            <p className="text-xs text-muted-foreground">No workflows</p>
             <div className="space-y-0.5">
               {SCENARIO_SUITE_TEMPLATES.map((template) => (
                 <button
                   key={template.key}
                   type="button"
+                  title={template.description}
                   onClick={() => handleOpenCreate(template.key)}
-                  className="w-full flex flex-col items-start gap-0.5 rounded-sm px-1.5 py-1 text-left text-xs hover:bg-muted"
+                  className="w-full rounded-sm px-1.5 py-1 text-left text-xs hover:bg-muted"
                 >
-                  <span>{template.label}</span>
-                  <span className="text-[10px] text-muted-foreground">{template.description}</span>
+                  {template.shortLabel}
                 </button>
               ))}
               <button
                 type="button"
+                title="Start with an empty workflow."
                 onClick={() => handleOpenCreate()}
                 className="w-full rounded-sm px-1.5 py-1 text-left text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                Or start blank
+                Blank
               </button>
             </div>
           </div>

@@ -53,6 +53,8 @@ describe('ResponseViewer', () => {
   it('shows the idle placeholder when no execution exists', () => {
     render()
     expect(screen.getByText('No response yet')).toBeInTheDocument()
+    // The sentence that used to sit under it is a tooltip, not text.
+    expect(screen.queryByText(/to inspect its status, body, headers and timing/)).not.toBeInTheDocument()
   })
 
   // ── Screen-reader announcements (WCAG 4.1.3) ──────────────────────────────

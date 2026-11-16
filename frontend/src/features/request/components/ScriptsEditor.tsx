@@ -192,10 +192,23 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
       )}
 
       {rules.length === 0 ? (
-        <p className="py-4 text-center text-xs text-muted-foreground">
-          No extraction rules. Add a rule to capture a response value into a variable after each
-          request.
-        </p>
+        <div
+          className="flex flex-col items-center gap-2 py-4 text-center"
+          title="No extraction rules. Add a rule to capture a response value into a variable after each request."
+        >
+          <p className="text-xs text-muted-foreground">No rules</p>
+          <button
+            type="button"
+            onClick={() => addChainRule(tabId)}
+            className={cn(
+              'h-7 px-3 flex items-center gap-1 text-xs font-medium rounded border border-border',
+              'text-muted-foreground hover:text-foreground hover:border-foreground/40 transition-colors',
+            )}
+          >
+            <Plus size={11} />
+            Add Rule
+          </button>
+        </div>
       ) : (
         <div className="flex flex-col gap-1" role="list" aria-label="Extraction rules">
           {rules.map((rule) => {

@@ -53,7 +53,7 @@ describe('ScenarioSuitePanel', () => {
       http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
     )
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
-    await waitFor(() => expect(screen.getByText(/no workflows yet/i)).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('No workflows')).toBeInTheDocument())
   })
 
   it('error state shown when fetch fails', async () => {
@@ -119,6 +119,24 @@ describe('ScenarioSuitePanel', () => {
     await user.click(screen.getByRole('button', { name: /new workflow/i }))
     await user.click(await screen.findByText('Race a single endpoint'))
 
+    const { openTabs, pendingScenarioSeed } = useUIStore.getState()
+    const newTab = openTabs.find((t) => t.type === 'scenario')!
+    expect(pendingScenarioSeed[newTab.id]).toEqual({ initialTemplate: 'race-single-endpoint' })
+  })
+
+  it('an empty list shows "No workflows" with Race one endpoint, Login → setup → race and Blank', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () => HttpResponse.json({ data: [] })),
+    )
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+
+    expect(await screen.findByText('No workflows')).toBeInTheDocument()
+    expect(screen.queryByText(/start from a template/i)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Login → setup → race' })).toHaveAttribute('title', expect.stringMatching(/1-thread setup/))
+    expect(screen.getByRole('button', { name: 'Blank' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Race one endpoint' }))
     const { openTabs, pendingScenarioSeed } = useUIStore.getState()
     const newTab = openTabs.find((t) => t.type === 'scenario')!
     expect(pendingScenarioSeed[newTab.id]).toEqual({ initialTemplate: 'race-single-endpoint' })

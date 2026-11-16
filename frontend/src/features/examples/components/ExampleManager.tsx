@@ -188,13 +188,15 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
         {!isLoading && !isError && sorted.length === 0 && (
           <div className="flex flex-col items-center gap-2 py-6 px-3 text-center">
             <BookOpen size={20} className="text-muted-foreground" />
-            <p className="text-xs text-muted-foreground">No examples yet.</p>
-            <p className="text-[11px] text-muted-foreground max-w-[220px] leading-relaxed">
-              Save a request/response pair here to document expected behavior and reuse it as a regression reference.
-            </p>
-            <Button size="sm" className="h-7 px-3 text-xs mt-1" onClick={handleNew}>
+            <p className="text-xs text-muted-foreground">No examples</p>
+            <Button
+              size="sm"
+              className="h-7 px-3 text-xs mt-1"
+              title="Save a request/response pair here to document expected behavior and reuse it as a regression reference."
+              onClick={handleNew}
+            >
               <Plus size={11} className="mr-1.5" />
-              Save your first example
+              Add example
             </Button>
           </div>
         )}

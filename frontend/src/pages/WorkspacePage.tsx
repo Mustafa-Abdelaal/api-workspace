@@ -91,7 +91,8 @@ function EmptyState({
   onNewProject,
   canEdit,
   onNewEndpoint,
-  onShowWorkflows,
+  onImport,
+  onNewWorkflow,
   onOpenScratchpad,
   recentEndpoints,
   favoriteEndpoints,
@@ -106,13 +107,16 @@ function EmptyState({
    *  first-timer (2026-08-20 UX audit P1-1). */
   hasAnyProjects: boolean
   onNewProject: () => void
-  /** Whether the user may edit the selected project — without it the New Endpoint card is
-   *  plain text, matching the sidebar, which hides its New endpoint button. */
+  /** Whether the user may edit the selected project — without it the New endpoint and Import
+   *  cards are not shown (they would do nothing); a view-only member gets the quick request and
+   *  workflow cards instead, because editing is the only gate (owner preference 9). */
   canEdit: boolean
   onNewEndpoint: () => void
-  /** Brings the sidebar's Workflows section into view (opening the sidebar drawer first
-   *  when it is collapsed) — the same trigger as Ctrl/Cmd+Shift+S. */
-  onShowWorkflows: () => void
+  /** Opens the same Postman / OpenAPI / cURL import dialog as the top bar's Import. */
+  onImport: () => void
+  /** Opens a blank workflow tab in edit mode — what the sidebar's Blank button does. Workflows
+   *  are not gated on edit rights, so a view-only member gets the same card. */
+  onNewWorkflow: () => void
   /** Opens the singleton, project-agnostic Scratchpad tab — previously reachable only
    *  as an incidental side effect of Import-from-cURL while no endpoint tab was active,
    *  with no direct, discoverable entry point anywhere in the UI (2026-09-16 friction
@@ -137,8 +141,7 @@ function EmptyState({
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
         />
         <div className="relative text-center">
-          <p className="text-sm font-medium text-foreground mb-1">Select a project</p>
-          <p className="text-xs text-muted-foreground">Pick one from the sidebar to pick up where you left off</p>
+          <p className="text-sm font-medium text-foreground">Select a project</p>
         </div>
         {favoriteEndpoints.length > 0 && (
           <div className="relative flex flex-col gap-1 w-full max-w-sm" role="list" aria-label="Favorite endpoints">
@@ -208,36 +211,59 @@ function EmptyState({
         />
         <div className="relative text-center">
           <p className="text-sm font-medium text-foreground mb-1">Select an endpoint</p>
-          <p className="text-xs text-muted-foreground">Or create one to start defining requests and contracts</p>
+          {canEdit && <p className="text-xs text-muted-foreground">Or create one to start defining requests and contracts</p>}
         </div>
-        {/* The project's three real starting points. A card is a button when an existing
-            trigger opens its action; Import stays text because the Postman/OpenAPI import
-            dialog is owned by the top bar's Import menu. */}
-        <div className="relative grid grid-cols-3 gap-3 max-w-lg w-full">
-          <FeatureCard
-            icon={<Plus size={16} className="text-muted-foreground" />}
-            title="New Endpoint"
-            body="Save a request — method + path — that you can send, document and validate."
-            onClick={canEdit ? onNewEndpoint : undefined}
-          />
-          <FeatureCard
-            icon={<Upload size={16} className="text-muted-foreground" />}
-            title="Import"
-            body="Bring in a Postman collection, OpenAPI file or cURL command from Import in the top bar."
-          />
-          <FeatureCard
-            icon={<Zap size={16} className="text-muted-foreground" />}
-            title="Workflows"
-            body="Chain endpoints into steps that run in order, or race one request from many threads."
-            onClick={onShowWorkflows}
-          />
+        {/* The project's real starting points: an icon and a short title per card, the longer
+            sentence in the tooltip. Editors get New endpoint, Import and New workflow; a view-only
+            member gets the two things they can use (a quick request, a workflow run) instead of a
+            card that would do nothing. */}
+        <div role="group" aria-label="Get started" className={`relative grid gap-3 w-full ${canEdit ? 'grid-cols-3 max-w-lg' : 'grid-cols-2 max-w-sm'}`}>
+          {canEdit ? (
+            <>
+              <FeatureCard
+                icon={<Plus size={16} className="text-muted-foreground" />}
+                title="New endpoint"
+                tooltip="Save a request — method + path — that you can send, document and validate."
+                onClick={onNewEndpoint}
+              />
+              <FeatureCard
+                icon={<Upload size={16} className="text-muted-foreground" />}
+                title="Import"
+                tooltip="Bring in a Postman collection, OpenAPI file or cURL command from Import in the top bar."
+                onClick={onImport}
+              />
+              <FeatureCard
+                icon={<Zap size={16} className="text-muted-foreground" />}
+                title="New workflow"
+                tooltip="Chain endpoints into steps that run in order, or race one request from many threads."
+                onClick={onNewWorkflow}
+              />
+            </>
+          ) : (
+            <>
+              <FeatureCard
+                icon={<Terminal size={16} className="text-muted-foreground" />}
+                title="Send a quick request"
+                tooltip="Send one request to any URL without saving anything."
+                onClick={onOpenScratchpad}
+              />
+              <FeatureCard
+                icon={<Zap size={16} className="text-muted-foreground" />}
+                title="New workflow"
+                tooltip="Chain endpoints into steps that run in order, or race one request from many threads."
+                onClick={onNewWorkflow}
+              />
+            </>
+          )}
         </div>
-        <div className="relative flex items-center gap-3">
-          <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={onOpenScratchpad}>
-            <Terminal size={12} className="mr-1.5" />
-            Or send a quick request
-          </Button>
-        </div>
+        {canEdit && (
+          <div className="relative flex items-center gap-3">
+            <Button size="sm" variant="ghost" className="h-8 px-3 text-xs" onClick={onOpenScratchpad}>
+              <Terminal size={12} className="mr-1.5" />
+              Or send a quick request
+            </Button>
+          </div>
+        )}
       </div>
     )
   }
@@ -289,11 +315,16 @@ function FeatureCard({
   icon,
   title,
   body,
+  tooltip,
   onClick,
 }: {
   icon: React.ReactNode
   title: string
-  body: string
+  /** Optional one-line description under the title; empty-state cards leave it out and
+   *  put the sentence in `tooltip` instead. */
+  body?: string
+  /** Hover text holding the full sentence the card no longer shows. */
+  tooltip?: string
   /** Makes the card a button that starts this action; without it the card is plain text
    *  and shows no hover, so it never looks clickable when it isn't. */
   onClick?: () => void
@@ -305,21 +336,22 @@ function FeatureCard({
       <button
         type="button"
         onClick={onClick}
+        title={tooltip}
         aria-labelledby={titleId}
-        aria-describedby={bodyId}
+        aria-describedby={body ? bodyId : undefined}
         className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10 text-left hover:bg-muted/30 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {icon}
         <span id={titleId} className="text-xs font-medium text-foreground">{title}</span>
-        <span id={bodyId} className="text-[11px] text-muted-foreground leading-relaxed">{body}</span>
+        {body && <span id={bodyId} className="text-[11px] text-muted-foreground leading-relaxed">{body}</span>}
       </button>
     )
   }
   return (
-    <div className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10">
+    <div title={tooltip} className="border border-border rounded p-3 flex flex-col gap-2 bg-muted/10">
       {icon}
       <p className="text-xs font-medium text-foreground">{title}</p>
-      <p className="text-[11px] text-muted-foreground leading-relaxed">{body}</p>
+      {body && <p className="text-[11px] text-muted-foreground leading-relaxed">{body}</p>}
     </div>
   )
 }
@@ -381,6 +413,8 @@ export function WorkspacePage() {
   const openScratchpad = useUIStore((s) => s.openScratchpad)
   const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
   const triggerScenarioPanel = useUIStore((s) => s.triggerScenarioPanel)
+  const setScenarioTabViewMode = useUIStore((s) => s.setScenarioTabViewMode)
+  const triggerImportEntrypoint = useUIStore((s) => s.triggerImportEntrypoint)
   const triggerRunActiveScenarioSuite = useUIStore((s) => s.triggerRunActiveScenarioSuite)
   const formatDraftBody = useUIStore((s) => s.formatDraftBody)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
@@ -786,9 +820,11 @@ export function WorkspacePage() {
     })
   }
 
-  function handleShowWorkflows() {
-    if (sidebarOverlay) setSidebarDrawerOpen(true)
-    triggerScenarioPanel()
+  function handleNewWorkflow() {
+    if (!selectedProjectId) return
+    const tabId = crypto.randomUUID()
+    openTab({ type: 'scenario', id: tabId, endpointId: '', projectId: selectedProjectId })
+    setScenarioTabViewMode(tabId, 'edit')
   }
 
   function handleOpenRecent(recent: RecentEndpoint) {
@@ -1362,7 +1398,8 @@ export function WorkspacePage() {
                 onNewProject={() => setIsProjectModalOpen(true)}
                 canEdit={canEditSelectedProject}
                 onNewEndpoint={() => setIsEndpointModalOpen(true)}
-                onShowWorkflows={handleShowWorkflows}
+                onImport={triggerImportEntrypoint}
+                onNewWorkflow={handleNewWorkflow}
                 onOpenScratchpad={openScratchpad}
                 recentEndpoints={recentEndpoints}
                 favoriteEndpoints={favoriteEndpoints}

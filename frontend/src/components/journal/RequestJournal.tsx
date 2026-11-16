@@ -120,10 +120,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
           {scoped.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8 px-3 text-center">
               <Clock size={20} className="text-muted-foreground" />
-              <p className="text-xs text-muted-foreground">No requests yet</p>
-              <p className="text-[11px] text-muted-foreground max-w-[220px] leading-relaxed">
-                {emptyDescriptionStandalone}
-              </p>
+              <p className="text-xs text-muted-foreground" title={emptyDescriptionStandalone}>No requests yet</p>
             </div>
           ) : (
             visible.length === 0 ? (

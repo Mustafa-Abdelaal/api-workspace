@@ -291,13 +291,16 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
             <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
           </div>
-          <div className="flex flex-col gap-0.5">
+          <div
+            className="flex flex-col gap-0.5"
+            title={stopped ? undefined : 'Send this request to inspect its status, body, headers and timing here.'}
+          >
             <span className="text-xs font-medium text-foreground">{stopped ? 'Request stopped' : 'No response yet'}</span>
-            <span className="text-[11px] text-muted-foreground max-w-56">
-              {stopped
-                ? 'No response came back. Send it again to inspect its status, body, headers and timing here.'
-                : 'Send this request to inspect its status, body, headers and timing here.'}
-            </span>
+            {stopped && (
+              <span className="text-[11px] text-muted-foreground max-w-56">
+                No response came back. Send it again to inspect its status, body, headers and timing here.
+              </span>
+            )}
           </div>
         </div>
       </>

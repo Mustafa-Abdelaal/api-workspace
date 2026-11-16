@@ -332,7 +332,7 @@ describe('WorkspacePage', () => {
     await waitFor(() =>
       expect(screen.getByText('Select an endpoint')).toBeInTheDocument(),
     )
-    expect(screen.getByRole('button', { name: 'New Endpoint' })).toBeInTheDocument()
+    expect(within(screen.getByRole('group', { name: 'Get started' })).getByRole('button', { name: 'New endpoint' })).toBeInTheDocument()
   })
 
   // Scratchpad's only entry point used to be an incidental side effect of the cURL
@@ -364,15 +364,15 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'New Endpoint' }))
+    await user.click(within(screen.getByRole('group', { name: 'Get started' })).getByRole('button', { name: 'New endpoint' }))
 
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'New Endpoint' })).toBeInTheDocument()
   })
 
-  // UX-workspace-empty-state-cards: the cards are the project's real starting points, and a
-  // card is a button only when an existing trigger starts its action.
-  it('the empty-state Workflows card brings the sidebar Workflows section into view; Import is plain text', async () => {
+  // UX-workspace-empty-state-cards: the New workflow card opens a blank workflow tab in edit mode.
+  // The view-only and Import cards are tested in WorkspaceEmptyScreen.test.tsx.
+  it('the empty-state New workflow card opens a new workflow tab', async () => {
     const user = userEvent.setup()
     useUIStore.setState({
       selectedProjectId: mockProjects[0].id,
@@ -381,33 +381,13 @@ describe('WorkspacePage', () => {
     })
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
-    const before = useUIStore.getState().scenarioPanelTrigger
 
-    await user.click(screen.getByRole('button', { name: 'Workflows' }))
+    await user.click(within(screen.getByRole('group', { name: 'Get started' })).getByRole('button', { name: 'New workflow' }))
 
-    expect(useUIStore.getState().scenarioPanelTrigger).toBe(before + 1)
-    // (The top bar's own menu button is now labelled "Import / Export", so check the card itself rather than the top bar.)
-    expect(screen.getByText('Import', { selector: 'p' }).closest('button')).toBeNull()
-  })
-
-  it('a member who cannot edit sees the New Endpoint card as text, not a button', async () => {
-    server.use(
-      http.get(`${API}/projects`, () =>
-        HttpResponse.json({
-          data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })),
-        }),
-      ),
-    )
-    useUIStore.setState({
-      selectedProjectId: mockProjects[0].id,
-      openTabs: [],
-      activeTabId: null,
-    })
-    renderWithProviders(<WorkspacePage />)
-    await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
-
-    expect(screen.getByText('New Endpoint').closest('button')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Workflows' })).toBeInTheDocument()
+    const tab = useUIStore.getState().openTabs.find((t) => t.type === 'scenario')
+    expect(tab?.projectId).toBe(mockProjects[0].id)
+    expect(useUIStore.getState().activeTabId).toBe(tab?.id)
+    expect(useUIStore.getState().activeScenarioTabViewMode[tab!.id]).toBe('edit')
   })
 
   it('creating an endpoint via the empty-state modal opens it in a new tab and closes the modal', async () => {
@@ -433,7 +413,7 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByText('Select an endpoint')).toBeInTheDocument())
 
-    await user.click(screen.getByRole('button', { name: 'New Endpoint' }))
+    await user.click(within(screen.getByRole('group', { name: 'Get started' })).getByRole('button', { name: 'New endpoint' }))
     await user.type(screen.getByLabelText('Endpoint path'), '/orders')
     await user.click(screen.getByRole('button', { name: /^create$/i }))
 

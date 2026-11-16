@@ -20,7 +20,7 @@ import { expandProject, openEndpoint, switchToHistoryMode } from './helpers/work
 
 // ── P2-1: History empty state ───────────────────────────────────────────────
 
-test('History tab empty state shows an icon, heading, and explanation (Phase 6.2 P2-1)', async ({
+test('History tab empty state shows an icon and a short heading, with the explanation as its tooltip (Phase 6.2 P2-1)', async ({
   endpointPage: page,
   project,
   endpoint,
@@ -30,9 +30,10 @@ test('History tab empty state shows an icon, heading, and explanation (Phase 6.2
   await switchToHistoryMode(page);
 
   await expect(page.getByText('No requests yet')).toBeVisible();
-  await expect(
-    page.getByText('Send a request to this endpoint to see it recorded here.'),
-  ).toBeVisible();
+  await expect(page.getByText('No requests yet')).toHaveAttribute(
+    'title',
+    'Send a request to this endpoint to see it recorded here.',
+  );
   // The Clock icon (lucide) renders as an inline svg sibling of the heading —
   // confirm one is present rather than the old bare-text-only empty state.
   const emptyState = page.getByText('No requests yet').locator('..');
