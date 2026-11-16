@@ -88,9 +88,10 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
 
   // ── Resource linked but no request sent ────────────────────────────────────
 
-  it('shows the muted "Not yet validated" idle state when a resource is linked but no request has been sent yet', () => {
+  it('shows a grey "Not yet validated" shield in the Response Resource column when a resource is linked but no request has been sent yet', async () => {
     renderCard(epWithResource)
-    expect(screen.getByText('Not yet validated')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Not yet validated' })).toBeInTheDocument()
+    expect(screen.queryByText('Not yet validated')).not.toBeInTheDocument()
     expect(screen.queryByText(/response matches contract/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/drift detected/i)).not.toBeInTheDocument()
   })
@@ -164,6 +165,13 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     expect(await screen.findByText('Paginated list under data')).toBeInTheDocument()
   })
 
+  it('does not spell out the plain single-object shape', async () => {
+    renderCard({ ...epWithResource, response_shape: 'single', response_wrapped: false })
+
+    expect(await screen.findByRole('button', { name: /edit response resource|view response resource/i })).toBeInTheDocument()
+    expect(screen.queryByText(/single object/i)).not.toBeInTheDocument()
+  })
+
   it('checks a wrapped response under data, and flags a bare one as drift', async () => {
     renderCard({ ...epWithResource, response_wrapped: true })
 
@@ -229,7 +237,7 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/request failed \(network error\)/i)).toBeInTheDocument(),
     )
-    expect(screen.queryByText('Not yet validated')).not.toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Not yet validated' })).not.toBeInTheDocument()
   })
 })
 

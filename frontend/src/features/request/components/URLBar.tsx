@@ -1,6 +1,6 @@
-import { useRef, useState, useEffect } from 'react'
+import { useId, useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Check, Copy, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
+import { AlertTriangle, Check, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +8,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Input } from '@/components/ui/input'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useUpdateProject } from '@/features/projects/queries/useProjectMutations'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { getBasePathname, stripBaseOverlap, combineBaseAndPath, formatBaseUrlHost, hasUnresolvedVariable } from '@/lib/urlUtils'
@@ -47,6 +50,80 @@ interface BaseUrlChipProps {
   disabled?: boolean
   /** Flips `disabled` for this tab — the popover's "Turn off / Turn back on" control. */
   onToggle?: () => void
+  /** Project the "No base URL" field saves to; without it (or without `canEdit`) the popover only offers Send as typed. */
+  projectId?: string
+  /** The member may edit the project, so may set its Base URL. */
+  canEdit?: boolean
+}
+
+/** The "No base URL" popover's body: a field that saves the project's Base URL, and Send as typed.
+ *  The Base URL is one value per project (`project.base_url`), so it applies to every environment. */
+function NoBaseUrlForm({ projectId, canEdit, onSendAsTyped, onSaved }: {
+  projectId?: string
+  canEdit: boolean
+  onSendAsTyped?: () => void
+  onSaved: () => void
+}) {
+  const fieldId = useId()
+  const [value, setValue] = useState('')
+  const updateProject = useUpdateProject()
+  const trimmed = value.trim()
+  const canSave = canEdit && !!projectId
+
+  function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!projectId || !trimmed) return
+    updateProject.mutate({ id: projectId, payload: { base_url: trimmed } }, { onSuccess: onSaved })
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      {canSave ? (
+        <form onSubmit={handleSave} className="flex flex-col gap-1">
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <label htmlFor={fieldId}>Base URL</label>
+            <Tooltip>
+              <TooltipTrigger
+                className="h-4 w-4 flex items-center justify-center rounded-sm border-0 bg-transparent p-0 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="Saved for this project, same in every environment"
+              >
+                <Info size={11} aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom" align="start">Saved for this project, same in every environment</TooltipContent>
+            </Tooltip>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <Input
+              id={fieldId}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              placeholder="https://api.example.com"
+              className="h-7 text-xs font-mono"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <button
+              type="submit"
+              disabled={!trimmed || updateProject.isPending}
+              className="shrink-0 h-7 px-2.5 rounded-md bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Save
+            </button>
+          </div>
+          {updateProject.isError && <span role="alert" className="text-red-700 dark:text-red-400">Could not save the Base URL. Try again.</span>}
+        </form>
+      ) : null}
+      {onSendAsTyped && (
+        <button
+          type="button"
+          className="self-start h-6 rounded-sm text-muted-foreground underline underline-offset-2 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={onSendAsTyped}
+        >
+          Send as typed
+        </button>
+      )}
+    </div>
+  )
 }
 
 const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
@@ -68,7 +145,7 @@ const SOURCE_COPY: Record<BaseUrlSource, { tooltip: string; cta: string }> = {
   },
 }
 
-function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, onOpenVariable, disabled = false, onToggle }: BaseUrlChipProps) {
+function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, onOpenVariable, disabled = false, onToggle, projectId, canEdit = false }: BaseUrlChipProps) {
   const [open, setOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -103,6 +180,8 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
         : onOpenSettings
 
   const warn = !disabled && (isUnset || isUnresolved)
+  // Nothing to edit but a field: the popover is the form (set it here, or send the URL as typed).
+  const showNoBaseForm = isUnset && !disabled
   const label = isUnset ? 'No base URL' : host
   const accessibleName = disabled
     ? `Base URL off${isUnset ? '' : `: ${host}`} — not used for this request`
@@ -154,9 +233,11 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
               Has a variable with no value — Send stops until it has one.
             </span>
           )}
-          <span className={cn(isUnset && !disabled ? 'text-amber-800 dark:text-amber-400' : 'text-muted-foreground')}>
-            {copy.tooltip}
-          </span>
+          {!showNoBaseForm && (
+            <span className="text-muted-foreground">
+              {copy.tooltip}
+            </span>
+          )}
           {/* Session overrides have no dedicated settings screen to route an Edit
               action to (they're ephemeral, edited only via a `{{baseUrl}}` chip's own
               inline hover input wherever it's typed) — say so instead of silently
@@ -166,7 +247,15 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
               Edit it via the <code className="font-mono">{'{{baseUrl}}'}</code> chip wherever you set the override.
             </span>
           )}
-          {handleEdit && (
+          {showNoBaseForm && (
+            <NoBaseUrlForm
+              projectId={projectId}
+              canEdit={canEdit}
+              onSendAsTyped={onToggle ? () => { setOpen(false); onToggle() } : undefined}
+              onSaved={() => setOpen(false)}
+            />
+          )}
+          {handleEdit && !showNoBaseForm && (
             <button
               type="button"
               className="self-start flex items-center gap-1 h-6 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -177,7 +266,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
               {copy.cta}
             </button>
           )}
-          {onToggle && (
+          {onToggle && !showNoBaseForm && (
             <div className="flex flex-col gap-1 border-t border-border pt-1.5">
               <span className="text-muted-foreground">
                 {disabled
@@ -230,9 +319,11 @@ interface URLBarProps {
   inputDescribedBy?: string
   /** A History tab's Send goes to the address exactly as typed: no Base URL chip, toggle or "→ base + path" preview. */
   hideBaseUrl?: boolean
+  /** The member may edit the project, so the "No base URL" popover can save one. */
+  canEditBaseUrl?: boolean
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -318,6 +409,18 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
     }
   }, [focused, wouldApplyBase])
 
+  // A full address typed into a project with no Base URL: offer its origin as the project's Base URL.
+  const typedOrigin = (() => {
+    if (hideBaseUrl || !canEditBaseUrl || !projectId || resolvedBaseUrl.trim() || hasUnresolvedVariable(url)) return null
+    if (!/^https?:\/\//i.test(url.trim())) return null
+    try {
+      return new URL(url.trim()).origin
+    } catch {
+      return null
+    }
+  })()
+  const updateProject = useUpdateProject()
+
   function handleSend() {
     if (tryTriggerEasterEgg(url)) return
     onSend()
@@ -351,6 +454,8 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           onOpenVariable={onOpenBaseUrlVariable}
           disabled={baseUrlDisabled}
           onToggle={onToggleBaseUrl}
+          projectId={projectId}
+          canEdit={canEditBaseUrl}
         />
       )}
       {/* The URL field keeps a floor; when the row is tight the Base URL chip gives way first and
@@ -416,6 +521,17 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           document.body,
         )}
 
+      {typedOrigin && projectId && (
+        <button
+          type="button"
+          className="shrink-0 max-w-56 truncate h-7 px-2 text-[11px] text-muted-foreground hover:text-foreground border border-dashed border-border/60 hover:border-border rounded transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+          disabled={updateProject.isPending}
+          onClick={() => updateProject.mutate({ id: projectId, payload: { base_url: typedOrigin } })}
+          title={`Save ${typedOrigin} as this project's Base URL, so a path like /users works`}
+        >
+          Use {typedOrigin} for this project
+        </button>
+      )}
       {!url && (
         <button
           type="button"

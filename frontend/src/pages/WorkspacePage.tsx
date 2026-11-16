@@ -36,7 +36,6 @@ import { historyTabId, buildHistoryDraftSeed } from '@/lib/historyTab'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { SaveStatusIndicator } from '@/features/request/components/SaveStatusIndicator'
 import { EndpointSourceBadges } from '@/features/endpoints/components/EndpointSourceBadges'
-import { EndpointEnvironmentBadges } from '@/features/endpoints/components/EndpointEnvironmentBadges'
 import { useSaveEndpointDraft } from '@/hooks/useSaveEndpointDraft'
 import { useUIStore, useActiveTab, type RecentEndpoint, type FavoriteEndpoint } from '@/lib/store'
 import { openWorkflowFromLink, useWorkflowLinkQuery } from '@/lib/workflowLink'
@@ -1317,8 +1316,7 @@ export function WorkspacePage() {
                       the endpoint exists across pushing environments (ADR 031 §7). */}
                   {activeEndpoint?.source && (
                     <div className="pl-1.5 @min-[720px]:pl-3 shrink-0 flex items-center gap-0.5 @min-[720px]:gap-1">
-                      <EndpointSourceBadges source={activeEndpoint.source} managed={activeProjectSynced} />
-                      <EndpointEnvironmentBadges endpoint={activeEndpoint} />
+                      <EndpointSourceBadges endpoint={activeEndpoint} managed={activeProjectSynced} />
                     </div>
                   )}
 

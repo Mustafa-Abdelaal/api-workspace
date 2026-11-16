@@ -5,8 +5,12 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { URLBar } from './URLBar'
 
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = '01JRTEST000000PROJ0000001'
 const TAB_ID = 'url-bar-test-tab'
 
 function seedDraft(url = 'https://api.example.com/test') {
@@ -396,16 +400,101 @@ describe('URLBar', () => {
     expect(chip).not.toHaveClass('text-amber-700')
   })
 
-  it('colours the no-base-URL popover line amber-800', async () => {
+  it('opens the no-base-URL popover as a field and Send as typed, without a sentence', async () => {
     const user = userEvent.setup()
     seedDraft('/v1/dashboard')
     renderWithProviders(
-      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" onToggleBaseUrl={vi.fn()} />,
     )
     await user.click(screen.getByRole('button', { name: 'No base URL set' }))
-    const line = await screen.findByText(/No base URL is set/)
-    expect(line).toHaveClass('text-amber-800')
-    expect(line).not.toHaveClass('text-amber-700')
+    expect(await screen.findByLabelText('Base URL')).toBeInTheDocument()
+    expect(screen.queryByText(/No base URL is set/)).not.toBeInTheDocument()
+  })
+
+  function captureProjectPatch() {
+    const saved: Record<string, unknown>[] = []
+    server.use(
+      http.patch(`${API}/projects/:id`, async ({ request }) => {
+        saved.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { id: PROJECT_ID, base_url: saved[saved.length - 1].base_url } })
+      }),
+    )
+    return saved
+  }
+
+  it('sets the Base URL from the no-base-URL popover and says it is the same in every environment', async () => {
+    const user = userEvent.setup()
+    const saved = captureProjectPatch()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    expect(await screen.findByRole('button', { name: 'Saved for this project, same in every environment' })).toBeInTheDocument()
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeDisabled()
+
+    await user.type(screen.getByLabelText('Base URL'), 'https://api.example.com')
+    await user.click(save)
+
+    await waitFor(() => expect(saved).toEqual([{ base_url: 'https://api.example.com' }]))
+    await waitFor(() => expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument())
+  })
+
+  it('sends as typed from the no-base-URL popover by turning the Base URL off for this request', async () => {
+    const user = userEvent.setup()
+    const onToggleBaseUrl = vi.fn()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" onToggleBaseUrl={onToggleBaseUrl} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    await user.click(await screen.findByRole('button', { name: 'Send as typed' }))
+    expect(onToggleBaseUrl).toHaveBeenCalledOnce()
+  })
+
+  it('offers a view-only member only Send as typed, with no field and no Save', async () => {
+    const user = userEvent.setup()
+    seedDraft('/v1/dashboard')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" onToggleBaseUrl={vi.fn()} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    expect(await screen.findByRole('button', { name: 'Send as typed' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('Base URL')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+  })
+
+  it('offers to use the host of a full https address as the project Base URL when it has none', async () => {
+    const user = userEvent.setup()
+    const saved = captureProjectPatch()
+    seedDraft('https://api.example.com/v1/users?id=1')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Use https://api.example.com for this project' }))
+    await waitFor(() => expect(saved).toEqual([{ base_url: 'https://api.example.com' }]))
+  })
+
+  it('does not offer the host when the project has a Base URL, the member cannot edit, or the address has a variable', () => {
+    seedDraft('https://api.example.com/v1')
+    const first = renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="https://other.example.com" baseUrlSource="project" />,
+    )
+    expect(screen.queryByRole('button', { name: /for this project/ })).not.toBeInTheDocument()
+    first.unmount()
+
+    const second = renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    expect(screen.queryByRole('button', { name: /for this project/ })).not.toBeInTheDocument()
+    second.unmount()
+
+    seedDraft('https://{{host}}/v1')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} projectId={PROJECT_ID} canEditBaseUrl onSend={vi.fn()} isLoading={false} resolvedBaseUrl="" baseUrlSource="none" />,
+    )
+    expect(screen.queryByRole('button', { name: /for this project/ })).not.toBeInTheDocument()
   })
 
   it('still does not render a chip at all when the path is absolute, even with no base URL', () => {

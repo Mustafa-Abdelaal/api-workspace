@@ -518,7 +518,7 @@ describe('WorkspacePage', () => {
     renderWithProviders(<WorkspacePage />)
 
     // The open popover follows the integrations list, whenever it arrives.
-    await userEvent.click(await screen.findByRole('button', { name: /from openapi/i }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Synced' }))
     expect(await screen.findByText(/Managed by sync: every push writes this endpoint/)).toBeInTheDocument()
     expect(screen.queryByText(/By default the next import resets this endpoint/)).not.toBeInTheDocument()
   })
@@ -951,14 +951,20 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     expect(handle?.closest('[hidden]')).not.toBeNull()
   })
 
-  it('the Base URL chip\'s "Set a Base URL in Project Settings" link lands on Overview with the Base URL field focused (2026-10-11 UX audit)', async () => {
+  it('the Base URL chip\'s "Edit in Project Settings" link lands on Overview with the Base URL field focused (2026-10-11 UX audit)', async () => {
     // The project's settings were last left on Members — the link must still land on Overview.
+    // (With no Base URL the chip's popover is a field instead; this link is for a project that has one.)
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: mockProjects.map((p) => (p.id === projectId ? { ...p, base_url: 'https://api.example.com' } : p)) }),
+      ),
+    )
     useUIStore.setState({ activeProjectSettingsSubTab: { [projectId]: 'members' } })
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()
 
-    await user.click(screen.getByRole('button', { name: 'No base URL set' }))
+    await user.click(await screen.findByRole('button', { name: /^Base URL:/ }))
     await user.click(await screen.findByRole('button', { name: 'Edit Base URL' }))
 
     await waitFor(() => expect(screen.getByRole('combobox', { name: 'Base URL' })).toHaveFocus())

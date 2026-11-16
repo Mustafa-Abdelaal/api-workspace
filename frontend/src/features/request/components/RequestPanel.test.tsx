@@ -2308,6 +2308,9 @@ describe('RequestPanel — trying sync-owned fields on a synced endpoint (F24-RU
     await waitFor(() => expect(method).toHaveAccessibleDescription(/Not saved: managed by sync\./))
     expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveAccessibleDescription(/Not saved: managed by sync\./)
     expect(screen.getAllByRole('textbox', { name: 'Parameter key' })[0]).toHaveAccessibleDescription(/Not saved: managed by sync\./)
+    // The lock sits in the address bar row beside the method; there is no full-width banner row.
+    const lock = screen.getAllByRole('button', { name: 'Not saved: managed by sync' })[0]
+    expect(lock.parentElement?.parentElement).toContainElement(method)
 
     await user.click(method)
     await user.click(await screen.findByRole('option', { name: 'POST' }))

@@ -2,6 +2,7 @@ import { useState, useId } from 'react'
 import { useUIStore } from '@/lib/store'
 import { ArrowRight, FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useDTOQuery } from '@/features/dtos/queries/useDTOQuery'
 import { useFieldListForDTO } from '@/features/fields/queries/useFieldList'
@@ -91,11 +92,13 @@ function DTOSummary({
 // ── ResourceSummary ────────────────────────────────────────────────────────────
 
 function ResourceSummary({
+  tabId,
   endpoint,
   canEdit,
   onNavigateToContract,
   onUseResponse,
 }: {
+  tabId: string
   endpoint: Endpoint
   canEdit: boolean
   onNavigateToContract: (target?: ContractNavigateTarget) => void
@@ -113,6 +116,7 @@ function ResourceSummary({
       <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex items-center gap-1 truncate">
         <Layers size={10} className="shrink-0" />
         Response Resource
+        {resource && <NotYetValidatedShield tabId={tabId} />}
       </span>
       {resource ? (
         <button
@@ -120,7 +124,7 @@ function ResourceSummary({
           className="flex flex-col gap-0 min-w-0 text-left"
           onClick={() => onNavigateToContract({ type: 'resource', resourceId: resource.id })}
           aria-label={canEdit ? 'Edit response resource' : 'View response resource'}
-          title={canEdit ? 'Resource linked — click to edit' : 'Resource linked — click to view'}
+          title={`${canEdit ? 'Resource linked — click to edit' : 'Resource linked — click to view'} · ${describeResponseShape(endpoint)}`}
         >
           <span className="block max-w-full truncate text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
@@ -128,9 +132,12 @@ function ResourceSummary({
               · {fields?.length ?? 0} fields
             </span>
           </span>
-          <span className="block max-w-full truncate text-[10px] text-muted-foreground">
-            {describeResponseShape(endpoint)}
-          </span>
+          {/* The plain single object is the default and stays unsaid; only a list says so. */}
+          {endpoint.response_shape !== 'single' && (
+            <span className="block max-w-full truncate text-[10px] text-muted-foreground">
+              {describeResponseShape(endpoint)}
+            </span>
+          )}
           {parent && (
             <span className="block max-w-full truncate text-[10px] text-muted-foreground">
               ↳ {parent.name}
@@ -234,28 +241,48 @@ function AuthSummary({
 
 // ── ContractHealthBadge ────────────────────────────────────────────────────────
 
+/** True once a request ran for the tab, even a dispatch that failed before any response. */
+function useHasAttempted(tabId: string): boolean {
+  const status = useExecutionStore((s) => s.tabs[tabId]?.status)
+  const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  return !!response || status === 'error'
+}
+
+/** A grey shield in the Response Resource column until the first Send checks the response against it. */
+function NotYetValidatedShield({ tabId }: { tabId: string }) {
+  if (useHasAttempted(tabId)) return null
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        aria-label="Not yet validated"
+        className="inline-flex shrink-0 items-center justify-center rounded-sm border-0 bg-transparent p-0 text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Shield size={11} aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start">
+        Not yet validated: Send a request to check its response against this resource
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 function ContractHealthBadge({ tabId, endpoint }: { tabId: string; endpoint: Endpoint }) {
   const resourceId = endpoint.resource_id
-  const tabExecutionStatus = useExecutionStore((s) => s.tabs[tabId]?.status)
   const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  const hasAttempted = useHasAttempted(tabId)
   const { violations, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const requestValidationTab = useUIStore((s) => s.requestValidationTab)
 
-  if (!resourceId) return null
+  // Before the first Send the Response Resource column carries a grey shield instead of a row.
+  if (!resourceId || !hasAttempted) return null
 
   // A dispatch-level failure (tabExecutionStatus === 'error') never produces a response
   // object — it must still count as "attempted," not "not yet validated."
-  const hasAttempted = !!response || tabExecutionStatus === 'error'
   const failureLabel = response ? String(response.status) : 'network error'
 
   return (
     <div className="border-t border-border/40 pt-1.5">
-      {!hasAttempted ? (
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Shield size={12} />
-          <span>Not yet validated</span>
-        </div>
-      ) : requestFailed ? (
+      {requestFailed ? (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ShieldOff size={12} />
           <span>Request failed ({failureLabel}) — contract not evaluated</span>
@@ -396,7 +423,7 @@ export function EndpointSummaryCard({
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">
-          <ResourceSummary endpoint={endpoint} canEdit={canEdit} onNavigateToContract={onNavigateToContract} onUseResponse={onUseResponse} />
+          <ResourceSummary tabId={tabId} endpoint={endpoint} canEdit={canEdit} onNavigateToContract={onNavigateToContract} onUseResponse={onUseResponse} />
         </div>
         <div className="w-px self-stretch bg-border/30 shrink-0" />
         <div className="min-w-0 flex-1 basis-40">

@@ -221,8 +221,9 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
           <span className="px-3 pt-2 text-[10px] font-medium text-muted-foreground uppercase tracking-wide">Query Params</span>
         </>
       )}
+      <div className="flex items-center gap-2 px-3 pt-2">
       <div
-        className="flex items-center gap-0 px-3 pt-2"
+        className="flex items-center gap-0"
         role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Parameter input mode"
       >
@@ -254,10 +255,11 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
         </button>
       </div>
       {keysHintId && (
-        <NotSavedHint id={keysHintId} className="px-3 pt-2">
+        <NotSavedHint id={keysHintId}>
           A query key you add, rename or remove is used by Send only. Values and on/off still save for the keys already there.
         </NotSavedHint>
       )}
+      </div>
 
       {bulkMode ? (
         <div className="flex flex-col gap-1.5 px-3 py-2">
