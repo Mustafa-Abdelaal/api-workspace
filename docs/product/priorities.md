@@ -52,10 +52,10 @@ Rows in the same group touch the same files and must be built one after the othe
 | 12 | UX-response-search-and-raw (rest of UX-response-tools-gap) | P2 | M | Approved 2026-11-14: search keeps the tree and shows a count, Raw gets search, "Only matches" starts off. After 11. |
 | 13 | BUNDLE-synced-run-view | P2 | M | Approved 2026-11-14: a sentence banner and jargon on every synced endpoint, and "No base URL" opens a paragraph instead of a field. Changes `docs/rules/postman-ui.md` (reviewer required). |
 | 14 | BUNDLE-variables-panel | P2 | M | **SHIPPED 2026-11-15** (drop at the next ranking). Approved 2026-11-14: split the 1,700-line file first, then the panel's paragraphs and unlabeled icons. |
-| 15 | UX-workflow-run-as-for-one-run | P2 | S–M | Approved 2026-11-14: QA plays another role for one run without editing the Workflow (builds on ADR 039). |
-| 16 | BUNDLE-sync-enrich | P2 | S–M | Approved 2026-11-14: the last gaps of the Postman enrich import. |
+| 15 | UX-workflow-run-as-for-one-run | P2 | S–M | **SHIPPED 2026-11-16** (`bdc96751`; drop at the next ranking). Approved 2026-11-14: QA plays another role for one run without editing the Workflow (builds on ADR 039). |
+| 16 | BUNDLE-sync-enrich | P2 | S–M | **SHIPPED 2026-11-16** (`64d2ddbd`; drop at the next ranking). Approved 2026-11-14: the last gaps of the Postman enrich import. |
 | 17 | UX-endpoint-move-no-visible B | P2 | M | Approved 2026-11-14: tree multi-select with a bulk **Move to…**. |
-| 18 | UX-422-mark-body-rows | P3 | M | Approved 2026-11-14: a 422 marks the body rows it names, a differentiator from Postman. |
+| 18 | UX-422-mark-body-rows | P3 | M | **SHIPPED 2026-11-16** (`8d517493`; drop at the next ranking). Approved 2026-11-14: a 422 marks the body rows it names, a differentiator from Postman. |
 | 19 | BUNDLE-history-followups | P3 | S–M | Approved 2026-11-14: an inline diff for raw bodies, and a masked header echoed in the response body. Reviewer required (masking). |
 | 20 | BUNDLE-empty-workspace | P1–P2 | S | Approved 2026-11-14 (the empty-state pattern, preference 23), with the New Endpoint card that does nothing for a view-only member (preference 9). |
 | 21 | BUNDLE-logins | P3 | S | Holds UX-login-delete-step-count, approved 2026-11-14, with three small login-menu and login-hint fixes in the same files. |
@@ -99,6 +99,8 @@ Rows in the same group touch the same files and must be built one after the othe
 | 59 | UX-palette-narrow-window-drawer | P3 | S | **Proposed 2026-11-15** (found by the Search everywhere slice). On a narrow window, **New folder** and **New project** from Search everywhere do nothing visible because the sidebar drawer is closed; open it first. After 57 (same file). |
 | 60 | UX-workflow-step-send-check-lines | P3 | S | **Proposed 2026-11-15** (found by the step Send slice). The step's Send result lists only the failed checks as text; list every check's pass or fail line. |
 | 61 | UX-sync-folder-counts-across-environments | P3 | M | **Proposed 2026-11-15** (found by the sync folder slice). Count folder membership across all of a project's shared environment contracts, so a shared endpoint doesn't flip folders between deploys while environments run different code. |
+| 62 | UX-workflow-run-as-one-run-per-area | P3 | S | **Proposed 2026-11-16** (found by the review of the one-run **Run as** menu). The one-run pick replaces the active login only for steps in that login's area, so landlord steps keep the landlord login while you play Buyer. Today it applies to every Inherit step whatever its area. |
+| 63 | UX-422-mark-urlencoded-and-step-rows | P3 | S | **Proposed 2026-11-16** (found by the review of the 422 body marks). Mark Urlencoded body rows and Workflow step body rows from a 422 the same way, reusing `lib/bodyErrorPaths.ts`. |
 
 ## Waiting on the owner
 
