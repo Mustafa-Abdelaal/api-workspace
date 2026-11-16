@@ -181,27 +181,36 @@ function stripUserinfo(url: string): string {
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
+/** A `{{variable}}` reference (or several) with nothing else typed around it: safe to write. */
+const isVariableReference = (value: string) => value.replace(/\{\{[^{}]*\}\}/g, '').trim() === ''
+
+/** A literal secret typed into an auth field is written only when credentials were asked for;
+ *  a `{{variable}}` reference always stays, so the collection still says where the secret lives. */
+const authSecret = (value: string, withCredentials: boolean) =>
+  withCredentials || isVariableReference(value) ? value : ''
+
 function authEntries(values: Record<string, string>): PostmanAuthEntry[] {
   return Object.entries(values).map(([key, value]) => ({ key, value, type: 'string' }))
 }
 
 /** Maps an app auth type/config onto a Postman auth block, mirroring what
  *  `authInjector.ts` actually sends (legacy variable-name fields included). `undefined`
- *  for 'inherit', which in Postman is simply the absence of an `auth` block. */
-export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig | null): PostmanAuth | undefined {
+ *  for 'inherit', which in Postman is simply the absence of an `auth` block. A literal token,
+ *  password or client secret is written empty unless `withCredentials`; a `{{var}}` stays. */
+export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig | null, withCredentials = false): PostmanAuth | undefined {
   if (authType === 'inherit') return undefined
   if (authType === 'none') return { type: 'noauth' }
   const config = migrateAuthConfig(rawConfig, authType)
 
   if (authType === 'bearer') {
-    const token = config.token ?? `{{${config.tokenVariable ?? 'token'}}}`
+    const token = authSecret(config.token ?? `{{${config.tokenVariable ?? 'token'}}}`, withCredentials)
     const scheme = config.scheme?.trim() || 'Bearer'
     // Postman's Bearer auth always sends `Bearer` — a custom scheme (`Token`, `ApiKey`)
     // is sent as the whole Authorization header value instead.
     if (scheme !== 'Bearer') {
       return {
         type: 'apikey',
-        apikey: authEntries({ key: 'Authorization', value: `${scheme} ${token}`, in: 'header' }),
+        apikey: authEntries({ key: 'Authorization', value: token === '' ? '' : `${scheme} ${token}`, in: 'header' }),
       }
     }
     return { type: 'bearer', bearer: authEntries({ token }) }
@@ -209,14 +218,14 @@ export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig 
 
   if (authType === 'basic') {
     const credentials = config.username
-      ? { username: config.username, password: config.password ?? '' }
+      ? { username: config.username, password: authSecret(config.password ?? '', withCredentials) }
       : { username: `{{${config.usernameVariable ?? 'username'}}}`, password: `{{${config.passwordVariable ?? 'password'}}}` }
     return { type: 'basic', basic: authEntries(credentials) }
   }
 
   if (authType === 'oauth2') {
-    // ADR 026 §9. The secret is written as stored, like a Basic password: a `{{var}}` stays a
-    // reference, a literal goes into the file. `tokenName` carries the token variable so the
+    // ADR 026 §9. The secret is written like a Basic password: a `{{var}}` stays a
+    // reference, a literal goes into the file only when credentials were asked for. `tokenName` carries the token variable so the
     // importer can read it back. Authorization Code is always PKCE (S256) in the app.
     const isAuthCode = config.grant_type === 'authorization_code'
     const values: Record<string, string> = {
@@ -224,7 +233,7 @@ export function toPostmanAuth(authType: EndpointAuthType, rawConfig: AuthConfig 
       ...(isAuthCode ? { authUrl: config.auth_url ?? '', challengeAlgorithm: 'S256' } : {}),
       accessTokenUrl: config.token_url ?? '',
       clientId: config.client_id ?? '',
-      clientSecret: config.client_secret ?? '',
+      clientSecret: authSecret(config.client_secret ?? '', withCredentials),
       client_authentication: (config.client_auth ?? 'basic') === 'body' ? 'body' : 'header',
       headerPrefix: config.scheme?.trim() || 'Bearer',
       addTokenTo: 'header',
@@ -358,8 +367,8 @@ function buildExample(example: EndpointExample, fallback: PostmanRequest): Postm
   }
 }
 
-function buildRequestItem(endpoint: Endpoint, examples: EndpointExample[], hasBaseUrl: boolean): PostmanRequestItem {
-  const auth = toPostmanAuth(endpoint.auth_type, endpoint.auth_config)
+function buildRequestItem(endpoint: Endpoint, examples: EndpointExample[], hasBaseUrl: boolean, withCredentials: boolean): PostmanRequestItem {
+  const auth = toPostmanAuth(endpoint.auth_type, endpoint.auth_config, withCredentials)
   const body = buildBody(endpoint)
   const request: PostmanRequest = {
     method: endpoint.method,
@@ -384,6 +393,7 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
   const { project, folders, endpoints, examplesByEndpoint, variables, environments } = source
   const baseUrl = project.base_url?.trim() ?? ''
   const hasBaseUrl = baseUrl !== ''
+  const withCredentials = options.includeVariableValues && options.includeCredentialValues === true
 
   const knownFolderIds = new Set(folders.map((f) => f.id))
   // A folder or endpoint whose parent isn't in the list is placed at the root rather than lost.
@@ -397,7 +407,7 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
     const requests = endpoints
       .filter((e) => parentOf(e.folder_id) === folderId)
       .sort(byOrder)
-      .map((e) => buildRequestItem(e, examplesByEndpoint[e.id] ?? [], hasBaseUrl))
+      .map((e) => buildRequestItem(e, examplesByEndpoint[e.id] ?? [], hasBaseUrl, withCredentials))
     return [...childFolders, ...requests]
   }
 
@@ -419,7 +429,7 @@ export function buildPostmanCollection(source: PostmanExportSource, options: Pos
 
   const projectAuth = project.default_auth_type === 'inherit' || project.default_auth_type === 'none'
     ? undefined
-    : toPostmanAuth(project.default_auth_type, project.default_auth_config as AuthConfig | null)
+    : toPostmanAuth(project.default_auth_type, project.default_auth_config as AuthConfig | null, withCredentials)
 
   return {
     info: {

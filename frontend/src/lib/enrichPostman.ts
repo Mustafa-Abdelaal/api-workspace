@@ -1,14 +1,13 @@
 import { importCollectionVariables } from '@/lib/importPostman'
 import { listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createExample, listExamples, updateExample } from '@/features/examples/api'
-import { looksSecretLike, normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
-import { redactSharedRequestBody, redactSharedResponseBody, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { maskImportedExample, parseObject } from '@/lib/maskImportedExample'
 import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { defaultBodyMode } from '@/lib/serializeBody'
-import type { ImportPlan, ImportPlanEndpoint, ImportPlanExample } from '@/lib/importPostman'
+import type { ImportPlan, ImportPlanEndpoint } from '@/lib/importPostman'
 import type { Endpoint, EndpointAuthType, EndpointBodyMode, EndpointHeaderRow, QueryParamRow, UpdateEndpointPayload } from '@/types/endpoint'
-import type { CreateExamplePayload } from '@/types/example'
 
 /**
  * "Enrich synced endpoints" (ADR 038 §6): importing a Postman collection into a project with an
@@ -206,15 +205,6 @@ export function enrichCounts(planned: ImportPlanEndpoint): { examples: number; v
   }
 }
 
-function parseObject(text: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(text)
-    return parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
-
 /** Rows keyed by `keyOf`: an incoming row replaces the saved one with the same key, the rest are added. */
 function mergeRows<T extends { key: string }>(saved: T[] | null, incoming: T[], keyOf: (key: string) => string): T[] {
   const merged = [...(saved ?? [])]
@@ -263,68 +253,6 @@ export function mergeBody(
     return { body, body_mode: defaultBodyMode(body) }
   }
   return 'kept'
-}
-
-/** The query-string pairs of a URL (which may be relative or start with a `{{variable}}`). */
-function queryPairs(url: string | null): Array<[string, string]> {
-  const query = url?.split('?')[1]?.replace(/#.*$/, '')
-  if (!query) return []
-  return query.split('&').filter(Boolean).map((pair) => {
-    const eq = pair.indexOf('=')
-    return eq === -1 ? [pair, ''] : [pair.slice(0, eq), pair.slice(eq + 1)]
-  })
-}
-
-/** Keys of a URL's query string that look like a credential, for `redactSharedRequest`. */
-function credentialQueryKeys(url: string | null): string[] {
-  return queryPairs(url).map(([key]) => key).filter((key) => key && looksSecretLike(key))
-}
-
-/** The values of those params, so a response that echoes one is masked too. */
-function credentialQueryValues(url: string | null): string[] {
-  return queryPairs(url).filter(([key, value]) => value && looksSecretLike(key)).map(([, value]) => value)
-}
-
-/** An example from the Postman file as it may be stored where every project member can read it: masked
- *  with the rules Save as Example uses (credential headers, credential body fields, credential query
- *  params and response headers), which an export would otherwise write out again. */
-export function maskImportedExample(example: ImportPlanExample): CreateExamplePayload & { masked: boolean } {
-  // The credentials the example's request sent, so a response that echoes one (a `next` link with the key) is masked too.
-  const credentialKeys = { headers: [] as string[], query: credentialQueryKeys(example.requestUrl) }
-  const shared = redactSharedRequest(
-    { url: example.requestUrl ?? '', headers: example.requestHeaders ?? {} },
-    credentialKeys,
-  )
-  const secrets = [
-    ...sentCredentialValues({ method: example.requestMethod ?? 'GET', url: example.requestUrl ?? '', headers: example.requestHeaders ?? {}, body: null }, credentialKeys),
-    ...credentialQueryValues(example.requestUrl),
-    ...Object.entries(example.requestQueryParams ?? {}).filter(([key, value]) => value && looksSecretLike(key)).map(([, value]) => value),
-  ]
-  const requestBody = example.requestBody ? redactSharedRequestBody(JSON.stringify(example.requestBody), secrets) : null
-  const responseBody = example.responseBody ? redactSharedResponseBody(JSON.stringify(example.responseBody), secrets) : null
-  const responseText = example.responseBodyText ? redactSharedResponseBody(example.responseBodyText, secrets) : null
-  const queryParams = example.requestQueryParams
-    ? Object.fromEntries(Object.entries(example.requestQueryParams).map(([key, value]) => [key, looksSecretLike(key) ? REDACTED_HEADER_VALUE : value]))
-    : null
-  const requestHeaders = example.requestHeaders ? shared.headers : null
-  const responseHeaders = example.responseHeaders ? redactSharedResponseHeaders(example.responseHeaders, []) : null
-
-  const payload: CreateExamplePayload = {
-    name: example.name,
-    response_status_code: example.statusCode,
-    request_method: example.requestMethod,
-    request_url: example.requestUrl === null ? null : shared.url,
-    request_headers: requestHeaders,
-    request_query_params: queryParams,
-    request_body: requestBody ? parseObject(requestBody) : null,
-    response_headers: responseHeaders,
-    response_body: responseBody ? parseObject(responseBody) : null,
-    response_body_text: responseText,
-  }
-  const masked =
-    JSON.stringify([requestHeaders, queryParams, requestBody, responseHeaders, responseBody, responseText, payload.request_url]).includes(REDACTED_HEADER_VALUE)
-    && !JSON.stringify([example.requestHeaders, example.requestQueryParams, example.requestBody, example.responseHeaders, example.responseBody, example.responseBodyText, example.requestUrl]).includes(REDACTED_HEADER_VALUE)
-  return { ...payload, masked }
 }
 
 /** A request the enrich import leaves out, and why. */

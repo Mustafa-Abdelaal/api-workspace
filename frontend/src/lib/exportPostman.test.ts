@@ -407,11 +407,60 @@ describe('toPostmanAuth', () => {
   })
 })
 
+describe('toPostmanAuth — literal secrets', () => {
+  const value = (auth: ReturnType<typeof toPostmanAuth>, key: string) =>
+    (auth?.bearer ?? auth?.basic ?? auth?.apikey ?? auth?.oauth2 as Array<{ key: string; value: string }>)?.find((e) => e.key === key)?.value
+
+  it('masks a typed Bearer token, Basic password, custom-scheme token and OAuth2 secret unless credentials are asked for', () => {
+    const bearer = { type: 'bearer', token: 'LITERALTOKEN777' } as const
+    const basic = { type: 'basic', username: 'ann', password: 'hunter2' } as const
+    const custom = { type: 'bearer', token: 'LITERALTOKEN777', scheme: 'Token' } as const
+    const oauth2 = { type: 'oauth2', token_url: 'https://auth.test/token', client_id: 'app', client_secret: 'sekret-1' } as const
+
+    expect(value(toPostmanAuth('bearer', bearer), 'token')).toBe('')
+    expect(value(toPostmanAuth('basic', basic), 'password')).toBe('')
+    expect(value(toPostmanAuth('basic', basic), 'username')).toBe('ann')
+    expect(value(toPostmanAuth('bearer', custom), 'value')).toBe('')
+    expect(value(toPostmanAuth('oauth2', oauth2), 'clientSecret')).toBe('')
+    expect(JSON.stringify([toPostmanAuth('bearer', bearer), toPostmanAuth('basic', basic), toPostmanAuth('bearer', custom), toPostmanAuth('oauth2', oauth2)]))
+      .not.toMatch(/LITERALTOKEN777|hunter2|sekret-1/)
+
+    expect(value(toPostmanAuth('bearer', bearer, true), 'token')).toBe('LITERALTOKEN777')
+    expect(value(toPostmanAuth('basic', basic, true), 'password')).toBe('hunter2')
+    expect(value(toPostmanAuth('bearer', custom, true), 'value')).toBe('Token LITERALTOKEN777')
+    expect(value(toPostmanAuth('oauth2', oauth2, true), 'clientSecret')).toBe('sekret-1')
+  })
+
+  it('keeps {{variable}} references as they are, with credentials off', () => {
+    expect(value(toPostmanAuth('bearer', { type: 'bearer', token: '{{t}}' }), 'token')).toBe('{{t}}')
+    expect(value(toPostmanAuth('bearer', { type: 'bearer', token: '{{t}}', scheme: 'Token' }), 'value')).toBe('Token {{t}}')
+    expect(value(toPostmanAuth('basic', { type: 'basic', username: '{{u}}', password: '{{p}}' }), 'password')).toBe('{{p}}')
+    expect(value(toPostmanAuth('oauth2', { type: 'oauth2', client_secret: '{{cs}}' }), 'clientSecret')).toBe('{{cs}}')
+  })
+
+  it('masks a token that mixes a literal with a reference', () => {
+    expect(value(toPostmanAuth('bearer', { type: 'bearer', token: 'abc{{t}}' }), 'token')).toBe('')
+  })
+
+  it('writes literals through the collection only when both export boxes are ticked, endpoint and project default alike', () => {
+    const src = source({
+      endpoints: [endpoint('e', { auth_type: 'bearer', auth_config: { type: 'bearer', token: 'LITERALTOKEN777' } })],
+      project: project({ default_auth_type: 'bearer', default_auth_config: { type: 'bearer', token: 'DEFAULTTOKEN555' } }),
+    })
+    for (const options of [{ includeVariableValues: false }, { includeVariableValues: true }, { includeVariableValues: false, includeCredentialValues: true }]) {
+      expect(JSON.stringify(buildPostmanCollection(src, options))).not.toMatch(/LITERALTOKEN777|DEFAULTTOKEN555/)
+    }
+    const clear = JSON.stringify(buildPostmanCollection(src, { includeVariableValues: true, includeCredentialValues: true }))
+    expect(clear).toContain('LITERALTOKEN777')
+    expect(clear).toContain('DEFAULTTOKEN555')
+  })
+})
+
 describe('toPostmanAuth — oauth2', () => {
-  it('writes the Client Credentials keys, the secret as stored, and the token variable as tokenName', () => {
+  it('writes the Client Credentials keys, the secret as stored when credentials are asked for, and the token variable as tokenName', () => {
     expect(toPostmanAuth('oauth2', {
       type: 'oauth2', token_url: 'https://auth.test/token', client_id: 'app', client_secret: 'literal', scope: 'read',
-    })).toEqual({
+    }, true)).toEqual({
       type: 'oauth2',
       oauth2: [
         { key: 'grant_type', value: 'client_credentials', type: 'string' },
@@ -707,6 +756,20 @@ describe('round trip through the Postman importer', () => {
       responseBodyText: 'id,name\n1,Ann',
       responseHeaders: { 'Content-Type': 'text/csv' },
     })
+  })
+
+  it('never brings a literal secret back through export then import, even from an example stored with one', async () => {
+    const leaky = source({
+      endpoints: [endpoint('lit', { name: 'Literal', method: 'POST', path: '/lit', auth_type: 'bearer', auth_config: { type: 'bearer', token: 'LITERALTOKEN777' } })],
+      examplesByEndpoint: {
+        lit: [example('Old', { request_method: 'POST', request_url: '/lit', request_headers: { Authorization: 'Bearer LEGACYEXAMPLE555' }, request_body: { password: 'hunter2hunter2' } })],
+      },
+    })
+    const file = JSON.parse(JSON.stringify(buildPostmanCollection(leaky, { includeVariableValues: false }))) as unknown
+    expect(JSON.stringify(file)).not.toContain('LITERALTOKEN777')
+    await executeImport(buildImportPlan(file, null), { mode: 'new', name: 'Shop API' }, () => {})
+    expect(JSON.stringify([vi.mocked(createEndpoint).mock.calls, vi.mocked(createExample).mock.calls]))
+      .not.toMatch(/LITERALTOKEN777|LEGACYEXAMPLE555|hunter2hunter2/)
   })
 
   it('recreates the collection variables in the new project\'s environment, with or without their values', async () => {

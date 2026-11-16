@@ -6,6 +6,7 @@ import { createDTO } from '@/features/dtos/api'
 import { createResource } from '@/features/resources/api'
 import { createBatchFieldsForDTO, createBatchFieldsForResource } from '@/features/fields/api'
 import { createExample } from '@/features/examples/api'
+import { maskImportedExample, maskedExamplePayload } from '@/lib/maskImportedExample'
 import {
   activateEnvironment,
   createEnvironment,
@@ -1043,6 +1044,7 @@ export const IMPORT_CHANGE_TEXT = {
   multipartHeader: 'A Content-Type: multipart/form-data header imports turned off — the body is sent as x-www-form-urlencoded.',
   collectionAuth: "Collection auth is copied onto each request — the existing project keeps its own Default Auth.",
   disabledBodyFields: 'Disabled body fields import enabled — a body field has no on/off switch. Remove them if they shouldn\'t be sent.',
+  maskedExamples: 'Example credentials masked as [redacted]',
   folderAuth: "Folder auth is copied onto each request — Postboy folders have no auth, so a later change means changing each request.",
 } as const
 
@@ -1318,6 +1320,11 @@ function traverseItems(
         matchPath: matchPathOf(req.url),
         fieldNotes: extractFieldNotes(req),
       })
+      // Examples are readable by every project member, so a literal credential in one is masked on
+      // the way in (`executeImport`); the report says which requests it happened to.
+      if (examples.some((example) => maskImportedExample(example).masked)) {
+        changes.push({ group: 'changed', what: IMPORT_CHANGE_TEXT.maskedExamples, subject: name, endpointId, folderId: parentFolderId })
+      }
       // An auth type the app can't represent falls back to 'inherit' above without
       // preserving its original config — surface it instead of dropping it with no
       // signal (P1-7).
@@ -2142,19 +2149,11 @@ export async function executeImport(
     }
 
     for (const [order, ex] of ep.examples.entries()) {
+      // Masked like Save as Example and the Enrich import do: every project member can read examples.
       await createExample(created.id, {
-        name: ex.name,
-        response_status_code: ex.statusCode,
-        response_body: ex.responseBody,
-        response_headers: ex.responseHeaders,
-        response_body_text: ex.responseBodyText,
+        ...maskedExamplePayload(ex),
         // The collection's order, so the Examples list and a later export keep it.
         order,
-        request_method: ex.requestMethod,
-        request_url: ex.requestUrl,
-        request_headers: ex.requestHeaders,
-        request_query_params: ex.requestQueryParams,
-        request_body: ex.requestBody,
       })
       result.exampleCount++
       step(`Created example "${ex.name}"`)

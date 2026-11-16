@@ -1731,6 +1731,8 @@ describe('buildImportPlan — what changes', () => {
       [IMPORT_CHANGE_TEXT.binaryBody, 'Import catalog'],
       [IMPORT_CHANGE_TEXT.descriptions, 'List books'],
       [IMPORT_CHANGE_TEXT.exampleRepeatedHeaders, 'List books (Set-Cookie)'],
+      // Its example's Set-Cookie response header is a credential, so the import masks it.
+      [IMPORT_CHANGE_TEXT.maskedExamples, 'List books'],
     ])
   })
 
@@ -2752,9 +2754,71 @@ describe('executeImport', () => {
     expect(createExample).toHaveBeenCalledWith(EP_ID, expect.objectContaining({
       request_method: 'POST',
       request_url: '/items',
-      request_headers: { Authorization: 'Bearer x' },
+      request_headers: { Authorization: '[redacted]' },
       request_body: { name: 'widget' },
     }))
+  })
+
+  it('stores an example with a literal Authorization, Cookie and body password masked, and lists the request in What changes', async () => {
+    const col = makeCollection({
+      item: [
+        {
+          name: 'Login', request: {
+            method: 'POST', url: { raw: '/login' },
+            header: [
+              { key: 'Authorization', value: 'Bearer LITERALTOKEN777' },
+              { key: 'Cookie', value: 'sid=abc123456' },
+              { key: 'X-Trace', value: '{{trace}}' },
+              { key: 'Accept', value: 'application/json' },
+            ],
+            body: { mode: 'raw', raw: JSON.stringify({ user: 'ann', password: 'hunter2hunter2', token: '{{tok}}' }) },
+          },
+          response: [{ name: 'OK', code: 200, body: JSON.stringify({ id: 1, access_token: 'RESPONSETOKEN999' }) }],
+        },
+        { name: 'Plain', request: { method: 'GET', url: { raw: '/plain' } }, response: [{ name: 'OK', code: 200, body: '{"ok":true}' }] },
+      ],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+
+    const first = vi.mocked(createExample).mock.calls[0][1]
+    expect(first.request_headers).toEqual({ Authorization: '[redacted]', Cookie: '[redacted]', 'X-Trace': '{{trace}}', Accept: 'application/json' })
+    expect(first.request_body).toEqual({ user: 'ann', password: '[redacted]', token: '{{tok}}' })
+    expect(first.response_body).toEqual({ id: 1, access_token: '[redacted]' })
+    expect(JSON.stringify(vi.mocked(createExample).mock.calls)).not.toMatch(/LITERALTOKEN777|abc123456|hunter2hunter2|RESPONSETOKEN999/)
+
+    // The preview's What changes box names the request that had something masked, and only that one.
+    const masked = plan.changes.filter((change) => change.what === IMPORT_CHANGE_TEXT.maskedExamples)
+    expect(masked.map((change) => change.subject)).toEqual(['Login'])
+  })
+
+  it('leaves an example with only {{variable}} credentials alone and adds no masked note', async () => {
+    const col = makeCollection({
+      item: [{
+        name: 'Me', request: { method: 'GET', url: { raw: '/me' }, header: [{ key: 'Authorization', value: 'Bearer {{token}}' }] },
+        response: [{ name: 'OK', code: 200, body: '{"ok":true}' }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    expect(vi.mocked(createExample).mock.calls[0][1].request_headers).toEqual({ Authorization: 'Bearer {{token}}' })
+    expect(plan.changes.some((change) => change.what === IMPORT_CHANGE_TEXT.maskedExamples)).toBe(false)
+  })
+
+  it('keeps a {{variable}} query value in an example URL and masks a literal one', async () => {
+    const url = '/me?api_key={{apiKey}}&token=LITERALURLTOKEN1&page=2'
+    const col = makeCollection({
+      item: [{
+        name: 'Me', request: { method: 'GET', url: { raw: url } },
+        response: [{ name: 'OK', code: 200, body: '{"ok":true}', originalRequest: { method: 'GET', url: { raw: url } } }],
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {})
+    const stored = vi.mocked(createExample).mock.calls[0][1].request_url
+    expect(stored).toContain('api_key={{apiKey}}')
+    expect(stored).toContain('token=[redacted]')
+    expect(stored).not.toContain('LITERALURLTOKEN1')
   })
 
   it('skips resource creation when no example response has a JSON body', async () => {

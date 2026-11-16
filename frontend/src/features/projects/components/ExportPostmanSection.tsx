@@ -99,13 +99,12 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
             </li>
             <li>
               Always included: the Base URL, each environment&rsquo;s host when the Base URL is a
-              variable such as{' {{apiHost}} '}(without user:password@ unless credentials are on),
-              and a credential typed straight into an auth field.
+              variable such as{' {{apiHost}} '}(without user:password@ unless credentials are on).
             </li>
             <li>
               Credentials off: a variable named like a credential (token, secret, password, passwd,
-              auth, key, credential) stays empty. Either way it is marked secret in the environment
-              files.
+              auth, key, credential) stays empty, as does a token or password typed into an auth
+              field. Either way a variable is marked secret in the environment files.
             </li>
           </ul>
         )}

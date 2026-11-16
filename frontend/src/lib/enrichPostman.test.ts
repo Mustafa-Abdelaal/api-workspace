@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { buildImportPlan, importCollectionVariables } from './importPostman'
-import { executeEnrich, enrichCounts, leftOutRequests, matchPostmanRequests, maskImportedExample, mergeBody, notBroughtOver, withoutCredentialFields } from './enrichPostman'
+import { executeEnrich, enrichCounts, leftOutRequests, matchPostmanRequests, mergeBody, notBroughtOver, withoutCredentialFields } from './enrichPostman'
+import { maskImportedExample } from './maskImportedExample'
 import { listEndpoints, updateEndpoint } from '@/features/endpoints/api'
 import { createExample, listExamples, updateExample } from '@/features/examples/api'
 import type { Endpoint } from '@/types/endpoint'
