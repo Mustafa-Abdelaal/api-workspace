@@ -42,6 +42,7 @@ import {
 } from '@/lib/folderTree'
 import { FolderRow } from './FolderRow'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
+import { EndpointSelectionBar } from '@/features/endpoints/components/EndpointSelectionBar'
 import { EndpointFormModal } from '@/features/endpoints/components/EndpointFormModal'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
@@ -685,6 +686,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           ref={treeRef}
           role="tree"
           aria-label="Endpoints and folders"
+          aria-multiselectable={canEdit || undefined}
           onKeyDown={handleTreeKeyDown}
           className="relative isolate px-1 space-y-0.5 overflow-x-auto"
         >
@@ -793,6 +795,8 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
             </>
           )}
         </div>
+
+        {canEdit && <EndpointSelectionBar projectId={projectId} />}
 
         <EndpointFormModal
           projectId={projectId}

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Copy, FolderInput, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
+import { Check, Copy, FolderInput, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
+import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
 import { fuzzyMatch } from '@/lib/fuzzyMatch'
@@ -90,6 +91,10 @@ export function EndpointRow({
   // Favoriting is a personal nav aid, not a content edit — available regardless of `canEdit`.
   const isFavorited = useUIStore((s) => s.favoriteEndpoints.some((f) => f.endpointId === endpoint.id))
   const toggleFavoriteEndpoint = useUIStore((s) => s.toggleFavoriteEndpoint)
+  const isSelected = useEndpointSelection((s) => s.ids.includes(endpoint.id))
+  const toggleSelection = useEndpointSelection((s) => s.toggle)
+  const selectRange = useEndpointSelection((s) => s.selectRange)
+  const clearSelection = useEndpointSelection((s) => s.clear)
 
   function handleToggleFavorite() {
     toggleFavoriteEndpoint({
@@ -272,6 +277,7 @@ export function EndpointRow({
         // floor), so the state lives in tint + glow only. Glow is dark-mode only: a light
         // parchment surface has no headroom for it and the tint alone already reads.
         isActive && 'bg-accent text-accent-foreground dark:shadow-[inset_0_0_0_1px_rgba(99,230,255,0.18),0_0_12px_-2px_rgba(99,230,255,0.35)]',
+        isSelected && 'bg-primary/10',
         isDragging && 'opacity-50',
       )}
     >
@@ -300,6 +306,9 @@ export function EndpointRow({
       {isFavorited && (
         <Star size={10} className="shrink-0 text-yellow-400" fill="currentColor" aria-hidden="true" />
       )}
+      {isSelected && (
+        <Check size={10} className="shrink-0 text-primary" aria-hidden="true" />
+      )}
       {/* An import-created endpoint the last Source Sync push no longer includes (ADR 028 §2).
           Persistent and zero-width otherwise, like the favorite star; the Open button's name
           carries it for assistive tech, and the view strip's badge explains it. */}
@@ -325,8 +334,48 @@ export function EndpointRow({
               onFocus: () => onFocusTreeitem?.(endpoint.id),
             }
           : {})}
+        {...(treeLevel !== undefined && canEdit && !managed
+          ? {
+              'data-tree-movable': '',
+              'aria-selected': isSelected,
+            }
+          : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onClick={() => onOpen(endpoint)}
+        onClick={(e) => {
+          const movable = treeLevel !== undefined && canEdit && !managed
+          if (movable && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault()
+            e.stopPropagation()
+            toggleSelection(endpoint.id)
+            return
+          }
+          if (movable && e.shiftKey) {
+            e.preventDefault()
+            e.stopPropagation()
+            const tree = (e.currentTarget as HTMLElement).closest('[role="tree"]') as HTMLElement | null
+            const movableItems = tree
+              ? Array.from(tree.querySelectorAll<HTMLElement>('[data-tree-movable]'))
+              : []
+            const anchorId = useEndpointSelection.getState().anchorId
+            const anchorIndex = anchorId
+              ? movableItems.findIndex((el) => el.getAttribute('data-tree-id') === anchorId)
+              : -1
+            const clickedIndex = movableItems.findIndex((el) => el.getAttribute('data-tree-id') === endpoint.id)
+            if (anchorIndex === -1 || clickedIndex === -1) {
+              toggleSelection(endpoint.id)
+              return
+            }
+            const [start, end] = anchorIndex < clickedIndex ? [anchorIndex, clickedIndex] : [clickedIndex, anchorIndex]
+            const rangeIds = movableItems
+              .slice(start, end + 1)
+              .map((el) => el.getAttribute('data-tree-id'))
+              .filter((id): id is string => !!id)
+            selectRange(rangeIds)
+            return
+          }
+          if (useEndpointSelection.getState().ids.length > 0) clearSelection()
+          onOpen(endpoint)
+        }}
         onDoubleClick={(e) => {
           e.stopPropagation()
           useUIStore.getState().pinTab(endpoint.id)
