@@ -80,8 +80,8 @@ describe('InheritedLoginMenu', () => {
     expect(await screen.findByRole('menuitemradio', { name: /Seller.*Logged in/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('menuitemradio', { name: /Buyer.*Not logged in/ })).toHaveAttribute('aria-checked', 'false')
     expect(screen.getByRole('menuitem', { name: 'Log in again as Seller' })).toBeInTheDocument()
-    // The logins sit in a group named after the area, as in the top-bar switcher.
-    expect(screen.getByRole('group', { name: 'Everything else' })).toBeInTheDocument()
+    // The logins sit in a group named after the area, as in the top-bar switcher (the stock default area as All endpoints).
+    expect(screen.getByRole('group', { name: 'All endpoints' })).toBeInTheDocument()
   })
 
   it('logs in first, then switches, like the top-bar switcher', async () => {

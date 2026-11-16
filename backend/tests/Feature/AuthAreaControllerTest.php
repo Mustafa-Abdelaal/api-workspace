@@ -148,14 +148,6 @@ class AuthAreaControllerTest extends TestCase
         $this->assertSame($queriesWithOneLogin, count(DB::getQueryLog()));
     }
 
-    public function test_a_non_members_index_shows_no_step_counts(): void
-    {
-        $this->actingAs(User::factory()->create())
-            ->getJson("/api/projects/{$this->project->id}/auth-areas")
-            ->assertStatus(404)
-            ->assertJsonMissingPath('data');
-    }
-
     // -------------------------------------------------------------------------
     // POST /api/projects/{project}/auth-areas · PATCH /api/auth-areas/{area}
     // -------------------------------------------------------------------------

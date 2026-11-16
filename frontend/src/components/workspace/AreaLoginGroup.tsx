@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import type { AuthArea, AuthLogin } from '@/types/authArea'
 
 const STATUS_DOT: Record<Exclude<LoginStatus, 'failed' | null>, string> = {
-  'logged-in': 'bg-green-400',
+  'logged-in': 'bg-green-600 dark:bg-green-400',
   'not-logged-in': 'bg-muted-foreground/40',
 }
 

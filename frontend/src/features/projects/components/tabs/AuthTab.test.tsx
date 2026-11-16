@@ -352,6 +352,24 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(await screen.findByRole('dialog', { name: 'Delete login "Idle"?' })).toHaveTextContent('No Workflow step is set to Run as "Idle".')
   })
 
+  it('fetches the areas again when the delete dialog opens, so the step count is not a stale one', async () => {
+    const stale = makeLogin({ id: 'login-seller', auth_area_id: 'area-landlord', name: 'Seller', position: 1, auth_type: 'bearer', token_variable_key: 'token_seller', steps_using_count: 0 })
+    const fresh = { ...stale, steps_using_count: 2 }
+    let calls = 0
+    server.use(http.get(`${API}/projects/${PROJECT_ID}/auth-areas`, () => {
+      calls += 1
+      const seller = calls === 1 ? stale : fresh
+      return HttpResponse.json({ data: [makeArea(), makeArea({ ...landlordArea, logins: [...landlordArea.logins, seller] })] })
+    }))
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Delete login Seller' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete login "Seller"?' })
+    await waitFor(() => expect(dialog).toHaveTextContent('2 Workflow steps set to Run as "Seller" go back to the active login.'))
+    expect(dialog).not.toHaveTextContent('No Workflow step')
+  })
+
   it('deletes an area after confirming', async () => {
     mockAreas([makeArea(), landlordArea])
     let deleted = false

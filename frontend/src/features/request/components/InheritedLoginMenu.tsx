@@ -9,7 +9,7 @@ import {
 import { AreaLoginGroup } from '@/components/workspace/AreaLoginGroup'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { LOGIN_STATUS_LABEL, useLoginSwitch } from '@/hooks/useLoginSwitch'
-import { activeLoginOf } from '@/lib/authAreas'
+import { activeLoginOf, areaMenuLabel } from '@/lib/authAreas'
 import { loginFailureKey, useLoginSwitchStore } from '@/stores/loginSwitchStore'
 import type { AuthLogin } from '@/types/authArea'
 
@@ -67,7 +67,7 @@ export function InheritedLoginMenu({ projectId, areaId, label }: InheritedLoginM
           {environmentName ? `Status in ${environmentName}` : 'Pick an environment to log in'}
         </p>
         <DropdownMenuGroup>
-          <DropdownMenuGroupLabel>{area.name}</DropdownMenuGroupLabel>
+          <DropdownMenuGroupLabel>{areaMenuLabel(area)}</DropdownMenuGroupLabel>
           <AreaLoginGroup
             area={area}
             statusOf={statusOf}

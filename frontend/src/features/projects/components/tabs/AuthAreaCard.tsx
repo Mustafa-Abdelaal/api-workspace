@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ChevronRight, Folder as FolderIcon, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,7 @@ import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { AUTH_LOGIN_TYPE_LABELS, activeLoginOf } from '@/lib/authAreas'
 import { toastDeleteError, toastSaveError } from '@/lib/toastError'
 import {
+  authAreasQueryKey,
   useCreateAuthLogin,
   useDeleteAuthArea,
   useDeleteAuthLogin,
@@ -125,6 +127,10 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
   const [open, setOpen] = useState(defaultOpen || justAdded)
   const [renaming, setRenaming] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
+  // The step count lives in the cached areas, which Workflow edits (yours or a teammate's) never refresh:
+  // opening the dialog fetches them again, and the count shows once that fetch settles.
+  const [refreshingCount, setRefreshingCount] = useState(false)
+  const queryClient = useQueryClient()
   const renameRef = useRef<HTMLButtonElement>(null)
   useFocusOnClose(renaming, renameRef)
   const updateLogin = useUpdateAuthLogin(project.id)
@@ -136,7 +142,9 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
   const nextLogin = area.logins.find((l) => l.id !== login.id)
   // The delete dialog names how many Workflow steps run as this login (UX-login-delete-step-count).
   const stepCount = login.steps_using_count
-  const stepsNote = stepCount === 0
+  const stepsNote = refreshingCount
+    ? 'Checking which Workflow steps run as it…'
+    : stepCount === 0
     ? `No Workflow step is set to Run as "${login.name}".`
     : stepCount === 1
       ? `1 Workflow step set to Run as "${login.name}" goes back to the active login.`
@@ -147,6 +155,12 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
       onSuccess: () => setRenaming(false),
       onError: (error) => toastSaveError(error, 'Login name'),
     })
+  }
+
+  function openDelete() {
+    setConfirmDelete(true)
+    setRefreshingCount(true)
+    void queryClient.refetchQueries({ queryKey: authAreasQueryKey(project.id) }).finally(() => setRefreshingCount(false))
   }
 
   function handleDelete() {
@@ -209,7 +223,7 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
             size="icon"
             variant="ghost"
             className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-            onClick={() => setConfirmDelete(true)}
+            onClick={openDelete}
             aria-label={`Delete login ${login.name}`}
             title="Delete"
           >
