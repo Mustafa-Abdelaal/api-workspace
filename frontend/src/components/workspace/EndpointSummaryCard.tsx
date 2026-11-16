@@ -62,7 +62,7 @@ function DTOSummary({
       ) : dto ? (
         <button
           type="button"
-          className="block max-w-full truncate text-xs text-primary font-mono leading-tight text-left hover:underline underline-offset-2"
+          className="block max-w-full truncate text-xs text-foreground font-mono leading-tight text-left hover:underline underline-offset-2"
           onClick={() => onNavigateToContract({ type: 'dto' })}
           aria-label={canEdit ? 'Edit request schema' : 'View request schema'}
           title={canEdit ? 'Request schema defined — click to edit' : 'Request schema defined — click to view'}
@@ -79,7 +79,7 @@ function DTOSummary({
           onClick={() => onNavigateToContract({ type: 'dto' })}
           aria-label="Define request schema"
         >
-          None defined — <span className="text-primary underline underline-offset-2">define in Contract →</span>
+          None defined — <span className="text-foreground underline underline-offset-2">define in Contract →</span>
         </button>
       ) : (
         <span className="block max-w-full truncate text-xs text-muted-foreground">None defined</span>
@@ -122,7 +122,7 @@ function ResourceSummary({
           aria-label={canEdit ? 'Edit response resource' : 'View response resource'}
           title={canEdit ? 'Resource linked — click to edit' : 'Resource linked — click to view'}
         >
-          <span className="block max-w-full truncate text-xs text-primary font-mono leading-tight hover:underline underline-offset-2">
+          <span className="block max-w-full truncate text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
             <span className="text-muted-foreground font-sans ml-1">
               · {fields?.length ?? 0} fields

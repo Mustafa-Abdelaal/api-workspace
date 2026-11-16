@@ -7,7 +7,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
-import { mockEndpoints, mockResources, mockResourceFields, mockUser, mockProjects, API } from '@/test/handlers'
+import { authAreasHandler, makeAuthArea, makeAuthLogin, mockEndpoints, mockResources, mockResourceFields, mockUser, mockProjects, API } from '@/test/handlers'
 import { ScriptsEditor } from './ScriptsEditor'
 import type { ChainRule } from '@/types/chain'
 
@@ -78,6 +78,29 @@ describe('ScriptsEditor', () => {
     const projectId = mockEndpoints[0].project_id
     expect(useUIStore.getState().activeProjectSettingsSubTab[projectId]).toBe('auth')
     expect(useUIStore.getState().openTabs).toEqual([expect.objectContaining({ type: 'project', id: projectId })])
+  })
+
+  it("says the area's login already logs in, in place of the set-up hint, once it has a login endpoint", async () => {
+    const projectId = mockEndpoints[0].project_id
+    server.use(authAreasHandler(projectId, [
+      makeAuthArea(projectId, { logins: [makeAuthLogin(projectId, { name: 'Seller', login_endpoint_id: 'endpoint-login', token_variable_key: 'token_seller' })] }),
+    ]))
+    seedRules([makeRule({ jsonPath: 'data.token', variableKey: 'token_seller' })])
+    render()
+
+    expect(await screen.findByText(/already logs in for/)).toHaveTextContent('Seller already logs in for {{token_seller}} here.')
+    expect(screen.queryByText(/Capturing a login token\?/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Login Token Automation' })).toBeInTheDocument()
+  })
+
+  it('keeps the set-up hint while the area login has no login endpoint', async () => {
+    const projectId = mockEndpoints[0].project_id
+    server.use(authAreasHandler(projectId, [makeAuthArea(projectId, { logins: [makeAuthLogin(projectId, { login_endpoint_id: null })] })]))
+    seedRules([makeRule({ jsonPath: 'data.token', variableKey: 'token' })])
+    render()
+
+    expect(await screen.findByText(/Capturing a login token\?/)).toBeInTheDocument()
+    expect(screen.queryByText(/already logs in for/)).not.toBeInTheDocument()
   })
 
   it('shows no pointer on an empty tab, or for a rule that captures something other than a login token', () => {

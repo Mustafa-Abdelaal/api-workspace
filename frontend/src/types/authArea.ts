@@ -20,6 +20,8 @@ export interface AuthLogin {
   username_field: string
   password_field: string
   token_variable_key: string
+  /** How many Workflow steps are set to **Run as** this login; deleting it sends them back to the active login. */
+  steps_using_count: number
   created_at: string
   updated_at: string
 }

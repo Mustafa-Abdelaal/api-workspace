@@ -134,6 +134,13 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
   const panelId = `auth-login-${login.id}`
   // Deleting your active login hands that job to the area's next login: say which.
   const nextLogin = area.logins.find((l) => l.id !== login.id)
+  // The delete dialog names how many Workflow steps run as this login (UX-login-delete-step-count).
+  const stepCount = login.steps_using_count
+  const stepsNote = stepCount === 0
+    ? `No Workflow step is set to Run as "${login.name}".`
+    : stepCount === 1
+      ? `1 Workflow step set to Run as "${login.name}" goes back to the active login.`
+      : `${stepCount} Workflow steps set to Run as "${login.name}" go back to the active login.`
 
   function rename(name: string) {
     updateLogin.mutate({ id: login.id, payload: { name } }, {
@@ -221,8 +228,8 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
         title={`Delete login "${login.name}"?`}
         description={
           isActive && nextLogin
-            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead. Workflow steps set to Run as "${login.name}" go back to the active login.`
-            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login. Workflow steps set to Run as "${login.name}" go back to the active login.`
+            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead. ${stepsNote}`
+            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login. ${stepsNote}`
         }
         pending={deleteLogin.isPending}
         onConfirm={handleDelete}

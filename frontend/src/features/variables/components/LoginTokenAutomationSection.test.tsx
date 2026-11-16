@@ -76,6 +76,7 @@ function makeLogin(overrides: Partial<AuthLogin> = {}): AuthLogin {
     password: null,
     username_field: 'username',
     password_field: 'password',
+    steps_using_count: 0,
     token_variable_key: 'token',
     created_at: '',
     updated_at: '',

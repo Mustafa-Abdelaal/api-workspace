@@ -10,9 +10,12 @@ use App\Models\Endpoint;
 use App\Models\Folder;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\ScenarioStep;
+use App\Models\ScenarioSuite;
 use App\Models\User;
 use App\Services\AuthLoginService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 // ADR 039 §1, §3, §9: auth areas, their folder and endpoint targets, their logins, and each person's
@@ -66,7 +69,7 @@ class AuthAreaControllerTest extends TestCase
             ->assertJsonPath('data.1.active_login_id', $buyer->id)
             ->assertJsonStructure(['data' => [['id', 'project_id', 'name', 'position', 'is_default', 'folder_ids', 'endpoint_ids', 'active_login_id', 'created_at', 'updated_at', 'logins' => [[
                 'id', 'auth_area_id', 'name', 'position', 'auth_type', 'auth_config', 'login_endpoint_id', 'login_endpoint_detached_from',
-                'token_path', 'username', 'password', 'username_field', 'password_field', 'token_variable_key', 'created_at', 'updated_at',
+                'token_path', 'username', 'password', 'username_field', 'password_field', 'token_variable_key', 'steps_using_count', 'created_at', 'updated_at',
             ]]]]]);
     }
 
@@ -98,6 +101,59 @@ class AuthAreaControllerTest extends TestCase
     public function test_index_requires_authentication(): void
     {
         $this->getJson("/api/projects/{$this->project->id}/auth-areas")->assertStatus(401);
+    }
+
+    // UX-login-delete-step-count: how many Workflow steps run as a login, for the delete dialog.
+    public function test_index_counts_the_workflow_steps_set_to_run_as_each_login(): void
+    {
+        $area = $this->area('Tenant API');
+        $seller = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Seller', 'position' => 0]);
+        $buyer = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Buyer', 'position' => 1]);
+        $idle = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Idle', 'position' => 2]);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        ScenarioStep::factory()->count(3)->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $seller->id]);
+        ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $buyer->id]);
+        // A step with no login of its own follows the runner's active login: it counts for none.
+        ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => null]);
+
+        $response = $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+
+        $counts = collect($response->json('data'))->firstWhere('name', 'Tenant API')['logins'];
+        $this->assertSame(
+            ['Seller' => 3, 'Buyer' => 1, 'Idle' => 0],
+            collect($counts)->pluck('steps_using_count', 'name')->all(),
+        );
+    }
+
+    public function test_index_counts_steps_without_a_query_per_login(): void
+    {
+        $area = $this->area('Tenant API');
+        $suite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        $firstLogin = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'position' => 0]);
+        ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $firstLogin->id]);
+
+        // The first listing also creates the default area; measure a settled one.
+        $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+        DB::enableQueryLog();
+        $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+        $queriesWithOneLogin = count(DB::getQueryLog());
+
+        foreach (range(1, 4) as $position) {
+            $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'position' => $position]);
+            ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $login->id]);
+        }
+        DB::flushQueryLog();
+        $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+
+        $this->assertSame($queriesWithOneLogin, count(DB::getQueryLog()));
+    }
+
+    public function test_a_non_members_index_shows_no_step_counts(): void
+    {
+        $this->actingAs(User::factory()->create())
+            ->getJson("/api/projects/{$this->project->id}/auth-areas")
+            ->assertStatus(404)
+            ->assertJsonMissingPath('data');
     }
 
     // -------------------------------------------------------------------------
@@ -317,6 +373,21 @@ class AuthAreaControllerTest extends TestCase
         ])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['login_endpoint_id', 'token_variable_key']);
+    }
+
+    public function test_store_and_update_login_answer_with_the_steps_using_it(): void
+    {
+        $area = $this->area('Tenant API');
+        $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Seller']);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        ScenarioStep::factory()->count(2)->create(['scenario_suite_id' => $suite->id, 'auth_login_id' => $login->id]);
+
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['name' => 'Seller 2'])
+            ->assertOk()
+            ->assertJsonPath('data.steps_using_count', 2);
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", ['name' => 'Buyer'])
+            ->assertCreated()
+            ->assertJsonPath('data.steps_using_count', 0);
     }
 
     public function test_update_login_and_picking_a_login_endpoint_clears_the_sync_deleted_note(): void

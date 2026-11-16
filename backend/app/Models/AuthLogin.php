@@ -6,6 +6,7 @@ use App\Enums\AuthType;
 use Database\Factories\AuthLoginFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One login of an area (ADR 039 §1): a name, an auth type and its config, and an optional login
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  *
  * @property AuthType $auth_type
  * @property array<string, mixed>|null $auth_config
+ * @property int|null $steps_using_count Workflow steps set to **Run as** this login; set by `loadCount('steps as steps_using_count')`.
  */
 class AuthLogin extends BaseULIDModel
 {
@@ -61,6 +63,12 @@ class AuthLogin extends BaseULIDModel
     public function authArea(): BelongsTo
     {
         return $this->belongsTo(AuthArea::class);
+    }
+
+    /** The Workflow steps set to **Run as** this login (ADR 039 §7). @return HasMany<ScenarioStep, $this> */
+    public function steps(): HasMany
+    {
+        return $this->hasMany(ScenarioStep::class, 'auth_login_id');
     }
 
     /** @return BelongsTo<Endpoint, $this> */

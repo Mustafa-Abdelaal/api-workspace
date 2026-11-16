@@ -1,4 +1,4 @@
-import { Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, Loader2, RefreshCw } from 'lucide-react'
 import {
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -9,10 +9,9 @@ import { activeLoginOf } from '@/lib/authAreas'
 import { cn } from '@/lib/utils'
 import type { AuthArea, AuthLogin } from '@/types/authArea'
 
-const STATUS_TEXT: Record<Exclude<LoginStatus, null>, string> = {
-  'logged-in': 'text-green-700 dark:text-green-400',
-  'not-logged-in': 'text-muted-foreground',
-  failed: 'text-red-700 dark:text-red-400',
+const STATUS_DOT: Record<Exclude<LoginStatus, 'failed' | null>, string> = {
+  'logged-in': 'bg-green-400',
+  'not-logged-in': 'bg-muted-foreground/40',
 }
 
 interface AreaLoginGroupProps {
@@ -26,7 +25,7 @@ interface AreaLoginGroupProps {
 }
 
 /**
- * One area's logins as menu items: each with its status for the active environment, the active one
+ * One area's logins as menu items: each with its status for the active environment (a dot, or an alert icon for a failed login), the active one
  * ticked, and **Log in again** on the active login. Shared by the top-bar switcher and the endpoint
  * Auth tab's inline menu (ADR 039 §6), so both list and switch the same way.
  */
@@ -58,7 +57,15 @@ export function AreaLoginGroup({ area, statusOf, failureOf, switchTo, logInAgain
                       Logging in…
                     </span>
                   ) : entryStatus ? (
-                    <span className={cn('ml-auto text-[10px]', STATUS_TEXT[entryStatus])}>{LOGIN_STATUS_LABEL[entryStatus]}</span>
+                    <span className="ml-auto flex items-center" title={LOGIN_STATUS_LABEL[entryStatus]}>
+                      {entryStatus === 'failed' ? (
+                        // A shape, not just a colour, for the one status that needs action (A11Y-07).
+                        <AlertCircle size={12} className="text-red-700 dark:text-red-400" aria-hidden="true" />
+                      ) : (
+                        <span className={cn('w-1.5 h-1.5 rounded-full', STATUS_DOT[entryStatus])} aria-hidden="true" />
+                      )}
+                      <span className="sr-only">{LOGIN_STATUS_LABEL[entryStatus]}</span>
+                    </span>
                   ) : null}
                 </span>
                 {failure && <span className="truncate text-[10px] text-muted-foreground">{failure}</span>}

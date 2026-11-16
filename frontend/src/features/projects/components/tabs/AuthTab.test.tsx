@@ -51,6 +51,7 @@ function makeLogin(overrides: Partial<AuthLogin> = {}): AuthLogin {
     username_field: 'username',
     password_field: 'password',
     token_variable_key: 'token',
+    steps_using_count: 0,
     created_at: '',
     updated_at: '',
     ...overrides,
@@ -326,15 +327,29 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     expect(screen.queryByRole('button', { name: 'Delete area Everything else' })).not.toBeInTheDocument()
   })
 
-  it('tells the editor that Workflow steps set to Run as a deleted login go back to the active login', async () => {
-    const admin = makeLogin({ id: 'login-admin', auth_area_id: 'area-landlord', name: 'Admin', position: 1, auth_type: 'bearer', token_variable_key: 'token_admin' })
+  it('names how many Workflow steps run as a deleted login and that they go back to the active login', async () => {
+    const admin = makeLogin({ id: 'login-admin', auth_area_id: 'area-landlord', name: 'Admin', position: 1, auth_type: 'bearer', token_variable_key: 'token_admin', steps_using_count: 3 })
     mockAreas([makeArea(), makeArea({ ...landlordArea, logins: [...landlordArea.logins, admin] })])
     const user = userEvent.setup()
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     await user.click(await screen.findByRole('button', { name: 'Delete login Admin' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete login "Admin"?' })
-    expect(dialog).toHaveTextContent('Workflow steps set to Run as "Admin" go back to the active login.')
+    expect(dialog).toHaveTextContent('3 Workflow steps set to Run as "Admin" go back to the active login.')
+  })
+
+  it('says one step in the singular, and that no step runs as a login nothing uses', async () => {
+    const used = makeLogin({ id: 'login-used', auth_area_id: 'area-landlord', name: 'Used', position: 1, auth_type: 'bearer', token_variable_key: 'token_used', steps_using_count: 1 })
+    const idle = makeLogin({ id: 'login-idle', auth_area_id: 'area-landlord', name: 'Idle', position: 2, auth_type: 'bearer', token_variable_key: 'token_idle', steps_using_count: 0 })
+    mockAreas([makeArea(), makeArea({ ...landlordArea, logins: [...landlordArea.logins, used, idle] })])
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Delete login Used' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete login "Used"?' })).toHaveTextContent('1 Workflow step set to Run as "Used" goes back to the active login.')
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: 'Delete login Idle' }))
+    expect(await screen.findByRole('dialog', { name: 'Delete login "Idle"?' })).toHaveTextContent('No Workflow step is set to Run as "Idle".')
   })
 
   it('deletes an area after confirming', async () => {

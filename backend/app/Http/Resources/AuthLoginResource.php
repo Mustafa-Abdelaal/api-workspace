@@ -31,6 +31,9 @@ class AuthLoginResource extends JsonResource
             'username_field' => $login->username_field,
             'password_field' => $login->password_field,
             'token_variable_key' => $login->token_variable_key,
+            // How many Workflow steps are set to Run as this login; deleting it sends them back to the
+            // runner's active login (ADR 039 §7). The services load it with `withCount`/`loadCount`.
+            'steps_using_count' => (int) $login->steps_using_count,
             'created_at' => $login->created_at,
             'updated_at' => $login->updated_at,
         ];

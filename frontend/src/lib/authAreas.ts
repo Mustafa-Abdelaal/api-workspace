@@ -60,6 +60,15 @@ export function defaultLoginOf(areas: AuthArea[]): AuthLogin | null {
   return areas.find((area) => area.is_default)?.logins[0] ?? null
 }
 
+/** The stored name a project's default area starts with (`AuthArea::DEFAULT_NAME`). */
+const DEFAULT_AREA_STORED_NAME = 'Everything else'
+
+/** The name the login menu shows for an area: the default area that still carries its stock name
+ *  reads **All endpoints**; a name its owner chose, and every other area's, is shown as stored. */
+export function areaMenuLabel(area: Pick<AuthArea, 'name' | 'is_default'>): string {
+  return area.is_default && area.name === DEFAULT_AREA_STORED_NAME ? 'All endpoints' : area.name
+}
+
 /**
  * What a login sends, ready for `buildAuthHeaders`. A login's token comes from its own token
  * variable, never another login's (ADR 039 §4): an empty Bearer token reads `{{token_variable_key}}`

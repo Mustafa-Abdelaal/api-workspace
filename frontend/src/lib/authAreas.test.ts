@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildTargetIndex, governingAreaId, loginAuthConfig, ownerLabels, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
+import { areaMenuLabel, buildTargetIndex, governingAreaId, loginAuthConfig, ownerLabels, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
 import { makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import type { AuthArea } from '@/types/authArea'
 import type { Folder } from '@/types/folder'
@@ -198,5 +198,13 @@ describe('ownerLabels (UX-area-picker-owner-labels)', () => {
     expect(labels.get('v2')).toBe('landlord')
     expect(labels.get('e2')).toBeUndefined()
     expect(labels.get('api')).toBeUndefined()
+  })
+})
+
+describe('areaMenuLabel', () => {
+  it('calls the default area with its stock name All endpoints, and keeps every other name', () => {
+    expect(areaMenuLabel({ name: 'Everything else', is_default: true })).toBe('All endpoints')
+    expect(areaMenuLabel({ name: 'Public API', is_default: true })).toBe('Public API')
+    expect(areaMenuLabel({ name: 'Everything else', is_default: false })).toBe('Everything else')
   })
 })

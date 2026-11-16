@@ -459,6 +459,7 @@ export function makeAuthLogin(projectId: string, overrides: Partial<AuthLogin> =
     username_field: 'username',
     password_field: 'password',
     token_variable_key: 'token',
+    steps_using_count: 0,
     created_at: '',
     updated_at: '',
     ...overrides,

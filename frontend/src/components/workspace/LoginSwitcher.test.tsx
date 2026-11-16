@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -107,7 +107,7 @@ describe('LoginSwitcher', () => {
     setMockVariableOverrides('proj-1', [{ key: 'token_seller', value: 'seller-token', environment_id: 'env-1' }])
     renderWithProviders(<LoginSwitcher />)
 
-    expect(await screen.findByRole('button', { name: 'Active login: Seller (Everything else), logged in' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Active login: Seller (All endpoints), logged in' })).toBeInTheDocument()
     await openMenu()
     expect(screen.getByRole('menuitemradio', { name: /Seller.*Logged in/ })).toHaveAttribute('aria-checked', 'true')
     expect(screen.getByRole('menuitemradio', { name: /Buyer.*Not logged in/ })).toHaveAttribute('aria-checked', 'false')
@@ -115,6 +115,49 @@ describe('LoginSwitcher', () => {
     expect(screen.getByRole('menuitemradio', { name: 'Service' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Log in again as Seller' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Manage logins…' })).toBeInTheDocument()
+  })
+
+  it('has no area heading while only one area has logins, and shows a status dot on each row', async () => {
+    mockAreas([tenantArea()])
+    setMockVariableOverrides('proj-1', [{ key: 'token_seller', value: 'seller-token', environment_id: 'env-1' }])
+    renderWithProviders(<LoginSwitcher />)
+
+    await openMenu()
+    expect(screen.queryByText('All endpoints')).not.toBeInTheDocument()
+    expect(screen.queryByText('Everything else')).not.toBeInTheDocument()
+    const sellerRow = screen.getByRole('menuitemradio', { name: /Seller/ })
+    expect(sellerRow.querySelector('.rounded-full')).not.toBeNull()
+    expect(within(sellerRow).getByText('Logged in')).toHaveClass('sr-only')
+  })
+
+  it('heads each area when several have logins, naming the stock default area All endpoints', async () => {
+    mockAreas([
+      tenantArea(),
+      makeAuthArea('proj-1', {
+        id: 'area-landlord', name: 'Landlord API', is_default: false,
+        logins: [makeAuthLogin('proj-1', { id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', token_variable_key: 'token_landlord' })],
+      }),
+    ])
+    renderWithProviders(<LoginSwitcher />)
+
+    await openMenu()
+    expect(screen.getByRole('group', { name: 'All endpoints' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Landlord API' })).toBeInTheDocument()
+  })
+
+  it('shows a default area name its owner chose as stored', async () => {
+    mockAreas([
+      makeAuthArea('proj-1', { name: 'Public API', logins: [seller, buyer], active_login_id: seller.id }),
+      makeAuthArea('proj-1', {
+        id: 'area-landlord', name: 'Landlord API', is_default: false,
+        logins: [makeAuthLogin('proj-1', { id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', token_variable_key: 'token_landlord' })],
+      }),
+    ])
+    renderWithProviders(<LoginSwitcher />)
+
+    await openMenu()
+    expect(screen.getByRole('group', { name: 'Public API' })).toBeInTheDocument()
+    expect(screen.queryByText('All endpoints')).not.toBeInTheDocument()
   })
 
   it('logs in a login whose token is empty, then makes it active, into your own override', async () => {
@@ -132,7 +175,7 @@ describe('LoginSwitcher', () => {
     await waitFor(() => expect(activated).toEqual(['login-buyer']))
     expect(loginBody).toEqual({ username: 'buyer@example.com', password: 'bpw' })
     expect(mockVariableOverrides.find((o) => o.key === 'token_buyer')).toMatchObject({ value: 'buyer-token', environment_id: 'env-1' })
-    expect(await screen.findByRole('button', { name: 'Active login: Buyer (Everything else), logged in' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Active login: Buyer (All endpoints), logged in' })).toBeInTheDocument()
     expect(toast.success).toHaveBeenCalledWith('Logged in as Buyer')
   })
 
@@ -207,7 +250,7 @@ describe('LoginSwitcher', () => {
     useLoginSwitchStore.getState().setFailure(loginFailureKey('login-seller', 'env-1'), 'Login request failed (401): Invalid credentials')
     renderWithProviders(<LoginSwitcher />)
 
-    expect(await screen.findByRole('button', { name: 'Active login: Seller (Everything else), failed' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Active login: Seller (All endpoints), failed' })).toBeInTheDocument()
     await openMenu()
     expect(screen.getByText('Status in Staging')).toBeInTheDocument()
     expect(screen.getByRole('menuitemradio', { name: /Seller.*Failed.*Invalid credentials/ })).toBeInTheDocument()

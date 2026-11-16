@@ -2,7 +2,7 @@ import { ChevronDown, Check, Info, Plus, TriangleAlert, X } from 'lucide-react'
 import { useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
-import { isReservedBaseUrlKey } from '@/lib/interpolation'
+import { isReservedBaseUrlKey, unwrapVariableKey } from '@/lib/interpolation'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/select'
 import { useExtractionPathSuggestions } from '@/hooks/useExtractionPathSuggestions'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { pickTokenPath, resolveJsonPath } from '@/lib/jsonPath'
 import { useExecutionStore } from '@/stores/executionStore'
 import type { Endpoint } from '@/types/endpoint'
@@ -57,6 +58,10 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
   // template makes one), not on every empty tab.
   const projectId = endpoint?.project_id
   const showLoginPointer = !!projectId && rules.some((r) => LOGIN_TOKEN_KEY.test(r.variableKey))
+  // The login that governs this endpoint (ADR 039): once it has a login endpoint it already logs
+  // in by itself, so the pointer says so instead of telling the user to set it up.
+  const governingLogin = useInheritedAuth(projectId, endpoint?.id).login
+  const loggedInHere = !!governingLogin?.login_endpoint_id
 
   // Token template path: pick from last response paths (or contract paths before first Send),
   // fall back to 'token' (no $.) when nothing matches.
@@ -179,7 +184,14 @@ export function ScriptsEditor({ tabId, endpoint }: ScriptsEditorProps) {
 
       {showLoginPointer && (
         <p className="text-[11px] text-muted-foreground">
-          Capturing a login token? To have Postboy log in again by itself when it&apos;s empty or rejected, use{' '}
+          {loggedInHere && governingLogin ? (
+            <>
+              <span className="font-medium">{governingLogin.name}</span> already logs in for{' '}
+              <code className="font-mono">{`{{${unwrapVariableKey(governingLogin.token_variable_key) || 'token'}}}`}</code> here. Change it in{' '}
+            </>
+          ) : (
+            <>Capturing a login token? To have Postboy log in again by itself when it&apos;s empty or rejected, use{' '}</>
+          )}
           <button
             type="button"
             className="underline underline-offset-2 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"

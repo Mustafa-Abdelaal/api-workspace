@@ -12,7 +12,7 @@ import {
 import { AreaLoginGroup } from '@/components/workspace/AreaLoginGroup'
 import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { LOGIN_STATUS_LABEL, useLoginSwitch, type LoginStatus } from '@/hooks/useLoginSwitch'
-import { activeLoginOf } from '@/lib/authAreas'
+import { activeLoginOf, areaMenuLabel } from '@/lib/authAreas'
 import { isMacPlatform } from '@/lib/platform'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
@@ -60,6 +60,7 @@ export function LoginSwitcher() {
 
   if (!visible || !area || !login || !selectedProjectId) return null
 
+  const menuAreas = areas.filter((a) => a.logins.length > 0)
   const status = statusOf(login)
   const pending = pendingLoginId !== null
 
@@ -77,8 +78,8 @@ export function LoginSwitcher() {
     <DropdownMenu>
       <DropdownMenuTrigger
         className="h-6 max-w-44 px-2 flex items-center gap-1.5 rounded-md border border-border text-xs font-mono outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label={`Active login: ${login.name} (${area.name})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''}`}
-        title={`${login.name} (${area.name})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''} — switch with ${isMacPlatform() ? '⌥⇧L' : 'Alt+Shift+L'}`}
+        aria-label={`Active login: ${login.name} (${areaMenuLabel(area)})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''}`}
+        title={`${login.name} (${areaMenuLabel(area)})${status ? `, ${LOGIN_STATUS_LABEL[status].toLowerCase()}` : ''} — switch with ${isMacPlatform() ? '⌥⇧L' : 'Alt+Shift+L'}`}
       >
         <KeyRound size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="truncate">{login.name}</span>
@@ -97,10 +98,11 @@ export function LoginSwitcher() {
         <p className="px-2 pt-1 pb-1.5 text-[10px] text-muted-foreground">
           {environmentName ? `Status in ${environmentName}` : 'Pick an environment to log in'}
         </p>
-        {areas.filter((a) => a.logins.length > 0).map((entryArea, index) => (
+        {menuAreas.map((entryArea, index) => (
           <DropdownMenuGroup key={entryArea.id}>
             {index > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuGroupLabel>{entryArea.name}</DropdownMenuGroupLabel>
+            {/* One area needs no heading: the trigger already names it. */}
+            {menuAreas.length > 1 && <DropdownMenuGroupLabel>{areaMenuLabel(entryArea)}</DropdownMenuGroupLabel>}
             <AreaLoginGroup
               area={entryArea}
               statusOf={statusOf}

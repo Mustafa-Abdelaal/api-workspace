@@ -63,7 +63,7 @@ class AuthLoginService extends BaseService
             // Reload so the nullable columns not given read as null, not "missing" (wasRecentlyCreated stays: a 201).
             $login->refresh();
 
-            return $login;
+            return $login->loadCount('steps as steps_using_count');
         });
     }
 
@@ -73,7 +73,7 @@ class AuthLoginService extends BaseService
         $this->projectMemberService->assertCanEdit($project, $user);
         $this->write($project, $login, $dto->toArray());
 
-        return $login;
+        return $login->loadCount('steps as steps_using_count');
     }
 
     /** Selections of it cascade, so whoever had it active is back on the area's first login. The
