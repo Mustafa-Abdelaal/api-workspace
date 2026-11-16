@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, act } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import userEvent from '@testing-library/user-event'
@@ -7,8 +7,10 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { FormBodyEditor } from './FormBodyEditor'
 import type { Field } from '@/types/field'
+import type { ExecutionResponse } from '@/types/execution'
 
 const TAB_ID = 'form-body-editor-tab'
 
@@ -453,6 +455,191 @@ describe('FormBodyEditor — source-managed endpoint (ADR 038 §3–§4)', () =>
     expect(screen.getByText('Legal name, as on the ID')).toBeInTheDocument()
     expect(screen.queryByText('Not this one')).not.toBeInTheDocument()
     expect(screen.getAllByRole('combobox', { name: 'Row value' })[0]).toHaveAccessibleDescription('Team note: Legal name, as on the ID')
+  })
+})
+
+const TAB_ID_422 = 'form-body-editor-422-tab'
+
+describe('FormBodyEditor — 422 marks', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  function seedResponse(response: ExecutionResponse | null) {
+    useExecutionStore.setState({
+      tabs: { [TAB_ID_422]: { status: 'success', response, error: null, lastExecutedRequest: null } },
+    })
+  }
+
+  function rowByKey(key: string) {
+    return (
+      screen
+        .getAllByLabelText('Row key')
+        .find((input) => (input as HTMLInputElement).value === key)
+        ?.closest('div.group\\/mark') ?? null
+    )
+  }
+
+  function valueInputOf(row: Element | null) {
+    return row
+      ? screen.getAllByLabelText('Row value').find((input) => input.closest('div.group\\/mark') === row) ?? null
+      : null
+  }
+
+  it('marks a top-level row a 422 names', () => {
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID_422]: [
+          { id: 'row-name', key: 'name', value: 'Alice', enabled: true },
+          { id: 'row-email', key: 'email', value: 'alice@example.com', enabled: true },
+        ],
+      },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { name: ['The name field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID_422} dtoFields={[]} />)
+
+    const nameRow = rowByKey('name')
+    const emailRow = rowByKey('email')
+    expect(nameRow).toHaveAttribute('title', 'The name field is required.')
+    expect(emailRow).not.toHaveAttribute('title')
+    const nameVal = valueInputOf(nameRow)
+    const errorId = nameVal!.getAttribute('aria-describedby')?.split(' ').find((id) => id.endsWith('-error'))
+    expect(errorId).toBeDefined()
+    expect(document.getElementById(errorId!)?.textContent).toBe('The name field is required.')
+  })
+
+  it('marks a nested field and its closed parent', async () => {
+    useUIStore.setState({
+      formRows: { [TAB_ID_422]: [{ id: 'row-address', key: 'address', value: '{"street":"Side"}', enabled: true, literal: true }] },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { 'address.street': ['Street is required'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID_422} dtoFields={[]} />)
+
+    const streetVal = screen.getByRole('combobox', { name: 'Row value of address › street' })
+    expect(streetVal.closest('[title]')).toHaveAttribute('title', 'Street is required')
+
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Collapse address' }))
+    expect(rowByKey('address')).toHaveAttribute('title', 'Street is required')
+  })
+
+  it('maps a list item path', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      formRows: { [TAB_ID_422]: [{ id: 'row-items', key: 'items', value: '[{"name":"X"}]', enabled: true, literal: true }] },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { 'items.0.name': ['Name is required'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID_422} dtoFields={[]} />)
+
+    await user.click(screen.getByRole('button', { name: 'Expand items › item 1' }))
+    const nameVal = screen.getByRole('combobox', { name: 'Row value of items › item 1 › name' })
+    expect(nameVal.closest('[title]')).toHaveAttribute('title', 'Name is required')
+  })
+
+  it('shows no marks for a 200 response or a saved example', () => {
+    useUIStore.setState({
+      formRows: { [TAB_ID_422]: [{ id: 'row-name', key: 'name', value: 'Alice', enabled: true }] },
+    })
+    // A 422 does mark the row — this assertion is what fails without the change.
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { name: ['The name field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID_422} dtoFields={[]} />)
+    expect(rowByKey('name')).toHaveAttribute('title', 'The name field is required.')
+
+    // Switching away from an unsent 422 clears the mark.
+    act(() => {
+      seedResponse({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: JSON.stringify({ errors: { name: ['x'] } }),
+        durationMs: 11,
+      })
+    })
+    expect(rowByKey('name')).not.toHaveAttribute('title')
+
+    // A saved example's 422 never marks.
+    act(() => {
+      seedResponse({
+        status: 422,
+        statusText: 'Unprocessable',
+        headers: {},
+        body: JSON.stringify({ errors: { name: ['x'] } }),
+        saved: true,
+        durationMs: 12,
+      })
+    })
+    expect(rowByKey('name')).not.toHaveAttribute('title')
+  })
+
+  it('editing a marked row clears its mark but not the others, until the next response', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      formRows: {
+        [TAB_ID_422]: [
+          { id: 'row-name', key: 'name', value: 'Alice', enabled: true },
+          { id: 'row-email', key: 'email', value: 'alice@example.com', enabled: true },
+        ],
+      },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({
+        errors: { name: ['The name field is required.'], email: ['The email field is required.'] },
+      }),
+      durationMs: 10,
+    })
+    renderWithProviders(<FormBodyEditor tabId={TAB_ID_422} dtoFields={[]} />)
+
+    expect(rowByKey('name')).toHaveAttribute('title', 'The name field is required.')
+    expect(rowByKey('email')).toHaveAttribute('title', 'The email field is required.')
+
+    const nameVal = valueInputOf(rowByKey('name'))
+    await user.clear(nameVal!)
+    await user.type(nameVal!, 'Bob')
+
+    expect(rowByKey('name')).not.toHaveAttribute('title')
+    expect(rowByKey('email')).toHaveAttribute('title', 'The email field is required.')
+
+    act(() => {
+      seedResponse({
+        status: 422,
+        statusText: 'Unprocessable',
+        headers: {},
+        body: JSON.stringify({
+          errors: { name: ['The name field is required.'], email: ['The email field is required.'] },
+        }),
+        durationMs: 11,
+      })
+    })
+    expect(rowByKey('name')).toHaveAttribute('title', 'The name field is required.')
+    expect(rowByKey('email')).toHaveAttribute('title', 'The email field is required.')
   })
 })
 

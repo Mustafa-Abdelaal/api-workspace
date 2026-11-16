@@ -1,8 +1,9 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import { AlertTriangle, ChevronRight, Info, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
+import { AlertTriangle, CircleAlert, ChevronRight, Info, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { FieldNote } from '@/components/FieldNote'
 import { fieldNoteId, findFieldNote } from '@/lib/fieldNotes'
@@ -14,7 +15,9 @@ import { isOffEnumValue, offEnumMessage } from '@/lib/enumValue'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
+import { bodyErrorMessages, messagesForPath } from '@/lib/bodyErrorPaths'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import type { ExecutionResponse } from '@/types/execution'
 import type { Field } from '@/types/field'
 import type { FormBodyRow } from '@/types/request'
 import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
@@ -68,6 +71,30 @@ export function FormBodyEditor({
   const marks = useChangeMarks()
 
   const [dialogOpen, setDialogOpen] = useState(false)
+
+  // This tab's latest response (a Send replaces it; a saved Example's response is not one).
+  const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  const showsRecorded = useExecutionStore((s) => s.tabs[tabId]?.showsRecorded ?? false)
+  // Laravel's `errors` from the last 422, keyed by dotted path; recomputed per response object.
+  const errorMessages = useMemo(() => (showsRecorded ? {} : bodyErrorMessages(response)), [
+    response,
+    showsRecorded,
+  ])
+  // Paths the user edited since this response arrived: they stay cleared until the next response.
+  const [editedMarks, setEditedMarks] = useState<{ response: ExecutionResponse | null; paths: string[] }>({
+    response: null,
+    paths: [],
+  })
+  const clearedPaths = editedMarks.response === response ? editedMarks.paths : []
+
+  /** The user touched this row: its mark clears at once and only comes back with a new response. */
+  function clearMark(path: string) {
+    if (!path) return
+    setEditedMarks((current) => ({
+      response,
+      paths: current.response === response ? [...current.paths, path] : [path],
+    }))
+  }
 
   const fieldByName = new Map<string, Field>(dtoFields.map((f) => [f.name, f]))
   // The fields of the Resources an Object or List field links to, so a nested row finds its own.
@@ -140,8 +167,21 @@ export function FormBodyEditor({
    * `parentNotePath` is the dotted path of the row above, which its team note is keyed under
    * (`body:address.street`); null inside a List, whose items have no key and no notes.
    * `scope` is the contract's fields at this level (a keyed row finds its own there); a List
-   * item has none of its own, and its fields are looked up in `itemScope`, its element's fields. */
-  function renderRow(row: FormBodyRow, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = '', parentNotePath: string | null = '', scope?: Field[], itemScope?: Field[]): ReactNode {
+   * item has none of its own, and its fields are looked up in `itemScope`, its element's fields.
+   * `parentErrorPath` is this row's dotted error path ("address", "items.0"); the row's own path
+   * is built from it (an empty key gets path '' and is never marked). */
+  function renderRow(
+    row: FormBodyRow,
+    ancestors: string[],
+    depth: number,
+    dimmed: boolean,
+    itemIndex?: number,
+    parentPath = '',
+    parentNotePath: string | null = '',
+    scope?: Field[],
+    itemScope?: Field[],
+    parentErrorPath = '',
+  ): ReactNode {
     const meta = itemIndex !== undefined ? undefined : depth === 0 ? fieldByName.get(row.key) : scope?.find((f) => f.name === row.key)
     const ownNotePath = itemIndex !== undefined || parentNotePath === null ? null : parentNotePath ? `${parentNotePath}.${row.key}` : row.key
     const note = ownNotePath && row.key ? findFieldNote(fieldNotes, 'body', ownNotePath) : undefined
@@ -152,8 +192,22 @@ export function FormBodyEditor({
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
     const name = formRowPath(parentPath, itemIndex !== undefined ? formItemName(itemIndex) : row.key || 'unnamed')
+    // Laravel's dotted path for this row: top-level `name`, `address.street`, `items.0.name`.
+    const errorPath = itemIndex !== undefined
+      ? parentErrorPath ? `${parentErrorPath}.${itemIndex}` : String(itemIndex)
+      : parentErrorPath ? `${parentErrorPath}.${row.key}` : row.key
+    // This row's own messages plus any descendant row's (a closed row still shows the problem),
+    // minus the paths the user edited since this response arrived.
+    const errorTexts =
+      errorPath && !clearedPaths.includes(errorPath) ? messagesForPath(errorMessages, errorPath, clearedPaths) : []
     const children = nested ? formRowChildren(row) : []
     const childDimmed = dimmed || !row.enabled
+
+    /** The user touched this row: its mark clears at once and only comes back with a new response. */
+    const update = (patch: Partial<Omit<FormBodyRow, 'id'>>) => {
+      clearMark(errorPath)
+      handleUpdateFormRow(ancestors, row.id, patch)
+    }
     // An Object's fields, or a List's element's fields; a List item's are its own element's.
     const childScope = itemIndex !== undefined ? itemScope : meta?.resource_id ? nestedFields.get(meta.resource_id) : undefined
     const allowed = !nested && kind !== 'null' && meta?.type === 'enum' && meta.enum_values?.length ? meta.enum_values : null
@@ -161,7 +215,8 @@ export function FormBodyEditor({
     const description = meta?.description?.trim() || null
     const hintId = description ? `${fieldNoteId(tabId, row.id)}-hint` : undefined
     const enumNoteId = offEnum ? `${fieldNoteId(tabId, row.id)}-enum` : undefined
-    const describedBy = [hintId, enumNoteId, noteId].filter(Boolean).join(' ') || undefined
+    const errorId = errorTexts.length ? `${fieldNoteId(tabId, row.id)}-error` : undefined
+    const describedBy = [hintId, enumNoteId, noteId, errorId].filter(Boolean).join(' ') || undefined
     const valueLabel = `${depth === 0 ? 'Row value' : `Row value of ${name}`}${row.sample ? ' (sample)' : ''}`
     // The contract's example, else its default, shows in an empty value.
     const placeholder = meta?.example ? `e.g. ${meta.example}` : meta?.default_value ? `default: ${meta.default_value}` : 'value'
@@ -175,14 +230,15 @@ export function FormBodyEditor({
             'group/mark grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
             (dimmed || !row.enabled) && 'opacity-50',
             mark && CHANGED_ROW_CLASS,
+            errorTexts.length > 0 && 'shadow-[inset_2px_0_0_0] shadow-red-600 dark:shadow-red-400',
           )}
-          title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
+          title={errorTexts.length > 0 ? errorTexts.join('\n') : mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
         >
           {/* Enabled toggle */}
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => handleUpdateFormRow(ancestors, row.id, { enabled: e.target.checked })}
+            onChange={(e) => update({ enabled: e.target.checked })}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${name}`}
           />
@@ -208,7 +264,7 @@ export function FormBodyEditor({
             ) : (
               <VariableInput
                 value={row.key}
-                onChange={(value) => handleUpdateFormRow(ancestors, row.id, { key: value })}
+                onChange={(value) => update({ key: value })}
                 suggestions={variableSuggestions}
                 placeholder="key"
                 className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
@@ -238,6 +294,10 @@ export function FormBodyEditor({
                 <span className="sr-only @min-[520px]:not-sr-only">not in the contract</span>
               </span>
             )}
+            {errorTexts.length > 0 && (
+              <CircleAlert size={11} aria-hidden="true" className="self-center shrink-0 text-red-700 dark:text-red-400" />
+            )}
+            {errorId && <span id={errorId} className="sr-only">{errorTexts.join(' ')}</span>}
           </div>
 
           {/* Value — an Object or List shows how many fields or items it has instead of its JSON */}
@@ -255,7 +315,7 @@ export function FormBodyEditor({
           ) : allowed ? (
             <EnumValueInput
               value={row.value}
-              onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
+              onChange={(value) => update({ value })}
               allowed={allowed}
               labels={meta?.enum_labels ?? null}
               suggestions={variableSuggestions}
@@ -268,7 +328,7 @@ export function FormBodyEditor({
             // A sample (ADR 038 §4) reads muted: it is sent as shown, and typing makes it the team's value.
             <VariableInput
               value={row.value}
-              onChange={(value) => handleUpdateFormRow(ancestors, row.id, { value })}
+              onChange={(value) => update({ value })}
               suggestions={variableSuggestions}
               placeholder={placeholder}
               className={cn(
@@ -338,8 +398,8 @@ export function FormBodyEditor({
           <>
             {children.map((child, i) =>
               kind === 'list'
-                ? renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, i, name, null, undefined, childScope)
-                : renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, undefined, name, ownNotePath, childScope),
+                ? renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, i, name, null, undefined, childScope, errorPath)
+                : renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, undefined, name, ownNotePath, childScope, undefined, errorPath),
             )}
             <div
               className={cn(
