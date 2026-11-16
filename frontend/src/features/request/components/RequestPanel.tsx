@@ -806,7 +806,7 @@ export function RequestPanel({
         {!curlEditMode && (
           <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border shrink-0 bg-muted/[0.03]">
             <div className="flex items-center flex-1 min-w-0 rounded-lg border border-border bg-background overflow-hidden shadow-sm focus-within:border-ring/60 focus-within:shadow-md transition-[border-color,box-shadow] dark:shadow-[0_0_0_1px_rgba(99,230,255,0.08),0_4px_16px_-6px_rgba(99,230,255,0.3)] dark:focus-within:shadow-[0_0_0_1px_rgba(99,230,255,0.3),0_4px_20px_-4px_rgba(99,230,255,0.4)]">
-              {!curlEditMode && sourceHintId && (
+              {sourceHintId && (
                 <NotSavedHint id={sourceHintId} className="pl-1.5">
                   A method or path you change here is used by Send only.
                   {triesSourceFields && (

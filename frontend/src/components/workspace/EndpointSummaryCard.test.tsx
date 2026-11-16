@@ -237,7 +237,7 @@ describe('EndpointSummaryCard – ContractHealthBadge', () => {
     await waitFor(() =>
       expect(screen.getByText(/request failed \(network error\)/i)).toBeInTheDocument(),
     )
-    expect(screen.queryByRole('img', { name: 'Not yet validated' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Not yet validated' })).not.toBeInTheDocument()
   })
 })
 
