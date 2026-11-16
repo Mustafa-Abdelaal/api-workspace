@@ -1,5 +1,5 @@
 import { authInjectionKeys, resolveEffectiveAuthConfig, type AuthConfig } from '@/lib/authInjector'
-import { REDACTED_HEADER_VALUE, looksSecretLike, normalizeHeaderKey } from '@/lib/headerDedupe'
+import { REDACTED_HEADER_VALUE, looksSecretLike, normalizeHeaderKey, redactSharedRequestHeaders } from '@/lib/headerDedupe'
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import type { ExecutionRequest } from '@/types/execution'
@@ -104,13 +104,27 @@ export function isSecretThreadVariable(
 }
 
 /** The credential values a dispatched step request carried — its `Authorization` header and the
- *  effective auth's API-key header or query param — so the same values can be masked wherever a
- *  response echoes them. A `Bearer xyz` header yields both the full value and `xyz`. */
+ *  effective auth's API-key header or query param — plus every header `redactSharedRequestHeaders`
+ *  masks (Cookie, X-Session-Key …) — so the same values can be masked wherever a response echoes
+ *  them. A `Bearer xyz` header yields both the full value and `xyz`. */
 export function sentCredentialValues(request: ExecutionRequest, credentialKeys: { headers: string[]; query: string[] }): string[] {
   const values: string[] = []
   const headerNames = new Set(['authorization', ...credentialKeys.headers.map(normalizeHeaderKey)])
   for (const [name, value] of Object.entries(request.headers)) {
     if (!headerNames.has(normalizeHeaderKey(name)) || !value) continue
+    values.push(value)
+    const afterScheme = value.match(/^\S+\s+(\S.*)$/)?.[1]
+    if (afterScheme) values.push(afterScheme)
+  }
+  // Every header redactSharedRequestHeaders masks (Cookie, X-Session-Key …) is a
+  // credential the response may echo — collect its value the same way, so
+  // redactSharedResponseBody can mask that echo. Already-collected auth headers
+  // and values stored as [redacted] are skipped; order of the auth values is
+  // unchanged.
+  const maskedHeaders = redactSharedRequestHeaders(request.headers, credentialKeys.headers)
+  for (const [name, value] of Object.entries(request.headers)) {
+    if (!value || value === REDACTED_HEADER_VALUE || headerNames.has(normalizeHeaderKey(name))) continue
+    if (maskedHeaders[name] !== REDACTED_HEADER_VALUE) continue
     values.push(value)
     const afterScheme = value.match(/^\S+\s+(\S.*)$/)?.[1]
     if (afterScheme) values.push(afterScheme)

@@ -107,6 +107,33 @@ describe('sentCredentialValues', () => {
       ),
     ).toEqual(['Bearer abc.def.ghi', 'abc.def.ghi', 'k-123456'])
   })
+
+  it('also collects every header redactSharedRequestHeaders masks (Cookie, X-Session-Key…), skipping [redacted] and non-secret headers', () => {
+    const values = sentCredentialValues(
+      { method: 'POST', url: 'https://api.test/echo', headers: { Cookie: 'sid=abc123xyz', 'X-Session-Key': 'sk-9876543', Accept: 'application/json', 'X-Auth-Token': '[redacted]' }, body: null },
+      { headers: [], query: [] },
+    )
+    expect(values).toEqual(['sid=abc123xyz', 'sk-9876543'])
+    expect(values).not.toContain('application/json')
+    expect(values).not.toContain('[redacted]')
+  })
+
+  it('masks a response body echoing a collected masked-header value', () => {
+    const values = sentCredentialValues(
+      { method: 'POST', url: 'https://api.test/echo', headers: { 'X-Session-Key': 'sk-9876543' }, body: null },
+      { headers: [], query: [] },
+    )
+    expect(redactSharedResponseBody('{"echo":"sk-9876543","note":"hi"}', values)).toBe('{"echo":"[redacted]","note":"hi"}')
+  })
+
+  it('still applies the 6-character floor to a collected masked-header value', () => {
+    const values = sentCredentialValues(
+      { method: 'POST', url: 'https://api.test/echo', headers: { 'X-Session-Key': 'abcd' }, body: null },
+      { headers: [], query: [] },
+    )
+    expect(values).toEqual(['abcd'])
+    expect(redactSharedResponseBody('{"echo":"abcd"}', values)).toBe('{"echo":"abcd"}')
+  })
 })
 
 describe('redactRunForHistory', () => {

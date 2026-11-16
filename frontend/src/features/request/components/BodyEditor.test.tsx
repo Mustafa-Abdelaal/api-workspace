@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -9,6 +9,8 @@ import { useAuthStore } from '@/lib/authStore'
 import { mockDTO, mockDTOFields, mockUser } from '@/test/handlers'
 import { BodyEditor } from './BodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
+import { HistoryChangesContext, type HistoryChanges } from '@/components/journal/HistoryChangesContext'
+import type { RequestChangeLine } from '@/lib/requestChanges'
 
 const TAB_ID = 'body-editor-test-tab'
 
@@ -500,6 +502,138 @@ describe('BodyEditor', () => {
       await user.click(screen.getByRole('button', { name: /save this shape as the request schema/i }))
 
       expect(screen.getByText('Generate Request Schema from Body')).toBeInTheDocument()
+    })
+  })
+
+  // ── Raw body: the Changes switch ──────────────────────────────────────────
+
+  const historyChanges = (lines: RequestChangeLine[]): HistoryChanges => ({
+    lines,
+    count: lines.length,
+    descriptions: [],
+    sections: { params: false, headers: false, body: false, auth: false },
+    baselineName: 'the recording',
+    loginHeldBack: false,
+    authChanged: false,
+    defaultHeadersSwapped: false,
+    revert: vi.fn(),
+  })
+
+  const changedBodyLine = (overrides: Partial<RequestChangeLine> = {}): RequestChangeLine => ({
+    kind: 'changed',
+    label: 'Body',
+    location: 'body',
+    key: '',
+    index: 0,
+    from: '{"a":1}',
+    to: '{"a":2}',
+    hidden: null,
+    ...overrides,
+  })
+
+  describe('Changes switch', () => {
+    it('shows the switch in Raw mode for a visible body change, and toggles the diff and the editor back', () => {
+      seedDraft('{"a": 1}')
+      renderWithProviders(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      expect(screen.getByRole('button', { name: 'Changes' })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Changes' }))
+      const pre = screen.getByLabelText('Changes from the recording')
+      const removed = pre.querySelector('del')
+      expect(removed?.textContent).toBe('1')
+      expect(removed).toHaveClass('line-through')
+      expect(pre.querySelector('ins')?.textContent).toBe('2')
+      expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+
+      fireEvent.click(screen.getByRole('button', { name: 'Changes' }))
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Changes from the recording')).not.toBeInTheDocument()
+    })
+
+    it('resets the switch when the body stops being diffable and stays off when it returns', () => {
+      seedDraft('{"a": 1}')
+      const { rerender } = renderWithProviders(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Changes' }))
+      expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+      // With no body line the body is no longer diffable, so the switch state is dropped.
+      rerender(
+        <HistoryChangesContext.Provider value={historyChanges([])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      expect(screen.queryByRole('button', { name: 'Changes' })).not.toBeInTheDocument()
+      // Bringing the changed body back must not resurrect the open diff: the editor shows.
+      rerender(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+      expect(screen.queryByLabelText('Changes from the recording')).not.toBeInTheDocument()
+    })
+
+    it('shows the switch for a visible body change and hides it when the value is hidden', () => {
+      seedDraft('{"a": 1}')
+      const { rerender } = renderWithProviders(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      // A visible body change shows the switch — only the new code produces it (absent on 64d2ddbd9).
+      expect(screen.getByRole('button', { name: 'Changes' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /revert body/i })).toBeInTheDocument()
+      rerender(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine({ hidden: 'secret', from: null, to: null })])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      expect(screen.queryByRole('button', { name: 'Changes' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: /revert body/i })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+    })
+
+    it('shows the switch with the HistoryChanges provider', () => {
+      seedDraft('{"a": 1}')
+      renderWithProviders(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      // The switch exists only where the change code added it — absent on 64d2ddbd9.
+      expect(screen.getByRole('button', { name: 'Changes' })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
+    })
+
+    it('hides the switch without the HistoryChanges provider', () => {
+      seedDraft('{"a": 1}')
+      renderEditor('POST')
+      expect(screen.queryByRole('button', { name: 'Changes' })).not.toBeInTheDocument()
+    })
+
+    it('hides the switch in Form mode and shows it in Raw mode', () => {
+      seedDraft('{"a": 1}')
+      useUIStore.setState({ bodyModes: { [TAB_ID]: 'form' } })
+      renderWithProviders(
+        <HistoryChangesContext.Provider value={historyChanges([changedBodyLine()])}>
+          <BodyEditor tabId={TAB_ID} method="POST" />
+        </HistoryChangesContext.Provider>,
+      )
+      expect(screen.queryByRole('button', { name: 'Changes' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
+      // The same tab in Raw mode shows the switch — only the new code produces it (absent on 64d2ddbd9).
+      const strip = within(screen.getByRole('tablist', { name: 'Body input mode' }))
+      fireEvent.click(strip.getByRole('tab', { name: 'Raw' }))
+      expect(screen.getByRole('button', { name: 'Changes' })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
     })
   })
 })

@@ -12,8 +12,10 @@ import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
-import { useChangeMarks } from '@/components/journal/HistoryChangesContext'
+import { useBaselineName, useChangeMarks } from '@/components/journal/HistoryChangesContext'
 import { RevertButton } from '@/components/journal/ChangeMarks'
+import { Diff } from 'lucide-react'
+import { RawBodyDiff } from './RawBodyDiff'
 
 const EMPTY_HEADERS: RequestHeader[] = []
 
@@ -58,6 +60,15 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   // A History tab marks a body (or its mode) that differs from the recording with a revert control in the strip.
   const marks = useChangeMarks()
   const wholeBodyChange = marks?.lines.find((l) => l.location === 'bodyMode' || (l.location === 'body' && l.key === '' && l.kind !== 'kept'))
+  const baseline = useBaselineName()
+  // A changed raw body whose old and new values are both shown (not hidden)
+  // gets a Changes switch; the diff replaces the editor while it is on.
+  const diffable =
+    bodyMode === 'raw' &&
+    wholeBodyChange?.location === 'body' &&
+    wholeBodyChange.hidden === null &&
+    wholeBodyChange.from !== null &&
+    wholeBodyChange.to !== null
 
   const dtoQuery = useDTOQuery(endpointId ?? '')
   const dto = dtoQuery.data
@@ -66,6 +77,10 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
   // A source-managed endpoint's missing fields come in as samples instead (ADR 038 §4).
   const seedFields = managed ? undefined : dtoFields
   const [generateOpen, setGenerateOpen] = useState(false)
+  const [showChanges, setShowChanges] = useState(false)
+  // Once the body can no longer be diffed the switch state is dropped, so
+  // turning a new change on can't resurrect a stale open diff mid-typing.
+  if (!diffable && showChanges) setShowChanges(false)
 
   // Seed Form-mode rows from the linked DTO on mount (or once the DTO finishes
   // loading), not only on an explicit Raw→Form toggle click. setBodyMode's
@@ -176,7 +191,22 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         </button>
       </div>
       {marks && wholeBodyChange && (
-        <span className="group/mark ml-auto">
+        <span className="group/mark inline-flex items-center gap-1 ml-auto">
+          {diffable && (
+            <button
+              type="button"
+              aria-pressed={showChanges}
+              onClick={() => setShowChanges(!showChanges)}
+              className={cn(
+                'inline-flex items-center gap-1 h-6 px-2 text-xs rounded text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                showChanges && 'bg-muted/60 text-foreground',
+              )}
+              title={`Show what changed from ${baseline}`}
+            >
+              <Diff size={12} aria-hidden="true" />
+              Changes
+            </button>
+          )}
           <RevertButton always label="Revert body" onClick={() => marks.revert(wholeBodyChange)} />
         </span>
       )}
@@ -205,12 +235,16 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {/* Raw mode */}
       {bodyMode === 'raw' && (
         <div className="flex flex-col gap-1.5 px-2 pb-2">
-          <JsonBodyEditor
-            value={body}
-            onChange={(value) => setDraftBody(tabId, value)}
-            isInvalid={!isValidJson}
-            placeholder={'{\n  "key": "value"\n}'}
-          />
+          {diffable && showChanges ? (
+            <RawBodyDiff before={wholeBodyChange.from ?? ''} after={wholeBodyChange.to ?? ''} />
+          ) : (
+            <JsonBodyEditor
+              value={body}
+              onChange={(value) => setDraftBody(tabId, value)}
+              isInvalid={!isValidJson}
+              placeholder={'{\n  "key": "value"\n}'}
+            />
+          )}
           {!isValidJson && (
             <p className="text-xs text-amber-700 dark:text-amber-400" role="alert">
               Invalid JSON — the body will be sent as-is
