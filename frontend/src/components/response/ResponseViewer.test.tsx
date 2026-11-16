@@ -1114,16 +1114,17 @@ describe('ResponseViewer', () => {
       expect(screen.getByRole('button', { name: 'Search response' })).toHaveFocus()
     })
 
-    it('has no search icon in Raw mode, and Ctrl+F then does nothing', async () => {
+    it('has the search icon in Raw mode, and Ctrl+F opens the box', async () => {
       const user = userEvent.setup()
       seedResponse(ok())
       render()
       await user.click(screen.getByRole('tab', { name: /raw/i }))
-      expect(screen.queryByRole('button', { name: 'Search response' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Search response' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Expand all' })).not.toBeInTheDocument()
 
       screen.getByRole('tab', { name: 'Body' }).focus()
       await user.keyboard('{Control>}f{/Control}')
-      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+      expect(screen.getByLabelText('Search response body')).toBeInTheDocument()
     })
   })
 

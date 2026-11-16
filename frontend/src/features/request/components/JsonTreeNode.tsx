@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { UseAsVariableButton } from '@/components/response/UseAsVariableButton'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
+import { markMatches } from '@/lib/jsonHighlight'
 
 /** Below this depth, a leaf's `keyName` is no longer treated as a candidate match against
  * the linked resource's own field names for the "View in contract" action — depth 1 covers
@@ -18,16 +19,7 @@ const CONTRACT_FIELD_MAX_DEPTH = 2
 /** Wraps the first case-insensitive occurrence of `query` in `text` with a `<mark>`. No-op
  *  (returns `text` verbatim) when `query` is empty or absent from `text`. */
 function renderHighlighted(text: string, query: string): ReactNode {
-  if (!query) return text
-  const idx = text.toLowerCase().indexOf(query)
-  if (idx === -1) return text
-  return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="bg-yellow-500/40 text-inherit rounded-[1px]">{text.slice(idx, idx + query.length)}</mark>
-      {text.slice(idx + query.length)}
-    </>
-  )
+  return markMatches(text, query)
 }
 
 /** Last path segment, stripped of any trailing array index — `data.items[0].id` → `id`,
@@ -131,6 +123,11 @@ interface JsonTreeNodeProps {
    * with no matching key/value anywhere below them are hidden, and any branch whose own
    * key matched is shown in full (unfiltered, unhighlighted) below that point. */
   filterQuery?: string
+  /** When false, a non-matching branch is still rendered (full tree) and only its
+   *  matching text is highlighted — the response search's default "keep the tree"
+   *  mode. Defaults to `true` (today's filtering behaviour) so other callers keep
+   *  filtering. */
+  onlyMatches?: boolean
   /** The endpoint's linked Response Resource, and its own field names — enables the
    * "View in contract" leaf action when a leaf's key matches one of them (see
    * `CONTRACT_FIELD_MAX_DEPTH`). Omitted/empty disables the action entirely. */
@@ -158,6 +155,7 @@ export function JsonTreeNode({
   projectId,
   environmentId,
   filterQuery,
+  onlyMatches = true,
   resourceId,
   resourceFieldNames,
   contractMaxDepth = CONTRACT_FIELD_MAX_DEPTH,
@@ -186,7 +184,7 @@ export function JsonTreeNode({
   // ── Leaf ─────────────────────────────────────────────────────────────────────
 
   if (value === null || typeof value !== 'object') {
-    if (trimmedFilter && !jsonValueMatchesQuery(value, keyName, trimmedFilter)) {
+    if (trimmedFilter && onlyMatches && !jsonValueMatchesQuery(value, keyName, trimmedFilter)) {
       return null
     }
     return (
@@ -265,18 +263,24 @@ export function JsonTreeNode({
   // already found by name — e.g. searching "items" shouldn't then hide every field of
   // the "items" object that doesn't itself contain the text "items".
   const selfKeyMatches = trimmedFilter !== '' && keyName !== undefined && keyName.toLowerCase().includes(trimmedFilter)
-  const childFilter = selfKeyMatches ? '' : trimmedFilter
-  const visibleEntries = childFilter
-    ? entries.filter((entry) => jsonValueMatchesQuery(entry.value, entry.displayKey, childFilter))
-    : entries
+  // In "keep the tree" mode (onlyMatches=false) children keep highlighting even when
+  // this container's own key matched, and no branch is hidden.
+  const childFilter = onlyMatches && selfKeyMatches ? '' : trimmedFilter
+  const visibleEntries =
+    onlyMatches && childFilter
+      ? entries.filter((entry) => jsonValueMatchesQuery(entry.value, entry.displayKey, childFilter))
+      : entries
 
-  if (trimmedFilter && !selfKeyMatches && visibleEntries.length === 0) {
+  if (onlyMatches && trimmedFilter && !selfKeyMatches && visibleEntries.length === 0) {
     return null
   }
 
+  const containsMatch = jsonValueMatchesQuery(value, undefined, trimmedFilter)
+  const foldLocked = onlyMatches ? !!trimmedFilter : !!trimmedFilter && containsMatch
+
   // Force-expand while a filter is active so a match below is actually visible — matching
   // is worthless if the branch that contains it stays collapsed to its summary line.
-  const isExpanded = trimmedFilter ? true : expanded
+  const isExpanded = foldLocked ? true : expanded
   const isEmpty = visibleEntries.length === 0
   const isArray = Array.isArray(value)
   const openBracket = isArray ? '[' : '{'
@@ -289,7 +293,7 @@ export function JsonTreeNode({
   const comma = !last && <span className="text-muted-foreground">,</span>
   // The fold button is the container row's tab stop. A row with no focusable fold button (an empty `{}`/`[]`,
   // or any row while the search has text, which disables the button) is a tab stop itself, like a leaf row.
-  const rowIsTabStop = !!path && (isEmpty || !!trimmedFilter)
+  const rowIsTabStop = !!path && (isEmpty || foldLocked)
 
   // The gutter column: a fold button on rows that can fold, otherwise a blank 24px span so
   // every row's key starts at the same x.
@@ -304,10 +308,10 @@ export function JsonTreeNode({
       aria-expanded={isExpanded}
       // A folded row's size is in its name too: the title on the `{…}` marker is for the mouse only.
       aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}${isExpanded ? '' : ` (${foldedSummary})`}`}
-      disabled={!!trimmedFilter}
+      disabled={foldLocked}
       className={cn(
         'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
-        trimmedFilter && 'opacity-50',
+        foldLocked && 'opacity-50',
       )}
     >
       {isExpanded ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
@@ -368,6 +372,7 @@ export function JsonTreeNode({
               last={i === visibleEntries.length - 1}
               defaultOpenDepth={defaultOpenDepth}
               filterQuery={childFilter || undefined}
+              onlyMatches={onlyMatches}
               resourceId={resourceId}
               resourceFieldNames={resourceFieldNames}
               contractMaxDepth={contractMaxDepth}

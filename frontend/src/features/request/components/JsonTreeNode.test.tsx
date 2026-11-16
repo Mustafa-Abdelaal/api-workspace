@@ -410,6 +410,35 @@ describe('JsonTreeNode', () => {
       const { container } = renderWithProviders(<JsonTreeNode value={TREE} filterQuery="nonexistent" />)
       expect(container).toBeEmptyDOMElement()
     })
+
+    it('onlyMatches false keeps siblings and marks matches', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" onlyMatches={false} />)
+      expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
+      expect(screen.getByText((_, el) => el?.textContent === '"active":')).toBeInTheDocument()
+      const marks = Array.from(document.querySelectorAll('mark')).map((m) => m.textContent)
+      expect(marks).toEqual(['Alice', 'alice'])
+    })
+
+    it('onlyMatches false opens only branches with a match', () => {
+      const deep = { matchBranch: { needle: 'found' }, otherBranch: { unrelated: 1 } }
+      renderWithProviders(<JsonTreeNode value={deep} filterQuery="needle" onlyMatches={false} defaultOpenDepth={1} />)
+      // match branch forced open even though it starts collapsed at depth 1
+      expect(screen.getByText('found')).toBeInTheDocument()
+      const matchToggle = screen
+        .getByText((_, el) => el?.textContent === '"matchBranch":')
+        .closest('div')!.querySelector('button')!
+      expect(matchToggle).toBeDisabled()
+      // non-matching branch fold button is not disabled
+      const otherToggle = screen
+        .getByText((_, el) => el?.textContent === '"otherBranch":')
+        .closest('div')!.querySelector('button')!
+      expect(otherToggle).not.toBeDisabled()
+    })
+
+    it('default still filters (keeps-existing-behaviour)', () => {
+      renderWithProviders(<JsonTreeNode value={TREE} filterQuery="alice" />)
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
+    })
   })
 
   // ── View in contract (2026-08-20 UX audit §19/§20 "closes the last open edge of

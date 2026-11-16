@@ -313,6 +313,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     showRecorded && selectedTab === 'validation' ? 'body' : selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
   const hasResource = !!resourceId
   const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
+  const showSearch = viewTab === 'body' && !!responseBody && (bodyMode === 'raw' || bodyHasJsonTree)
 
   return (
     <>
@@ -322,7 +323,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         onKeyDown={(e) => {
           // Ctrl/Cmd+F opens the body search only while focus is inside the response, so the browser's own find
           // keeps working everywhere else — and on a body with no tree to search.
-          if (showTreeControls && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
+          if (showSearch && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'f') {
             e.preventDefault()
             openSearch()
           }
@@ -476,17 +477,19 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
         )}
 
         <div className={cn('flex items-center gap-1 pl-2 shrink-0 [&>button]:shrink-0', viewTab !== 'body' && 'ml-auto')}>
+          {showSearch && (
+            <button
+              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
+              ref={searchButtonRef}
+              onClick={openSearch}
+              aria-label="Search response"
+              title="Search response (Ctrl+F)"
+            >
+              <Search size={13} />
+            </button>
+          )}
           {showTreeControls && (
             <>
-              <button
-                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-                ref={searchButtonRef}
-                onClick={openSearch}
-                aria-label="Search response"
-                title="Search response (Ctrl+F)"
-              >
-                <Search size={13} />
-              </button>
               <button
                 className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
                 onClick={handleExpandAll}

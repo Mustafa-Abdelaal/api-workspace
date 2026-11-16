@@ -129,15 +129,17 @@ describe('ResponseBodyView', () => {
       expect(screen.getByLabelText('Search response body')).toHaveFocus()
     })
 
-    it('does not show a search box in Raw mode', () => {
-      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="raw" />)
-      expect(screen.queryByLabelText('Search response body')).not.toBeInTheDocument()
+    it('shows the search box in Raw mode', () => {
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="raw" searchOpen />)
+      expect(screen.getByLabelText('Search response body')).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Only matches' })).not.toBeInTheDocument()
     })
 
     it('filters the tree as the user types', async () => {
       const user = userEvent.setup()
       renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
 
+      await user.click(screen.getByRole('button', { name: 'Only matches' }))
       await user.type(screen.getByLabelText('Search response body'), 'alice')
 
       expect(screen.getByText((_, el) => el?.textContent === '"email":')).toBeInTheDocument()
@@ -148,6 +150,7 @@ describe('ResponseBodyView', () => {
       const user = userEvent.setup()
       renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
 
+      await user.click(screen.getByRole('button', { name: 'Only matches' }))
       await user.type(screen.getByLabelText('Search response body'), 'zzzznomatch')
 
       expect(screen.getByText('No matches for “zzzznomatch”.')).toBeInTheDocument()
@@ -159,6 +162,7 @@ describe('ResponseBodyView', () => {
       const parseSpy = vi.spyOn(JSON, 'parse')
       try {
         renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+        await user.click(screen.getByRole('button', { name: 'Only matches' }))
         const parsesOfBody = () => parseSpy.mock.calls.filter(([text]) => text === BODY).length
         expect(parsesOfBody()).toBe(1)
 
@@ -176,6 +180,7 @@ describe('ResponseBodyView', () => {
       const onSearchClose = vi.fn()
       renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen onSearchClose={onSearchClose} />)
 
+      await user.click(screen.getByRole('button', { name: 'Only matches' }))
       await user.type(screen.getByLabelText('Search response body'), 'alice')
       expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
 
@@ -192,6 +197,99 @@ describe('ResponseBodyView', () => {
       renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen onSearchClose={onSearchClose} />)
       await user.click(screen.getByRole('button', { name: 'Close search' }))
       expect(onSearchClose).toHaveBeenCalledTimes(1)
+    })
+
+    it('Only matches resets when the search is reopened', async () => {
+      const user = userEvent.setup()
+      const { rerender } = renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+      await user.click(screen.getByRole('button', { name: 'Only matches' }))
+      expect(screen.getByRole('button', { name: 'Only matches' })).toHaveAttribute('aria-pressed', 'true')
+
+      await user.click(screen.getByRole('button', { name: 'Close search' }))
+
+      rerender(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen={false} />)
+      rerender(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      expect(screen.getByRole('button', { name: 'Only matches' })).toHaveAttribute('aria-pressed', 'false')
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+      expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
+    })
+
+    it('search keeps the tree and counts', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+
+      expect(screen.getByText((_, el) => el?.textContent === '"count":')).toBeInTheDocument()
+      expect(screen.getByText('1 of 2')).toBeInTheDocument()
+      const toggle = screen.getByRole('button', { name: 'Only matches' })
+      expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    })
+
+    it('next and previous move the current match', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+      expect(screen.getByText('1 of 2')).toBeInTheDocument()
+
+      await user.click(screen.getByRole('button', { name: 'Next match' }))
+      expect(screen.getByText('2 of 2')).toBeInTheDocument()
+      const marks = document.querySelectorAll('mark')
+      expect(marks[1]).toHaveAttribute('data-current', 'true')
+
+      await user.keyboard('{Shift>}{Enter}{/Shift}')
+      expect(screen.getByText('1 of 2')).toBeInTheDocument()
+      expect(marks[0]).toHaveAttribute('data-current', 'true')
+
+      await user.click(screen.getByRole('button', { name: 'Next match' }))
+      expect(screen.getByText('2 of 2')).toBeInTheDocument()
+      await user.keyboard('{Enter}')
+      expect(screen.getByText('1 of 2')).toBeInTheDocument()
+    })
+
+    it('Only matches hides the rest', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+      await user.click(screen.getByRole('button', { name: 'Only matches' }))
+
+      expect(screen.queryByText((_, el) => el?.textContent === '"count":')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Only matches' })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('Raw search marks every occurrence', async () => {
+      const user = userEvent.setup()
+      const body = '{"msg":"alice alice"}'
+      const { container } = renderWithProviders(<ResponseBodyView body={body} bodyMode="raw" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'alice')
+
+      expect(screen.getByText('1 of 2')).toBeInTheDocument()
+      expect(container.querySelector('pre')?.textContent).toBe(body)
+    })
+
+    it('no match keeps the tree', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'zzzznomatch')
+
+      expect(screen.getByText('No matches')).toBeInTheDocument()
+      expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    })
+
+    it('previous and next are disabled with no match', async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" searchOpen />)
+
+      await user.type(screen.getByLabelText('Search response body'), 'zzzznomatch')
+
+      expect(screen.getByRole('button', { name: 'Previous match' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: 'Next match' })).toBeDisabled()
     })
   })
 

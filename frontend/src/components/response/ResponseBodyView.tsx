@@ -1,7 +1,7 @@
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { X } from 'lucide-react'
+import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
-import { renderHighlightedJson } from '@/lib/jsonHighlight'
+import { renderHighlightedJson, markMatches } from '@/lib/jsonHighlight'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
 
 export type BodyMode = 'raw' | 'pretty'
@@ -89,6 +89,10 @@ export function ResponseBodyView({
   // the currently open response. Local, not persisted: it's a transient lookup aid, not
   // a saved preference.
   const [query, setQuery] = useState('')
+  const [onlyMatches, setOnlyMatches] = useState(false)
+  const [activeIndex, setActiveIndex] = useState(0)
+  const [matchCount, setMatchCount] = useState(0)
+  const resultsRef = useRef<HTMLDivElement>(null)
   // Re-guard on every new response — opting into one large body shouldn't silently
   // skip the guard for whatever the next request happens to return. Adjusting state
   // during render (not an effect) per React's own guidance for resetting state when
@@ -112,14 +116,37 @@ export function ResponseBodyView({
   // The input keeps the typed text; the tree filters on a deferred copy, so a slow filter
   // over a big body never holds up the keystroke itself.
   const deferredQuery = useDeferredValue(query)
+  const q = searchOpen ? deferredQuery.trim().toLowerCase() : ''
   const searchRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus()
   }, [searchOpen, searchFocusToken])
   function closeSearch() {
     setQuery('')
+    setOnlyMatches(false)
+    setActiveIndex(0)
     onSearchClose?.()
   }
+
+  // DOM-derived match count + current marker. Reads the <mark>s rendered in resultsRef.
+  // Kept before the large-body early return so hook order stays stable across renders.
+  useEffect(() => {
+    const root = resultsRef.current
+    if (!root) {
+      setMatchCount(0)
+      return
+    }
+    const marks = Array.from(root.querySelectorAll('mark'))
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- DOM-derived count, bails out when unchanged
+    setMatchCount(marks.length)
+    marks.forEach((m) => m.removeAttribute('data-current'))
+    const current = marks.length ? Math.min(activeIndex, marks.length - 1) : 0
+    const el = marks[current]
+    if (el) {
+      el.setAttribute('data-current', 'true')
+      if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+    }
+  }, [q, onlyMatches, bodyMode, parsed, activeIndex])
 
   if (isLarge && !forceRenderLarge) {
     return (
@@ -137,43 +164,117 @@ export function ResponseBodyView({
     )
   }
 
+  const searchBarVisible = searchOpen && !!body && (bodyMode === 'raw' || !!parsed?.ok)
+
+  const moveMatch = (delta: number) => {
+    if (!matchCount) return
+    setActiveIndex((prev) => {
+      const cur = matchCount ? Math.min(prev, matchCount - 1) : 0
+      return (cur + delta + matchCount) % matchCount
+    })
+  }
+
+  const countLabel =
+    query.trim() === ''
+      ? ''
+      : matchCount === 0
+        ? 'No matches'
+        : `${Math.min(activeIndex, Math.max(matchCount - 1, 0)) + 1} of ${matchCount}`
+
+  const searchBar = searchBarVisible ? (
+    <div className="flex items-center gap-1 shrink-0">
+      <input
+        ref={searchRef}
+        className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
+        placeholder="Search response…"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setActiveIndex(0)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation()
+            closeSearch()
+            return
+          }
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            if (e.shiftKey) moveMatch(-1)
+            else moveMatch(1)
+          }
+        }}
+        aria-label="Search response body"
+      />
+      {countLabel ? (
+        <span className="text-xs text-muted-foreground tabular-nums shrink-0" aria-live="polite">
+          {countLabel}
+        </span>
+      ) : null}
+      <button
+        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0 disabled:opacity-50"
+        onClick={() => moveMatch(-1)}
+        aria-label="Previous match"
+        title="Previous match (Shift+Enter)"
+        disabled={matchCount === 0}
+      >
+        <ChevronUp size={11} />
+      </button>
+      <button
+        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0 disabled:opacity-50"
+        onClick={() => moveMatch(1)}
+        aria-label="Next match"
+        title="Next match (Enter)"
+        disabled={matchCount === 0}
+      >
+        <ChevronDown size={11} />
+      </button>
+      {bodyMode === 'pretty' && parsed?.ok && (
+        <button
+          className={`h-6 px-1.5 text-xs rounded-sm shrink-0 ${onlyMatches ? 'bg-muted text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+          aria-pressed={onlyMatches}
+          title="Show only the matching rows"
+          onClick={() => {
+            setOnlyMatches((v) => !v)
+            setActiveIndex(0)
+          }}
+        >
+          Only matches
+        </button>
+      )}
+      <button
+        className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
+        onClick={closeSearch}
+        aria-label="Close search"
+        title="Close search (Esc)"
+      >
+        <X size={11} />
+      </button>
+    </div>
+  ) : null
+
   return (
     <>
       {bodyMode === 'raw' || !body ? (
-        <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words">
-          {!body ? '(empty response)' : parsed?.ok ? renderHighlightedJson(body) : body}
-        </pre>
+        !body ? (
+          <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words">
+            (empty response)
+          </pre>
+        ) : (
+          <div ref={resultsRef} className="flex flex-col gap-1 flex-1 min-h-24">
+            {searchBar}
+            <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words">
+              {q ? (parsed?.ok ? renderHighlightedJson(body, q) : markMatches(body, q)) : (parsed?.ok ? renderHighlightedJson(body) : body)}
+            </pre>
+          </div>
+        )
       ) : parsed && parsed.ok ? (
-        <div className="flex flex-col gap-1 flex-1 min-h-24">
-          {searchOpen && (
-            <div className="flex items-center gap-1 shrink-0">
-              <input
-                ref={searchRef}
-                className="flex-1 h-6 text-xs bg-background border border-border rounded-sm px-2 placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
-                placeholder="Search response…"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape') {
-                    e.stopPropagation()
-                    closeSearch()
-                  }
-                }}
-                aria-label="Search response body"
-              />
-              <button
-                className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm shrink-0"
-                onClick={closeSearch}
-                aria-label="Close search"
-                title="Close search (Esc)"
-              >
-                <X size={11} />
-              </button>
-            </div>
-          )}
+        <div ref={resultsRef} className="flex flex-col gap-1 flex-1 min-h-24">
+          {searchBar}
           <ResponseTreeResult
             value={parsed.value}
             query={searchOpen ? deferredQuery : ''}
+            onlyMatches={onlyMatches}
             expandToken={expandToken}
             expandTarget={expandTarget}
             projectId={projectId}
@@ -201,6 +302,8 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
   value: unknown
   /** The deferred search text as typed; trimmed and lowercased here. */
   query: string
+  /** Whether non-matching branches are hidden (filtered). Defaults to true. */
+  onlyMatches?: boolean
   /** Depth up to which the tree auto-expands on mount: Infinity (everything open) for bodies up to
    * OPEN_ALL_LIMIT_BYTES, otherwise the default two levels. Forwarded to the root JsonTreeNode. */
   defaultOpenDepth?: number
@@ -208,9 +311,9 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
 
 /** Memoized so a keystroke's urgent render (which still carries the previous deferred
  * query) skips re-rendering the tree; only the deferred render with the new query does. */
-const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, ...treeProps }: ResponseTreeResultProps) {
+const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, onlyMatches = true, ...treeProps }: ResponseTreeResultProps) {
   const trimmedQuery = query.trim().toLowerCase()
-  if (trimmedQuery && !jsonValueMatchesQuery(value, undefined, trimmedQuery)) {
+  if (onlyMatches && trimmedQuery && !jsonValueMatchesQuery(value, undefined, trimmedQuery)) {
     return (
       <div className="py-4 text-center text-xs text-muted-foreground">
         No matches for &ldquo;{query}&rdquo;.
@@ -221,7 +324,7 @@ const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, ...t
     <div className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
       {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
           reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
-      <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} {...treeProps} />
+      <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} onlyMatches={onlyMatches} {...treeProps} />
     </div>
   )
 })
