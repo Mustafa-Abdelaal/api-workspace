@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { humanizeKey, isJsonContainer, LARGE_JSON_THRESHOLD_BYTES, parseJsonContainer } from '@/lib/readableJson'
+import { ResponseBodyView } from '@/components/response/ResponseBodyView'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 
 /**
@@ -128,16 +129,18 @@ interface JsonBlockProps {
   label: string
   /** Tailwind max-height class shared by both views. */
   maxHeightClassName?: string
+  /** When true, the block fills its parent (flex-1 min-h-0) and scrolls internally. */
+  fill?: boolean
 }
 
 /** A read-only body display that opens in the readable view, with the exact JSON one click away. */
-export function JsonBlock({ text, label, maxHeightClassName = 'max-h-32' }: JsonBlockProps) {
+export function JsonBlock({ text, label, maxHeightClassName = 'max-h-32', fill = false }: JsonBlockProps) {
   const parsed = useMemo(() => parseJsonContainer(text), [text])
   const isLarge = useMemo(() => new TextEncoder().encode(text).length > LARGE_JSON_THRESHOLD_BYTES, [text])
   const [mode, setMode] = useState<JsonViewMode>(isLarge ? 'json' : 'readable')
 
   const raw = (
-    <pre className={cn('font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto whitespace-pre-wrap break-all', maxHeightClassName)}>
+    <pre className={cn('font-mono text-xs text-foreground bg-muted/30 rounded p-2 whitespace-pre-wrap break-all', fill ? 'flex-1 min-h-0 overflow-auto' : cn('overflow-auto', maxHeightClassName))}>
       {text}
     </pre>
   )
@@ -145,12 +148,14 @@ export function JsonBlock({ text, label, maxHeightClassName = 'max-h-32' }: Json
   if (!parsed.ok) return raw
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className={cn('flex flex-col gap-1', fill && 'flex-1 min-h-0')}>
       <div className="flex justify-end">
         <JsonViewModeToggle mode={mode} onChange={setMode} label={label} />
       </div>
       {mode === 'readable' ? (
-        <ReadableJson value={parsed.value} className={cn('bg-muted/30 rounded p-2 overflow-auto', maxHeightClassName)} />
+        <div className={cn('flex flex-col overflow-hidden', fill ? 'flex-1 min-h-0' : maxHeightClassName)}>
+          <ResponseBodyView body={text} bodyMode="pretty" />
+        </div>
       ) : raw}
     </div>
   )

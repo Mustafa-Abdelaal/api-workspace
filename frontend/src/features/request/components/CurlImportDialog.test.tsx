@@ -297,8 +297,8 @@ describe('CurlImportDialog', () => {
 
     const toggle = await screen.findByRole('tablist', { name: 'Request body view' })
     expect(within(toggle).getByRole('tab', { name: 'Readable' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('Name')).toBeInTheDocument()
-    expect(screen.getByText('Yes')).toBeInTheDocument()
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"name":')).toBeInTheDocument()
     expect(screen.queryByText('{"name":"Alice","age":30,"active":true}')).not.toBeInTheDocument()
 
     fireEvent.click(within(toggle).getByRole('tab', { name: 'JSON' }))

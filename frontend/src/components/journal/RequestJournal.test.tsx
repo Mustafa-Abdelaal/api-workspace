@@ -114,8 +114,8 @@ describe('RequestJournal', () => {
 
     expect(screen.getByText('Request')).toBeInTheDocument()
     expect(screen.getByText('Response')).toBeInTheDocument()
-    // Opens in the readable view — the field label, not JSON syntax…
-    expect(screen.getByText('Data')).toHaveAttribute('title', 'data')
+    // Opens in the readable view — the tree, not labelled rows…
+    expect(screen.getByText((_, el) => el?.textContent === '"data":')).toBeInTheDocument()
     // …with the exact JSON one toggle away.
     await user.click(within(screen.getByRole('tablist', { name: 'Response body view' })).getByRole('tab', { name: 'JSON' }))
     expect(screen.getByText('{"data":[]}')).toBeInTheDocument()
@@ -450,5 +450,40 @@ describe('RequestJournal — endpoint scoping', () => {
       expect(screen.queryByRole('button', { name: 'Mine' })).not.toBeInTheDocument()
       expect(screen.queryByText('You')).not.toBeInTheDocument()
     })
+  })
+})
+
+describe('RequestJournal — fill behaviour', () => {
+  beforeEach(() => {
+    resetJournalStore()
+  })
+
+  it('shows the response as a tree and collapses the request in standalone mode', async () => {
+    useJournalStore.getState().addEntry(makeEntry({
+      request: { method: 'GET', url: 'https://api.example.com/users', headers: { 'Content-Type': 'application/json' }, body: null },
+      response: { status: 200, statusText: 'OK', headers: {}, body: '{"data":[]}', durationMs: 80 },
+    }))
+    const user = userEvent.setup()
+    renderWithProviders(<RequestJournal standalone />)
+
+    const rowButton = screen.getByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    expect(screen.queryByText('Content-Type')).not.toBeInTheDocument()
+  })
+
+  it('keeps the request open in the non-standalone list', async () => {
+    useJournalStore.getState().addEntry(makeEntry({
+      request: { method: 'GET', url: 'https://api.example.com/users', headers: { 'Content-Type': 'application/json' }, body: null },
+      response: { status: 200, statusText: 'OK', headers: {}, body: '{"data":[]}', durationMs: 80 },
+    }))
+    const user = userEvent.setup()
+    renderWithProviders(<RequestJournal defaultOpen />)
+
+    const rowButton = screen.getByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.getByText('Content-Type')).toBeInTheDocument()
   })
 })

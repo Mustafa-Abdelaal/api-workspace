@@ -299,3 +299,115 @@ describe('JournalRow — login name (ADR 039 §8)', () => {
     expect(screen.queryByTitle(/Sent with the login/)).not.toBeInTheDocument()
   })
 })
+
+describe('JournalRow — fill (History view)', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+  })
+
+  it('collapses the request to one line with the header count and keeps both actions', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-fill', endpoint_id: ENDPOINT_ID, kind: 'request', method: 'POST',
+            url: 'http://localhost:8000/api/auth/login',
+            request_headers: { 'Content-Type': 'application/json', 'X-Key': 'secret' },
+            request_body: '{"email":"a@b.com"}', response_status_code: 200,
+            response_headers: {}, response_body: '{"token":"abc"}', duration_ms: 55,
+            created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    const onOpenInTab = vi.fn()
+    const onLoadIntoRun = vi.fn()
+    const user = userEvent.setup()
+
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} onOpenInTab={onOpenInTab} onLoadIntoRun={onLoadIntoRun} />)
+
+    const rowButton = await screen.findByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    expect(screen.queryByText('Content-Type')).not.toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent?.replace(/\s+/g, ' ').trim() === 'Request · 2 headers')).toBeInTheDocument()
+    expect(screen.getByTitle('Open this request and its response in a new tab, without sending it')).toBeInTheDocument()
+    expect(screen.getByTitle("Copy this request's values into the endpoint's Run tab, replacing what is there")).toBeInTheDocument()
+
+    await user.click(screen.getByText((_, el) => el?.textContent?.replace(/\s+/g, ' ').trim() === 'Request · 2 headers'))
+    expect(screen.getByText('Content-Type')).toBeInTheDocument()
+  })
+
+  it('grows the opened row and reads the response as a tree', async () => {
+    mockServerHistory()
+    const user = userEvent.setup()
+
+    const { container } = renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+
+    const rowButton = await screen.findByRole('button', { expanded: false })
+    await user.click(rowButton)
+
+    const tree = screen.getByLabelText('Response tree')
+    expect(tree).toBeInTheDocument()
+    expect(container.querySelector('.min-h-80')).toBeInTheDocument()
+    // Every box between the row and the tree must stretch and be allowed to shrink,
+    // or the tree keeps its content height and spills over the rows below.
+    const stretching = (el: Element | null) => !!el?.classList.contains('flex-1') && el.classList.contains('min-h-0')
+    // The wrapper holding the status line and the tree is the link that was once missing.
+    let wrapper: Element | null = tree
+    while (wrapper && !wrapper.classList.contains('mt-1')) wrapper = wrapper.parentElement
+    expect(wrapper).not.toBeNull()
+    expect(stretching(wrapper)).toBe(true)
+    expect(stretching(wrapper?.parentElement ?? null)).toBe(true)
+  })
+
+  it('says "1 header" for a request with one header', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/history`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'hist-one', endpoint_id: ENDPOINT_ID, kind: 'request', method: 'GET',
+            url: 'http://localhost:8000/api/x',
+            request_headers: { Authorization: 'Bearer t' },
+            request_body: null, response_status_code: 200,
+            response_headers: {}, response_body: '{"ok":true}', duration_ms: 5,
+            created_at: '2025-01-01T12:00:00.000000Z',
+          }],
+        }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderWithProviders(<RequestJournal standalone endpointId={ENDPOINT_ID} />)
+    await user.click(await screen.findByRole('button', { expanded: false }))
+    expect(screen.getByRole('button', { name: 'Request · 1 header' })).toBeInTheDocument()
+  })
+})
+
+describe('JournalRow — without fill keeps the request open', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetJournalStore()
+  })
+
+  it('shows the request block immediately after expanding', async () => {
+    useJournalStore.getState().addEntry({
+      id: crypto.randomUUID(),
+      endpointName: null,
+      endpointId: null,
+      method: 'POST',
+      url: 'http://localhost:8000/api/auth/login',
+      status: 200,
+      durationMs: 55,
+      timestamp: new Date('2025-01-01T12:00:00Z').toISOString(),
+      request: { method: 'POST', url: 'http://localhost:8000/api/auth/login', headers: { 'Content-Type': 'application/json' }, body: '{"email":"a@b.com"}' },
+      response: { status: 200, statusText: 'OK', headers: {}, body: '{"token":"abc"}', durationMs: 55 },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<RequestJournal standalone={false} />)
+
+    await user.click(screen.getByRole('button', { name: 'Toggle history' }))
+    await user.click(screen.getByRole('button', { expanded: false }))
+
+    expect(screen.getByText('Content-Type')).toBeInTheDocument()
+  })
+})

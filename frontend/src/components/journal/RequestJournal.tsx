@@ -116,7 +116,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
             </button>
           )}
         </div>
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto flex flex-col">
           {scoped.length === 0 ? (
             <div className="flex flex-col items-center gap-2 py-8 px-3 text-center">
               <Clock size={20} className="text-muted-foreground" />
@@ -133,7 +133,7 @@ export function RequestJournal({ defaultOpen = false, standalone = false, endpoi
               </div>
             ) : (
               visible.map((entry) => (
-                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} onOpenInTab={onOpenInTab} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} />
+                <JournalRow key={entry.id} entry={entry} endpointId={endpointId} onLoadIntoRun={onLoadIntoRun} onOpenInTab={onOpenInTab} credentialKeys={credentialKeys} senderLabel={senderLabelFor(entry)} fill />
               ))
             )
           )}

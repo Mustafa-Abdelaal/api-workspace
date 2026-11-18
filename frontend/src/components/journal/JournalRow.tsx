@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowUpFromLine, Check, Copy, SquareArrowOutUpRight } from 'lucide-react'
+import { ArrowUpFromLine, Check, ChevronDown, ChevronRight, Copy, SquareArrowOutUpRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { JournalEntry } from '@/types/execution'
 import { statusColorClass, methodColorClass, formatTimestamp } from './journalUtils'
@@ -15,10 +15,13 @@ interface JournalRowProps {
   credentialKeys?: { headers: string[]; query: string[] }
   /** Name who sent it on the row; set once the endpoint's History holds more than one sender. */
   senderLabel?: string | null
+  /** When true, an opened row fills its area: request collapsed to one line, response fills. */
+  fill?: boolean
 }
 
-export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, credentialKeys, senderLabel }: JournalRowProps) {
+export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, credentialKeys, senderLabel, fill = false }: JournalRowProps) {
   const [expanded, setExpanded] = useState(false)
+  const [requestOpen, setRequestOpen] = useState(!fill)
   const [saveModalOpen, setSaveModalOpen] = useState(false)
   const [copied, setCopied] = useState(false)
   // An OAuth2 token exchange (ADR 026 §7) can't be loaded into the request or saved as
@@ -26,9 +29,11 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
   const isTokenRequest = entry.kind === 'oauth2_token'
   const canLoadIntoRun = !!onLoadIntoRun && !isTokenRequest
   const canSaveAsExample = !!endpointId && !isTokenRequest
+  const headerCount = Object.keys(entry.request.headers).length
+  const headerCountLabel = `${headerCount} ${headerCount === 1 ? 'header' : 'headers'}`
 
   return (
-    <div className="border-b border-border/40 last:border-0">
+    <div className={cn("border-b border-border/40 last:border-0", fill && expanded && "flex flex-col flex-1 min-h-80")}>
       <button
         className="w-full flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-muted/20 transition-colors text-left"
         onClick={() => setExpanded((v) => !v)}
@@ -75,12 +80,28 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
       </button>
 
       {expanded && (
-        <div className="px-3 pb-3 flex flex-col gap-2">
+        <div className={cn("px-3 pb-3 flex flex-col gap-2", fill && "flex-1 min-h-0")}>
           <div>
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
-                Request
-              </span>
+              {fill ? (
+                <button
+                  type="button"
+                  className="flex items-center gap-1 text-[10px] font-medium text-muted-foreground uppercase tracking-wide"
+                  onClick={(e) => { e.stopPropagation(); setRequestOpen((v) => !v) }}
+                  aria-expanded={requestOpen}
+                  aria-label={`Request${headerCount > 0 ? ` · ${headerCountLabel}` : ''}`}
+                >
+                  {requestOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
+                  Request
+                  {headerCount > 0 && (
+                    <span className="normal-case tracking-normal"> · {headerCountLabel}</span>
+                  )}
+                </button>
+              ) : (
+                <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
+                  Request
+                </span>
+              )}
               <div className="flex items-center gap-1.5">
                 {/* Open in new tab — hidden for token requests and when no handler is provided */}
                 {!isTokenRequest && onOpenInTab && (
@@ -105,6 +126,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                 )}
               </div>
             </div>
+            {(!fill || requestOpen) && (
             <div className="mt-1 flex flex-col gap-1">
               <div className="flex gap-2 text-xs font-mono">
                 <span className={methodColorClass(entry.request.method)}>{entry.request.method}</span>
@@ -124,9 +146,10 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
               )}
               {entry.request.body && <JsonBlock text={entry.request.body} label="Request body" />}
             </div>
+            )}
           </div>
 
-          <div>
+          <div className={cn(fill && "flex flex-col flex-1 min-h-0")}>
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide">
                 Response
@@ -158,7 +181,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                 )}
               </div>
             </div>
-            <div className="mt-1 flex flex-col gap-1">
+            <div className={cn("mt-1 flex flex-col gap-1", fill && "flex-1 min-h-0")}>
               <div className="flex items-center gap-2 text-xs font-mono">
                 <span className={statusColorClass(entry.response.status)}>
                   {entry.response.status === 0 ? 'Error' : entry.response.status}{' '}
@@ -166,7 +189,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                 </span>
                 <span className="text-muted-foreground">{entry.response.durationMs}ms</span>
               </div>
-              {entry.response.body && <JsonBlock text={entry.response.body} label="Response body" />}
+              {entry.response.body && <JsonBlock text={entry.response.body} label="Response body" fill={fill} />}
             </div>
           </div>
         </div>

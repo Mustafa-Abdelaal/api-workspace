@@ -72,12 +72,25 @@ describe('JsonBlock', () => {
     render(<JsonBlock text='{"user_id":"01J","active":true}' label="Response body" />)
     const toggle = screen.getByRole('tablist', { name: 'Response body view' })
     expect(within(toggle).getByRole('tab', { name: 'Readable' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByText('User ID')).toBeInTheDocument()
+    expect(screen.getByLabelText('Response tree')).toBeInTheDocument()
+    expect(screen.getByText((_, el) => el?.textContent === '"user_id":')).toBeInTheDocument()
 
     fireEvent.click(within(toggle).getByRole('tab', { name: 'JSON' }))
     expect(within(toggle).getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.queryByText('User ID')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Response tree')).not.toBeInTheDocument()
     expect(screen.getByText('{"user_id":"01J","active":true}')).toBeInTheDocument()
+  })
+
+  it('fills its area when fill is set', () => {
+    const { container } = render(<JsonBlock text='{"user_id":"01J"}' label="Response body" fill />)
+    const root = container.firstChild as HTMLElement
+    expect(root.className).toContain('flex-1')
+    expect(root.className).not.toContain('max-h-32')
+
+    const toggle = screen.getByRole('tablist', { name: 'Response body view' })
+    fireEvent.click(within(toggle).getByRole('tab', { name: 'JSON' }))
+    const pre = container.querySelector('pre') as HTMLElement
+    expect(pre.className).toContain('flex-1')
   })
 
   it('shows the body exactly as received in the JSON view, never re-serialized', () => {
