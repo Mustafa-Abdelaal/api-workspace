@@ -24,6 +24,11 @@ function renderTopBar() {
   return renderWithProviders(<TopBar />)
 }
 
+async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Account menu' }))
+  await screen.findByRole('menu')
+}
+
 describe('TopBar', () => {
   beforeEach(() => {
     vi.mocked(toast.success).mockClear()
@@ -44,14 +49,83 @@ describe('TopBar', () => {
     expect(screen.getByText('POSTBOY')).toBeInTheDocument()
   })
 
-  it('renders the user email when logged in', () => {
+  it('shows the user initial on the account menu and the email inside it', async () => {
+    const user = userEvent.setup()
     renderTopBar()
-    expect(screen.getByText(mockUser.email)).toBeInTheDocument()
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    expect(trigger).toHaveTextContent(mockUser.name.charAt(0).toUpperCase())
+    expect(screen.queryByText(mockUser.email)).not.toBeInTheDocument()
+    await user.click(trigger)
+    expect(await screen.findByText(mockUser.email)).toBeInTheDocument()
   })
 
-  it('renders the Log out button', () => {
+  it('lists Profile, Refresh all data, Toggle theme, Keyboard shortcuts and Log out under the account menu', async () => {
+    const user = userEvent.setup()
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument()
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitem', { name: 'Profile' })).toHaveAttribute('href', '/profile')
+    for (const name of ['Refresh all data', 'Toggle theme', 'Keyboard shortcuts', 'Log out']) {
+      expect(screen.getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+  })
+
+  it('opens the shortcuts reference from the account menu', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Keyboard shortcuts' }))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('still opens the shortcuts reference with the ? key', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await user.keyboard('?')
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('logs out from the account menu', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
+  })
+
+  it('asks before logging out when tabs have unsaved changes', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ saveStatus: { 'tab-1': 'unsaved' } })
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    expect(await screen.findByText(/has unsaved changes/i)).toBeInTheDocument()
+    expect(useAuthStore.getState().token).toBe('test-token')
+  })
+
+  // ── Labels and status dot ─────────────────────────────────────────────────
+
+  it('labels the variables button with the word Variables', () => {
+    renderTopBar()
+    expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toHaveTextContent('Variables')
+  })
+
+  it('hides the status dot once the backend and database are online', async () => {
+    server.use(http.get(`${API}/health`, () => HttpResponse.json({ status: 'ok', db: 'ok', timestamp: '2026-01-01T00:00:00.000000Z' })))
+    renderTopBar()
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Checking backend|Backend offline|Database warming up/ })).not.toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: 'Backend online' })).not.toBeInTheDocument()
+  })
+
+  it('shows the status dot while the database is still warming up', async () => {
+    renderTopBar()
+    expect(await screen.findByRole('button', { name: 'Database warming up — click for details' })).toBeInTheDocument()
+  })
+
+  it('shows the status dot when the backend cannot be reached', async () => {
+    server.use(http.get(`${API}/health`, () => HttpResponse.error()))
+    renderTopBar()
+    expect(await screen.findByRole('button', { name: 'Backend offline — click to retry' })).toBeInTheDocument()
   })
 
   it('renders the variables panel toggle button', () => {
@@ -59,26 +133,32 @@ describe('TopBar', () => {
     expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toBeInTheDocument()
   })
 
-  it('renders the theme toggle button', () => {
+  it('renders the theme toggle in the account menu', async () => {
+    const user = userEvent.setup()
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Toggle theme' })).toBeInTheDocument()
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitem', { name: 'Toggle theme' })).toBeInTheDocument()
   })
 
   // Icon-only buttons say what they do on hover — a first-time user can't read `{ }` or a sun.
-  it('tells the user what the theme and variables icon buttons do', () => {
+  it('tells the user what the theme item and variables button do', async () => {
+    const user = userEvent.setup()
     useUIStore.setState({ theme: 'dark' })
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to light theme')
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitem', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to light theme')
     expect(screen.getByRole('button', { name: 'Toggle variables panel' })).toHaveAttribute(
       'title',
       'Variables — global, project and environment values',
     )
   })
 
-  it('offers the dark theme from the light theme', () => {
+  it('offers the dark theme from the light theme', async () => {
+    const user = userEvent.setup()
     useUIStore.setState({ theme: 'light' })
     renderTopBar()
-    expect(screen.getByRole('button', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to dark theme')
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitem', { name: 'Toggle theme' })).toHaveAttribute('title', 'Switch to dark theme')
   })
 
   // ── Global search "Open shortcuts" Action wiring (2026-08-21 UX audit follow-up) ──
@@ -182,7 +262,8 @@ describe('TopBar', () => {
     document.documentElement.classList.add('dark')
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Toggle theme' }))
 
     expect(useUIStore.getState().theme).toBe('light')
     expect(document.documentElement.classList.contains('dark')).toBe(false)
@@ -194,7 +275,8 @@ describe('TopBar', () => {
     document.documentElement.classList.remove('dark')
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Toggle theme' }))
 
     expect(useUIStore.getState().theme).toBe('dark')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
@@ -205,24 +287,21 @@ describe('TopBar', () => {
     useUIStore.setState({ theme: 'dark' })
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Toggle theme' }))
 
     expect(localStorage.getItem('theme')).toBe('light')
   })
 
   // ── Refresh all ────────────────────────────────────────────────────────────
 
-  it('renders the refresh-all button', () => {
-    renderTopBar()
-    expect(screen.getByRole('button', { name: 'Refresh all data' })).toBeInTheDocument()
-  })
-
   it('invalidates every query when clicked, to recover from stale/partial-failure state', async () => {
     const user = userEvent.setup()
     const { queryClient } = renderTopBar()
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries')
 
-    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Refresh all data' }))
 
     await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith())
   })
@@ -231,7 +310,8 @@ describe('TopBar', () => {
     const user = userEvent.setup()
     renderTopBar()
 
-    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Refresh all data' }))
 
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Workspace data refreshed'))
     expect(toast.error).not.toHaveBeenCalled()
@@ -248,17 +328,19 @@ describe('TopBar', () => {
     const unsubscribe = failing.subscribe(() => {})
     await waitFor(() => expect(failing.getCurrentResult().isError).toBe(true))
 
-    await user.click(screen.getByRole('button', { name: 'Refresh all data' }))
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Refresh all data' }))
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('could not be refreshed')))
     expect(toast.success).not.toHaveBeenCalled()
     unsubscribe()
   })
 
-  it('disables the refresh button and spins its icon while refreshing', async () => {
+  it('disables the refresh item and spins its icon while refreshing', async () => {
     const user = userEvent.setup()
     renderTopBar()
-    const button = screen.getByRole('button', { name: 'Refresh all data' })
+    await openAccountMenu(user)
+    const button = screen.getByRole('menuitem', { name: 'Refresh all data' })
 
     await user.click(button)
 

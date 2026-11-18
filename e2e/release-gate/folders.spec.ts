@@ -19,7 +19,7 @@ test.describe('Folder creation', () => {
 
     // Reload after data creation so TanStack Query fetches everything fresh.
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
@@ -34,7 +34,7 @@ test.describe('Folder creation', () => {
     await createFolder(user.token, project.id, { name: childName, parentId: parent.id });
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
@@ -54,7 +54,7 @@ test.describe('Folder rename', () => {
     await createFolder(user.token, project.id, { name: folderName });
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
@@ -90,7 +90,7 @@ test.describe('Folder deletion', () => {
 
     // Reload after ALL data is created — project + folder + endpoint visible at once.
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
@@ -128,7 +128,7 @@ test.describe('Endpoint assignment to folder', () => {
     });
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
 
     await expandProject(page, project.name);
@@ -180,7 +180,7 @@ test.describe('Folder drag drop-band indicator', () => {
     await createFolder(user.token, project.id, { name: draggedName, order: 1 });
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
     await expandProject(page, project.name);
 

@@ -59,9 +59,11 @@ describe('WorkspacePage', () => {
     expect(screen.getByText('POSTBOY')).toBeInTheDocument()
   })
 
-  it('shows the user email in the top bar', () => {
+  it('shows the user email in the top bar account menu', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText(mockUser.email)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(await screen.findByText(mockUser.email)).toBeInTheDocument()
   })
 
   it('renders the Projects section header in the sidebar', () => {
@@ -277,12 +279,13 @@ describe('WorkspacePage', () => {
       routerProps: { initialEntries: ['/workspace'] },
     })
 
-    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
 
     await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
   })
 
-  it('shows "Logging out…" on the button while the logout request is in flight', async () => {
+  it('shows "Logging out…" on the account menu while the logout request is in flight', async () => {
     const user = userEvent.setup()
 
     // Use a controlled promise so we can verify the pending UI before resolving,
@@ -297,11 +300,11 @@ describe('WorkspacePage', () => {
     )
 
     renderWithProviders(<WorkspacePage />)
-    await user.click(screen.getByRole('button', { name: 'Log out' }))
+    await user.click(screen.getByRole('button', { name: 'Account menu' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Log out' }))
 
-    // Request is still pending — button should reflect the in-flight state
-    expect(screen.getByText('Logging out…')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeDisabled()
+    // Request is still pending — the account menu button reflects the in-flight state
+    expect(await screen.findByRole('button', { name: 'Logging out…' })).toBeDisabled()
 
     // Resolve the pending request so the test doesn't leave an open fetch
     resolveLogout()

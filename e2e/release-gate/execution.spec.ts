@@ -178,7 +178,7 @@ test('PUT request executes and shows response', async ({ projectPage: page, user
   });
   // Reload so TanStack Query picks up the newly created endpoint.
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -201,7 +201,7 @@ test('PATCH request executes and shows response', async ({ projectPage: page, us
     path: `${HTTPBIN}/patch`,
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -224,7 +224,7 @@ test('DELETE request executes and shows response', async ({ projectPage: page, u
     path: `${HTTPBIN}/delete`,
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
   const requests = collectRequests(page);
 
   await expandProject(page, project.name);
@@ -252,7 +252,7 @@ test('custom headers are included in the dispatched request', async ({
     path: `${HTTPBIN}/headers`,
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);

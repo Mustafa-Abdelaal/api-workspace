@@ -54,7 +54,7 @@ test.describe('Login', () => {
     const user = await registerUser();
     await loginViaUI(page, user.email, PASSWORD);
     await expect(page).toHaveURL(/\/workspace/);
-    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Account menu' })).toBeVisible();
   });
 
   test('wrong password shows error, stays on login', async ({ page }) => {

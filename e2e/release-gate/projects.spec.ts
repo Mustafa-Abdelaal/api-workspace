@@ -74,7 +74,7 @@ test.describe('Reload persistence', () => {
   test('selected project is shown after selecting it and refreshing', async ({ projectPage: page, project }) => {
     await selectProject(page, project.name);
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
     // The project list must still display the project
     await expect(

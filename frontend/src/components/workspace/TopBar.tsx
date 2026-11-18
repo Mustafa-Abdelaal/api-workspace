@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Download, Keyboard, Lock, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload } from 'lucide-react'
+import { Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload, User } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -352,15 +352,6 @@ export function TopBar() {
 
         {/* Zone 2: Tool actions */}
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => void handleRefreshAll()}
-            disabled={isRefreshing}
-            aria-label="Refresh all data"
-            title="Re-fetch all workspace data from the backend">
-            <RefreshCw size={14} className={cn(isRefreshing && 'animate-spin')} />
-          </Button>
-
           {/* Two adjacent icon-only buttons (Upload/Terminal) previously read as visually
               ambiguous at a first glance (both already had proper aria-label/title, so this
               was a scan-time issue, not an a11y one) — folded into one labeled dropdown,
@@ -395,15 +386,7 @@ export function TopBar() {
           </DropdownMenu>
 
           <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={toggleTheme}
-            aria-label="Toggle theme"
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
-            {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
-          </Button>
-
-          <Button variant="ghost" size="sm"
-            className="relative h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
+            className="relative h-6 px-1.5 gap-1 flex items-center justify-center text-muted-foreground hover:text-foreground"
             onClick={toggleGlobalVariablesPanel}
             aria-label={
               unresolvedVariables.length > 0
@@ -417,6 +400,7 @@ export function TopBar() {
                 : 'Variables — global, project and environment values'
             }>
             <Braces size={14} />
+            <span className="text-xs">Variables</span>
             {unresolvedVariables.length > 0 && (
               <span
                 className="absolute -top-1 -right-1 flex items-center justify-center min-w-3.5 h-3.5 px-0.5 rounded-full bg-amber-700 text-white text-[10px] font-medium leading-none"
@@ -427,34 +411,21 @@ export function TopBar() {
             )}
           </Button>
 
-          <Button variant="ghost" size="sm"
-            className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
-            onClick={() => setShortcutsOpen((o) => !o)}
-            aria-label="Keyboard shortcuts"
-            title="Keyboard shortcuts (?)">
-            <Keyboard size={14} />
-          </Button>
-
           <div className="relative">
-            <Button variant="ghost" size="sm"
-              className="h-6 w-6 p-0 flex items-center justify-center"
-              onClick={() => backendOnline && !dbOnline
-                ? setColdStartOpen((o) => !o)
-                : backendOnline && dbOnline
-                  ? setColdStartOpen((o) => !o)
-                  : retryHealth()
-              }
-              title={healthTitle}
-              aria-label={healthTitle}>
-              <span className={cn(
-                'w-1.5 h-1.5 rounded-full',
-                backendOnline && dbOnline
-                  ? 'bg-green-400'
-                  : backendOnline
-                    ? 'bg-amber-400'
-                    : 'bg-red-500',
-              )} />
-            </Button>
+            {/* The dot only shows when the server cannot be reached: a green dot beside every
+                action said nothing a working app needs to say (UX-top-bar-labels). */}
+            {!(backendOnline && dbOnline) && (
+              <Button variant="ghost" size="sm"
+                className="h-6 w-6 p-0 flex items-center justify-center"
+                onClick={() => backendOnline ? setColdStartOpen((o) => !o) : retryHealth()}
+                title={healthTitle}
+                aria-label={healthTitle}>
+                <span className={cn(
+                  'w-1.5 h-1.5 rounded-full',
+                  backendOnline ? 'bg-amber-400' : 'bg-red-500',
+                )} />
+              </Button>
+            )}
             {coldStartOpen && (
               <ColdStartPanel
                 backendOnline={backendOnline}
@@ -480,19 +451,50 @@ export function TopBar() {
             </Link>
           )}
           {user && (
-            <Link
-              to="/profile"
-              className="text-xs text-muted-foreground truncate max-w-45 hover:text-foreground transition-colors"
-              title="Profile"
-            >
-              {user.email}
-            </Link>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={isPending}
+                className="h-6 px-1 flex items-center gap-0.5 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+                aria-label={isPending ? 'Logging out…' : 'Account menu'}
+                title={user.email}>
+                <span className="flex size-5 items-center justify-center rounded-full bg-primary/15 text-[11px] font-semibold uppercase text-foreground" aria-hidden="true">
+                  {(user.name || user.email).trim().charAt(0)}
+                </span>
+                <ChevronDown size={10} />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[200px]">
+                <div className="px-2 py-1.5 text-xs text-muted-foreground truncate max-w-60">{user.email}</div>
+                <DropdownMenuItem render={<Link to="/profile" />} className="text-xs gap-2">
+                  <User size={12} className="shrink-0" />
+                  Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  closeOnClick={false}
+                  onClick={() => void handleRefreshAll()}
+                  disabled={isRefreshing}
+                  className="text-xs gap-2"
+                  title="Re-fetch all workspace data from the backend">
+                  <RefreshCw size={12} className={cn('shrink-0', isRefreshing && 'animate-spin')} />
+                  Refresh all data
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={toggleTheme}
+                  className="text-xs gap-2"
+                  title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}>
+                  {theme === 'dark' ? <Sun size={12} className="shrink-0" /> : <Moon size={12} className="shrink-0" />}
+                  Toggle theme
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setShortcutsOpen((o) => !o)} className="text-xs gap-2" title="Keyboard shortcuts (?)">
+                  <Keyboard size={12} className="shrink-0" />
+                  Keyboard shortcuts
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => logout()} disabled={isPending} className="text-xs gap-2">
+                  <LogOut size={12} className="shrink-0" />
+                  Log out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
-          <Button variant="ghost" size="sm"
-            className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => logout()} disabled={isPending} aria-label="Log out">
-            {isPending ? 'Logging out…' : 'Log out'}
-          </Button>
         </div>
       </header>
 

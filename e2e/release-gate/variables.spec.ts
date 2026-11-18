@@ -68,7 +68,7 @@ test.describe('Project variables', () => {
     await createEnvironmentVariable(user.token, env.id, 'project_key', 'project_value');
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await selectProject(page, project.name);
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
@@ -91,7 +91,7 @@ test.describe('Project variables', () => {
     await createEnvironmentVariable(user.token, env.id, 'persist_key', 'persist_value');
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await selectProject(page, project.name);
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');
@@ -99,7 +99,7 @@ test.describe('Project variables', () => {
     await expect(page.locator('input[value="persist_key"]')).toBeVisible();
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await selectProject(page, project.name);
     await openVariablesPanel(page);
     await switchVariableTab(page, 'Project');

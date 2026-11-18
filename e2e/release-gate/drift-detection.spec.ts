@@ -87,7 +87,7 @@ test('type mismatch triggers a drift warning', async ({
   await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
@@ -129,7 +129,7 @@ test('enum breach triggers a drift warning', async ({
   await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);
@@ -173,7 +173,7 @@ test('valid payload matching schema shows no drift warnings', async ({
   await linkResourceToEndpoint(user.token, ep.id, resource.id, { wrapped: false });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
   await expandProject(page, project.name);
   await openEndpoint(page, ep.method, ep.path);

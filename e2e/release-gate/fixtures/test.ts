@@ -36,7 +36,7 @@ export async function injectAuth(
 }
 
 async function waitForWorkspace(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+  await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 }
 
 // ── Fixture interface ─────────────────────────────────────────────────────────

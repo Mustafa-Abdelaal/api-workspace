@@ -72,7 +72,7 @@ test.describe('Run view request/response split', () => {
     const dragged = await paneHeights(page);
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await expandProject(page, project.name);
     await openEndpoint(page, endpoint.method, endpoint.path);
     const reloaded = await paneHeights(page);

@@ -135,7 +135,7 @@ test.describe('Active environment restoration', () => {
 
     // Reload the page
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     // selectedProjectId is not persisted — re-select the project so the env context loads
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
     await selectProject(page, project.name);
@@ -162,7 +162,7 @@ test.describe('Active environment restoration', () => {
     await expect(page.getByLabel('Active environment')).toContainText(envName);
 
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
     await selectProject(page, project.name);
 
@@ -229,7 +229,7 @@ test.describe('Environment persistence across navigation', () => {
     await page.getByRole('link', { name: 'Back to workspace' }).waitFor({ state: 'visible' });
 
     await page.goto('/workspace');
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     await page
       .getByRole('button', { name: `Select project ${project.name}` })
       .waitFor({ state: 'visible', timeout: 10_000 });

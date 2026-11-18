@@ -177,7 +177,7 @@ test.describe('Chaining lifecycle', () => {
 
     // Reload once so TanStack Query fetches both endpoints before any interaction.
     await page.reload();
-    await page.getByRole('button', { name: 'Log out' }).waitFor({ state: 'visible' });
+    await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
 
     await expandProject(page, project.name);
     await openEndpoint(page, loginEndpoint.method, loginEndpoint.path);
