@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
-import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from './endpointDraftDiff'
+import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState, schemaSeedBody, schemaSeedBaseline } from './endpointDraftDiff'
 import { parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import type { Endpoint } from '@/types/endpoint'
+import type { Field } from '@/types/field'
 
 function makeEndpoint(overrides: Partial<Endpoint> = {}): Endpoint {
   return {
@@ -282,6 +283,48 @@ describe('endpointDraftDiff', () => {
     })
     const savedWs = savedFormStateFromEndpoint(endpointWs)
     expect(diffEndpointFormState(currentWs, savedWs).map((c) => c.field)).toEqual(['body'])
+  })
+
+  // A new POST endpoint linked to a request schema: no saved body, and the Body Form fills its rows
+  // from the schema's fields on first open. That fill is the opening state, not an edit.
+  it('shows no diff for a no-body endpoint whose Form holds its request schema fill', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'inherit', body: null, body_mode: null })
+    const fields = [
+      { id: 'f1', name: 'email', default_value: null },
+      { id: 'f2', name: 'role', default_value: 'user' },
+    ] as Field[]
+    const seedBody = schemaSeedBody(fields)
+    expect(JSON.parse(seedBody)).toEqual({ email: '', role: 'user' })
+    const rows = parseJsonBodyToFormRows(seedBody) ?? []
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: rows,
+    })
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint, 'form', seedBody))).toEqual([])
+    // Without the fill known, the same rows would read as an edit.
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint, 'form')).map((c) => c.field)).toEqual(['body'])
+    // A changed value is still an edit.
+    const edited = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: rows.map((r) => (r.key === 'email' ? { ...r, value: 'a@b.c' } : r)),
+    })
+    expect(diffEndpointFormState(edited, savedFormStateFromEndpoint(endpoint, 'form', seedBody)).map((c) => c.field)).toEqual(['body'])
+  })
+
+  it('keeps a Form with every filled-in row switched off clean, so Save can clear it', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: null, body_mode: null })
+    const fields = [{ id: 'f1', name: 'email', default_value: null }] as Field[]
+    const rows = (parseJsonBodyToFormRows(schemaSeedBody(fields)) ?? []).map((r) => ({ ...r, enabled: false }))
+    const seed = schemaSeedBaseline(fields, rows)
+    expect(seed).toBeUndefined()
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: rows,
+    })
+    expect(diffEndpointFormState(current, savedFormStateFromEndpoint(endpoint, 'form', seed))).toEqual([])
   })
 
   it('reports a body change when a value changes type (string to number)', () => {

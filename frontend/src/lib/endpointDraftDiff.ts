@@ -11,6 +11,7 @@ import type {
 } from '@/types/endpoint'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { FormBodyRow, RequestDraft } from '@/types/request'
+import type { Field } from '@/types/field'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
 import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
 import { teamFormRows } from '@/lib/contractSampleRows'
@@ -116,13 +117,27 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
   }
 }
 
+/** The body a Form that opens empty on an endpoint linked to a request schema (DTO) holds: one row per
+ *  schema field with its default (`setBodyMode`'s seeding), as Form writes it. */
+export function schemaSeedBody(fields: Field[]): string {
+  return serializeFormRowsToJson(fields.map((f) => ({ id: f.id, key: f.name, value: f.default_value ?? '', enabled: true })))
+}
+
+/** The seed body to pass as the saved side, or `undefined` while the tab's rows send no body (none yet, or all
+ *  switched off / keyless): a body-less tab equals the endpoint's empty saved body, and Save writes exactly that. */
+export function schemaSeedBaseline(fields: Field[], formRows: FormBodyRow[] | undefined): string | undefined {
+  return formRows && serializeFormRowsToJson(formRows) ? schemaSeedBody(fields) : undefined
+}
+
 /** "What's currently persisted on the server," read directly off the endpoint —
  *  the reference/baseline side of the dirty diff. It reflects the endpoint's own
  *  columns verbatim, except a body saved as Raw that the tab opened in Form
  *  (`openingBodyMode`): that baseline is the body as Form writes it, so opening it isn't
  *  an unsaved change — while a tab the user switched back to Raw compares verbatim, so
- *  saving from Raw isn't one either. */
-export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?: EndpointBodyMode): EndpointFormState {
+ *  saving from Raw isn't one either. An endpoint that saved no body opens its Form filled from its
+ *  request schema; `seedBody` (`schemaSeedBody`, given once the tab's rows hold that fill) is then the
+ *  body it opens with, so opening a new endpoint isn't an unsaved change either. */
+export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?: EndpointBodyMode, seedBody?: string): EndpointFormState {
   const authConfig = normalizeAuthConfig(endpoint.auth_type, endpoint.auth_config)
   // A tab already on Raw compares verbatim, unless Raw is where the saved body opens (the rows can't hold it).
   const opened = currentBodyMode !== 'raw' || openingBodyMode(endpoint.body_mode, endpoint.body) === 'raw'
@@ -134,7 +149,7 @@ export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?:
     headers: (endpoint.headers ?? []).map(({ key, value, enabled }) => ({ key: key ?? '', value: value ?? '', enabled: enabled ?? true })),
     authType: endpoint.auth_type,
     authConfig,
-    body: opened ? openingBody(endpoint.body_mode, endpoint.body) : endpoint.body ?? '',
+    body: opened ? (endpoint.body ? openingBody(endpoint.body_mode, endpoint.body) : seedBody ?? '') : endpoint.body ?? '',
     bodyMode: (opened ? openingBodyMode(endpoint.body_mode, endpoint.body) : endpoint.body_mode) ?? 'form',
     chainRules: normalizeChainRules(endpoint.chain_rules),
   }

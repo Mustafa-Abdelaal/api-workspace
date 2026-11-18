@@ -41,7 +41,7 @@ import { NotSavedHint } from './NotSavedHint'
 import { pickPathParams } from '@/lib/urlTokens'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { openingBodyMode } from '@/lib/serializeBody'
-import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState } from '@/lib/endpointDraftDiff'
+import { buildCurrentFormState, savedFormStateFromEndpoint, diffEndpointFormState, schemaSeedBaseline } from '@/lib/endpointDraftDiff'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import { ResponseViewer } from '@/components/response/ResponseViewer'
 import { ResponseSideMenu } from '@/components/response/ResponseSideMenu'
@@ -197,9 +197,11 @@ export function RequestPanel({
         chainRules: chainRulesDraft,
         sourceManaged: keepsSourceFields,
       }),
-      savedFormStateFromEndpoint(endpoint, bodyModeDraft),
+      // The Body Form fills itself from the request schema on a first open (BodyEditor); a source-managed
+      // endpoint's Form shows the contract's samples instead, which are never saved.
+      savedFormStateFromEndpoint(endpoint, bodyModeDraft, keepsSourceFields ? undefined : schemaSeedBaseline(dtoFields ?? [], formRowsDraft)),
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft, keepsSourceFields])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft, keepsSourceFields, dtoFields])
 
   // Send uses the auth the Auth tab shows, unsaved edits included — like the URL, params
   // and headers. The draft's config may carry a stale `type` after a type switch;
