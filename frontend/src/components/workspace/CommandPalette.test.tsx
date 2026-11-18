@@ -512,6 +512,7 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'new request')
     await user.click(await screen.findByRole('button', { name: /new request/i }))
     expect(useUIStore.getState().activeTabId).toBe('scratchpad')
+    expect(useUIStore.getState().pendingUrlBarFocusTabId).toBe('scratchpad')
   })
 
   it('New endpoint and New folder appear only with an editable project open, and bump their requests', async () => {

@@ -268,6 +268,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       // The request tab's cursor lands in the URL bar; closing the palette must not steal it back.
       skipFocusReturnRef.current = true
       openScratchpad()
+      setPendingUrlBarFocusTabId('scratchpad')
     }
     else if (actionId === 'new-endpoint') triggerNewEndpoint()
     else if (actionId === 'new-folder') {

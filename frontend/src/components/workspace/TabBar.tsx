@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DndContext, PointerSensor, type Announcements, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { BookOpen, ChevronDown, History, Settings, Terminal, X, Zap } from 'lucide-react'
+import { BookOpen, ChevronDown, History, Plus, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -450,12 +450,16 @@ function HistoryTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
 }
 
 function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
+  // Several openers pass no label, so the title is always the project's own name; the label (then
+  // "Project Settings") only stands in while the project list loads.
+  const { data: projects } = useProjectList()
+  const title = projects?.find((p) => p.id === tab.projectId)?.name ?? tab.label ?? 'Project Settings'
   return (
     <TabShell
       closeButton={
         <TabCloseButton
           tabId={tab.id}
-          label={tab.label ?? 'Project Settings'}
+          label={title}
           onClose={onClose}
           className={cn(TAB_CLOSE_BUTTON_CLASS, isActive && 'opacity-100')}
         />
@@ -477,7 +481,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
         <Settings size={11} className="shrink-0 text-muted-foreground" />
-        <span className="max-w-32 truncate" title={tab.label ?? 'Project Settings'}>{tab.label ?? 'Project Settings'}</span>
+        <span className="max-w-32 truncate" title={title}>{title}</span>
       </div>
     </TabShell>
   )
@@ -681,7 +685,7 @@ function OverflowTabRow({ tab, isActive, projectName, onActivate, onClose }: Ove
   let label = 'Loading…'
   if (tab.type === 'project') {
     icon = <Settings size={11} className="shrink-0 text-muted-foreground" />
-    label = tab.label ?? 'Project Settings'
+    label = projectName ?? tab.label ?? 'Project Settings'
   } else if (tab.type === 'scratchpad') {
     icon = <Terminal size={11} className="shrink-0 text-muted-foreground" />
     label = 'Scratchpad'
@@ -768,7 +772,7 @@ function TabOverflowMenu({
     if (!q) return openTabs
     return openTabs.filter((tab) => {
       if (tab.type === 'scratchpad') return 'scratchpad'.includes(q)
-      if (tab.type === 'project') return (tab.label ?? 'project settings').toLowerCase().includes(q)
+      if (tab.type === 'project') return (projectNameById.get(tab.projectId) ?? tab.label ?? 'project settings').toLowerCase().includes(q)
       if (tab.type === 'scenario') {
         const cachedSuites = queryClient.getQueryData<ScenarioSuite[]>(scenarioSuitesQueryKey(tab.projectId))
         const suite = cachedSuites?.find((s) => s.id === tab.id)
@@ -922,6 +926,8 @@ export function TabBar() {
   const clearDraft = useUIStore((s) => s.clearDraft)
   const discardScenarioDraft = useUIStore((s) => s.discardScenarioDraft)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
+  const openScratchpad = useUIStore((s) => s.openScratchpad)
+  const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const sidebarWidth = useUIStore((s) => s.sidebarWidth)
   const saveStatusByTab = useUIStore((s) => s.saveStatus)
   const reorderTabs = useUIStore((s) => s.reorderTabs)
@@ -1061,7 +1067,7 @@ export function TabBar() {
 
   return (
     <div className="h-9 shrink-0 border-b border-border bg-muted/50 flex items-stretch">
-      <div className="relative h-full min-w-0 flex-1">
+      <div className="relative h-full min-w-0 flex-initial">
         <div
           ref={scrollRef}
           className="h-full flex items-end gap-0.5 px-1.5 overflow-x-auto overflow-y-hidden"
@@ -1113,6 +1119,22 @@ export function TabBar() {
             className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-muted/80 to-transparent dark:from-background/90"
           />
         )}
+      </div>
+      <div className="shrink-0 self-center px-1">
+        <Tooltip>
+          <TooltipTrigger
+            aria-label="New request"
+            className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-muted hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => {
+              openScratchpad()
+              // The cursor lands in the address field, also when the tab was already open.
+              setPendingUrlBarFocusTabId('scratchpad')
+            }}
+          >
+            <Plus size={14} />
+          </TooltipTrigger>
+          <TooltipContent side="bottom">New request</TooltipContent>
+        </Tooltip>
       </div>
       {isOverflowing && (
         <TabOverflowMenu
