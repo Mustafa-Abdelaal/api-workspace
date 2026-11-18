@@ -119,6 +119,7 @@ export function HistoryAuthPanel({ tab, endpoint, auth }: HistoryAuthPanelProps)
           projectId={tab.projectId}
           tabId={tab.id}
           allowedTypes={OWN_TOKEN_TYPES}
+          savesToEndpoint={false}
         />
       )}
     </div>

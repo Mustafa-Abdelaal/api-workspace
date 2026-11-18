@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label'
 import { AlertTriangle } from 'lucide-react'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
+import { SharedSecretField } from './SharedSecretField'
 import { OAuth2AuthFields } from './OAuth2AuthFields'
 import { InheritedLoginMenu } from './InheritedLoginMenu'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -38,9 +39,13 @@ interface AuthPanelProps {
   inheritedAreaId?: string | null
   /** Only these auth types are offered (a History tab's own token has no use for Inherit or No Auth). */
   allowedTypes?: EndpointAuthType[]
+  /** `false` when the panel edits a tab-only token that is never saved on the endpoint
+   *  (a History tab's own token): a literal is shown plainly, without the mask and the
+   *  Move to my variable action. Defaults to true. */
+  savesToEndpoint?: boolean
 }
 
-export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null, inheritedAreaId = null, allowedTypes }: AuthPanelProps) {
+export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false, projectDefaultAuthType, inheritedLabel: inheritedFrom = null, inheritedAreaId = null, allowedTypes, savesToEndpoint = true }: AuthPanelProps) {
   // Seeded by RequestPanel's initDraft at tab-open (2026-08-30 auto-save removal) —
   // lifted out of local state (unlike the pre-existing pattern this replaced) so an
   // edit survives switching away from the Auth sub-tab, which unmounts this component,
@@ -110,14 +115,28 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
       {authType === 'bearer' && (
         <div className="flex flex-col gap-1.5">
           <Label className="text-xs text-muted-foreground">Token</Label>
-          <VariableInput
-            className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
-            placeholder="{{access_token}} or paste literal token"
-            value={config.token ?? ''}
-            onChange={(v) => patch({ token: v || undefined })}
-            suggestions={suggestions}
-            aria-label="Bearer token"
-          />
+          {savesToEndpoint ? (
+            <SharedSecretField
+              key={tabId}
+              projectId={projectId}
+              value={config.token ?? ''}
+              onChange={(v) => patch({ token: v || undefined })}
+              suggestions={suggestions}
+              label="Bearer token"
+              nameBase="bearer_token"
+              placeholder="{{access_token}} or paste literal token"
+              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+            />
+          ) : (
+            <VariableInput
+              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              placeholder="{{access_token}} or paste literal token"
+              value={config.token ?? ''}
+              onChange={(v) => patch({ token: v || undefined })}
+              suggestions={suggestions}
+              aria-label="Bearer token"
+            />
+          )}
           <p className="text-[10px] text-muted-foreground">
             Appends <code className="font-mono">Authorization: Bearer &lt;value&gt;</code> to every request. Use <code className="font-mono">{'{{variable}}'}</code> to reference an environment variable.
           </p>
@@ -153,14 +172,28 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
           </div>
           <div className="flex flex-col gap-1.5">
             <Label className="text-xs text-muted-foreground">Password</Label>
-            <VariableInput
-              className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
-              placeholder="{{password}} or literal value"
-              value={config.password ?? ''}
-              onChange={(v) => patch({ password: v || undefined })}
-              suggestions={suggestions}
-              aria-label="Basic auth password"
-            />
+            {savesToEndpoint ? (
+              <SharedSecretField
+                key={tabId}
+                projectId={projectId}
+                value={config.password ?? ''}
+                onChange={(v) => patch({ password: v || undefined })}
+                suggestions={suggestions}
+                label="Basic auth password"
+                nameBase="basic_password"
+                placeholder="{{password}} or literal value"
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+              />
+            ) : (
+              <VariableInput
+                className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
+                placeholder="{{password}} or literal value"
+                value={config.password ?? ''}
+                onChange={(v) => patch({ password: v || undefined })}
+                suggestions={suggestions}
+                aria-label="Basic auth password"
+              />
+            )}
           </div>
           <p className="text-[10px] text-muted-foreground">
             Base64-encodes username:password and sends as <code className="font-mono">Authorization: Basic &lt;encoded&gt;</code>.

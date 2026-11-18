@@ -1,11 +1,11 @@
 import { beforeEach, describe, it, expect } from 'vitest'
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { server } from '@/test/server'
-import { authAreasHandler, makeAuthArea, makeAuthLogin, mockUser, mockEndpoints } from '@/test/handlers'
+import { authAreasHandler, makeAuthArea, makeAuthLogin, mockUser, mockEndpoints, mockVariableOverrides } from '@/test/handlers'
 import { AuthPanel } from './AuthPanel'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -238,6 +238,82 @@ describe('AuthPanel', () => {
     expect(screen.getByRole('combobox', { name: 'Basic auth password' })).toBeInTheDocument()
   })
 
+  // ── Masked literal tokens (UX-pasted-token-warning) ──────────────────────────
+
+  it('masks a literal Bearer token and offers Move to my variable', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'bearer', auth_config: { type: 'bearer', token: 'abc123' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+      />,
+    )
+    expect(screen.queryByText('abc123')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Bearer token' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move to my variable' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Everyone on this project can read this' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Move to my variable' }))
+
+    await waitFor(() =>
+      expect(
+        mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id })),
+      ).toEqual([{ key: 'bearer_token', value: 'abc123', environment_id: null }]),
+    )
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('{{bearer_token}}'),
+    )
+    expect(useUIStore.getState().authDrafts[TAB_ID]?.config.token).toBe('{{bearer_token}}')
+  })
+
+  it('masks a literal Basic password the same way', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'basic', auth_config: { type: 'basic', username: 'alice', password: 's3cret' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+      />,
+    )
+    expect(screen.getByRole('combobox', { name: 'Basic auth username' })).toHaveValue('alice')
+    expect(screen.queryByText('s3cret')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Move to my variable' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Move to my variable' }))
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: 'Basic auth password' })).toHaveValue('{{basic_password}}'),
+    )
+    await waitFor(() =>
+      expect(
+        mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id })),
+      ).toEqual([{ key: 'basic_password', value: 's3cret', environment_id: null }]),
+    )
+  })
+
+  // Guards behaviour the change must keep: a tab-only token (History own token, savesToEndpoint=false)
+  // is never masked and never offered Move. Nothing about savesToEndpoint=false existed before the
+  // change, so this test passes either way — it is exempt from "must fail without the change" and
+  // exists only to prevent a later refactor from masking the History field by mistake.
+  it('shows a literal token plainly when the panel does not save to the endpoint', () => {
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'bearer', auth_config: { type: 'bearer', token: 'abc123' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+        savesToEndpoint={false}
+      />,
+    )
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('abc123')
+    expect(screen.queryByRole('button', { name: 'Move to my variable' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Everyone on this project can read this' }),
+    ).not.toBeInTheDocument()
+  })
+
   // ── Auth draft reporting ─────────────────────────────────────────────────────
   // The unsaved-changes dot is now derived centrally by RequestPanel from a
   // draft-vs-saved diff (lib/endpointDraftDiff.ts) rather than flagged here — this
@@ -277,10 +353,11 @@ describe('AuthPanel', () => {
     unmount()
 
     // Simulates switching back — a fresh mount for the same tab, same (still
-    // server-unchanged) endpoint prop.
+    // server-unchanged) endpoint prop. The literal token reopens masked.
     renderWithProviders(<AuthPanel endpoint={endpoint} projectId={PROJECT_ID} tabId={TAB_ID} />)
 
     expect(screen.getByRole('button', { name: 'Bearer Token' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(screen.getByRole('button', { name: 'Show bearer token' }))
     expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('my-literal-token')
   })
 })
