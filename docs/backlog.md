@@ -21,7 +21,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Status:** SHIPPED 2026-11-15 as one commit (ADR 023 §3.2 and §3.7). Built as the Brief says, with these choices: a failed attempt on either tab shakes the card (the Token tab too); the success light is plain DOM in `lib/loginLight.ts` so it outlives the login page, and the sign-in request stays pending until the screen is covered.
 Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale-only disc pulse while signing in, the owner's reference shake on a wrong password; on success the disc opens like a garage-door eyelid onto the light that covers the screen and fades onto the workspace; the theme switch grows the new scene as a circle out of the disc with View Transitions. All three live on `AuthLayout.tsx` and `BrandDisc.tsx`. Follow `LOGIN-STAGE-MOTION`'s Brief. (Slices d, e and f stay one each: the scenery and the Sharingan are each large, and the tumbleweeds roll across the dune slots the scenery adds.)
 
-### BUNDLE-postman-credential-leaks Postman export and import stop leaking credentials
+### BUNDLE-postman-credential-leaks Postman export and import stop leaking credentials — **SHIPPED 2026-11-16** (`aed89f17`; `UX-export-literal-bearer-token` and `UX-import-example-masking` with it)
 `UX-export-literal-bearer-token` (a Bearer token typed into an endpoint's auth goes into the export in clear with both credential switches off), then `UX-import-example-masking` (examples from a plain Postman import keep literal `Authorization`, `Cookie` and passwords). P0. Reviewer required (credentials and masking).
 
 ### BUNDLE-response-body The response body keeps your place and reads denser
@@ -30,10 +30,10 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 ### BUNDLE-response-header The response header in one row, with a next step on a 401
 `UX-response-header-one-row` (five rows of controls before the first JSON line become one; search as an icon), then `UX-401-add-auth-button` (a 401 on an endpoint with no auth offers **Add auth**, in a History tab too).
 
-### BUNDLE-history-reading One JSON tree everywhere, and an opened History row fills its area
+### BUNDLE-history-reading One JSON tree everywhere, and an opened History row fills its area — **SHIPPED 2026-11-16** (`0a03ba6b`; `UX-readable-json-matches-tree` and `UX-history-row-fills-space` with it)
 `UX-readable-json-matches-tree`, then `UX-history-row-fills-space`.
 
-### BUNDLE-history-followups History follow-ups
+### BUNDLE-history-followups History follow-ups — **SHIPPED 2026-11-16** (`8ddea221`; `UX-history-tab-raw-body-inline-diff` and `UX-masked-header-echo-in-body` with it)
 `UX-history-tab-raw-body-inline-diff` (an inline diff for raw bodies on the Recorded view), `UX-masked-header-echo-in-body` (a masked request header's value echoed in the response stays readable). Reviewer required (masking).
 
 ### BUNDLE-synced-run-view The synced endpoint's Run view in plain words, with a base URL you can type
@@ -46,7 +46,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 **SHIPPED 2026-11-16** (`64d2ddbd`), both parts.
 `UX-sync-enrich-unmatched-step`, `UX-sync-enrich-script-rules`.
 
-### BUNDLE-empty-workspace The empty workspace screen
+### BUNDLE-empty-workspace The empty workspace screen — **SHIPPED 2026-11-16** (`d12405a0`; `UX-empty-states-pattern` and `UX-empty-screen-dead-cards` with it; the Contract empty state stays `UX-contract-empty-state-words`; `UX-postman-first-run-import` is settled by the Import card)
 `UX-empty-states-pattern` (one empty-state pattern), `UX-empty-screen-dead-cards` (a view-only member's New Endpoint card does nothing).
 
 ### BUNDLE-tabs New request "+", and one Settings tab per project
@@ -61,7 +61,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 ### BUNDLE-address-bar The address bar and Enter
 `UX-urlbar-ctrl-l-steals-focus`, `UX-enter-sends-with-empty-variable-hint` (Enter must not send while the `{{` popup is only a hint).
 
-### BUNDLE-logins Login menu and login hints
+### BUNDLE-logins Login menu and login hints — **SHIPPED 2026-11-16** (`bc1ece94`; `UX-login-menu-heading`, `UX-summary-card-light-links`, `UX-token-pointer-when-configured` and `UX-login-delete-step-count` with it)
 `UX-login-menu-heading`, `UX-summary-card-light-links` (names look like links in the light theme), `UX-token-pointer-when-configured` (names the area's login, ADR 039), `UX-login-delete-step-count`.
 
 ### BUNDLE-summary-card Summary card follow-ups
@@ -845,7 +845,7 @@ Conflicts with "No programmable assertion DSL — structured rules, never free-t
 
 Blind testers failed or detoured on these; the full text is in [findings](audits/2026-10-22-ux-audit-tasks-core/findings.md). S and M ones also have a queue row.
 
-### ⚑ Requests can't be moved into a folder without dragging (UX-endpoint-move-no-visible) — **SHIPPED 2026-10-22 (ba8f98a), option A; B (tree multi-select with bulk Move to…, M) ⚑ promoted 2026-11-14 with the whole queue**
+### ⚑ Requests can't be moved into a folder without dragging (UX-endpoint-move-no-visible) — **SHIPPED 2026-10-22 (ba8f98a), option A; B (tree multi-select with bulk Move to…) SHIPPED 2026-11-16 (`918d6963`)**
 **Found:** 2026-10-22 by `/ux-audit tasks`. **Problem:** T-FLD-01 failed for all three testers who tried it: the endpoint menu has no *Move to…* (folders do), drag is the only quick way, and the Edit-dialog route costs ~5 clicks or ~16 keys per request. **Options:** A (recommended) *Move to…* on the endpoint "…" and right-click menus, reusing the folder picker; B A plus tree multi-select with bulk Move (M). **Size:** S (A). **Decision needed:** promote A.
 
 ### ⚑ Project Settings has no visible way in (UX-settings-entry-hidden) — **SHIPPED 2026-10-24**, option A
@@ -1008,7 +1008,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Recommended shape:** (a) a lock icon inside the address bar with the sentence as tooltip (owner preference 2 still holds: the lock says why it is not kept); (b) removed from the Run view; (c) one chip **Synced** with a tooltip; (d) a grey shield icon in the Response Resource column. Sketch: report A-25.
 **Brief.** Files: `features/request/components/NotSavedHint.tsx`, `URLBar.tsx`, `components/workspace/EndpointSummaryCard.tsx`, `features/endpoints/components/EndpointSourceBadges.tsx`, `EndpointEnvironmentBadges.tsx`; update the health-line rule in `docs/rules/postman-ui.md` in the same slice (a constraint document: reviewer required). Traps: same files as the Run view shell group; the chip text is matched by tests and by the handbook's synced-project page.
 
-### UX-response-search-and-raw Response search keeps the tree and counts matches; Raw can be searched and wrapped
+### UX-response-search-and-raw Response search keeps the tree and counts matches; Raw can be searched and wrapped — **SHIPPED 2026-11-16** (`88398df4`; Wrap and Text mode not built, Raw already wraps)
 **Status:** **Design approved by the owner 2026-11-14:** "Only matches" starts off (matches shown in the full tree first). ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-27 and A-28, merged), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M. Part of `UX-response-tools-gap` (the rest of it, save to file, cookies and timing, stays there).
 **Problem:** searching "Sync" leaves only the matching line (its id and sibling fields are hidden), with no match count and no next or previous. **Raw** is one unbroken line with no search.
 **Recommended shape:** keep the tree, highlight matches, show *1 of 3* with arrows, scroll to the match; **Only matches** as a toggle. In Raw: search, a **Wrap** toggle, and check that selecting lines in the tree copies valid JSON (if it does not, add a formatted plain **Text** mode).
@@ -1303,7 +1303,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 **Problem:** a Postman request's test script that saves a response value (a login token) imports as an Extractions rule in the plain import, but the enrich import leaves it out (it is named under **Not brought over**), so the chain stops at the synced login endpoint.
 **Recommended shape:** copy each such rule onto the matched endpoint when it has no rule for that variable yet; never replace an existing one.
 
-### OPENAPI-FORM-BODY-RAW Open stored `form` bodies from the OpenAPI importer in Raw when the rows would round them
+### OPENAPI-FORM-BODY-RAW Open stored `form` bodies from the OpenAPI importer in Raw when the rows would round them — **SHIPPED 2026-11-16** (`89ec51a7`)
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P1. **Size:** S.
 **Problem:** Rule 14 says a body the rows cannot hold opens in Raw, but `openingBodyMode` only re-checks stored `raw` bodies, so a stored `form` body from the OpenAPI importer opens in Form even when the rows would round a value.
 **Recommended shape:** run the same can-the-rows-hold-it check for `form` bodies before opening them in Form.
@@ -1508,6 +1508,33 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the phases cover only the last redirect hop, so a request that followed redirects shows phases that don't add up to the total.
 **Recommended shape:** a backend change that reports the time of the earlier hops as a Redirects row.
+
+## Proposed 2026-11-16: found by the Opus reviews of the 2026-11-16 night run
+
+### UX-export-legacy-example-credentials Examples saved by an earlier plain Postman import still export their credentials
+**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-postman-credential-leaks`. **Level:** P2. **Size:** S.
+**Problem:** examples stored by a plain import before 2026-11-16 still hold literal credentials, and the Postman export writes them unmasked whatever the Include credentials checkbox says.
+**Recommended shape:** mask them on export unless Include credentials is on, or clean the stored examples once.
+
+### UX-examples-empty-save-current The Examples empty state can save the tab's last response
+**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-empty-workspace`. **Level:** P3. **Size:** S.
+**Problem:** the empty Examples tab offers only **Add example**, which opens the blank form, even when the tab has a response to keep.
+**Recommended shape:** also offer saving the tab's last response through the existing prefilled Save as Example flow.
+
+### UX-endpoint-selection-escape Escape clears the endpoint selection
+**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
+**Problem:** a picked set of endpoints can only be cleared with the bar's **Clear selection** button.
+**Recommended shape:** Escape in the sidebar tree clears the selection.
+
+### UX-endpoint-selection-shift-arrows Shift+arrow keys extend the endpoint selection
+**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
+**Problem:** picking several endpoints works only with the mouse (Ctrl/Cmd+click, Shift+click).
+**Recommended shape:** Shift+Up and Shift+Down extend the selection from the focused row, so keyboard users can move several endpoints too.
+
+### UX-login-label-all-endpoints-everywhere Show the default area as All endpoints on every screen
+**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-logins`. **Level:** P3. **Size:** S.
+**Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
+**Recommended shape:** change only the label shown on those screens, never the stored name.
 
 ## Proposed 2026-11-14: found by the Opus reviews of My recent sends and the tab gestures
 

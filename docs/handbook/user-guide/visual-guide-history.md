@@ -66,8 +66,10 @@ Click a row to expand it in place — the exact request that was sent (method, U
 and the exact response that came back (status, timing, body) below. The close-ups in this section and
 the next are of a **Service Health** endpoint (`GET /health`, project Base URL `http://localhost:8010/api`)
 sent with a `?region=eu-west` query added, so the next step has something to restore. The body opens in
-a **Readable** view — each field as a labelled row — and the **Readable | JSON** toggle above it shows
-the exact JSON that came back:
+a **Readable** view — the same tree the Run view uses, with quoted keys and fold arrows — and the
+**Readable | JSON** toggle above it shows the exact JSON that came back. (The request now collapses to
+one line, **Request · N headers**, holding **Load into Run** and **Open in new tab**, and the response
+fills the height that is left; the screenshot below predates that.)
 
 ![Close-up of an expanded history row: the GET request to http://localhost:8010/api/health?region=eu-west with its Accept/Content-Type/X-Fleet-Client headers and a "Load into Run" button, and the 200 response below in the Readable view (Status ok, Db ok, Timestamp) with a Readable | JSON toggle and a "Save as Example" button](images/history/04-history-entry-detail.png)
 
@@ -147,9 +149,9 @@ just-executed Run.
 
 ## 6. An endpoint with no history yet
 
-A fresh endpoint (nothing sent against it yet) shows a plain empty state instead of a list:
+A fresh endpoint (nothing sent against it yet) shows a plain empty state instead of a list: a clock icon and "No requests yet" (the sentence "Send a request to this endpoint to see it recorded here." is now its tooltip):
 
-![The History tab for the "Login" endpoint showing a clock icon, "No requests yet", and "Send a request to this endpoint to see it recorded here."](images/history/09-history-empty-state.png)
+![The History tab for the "Login" endpoint showing a clock icon and "No requests yet"](images/history/09-history-empty-state.png)
 
 ---
 

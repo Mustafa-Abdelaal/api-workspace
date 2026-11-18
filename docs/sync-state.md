@@ -3,6 +3,13 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-16 (night run docs writer, third pass): NOT advanced, still a3217fd, for the same reason. This pass wrote the
+     README, handbook (user-guide endpoints, folders, history, project-management, visual-guide-history and
+     visual-guide-endpoints-and-contract prose; technical endpoints, folders, history, project-management), backlog,
+     priorities, features, feedback and stale-screenshots edits for 88398df4 (UX-response-search-and-raw), 918d6963
+     (UX-endpoint-move-no-visible), 8ddea221 (BUNDLE-history-followups), d12405a0 (BUNDLE-empty-workspace), bc1ece94
+     (BUNDLE-logins), 0a03ba6b (BUNDLE-history-reading), aed89f17 (BUNDLE-postman-credential-leaks) and 89ec51a7
+     (OPENAPI-FORM-BODY-RAW). -->
 <!-- 2026-11-16 (night run docs writer, second pass): NOT advanced, still a3217fd, for the same reason. This pass wrote the
      README, handbook (user-guide endpoints, project-management, scenario-suite; technical project-management,
      scenario-suite), backlog, priorities, features, feedback and stale-screenshots edits for bdc96751

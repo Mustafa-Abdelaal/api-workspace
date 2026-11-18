@@ -30,11 +30,12 @@ that) to open the new-project dialog:
 ![The New Project dialog with a single "Project name" field](images/endpoints-and-contract/02-new-project-dialog.png)
 
 Once a project exists, the sidebar fills in with three sections — **Endpoints**, **Resources**, and
-**Workflows** (a fourth, **My recent sends**, appears between Resources and Workflows once you have sent a request) — and the main panel shows a "Select an endpoint" prompt with three starting points:
-**New Endpoint** (opens the new-endpoint form; plain text for members who can't edit the project), **Import** (points you to the top bar's Import menu)
-and **Workflows** (brings the sidebar's Workflows section into view):
+**Workflows** (a fourth, **My recent sends**, appears between Resources and Workflows once you have sent a request) — and the main panel shows a "Select an endpoint" prompt with three short cards:
+**New endpoint** (opens the new-endpoint form), **Import** (opens the import dialog: Postman, OpenAPI or cURL)
+and **New workflow** (opens a blank workflow). A member who can't edit the project gets **Send a quick request**
+and **New workflow** instead. The longer sentences are tooltips:
 
-![The workspace with one project selected: sidebar showing empty Endpoints/Resources/Workflows sections (Workflows offering starter templates), main panel prompting to create an endpoint with New Endpoint, Import and Workflows cards and an "Or send a quick request" action](images/endpoints-and-contract/03-workspace-with-project.png)
+![The workspace with one project selected: sidebar showing empty Endpoints/Resources/Workflows sections, main panel prompting to create an endpoint with New endpoint, Import and New workflow cards](images/endpoints-and-contract/03-workspace-with-project.png)
 
 This is home base for everything below.
 
