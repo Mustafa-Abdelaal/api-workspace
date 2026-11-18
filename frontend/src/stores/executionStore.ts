@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { useResponseViewState } from './responseViewStateStore'
 import type { ExecutionStatus, ExecutionResponse, ExecutionRequest, JournalEntry } from '@/types/execution'
 import type { ChainRule } from '@/types/chain'
 import type { HistoryAuthMode } from '@/lib/historySettings'
@@ -173,7 +174,9 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       },
     })),
 
-  clearTab: (tabId) =>
+  clearTab: (tabId) => {
+    // A closed tab forgets where its response was scrolled and which nodes were folded.
+    useResponseViewState.getState().clearTab(tabId)
     set((s) => {
       const next = { ...s.tabs }
       delete next[tabId]
@@ -182,7 +185,8 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       const saves = { ...s.historySaves }
       delete saves[tabId]
       return { tabs: next, recordedEntries: recorded, historySaves: saves }
-    }),
+    })
+  },
 }))
 
 export function resetExecutionStore() {

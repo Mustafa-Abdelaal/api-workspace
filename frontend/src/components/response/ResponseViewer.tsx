@@ -548,6 +548,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           onNavigateToContractField={onNavigateToContractField}
           searchOpen={searchOpen}
           searchFocusToken={searchFocusToken}
+          viewState={{ tabId, response }}
           onSearchClose={() => {
             setSearchOpen(false)
             // The box holds focus as it goes: put it back on the always-visible search icon.

@@ -919,7 +919,7 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     await user.click(screen.getByRole('button', { name: 'Full screen' }))
     expect(screen.getByRole('region', { name: 'Response full screen' })).toBeInTheDocument()
 
-    const nameRow = await screen.findByRole('group', { name: 'name' })
+    const nameRow = await screen.findByRole('treeitem', { name: /^name/ })
     act(() => nameRow.focus())
     await user.click(await screen.findByRole('button', { name: 'View in contract' }))
 

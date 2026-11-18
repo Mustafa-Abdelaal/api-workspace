@@ -222,6 +222,30 @@ describe('ResponseViewer', () => {
     expect(screen.getByText('Alice')).toBeInTheDocument()
   })
 
+  it('puts the response back where it was scrolled when the tab is revisited, and starts at the top for a new response', async () => {
+    const user = userEvent.setup()
+    seedResponse(ok({ body: '{"name":"Alice"}' }))
+    const first = render()
+    const openTree = async () => {
+      if (!screen.queryByLabelText('Response tree')) await user.click(screen.getByRole('tab', { name: 'pretty' }))
+      return screen.getByLabelText('Response tree')
+    }
+    const box = await openTree()
+    box.scrollTop = 240
+    fireEvent.scroll(box)
+    first.unmount()
+
+    const second = render()
+    expect((await openTree()).scrollTop).toBe(240)
+    second.unmount()
+
+    // A new Send lands a new response object: the reader starts at the top.
+    seedResponse(ok({ body: '{"name":"Alice"}' }))
+    const third = render()
+    expect((await openTree()).scrollTop).toBe(0)
+    third.unmount()
+  })
+
   it('shows a parse-error warning in Pretty mode for non-JSON body', async () => {
     const user = userEvent.setup()
     seedResponse(ok({ body: 'not json at all' }))

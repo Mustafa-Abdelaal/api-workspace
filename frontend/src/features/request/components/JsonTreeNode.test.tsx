@@ -15,7 +15,14 @@ const writeTextMock = vi.fn().mockResolvedValue(undefined)
  * Focus rather than hover: user-event's pointer moves send no `relatedTarget`, so moving onto a
  * button inside the row reads as leaving it, which a real browser never does. */
 function revealActions(path: string) {
-  act(() => screen.getByRole('group', { name: path }).focus())
+  act(() => rowAt(path).focus())
+}
+
+/** A row (`treeitem`) by its JSON path; the root row's path is ''. */
+function rowAt(path: string): HTMLElement {
+  const row = document.querySelector<HTMLElement>(`[data-row-id="${path}"]`)
+  if (!row) throw new Error(`no tree row at path "${path}"`)
+  return row
 }
 
 /** userEvent.setup() replaces navigator.clipboard with its own stub; put the mock back after calling it. */
@@ -151,15 +158,16 @@ describe('JsonTreeNode', () => {
     expect(screen.queryByText(/fields/)).not.toBeInTheDocument()
   })
 
-  it('keeps the leaf actions at the standard 24px hit target', async () => {
+  it('keeps the leaf actions 24px wide and one 19px row tall, so a hovered row never grows', async () => {
     renderWithProviders(
       <JsonTreeNode value={{ id: 42 }} expandToken={0} expandTarget={true} />,
     )
     revealActions('id')
-    for (const name of ['Copy value', 'Copy JSON path', 'Use as variable']) {
+    for (const name of ['Copy value', 'More copy options', 'Use as variable']) {
       const button = screen.getByRole('button', { name })
-      expect(button).toHaveClass('w-6', 'h-6')
-      expect(button).not.toHaveClass('w-4')
+      // The small chevron that opens the copy menu is narrower; every other action keeps the 24px width.
+      expect(button).toHaveClass('w-6', 'h-[19px]')
+      expect(button).not.toHaveClass('h-6')
     }
   })
 
@@ -179,8 +187,10 @@ describe('JsonTreeNode', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy value' }))
     expect(writeTextMock).toHaveBeenLastCalledWith('42')
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
-    expect(writeTextMock).toHaveBeenLastCalledWith('data.items[0].id')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'More copy options' }))
+    restoreClipboardMock()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy JSON path' }))
+    await waitFor(() => expect(writeTextMock).toHaveBeenLastCalledWith('data.items[0].id'))
   })
 
   it('copies "null" for a null leaf value rather than an empty string', async () => {
@@ -216,7 +226,7 @@ describe('JsonTreeNode', () => {
     it('shows the actions of the hovered row only, and removes them when the pointer leaves', async () => {
       const user = userEvent.setup()
       renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
-      const rowA = screen.getByRole('group', { name: 'a' })
+      const rowA = rowAt('a')
       await user.hover(rowA)
       expect(within(rowA).getByRole('button', { name: 'Copy value' })).toBeInTheDocument()
       expect(screen.getAllByRole('button', { name: 'Copy value' })).toHaveLength(1)
@@ -224,63 +234,141 @@ describe('JsonTreeNode', () => {
       expect(screen.queryByRole('button', { name: 'Copy value' })).not.toBeInTheDocument()
     })
 
-    it('makes a leaf row a tab stop whose focus reveals the actions, reachable by Tab', async () => {
+    it('reaches a leaf row with the arrow keys; its focus reveals the actions, reachable by Tab', async () => {
       const user = userEvent.setup()
       renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
-      // root fold button, then row "a"
+      // the whole tree is one tab stop (the root row); Down moves to row "a"
       await user.tab()
-      await user.tab()
-      expect(screen.getByRole('group', { name: 'a' })).toHaveFocus()
+      expect(rowAt('')).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('a')).toHaveFocus()
       await user.tab()
       expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus()
       await user.tab()
-      expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
+      expect(screen.getByRole('button', { name: 'More copy options' })).toHaveFocus()
       await user.tab()
       expect(screen.getByRole('button', { name: 'Use as variable' })).toHaveFocus()
-      // next Tab leaves row "a": its actions go away and row "b" takes focus
+      // the next Tab leaves the tree: the actions of row "a" go away
       await user.tab()
-      expect(screen.getByRole('group', { name: 'b' })).toHaveFocus()
-      expect(within(screen.getByRole('group', { name: 'a' })).queryByRole('button')).not.toBeInTheDocument()
+      expect(document.body).toHaveFocus()
+      expect(within(rowAt('a')).queryByRole('button')).not.toBeInTheDocument()
     })
 
     it('lets a keyboard user reach Copy JSON path on an empty {} or [] row, which has no fold button', async () => {
       const user = userEvent.setup()
       restoreClipboardMock()
       renderWithProviders(<JsonTreeNode value={{ o: {}, l: [] }} expandToken={0} expandTarget={true} />)
-      await user.tab() // root fold button
-      await user.tab()
-      expect(screen.getByRole('group', { name: 'o' })).toHaveFocus()
+      await user.tab() // the root row
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('o')).toHaveFocus()
       await user.tab()
       expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
       fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
       expect(writeTextMock).toHaveBeenLastCalledWith('o')
-      await user.tab()
-      expect(screen.getByRole('group', { name: 'l' })).toHaveFocus()
+      await user.keyboard('{Escape}')
+      expect(rowAt('o')).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('l')).toHaveFocus()
     })
 
     it('lets a keyboard user reach Copy JSON path on a matching container while the search has text', async () => {
       const user = userEvent.setup()
       restoreClipboardMock()
       renderWithProviders(<JsonTreeNode value={{ items: { a: 1 }, other: 2 }} filterQuery="items" />)
-      // The fold buttons are disabled while searching, so the matching row is its own tab stop.
-      const row = screen.getByRole('group', { name: 'items' })
       await user.tab()
-      expect(row).toHaveFocus()
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('items')).toHaveFocus()
       await user.tab()
       expect(screen.getByRole('button', { name: 'Copy JSON path' })).toHaveFocus()
       fireEvent.click(screen.getByRole('button', { name: 'Copy JSON path' }))
       expect(writeTextMock).toHaveBeenLastCalledWith('items')
     })
 
-    it('keeps the fold button as the only tab stop of a foldable container row when not searching', () => {
-      renderWithProviders(<JsonTreeNode value={{ items: { a: 1 } }} expandToken={0} expandTarget={true} />)
-      expect(screen.queryByRole('group', { name: 'items' })).not.toBeInTheDocument()
+    it('is one tab stop: a single row has tabindex 0, and the fold buttons are not tab stops', () => {
+      renderWithProviders(<JsonTreeNode value={{ items: { a: 1 }, b: 2 }} expandToken={0} expandTarget={true} />)
+      expect(screen.getByRole('tree')).toBeInTheDocument()
+      const stops = screen.getAllByRole('treeitem').filter((row) => row.tabIndex === 0)
+      expect(stops).toHaveLength(1)
+      expect(screen.queryAllByRole('group')).toHaveLength(0)
+      expect(screen.getByRole('button', { name: 'Collapse items' })).toHaveAttribute('tabindex', '-1')
+    })
+  })
+
+  describe('arrow-key navigation, and the rest of the row actions', () => {
+    const NESTED = { items: { a: 1, b: 2 }, c: 3 }
+    const TWO = { a: 1, b: 2 }
+
+    async function focusRoot() {
+      const user = userEvent.setup()
+      renderWithProviders(<JsonTreeNode value={NESTED} expandToken={0} expandTarget={true} />)
+      await user.tab()
+      return user
+    }
+
+    it('moves down and up between the visible rows, and Home / End jump to the ends', async () => {
+      const user = await focusRoot()
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('items')).toHaveFocus()
+      await user.keyboard('{ArrowDown}{ArrowDown}')
+      expect(rowAt('items.b')).toHaveFocus()
+      await user.keyboard('{ArrowUp}')
+      expect(rowAt('items.a')).toHaveFocus()
+      await user.keyboard('{End}')
+      expect(rowAt('c')).toHaveFocus()
+      await user.keyboard('{Home}')
+      expect(rowAt('')).toHaveFocus()
+    })
+
+    it('folds an open row with Left, unfolds it with Right, and steps in or out when it cannot', async () => {
+      const user = await focusRoot()
+      await user.keyboard('{ArrowDown}')
+      expect(rowAt('items')).toHaveAttribute('aria-expanded', 'true')
+      await user.keyboard('{ArrowLeft}')
+      expect(rowAt('items')).toHaveAttribute('aria-expanded', 'false')
+      expect(document.querySelector('[data-row-id="items.a"]')).toBeNull()
+      await user.keyboard('{ArrowRight}')
+      expect(rowAt('items')).toHaveAttribute('aria-expanded', 'true')
+      await user.keyboard('{ArrowRight}')
+      expect(rowAt('items.a')).toHaveFocus()
+      await user.keyboard('{ArrowLeft}')
+      expect(rowAt('items')).toHaveFocus()
+    })
+
+    it('Enter folds a row, and on a leaf moves into its actions', async () => {
+      const user = await focusRoot()
+      await user.keyboard('{ArrowDown}{Enter}')
+      expect(rowAt('items')).toHaveAttribute('aria-expanded', 'false')
+      await user.keyboard('{Enter}')
+      await user.keyboard('{End}')
+      expect(rowAt('c')).toHaveFocus()
+      await user.keyboard('{Enter}')
+      expect(screen.getByRole('button', { name: 'Copy value' })).toHaveFocus()
+    })
+
+    it('keeps the tab stop on the row last focused', async () => {
+      const user = await focusRoot()
+      await user.keyboard('{ArrowDown}{ArrowDown}')
+      expect(rowAt('items.a')).toHaveAttribute('tabindex', '0')
+      expect(rowAt('')).toHaveAttribute('tabindex', '-1')
+    })
+
+    it('offers one copy icon and a distinct variable icon, not two identical copy pictures', () => {
+      renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
+      revealActions('a')
+      expect(screen.getAllByRole('button', { name: /^Copy / })).toHaveLength(1)
+      expect(screen.queryByRole('button', { name: 'Copy JSON path' })).not.toBeInTheDocument()
+      const copySvg = screen.getByRole('button', { name: 'Copy value' }).querySelector('svg')
+      const variableSvg = screen.getByRole('button', { name: 'Use as variable' }).querySelector('svg')
+      expect(copySvg?.getAttribute('class')).toContain('lucide-copy')
+      expect(variableSvg?.getAttribute('class')).toContain('lucide-variable')
+      expect(copySvg).toHaveAttribute('width', '13')
+      expect(variableSvg).toHaveAttribute('width', '13')
     })
 
     it('draws the focus ring of an action button inset, so a row that clips its overflow still shows it', () => {
       renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
       revealActions('a')
-      for (const name of ['Copy value', 'Copy JSON path', 'Use as variable']) {
+      for (const name of ['Copy value', 'More copy options', 'Use as variable']) {
         expect(screen.getByRole('button', { name })).toHaveClass('focus-visible:ring-inset')
       }
     })
@@ -288,7 +376,7 @@ describe('JsonTreeNode', () => {
     it('keeps the actions mounted while the Use as variable popover is open, even after the pointer leaves', async () => {
       const user = userEvent.setup()
       renderWithProviders(<JsonTreeNode value={TWO} expandToken={0} expandTarget={true} />)
-      const rowA = screen.getByRole('group', { name: 'a' })
+      const rowA = rowAt('a')
       revealActions('a')
       await user.click(screen.getByRole('button', { name: 'Use as variable' }))
       expect(screen.getByLabelText('Variable key')).toBeInTheDocument()
@@ -408,7 +496,7 @@ describe('JsonTreeNode', () => {
 
     it('renders nothing when the root value has no match at all', () => {
       const { container } = renderWithProviders(<JsonTreeNode value={TREE} filterQuery="nonexistent" />)
-      expect(container).toBeEmptyDOMElement()
+      expect(within(container).queryAllByRole('treeitem')).toHaveLength(0)
     })
 
     it('onlyMatches false keeps siblings and marks matches', () => {
@@ -613,7 +701,7 @@ describe('JsonTreeNode', () => {
 
       // a leaf row's first child is the blank gutter span
       expect(cRow.firstElementChild).toHaveAttribute('aria-hidden', 'true')
-      expect(cRow.firstElementChild).toHaveClass('w-6', 'h-6')
+      expect(cRow.firstElementChild).toHaveClass('w-6', 'h-[19px]')
       // a container row's first child is its fold button
       expect(aRow.firstElementChild?.tagName).toBe('BUTTON')
     })
@@ -622,6 +710,14 @@ describe('JsonTreeNode', () => {
   // ── Long values (a wrapped value must not centre the key against its own height) ──
 
   describe('row alignment', () => {
+    it('draws every row at 19px, not 24px', () => {
+      renderWithProviders(<JsonTreeNode value={{ id: 1, list: [] }} expandToken={0} expandTarget={true} />)
+      const leaf = screen.getByText((_, el) => el?.textContent === '"id":').parentElement
+      expect(leaf).toHaveClass('min-h-[19px]', '[contain-intrinsic-size:auto_19px]')
+      expect(leaf).not.toHaveClass('min-h-6')
+      expect(screen.getByRole('button', { name: 'Collapse response' })).toHaveClass('h-[19px]')
+    })
+
     it('top-aligns the gutter, key and value of every row so a wrapping value keeps its key beside its first line', () => {
       renderWithProviders(<JsonTreeNode value={{ data: 'x '.repeat(5000), list: [{ a: 1 }] }} expandToken={0} expandTarget={true} />)
       const rows = [

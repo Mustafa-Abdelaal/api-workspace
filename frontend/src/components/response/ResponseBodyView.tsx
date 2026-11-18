@@ -1,6 +1,7 @@
-import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
-import { JsonTreeNode } from '@/features/request/components/JsonTreeNode'
+import { JsonTreeNode, type FoldMemory } from '@/features/request/components/JsonTreeNode'
+import { useResponseViewState } from '@/stores/responseViewStateStore'
 import { renderHighlightedJson, markMatches } from '@/lib/jsonHighlight'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
 
@@ -29,6 +30,10 @@ interface ResponseBodyViewProps {
   searchFocusToken?: number
   /** Esc in the box, or its close button: the viewer hides the box and the filter goes with it. */
   onSearchClose?: () => void
+  /** The tab and the response this view shows. While both stay the same, the scroll position and the tree's folded and
+   * opened nodes are remembered for the tab, so coming back to it puts the reader where they were; a new response
+   * starts at the top. Omit it where there is no tab (nothing is remembered). */
+  viewState?: { tabId: string; response: object }
 }
 
 function parseJSON(body: string): { ok: true; value: unknown } | { ok: false } {
@@ -83,6 +88,7 @@ export function ResponseBodyView({
   searchOpen = false,
   searchFocusToken = 0,
   onSearchClose,
+  viewState,
 }: ResponseBodyViewProps) {
   const [forceRenderLarge, setForceRenderLarge] = useState(false)
   // Search-within-body (2026-08-20 UX audit §21/§23) — pretty/tree mode only, scoped to
@@ -93,6 +99,35 @@ export function ResponseBodyView({
   const [activeIndex, setActiveIndex] = useState(0)
   const [matchCount, setMatchCount] = useState(0)
   const resultsRef = useRef<HTMLDivElement>(null)
+  // Where the reader was in this tab's response (see `viewState`). The scroll is put back when the scrolling box mounts,
+  // after its rows exist, once per response; the folds are read by each tree node as it mounts.
+  const viewTabId = viewState?.tabId
+  const viewResponse = viewState?.response
+  const foldMemory = useMemo<FoldMemory | undefined>(() => {
+    if (!viewTabId || !viewResponse) return undefined
+    const store = useResponseViewState.getState()
+    return {
+      get: (path) => store.get(viewTabId, viewResponse)?.folds[path],
+      set: (path, open) => store.setFold(viewTabId, viewResponse, path, open),
+    }
+  }, [viewTabId, viewResponse])
+  const restoredFor = useRef<object | null>(null)
+  const scrollRef = useCallback(
+    (el: HTMLElement | null) => {
+      if (!el || !viewTabId || !viewResponse || restoredFor.current === viewResponse) return
+      restoredFor.current = viewResponse
+      const saved = useResponseViewState.getState().get(viewTabId, viewResponse)
+      // Only a position recorded in this view (Pretty or Raw) fits it; the other view starts at the top.
+      el.scrollTop = saved && (saved.scrollMode === undefined || saved.scrollMode === bodyMode) ? saved.scrollTop : 0
+    },
+    [viewTabId, viewResponse, bodyMode],
+  )
+  const onScroll = useCallback(
+    (e: UIEvent<HTMLElement>) => {
+      if (viewTabId && viewResponse) useResponseViewState.getState().setScrollTop(viewTabId, viewResponse, e.currentTarget.scrollTop, bodyMode)
+    },
+    [viewTabId, viewResponse, bodyMode],
+  )
   // Re-guard on every new response — opting into one large body shouldn't silently
   // skip the guard for whatever the next request happens to return. Adjusting state
   // during render (not an effect) per React's own guidance for resetting state when
@@ -263,7 +298,11 @@ export function ResponseBodyView({
         ) : (
           <div ref={resultsRef} className="flex flex-col gap-1 flex-1 min-h-24">
             {searchBar}
-            <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words">
+            <pre
+              ref={scrollRef}
+              onScroll={onScroll}
+              className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words"
+            >
               {q ? (parsed?.ok ? renderHighlightedJson(body, q) : markMatches(body, q)) : (parsed?.ok ? renderHighlightedJson(body) : body)}
             </pre>
           </div>
@@ -284,12 +323,19 @@ export function ResponseBodyView({
             contractMaxDepth={contractMaxDepth}
             defaultOpenDepth={defaultOpenDepth}
             onNavigateToContractField={onNavigateToContractField}
+            foldMemory={foldMemory}
+            scrollRef={scrollRef}
+            onScroll={onScroll}
           />
         </div>
       ) : (
         <div className="flex flex-col gap-1 flex-1 min-h-24">
           <NonJsonBodyLabel contentType={contentType} />
-          <pre className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0 whitespace-pre-wrap break-words">
+          <pre
+            ref={scrollRef}
+            onScroll={onScroll}
+            className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0 whitespace-pre-wrap break-words"
+          >
             {body}
           </pre>
         </div>
@@ -298,7 +344,10 @@ export function ResponseBodyView({
   )
 }
 
-type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' | 'contentType'> & {
+type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' | 'contentType' | 'viewState'> & {
+  foldMemory?: FoldMemory
+  scrollRef?: (el: HTMLElement | null) => void
+  onScroll?: (e: UIEvent<HTMLElement>) => void
   value: unknown
   /** The deferred search text as typed; trimmed and lowercased here. */
   query: string
@@ -311,7 +360,7 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
 
 /** Memoized so a keystroke's urgent render (which still carries the previous deferred
  * query) skips re-rendering the tree; only the deferred render with the new query does. */
-const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, onlyMatches = true, ...treeProps }: ResponseTreeResultProps) {
+const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, onlyMatches = true, scrollRef, onScroll, ...treeProps }: ResponseTreeResultProps) {
   const trimmedQuery = query.trim().toLowerCase()
   if (onlyMatches && trimmedQuery && !jsonValueMatchesQuery(value, undefined, trimmedQuery)) {
     return (
@@ -321,7 +370,7 @@ const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, only
     )
   }
   return (
-    <div className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
+    <div ref={scrollRef} onScroll={onScroll} className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
       {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
           reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
       <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} onlyMatches={onlyMatches} {...treeProps} />

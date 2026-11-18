@@ -1,4 +1,4 @@
-import { useEffect, useState, type FocusEvent, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight, Layers } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { CopyValueButton } from '@/components/CopyValueButton'
@@ -67,24 +67,74 @@ function LeafValue({ value, filterQuery = '' }: { value: unknown; filterQuery?: 
   return <span className="text-muted-foreground font-mono text-xs">{renderHighlighted(String(value), filterQuery)}</span>
 }
 
+/** The tree is one tab stop: the store names the one row whose tabIndex is 0 (the last row that held focus),
+ * every other row is -1 and reached with the arrow keys (see `JsonTreeRoot`). The id lives outside React state and
+ * each row subscribes to a yes/no ("is it me?"), so moving focus re-renders two rows, not every row of the tree. */
+interface FocusStore {
+  get: () => string
+  set: (id: string) => void
+  subscribe: (listener: () => void) => () => void
+}
+
+function createFocusStore(): FocusStore {
+  let activeId = ''
+  const listeners = new Set<() => void>()
+  return {
+    get: () => activeId,
+    set: (id) => {
+      if (id === activeId) return
+      activeId = id
+      listeners.forEach((l) => l())
+    },
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+  }
+}
+
+interface TreeFocus {
+  store: FocusStore
+  foldMemory?: FoldMemory
+}
+
+/** Where a tree keeps which nodes the reader opened or folded, so a tree that is rebuilt (the reader came back to
+ * its tab) opens the same way. `get` is read when a node first appears; `set` is told of every fold a reader makes
+ * and every Expand all / Collapse all. A node with nothing remembered keeps the depth default. */
+export interface FoldMemory {
+  get: (path: string) => boolean | undefined
+  set: (path: string, open: boolean) => void
+}
+const TreeFocusContext = createContext<TreeFocus | null>(null)
+
 /** Row actions (copy, use as variable, view in contract) are mounted only for the row the
  * pointer is over, that holds keyboard focus, or whose "Use as variable" popover is open. A
  * big response has thousands of rows; mounting four buttons (one with three mutation hooks and
- * a popover) on every one of them froze "Expand all". State lives in each row, so moving
- * between rows re-renders two rows, not the tree. Focus is tracked on the row, which a keyboard
- * user reaches with Tab (leaf rows are tab stops; container rows have their fold button, or are tab stops
- * themselves when that button can't take focus). */
-function useRowActions() {
+ * a popover) on every one of them froze "Expand all". State lives in each row, and the
+ * tab stop is a per-row yes/no from the focus store, so moving between rows re-renders two rows, not the tree. A row is a `treeitem`: focus lands on it with
+ * the arrow keys, which mounts its actions, and Tab then walks into them. */
+function useRowActions(id: string, depth: number) {
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
   const [pinned, setPinned] = useState(false)
+  const treeFocus = useContext(TreeFocusContext)
+  const store = treeFocus?.store
+  const subscribe = useCallback((listener: () => void) => store?.subscribe(listener) ?? (() => {}), [store])
+  const isTabStop = useSyncExternalStore(subscribe, () => store?.get() === id)
   return {
     showActions: hovered || focused || pinned,
     setPinned,
-    rowHandlers: {
+    rowProps: {
+      role: 'treeitem' as const,
+      'aria-level': depth + 1,
+      'data-row-id': id,
+      tabIndex: isTabStop ? 0 : -1,
       onMouseEnter: () => setHovered(true),
       onMouseLeave: () => setHovered(false),
-      onFocus: () => setFocused(true),
+      onFocus: (e: FocusEvent<HTMLElement>) => {
+        setFocused(true)
+        if (e.target === e.currentTarget) store?.set(id)
+      },
       onBlur: (e: FocusEvent<HTMLElement>) => {
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
       },
@@ -92,14 +142,16 @@ function useRowActions() {
   }
 }
 
+/** Row action icons: 13px, up from 10px, still inside the 19px row. */
+const ACTION_ICON_SIZE = 13
+
 /** Reveal for a row action that is mounted only while its row is active: visible as soon as it mounts. The focus
  * ring is inset because a leaf row's `content-visibility:auto` clips anything drawn outside its box, and each
- * button is exactly one row tall, so the browser's outside outline would show only left and right. */
-const ACTION_VISIBLE = 'opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring'
+ * button is exactly one row tall (19px), so the browser's outside outline would show only left and right. */
+const ACTION_VISIBLE = 'h-[19px] opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring'
 
-/** A row that is itself a tab stop (a leaf row, or a container row with no focusable fold button), so a keyboard
- * user can reach its actions: they mount when it gains focus. */
-const ROW_TAB_STOP = 'rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
+/** Focus ring of a row (a `treeitem`): inset for the same clipping reason as the action buttons. */
+const ROW_FOCUS_RING = 'rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring'
 
 interface JsonTreeNodeProps {
   value: unknown
@@ -143,9 +195,11 @@ interface JsonTreeNodeProps {
    * matching today's depth-based behaviour. ResponseBodyView passes Infinity for bodies up to
    * OPEN_ALL_LIMIT_BYTES so normal-size responses open fully. */
   defaultOpenDepth?: number
+  /** Read by the topmost node only: remembers folds across a rebuilt tree (see `FoldMemory`). */
+  foldMemory?: FoldMemory
 }
 
-export function JsonTreeNode({
+function JsonTreeNodeRow({
   value,
   keyName,
   depth = 0,
@@ -164,11 +218,16 @@ export function JsonTreeNode({
   defaultOpenDepth = 2,
 }: JsonTreeNodeProps) {
   const trimmedFilter = (filterQuery ?? '').trim().toLowerCase()
-  const { showActions, setPinned, rowHandlers } = useRowActions()
+  const { showActions, setPinned, rowProps } = useRowActions(path, depth)
 
   // Nodes created while an expand-all/collapse-all is already active (e.g. newly mounted
   // descendants of a node that just expanded) start at that target instead of the depth default.
-  const [expanded, setExpanded] = useState(() => (expandToken !== undefined ? !!expandTarget : depth < defaultOpenDepth))
+  // A node the reader folded or opened before (the tree was rebuilt when they came back to the tab) starts there.
+  const foldMemory = useContext(TreeFocusContext)?.foldMemory
+  const isContainer = value !== null && typeof value === 'object'
+  const [expanded, setExpanded] = useState(
+    () => foldMemory?.get(path) ?? (expandToken !== undefined ? !!expandTarget : depth < defaultOpenDepth),
+  )
 
   // Reacts only when expandToken itself changes (an Expand/Collapse-all click) on an
   // already-mounted node — freshly mounted nodes pick up the target via the initializer above,
@@ -177,6 +236,7 @@ export function JsonTreeNode({
     if (expandToken !== undefined) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- driven by an explicit user click (token bump), not a render-triggered cascade
       setExpanded(!!expandTarget)
+      if (isContainer) foldMemory?.set(path, !!expandTarget)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- expandTarget is only meaningful alongside a new expandToken
   }, [expandToken])
@@ -188,21 +248,21 @@ export function JsonTreeNode({
       return null
     }
     return (
-      // A leaf row with actions is a tab stop so a keyboard user can reach them: they mount when it
-      // gains focus. `items-start` + `py-1` on the key/value keep the gutter, key and value aligned
+      // A leaf row is a `treeitem` reached with the arrow keys; its actions mount when it gains focus.
+      // `items-start` + a 19px `leading` on the key/value keep the gutter, key and value aligned
       // at the top when a long value wraps; `content-visibility` lets the browser skip rows that
       // are scrolled out of view.
       <div
         className={cn(
-          'group flex items-start gap-1 min-h-6 [content-visibility:auto] [contain-intrinsic-size:auto_24px]',
-          path && ROW_TAB_STOP,
+          'group flex items-start gap-1 min-h-[19px] [content-visibility:auto] [contain-intrinsic-size:auto_19px]',
+          ROW_FOCUS_RING,
         )}
-        {...(path ? { tabIndex: 0, role: 'group', 'aria-label': path, ...rowHandlers } : {})}
+        {...rowProps}
       >
-        {/* Fixed 24px gutter so leaf keys line up with container rows whose gutter is the fold button. */}
-        <span aria-hidden="true" className="w-6 h-6 shrink-0" />
+        {/* Fixed 24px-wide gutter so leaf keys line up with container rows whose gutter is the fold button. */}
+        <span aria-hidden="true" className="w-6 h-[19px] shrink-0" />
         {keyName !== undefined && (
-          <span className="text-foreground font-mono text-xs shrink-0 py-1">
+          <span className="text-foreground font-mono text-xs shrink-0 leading-[19px]">
             <span aria-hidden="true">"</span>
             {renderHighlighted(keyName, trimmedFilter)}
             <span aria-hidden="true">"</span>
@@ -210,19 +270,27 @@ export function JsonTreeNode({
           </span>
         )}
         {/* Value and its trailing comma live in one span so the row's gap-1 never puts a space before the comma. */}
-        <span className="font-mono text-xs py-1">
+        <span className="font-mono text-xs leading-[19px]">
           <LeafValue value={value} filterQuery={trimmedFilter} />
           {!last && <span className="text-muted-foreground">,</span>}
         </span>
         {path && showActions && (
           <>
-            <CopyValueButton value={value === null ? 'null' : String(value)} label="value" className={ACTION_VISIBLE} />
-            <CopyValueButton value={path} label="JSON path" className={ACTION_VISIBLE} />
+            {/* One copy icon for the value; the path is one step further, in the small menu beside it. */}
+            <CopyValueButton
+              value={value === null ? 'null' : String(value)}
+              label="value"
+              iconSize={ACTION_ICON_SIZE}
+              alsoCopy={{ label: 'JSON path', value: path }}
+              onMenuOpenChange={setPinned}
+              className={ACTION_VISIBLE}
+            />
             <UseAsVariableButton
               value={value === null ? 'null' : String(value)}
               suggestedKey={suggestedVariableKey(path)}
               projectId={projectId}
               environmentId={environmentId}
+              iconSize={ACTION_ICON_SIZE}
               className={ACTION_VISIBLE}
               onOpenChange={setPinned}
             />
@@ -231,14 +299,14 @@ export function JsonTreeNode({
                 <button
                   type="button"
                   className={cn(
-                    'shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
+                    'shrink-0 w-6 h-[19px] flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm',
                     ACTION_VISIBLE,
                   )}
                   onClick={() => onNavigateToContractField(resourceId, keyName)}
                   aria-label="View in contract"
                   title={`View "${keyName}" in the Contract tab`}
                 >
-                  <Layers size={10} />
+                  <Layers size={ACTION_ICON_SIZE} />
                 </button>
               )}
           </>
@@ -291,26 +359,28 @@ export function JsonTreeNode({
     ? `${entries.length} ${entries.length === 1 ? 'item' : 'items'}`
     : `${entries.length} ${entries.length === 1 ? 'field' : 'fields'}`
   const comma = !last && <span className="text-muted-foreground">,</span>
-  // The fold button is the container row's tab stop. A row with no focusable fold button (an empty `{}`/`[]`,
-  // or any row while the search has text, which disables the button) is a tab stop itself, like a leaf row.
-  const rowIsTabStop = !!path && (isEmpty || foldLocked)
-
-  // The gutter column: a fold button on rows that can fold, otherwise a blank 24px span so
+  // The gutter column: a fold button on rows that can fold, otherwise a blank 24px-wide span so
   // every row's key starts at the same x.
   const gutter = isEmpty ? (
-    <span aria-hidden="true" className="w-6 h-6 shrink-0" />
+    <span aria-hidden="true" className="w-6 h-[19px] shrink-0" />
   ) : (
     // type="button" is required: the tree also renders inside the Workflow edit form, where a
     // default submit button saved the workflow (bug WF-02).
     <button
       type="button"
-      onClick={() => setExpanded((e) => !e)}
+      data-fold-toggle=""
+      // Not a tab stop: the tree is one stop and the arrow keys fold and unfold (Left/Right, Enter).
+      tabIndex={-1}
+      onClick={() => {
+        setExpanded(!expanded)
+        foldMemory?.set(path, !expanded)
+      }}
       aria-expanded={isExpanded}
       // A folded row's size is in its name too: the title on the `{…}` marker is for the mouse only.
       aria-label={`${isExpanded ? 'Collapse' : 'Expand'} ${path || 'response'}${isExpanded ? '' : ` (${foldedSummary})`}`}
       disabled={foldLocked}
       className={cn(
-        'text-muted-foreground w-6 h-6 flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
+        'text-muted-foreground w-6 h-[19px] flex items-center justify-center shrink-0 hover:text-foreground transition-colors',
         foldLocked && 'opacity-50',
       )}
     >
@@ -319,7 +389,7 @@ export function JsonTreeNode({
   )
 
   const keySpan = keyName !== undefined && (
-    <span className="text-foreground font-mono text-xs shrink-0 py-1">
+    <span className="text-foreground font-mono text-xs shrink-0 leading-[19px]">
       <span aria-hidden="true">"</span>
       {renderHighlighted(keyName, trimmedFilter)}
       <span aria-hidden="true">"</span>
@@ -330,28 +400,28 @@ export function JsonTreeNode({
   return (
     <div>
       <div
-        className={cn('group flex items-start gap-1 min-h-6', rowIsTabStop && ROW_TAB_STOP)}
-        {...rowHandlers}
-        {...(rowIsTabStop ? { tabIndex: 0, role: 'group', 'aria-label': path } : {})}
+        className={cn('group flex items-start gap-1 min-h-[19px]', ROW_FOCUS_RING)}
+        {...rowProps}
+        aria-expanded={isEmpty ? undefined : isExpanded}
       >
         {gutter}
         {keySpan}
         {isEmpty ? (
-          <span className="font-mono text-xs text-muted-foreground py-1">
+          <span className="font-mono text-xs text-muted-foreground leading-[19px]">
             {emptyBracket}
             {comma}
           </span>
         ) : isExpanded ? (
-          <span className="font-mono text-xs text-muted-foreground py-1">{openBracket}</span>
+          <span className="font-mono text-xs text-muted-foreground leading-[19px]">{openBracket}</span>
         ) : (
           // The folded marker stays raw JSON; its size is a hover tooltip for the mouse and part of the
           // fold button's name for keyboard and screen-reader users.
-          <span className="font-mono text-xs text-muted-foreground py-1" title={foldedSummary}>
+          <span className="font-mono text-xs text-muted-foreground leading-[19px]" title={foldedSummary}>
             {foldedBracket}
             {comma}
           </span>
         )}
-        {path && showActions && <CopyValueButton value={path} label="JSON path" className={ACTION_VISIBLE} />}
+        {path && showActions && <CopyValueButton value={path} label="JSON path" iconSize={ACTION_ICON_SIZE} className={ACTION_VISIBLE} />}
       </div>
 
       {isExpanded && !isEmpty && (
@@ -383,14 +453,108 @@ export function JsonTreeNode({
       )}
 
       {isExpanded && !isEmpty && (
-        <div className="group flex items-start gap-1 min-h-6">
-          <span aria-hidden="true" className="w-6 h-6 shrink-0" />
-          <span className="font-mono text-xs text-muted-foreground py-1">
+        <div className="group flex items-start gap-1 min-h-[19px]">
+          <span aria-hidden="true" className="w-6 h-[19px] shrink-0" />
+          <span className="font-mono text-xs text-muted-foreground leading-[19px]">
             {closeBracket}
             {comma}
           </span>
         </div>
       )}
     </div>
+  )
+}
+
+/** The tree's keyboard model, on the root: Up/Down move between the visible rows, Home/End jump to the first and
+ * last, Right unfolds a folded row (then steps into it), Left folds an open row (then steps out to its parent),
+ * Enter or Space folds or unfolds a row (on a leaf, Enter moves into its actions), Escape from an action returns to
+ * its row. Folding clicks the row's own fold button, so a button the search disabled stays disabled. Keys from a
+ * popover or menu are ignored: React forwards their events here through the portal. */
+function JsonTreeRoot({ children, foldMemory }: { children: ReactNode; foldMemory?: FoldMemory }) {
+  const [store] = useState(createFocusStore)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const focus = useMemo(() => ({ store, foldMemory }), [store, foldMemory])
+
+  // The row that was the tab stop can disappear (a search hides it): hand the stop to the first row left.
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root || root.querySelector('[role="treeitem"][tabindex="0"]')) return
+    store.set(root.querySelector('[role="treeitem"]')?.getAttribute('data-row-id') ?? '')
+  })
+
+  function handleKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    const root = rootRef.current
+    const target = e.target as HTMLElement
+    if (!root || !root.contains(target)) return
+    const row = target.closest<HTMLElement>('[role="treeitem"]')
+    if (!row) return
+    if (target !== row) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        row.focus()
+      }
+      return
+    }
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('[role="treeitem"]'))
+    const index = rows.indexOf(row)
+    const levelOf = (el: HTMLElement) => Number(el.getAttribute('aria-level'))
+    const expanded = row.getAttribute('aria-expanded')
+    const foldButton = row.querySelector<HTMLButtonElement>('[data-fold-toggle]')
+    const firstAction = () => row.querySelector<HTMLElement>('button:not([data-fold-toggle])')?.focus()
+    let next: HTMLElement | undefined
+    switch (e.key) {
+      case 'ArrowDown':
+        next = rows[index + 1]
+        break
+      case 'ArrowUp':
+        next = rows[index - 1]
+        break
+      case 'Home':
+        next = rows[0]
+        break
+      case 'End':
+        next = rows[rows.length - 1]
+        break
+      case 'ArrowRight':
+        if (expanded === 'false') foldButton?.click()
+        else if (expanded === 'true') {
+          const child = rows[index + 1]
+          if (child && levelOf(child) > levelOf(row)) next = child
+        } else firstAction()
+        break
+      case 'ArrowLeft':
+        if (expanded === 'true' && foldButton && !foldButton.disabled) foldButton.click()
+        else next = rows.slice(0, index).reverse().find((r) => levelOf(r) < levelOf(row))
+        break
+      case 'Enter':
+      case ' ':
+        if (expanded !== null) foldButton?.click()
+        else firstAction()
+        break
+      default:
+        return
+    }
+    e.preventDefault()
+    next?.focus()
+  }
+
+  return (
+    <TreeFocusContext.Provider value={focus}>
+      <div ref={rootRef} role="tree" aria-label="JSON tree" onKeyDown={handleKeyDown}>
+        {children}
+      </div>
+    </TreeFocusContext.Provider>
+  )
+}
+
+/** A JSON tree: the topmost node wraps the whole tree in one `role="tree"` with a single tab stop; every node
+ * below it (they render through this same component) just draws its row. */
+export function JsonTreeNode(props: JsonTreeNodeProps) {
+  const inTree = useContext(TreeFocusContext) !== null
+  return inTree ? <JsonTreeNodeRow {...props} /> : (
+    <JsonTreeRoot foldMemory={props.foldMemory}>
+      <JsonTreeNodeRow {...props} />
+    </JsonTreeRoot>
   )
 }

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Braces, Info } from 'lucide-react'
+import { Info, Variable } from 'lucide-react'
 import { toast } from 'sonner'
 import { toastApiError } from '@/lib/toastError'
 import { ApiError } from '@/lib/api'
@@ -23,6 +23,8 @@ interface UseAsVariableButtonProps {
   projectId?: string | null
   environmentId?: string | null
   className?: string
+  /** Icon size in px. */
+  iconSize?: number
   /** Told when the popover opens or closes, so a parent that mounts this button only on hover can keep it mounted while the popover is open. */
   onOpenChange?: (open: boolean) => void
 }
@@ -47,6 +49,7 @@ export function UseAsVariableButton({
   projectId,
   environmentId,
   className,
+  iconSize = 10,
   onOpenChange,
 }: UseAsVariableButtonProps) {
   const availableScopes: ChainRuleScope[] = [
@@ -135,7 +138,7 @@ export function UseAsVariableButton({
         aria-label="Use as variable"
         title="Use as variable"
       >
-        <Braces size={10} />
+        <Variable size={iconSize} />
       </PopoverTrigger>
       <PopoverContent className="w-64 p-3" align="start" initialFocus={keyInputRef}>
         <div className="flex flex-col gap-2">

@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { ResponseBodyView } from './ResponseBodyView'
+import { useResponseViewState } from '@/stores/responseViewStateStore'
+import { ResponseBodyView, type BodyMode } from './ResponseBodyView'
 
 const LARGE_BODY = `{"data":"${'x'.repeat(300_001)}"}`
 
@@ -333,5 +334,80 @@ describe('ResponseBodyView', () => {
     const label = screen.getByText('HTML response · text/html')
     const wrapper = label.closest('.flex-1')
     expect(wrapper).toHaveClass('min-h-24')
+  })
+
+  // ── Coming back to a tab keeps your place ─────────────────────────────────
+
+  describe('keeps your place', () => {
+    // The store module may have been loaded by an earlier file in this worker, so the shared reset can miss it.
+    beforeEach(() => useResponseViewState.setState({ entries: {} }))
+    const BODY = JSON.stringify({ items: { a: 1, b: 2 }, c: 3 })
+    const responseA = { id: 'a' }
+    const responseB = { id: 'b' }
+    const view = (response: object, bodyMode: BodyMode = 'pretty', tabId = 'tab-1') => (
+      <ResponseBodyView body={BODY} bodyMode={bodyMode} viewState={{ tabId, response }} />
+    )
+
+    it('puts the scroll position back when the tab is revisited with the same response', () => {
+      const first = renderWithProviders(view(responseA))
+      const box = screen.getByLabelText('Response tree')
+      box.scrollTop = 300
+      fireEvent.scroll(box)
+      expect(useResponseViewState.getState().get('tab-1', responseA)?.scrollTop).toBe(300)
+      first.unmount()
+      renderWithProviders(view(responseA))
+      expect(screen.getByLabelText('Response tree').scrollTop).toBe(300)
+    })
+
+    it('puts the scroll position of a Raw body back too', () => {
+      const first = renderWithProviders(view(responseA, 'raw'))
+      const pre = first.container.querySelector('pre') as HTMLElement
+      pre.scrollTop = 120
+      fireEvent.scroll(pre)
+      first.unmount()
+      const second = renderWithProviders(view(responseA, 'raw'))
+      expect((second.container.querySelector('pre') as HTMLElement).scrollTop).toBe(120)
+    })
+
+    it('starts at the top for a new response, in the same tab', () => {
+      const { rerender } = renderWithProviders(view(responseA))
+      const box = screen.getByLabelText('Response tree')
+      box.scrollTop = 300
+      fireEvent.scroll(box)
+      rerender(view(responseB))
+      expect(screen.getByLabelText('Response tree').scrollTop).toBe(0)
+      expect(useResponseViewState.getState().get('tab-1', responseB)).toBeUndefined()
+    })
+
+    it('keeps each tab apart', () => {
+      const first = renderWithProviders(view(responseA, 'pretty', 'tab-1'))
+      const box = screen.getByLabelText('Response tree')
+      box.scrollTop = 300
+      fireEvent.scroll(box)
+      first.unmount()
+      renderWithProviders(view(responseB, 'pretty', 'tab-2'))
+      expect(screen.getByLabelText('Response tree').scrollTop).toBe(0)
+    })
+
+    it('reopens the nodes the reader folded, and starts open again for a new response', async () => {
+      const user = userEvent.setup()
+      const first = renderWithProviders(view(responseA))
+      await user.click(screen.getByRole('button', { name: 'Collapse items' }))
+      first.unmount()
+      const second = renderWithProviders(view(responseA))
+      expect(screen.getByRole('button', { name: /^Expand items/ })).toBeInTheDocument()
+      second.unmount()
+      renderWithProviders(view(responseB))
+      expect(screen.getByRole('button', { name: 'Collapse items' })).toBeInTheDocument()
+    })
+
+    it('remembers nothing when the view has no tab', () => {
+      const first = renderWithProviders(<ResponseBodyView body={BODY} bodyMode="pretty" />)
+      const box = screen.getByLabelText('Response tree')
+      box.scrollTop = 300
+      fireEvent.scroll(box)
+      first.unmount()
+      expect(useResponseViewState.getState().entries).toEqual({})
+    })
   })
 })
