@@ -315,6 +315,35 @@ describe('endpointDraftDiff', () => {
     expect(diffEndpointFormState(current, saved).map((c) => c.field)).toEqual(['body'])
   })
 
+  it('opens a stored Form body the rows cannot hold in Raw, verbatim, and shows no diff', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"id":12345678901234567891}', body_mode: 'form' })
+    // The request panel opens the tab on Raw and passes that mode to the saved side.
+    const saved = savedFormStateFromEndpoint(endpoint, 'raw')
+    expect(saved.bodyMode).toBe('raw')
+    expect(saved.body).toBe('{"id":12345678901234567891}')
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '{"id":12345678901234567891}' },
+      bodyMode: 'raw',
+    })
+    expect(current.bodyMode).toBe('raw')
+    expect(current.body).toBe('{"id":12345678901234567891}')
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
+  it('keeps a holdable stored Form body in Form on both sides, with no diff', () => {
+    const endpoint = makeEndpoint({ method: 'POST', auth_type: 'none', body: '{"a":"1"}', body_mode: 'form' })
+    const saved = savedFormStateFromEndpoint(endpoint)
+    expect(saved.bodyMode).toBe('form')
+    expect(saved.body).toBe('{"a":"1"}')
+    const current = buildCurrentFormState(endpoint, {
+      draft: { method: 'POST', url: '/users', headers: [], body: '' },
+      bodyMode: 'form',
+      formRows: [{ id: '1', key: 'a', value: '1', enabled: true }],
+    })
+    expect(current.bodyMode).toBe('form')
+    expect(diffEndpointFormState(current, saved)).toEqual([])
+  })
+
   // ADR 038 §4: a source-managed endpoint's contract samples are sent, but only the team's
   // values are saved — so the merged-in samples alone never make the tab unsaved.
   it('leaves untouched contract samples out of the saved body', () => {

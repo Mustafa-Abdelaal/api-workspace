@@ -163,7 +163,7 @@ describe('LoginPage', () => {
   })
 
   it('on success plays the eyelid light over the screen and still navigates', async () => {
-    const animate = vi.fn<(keyframes: Keyframe[]) => { finished: Promise<void> }>(() => ({ finished: Promise.resolve() }))
+    const animate = vi.fn<(keyframes: Keyframe[]) => { finished: Promise<void>; cancel: () => void }>(() => ({ finished: Promise.resolve(), cancel: () => {} }))
     Object.defineProperty(HTMLElement.prototype, 'animate', { value: animate, configurable: true, writable: true })
     try {
       const user = userEvent.setup()

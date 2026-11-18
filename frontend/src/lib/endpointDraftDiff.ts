@@ -124,7 +124,8 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
  *  saving from Raw isn't one either. */
 export function savedFormStateFromEndpoint(endpoint: Endpoint, currentBodyMode?: EndpointBodyMode): EndpointFormState {
   const authConfig = normalizeAuthConfig(endpoint.auth_type, endpoint.auth_config)
-  const opened = currentBodyMode !== 'raw'
+  // A tab already on Raw compares verbatim, unless Raw is where the saved body opens (the rows can't hold it).
+  const opened = currentBodyMode !== 'raw' || openingBodyMode(endpoint.body_mode, endpoint.body) === 'raw'
   return {
     method: endpoint.method,
     path: endpoint.path,

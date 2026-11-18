@@ -189,12 +189,13 @@ export function defaultBodyMode(body: string | null | undefined): 'form' | 'raw'
   return rows !== null && rows.length > 0 && survivesRows(body) ? 'form' : 'raw'
 }
 
-/** The body mode a saved body opens in. A body saved as Raw opens in Form whenever the rows
- * can hold it (`defaultBodyMode`) — Raw is the user's switch to make, not a stored default, and
- * imports and syncs before Form became the default stored JSON bodies as Raw. A saved `{}` stays
- * Raw (`defaultBodyMode`): no rows send no body at all, not an empty object. */
+/** The body mode a saved body opens in. A body saved as Raw or Form opens in Form whenever the
+ * rows can hold it (`defaultBodyMode`) — Raw is the user's switch to make, not a stored default,
+ * and imports and syncs before Form became the default stored JSON bodies as Raw. A saved `{}` stays
+ * Raw (`defaultBodyMode`): no rows send no body at all, not an empty object. `urlencoded` and no
+ * stored mode open as stored. */
 export function openingBodyMode(stored: EndpointBodyMode | null | undefined, body: string | null | undefined): EndpointBodyMode | null {
-  if (stored !== 'raw') return stored ?? null
+  if (stored === 'urlencoded' || stored == null) return stored ?? null
   return defaultBodyMode(body)
 }
 
