@@ -116,8 +116,12 @@ export function TopBar() {
   // Global search "Actions" — opens the shortcuts reference from outside TopBar, since its
   // open state is local here, not in the store.
   const shortcutsDialogTrigger = useUIStore((s) => s.shortcutsDialogTrigger)
+  // Remember the counter value seen at mount so a route-change remount (which re-runs
+  // this effect) does not reopen the dialog for a bump that already happened.
+  const seenShortcutsTrigger = useRef(shortcutsDialogTrigger)
   useEffect(() => {
-    if (shortcutsDialogTrigger === 0) return
+    if (shortcutsDialogTrigger === seenShortcutsTrigger.current) return
+    seenShortcutsTrigger.current = shortcutsDialogTrigger
     // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
     setShortcutsOpen(true)
   }, [shortcutsDialogTrigger])
@@ -126,8 +130,12 @@ export function TopBar() {
   // by-a-store-trigger pattern as the shortcuts dialog above.
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false)
   const commandPaletteTrigger = useUIStore((s) => s.commandPaletteTrigger)
+  // Remember the counter value seen at mount so a route-change remount (which re-runs
+  // this effect) does not reopen the dialog for a bump that already happened.
+  const seenCommandPaletteTrigger = useRef(commandPaletteTrigger)
   useEffect(() => {
-    if (commandPaletteTrigger === 0) return
+    if (commandPaletteTrigger === seenCommandPaletteTrigger.current) return
+    seenCommandPaletteTrigger.current = commandPaletteTrigger
     // eslint-disable-next-line react-hooks/set-state-in-effect -- synchronizing to an external cross-panel navigation trigger, not a render-driven derivation
     setCommandPaletteOpen(true)
   }, [commandPaletteTrigger])
