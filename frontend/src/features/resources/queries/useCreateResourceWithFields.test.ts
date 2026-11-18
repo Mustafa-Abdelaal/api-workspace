@@ -42,4 +42,52 @@ describe('useCreateResourceWithFields', () => {
     await waitFor(() => expect(patches).toHaveLength(1))
     expect(patches[0]).toMatchObject({ resource_id: expect.any(String), response_wrapped: false })
   })
+
+  it('links a wrapped list as list shape under data', async () => {
+    const patches: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, async ({ request }) => {
+        patches.push(await request.json())
+        return HttpResponse.json({ data: endpoint })
+      }),
+    )
+    const { result } = renderHook(() => useCreateResourceWithFields(mockProjects[0].id), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        endpointId: endpoint.id,
+        resource: { name: 'Book' },
+        fields: [{ name: 'id', type: 'integer' }],
+        response_shape: 'list',
+        response_wrapped: true,
+      })
+    })
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    expect(patches[0]).toMatchObject({ resource_id: expect.any(String), response_shape: 'list', response_wrapped: true })
+  })
+
+  it('omits response_shape when not given (default stays not-under-data)', async () => {
+    const patches: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/${endpoint.id}`, async ({ request }) => {
+        patches.push(await request.json())
+        return HttpResponse.json({ data: endpoint })
+      }),
+    )
+    const { result } = renderHook(() => useCreateResourceWithFields(mockProjects[0].id), { wrapper })
+
+    await act(async () => {
+      await result.current.mutateAsync({
+        endpointId: endpoint.id,
+        resource: { name: 'Extracted' },
+        fields: [{ name: 'id', type: 'string' }],
+      })
+    })
+
+    await waitFor(() => expect(patches).toHaveLength(1))
+    const body = patches[0] as Record<string, unknown>
+    expect(body).toMatchObject({ resource_id: expect.any(String), response_wrapped: false })
+    expect(body).not.toHaveProperty('response_shape')
+  })
 })

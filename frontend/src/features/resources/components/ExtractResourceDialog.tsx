@@ -6,6 +6,7 @@ import { useCreateResourceWithFields } from '@/features/resources/queries/useCre
 import { useCreateResourceWithOwnFields } from '@/features/resources/queries/useCreateResourceWithOwnFields'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { inferJsonTree, type JsonTreeNode } from '@/lib/inferJsonTypes'
+import { detectWrappedList } from '@/lib/wrappedList'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import {
   Dialog,
@@ -66,6 +67,12 @@ function defaultName(endpointName: string | null): string {
   return cleaned.length > 0 ? toTitleCase(cleaned) : 'New Resource'
 }
 
+function itemDefaultName(endpointName: string | null): string {
+  const stripped = (endpointName ?? '').replace(/^((list|get|all|fetch|index)\s+)+/i, '').trim()
+  if (stripped.length === 0) return 'Item'
+  return branchDefaultName(stripped, 'array')
+}
+
 function branchDefaultName(key: string, kind: 'object' | 'array'): string {
   let base = key
   if (kind === 'array' && base.length > 1 && base.toLowerCase().endsWith('s') && !base.toLowerCase().endsWith('ss')) {
@@ -120,7 +127,7 @@ export function ExtractResourceDialog({
   const { mutate: createChild, isPending: isCreatingChild } = useCreateResourceWithOwnFields(projectId)
   const { mutate: deleteExtractedResource, isPending: isUndoingExtracted } = useDeleteResource(projectId)
 
-  const [rootName, setRootName] = useState(() => defaultName(endpointName))
+  const [rootNameEdit, setRootNameEdit] = useState<string | null>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
   const [parentId, setParentId] = useState<string>('none')
   const [selections, setSelections] = useState<Record<PathKey, Set<string>>>({})
@@ -137,8 +144,14 @@ export function ExtractResourceDialog({
     }
   }
 
+  const wrapped = detectWrappedList(tree)
+  const rootNode = wrapped ? wrapped.node : tree
+  const rootPath: PathKey = wrapped ? 'data' : ''
+
+  const rootName = rootNameEdit ?? (wrapped ? itemDefaultName(endpointName) : defaultName(endpointName))
+
   function resetSession() {
-    setRootName(defaultName(endpointName))
+    setRootNameEdit(null)
     setParentId('none')
     setSelections({})
     setBranchNames({})
@@ -315,7 +328,8 @@ export function ExtractResourceDialog({
       {
         endpointId,
         resource: { name: trimmedName, parent_id: parentId === 'none' ? null : parentId },
-        fields: buildFieldPayloads('', tree),
+        fields: buildFieldPayloads(rootPath, rootNode),
+        ...(wrapped ? { response_shape: 'list' as const, response_wrapped: true } : {}),
       },
       {
         onSuccess: (created) => {
@@ -336,13 +350,13 @@ export function ExtractResourceDialog({
     )
   }
 
-  const rootSelection = getSelection('', tree)
-  const rootHasExtractedBranch = tree.branches.some(
-    (b) => branchState[joinPath('', b.key)]?.status === 'extracted',
+  const rootSelection = getSelection(rootPath, rootNode)
+  const rootHasExtractedBranch = rootNode.branches.some(
+    (b) => branchState[joinPath(rootPath, b.key)]?.status === 'extracted',
   )
   const canCreateRoot = rootName.trim().length > 0 && (rootSelection.size > 0 || rootHasExtractedBranch)
-  const isEmpty = tree.fields.length === 0 && tree.branches.length === 0 && tree.opaque.length === 0
-  const rootFieldPayloads = buildFieldPayloads('', tree)
+  const isEmpty = rootNode.fields.length === 0 && rootNode.branches.length === 0 && rootNode.opaque.length === 0
+  const rootFieldPayloads = buildFieldPayloads(rootPath, rootNode)
 
   function renderNode(path: PathKey, node: JsonTreeNode) {
     const selection = getSelection(path, node)
@@ -589,15 +603,25 @@ export function ExtractResourceDialog({
         <div className="flex flex-col gap-4 py-1">
           {/* Name */}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="resource-name" className="text-xs">
-              Resource name
-            </Label>
+            <div className="flex items-center gap-2">
+              <Label htmlFor="resource-name" className="text-xs">
+                Resource name
+              </Label>
+              {wrapped && (
+                <span
+                  className="text-[10px] font-mono text-muted-foreground"
+                  title="Saved as a list of this Resource inside the data key"
+                >
+                  List in data
+                </span>
+              )}
+            </div>
             <Input
               ref={nameInputRef}
               id="resource-name"
               className="h-8 text-xs font-mono"
               value={rootName}
-              onChange={(e) => setRootName(e.target.value)}
+              onChange={(e) => setRootNameEdit(e.target.value)}
             />
           </div>
 
@@ -606,7 +630,7 @@ export function ExtractResourceDialog({
               No top-level fields detected. Send a request that returns a JSON object.
             </p>
           ) : (
-            renderNode('', tree)
+            renderNode(rootPath, rootNode)
           )}
 
           {/* Parent resource */}
@@ -649,16 +673,29 @@ export function ExtractResourceDialog({
           >
             Cancel
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            className="h-7 px-3 text-xs"
-            disabled={!canCreateRoot || isCreatingRoot}
-            onClick={handleCreateRoot}
-            aria-label="Create resource"
+          <span
+            className="inline-flex"
+            title={
+              isCreatingRoot
+                ? undefined
+                : !canCreateRoot
+                  ? rootName.trim().length === 0
+                    ? 'Name the Resource'
+                    : 'Tick at least one field'
+                  : undefined
+            }
           >
-            {isCreatingRoot ? 'Creating…' : 'Create'}
-          </Button>
+            <Button
+              type="button"
+              size="sm"
+              className="h-7 px-3 text-xs"
+              disabled={!canCreateRoot || isCreatingRoot}
+              onClick={handleCreateRoot}
+              aria-label="Create resource"
+            >
+              {isCreatingRoot ? 'Creating…' : 'Create'}
+            </Button>
+          </span>
         </DialogFooter>
       </DialogContent>
     </Dialog>

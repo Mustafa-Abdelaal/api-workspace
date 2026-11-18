@@ -540,4 +540,142 @@ describe('ExtractResourceDialog', () => {
     expect(await screen.findByText('Creating…')).toBeInTheDocument()
     resolve()
   })
+
+  const WRAPPED_LIST_BODY = JSON.stringify({
+    data: [
+      { id: 1, title: 'Dune', published_year: 1965 },
+      { id: 2, title: 'Dune Messiah', published_year: 1969 },
+    ],
+  })
+
+  it('wrapped list: pre-fills name Book and shows List in data', () => {
+    seedResponse(WRAPPED_LIST_BODY)
+    renderDialog({ endpointName: 'List Books' })
+    const input = screen.getByLabelText('Resource name') as HTMLInputElement
+    expect(input.value).toBe('Book')
+    expect(screen.getByText('List in data')).toBeInTheDocument()
+  })
+
+  it('wrapped list: offers item fields, no nested data row, preview', () => {
+    seedResponse(WRAPPED_LIST_BODY)
+    renderDialog({ endpointName: 'List Books' })
+    for (const k of ['id', 'title', 'published_year']) {
+      expect(screen.getByText(k)).toBeInTheDocument()
+    }
+    const checkboxes = screen.getAllByRole('checkbox')
+    expect(checkboxes).toHaveLength(3)
+    for (const cb of checkboxes) expect(cb).toBeChecked()
+    expect(screen.queryByRole('button', { name: /save as its own resource/i })).not.toBeInTheDocument()
+    expect(screen.getByText('Will create "Book" — 3 fields: id, title, published_year')).toBeInTheDocument()
+  })
+
+  it('wrapped list: Create sends item fields and links as wrapped list', async () => {
+    const onClose = vi.fn()
+    const batchBodies: Array<{ fields?: Array<{ name?: string }> }> = []
+    const patchBodies: unknown[] = []
+    const resourceBodies: unknown[] = []
+    server.use(
+      http.post(`${API}/projects/:projectId/resources`, async ({ request }) => {
+        resourceBodies.push(await request.json())
+        return HttpResponse.json(
+          { data: { id: mockCreatedResourceId, project_id: projectId, parent_id: null, name: 'Book', description: null, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        const body = (await request.json()) as { fields?: Array<{ name?: string }> }
+        batchBodies.push(body)
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchBodies.push(await request.json())
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+    seedResponse(WRAPPED_LIST_BODY)
+    renderDialog({ endpointName: 'List Books', onClose })
+
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    expect((resourceBodies[0] as { name?: string })?.name).toBe('Book')
+    const names = batchBodies[0]?.fields?.map((f) => f.name)
+    expect(names).toEqual(['id', 'title', 'published_year'])
+    expect(patchBodies[0]).toMatchObject({ response_shape: 'list', response_wrapped: true })
+  })
+
+  it('wrapped list: disabled Create explains via title', () => {
+    seedResponse(WRAPPED_LIST_BODY)
+    renderDialog({ endpointName: 'List Books' })
+    const input = screen.getByLabelText('Resource name') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'Title' } })
+    const checkboxes = screen.getAllByRole('checkbox')
+    for (const cb of checkboxes) fireEvent.click(cb)
+    const btn = screen.getByRole('button', { name: /create resource/i })
+    expect(btn).toBeDisabled()
+    const wrapper = btn.parentElement as HTMLElement
+    expect(wrapper.getAttribute('title')).toBe('Tick at least one field')
+    fireEvent.change(input, { target: { value: '' } })
+    expect(wrapper.getAttribute('title')).toBe('Name the Resource')
+  })
+
+  it('wrapped list: paginated {data:[{id:1}], meta:{page:1}} is not detected as wrapped (no List in data)', () => {
+    seedResponse(JSON.stringify({ data: [{ id: 1 }], meta: { page: 1 } }))
+    renderDialog({ endpointName: 'List Books' })
+    expect(screen.queryByText('List in data')).not.toBeInTheDocument()
+    const input = screen.getByLabelText('Resource name') as HTMLInputElement
+    expect(input.value).toBe('List Books')
+  })
+
+  it('wrapped list: plain {id:1} body keeps existing behaviour (no response_shape key)', async () => {
+    const onClose = vi.fn()
+    const patchBodies: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchBodies.push(await request.json())
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+    seedResponse(JSON.stringify({ id: 1 }))
+    renderDialog({ endpointName: 'Get User', onClose })
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    const body = patchBodies[0] as Record<string, unknown>
+    expect(body).toMatchObject({ response_wrapped: false })
+    expect(body).not.toHaveProperty('response_shape')
+  })
+
+  it('wrapped list: nested object inside an item can be extracted', async () => {
+    const onClose = vi.fn()
+    const batchBodies: Array<{ fields?: Array<{ name?: string; resource_id?: string | null }> }> = []
+    server.use(
+      http.post(`${API}/projects/:projectId/resources`, async () =>
+        HttpResponse.json(
+          { data: { id: mockCreatedResourceId, project_id: projectId, parent_id: null, name: 'Author', description: null, created_at: '', updated_at: '' } },
+          { status: 201 },
+        ),
+      ),
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        const body = (await request.json()) as { fields?: Array<{ name?: string; resource_id?: string | null }> }
+        batchBodies.push(body)
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+      http.patch(`${API}/endpoints/:id`, async () => HttpResponse.json({ data: mockEndpoints[0] })),
+    )
+    seedResponse(JSON.stringify({ data: [{ id: 1, author: { name: 'Ada' } }] }))
+    renderDialog({ endpointName: 'List Books', onClose })
+
+    expect(screen.getByText('author')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /save as its own resource/i }))
+    await waitFor(() => expect(screen.getByText('→ Author')).toBeInTheDocument())
+
+    const btn = screen.getByRole('button', { name: /create resource/i })
+    expect(btn).not.toBeDisabled()
+
+    fireEvent.click(btn)
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    const rootBatch = batchBodies.find((b) => b.fields?.some((f) => f.name === 'id'))
+    expect(rootBatch?.fields?.some((f) => f.name === 'author')).toBe(true)
+  })
 })
