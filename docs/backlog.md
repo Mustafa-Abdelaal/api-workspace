@@ -179,7 +179,7 @@ Other calls settled the same day:
 - **AUTH-CONFIG-LEGACY-REMOVE → remove the old endpoints** (new entry below). Removing a public route is the owner's call (CLAUDE.md §1a escalation 3); this is that call.
 
 ### UX-response-keep-scroll The response keeps its scroll position and folded nodes when you come back to the tab
-**Status:** ⚑ promoted 2026-11-14 (the owner's own item, from real users). **Level:** P1. **Size:** S–M.
+**Status:** SHIPPED 2026-11-19 (`7d265d5f`, BUNDLE-response-body). Kept in memory only (`stores/responseViewStateStore.ts`), keyed by tab and response, dropped on tab close; Pretty and Raw keep their own scroll. Was: ⚑ promoted 2026-11-14 (the owner's own item, from real users). **Level:** P1. **Size:** S–M.
 **The owner's words:** *"people complained about when scrolling down (reached item 15 out of 20), changed active tab to something else then went back it's always at the top again and they have to scroll down. can we preserve scroll state a bit? ofc as long as response didn't change and endpoint wasn't close or anything. just a frontend thing"*.
 **Problem:** switching to another tab and back puts the response at the top, so a reader of a long list loses their place every time.
 **Recommended shape:** each open tab remembers the response's scroll position, and the tree's folded and opened nodes, while the tab stays open and the response is the same one. A new response (a Send, a replay, an environment change that re-sends) starts at the top as today; closing the tab forgets it. Applies to the Run view, the History tab, the Example tab and the full-screen response. Frontend only, in memory only: no server, no storage across a reload.
@@ -1015,13 +1015,13 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** File: `components/response/ResponseBodyView.tsx`. Traps: the `<mark>` highlighting trap in `frontend/CLAUDE.md`; a 3,000-row response, so measure before adding anything clever (Rule 9); same file as `UX-response-header-one-row`, build after it.
 
 ### UX-response-hover-icons One copy icon, one distinct "save as variable" icon on a response line
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-29), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
+**Status:** SHIPPED 2026-11-19 (`7d265d5f`, BUNDLE-response-body). Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-29), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
 **Problem:** hovering a response line shows two identical copy pictures (value, path) and a `{}`, about 10px each.
 **Recommended shape:** one copy icon (value; a small menu holds **Copy path**) and one distinct **save as variable** icon, 12 to 14px.
 **Brief.** Files: `components/response/ResponseBodyView.tsx`, `components/response/UseAsVariableButton.tsx`. Traps: the keyboard path (rows are tab stops, `UX-response-tree-roving-focus` is queued); accessible names stay *Copy value*, *Copy JSON path*, *Use as variable*.
 
 ### UX-response-denser-lines Response lines are 19px, not 24px
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-30), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready** once approved.
+**Status:** SHIPPED 2026-11-19 (`7d265d5f`, BUNDLE-response-body). Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-30), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S. **Free-agent-ready** once approved.
 **Problem:** 24px per line; a full-screen response at 900px high shows 25 lines where Postman shows about 35.
 **Recommended shape:** 18 to 20px lines (recommended: about 19px, about 30% more lines).
 **Brief.** File: `components/response/ResponseBodyView.tsx`. Check `DESIGN.md` density rules and the row's hover buttons still fit; live-check both themes.
@@ -1273,7 +1273,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-response-tree-wrapped-list | P2 | S | Both | `{data:[…]}` items open collapsed ("4 fields"); add a one-line preview, quote strings. Superseded by U3 (shipped 2026-11-09). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-extract-template-path | P2 | S | Both | Token template inserts `$.token` and silently matches nothing; pick the detected path, show each rule's result. **SHIPPED 2026-11-02** (each rule says whether the last Send saved it, or to Send again). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-auth-strip-shows-saved | P2 | S | Both | Summary card shows saved auth ("None · inherited") while the Auth tab has Bearer. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-contract-save-wrapped-list (⚑ promoted 2026-11-14) | P2 | M | Beginner | Save-as-Resource on `{data:[…]}`: "0 fields", disabled Create, duplicate resources; offer List-of-item inside data. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-contract-save-wrapped-list (**SHIPPED 2026-11-19**, `fe556c53`; ⚑ promoted 2026-11-14) | P2 | M | Beginner | Save-as-Resource on `{data:[…]}`: "0 fields", disabled Create, duplicate resources; offer List-of-item inside data. Shipped: one item Resource, linked as a wrapped List, and a tooltip on a disabled Create. Left out: linking an existing Resource does not default to List (`UX-contract-link-existing-list-shape`) and no automatic reuse by field names. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-variable-copies ⚑ | P2 | M | Both | Project tab variables are per-environment copies that then vanish from view. **Decided 2026-10-26: A with the user's additions — SHIPPED 2026-11-02** (see § ⚑ DECIDED 2026-10-26). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-env-unselected-first-run | P2 | S | Beginner | A member starts on No Environment and the first Send fails; select the first non-prod environment. **SHIPPED 2026-11-02.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-shared-literal-token | P2 | S | QA | Race step without login: 5×401, no hint; a pasted token is saved in a shared step. Hint + warning. **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -1339,7 +1339,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 **Recommended shape:** treat an empty id like `null` in those hooks' `enabled` (`!!projectId`), as `useAuthAreas` and `useProjectDefaultHeaders` already do.
 
 ### UX-response-tree-roving-focus One tab stop for the response tree, moved with the arrow keys
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed. **Found:** 2026-11-10 by the accessibility review of the response tree follow-ups. **Level:** P3. **Size:** M.
+**Status:** SHIPPED 2026-11-19 (`7d265d5f`, BUNDLE-response-body). Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed. **Found:** 2026-11-10 by the accessibility review of the response tree follow-ups. **Level:** P3. **Size:** M.
 **Problem:** every value row of the response tree is its own tab stop and its own labelled group (named by its JSON path), so on a 3,000-row response a keyboard user tabs through thousands of stops and a screen reader announces a group per row.
 **Recommended shape:** the tree becomes one tab stop with roving focus (Up/Down move between rows, Left/Right fold and unfold, Enter or the row's action keys reach Copy value, Copy JSON path and Use as variable), the way a file tree works, and the per-row group labels go away.
 
@@ -1477,7 +1477,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: `frontend/src/lib/importPostman.ts` (the Resource-field batch call). Tests: a response body with 101 top-level keys imports without an error.
 
 ### BUG-store-trigger-replays-on-remount Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-first-run-import`. **Level:** P3. **Size:** S.
+**Status:** SHIPPED 2026-11-19 (`98472d70`): `TopBar` now skips the counter value seen at mount for Search everywhere and Keyboard shortcuts, like the import dialog. Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-first-run-import`. **Level:** P3. **Size:** S.
 **Problem:** if the user opened Search everywhere or the Keyboard shortcuts dialog earlier through its store counter, it opens again by itself when they leave the workspace (for Profile or Admin) and come back. The import dialog had the same bug and `UX-postman-first-run-import` closed it for that dialog only.
 **Recommended shape:** the same fix used for the import dialog: skip the counter value already seen when the component mounts.
 **Brief.** Files: `frontend/src/components/workspace/CommandPalette.tsx`, the Keyboard shortcuts dialog, `frontend/src/lib/store.ts`. Tests: open the dialog, unmount and remount the workspace, and the dialog stays closed.
@@ -1592,3 +1592,15 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** folder membership is counted per imported document, so while environments run different code a shared endpoint can flip between a folder and its parent from one deploy's push to the next (the environments take turns, as for name and description under ADR 038).
 **Recommended shape:** count folder membership across all of the project's shared environment contracts, not just the pushed document.
 **Brief.** Files: `backend/app/Services/SourceSync/FolderCollapse.php`, `OpenApiMapper.php`, `OpenApiImportService.php`. Trap: personal (local) pushes stay on their own document (ADR 037); amend ADR 029's 2026-11-12 amendment when it ships.
+
+## Proposed 2026-11-19: found by the Opus review of UX-contract-save-wrapped-list
+
+### UX-contract-link-existing-list-shape Linking an existing Resource to a list response should default to List inside data
+**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P2. **Size:** S.
+**Problem:** when the user links a Resource that already exists from the endpoint's Resource picker on a response that is a list, the shape stays Object, so the Contract view and the drift checks read the wrong shape until the user changes it by hand.
+**Recommended shape:** on a list response, default the shape to List, inside `data`, as Save as Resource now does.
+
+### UX-contract-save-paginated-response Save as Resource on a paginated response should set the shape to Paginated
+**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P3. **Size:** M.
+**Problem:** a response with `data` plus `links` and `meta` is saved as a plain object Resource; only a lone `{data:[…]}` list is recognised.
+**Recommended shape:** create the item Resource and set the shape to Paginated, with `links` and `meta` known.

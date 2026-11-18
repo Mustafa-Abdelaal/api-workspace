@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-19 (night run docs writer, fourth pass): NOT advanced, still a3217fd, for the same reason. This pass wrote the
+     README, handbook (user-guide endpoints and visual-guide-endpoints-and-contract; technical endpoints), backlog,
+     priorities, features, feedback and stale-screenshots edits for 7d265d5f (BUNDLE-response-body), 98472d70
+     (BUG-store-trigger-replays-on-remount) and fe556c53 (UX-contract-save-wrapped-list). ADR 030's one-line amendment
+     for the wrapped-list exception is still to write (the docs writer may not edit ADRs). -->
 <!-- 2026-11-16 (night run docs writer, third pass): NOT advanced, still a3217fd, for the same reason. This pass wrote the
      README, handbook (user-guide endpoints, folders, history, project-management, visual-guide-history and
      visual-guide-endpoints-and-contract prose; technical endpoints, folders, history, project-management), backlog,

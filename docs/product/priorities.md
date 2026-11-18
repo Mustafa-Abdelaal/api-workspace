@@ -59,7 +59,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 19 | BUNDLE-history-followups | P3 | S–M | **SHIPPED 2026-11-16** (`8ddea221`). Approved 2026-11-14: an inline diff for raw bodies, and a masked header echoed in the response body. Reviewer required (masking). |
 | 20 | BUNDLE-empty-workspace | P1–P2 | S | **SHIPPED 2026-11-16** (`d12405a0`). Approved 2026-11-14 (the empty-state pattern, preference 23), with the New Endpoint card that does nothing for a view-only member (preference 9). |
 | 21 | BUNDLE-logins | P3 | S | **SHIPPED 2026-11-16** (`bc1ece94`). Holds UX-login-delete-step-count, approved 2026-11-14, with three small login-menu and login-hint fixes in the same files. |
-| 22 | BUNDLE-response-body | P1 | M | **Real users' complaint, 2026-11-14:** switching tabs puts a long response back at the top (preference 28). Denser lines, the hover icons and arrow keys in the tree go with it (same file). After 12. |
+| 22 | BUNDLE-response-body | P1 | M | **SHIPPED 2026-11-19** (`7d265d5f`). **Real users' complaint, 2026-11-14:** switching tabs puts a long response back at the top (preference 28). Denser lines, the hover icons and arrow keys in the tree go with it (same file). After 12. |
 | 23 | BUNDLE-history-reading | P1 | M | **SHIPPED 2026-11-16** (`0a03ba6b`). Real users read big responses in History: one JSON tree everywhere, and an opened History row fills its area (preference 22; users.md pain theme 6). |
 | 24 | BUNDLE-postman-credential-leaks | P0 | S | **SHIPPED 2026-11-16** (`aed89f17`). A typed Bearer token goes into the Postman export in clear, and the plain import keeps passwords and cookies readable by every member (preference 10). Reviewer required. |
 | 25 | OPENAPI-FORM-BODY-RAW | P1 | S | **SHIPPED 2026-11-16** (`89ec51a7`). Stored `form` bodies the rows would round should open in Raw (CLAUDE.md Rule 14); otherwise the request sent differs from the contract. |
@@ -68,9 +68,9 @@ Rows in the same group touch the same files and must be built one after the othe
 | 28 | UX-pasted-token-warning | P1 | M | Decided 2026-11-14: mask plus one-click **Move to my variable**, never block (preferences 8, 10). |
 | 29 | UX-one-project-sidebar | P1 | L | Decided 2026-11-14: one project at a time, a switcher on top, tabs from other projects carry a letter and switch the project. The top confusion of the audit (a Send under the wrong environment). Last of the sidebar group. |
 | 30 | BUNDLE-scratchpad | P2 | M | An empty address writes a "GET ERR" History row on every press; the Scratchpad lacks Auth and Save and shows a false chip and 404s. After 26. |
-| 31 | BUG-store-trigger-replays-on-remount | P2 | S | Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace. Reproduce first. |
+| 31 | BUG-store-trigger-replays-on-remount | P2 | S | **SHIPPED 2026-11-19** (`98472d70`). Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace. Reproduce first. |
 | 32 | UX-new-post-opens-unsaved | P2 | S | A brand-new POST endpoint nags as Unsaved (first-hour trap, preference 18). Reproduce first. |
-| 33 | UX-contract-save-wrapped-list | P2 | M | Save as Resource on the owner's normal `{data:[…]}` list reads 0 fields and duplicates Resources. |
+| 33 | UX-contract-save-wrapped-list | P2 | M | **SHIPPED 2026-11-19** (`fe556c53`). Save as Resource on the owner's normal `{data:[…]}` list reads 0 fields and duplicates Resources. |
 | 34 | BUNDLE-sidebar-menus | P2 | M | Postman's **Copy link**, Rename with F2, a real project row menu, and the Move and Export menu fixes. |
 | 35 | UX-top-bar-labels | P2 | M | Decided 2026-11-14: **Variables** label, an avatar menu, the dot only when offline. |
 | 36 | UX-project-create-side-effects | P3 | S | Creating a project pops a two-sentence notice; pulse the environment picker instead. Same file as 35, after it. |

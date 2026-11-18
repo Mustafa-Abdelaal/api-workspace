@@ -250,6 +250,8 @@ object or array individually:
 
 ![The Save Response as Resource dialog: root fields id/status/total all checked, a "customer" nested object with "Save as its own Resource →" and "Leave opaque" choices, and "tags" listed under "Included as plain fields"](images/endpoints-and-contract/16-extract-resource-dialog.png)
 
+A response shaped `{ "data": [ … ] }` (a list inside a `data` key) is read through the wrapper: the dialog shows the list items' fields directly, creates one Resource for the item and links the endpoint as a **List** inside `data`. If **Create** is disabled, hover it to read why.
+
 Click **Save as its own Resource →** on `customer` to pull it out as its own linked Resource (name it, e.g.,
 "Customer") instead of leaving it as an untyped blob. This is undoable right there in the dialog:
 
