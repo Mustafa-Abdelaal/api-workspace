@@ -17,7 +17,7 @@ import {
   useDuplicateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
 import { useUIStore } from '@/lib/store'
-import { SCENARIO_SUITE_TEMPLATES, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
+import { SCENARIO_SUITE_TEMPLATES, isUntouchedNewSuite, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
@@ -86,6 +86,21 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
   }
 
   function handleOpenCreate(template?: ScenarioSuiteTemplateKey) {
+    // A starter the user has not touched yet is reused, so picking the same one twice does not
+    // pile up identical tabs. A tab never mounted has no draft; its waiting seed decides.
+    const { openTabs, scenarioDrafts, pendingScenarioSeed } = useUIStore.getState()
+    const reusable = openTabs.find((tab) => {
+      if (tab.type !== 'scenario' || tab.projectId !== projectId || !suites || suites.some((s) => s.id === tab.id)) return false
+      const draft = scenarioDrafts[tab.id]
+      if (draft) return isUntouchedNewSuite(draft.form, template)
+      const seed = pendingScenarioSeed[tab.id]
+      return (seed?.initialTemplate ?? undefined) === template && !seed?.initialName && !seed?.initialEndpoints?.length && !seed?.appendEndpoints?.length
+    })
+    if (reusable) {
+      openTab(reusable)
+      setScenarioTabViewMode(reusable.id, 'edit')
+      return
+    }
     const tabId = crypto.randomUUID()
     if (template) setPendingScenarioSeed(tabId, { initialTemplate: template })
     openTab({ type: 'scenario', id: tabId, endpointId: '', projectId })

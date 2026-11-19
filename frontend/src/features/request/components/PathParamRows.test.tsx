@@ -69,15 +69,23 @@ describe('PathParamRows', () => {
     expect(screen.getByLabelText('Path param cart value')).toHaveAttribute('placeholder', 'required, e.g. {{cartId}}')
   })
 
-  it('falls back to the last workflow variable when no name matches', () => {
+  it('falls back to the last workflow variable when no name matches and it is an id', () => {
     const suggestions: VariableSuggestion[] = [
       { key: 'userId', value: '', scope: 'workflow' },
-      { key: 'cartId', value: '', scope: 'workflow' },
+      { key: 'orderId', value: '', scope: 'workflow' },
     ]
     renderWithProviders(
       <PathParamRows keys={['x']} values={{ x: '' }} onChange={vi.fn()} suggestions={suggestions} />,
     )
-    expect(screen.getByLabelText('Path param x value')).toHaveAttribute('placeholder', 'required, e.g. {{cartId}}')
+    expect(screen.getByLabelText('Path param x value')).toHaveAttribute('placeholder', 'required, e.g. {{orderId}}')
+  })
+
+  it('shows plain "required" when the last workflow variable is not an id', () => {
+    const suggestions: VariableSuggestion[] = [{ key: 'token', value: '', scope: 'workflow' }]
+    renderWithProviders(
+      <PathParamRows keys={['x']} values={{ x: '' }} onChange={vi.fn()} suggestions={suggestions} />,
+    )
+    expect(screen.getByLabelText('Path param x value')).toHaveAttribute('placeholder', 'required')
   })
 
   it('keeps the required placeholder without workflow suggestions', () => {

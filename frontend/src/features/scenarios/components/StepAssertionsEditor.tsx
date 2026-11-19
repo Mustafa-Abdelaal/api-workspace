@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import { cn } from '@/lib/utils'
 import { X, Plus, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -67,6 +68,12 @@ export function StepAssertionsEditor({
   // on save, so it mustn't hide the warning.
   const hasSavedBatchRule = (assertionRowsToConfig([], batchRows)?.batch?.length ?? 0) > 0
 
+  // An empty value is marked, not dropped: Save refuses until it is filled or the row removed.
+  const pathEmpty = (row: PerThreadRowDraft) => assertionRowsToConfig([row], []) === null && row.path.trim() === ''
+  const valueEmpty = (row: PerThreadRowDraft) => assertionRowsToConfig([row], []) === null && row.expected.trim() === ''
+  const invalidProps = (incomplete: boolean) =>
+    incomplete ? { 'aria-invalid': true as const, title: 'Needs a value' } : {}
+
   function updatePerThreadRow(id: string, patch: Partial<PerThreadRowDraft>) {
     onChangePerThread(perThreadRows.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
@@ -128,8 +135,9 @@ export function StepAssertionsEditor({
 
             {(row.type === 'field' || row.type === 'arrayLength') && (
               <Input
-                className="h-6 w-28 text-[11px] font-mono"
+                className={cn('h-6 w-28 text-[11px] font-mono', pathEmpty(row) && 'border-destructive')}
                 placeholder="data.id"
+                {...invalidProps(pathEmpty(row))}
                 value={row.path}
                 onChange={(e) => updatePerThreadRow(row.id, { path: e.target.value })}
                 aria-label="Field path"
@@ -178,8 +186,9 @@ export function StepAssertionsEditor({
             {row.type === 'status' && (
               <Input
                 type="number"
-                className="h-6 w-16 text-[11px] font-mono"
-                placeholder="201"
+                className={cn('h-6 w-16 text-[11px] font-mono', valueEmpty(row) && 'border-destructive')}
+                placeholder="e.g. 201"
+                {...invalidProps(valueEmpty(row))}
                 value={row.expected}
                 onChange={(e) => updatePerThreadRow(row.id, { expected: e.target.value })}
                 aria-label="Expected status code"
@@ -201,8 +210,9 @@ export function StepAssertionsEditor({
             {row.type === 'arrayLength' && (
               <Input
                 type="number"
-                className="h-6 w-16 text-[11px] font-mono"
-                placeholder="10"
+                className={cn('h-6 w-16 text-[11px] font-mono', valueEmpty(row) && 'border-destructive')}
+                placeholder="e.g. 10"
+                {...invalidProps(valueEmpty(row))}
                 value={row.expected}
                 onChange={(e) => updatePerThreadRow(row.id, { expected: e.target.value })}
                 aria-label="Expected array length"
@@ -212,7 +222,13 @@ export function StepAssertionsEditor({
 
             {row.type === 'schema' && (
               <Select value={row.resourceId || undefined} onValueChange={(resourceId) => updatePerThreadRow(row.id, { resourceId: resourceId ?? '' })}>
-                <SelectTrigger size="sm" className="h-6 w-40 text-[11px]" aria-label="Resource" disabled={disabled}>
+                <SelectTrigger
+                  size="sm"
+                  className={cn('h-6 w-40 text-[11px]', !row.resourceId && 'border-destructive')}
+                  aria-label="Resource"
+                  disabled={disabled}
+                  {...invalidProps(!row.resourceId)}
+                >
                   <SelectValue placeholder="Select resource…" />
                 </SelectTrigger>
                 <SelectContent>
@@ -272,8 +288,9 @@ export function StepAssertionsEditor({
             <span className="text-[10px] text-muted-foreground shrink-0">Status</span>
             <Input
               type="number"
-              className="h-6 w-16 text-[11px] font-mono"
-              placeholder="201"
+              className={cn('h-6 w-16 text-[11px] font-mono', row.status.trim() === '' && 'border-destructive')}
+              placeholder="e.g. 201"
+              {...invalidProps(row.status.trim() === '')}
               value={row.status}
               onChange={(e) => updateBatchRow(row.id, { status: e.target.value })}
               aria-label="Batch rule status code"
@@ -292,8 +309,9 @@ export function StepAssertionsEditor({
             </Select>
             <Input
               type="number"
-              className="h-6 w-16 text-[11px] font-mono"
-              placeholder="1"
+              className={cn('h-6 w-16 text-[11px] font-mono', row.expected.trim() === '' && 'border-destructive')}
+              placeholder="e.g. 1"
+              {...invalidProps(row.expected.trim() === '')}
               value={row.expected}
               onChange={(e) => updateBatchRow(row.id, { expected: e.target.value })}
               aria-label="Batch rule expected count"

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -311,5 +311,48 @@ describe('EndpointPicker', () => {
     renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
 
     expect(screen.getByLabelText('Search endpoints')).not.toHaveAttribute('data-testid')
+  })
+
+  describe('flip-up', () => {
+    const originalHeight = window.innerHeight
+
+    function mockWrapperRect(top: number, bottom: number, innerHeight: number) {
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: innerHeight })
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        top, bottom, left: 0, right: 200, width: 200, height: bottom - top, x: 0, y: top, toJSON: () => ({}),
+      })
+    }
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: originalHeight })
+    })
+
+    it('opens the list above the field when there is too little room below', async () => {
+      mockWrapperRect(500, 530, 600)
+      const user = userEvent.setup()
+      renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} stepKey="s" />)
+      await user.click(screen.getByLabelText('Search endpoints'))
+      const listbox = await screen.findByTestId('endpoint-picker-listbox-s')
+      expect(listbox).toHaveClass('bottom-full', 'mb-1')
+      expect(listbox).not.toHaveClass('top-full')
+    })
+
+    it('opens the "No endpoints found." box above too', async () => {
+      mockWrapperRect(500, 530, 600)
+      const user = userEvent.setup()
+      renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} />)
+      await waitFor(() => expect(screen.getByLabelText('Search endpoints')).not.toBeDisabled())
+      await user.type(screen.getByLabelText('Search endpoints'), 'zzzz-nothing')
+      expect(await screen.findByText('No endpoints found.')).toHaveClass('bottom-full')
+    })
+
+    it('opens below when there is room', async () => {
+      mockWrapperRect(100, 130, 1000)
+      const user = userEvent.setup()
+      renderWithProviders(<EndpointPicker projectId={projectId} value={null} onSelect={vi.fn()} stepKey="s" />)
+      await user.click(screen.getByLabelText('Search endpoints'))
+      expect(await screen.findByTestId('endpoint-picker-listbox-s')).toHaveClass('top-full')
+    })
   })
 })

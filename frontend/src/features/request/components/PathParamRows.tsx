@@ -27,7 +27,10 @@ export function PathParamRows({ keys, values, onChange, suggestions, dense = fal
     <div className="flex flex-col gap-0.5">
       {keys.map((key) => {
         const match = workflowSuggestions.find((s) => s.key.toLowerCase().includes(key.toLowerCase()))
-        const chosen = match ?? (workflowSuggestions.length > 0 ? workflowSuggestions[workflowSuggestions.length - 1] : undefined)
+        // Fall back to the newest workflow variable only when it is an id (`id`, `user_id`, `orderId`):
+        // a `token` variable is no hint for a path segment.
+        const last = workflowSuggestions[workflowSuggestions.length - 1]
+        const chosen = match ?? (last && /^id$|_id$|Id$/.test(last.key) ? last : undefined)
         const placeholder = chosen ? `required, e.g. {{${chosen.key}}}` : 'required'
         return (
           <div key={key} className="flex items-center gap-1">

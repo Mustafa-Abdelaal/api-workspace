@@ -111,6 +111,19 @@ describe('ScenarioSuiteEditView — create mode', () => {
     await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
   })
 
+  it('a starter-template tab nobody touched is saved, and an edit makes it unsaved', async () => {
+    useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialTemplate: 'race-single-endpoint' })
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+    await waitFor(() => expect(useUIStore.getState().scenarioDrafts[TAB_ID]?.template).toBe('race-single-endpoint'))
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('saved'))
+    expect((screen.getByLabelText('Workflow name') as HTMLInputElement).value).not.toBe('')
+
+    fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'My own name' } })
+    await waitFor(() => expect(useUIStore.getState().saveStatus[TAB_ID]).toBe('unsaved'))
+  })
+
   it('marks the tab saved after a successful create, before the view is replaced', async () => {
     const onSaved = vi.fn()
     renderWithProviders(

@@ -82,6 +82,7 @@ import {
   reorderSteps,
   buildSuitePayload,
   hasUnsavedSuiteChanges,
+  isUntouchedNewSuite,
   splitStepUrl,
   stepRequestBody,
   stepRequestUrl,
@@ -351,7 +352,13 @@ export function ScenarioSuiteEditView({
   // Feeds the tab's unsaved dot, the close prompt and the reload warning, like an endpoint
   // tab. Compared on the payload a save would send, so only real edits count.
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
-  const hasUnsavedChanges = useMemo(() => (form ? hasUnsavedSuiteChanges(form, suite) : null), [form, suite])
+  // A new workflow seeded from a starter template and not touched since is not an unsaved edit.
+  const draftTemplate = draft?.template
+  const hasUnsavedChanges = useMemo(() => {
+    if (!form) return null
+    if (!suite && draftTemplate) return !isUntouchedNewSuite(form, draftTemplate)
+    return hasUnsavedSuiteChanges(form, suite)
+  }, [form, suite, draftTemplate])
   useEffect(() => {
     if (hasUnsavedChanges !== null) setSaveStatus(tabId, hasUnsavedChanges ? 'unsaved' : 'saved')
   }, [tabId, hasUnsavedChanges, setSaveStatus])
@@ -571,7 +578,7 @@ export function ScenarioSuiteEditView({
   // safe across remounts: a re-visit of an already-seeded tab does not re-fetch/re-apply
   // the endpoint prefill on top of whatever the user has since edited.
   useEffect(() => {
-    seedScenarioDraft(tabId, initialForm)
+    seedScenarioDraft(tabId, initialForm, isEditMode ? undefined : initialTemplate)
     // A new Workflow's steps (a starter template's, or the one an endpoint's Add to Workflow made) are
     // empty and open; only a saved workflow's steps start closed.
     if (!draftAlreadyExisted && !isEditMode) setCollapsedKeys(() => [])

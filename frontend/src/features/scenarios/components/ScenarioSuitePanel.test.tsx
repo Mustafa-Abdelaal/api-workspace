@@ -9,6 +9,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites, mockProjects } from '@/test/handlers'
+import { applyScenarioSuiteTemplate, defaultForm } from '@/lib/stepDraft'
 import { ScenarioSuitePanel } from './ScenarioSuitePanel'
 
 const API = 'http://localhost:8000/api'
@@ -374,5 +375,69 @@ describe('ScenarioSuitePanel', () => {
     useUIStore.getState().triggerRunActiveScenarioSuite()
     await new Promise((r) => setTimeout(r, 0))
     expect(useUIStore.getState().openTabs).toHaveLength(tabsBefore)
+  })
+
+  it('picking the same untouched starter template twice reuses its tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    const first = useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')
+    expect(first).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    const second = useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')
+    expect(second).toHaveLength(1)
+    expect(useUIStore.getState().activeTabId).toBe(first[0].id)
+  })
+
+  it('reuses a template tab whose editor already mounted (its draft carries the template)', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    const [tab] = useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')
+    // What the mounted editor does: it consumes the waiting seed and writes the draft.
+    useUIStore.getState().clearPendingScenarioSeed(tab.id)
+    useUIStore.getState().seedScenarioDraft(
+      tab.id,
+      applyScenarioSuiteTemplate(defaultForm(undefined), 'race-single-endpoint'),
+      'race-single-endpoint',
+    )
+
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    expect(useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')).toHaveLength(1)
+    expect(useUIStore.getState().activeTabId).toBe(tab.id)
+  })
+
+  it('opens a new blank tab, not a saved workflow, while the workflow list is still loading', async () => {
+    const user = userEvent.setup()
+    useUIStore.getState().openTab({ type: 'scenario', id: 'restored-saved-tab', endpointId: '', projectId })
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, async () => {
+        await new Promise(() => { /* never resolves */ })
+      }),
+    )
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Blank workflow'))
+    const tabs = useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')
+    expect(tabs).toHaveLength(2)
+    expect(useUIStore.getState().activeTabId).not.toBe('restored-saved-tab')
+  })
+
+  it('a different template opens a new tab', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Race a single endpoint'))
+    await user.click(screen.getByRole('button', { name: /new workflow/i }))
+    await user.click(await screen.findByText('Login → setup → race'))
+    expect(useUIStore.getState().openTabs.filter((t) => t.type === 'scenario')).toHaveLength(2)
   })
 })

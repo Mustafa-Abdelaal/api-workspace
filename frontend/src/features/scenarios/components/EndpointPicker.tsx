@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import type { Endpoint } from '@/types/endpoint'
@@ -51,6 +51,8 @@ export function EndpointPicker({
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const [highlightedIndex, setHighlightedIndex] = useState(0)
+  const [flipUp, setFlipUp] = useState(false)
+  const wrapperRef = useRef<HTMLDivElement>(null)
   const listboxId = useId()
   const optionId = (index: number) => `${listboxId}-option-${index}`
 
@@ -65,6 +67,15 @@ export function EndpointPicker({
     .filter((result): result is { endpoint: Endpoint; score: number } => result.score !== null)
     .sort((a, b) => (q ? b.score - a.score : 0))
     .map((result) => result.endpoint)
+
+  // The list is `max-h-64` (256px) plus its margin: open it upward when the space below the
+  // field is shorter than that and the space above is larger (a step near the window's bottom).
+  function updateFlip() {
+    const rect = wrapperRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const below = window.innerHeight - rect.bottom
+    setFlipUp(below < 264 && rect.top > below)
+  }
 
   function selectEndpoint(endpoint: Endpoint) {
     onSelect(endpoint)
@@ -97,7 +108,7 @@ export function EndpointPicker({
   }
 
   return (
-    <div className={cn('relative', className)}>
+    <div ref={wrapperRef} className={cn('relative', className)}>
       <Input
         className={cn('text-xs font-mono', inputClassName)}
         placeholder={isLoading ? 'Loading endpoints…' : 'Search endpoints…'}
@@ -106,10 +117,12 @@ export function EndpointPicker({
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
+          updateFlip()
           setHighlightedIndex(0)
         }}
         onFocus={() => {
           setOpen(true)
+          updateFlip()
           setQuery('')
           setHighlightedIndex(0)
         }}
@@ -129,7 +142,10 @@ export function EndpointPicker({
           role="listbox"
           aria-label="Endpoint suggestions"
           data-testid={stepKey ? `endpoint-picker-listbox-${stepKey}` : undefined}
-          className="absolute top-full left-0 right-0 z-50 mt-1 max-h-64 overflow-y-auto bg-popover border border-border rounded-md shadow-md"
+          className={cn(
+            'absolute left-0 right-0 z-50 max-h-64 overflow-y-auto bg-popover border border-border rounded-md shadow-md',
+            flipUp ? 'bottom-full mb-1' : 'top-full mt-1',
+          )}
         >
           {filtered.map((endpoint, index) => {
             const folderLabel = folderPathLabel(endpoint.folder_id, folders ?? [])
@@ -179,7 +195,10 @@ export function EndpointPicker({
         </div>
       )}
       {open && !isLoading && filtered.length === 0 && (
-        <div className="absolute top-full left-0 right-0 z-50 mt-1 px-2 py-1.5 text-xs text-muted-foreground bg-popover border border-border rounded-md shadow-md">
+        <div className={cn(
+            'absolute left-0 right-0 z-50 px-2 py-1.5 text-xs text-muted-foreground bg-popover border border-border rounded-md shadow-md',
+            flipUp ? 'bottom-full mb-1' : 'top-full mt-1',
+          )}>
           No endpoints found.
         </div>
       )}

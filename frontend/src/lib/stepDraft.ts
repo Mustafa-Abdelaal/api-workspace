@@ -789,6 +789,14 @@ export function buildSuitePayload(form: FormState): { payload: SuitePayload } | 
     if (body === undefined) {
       return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): body must be valid JSON.`, stepKey: step.key }
     }
+    // A Form-mode rule row with its value left empty would be dropped silently, so Save stops here.
+    if (
+      step.assertionsMode === 'form' &&
+      (step.perThreadRows.some((row) => assertionRowsToConfig([row], []) === null) ||
+        step.batchRows.some((row) => assertionRowsToConfig([], [row]) === null))
+    ) {
+      return { error: `Step ${index + 1} ("${step.label || 'untitled'}"): fill in or remove the empty rule.`, stepKey: step.key }
+    }
     const assertions = parseAssertionsField(step.assertionsText)
     if (assertions === undefined) {
       return {
@@ -852,4 +860,14 @@ export function hasUnsavedSuiteChanges(form: FormState, suite: ScenarioSuite | u
   const saved = buildSuitePayload(defaultForm(suite))
   if ('error' in saved) return true
   return stableStringify(draft.payload) !== stableStringify(saved.payload)
+}
+
+/** True when `form` (a new, never-saved workflow's draft) still equals what opening it fresh
+ * gives: blank, or seeded from `template`. Lets "New workflow" reuse an untouched tab. */
+export function isUntouchedNewSuite(form: FormState, template?: ScenarioSuiteTemplateKey): boolean {
+  const fresh = template ? applyScenarioSuiteTemplate(defaultForm(undefined), template) : defaultForm(undefined)
+  const draft = buildSuitePayload(form)
+  const seed = buildSuitePayload(fresh)
+  if ('error' in draft || 'error' in seed) return false
+  return stableStringify(draft.payload) === stableStringify(seed.payload)
 }

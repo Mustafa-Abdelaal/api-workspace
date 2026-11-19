@@ -149,4 +149,29 @@ describe('StepAssertionsEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Remove batch rule' }))
     expect(onChangeBatch).toHaveBeenCalledWith([])
   })
+
+  it('marks an empty expected value so Save is not a silent drop', () => {
+    renderEditor({
+      perThreadRows: [{ id: '1', type: 'status', operator: 'eq', path: '', expected: '', resourceId: '' }],
+      batchRows: [{ id: 'b', status: '201', operator: 'eq', expected: '' }],
+    })
+    const status = screen.getByLabelText('Expected status code')
+    expect(status).toHaveAttribute('aria-invalid', 'true')
+    expect(status).toHaveAttribute('title', 'Needs a value')
+    expect(status).toHaveAttribute('placeholder', 'e.g. 201')
+    expect(screen.getByLabelText('Batch rule expected count')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Batch rule status code')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('does not mark a filled row, or a field row with a path and no expected value', () => {
+    renderEditor({
+      perThreadRows: [
+        { id: '1', type: 'status', operator: 'eq', path: '', expected: '201', resourceId: '' },
+        { id: '2', type: 'field', operator: 'eq', path: 'data.id', expected: '', resourceId: '' },
+      ],
+    })
+    expect(screen.getByLabelText('Expected status code')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('Field path')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByLabelText('Expected field value')).not.toHaveAttribute('aria-invalid')
+  })
 })

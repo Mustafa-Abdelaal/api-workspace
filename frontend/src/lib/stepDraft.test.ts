@@ -11,6 +11,7 @@ import {
   defaultForm,
   extractRowsToRules,
   hasUnsavedSuiteChanges,
+  isUntouchedNewSuite,
   buildSuitePayload,
   extractRulesToRows,
   extractSuggestions,
@@ -970,5 +971,44 @@ describe('step body and query params (WF-01)', () => {
       authType: 'bearer',
     }
     expect(stepEndpointDivergence(step, endpoint({ path: '/users/search?keyword=x' }))).toEqual([])
+  })
+})
+
+describe('buildSuitePayload — an empty rule row blocks Save', () => {
+  function formWithRows(perThreadRows: PerThreadRowDraft[], batchRows: BatchRuleRowDraft[] = []) {
+    const form = defaultForm(undefined)
+    form.steps = [{ ...newStepDraft(), perThreadRows, batchRows }]
+    return form
+  }
+
+  it('names the step when a Status row has no value', () => {
+    const form = formWithRows([statusRow({ expected: '' })])
+    expect(buildSuitePayload(form)).toEqual({ error: expect.stringContaining('Step 1'), stepKey: form.steps[0].key })
+  })
+
+  it('names the step when a Whole batch row has no count', () => {
+    const form = formWithRows([], [{ id: 'b', status: '201', operator: 'eq', expected: '' }])
+    expect('error' in buildSuitePayload(form)).toBe(true)
+  })
+
+  it('lets a Response field row with a path but no expected value through', () => {
+    const form = formWithRows([statusRow({ type: 'field', operator: 'eq', path: 'data.id', expected: '' })])
+    expect('payload' in buildSuitePayload(form)).toBe(true)
+  })
+
+  it('does not check rows while the step is in Raw mode', () => {
+    const form = formWithRows([statusRow({ expected: '' })])
+    form.steps[0] = { ...form.steps[0], assertionsMode: 'raw' }
+    expect('payload' in buildSuitePayload(form)).toBe(true)
+  })
+})
+
+describe('isUntouchedNewSuite', () => {
+  it('is true for a blank draft and for a fresh template seed, false once edited', () => {
+    expect(isUntouchedNewSuite(defaultForm(undefined))).toBe(true)
+    const seeded = applyScenarioSuiteTemplate(defaultForm(undefined), 'race-single-endpoint')
+    expect(isUntouchedNewSuite(seeded, 'race-single-endpoint')).toBe(true)
+    expect(isUntouchedNewSuite(seeded)).toBe(false)
+    expect(isUntouchedNewSuite({ ...seeded, name: 'Mine' }, 'race-single-endpoint')).toBe(false)
   })
 })

@@ -1033,6 +1033,9 @@ export interface ScenarioSuiteDraft {
   fieldTouched: Record<string, StepFieldTouched>
   collapsedKeys: string[]
   noExampleHint: Record<string, boolean>
+  /** The starter template a new workflow was seeded from. Outlives the one-shot seed so a remount still
+   *  knows an untouched template tab is not an unsaved edit. */
+  template?: ScenarioSuiteTemplateKey
 }
 
 export type ScenarioTabViewMode = 'edit' | 'run'
@@ -1057,7 +1060,7 @@ interface ScenarioDraftState {
    * left untouched, so switching back to an in-progress edit never resets it. Mirrors
    * `initDraft`'s idempotent-seed pattern for endpoint tabs.
    */
-  seedScenarioDraft: (tabId: string, initialForm: FormState) => void
+  seedScenarioDraft: (tabId: string, initialForm: FormState, template?: ScenarioSuiteTemplateKey) => void
 
   /** Patch a tab's draft via an updater function. No-ops if the tab has no draft yet. */
   updateScenarioDraft: (tabId: string, updater: (draft: ScenarioSuiteDraft) => ScenarioSuiteDraft) => void
@@ -2393,7 +2396,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   // ── Scenario (Workflow) tab drafts ────────────────────────────────────────────
   scenarioDrafts: {},
 
-  seedScenarioDraft: (tabId, initialForm) => {
+  seedScenarioDraft: (tabId, initialForm, template) => {
     const { scenarioDrafts } = get()
     if (scenarioDrafts[tabId]) return // idempotent — preserve existing edits
     set({
@@ -2406,6 +2409,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
           // A saved workflow opens with its steps closed (one summary row each); a step added later opens.
           collapsedKeys: initialForm.steps.map((step) => step.key),
           noExampleHint: {},
+          ...(template ? { template } : {}),
         },
       },
     })

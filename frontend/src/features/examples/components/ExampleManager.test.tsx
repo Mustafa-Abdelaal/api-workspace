@@ -37,6 +37,8 @@ describe('ExampleManager', () => {
       },
       bodyModes: {},
       formRows: {},
+      // A save finishing late in an earlier test of this worker can leave 'saved' behind.
+      saveStatus: {},
     })
     localStorage.setItem(
       'auth-storage',
