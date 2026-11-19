@@ -72,4 +72,34 @@ class SampleValueTest extends TestCase
         $this->assertNull(SampleValue::for('items', 'array', []));
         $this->assertNull(SampleValue::for('meta', 'object', []));
     }
+
+    public function test_a_request_id_field_gets_a_variable_named_after_it(): void
+    {
+        $this->assertSame('{{customer_id}}', SampleValue::for('customer_id', 'string', [], true));
+        $this->assertSame('{{customer_id}}', SampleValue::for('customerId', 'string', [], true));
+        $this->assertSame('{{customer_id}}', SampleValue::for('customer_id', 'integer', [], true));
+        $this->assertSame('{{customer_id}}', SampleValue::for('customerId', 'integer', [], true));
+        // The variable is request-body only: responses keep `1`.
+        $this->assertSame('1', SampleValue::for('customer_id', 'string', []));
+        $this->assertSame(1, SampleValue::for('customer_id', 'integer', []));
+    }
+
+    public function test_the_id_variable_steps_aside_for_a_bare_id_a_format_a_pattern_or_a_short_max_length(): void
+    {
+        // A bare `id` collides across endpoints, so it keeps `1` (int 1 for an integer field).
+        $this->assertSame('1', SampleValue::for('id', 'string', [], true));
+        $this->assertSame(1, SampleValue::for('id', 'integer', [], true));
+        // A format still wins: a `uuid`-format `*_id` keeps the fixed uuid sample.
+        $this->assertSame('3f2504e0-4f89-41d3-9a0c-0305e82c3301', SampleValue::for('customer_id', 'string', ['format' => 'uuid'], true));
+        // A pattern the variable would not satisfy keeps `1`.
+        $this->assertSame('1', SampleValue::for('customer_id', 'string', ['pattern' => '^[0-9]+$'], true));
+        // A `maxLength` shorter than the variable keeps `1`; one long enough keeps it.
+        $this->assertSame('1', SampleValue::for('customer_id', 'string', ['maxLength' => 5], true));
+        $this->assertSame('{{customer_id}}', SampleValue::for('customer_id', 'string', ['maxLength' => 20], true));
+        // A `minLength` longer than the variable keeps `1` (padded up to the limit); one it fits keeps it.
+        $value = SampleValue::for('customer_id', 'string', ['minLength' => 20], true);
+        $this->assertSame(20, mb_strlen($value));
+        $this->assertStringStartsWith('1', $value);
+        $this->assertSame('{{customer_id}}', SampleValue::for('customer_id', 'string', ['minLength' => 10], true));
+    }
 }

@@ -37,9 +37,42 @@ final class ImportPlan
             }
         }
 
+        // Names referenced outside a generated request-body sample: path params, query values,
+        // the base URL and server variables. A generated `{{name}}` sample is only kept as a
+        // variable if the name is also referenced here; otherwise a push would create an empty
+        // variable in every environment, shadowing a Global of the same name (ADR 032).
+        $intentionalTexts = [$this->baseUrl ?? ''];
+        foreach ($this->endpoints as $endpoint) {
+            $intentionalTexts[] = $endpoint->path;
+            foreach ($endpoint->queryParams as $param) {
+                $intentionalTexts[] = $param['value'];
+            }
+        }
+        $intentionalNames = [];
+        preg_match_all('/\{\{\s*([^{}\s][^{}\r\n]*?)\s*}}/', implode("\n", $intentionalTexts), $intentionalMatches);
+        foreach ($intentionalMatches[1] as $name) {
+            $intentionalNames[$name] = true;
+        }
+
+        // A request field with no example or default whose sample is exactly `{{name}}` is a
+        // generated placeholder, not a real variable reference.
+        $generatedSampleNames = [];
+        foreach ($this->endpoints as $endpoint) {
+            foreach ($endpoint->requestFields as $field) {
+                if ($field->example === null && $field->defaultValue === null
+                    && is_string($field->sampleValue)
+                    && preg_match('/^\{\{\s*([^{}\s][^{}\r\n]*?)\s*\}\}$/', $field->sampleValue, $g)) {
+                    $generatedSampleNames[$g[1]] = true;
+                }
+            }
+        }
+
         $variables = $this->serverVariables;
         preg_match_all('/\{\{\s*([^{}\s][^{}\r\n]*?)\s*}}/', implode("\n", $texts), $matches);
         foreach ($matches[1] as $name) {
+            if (isset($generatedSampleNames[$name]) && ! isset($intentionalNames[$name])) {
+                continue;
+            }
             if (mb_strlen($name) <= self::MAX_VARIABLE_LENGTH) {
                 $variables[$name] ??= null;
             }

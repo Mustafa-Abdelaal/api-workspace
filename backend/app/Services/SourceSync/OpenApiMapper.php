@@ -212,7 +212,7 @@ final class OpenApiMapper
         if ($requestSchema !== null) {
             $resolved = $this->resolve($requestSchema);
             if ($this->hasProperties($resolved['schema'])) {
-                $requestFields = $this->fields($resolved['schema'], null);
+                $requestFields = $this->fields($resolved['schema'], null, true);
             }
         }
 
@@ -286,18 +286,18 @@ final class OpenApiMapper
     }
 
     /** @return list<PlannedField> */
-    private function fields(array $schema, ?string $owner): array
+    private function fields(array $schema, ?string $owner, bool $request = false): array
     {
         $required = array_map('strval', $this->list($schema['required'] ?? null));
         $fields = [];
         foreach ($this->properties($schema) as $name => $property) {
-            $fields[] = $this->field($name, $property, in_array($name, $required, true), $owner);
+            $fields[] = $this->field($name, $property, in_array($name, $required, true), $owner, $request);
         }
 
         return $fields;
     }
 
-    private function field(string $name, array $property, bool $required, ?string $owner): PlannedField
+    private function field(string $name, array $property, bool $required, ?string $owner, bool $request = false): PlannedField
     {
         $resolved = $this->resolve($property);
         $schema = $resolved['schema'];
@@ -345,7 +345,7 @@ final class OpenApiMapper
         $default = $facts['default'] ?? null;
         // A generated sample only where the document gives neither, never for a file or a link to a Resource.
         $generated = $example === null && $default === null && ! $isFile && $resourceKey === null
-            ? SampleValue::for($name, $type, $facts)
+            ? SampleValue::for($name, $type, $facts, $request)
             : null;
 
         $description = is_string($property['description'] ?? null)

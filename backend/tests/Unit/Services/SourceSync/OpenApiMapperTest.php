@@ -97,6 +97,40 @@ class OpenApiMapperTest extends TestCase
         $this->assertSame(['host' => 'rx.test', 'tenant' => 'acme', 'token' => null, 'api_key' => null], $plan->variables());
     }
 
+    public function test_a_generated_request_id_sample_is_not_seeded_as_a_variable(): void
+    {
+        // A generated `{{customer_id}}` sample is a placeholder, not a real variable reference:
+        // the push must not create an empty `customer_id` variable in every environment.
+        $plan = $this->map([
+            '/customers' => [
+                'post' => [
+                    'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                        'customer_id' => ['type' => 'integer'],
+                        'note' => ['type' => 'string'],
+                    ]]]]],
+                    'responses' => [],
+                ],
+            ],
+        ]);
+
+        $this->assertArrayNotHasKey('customer_id', $plan->variables(), 'a generated sample is not auto-created as a variable');
+        $this->assertSame(['customer_id' => '{{customer_id}}', 'note' => 'Sample note'], json_decode((string) $plan->endpoints[0]->body, true), 'the sample is still rendered in the body');
+
+        // The same name referenced as a server variable in the path stays a variable.
+        $planWithServer = $this->map([
+            '/{customer_id}/customers' => [
+                'post' => [
+                    'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                        'customer_id' => ['type' => 'integer'],
+                    ]]]]],
+                    'responses' => [],
+                ],
+            ],
+        ], extra: ['servers' => [['url' => '/', 'variables' => ['customer_id' => ['default' => 'acme']]]]]);
+
+        $this->assertSame(['customer_id' => 'acme'], $planWithServer->variables());
+    }
+
     public function test_an_absolute_server_url_becomes_the_base_url(): void
     {
         $plan = $this->map([], extra: ['servers' => [['url' => 'https://{region}.example.com/api/', 'variables' => ['region' => ['default' => 'eu']]]]]);
@@ -717,6 +751,33 @@ class OpenApiMapperTest extends TestCase
         $samples = fn (ImportPlan $p) => array_map(fn (PlannedField $f) => [$f->name, $f->sampleValue, $f->sample], $p->endpoints[0]->requestFields);
         $this->assertSame($samples($plan), $samples($again), 'the same document gives the same sample');
         $this->assertSame($plan->endpoints[0]->body, $again->endpoints[0]->body);
+    }
+
+    public function test_a_request_id_sample_is_a_variable_and_a_resource_id_is_not(): void
+    {
+        $plan = $this->map(['/orders' => ['post' => [
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                'customer_id' => ['type' => 'integer'],
+                'note' => ['type' => 'string'],
+            ]]]]],
+            'responses' => $this->ok(['$ref' => '#/components/schemas/OrderResource']),
+        ]]], [
+            'OrderResource' => ['type' => 'object', 'properties' => [
+                'id' => ['type' => 'integer'],
+                'customer_id' => ['type' => 'integer'],
+            ], 'required' => ['id']],
+        ]);
+
+        $endpoint = $plan->endpoints[0];
+        $request = array_combine(array_map(fn (PlannedField $f) => $f->name, $endpoint->requestFields), $endpoint->requestFields);
+        $this->assertSame('{{customer_id}}', $request['customer_id']->sampleValue);
+        // The plain body sends the variable as text, resolved on Send.
+        $this->assertSame(['customer_id' => '{{customer_id}}', 'note' => 'Sample note'], json_decode((string) $endpoint->body, true));
+
+        // The linked response Resource keeps `1`: a variable in a response example would be false.
+        $resource = array_combine(array_map(fn (PlannedField $f) => $f->name, $plan->resources[0]->fields), $plan->resources[0]->fields);
+        $this->assertSame('1', $resource['customer_id']->sampleValue);
+        $this->assertSame('1', $resource['id']->sampleValue);
     }
 
     public function test_a_multipart_body_becomes_form_rows_and_file_fields_are_strings(): void

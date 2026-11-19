@@ -1125,6 +1125,70 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertNull($this->contractOf('production')->source, 'the contract keeps the last push\'s source');
     }
 
+    public function test_a_push_does_not_seed_a_variable_for_a_generated_request_id_sample(): void
+    {
+        // A generated `{{customer_id}}` request-body sample is a placeholder, not a real variable
+        // reference: the push must not create an empty `customer_id` variable that would shadow a
+        // Global of the same name (UX-sample-id-from-variable).
+        $paths = [
+            '/customers' => [
+                'post' => [
+                    'requestBody' => [
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'properties' => [
+                                        'customer_id' => ['type' => 'integer'],
+                                        'note' => ['type' => 'string'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    'responses' => [],
+                ],
+            ],
+        ];
+
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $this->assertFalse(
+            ProjectVariable::where('project_id', $this->project->id)->where('key', 'customer_id')->exists(),
+            'a generated {{customer_id}} sample is not auto-created as an empty project variable'
+        );
+    }
+
+    public function test_a_push_does_not_overwrite_an_existing_variable(): void
+    {
+        ProjectVariable::factory()->create(['project_id' => $this->project->id, 'key' => 'customer_id', 'value' => 'mine']);
+
+        $paths = [
+            '/customers' => [
+                'post' => [
+                    'requestBody' => [
+                        'content' => [
+                            'application/json' => [
+                                'schema' => [
+                                    'type' => 'object',
+                                    'properties' => [
+                                        'customer_id' => ['type' => 'integer'],
+                                        'note' => ['type' => 'string'],
+                                    ],
+                                ],
+                            ],
+                        ],
+                    ],
+                    'responses' => [],
+                ],
+            ],
+        ];
+
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $this->assertSame('mine', ProjectVariable::where('project_id', $this->project->id)->where('key', 'customer_id')->value('value'));
+    }
+
     public function test_a_dry_run_keeps_neither_a_new_environment_nor_a_contract(): void
     {
         $this->push(['dry_run' => true, 'environment' => 'staging', 'spec' => $this->spec()])
