@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { useServerHealth } from '@/hooks/useServerHealth'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import {
   Select,
   SelectContent,
@@ -64,6 +65,9 @@ export function TopBar() {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const activeEnvironmentId = useUIStore((s) => s.activeEnvironmentId)
   const setActiveEnvironment = useUIStore((s) => s.setActiveEnvironment)
+
+  const prefersReducedMotion = usePrefersReducedMotion()
+  const [pulseEnvPicker, setPulseEnvPicker] = useState(false)
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
@@ -233,17 +237,18 @@ export function TopBar() {
     }
     // First run in this project: start on the first shared, non-production
     // environment so the first Send resolves {{apiHost}} instead of failing.
-    // The pick is saved on the server (like handleEnvChange) so the note shows
-    // once and follows the member to other browsers; a failed write is ignored
-    // and the local pick stands (it is kept in browser storage, so the save is
-    // not retried on later visits in this browser).
+    // The pick is saved on the server (like handleEnvChange) so the picker
+    // pulses once and follows the member to other browsers; a failed write is
+    // ignored and the local pick stands (it is kept in browser storage, so the
+    // save is not retried on later visits in this browser).
     const starting = firstStartingEnvironment(environments)
     if (starting) {
       setActiveEnvironment(starting.id)
       activateEnvironment.mutate(starting.id)
-      toast.info(`Using the ${starting.name} environment. Change it from the environment selector in the top bar.`)
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- pulse is a one-shot cue fired by the same first-run adoption that sets the environment; not a render-driven derivation
+      if (!prefersReducedMotion) setPulseEnvPicker(true)
     }
-  }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment, activateEnvironment.mutate])
+  }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment, activateEnvironment.mutate, prefersReducedMotion])
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -305,7 +310,12 @@ export function TopBar() {
           onValueChange={handleEnvChange}
           onOpenChange={(open) => { if (open && selectedProjectId) void refetchEnvironments() }}
         >
-          <SelectTrigger className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40')} aria-label="Active environment">
+          <SelectTrigger
+            className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40', pulseEnvPicker && 'animate-[env-picker-pulse_0.9s_ease-out_2]')}
+            aria-label="Active environment"
+            data-attention={pulseEnvPicker ? 'true' : undefined}
+            onAnimationEnd={() => setPulseEnvPicker(false)}
+          >
             <span className={cn(
               'w-1.5 h-1.5 rounded-full shrink-0 flex-none',
               activeEnvIsProduction ? 'bg-destructive' : activeEnvironmentId ? 'bg-green-400' : 'bg-muted-foreground/40',

@@ -452,6 +452,11 @@
   to { transform: rotate(7deg); }
 }
 
+@keyframes env-picker-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in oklch, var(--ring) 70%, transparent); }
+  to { box-shadow: 0 0 0 6px transparent; }
+}
+
 /* The login disc's theme switch (ADR-023 §3.2): AuthLayout grows the new scene as a circle out
    of the disc on `::view-transition-new(root)`. The class is on <html> only for that one
    transition, so the browser's default cross-fade stays for any other view transition. */

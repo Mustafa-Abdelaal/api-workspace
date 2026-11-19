@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { QueryObserver, type QueryClient } from '@tanstack/react-query'
@@ -725,8 +725,15 @@ describe('TopBar', () => {
       await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
       await waitFor(() => expect(queryClient.isMutating()).toBe(0))
       expect(activates).toEqual(['env-1'])
-      expect(toast.info).toHaveBeenCalledTimes(1)
-      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Staging'))
+      expect(toast.info).not.toHaveBeenCalled()
+      const trigger = screen.getByRole('combobox', { name: 'Active environment' })
+      expect(trigger).toHaveAttribute('data-attention', 'true')
+      act(() => {
+        for (const type of ['animationend', 'webkitAnimationEnd']) {
+          fireEvent(trigger, Object.assign(new Event(type, { bubbles: true }), { animationName: 'env-picker-pulse' }))
+        }
+      })
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Active environment' })).not.toHaveAttribute('data-attention'))
     })
 
     it('keeps the pick, activated exactly once, when saving it on the server fails', async () => {
@@ -745,7 +752,7 @@ describe('TopBar', () => {
       await waitFor(() => expect(queryClient.isMutating()).toBe(0))
       expect(activates).toEqual(['env-1'])
       expect(useUIStore.getState().activeEnvironmentId).toBe('env-1')
-      expect(toast.info).toHaveBeenCalledTimes(1)
+      expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveAttribute('data-attention', 'true')
     })
 
     it('never starts a member on a production environment', async () => {
@@ -757,8 +764,7 @@ describe('TopBar', () => {
       await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-2'))
       await waitFor(() => expect(first.queryClient.isMutating()).toBe(0))
       expect(activates).toEqual(['env-2'])
-      expect(toast.info).toHaveBeenCalledTimes(1)
-      expect(toast.info).toHaveBeenCalledWith(expect.stringContaining('Staging'))
+      expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveAttribute('data-attention', 'true')
       first.unmount()
     })
 
@@ -772,7 +778,7 @@ describe('TopBar', () => {
 
       expect(useUIStore.getState().activeEnvironmentId).toBeNull()
       expect(activates).toEqual([])
-      expect(toast.info).not.toHaveBeenCalled()
+      expect(screen.getByRole('combobox', { name: 'Active environment' })).not.toHaveAttribute('data-attention')
     })
 
     it('skips the private local environment when starting', async () => {
