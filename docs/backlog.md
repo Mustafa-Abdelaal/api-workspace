@@ -50,6 +50,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-empty-states-pattern` (one empty-state pattern), `UX-empty-screen-dead-cards` (a view-only member's New Endpoint card does nothing).
 
 ### BUNDLE-tabs New request "+", and one Settings tab per project
+**Status:** **SHIPPED 2026-11-19** (`7db11c82`): a **+** after the last tab opens the one quick-request tab with the cursor in the address field; Project Settings tabs are titled with the project's name; the dots were already explained and the unused `ResponseDisplay` was removed. Alt+T and several quick-request tabs stay open under `UX-new-request-tab-plus`.
 `UX-new-request-tab-plus`, `UX-one-settings-tab-per-project`, `UX-postman-polish-nits` (a tab's two unexplained dots: unsaved becomes the close **x** turning into a filled dot). All in `TabBar.tsx` and `lib/store.ts`.
 
 ### BUNDLE-scratchpad The Scratchpad's gaps, and a harmless empty Send
@@ -74,6 +75,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-workflow-sidebar-meta` (names cut to five letters), `UX-workflow-sidebar-reach` (its smaller fallback only if `UX-one-project-sidebar` has not landed; skip it if it has).
 
 ### BUNDLE-workflow-editor Workflow editor follow-ups
+**Status:** **SHIPPED 2026-11-19** (`6cb0b23c`): all four items below, plus a red border on a Matches-schema row with no Resource.
 `UX-workflow-rule-empty-value-dropped` (an unfilled expected value vanishes on Save), `UX-workflow-path-param-hint-id-only`, `UX-workflow-picker-flip-up`, `UX-workflow-template-duplicate-tabs`.
 
 ### BUNDLE-workflow-run Workflow run screen polish
@@ -303,7 +305,7 @@ The user answered these through `/product-owner` on 2026-10-26 and handed the qu
 Ranked in `docs/product/priorities.md`.
 
 ### UX-sample-id-from-variable An `*_id` sample offers a variable instead of a bare `1`
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: Proposed 2026-10-29. **Found:** 2026-10-29 by the UX-sync-sample-values product review. **Level:** P2. **Size:** S–M.
+**Status:** **SHIPPED 2026-11-19** (`db15eb1f`): a request body `*_id` field with no example or default opens on `{{snake_case_name}}` (a bare `id` and responses keep `1`; integer fields send the variable as a string); the push creates no variable for it, so the chip reads undefined until the user sets it. Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: Proposed 2026-10-29. **Found:** 2026-10-29 by the UX-sync-sample-values product review. **Level:** P2. **Size:** S–M.
 **Problem:** a synced endpoint's `customer_id` sample is `1`, so a first Send of an update or delete can land on someone else's record.
 **Recommended shape:** an `*_id` sample offers a `{{variable}}` (or a value taken from an earlier response in the same Workflow) instead of a bare `1`, marked as a sample like the other generated values. Needs the owner's call on which variable name to suggest.
 
@@ -907,7 +909,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `features/endpoints/components/EndpointRow.tsx`, `features/folders/components/FolderRow.tsx`, `FolderTreePanel.tsx`. Tests: the row renders the full name as one text node; the **…** button stays reachable by keyboard (focus shows it). Traps: owner preference 17 says every capability keeps a visible way in, and shipped `UX-row-actions-hover-only` keeps **…** always visible on the open row, so keep that; drag-and-drop handles and the favourite star share the row.
 
 ### UX-new-request-tab-plus A "+" after the last tab starts a new request
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-07), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S (one such tab) to M (several at once).
+**Status:** first slice **SHIPPED 2026-11-19** (`7db11c82`, via `BUNDLE-tabs`): a **+** opens one quick-request tab; a keyboard shortcut (Alt+T, to be checked against owner preference 6, keys browsers don't reserve; Firefox uses Alt+T for its Tools menu) and several tabs at once are still open. ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-07), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** S (one such tab) to M (several at once).
 **Problem:** the quick-request tab (called "Scratchpad") can be opened only from the empty screen (the link *Or send a quick request*, visible only when no tab is open) or from the cURL import's **Run Only**. There is no button, shortcut or command otherwise, so a Postman user's reflex of pressing "+" does nothing.
 **Recommended shape:** a **+** after the last tab opens a quick request with the cursor in the address field. Shortcut Alt+T, and **New request** in Search everywhere. Owner question 4 asks whether the tab should be renamed **New request** (see `UX-quick-request-tab-gaps`).
 **Brief.** Files: `components/workspace/TabBar.tsx`, `pages/WorkspacePage.tsx` (`openScratchpad` is called only here and in `CurlImportDialog.tsx`), `lib/store.ts`, `components/workspace/CommandPalette.tsx`. Traps: the store allows one quick-request tab today, so several tabs means a store change (keep the first slice to one tab: pressing + again focuses it); Alt+T must be checked against owner preference 6 (keys browsers do not reserve) and added to the shortcut list (`UX-postman-shortcut-map`).
@@ -1027,13 +1029,13 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** File: `components/response/ResponseBodyView.tsx`. Check `DESIGN.md` density rules and the row's hover buttons still fit; live-check both themes.
 
 ### UX-new-post-opens-unsaved A brand-new POST endpoint does not open as "Unsaved"
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-32), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`9e64ffd8`): the cause was the Body Form's first fill from the request schema's fields (the saved endpoint has no body), not the body mode; that fill now counts as the saved body. Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-32), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
 **Problem:** New Endpoint → POST → **Create** opens a tab that says *Unsaved* with a **Save** button before anything is touched; closing it asks to save. (`UX-phantom-unsaved` fixed another cause: a compact JSON body compared as text.)
 **Recommended shape:** the first draft equals the saved endpoint for POST. Likely cause: the default body or body mode is applied to the draft but not to the saved row.
 **Brief.** Reproduce first (`bug-fix` skill). Files: `lib/store.ts`, `lib/serializeBody.ts`. Rule 14: any fix must go through `defaultBodyMode()`, never hard-code `'raw'`. Test: create a POST endpoint, assert the tab is clean.
 
 ### UX-pasted-token-warning A token pasted into the Auth tab warns that the whole team can read it
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-33), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. Related: `UX-workflow-shared-literal-token` (the Workflow side).
+**Status:** **SHIPPED 2026-11-19** (`b3af419f`): a literal Bearer token or Basic password is masked with an amber key and **Move to my variable** (own override for the selected environment; `{{bearer_token}}` / `{{basic_password}}`); never blocks; History's own-token fields are unchanged. Follow-up proposed: `UX-shared-auth-variable-only-author-has`. Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-33), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. Related: `UX-workflow-shared-literal-token` (the Workflow side).
 **Problem:** a bearer token pasted into the Auth tab is shown in clear, saved on the shared endpoint for everyone, and copied into a Workflow step built from that endpoint. Owner preferences 8 (personal never leaks into shared) and 10 (secrets are masked).
 **Recommended shape (recommended by the audit; never blocks):** when the field holds a literal secret-looking value, an amber key icon with the tooltip *Everyone on this project can read this* and one click **Move to my variable**; the field is masked by default with an eye icon.
 **Brief.** Files: `features/request/components/AuthPanel.tsx`, `features/scenarios/components/StepAuthFields.tsx`. Reuse `looksSecretLike` (`lib/secretVariables.ts`, used by the variable chip popover). Traps: members without edit rights write to their own override, not the endpoint; the variable name chosen for **Move to my variable** must not collide with an existing one.
@@ -1081,7 +1083,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** File: `features/endpoints/components/EndpointRow.tsx`. Handbook screenshots/text that name **Edit** change in the same commit.
 
 ### UX-one-settings-tab-per-project Project Settings opens once per project, titled with the project
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-42), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`7db11c82`, via `BUNDLE-tabs`): the tab is always the gear plus the project's name ("Project Settings" only while the project list loads); one settings tab per project already held. Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-42), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** S.
 **Problem:** Project Settings can open twice (two tabs both titled *Project Settings*), and the tab title does not always name the project.
 **Recommended shape:** one settings tab per project; the title is always the gear plus the project name.
 **Brief.** Files: `lib/store.ts`, `components/workspace/TabBar.tsx`, `features/projects/components/ProjectSettingsView.tsx`. Same files as the sidebar-and-tabs group.
@@ -1093,7 +1095,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `lib/store.ts`, `pages/WorkspacePage.tsx`. Traps: a History tab points at a row that may be pruned (say *This History row is no longer available*, see `UX-history-open-in-tab`); draft values must never include secrets in clear (owner preference 10; the store persists only what the user typed, check masked fields); per-person key so two accounts in one browser do not mix.
 
 ### UX-workflow-template-duplicate-tabs Clicking a Workflow template twice reuses the untouched tab
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-44), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`6cb0b23c`, via `BUNDLE-workflow-editor`): the same untouched template activates its open tab, and an untouched template tab is not unsaved. Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-44), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S.
 **Problem:** clicking a template twice leaves two *Untitled Workflow* tabs; the untouched tab later triggers the browser's *Leave site?* prompt.
 **Recommended shape:** reuse an untouched *Untitled Workflow* tab and do not count it as unsaved.
 **Brief.** Files: `features/scenarios/components/ScenarioSuitePanel.tsx`, `lib/store.ts`.
@@ -1112,7 +1114,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `pages/WorkspacePage.tsx`, `features/scenarios/components/ScenarioSuitePanel.tsx`, `components/response/ResponseViewer.tsx`, `features/examples/components/ExampleManager.tsx`. Build after `UX-empty-screen-dead-cards` (same page).
 
 ### UX-top-bar-labels The top bar labels Variables and Import and moves the rest under an avatar menu
-**Status:** ⚑ promoted 2026-11-14, owner answered question 3: labels and an avatar menu; the Import label shipped 2026-11-14 (60e5f30b). **Found:** by the Fable audit (A-48), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M.
+**Status:** **SHIPPED 2026-11-19** (`993d931b`): **Variables** is labelled; Refresh all data, Toggle theme, Keyboard shortcuts, Profile and Log out are in an avatar menu (tooltip and first line: the email); the status dot shows only when the backend is unreachable, still checking or warming up. Was: ⚑ promoted 2026-11-14, owner answered question 3: labels and an avatar menu; the Import label shipped 2026-11-14 (60e5f30b). **Found:** by the Fable audit (A-48), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P2. **Size:** M.
 **Problem:** the top bar is a row of five small unlabeled icons (refresh, import, theme, `{}`, shortcuts) and a green status dot, then the account name and **Log out**.
 **Recommended shape:** `[Search ⇧⇧] [development v] [Default v]  Import v  {} Variables  (T) v`; label **Variables** and **Import**; the status dot only when offline; refresh, theme, shortcuts, Profile and Log out go under the avatar menu. Sketch: report A-48.
 **Brief (after the owner says yes).** File: `components/workspace/TopBar.tsx`. Traps: the keyboard shortcut dialog and theme toggle must stay reachable; the logout dialog counts unsaved tabs (`UX-viewonly-no-unsaved-nag`).
@@ -1168,9 +1170,9 @@ These are not duplicated above. The existing row stays the one to build; the aud
 | `UX-workflow-sidebar-meta` | A-06 | Raise from P3 to P2. The Workflow name is cut to five letters (*POS c…*) because each row also shows *1 thread · 7 steps*, three icons and an arrow. Show the full name in the normal font; move *1 thread · 7 steps* to the tooltip; icons on hover. File `ScenarioSuitePanel.tsx`. Free-agent-ready. |
 | `UX-url-enter-no-send` | A-08 | Raise from P3 to P1: the strongest Postman reflex. Enter sends when the variable suggestion list is closed. Files `URLBar.tsx` and the `VariableInput` component. Free-agent-ready. Test both: list open (Enter picks the suggestion) and list closed (Enter sends). |
 | `UX-workflow-run-view-scan` | A-20 | The Run list repeats *1 thread* and *delay 0ms* on every row and says *Environment: No environment active*. Show threads only above 1 (badge **×5**), delay only above 0, the environment as a chip. Files `ScenarioRunView.tsx`, `ScenarioStepRunView.tsx`. P3, S. **Shipped 2026-11-14** with `UX-workflow-run-view-scan`. |
-| `UX-postman-polish-nits` | A-31 | Tabs carry up to two unexplained dots (green last response, amber unsaved; amber also means 4xx). Unsaved becomes the close **x** turning into a filled dot; the status dot keeps a tooltip. Files `TabBar.tsx`, `docs/rules/postman-ui.md`. P3, S. |
+| `UX-postman-polish-nits` | A-31 | **SHIPPED 2026-11-19** (`7db11c82`, via `BUNDLE-tabs`): the dots were already explained (title and aria-label, unsaved dot in the close slot); the unused `ResponseDisplay` was removed. Was: Tabs carry up to two unexplained dots (green last response, amber unsaved; amber also means 4xx). Unsaved becomes the close **x** turning into a filled dot; the status dot keeps a tooltip. Files `TabBar.tsx`, `docs/rules/postman-ui.md`. P3, S. |
 | `UX-postman-shortcut-map` | A-39 | The shortcut list has no keys for new request, new endpoint, full-screen response, next or previous tab, or the four views, and lists *Search everywhere* twice. Proposed Alt+T, Alt+N, Alt+F, Alt+←/→, Alt+1 to 4; a **Postman** column. Trap: Alt+←/→ is Back in many browsers and Alt+F opens the browser menu on some systems, so check each against owner preference 6 before choosing keys. P2, S. |
-| `UX-project-create-side-effects` | A-47 | Creating a project pops a two-sentence notice about the environment; show nothing and pulse the environment picker once instead. File `TopBar.tsx`. P3, S. |
+| `UX-project-create-side-effects` | A-47 | **SHIPPED 2026-11-19** (`5dcce110`): the two-sentence notice is gone; the environment picker shows the picked name and its ring pulses once (twice, about 0.9 s each; none under reduced motion; a hand pick never pulses). File `TopBar.tsx`. P3, S. |
 | `UX-workflow-editor-scale`, `UX-workflow-helper-prose-repeated`, `UX-workflow-delay-copy-wrong` | A-19 | Absorbed into `UX-workflow-editor-compact` above. |
 | `UX-workflow-sidebar-reach` | A-04 | Covers distance only; `UX-one-project-sidebar` is the full answer. |
 | `UX-postman-first-run-import` | A-12 | Settled by `UX-empty-screen-dead-cards` (the Import card opens the dialog); the palette and icon-only-Import parts remain in the existing row and in `UX-search-everywhere-commands` and `UX-top-bar-labels`. |
@@ -1218,7 +1220,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-custom-url-baseurl | P2 | S | Both | Custom steps don't say `/path` uses the Base URL; `{{baseUrl}}` unresolved without explanation. **Shipped 2026-11-14:** the custom step's URL box reads `/path or full URL` with a hover explanation, and an unresolved `{{baseUrl}}` in a request URL explains itself in its chip popover and in the Run view's pre-flight tooltip. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-editor-scale | P2 | M | Power | **Done (closed steps 2026-11-13; Save at the top and Ctrl/Cmd+S 2026-11-15, `b3992bda`).** Was: 7 steps = 5,633px, all expanded, Save at the bottom, no Ctrl/Cmd+S, Add step doesn't focus. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-dryrun-chain | P2 | M | Both | **SHIPPED 2026-11-15** (`ddb866f8`): an empty required body field warns (amber Send, **Send anyway**) instead of blocking, a variable chip is amber until a Send or Run gives it a value, and a **N/M pass** badge previews the checks. **Owner approved the built version 2026-11-14: salvage and land.** Step Send: required gate with no override, green chip before a value exists, no assertion check. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. **Shipped 2026-11-14:** the step picker and the Login Endpoint picker match by name, path or method plus path (abbreviated words work), list the best match first, and show the coloured method, path, name and folder path; opening upward near the bottom of the screen is not done (`UX-workflow-picker-flip-up`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-picker-search | P2 | S | Power | Step endpoint picker is single-substring, grey methods, no folder; reuse Search everywhere. **Shipped 2026-11-14:** the step picker and the Login Endpoint picker match by name, path or method plus path (abbreviated words work), list the best match first, and show the coloured method, path, name and folder path; opening upward near the bottom of the screen shipped 2026-11-19 (`UX-workflow-picker-flip-up`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-add-to-existing | P2 | M | Both | **Shipped 2026-11-15** (`75cb2aac`): **Add to workflow** is a menu (new or any existing Workflow, with a filter), **Used in N workflows** lists them, folders have **New workflow from folder**. Owner approved the built version 2026-11-14. "Add to workflow" always creates new; "Used in N" not clickable; no workflow from folder. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-rerun-failed-chains | P2 | M | Power | Re-run failed disabled for any extracting workflow; offer "Re-run from step N". **Shipped 2026-11-14:** History shows an enabled **Re-run from step N** that replays the earlier extracting steps once, then the failed steps, as a new run. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-no-deep-link | P2 | S | Both | **Shipped 2026-11-15** (`84216f53`): a saved Workflow's address bar is a link (`?p=&w=`, plus `&run=` for an expanded History run). Owner approved the built version 2026-11-14. Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1366,7 +1368,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: the frontend Postman exporter and the shared masking helper. Relates to HIST-MASK (the masking work already shipped for History and Examples). Tests: an endpoint with a typed token exports masked with both boxes off and in clear with the credentials box on.
 
 ### UX-workflow-rule-empty-value-dropped An unfilled expected value in a Workflow rule is silently dropped on Save
-**Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P2. **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`6cb0b23c`, via `BUNDLE-workflow-editor`): Save refuses an empty Form-mode rule value, naming and opening the step, with a red border and a "Needs a value" tooltip; a Response field row with a path but no expected value is still allowed. Was: ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P2. **Size:** S.
 **Problem:** in a Workflow's whole-batch rules and per-thread rules, a rule whose expected value is left empty is thrown away on Save, with no warning. The greyed example (for instance `201`) looks like a filled value, and afterwards the saved step reads "no rules set".
 **Recommended shape:** keep the row and mark the empty value (red edge, one-word tooltip), or refuse to Save while a rule has no value; never drop it quietly. Make the example text look clearly like an example.
 **Brief.** Files: the Workflow step rule editors. Tests: save with an empty expected value keeps the rule or blocks the save, and shows the marker.
@@ -1449,7 +1451,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** let the user choose the starting step; run from it onward, replaying the earlier extracting steps first (`stepIdsToReplay`).
 
 ### UX-workflow-path-param-hint-id-only Suggest an earlier variable for a path param only when its name looks like an id
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-step-required-markers`. **Level:** P3 (Beginner). **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`6cb0b23c`, via `BUNDLE-workflow-editor`): the fallback to the newest variable applies only to `id`, `*_id` and `*Id`; a variable whose name contains the param name still matches. Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-step-required-markers`. **Level:** P3 (Beginner). **Size:** S.
 **Problem:** the empty path param hint can fall back to any earlier extracted variable, so a login `token` could be offered for `:orderId`.
 **Recommended shape:** fall back only to a variable whose name looks like an id (ends in `Id`, `_id` or is `id`); otherwise show plain `required`. Files `PathParamRows.tsx`.
 
@@ -1459,7 +1461,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** move the expanded text out of the toggle button so its links are real links.
 
 ### UX-workflow-picker-flip-up Open the Workflow step endpoint picker upward when it is near the bottom of the screen
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-picker-search`. **Level:** P3 (polish). **Size:** S.
+**Status:** **SHIPPED 2026-11-19** (`6cb0b23c`, via `BUNDLE-workflow-editor`): the picker opens upward when under about 264px is free below and there is more room above. Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-picker-search`. **Level:** P3 (polish). **Size:** S.
 **Problem:** the picker's list always opens downward, so near the bottom of the screen part of it is cut off.
 **Recommended shape:** open the list upward when there is not enough room below the input.
 
@@ -1604,3 +1606,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P3. **Size:** M.
 **Problem:** a response with `data` plus `links` and `meta` is saved as a plain object Resource; only a lone `{data:[…]}` list is recognised.
 **Recommended shape:** create the item Resource and set the shape to Paginated, with `links` and `meta` known.
+
+### UX-shared-auth-variable-only-author-has Tell teammates when an endpoint's auth uses a variable only its author defined
+**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-pasted-token-warning`. **Level:** P2. **Size:** S.
+**Problem:** **Move to my variable** saves the token as the mover's own override, so the shared endpoint now sends `{{bearer_token}}` and a teammate who has not defined that variable gets a silent 401.
+**Recommended shape:** when an endpoint's auth uses a variable only the author (or no one) has a value for, say so for the other members, so a moved token never becomes a silent 401.
+
+### UX-account-menu-on-profile-and-admin Give the Profile and Admin page headers the same avatar menu
+**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
+**Problem:** the workspace top bar now keeps the account actions (Profile, Refresh all data, Toggle theme, Keyboard shortcuts, Log out) in an avatar menu, while the Profile and Admin pages keep their own header icons (theme, shortcuts, Log out).
+**Recommended shape:** show the same avatar menu in those headers, so the account actions sit in one place on every screen.

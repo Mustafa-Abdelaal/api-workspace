@@ -98,7 +98,7 @@ Click **Create your first project** to set one up (you'll need one before you ca
 **Or send a quick request** instead — it opens a blank, unsaved request tab that needs no project at
 all.
 
-Either way, notice your email now appears top-right, next to **Log out**:
+Either way, notice your avatar (a circle with your initial) now appears top-right; hovering it shows your email, and its menu holds **Log out**. (The screenshot below predates the avatar menu and still shows the email and **Log out** button side by side.)
 
 ![The top bar after logging in, showing the Postboy wordmark, environment selector, and the signed-in user's email with a Log out button](images/getting-started/07-topbar-loggedin.png)
 
@@ -214,7 +214,7 @@ provisioning step.
 
 ## 5. Signing out
 
-**Log out** lives in the top-right corner of the workspace header, right next to your email:
+**Log out** lives in the account menu: click your avatar in the top-right corner of the workspace header (the menu's first line is your email, and it also holds Profile, Refresh all data, Toggle theme and Keyboard shortcuts). The screenshot below predates the menu and shows the old side-by-side email and button:
 
 ![Close-up of the top bar's user area, showing an email address and a Log out button](images/getting-started/21-topbar-logout-button.png)
 

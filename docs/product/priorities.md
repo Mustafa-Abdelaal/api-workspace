@@ -63,20 +63,20 @@ Rows in the same group touch the same files and must be built one after the othe
 | 23 | BUNDLE-history-reading | P1 | M | **SHIPPED 2026-11-16** (`0a03ba6b`). Real users read big responses in History: one JSON tree everywhere, and an opened History row fills its area (preference 22; users.md pain theme 6). |
 | 24 | BUNDLE-postman-credential-leaks | P0 | S | **SHIPPED 2026-11-16** (`aed89f17`). A typed Bearer token goes into the Postman export in clear, and the plain import keeps passwords and cookies readable by every member (preference 10). Reviewer required. |
 | 25 | OPENAPI-FORM-BODY-RAW | P1 | S | **SHIPPED 2026-11-16** (`89ec51a7`). Stored `form` bodies the rows would round should open in Raw (CLAUDE.md Rule 14); otherwise the request sent differs from the contract. |
-| 26 | BUNDLE-tabs | P1 | S–M | No "+" to start a request (preference 18), Project Settings opening twice, and the tab's two unexplained dots. Row 30 waits for it. |
+| 26 | BUNDLE-tabs | P1 | S–M | **SHIPPED 2026-11-19** (`7db11c82`; drop at the next ranking). The **+** and the project-named settings tab shipped; a shortcut for a new request (Alt+T) stays open under `UX-new-request-tab-plus`. No "+" to start a request (preference 18), Project Settings opening twice, and the tab's two unexplained dots. Row 30 waits for it. |
 | 27 | UX-restore-tabs-after-reload | P1 | M | Tabs and the last project are lost on reload. Before 29. |
-| 28 | UX-pasted-token-warning | P1 | M | Decided 2026-11-14: mask plus one-click **Move to my variable**, never block (preferences 8, 10). |
+| 28 | UX-pasted-token-warning | P1 | M | **SHIPPED 2026-11-19** (`b3af419f`; drop at the next ranking). Decided 2026-11-14: mask plus one-click **Move to my variable**, never block (preferences 8, 10). |
 | 29 | UX-one-project-sidebar | P1 | L | Decided 2026-11-14: one project at a time, a switcher on top, tabs from other projects carry a letter and switch the project. The top confusion of the audit (a Send under the wrong environment). Last of the sidebar group. |
 | 30 | BUNDLE-scratchpad | P2 | M | An empty address writes a "GET ERR" History row on every press; the Scratchpad lacks Auth and Save and shows a false chip and 404s. After 26. |
 | 31 | BUG-store-trigger-replays-on-remount | P2 | S | **SHIPPED 2026-11-19** (`98472d70`). Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace. Reproduce first. |
-| 32 | UX-new-post-opens-unsaved | P2 | S | A brand-new POST endpoint nags as Unsaved (first-hour trap, preference 18). Reproduce first. |
+| 32 | UX-new-post-opens-unsaved | P2 | S | **SHIPPED 2026-11-19** (`9e64ffd8`; drop at the next ranking). A brand-new POST endpoint nags as Unsaved (first-hour trap, preference 18). Reproduce first. |
 | 33 | UX-contract-save-wrapped-list | P2 | M | **SHIPPED 2026-11-19** (`fe556c53`). Save as Resource on the owner's normal `{data:[…]}` list reads 0 fields and duplicates Resources. |
 | 34 | BUNDLE-sidebar-menus | P2 | M | Postman's **Copy link**, Rename with F2, a real project row menu, and the Move and Export menu fixes. |
-| 35 | UX-top-bar-labels | P2 | M | Decided 2026-11-14: **Variables** label, an avatar menu, the dot only when offline. |
-| 36 | UX-project-create-side-effects | P3 | S | Creating a project pops a two-sentence notice; pulse the environment picker instead. Same file as 35, after it. |
+| 35 | UX-top-bar-labels | P2 | M | **SHIPPED 2026-11-19** (`993d931b`; drop at the next ranking). Decided 2026-11-14: **Variables** label, an avatar menu, the dot only when offline. |
+| 36 | UX-project-create-side-effects | P3 | S | **SHIPPED 2026-11-19** (`5dcce110`; drop at the next ranking). Creating a project pops a two-sentence notice; pulse the environment picker instead. Same file as 35, after it. |
 | 37 | BUNDLE-workflow-sidebar | P2 | S | Workflow names cut to five letters. After 29. |
-| 38 | BUNDLE-workflow-editor | P2 | S–M | An unfilled expected value vanishes on Save and the step reads "no rules set", with three small editor fixes. |
-| 39 | UX-sample-id-from-variable | P2 | S | A sample `id` of 1 can land an update on someone else's record. |
+| 38 | BUNDLE-workflow-editor | P2 | S–M | **SHIPPED 2026-11-19** (`6cb0b23c`; drop at the next ranking). An unfilled expected value vanishes on Save and the step reads "no rules set", with three small editor fixes. |
+| 39 | UX-sample-id-from-variable | P2 | S | **SHIPPED 2026-11-19** (`db15eb1f`; drop at the next ranking). A sample `id` of 1 can land an update on someone else's record. |
 | 40 | UX-sync-query-param-samples | P2 | S | Required query params still open empty. |
 | 41 | BUNDLE-workflow-run | P2–P3 | M | The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
 | 42 | BUNDLE-workflow-history | P2–P3 | S–M | Step counts, undo for deleted history, result marks on the rows. |

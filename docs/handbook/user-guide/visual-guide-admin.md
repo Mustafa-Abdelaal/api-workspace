@@ -16,7 +16,7 @@ and its [technical deep-dive](../technical/admin.md).
 ## 1. Admin status doesn't show up unless you have it
 
 Here's the top bar for a perfectly normal, logged-in project Owner — no shield icon anywhere near
-their email/Log out:
+their avatar menu (the screenshot predates the menu and shows the email and Log out, the theme and shortcuts icons and a green dot, all of which now live in the avatar menu; the dot shows only when the backend is unreachable or warming up):
 
 ![The Postboy top bar for a logged-in non-admin user: logo, environment selector, refresh icon, the Import menu (icon and the word Import), theme/variables/shortcuts icons, a green online indicator, then straight to the user's email and Log out — no admin icon in between](images/admin/01-topbar-non-admin.png)
 
@@ -69,7 +69,7 @@ shows it once.
 ## 3. What an admin account sees instead
 
 Logged in as an account with `is_admin` set, a shield icon appears in the top bar, right before
-the profile email:
+your avatar (the account menu; the screenshot below still shows the email and Log out beside the icon):
 
 ![Close-up of the top bar's account zone: a shield icon labeled "Site Admin", then the signed-in email (truncated to fit), then Log out](images/admin/03-shield-icon-admin.png)
 
