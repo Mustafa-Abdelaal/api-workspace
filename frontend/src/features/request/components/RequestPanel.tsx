@@ -147,6 +147,7 @@ export function RequestPanel({
   const contractNudgeDismissed = useUIStore((s) => s.dismissedContractNudges[tab.id] ?? false)
   const dismissContractNudge = useUIStore((s) => s.dismissContractNudge)
   const setSubTab = useUIStore((s) => s.setActiveSubTab)
+  const pinTab = useUIStore((s) => s.pinTab)
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const saveStatus = useUIStore((s) => s.saveStatus[tab.id])
   const setDraftChanges = useUIStore((s) => s.setDraftChanges)
@@ -581,12 +582,19 @@ export function RequestPanel({
   // once. `saveStatus` itself stays synced to the computed diff here rather than
   // being flagged by each editor individually — skipped mid-save so this doesn't
   // fight the in-flight 'saving' status `useSaveEndpointDraft` sets.
+  // A member who cannot edit never carries an unsaved state here: their draft still
+  // diffs locally (they still send what the tab shows) but `saveStatus` reads
+  // `saved`, so no dot, close prompt or leave warning reaches them.
+  // Any edit to the draft pins a preview tab — even for a viewer whose draft can
+  // never be saved. `pinTab` is a no-op unless the tab is a preview, so an editor
+  // or a non-preview tab is unaffected.
   useEffect(() => {
     if (!endpoint || isScratchCopy || saveStatus === 'saving') return
-    const next = formChanges.length > 0 ? 'unsaved' : 'saved'
+    const next = formChanges.length > 0 && canEdit ? 'unsaved' : 'saved'
     if (saveStatus !== next) setSaveStatus(tab.id, next)
     setDraftChanges(tab.id, formChanges)
-  }, [endpoint, isScratchCopy, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges])
+    if (formChanges.length > 0) pinTab(tab.id)
+  }, [endpoint, isScratchCopy, formChanges, saveStatus, tab.id, setSaveStatus, setDraftChanges, canEdit, pinTab])
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

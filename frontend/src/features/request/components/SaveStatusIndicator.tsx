@@ -1,5 +1,7 @@
-import { Check, Loader2 } from 'lucide-react'
+import { useId } from 'react'
+import { Check, Lock, Loader2 } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 
@@ -19,6 +21,42 @@ const EMPTY_DRAFT_CHANGES: DraftFieldChange[] = []
 export function SaveStatusIndicator({ tabId, canEdit }: SaveStatusIndicatorProps) {
   const status = useUIStore((s) => s.saveStatus[tabId])
   const changes = useUIStore((s) => s.draftChanges[tabId] ?? EMPTY_DRAFT_CHANGES)
+  // A viewer on an endpoint tab keeps local edits (they still send) but can never save
+  // them, so nothing about the tab is "unsaved": no dot, no close prompt, no leave
+  // warning. Reads the tab's type from the store and its project from the query list,
+  // the way TabBar's TabCloseButton does — `!!project` keeps the lock from flashing
+  // while the project list loads (`canEditProject(undefined)` is false).
+  const tab = useUIStore((s) => s.openTabs.find((t) => t.id === tabId))
+  const { data: projects } = useProjectList()
+  const project = projects?.find((p) => p.id === tab?.projectId)
+  const viewOnly = tab?.type === 'endpoint' && !!project && !canEdit
+  // Hooks run unconditionally: `useId()` is called here even though the id is only
+  // used by the view-only branch, so the hook order never changes between renders.
+  const descId = `${useId()}-desc`
+
+  if (viewOnly) {
+    return (
+      <>
+        <Tooltip>
+          <TooltipTrigger
+            aria-label="View only"
+            aria-describedby={descId}
+            className="inline-flex self-start items-center gap-1 text-[11px] text-muted-foreground border-0 bg-transparent p-0 cursor-default"
+          >
+            <Lock size={12} aria-hidden="true" />
+            View only
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="start" className="max-w-sm">
+            <p className="text-xs text-muted-foreground">You can send and edit here, but changes are not saved.</p>
+          </TooltipContent>
+        </Tooltip>
+        {/* The tooltip popup isn't linked to its trigger for assistive tech; this copy is. */}
+        <span id={descId} className="sr-only">
+          You can send and edit here, but changes are not saved.
+        </span>
+      </>
+    )
+  }
 
   if (!status) return null
 
@@ -30,14 +68,6 @@ export function SaveStatusIndicator({ tabId, canEdit }: SaveStatusIndicatorProps
       >
         <Loader2 size={10} className="animate-spin" />
         Saving…
-      </span>
-    )
-  }
-
-  if (status === 'unsaved' && !canEdit) {
-    return (
-      <span className="flex items-center gap-1 text-[10px] text-muted-foreground shrink-0">
-        View only — changes aren&apos;t saved
       </span>
     )
   }

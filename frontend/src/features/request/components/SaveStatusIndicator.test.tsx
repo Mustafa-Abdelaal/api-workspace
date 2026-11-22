@@ -1,42 +1,97 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { useUIStore } from '@/lib/store'
+import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore, resetUIStore } from '@/lib/store'
+import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
+import { mockProjects, mockEndpoints, mockUser } from '@/test/handlers'
 import { SaveStatusIndicator } from './SaveStatusIndicator'
 
-const TAB_ID = 'tab-save-status-test'
+const API = 'http://localhost:8000/api'
+const TAB_ID = 'tab-save-status-view-only-test'
+const projectId = mockProjects[0].id
+// A viewer's project list: every row demoted to view-only, as "Copy this" prescribes.
+const viewerProjects = http.get(`${API}/projects`, () =>
+  HttpResponse.json({ data: mockProjects.map((p) => ({ ...p, my_role: 'viewer', my_can_edit: false })) }),
+)
+const ep = mockEndpoints[0] // GET /users
+
+function openEndpointTab() {
+  useUIStore.setState({
+    openTabs: [{ type: 'endpoint' as const, id: TAB_ID, endpointId: ep.id, projectId }],
+  })
+}
+
+function openExampleTab() {
+  useUIStore.setState({
+    openTabs: [{ type: 'example' as const, id: TAB_ID, endpointId: ep.id, projectId }],
+  })
+}
 
 describe('SaveStatusIndicator', () => {
   beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+    resetUIStore()
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: undefined as never } }))
   })
 
   it('renders nothing when no save has been reported yet', () => {
-    const { container } = render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    const { container } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it('shows Saving… while a save is in flight', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'saving' } }))
-    render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(screen.getByLabelText('Saving changes')).toHaveTextContent('Saving…')
   })
 
   it('shows Unsaved for a pending edit not yet debounced', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'unsaved' } }))
-    render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(screen.getByLabelText('Unsaved changes')).toHaveTextContent('Unsaved')
   })
 
-  it('reads as view only, not Unsaved, for a member who cannot edit the project', () => {
-    useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'unsaved' } }))
-    render(<SaveStatusIndicator tabId={TAB_ID} canEdit={false} />)
-    expect(screen.getByText(/View only — changes aren.t saved/)).toBeInTheDocument()
+  it('shows View only, not Unsaved, for a member who cannot edit the project — from the moment the tab opens', async () => {
+    server.use(viewerProjects)
+    openEndpointTab()
+    const { queryClient } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit={false} />)
+    // Nothing shows before the project list loads; once it does the lock is there
+    // with no unsaved mark.
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+    expect(await screen.findByText('View only')).toBeInTheDocument()
     expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+  })
+
+  it('still shows View only when the draft has unsaved changes the viewer can never save', async () => {
+    server.use(viewerProjects)
+    openEndpointTab()
+    useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'unsaved' } }))
+    const { queryClient } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit={false} />)
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+
+    expect(await screen.findByText('View only')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
+  })
+
+  it('renders nothing for an example tab even though the project is view-only', async () => {
+    server.use(viewerProjects)
+    openExampleTab()
+    const { queryClient, container } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit={false} />)
+    await waitFor(() => expect(queryClient.getQueryData(projectsQueryKey)).toBeDefined())
+
+    expect(container).toBeEmptyDOMElement()
   })
 
   it('shows Saved once the debounced write resolves', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: 'saved' } }))
-    render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(screen.getByLabelText('All changes saved')).toHaveTextContent('Saved')
   })
 
@@ -48,7 +103,7 @@ describe('SaveStatusIndicator', () => {
         [TAB_ID]: [{ field: 'method', label: 'Method', before: 'GET', after: 'POST' }],
       },
     }))
-    render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
 
     const label = screen.getByLabelText('Unsaved changes')
     fireEvent.focus(label)
@@ -64,7 +119,7 @@ describe('SaveStatusIndicator', () => {
 
   it('is scoped per tab — another tab\'s status does not leak in', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, 'other-tab': 'unsaved' } }))
-    const { container } = render(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+    const { container } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(container).toBeEmptyDOMElement()
   })
 })

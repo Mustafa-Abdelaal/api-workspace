@@ -1024,12 +1024,20 @@ describe('WorkspacePage — Run view header (save status, description line)', ()
     renderWithProviders(<WorkspacePage />)
     await waitForEndpointLoaded()
 
+    // The lock shows from the moment the endpoint opens, before any edit is made.
+    await screen.findByText('View only')
+
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
     await user.click(await screen.findByRole('option', { name: 'POST' }))
 
-    expect(await screen.findByText(/View only — changes aren.t saved/)).toBeInTheDocument()
+    expect(screen.getByText('View only')).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="unsaved-dot"]')).toBeNull()
+    expect(Object.values(useUIStore.getState().saveStatus)).not.toContain('unsaved')
     expect(screen.queryByLabelText('Unsaved changes')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    // The summary card's auth "(unsaved)" mark is gated on edit rights, so a viewer
+    // never sees it either.
+    expect(screen.queryByText(/\(unsaved\)/)).not.toBeInTheDocument()
   })
 
   it('shows a Save button once there are unsaved changes, and persists on click', async () => {

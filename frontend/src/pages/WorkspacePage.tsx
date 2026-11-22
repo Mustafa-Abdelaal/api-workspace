@@ -1360,7 +1360,7 @@ export function WorkspacePage() {
                     inheritedLabel={activeInheritedAuth.label}
                     canEdit={canEditActiveProject}
                     onUseResponse={canUseResponse ? () => requestExtract(activeTab.id) : undefined}
-                    showAuthUnsaved={activeTab.type === 'endpoint'}
+                    showAuthUnsaved={activeTab.type === 'endpoint' && canEditActiveProject}
                   />
                 )}
 

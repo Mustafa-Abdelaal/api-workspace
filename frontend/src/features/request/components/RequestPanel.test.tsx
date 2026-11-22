@@ -853,13 +853,17 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('combobox', { name: 'HTTP method' }))
     await user.click(await screen.findByRole('option', { name: 'POST' }))
-    await waitFor(() => expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved'))
+    // The edit lands in the draft ...
+    expect(useUIStore.getState().requestDrafts[ep1.id]?.method).toBe('POST')
+    // ... but for a viewer the shared status stays 'saved': nothing about the tab is "unsaved",
+    // so Ctrl+S correctly saves nothing.
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved')
 
     await user.keyboard('{Control>}s{/Control}')
     await new Promise((r) => setTimeout(r, 50))
 
     expect(patched).toBe(false)
-    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('saved')
   })
 
   // ── Body persistence (2026-08-31) ───────────────────────────────────────────
