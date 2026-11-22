@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
 import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
@@ -7,7 +7,7 @@ import { MethodBadge } from '@/components/MethodBadge'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { ConcurrencyTimeline } from '@/features/scenarios/components/ConcurrencyTimeline'
-import { threadTones, toneClass, type ThreadTone } from '@/lib/threadTone'
+import { threadTones, toneClass, unjudgedStatusClass, type ThreadTone } from '@/lib/threadTone'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
 import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
 import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
@@ -23,11 +23,10 @@ function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
 
 function threadStatusClass(thread: ScenarioThreadResult, tone?: ThreadTone | null, rulesPending?: boolean): string {
   if (thread.status === 'pending') return 'bg-muted-foreground'
-  if (thread.status === 'running') return 'bg-muted-foreground animate-pulse'
+  if (thread.status === 'running') return 'bg-muted-foreground animate-pulse motion-reduce:animate-none'
   if (rulesPending) return 'bg-muted-foreground'
   if (tone) return toneClass(tone)
-  if (thread.status === 'success') return 'bg-green-500'
-  return 'bg-red-500'
+  return unjudgedStatusClass(thread.responseStatus)
 }
 
 function threadLabel(thread: ScenarioThreadResult): string {
@@ -182,13 +181,20 @@ interface ScenarioStepRunViewProps {
   /** When true, the step has rules but its results have not been judged yet (live run settling):
    *  settled threads stay neutral (grey) instead of falling back to HTTP-class colours. */
   rulesPending?: boolean
+  /** Set once the run has finished: a passed step then shows only its heading until it is opened
+   *  (UX-workflow-run-collapse-passed). Failed, errored and unchecked steps stay open. */
+  collapsible?: boolean
 }
 
 const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
 
-export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending }: ScenarioStepRunViewProps) {
+export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending, collapsible }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const verdict = stepRunVerdict(rawStep)
+  const [openedByUser, setOpenedByUser] = useState(false)
+  const canCollapse = !!collapsible && !rulesPending && verdict === 'passed'
+  const collapsed = canCollapse && !openedByUser
+  const bodyId = useId()
   const spread = fireSpreadMs(step.threads)
   const likelySerialized = detectLikelySerializedExecution(step.threads)
   const failedRules = failedPerThreadRules(step)
@@ -206,6 +212,18 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
       tabIndex={isRunFailure(rawStep) && !rulesPending ? -1 : undefined}
     >
       <span className="text-xs font-mono text-foreground/90 flex items-center gap-1.5">
+        {canCollapse && (
+          <button
+            type="button"
+            className="inline-flex shrink-0 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-expanded={!collapsed}
+            aria-controls={bodyId}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} step ${index + 1}`}
+            onClick={() => setOpenedByUser((open) => !open)}
+          >
+            {collapsed ? <ChevronRight size={12} aria-hidden="true" /> : <ChevronDown size={12} aria-hidden="true" />}
+          </button>
+        )}
         {!rulesPending && verdict === 'passed' && (
           <CheckCircle2 size={12} className="text-green-700 dark:text-green-400 shrink-0" aria-label="Step passed" />
         )}
@@ -259,6 +277,8 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
           </span>
         )}
       </span>
+      {!collapsed && (
+      <div id={bodyId} className="flex flex-col gap-1.5">
       {ruleSummary}
       {step.assertionResults && step.assertionResults.batch.length > 0 && (
         <div className="flex flex-col gap-0.5 pl-0.5">
@@ -344,6 +364,8 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
         </div>
       )}
       {notice}
+      </div>
+      )}
     </div>
   )
 }

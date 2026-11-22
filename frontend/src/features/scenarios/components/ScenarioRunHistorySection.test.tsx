@@ -594,11 +594,22 @@ describe('ScenarioRunHistorySection', () => {
         },
       ],
     })
+    const runC = makeRun({ id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z' })
+
+    // Two runs that differ are not yet called flaky (UX-workflow-flaky-banner).
     server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    const first = renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getAllByText('passed').length).toBeGreaterThan(0))
+    expect(screen.queryByText(/flaky assertion/i)).not.toBeInTheDocument()
+    first.unmount()
+
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB, runC] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
 
     await waitFor(() => expect(screen.getByText(/flaky assertion/i)).toBeInTheDocument())
     expect(screen.getByText(/status eq 201 — got 409/)).toBeInTheDocument()
+    // The pass/fail dots carry their counts as text, not only in a hover title.
+    expect(screen.getByRole('img', { name: /passed 2 of 3 runs, oldest first: pass, fail, pass/i })).toBeInTheDocument()
   })
 
   it('quotes the failing result, not the passing one, when the newest run passes', async () => {
@@ -611,7 +622,8 @@ describe('ScenarioRunHistorySection', () => {
     })
     const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', passed: false, steps: [stepRun(false, 'status eq 200 — got 409')] })
     const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [stepRun(true, 'status eq 200 — got 200')] })
-    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB] })))
+    const runC = makeRun({ id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z', steps: [stepRun(true, 'status eq 200 — got 200')] })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [runA, runB, runC] })))
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
 
     await waitFor(() => expect(screen.getByText(/flaky assertion/i)).toBeInTheDocument())

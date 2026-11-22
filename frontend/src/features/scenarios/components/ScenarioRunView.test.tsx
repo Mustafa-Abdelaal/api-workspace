@@ -214,6 +214,9 @@ describe('ScenarioRunView', () => {
     expect(screen.getAllByText(/nothing checks how many of the 3 threads may succeed/i)).toHaveLength(1)
 
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    // The passed Race step collapses to its heading once the run is done; opening it shows its plan again.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Expand step 2' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Expand step 2' }))
     await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(4))
     expect(screen.queryByRole('list', { name: 'Step plan' })).not.toBeInTheDocument()
     expect(screen.getAllByText(/nothing checks how many of the 3 threads may succeed/i)).toHaveLength(1)
@@ -261,6 +264,33 @@ describe('ScenarioRunView', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit steps' }))
     expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
+  })
+
+  it('pauses a Run whose step still holds [redacted] and names the field; Run anyway sends it (UX-workflow-redacted-placeholder)', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => {
+        callCount++
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+    const suite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], body: { email: 'a@b.co', password: '[redacted]' } }],
+    }
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    const note = await screen.findByRole('alert')
+    expect(within(note).getByRole('button', { name: /1\. password/ })).toBeInTheDocument()
+    expect(callCount).toBe(0)
+
+    fireEvent.click(within(note).getByRole('button', { name: /1\. password/ }))
+    expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run anyway' }))
+    await waitFor(() => expect(callCount).toBe(5))
+    expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
   })
 
   it('clicking Run fires one request per thread and reports success results', async () => {
@@ -751,7 +781,8 @@ describe('ScenarioRunView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
 
     await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
-    expect(screen.getByText('raceBaseUrl')).toBeInTheDocument()
+    // Printed as written, like the pre-flight warning: {{raceBaseUrl}}, not a bare raceBaseUrl.
+    expect(screen.getByText('{{raceBaseUrl}}')).toBeInTheDocument()
     expect(dispatchCount).toBe(0)
     expect(screen.queryByText(/^201 ·/)).not.toBeInTheDocument()
   })
@@ -790,7 +821,7 @@ describe('ScenarioRunView', () => {
     fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
     await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
 
-    fireEvent.click(screen.getByRole('button', { name: 'raceBaseUrl' }))
+    fireEvent.click(screen.getByRole('button', { name: '{{raceBaseUrl}}' }))
 
     expect(useUIStore.getState().globalVariablesPanelOpen).toBe(true)
     expect(useUIStore.getState().globalVariablesPanelTab).toBe('project')

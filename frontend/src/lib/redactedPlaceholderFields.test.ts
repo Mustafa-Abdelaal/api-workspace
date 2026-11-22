@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { redactedPlaceholderFields } from '@/lib/redactedPlaceholderFields'
+import { redactedPlaceholderFields, redactedStepFields } from '@/lib/redactedPlaceholderFields'
 import type { ExecutionRequest } from '@/types/execution'
 
 function request(overrides: Partial<ExecutionRequest>): ExecutionRequest {
@@ -38,6 +38,48 @@ describe('redactedPlaceholderFields', () => {
     expect(fields).toEqual([
       { name: 'api_key', location: 'params' },
       { name: 'X-Session', location: 'headers' },
+    ])
+  })
+})
+
+describe('redactedStepFields', () => {
+  const step = (overrides: Partial<Parameters<typeof redactedStepFields>[0][number]>) => ({
+    id: 's1',
+    label: 'Log in',
+    url: 'https://api.test/login',
+    headers: null,
+    path_params: null,
+    body: null,
+    ...overrides,
+  })
+
+  it('finds nothing in steps without the placeholder', () => {
+    expect(redactedStepFields([step({ body: { password: 'hunter2' } })])).toEqual([])
+  })
+
+  it('names each step field that still holds it, with the step', () => {
+    const fields = redactedStepFields([
+      step({ id: 's0' }),
+      step({
+        body: { email: 'a@b.co', password: '[redacted]' },
+        headers: { Authorization: 'Bearer [redacted]' },
+        path_params: { id: '[redacted]' },
+      }),
+    ])
+    expect(fields).toEqual([
+      { name: 'Authorization', location: 'headers', stepId: 's1', stepNumber: 2, stepLabel: 'Log in' },
+      { name: 'password', location: 'body', stepId: 's1', stepNumber: 2, stepLabel: 'Log in' },
+      { name: ':id', location: 'params', stepId: 's1', stepNumber: 2, stepLabel: 'Log in' },
+    ])
+  })
+
+  it('numbers a step by its place among all steps, and skips the steps it is told not to check', () => {
+    const steps = [
+      step({ id: 's1', label: 'Log in', body: { password: '[redacted]' } }),
+      step({ id: 's2', label: 'Create order', body: { password: '[redacted]' } }),
+    ]
+    expect(redactedStepFields(steps, new Set(['s2']))).toEqual([
+      { name: 'password', location: 'body', stepId: 's2', stepNumber: 2, stepLabel: 'Create order' },
     ])
   })
 })

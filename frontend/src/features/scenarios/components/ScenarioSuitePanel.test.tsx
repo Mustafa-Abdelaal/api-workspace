@@ -69,6 +69,23 @@ describe('ScenarioSuitePanel', () => {
     )
   })
 
+  it('offers Retry after a failed load, and lists the workflows once it works', async () => {
+    let failing = true
+    server.use(
+      http.get(`${API}/projects/:projectId/scenario-suites`, () =>
+        failing
+          ? HttpResponse.json({ message: 'Server Error' }, { status: 500 })
+          : HttpResponse.json({ data: mockScenarioSuites }),
+      ),
+    )
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    const retry = await screen.findByRole('button', { name: 'Retry' })
+    failing = false
+    fireEvent.click(retry)
+    await waitFor(() => expect(screen.queryByText(/failed to load workflows/i)).not.toBeInTheDocument())
+    expect(await screen.findByText(mockScenarioSuites[0].name)).toBeInTheDocument()
+  })
+
   it('keeps Edit/Delete controls in the accessibility tree without requiring hover (Finding 13)', async () => {
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
     await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())

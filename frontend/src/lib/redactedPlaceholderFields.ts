@@ -78,3 +78,38 @@ export function redactedPlaceholderFields(request: ExecutionRequest | null | und
   if (bodyFields.length === 0 && body.includes(REDACTED_HEADER_VALUE)) bodyFields.push({ name: 'body', location: 'body' })
   return [...fields, ...bodyFields]
 }
+
+export interface RedactedStepField extends RedactedField {
+  stepId: string
+  /** The step's 1-based position among all the Workflow's steps (skipped ones count), as the step plan and Edit number it. */
+  stepNumber: number
+  stepLabel: string
+}
+
+interface StepFieldSource {
+  id: string
+  label: string
+  url: string
+  headers: Record<string, string> | null
+  path_params: Record<string, string> | null
+  body: unknown
+}
+
+/**
+ * The Workflow steps' fields that still hold `[redacted]`: the same check Send runs on one request
+ * (`redactedPlaceholderFields`), over each step's saved URL, headers, path params and body
+ * (UX-workflow-redacted-placeholder). A step has nothing that puts the real value back, so a field
+ * copied from History or an Example stays masked until the user types it. `steps` is every step in
+ * order, so the numbers match the plan and Edit; `onlyIds` limits the check to the steps that will run.
+ */
+export function redactedStepFields(steps: StepFieldSource[], onlyIds?: ReadonlySet<string>): RedactedStepField[] {
+  return steps.flatMap((step, index) => {
+    if (onlyIds && !onlyIds.has(step.id)) return []
+    const body = step.body === null || step.body === undefined ? null : JSON.stringify(step.body)
+    const fields = redactedPlaceholderFields({ method: 'GET', url: step.url, headers: step.headers ?? {}, body })
+    for (const [name, value] of Object.entries(step.path_params ?? {})) {
+      if (value.includes(REDACTED_HEADER_VALUE)) fields.push({ name: `:${name}`, location: 'params' })
+    }
+    return fields.map((field) => ({ ...field, stepId: step.id, stepNumber: index + 1, stepLabel: step.label }))
+  })
+}

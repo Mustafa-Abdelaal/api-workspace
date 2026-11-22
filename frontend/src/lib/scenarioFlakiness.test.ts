@@ -63,15 +63,19 @@ describe('computeFlakyAssertions', () => {
     }
     const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [passingStep] })
     const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [failingStep] })
+    const runC = makeRun({ id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z', steps: [passingStep] })
 
-    const flaky = computeFlakyAssertions([runA, runB])
+    // One flip across two runs is not enough to call a rule flaky (UX-workflow-flaky-banner).
+    expect(computeFlakyAssertions([runA, runB])).toEqual([])
+
+    const flaky = computeFlakyAssertions([runA, runB, runC])
     expect(flaky).toHaveLength(1)
     expect(flaky[0]).toMatchObject({
       stepId: 'step-1',
       stepLabel: 'Redeem Coupon',
       kind: 'perThread',
       ruleIndex: 0,
-      passHistory: [true, false],
+      passHistory: [true, false, true],
     })
     // Display label comes from the most recent failing result.
     expect(flaky[0].label).toBe('Expected status to be 201 — got 409')
@@ -122,9 +126,9 @@ describe('computeFlakyAssertions', () => {
         },
       ],
     })
-    const flaky = computeFlakyAssertions([allPassRun, oneFailRun])
+    const flaky = computeFlakyAssertions([allPassRun, oneFailRun, { ...allPassRun, id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z' }])
     expect(flaky).toHaveLength(1)
-    expect(flaky[0].passHistory).toEqual([true, false])
+    expect(flaky[0].passHistory).toEqual([true, false, true])
   })
 
   it('flags a batch rule whose pass outcome flips across runs', () => {
@@ -142,7 +146,9 @@ describe('computeFlakyAssertions', () => {
     const runA = makeRun({ id: 'run-1', created_at: '2026-08-04T10:00:00.000000Z', steps: [stepPassing] })
     const runB = makeRun({ id: 'run-2', created_at: '2026-08-05T10:00:00.000000Z', steps: [stepFailing] })
 
-    const flaky = computeFlakyAssertions([runA, runB])
+    const runC = makeRun({ id: 'run-3', created_at: '2026-08-06T10:00:00.000000Z', steps: [stepPassing] })
+
+    const flaky = computeFlakyAssertions([runA, runB, runC])
     expect(flaky).toHaveLength(1)
     expect(flaky[0].kind).toBe('batch')
   })
@@ -212,9 +218,11 @@ describe('computeFlakyAssertions', () => {
     const older = makeRun({ id: 'run-old', created_at: '2026-08-04T10:00:00.000000Z', steps: [failingStep] })
     const newer = makeRun({ id: 'run-new', created_at: '2026-08-05T10:00:00.000000Z', steps: [passingStep] })
 
+    const oldest = makeRun({ id: 'run-oldest', created_at: '2026-08-03T10:00:00.000000Z', steps: [failingStep] })
+
     // Pass them in reverse-chronological order, matching the API's typical listing order.
-    const flaky = computeFlakyAssertions([newer, older])
-    expect(flaky[0].passHistory).toEqual([false, true])
+    const flaky = computeFlakyAssertions([newer, older, oldest])
+    expect(flaky[0].passHistory).toEqual([false, false, true])
     // The newest run passes, so the label comes from the (older) failing run.
     expect(flaky[0].label).toBe('failing-label')
   })

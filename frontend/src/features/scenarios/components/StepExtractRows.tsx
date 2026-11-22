@@ -115,9 +115,10 @@ export function StepExtractRows({
         className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
         onClick={addRow}
         disabled={disabled}
+        aria-label="Add rule to extract a value"
       >
-        <Plus size={10} />
-        Add Extract Rule
+        <Plus size={10} aria-hidden="true" />
+        Add rule
       </Button>
     </div>
   )

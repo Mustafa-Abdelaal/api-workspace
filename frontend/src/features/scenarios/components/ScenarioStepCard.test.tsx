@@ -276,11 +276,11 @@ function mockProjectDefaultHeader(overrides: Partial<ProjectDefaultHeader> = {})
 }
 
 describe('ScenarioStepCard — project default headers visibility (Finding F-02)', () => {
-  it('renders a read-only "proj" row for a project default header not overridden by the step', () => {
+  it('renders a read-only "project" row for a project default header not overridden by the step', () => {
     renderCard({ projectDefaultHeaders: [mockProjectDefaultHeader()] })
     expect(screen.getByTitle('Content-Type')).toBeInTheDocument()
     expect(screen.getByTitle('application/json')).toBeInTheDocument()
-    expect(screen.getByTitle('Inherited from project')).toHaveTextContent('proj')
+    expect(screen.getByTitle('Inherited from project').textContent).toBe('project')
   })
 
   it('hides a project default header whose key the step already overrides', () => {

@@ -369,7 +369,7 @@ export function ScenarioStepCard({
               </span>
             )}
             {step.url && (
-              <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]">
+              <span className="text-[10px] font-mono text-muted-foreground truncate max-w-[220px]" title={requestUrl}>
                 {requestUrl}
               </span>
             )}
@@ -404,9 +404,11 @@ export function ScenarioStepCard({
             {divergedFields.length > 0 && (
               <span
                 className="shrink-0 text-yellow-700 dark:text-yellow-400"
+                role="img"
+                aria-label={`Step differs from current endpoint config: ${divergedFields.join(', ')}`}
                 title={`Step differs from current endpoint config: ${divergedFields.join(', ')}`}
               >
-                <AlertTriangle size={10} />
+                <AlertTriangle size={10} aria-hidden="true" />
               </span>
             )}
           </div>
@@ -723,10 +725,10 @@ export function ScenarioStepCard({
                             <CopyValueButton value={ph.value} />
                           </span>
                           <span
-                            className="text-[10px] text-muted-foreground shrink-0 w-6 text-right select-none"
+                            className="text-[10px] text-muted-foreground shrink-0 w-10 text-right select-none"
                             title="Inherited from project"
                           >
-                            proj
+                            project
                           </span>
                         </div>
                       ))}

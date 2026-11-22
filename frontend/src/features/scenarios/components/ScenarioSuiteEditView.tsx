@@ -947,12 +947,12 @@ export function ScenarioSuiteEditView({
         </div>
 
         {stepParseError && (
-          <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
+          <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">
             {stepParseError}
           </p>
         )}
         {errorMessage && (
-          <p className="text-xs text-red-600 dark:text-red-400 leading-tight" role="alert">
+          <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">
             {errorMessage}
           </p>
         )}

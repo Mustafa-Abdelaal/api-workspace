@@ -27,7 +27,7 @@ interface ScenarioSuitePanelProps {
 /** Workflows are member-level (ADR 025): every member, edit rights or not, may create,
  *  edit, duplicate and delete them, so nothing here is gated on `canEditProject`. */
 export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
-  const { data: suites, isLoading, isError } = useScenarioSuiteList(projectId)
+  const { data: suites, isLoading, isError, refetch } = useScenarioSuiteList(projectId)
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
   const createSuite = useCreateScenarioSuite(projectId)
@@ -203,7 +203,12 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
         )}
 
         {isError && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load workflows.</p>
+          <div className="flex items-center gap-1.5 px-2 py-1">
+            <p className="text-xs text-muted-foreground">Failed to load workflows.</p>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
+              Retry
+            </Button>
+          </div>
         )}
 
         {!isLoading && !isError && suites?.length === 0 && (

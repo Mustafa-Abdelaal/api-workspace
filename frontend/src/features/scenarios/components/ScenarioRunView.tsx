@@ -12,6 +12,8 @@ import { useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
 import { RunAsMenu } from '@/features/scenarios/components/RunAsMenu'
 import { stepHasRules } from '@/lib/threadTone'
+import { redactedStepFields } from '@/lib/redactedPlaceholderFields'
+import { RedactedStepsNote } from '@/features/scenarios/components/RedactedStepsNote'
 import { stepIdsToReplay } from '@/lib/scenarioReRunPlan'
 import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
@@ -127,12 +129,26 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // (UX-env-prod-send-unguarded) — the Run button, the Run shortcut and re-run failed steps.
   // A run (or re-run) that unresolved values will block sends nothing, so it isn't asked about.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(suite.project_id)
+  // A step field History or an Example masked and the step still holds as `[redacted]` would go out as
+  // that text: Run pauses and says which, with Run anyway (UX-workflow-redacted-placeholder).
+  const [redactedPaused, setRedactedPaused] = useState(false)
+  // Numbered by place in the whole Workflow (skipped steps count), like the step plan and Edit.
+  const redactedFieldsOfRunSteps = () => redactedStepFields(suite.steps, new Set(enabledSteps.map((step) => step.id)))
+  const redactedFields = redactedPaused ? redactedFieldsOfRunSteps() : []
+  function runChecked() {
+    setRedactedPaused(false)
+    guardProductionRun({ kind: 'run' }, () => void execute())
+  }
   function runAll() {
     if (unresolvedVariables.length > 0) {
       void execute()
       return
     }
-    guardProductionRun({ kind: 'run' }, () => void execute())
+    if (redactedFieldsOfRunSteps().length > 0) {
+      setRedactedPaused(true)
+      return
+    }
+    runChecked()
   }
   function reRunFailedSteps(stepIds: string[]) {
     // Only steps that still run: a failed step since set to Skip in runs is left out, and with
@@ -220,6 +236,11 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // old `autoRunSignal` prop threaded down from the dialog, now read directly from the store
   // since ScenarioRunView is mounted by WorkspacePage's tab-content switch, not by the sidebar
   // component that owns the trigger).
+  // Run's latest closure, read by the trigger effect below (which must not re-fire when it changes).
+  const runAllRef = useRef(runAll)
+  useEffect(() => {
+    runAllRef.current = runAll
+  })
   const runActiveScenarioSuiteTrigger = useUIStore((s) => s.runActiveScenarioSuiteTrigger)
   const runScenarioSuiteTargetId = useUIStore((s) => s.runScenarioSuiteTargetId)
   useEffect(() => {
@@ -231,8 +252,8 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     markRunActiveScenarioSuiteTriggerHandled(runActiveScenarioSuiteTrigger)
     // Same guard as the disabled Run button: a suite with no steps (or only skipped ones) has nothing to fire.
     if (enabledSteps.length === 0) return
-    runAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runAll intentionally excluded: only the trigger/active-suite pair should re-fire this
+    runAllRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- enabledSteps is read once per trigger: only the trigger/active-suite pair should re-fire this
   }, [runActiveScenarioSuiteTrigger, runScenarioSuiteTargetId, suite.id])
 
   return (
@@ -447,6 +468,14 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         )}
         {!run && skippedSourceNote}
 
+        {redactedFields.length > 0 && !isRunning && (
+          <RedactedStepsNote
+            fields={redactedFields}
+            onOpenEdit={() => setScenarioTabViewMode(suite.id, 'edit')}
+            onRunAnyway={runChecked}
+          />
+        )}
+
         {!run && suite.steps.length > 0 && enabledSteps.length === 0 && (
           <div className="flex items-center gap-2">
             <p className="text-xs text-muted-foreground">Every step is skipped, so Run has nothing to send. Turn a step back on in Edit.</p>
@@ -511,7 +540,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                       onClick={() => handleFocusVariable(key)}
                       title={`Open the Variables panel to define ${key}`}
                     >
-                      {key}
+                      {formatUnresolvedKey(key)}
                     </button>
                   )}
                 </span>
@@ -579,6 +608,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                     ) : undefined
                   }
                   noLogin={noLogin}
+                  collapsible={run.status === 'done'}
                   rulesPending={
                     run.status === 'running' &&
                     !!suiteStep &&

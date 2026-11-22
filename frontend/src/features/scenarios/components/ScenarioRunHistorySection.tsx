@@ -275,7 +275,7 @@ function ScenarioRunHistoryRow({
             </div>
           )}
           {run.steps.map((step, index) => (
-            <ScenarioStepRunView key={step.stepId} step={step} maskedStep={maskedSteps[index]} index={index} />
+            <ScenarioStepRunView key={step.stepId} step={step} maskedStep={maskedSteps[index]} index={index} collapsible />
           ))}
         </div>
       )}
@@ -286,15 +286,25 @@ function ScenarioRunHistoryRow({
 /** One row per flaky rule — a compact pass/fail dot sequence, oldest run first, so the
  * flip pattern (not just "it's flaky") is visible at a glance. */
 function FlakyAssertionRow({ flaky }: { flaky: FlakyAssertion }) {
+  const passedRuns = flaky.passHistory.filter(Boolean).length
   return (
     <div className="flex items-center gap-2 px-1.5">
-      <div className="flex items-center gap-0.5 shrink-0" title={`${flaky.passHistory.filter(Boolean).length}/${flaky.passHistory.length} runs passed`}>
+      <div
+        className="flex items-center gap-0.5 shrink-0"
+        title={`${passedRuns}/${flaky.passHistory.length} runs passed`}
+        role="img"
+        aria-label={`Passed ${passedRuns} of ${flaky.passHistory.length} runs, oldest first: ${flaky.passHistory.map((passed) => (passed ? 'pass' : 'fail')).join(', ')}`}
+      >
         {flaky.passHistory.map((passed, index) => (
           <span
             key={index}
+            aria-hidden="true"
             className={`h-1.5 w-1.5 rounded-full ${passed ? 'bg-green-500' : 'bg-red-500'}`}
           />
         ))}
+        <span className="ml-0.5 text-[10px] font-mono text-muted-foreground" aria-hidden="true">
+          {passedRuns}/{flaky.passHistory.length}
+        </span>
       </div>
       <span className="text-[10px] font-mono text-foreground/80 truncate">
         {flaky.environmentName !== null && <span className="text-muted-foreground">[{flaky.environmentName}] </span>}
@@ -310,8 +320,8 @@ function FlakyAssertionsBanner({ runs }: { runs: ScenarioRun[] }) {
 
   return (
     <div className="flex flex-col gap-1 rounded-sm bg-amber-500/10 ring-1 ring-amber-500/30 py-1.5">
-      <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
-        <AlertTriangle size={11} />
+      <span className="flex items-center gap-1 px-1.5 text-[10px] font-medium text-amber-800 dark:text-amber-400">
+        <AlertTriangle size={11} aria-hidden="true" />
         Flaky assertion{flaky.length === 1 ? '' : 's'} — inconsistent across recent runs in the same environment
       </span>
       {flaky.map((f) => (

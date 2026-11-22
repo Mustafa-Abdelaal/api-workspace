@@ -12,10 +12,10 @@ const targets: ExtractTarget[] = [
 ]
 
 describe('StepExtractRows', () => {
-  it('renders no rows and shows the Add Extract Rule affordance when empty', () => {
+  it('renders no rows and shows the Add rule affordance when empty', () => {
     render(<StepExtractRows rows={[]} onChange={vi.fn()} targets={[]} />)
     expect(screen.queryByLabelText('Extract jsonPath')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /add extract rule/i })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /add rule to extract/i })).toBeInTheDocument()
   })
 
   it('renders one jsonPath/variable name per row, with a saved scope shown read-only beside the name', () => {
@@ -84,10 +84,10 @@ describe('StepExtractRows', () => {
     expect(screen.queryByText(/saved as your personal value/)).not.toBeInTheDocument()
   })
 
-  it('clicking Add Extract Rule appends a new blank workflow-local row', () => {
+  it('clicking Add rule appends a new blank workflow-local row', () => {
     const onChange = vi.fn()
     render(<StepExtractRows rows={[]} onChange={onChange} targets={[]} />)
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     expect(onChange).toHaveBeenCalledWith([
       expect.objectContaining({ jsonPath: '', variableKey: '', scope: 'workflow' }),
     ])
@@ -216,6 +216,6 @@ describe('StepExtractRows', () => {
     expect(screen.getByLabelText('Extract jsonPath')).toBeDisabled()
     expect(screen.getByLabelText('Extract variable key')).toBeDisabled()
     expect(screen.getByRole('button', { name: /remove extract rule/i })).toBeDisabled()
-    expect(screen.getByRole('button', { name: /add extract rule/i })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /add rule to extract/i })).toBeDisabled()
   })
 })

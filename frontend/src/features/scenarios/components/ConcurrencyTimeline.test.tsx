@@ -41,7 +41,7 @@ describe('ConcurrencyTimeline', () => {
     expect(bars[1].getAttribute('title')).toContain('fired +2.50ms')
   })
 
-  it('colors bars by response status class (2xx/4xx/5xx)', () => {
+  it('colors a bar of a step without rules like its dot: 2xx green, any other answer red', () => {
     const { container } = render(
       <ConcurrencyTimeline
         threads={[
@@ -53,7 +53,8 @@ describe('ConcurrencyTimeline', () => {
     )
     const bars = container.querySelectorAll('[data-testid^="concurrency-bar-"]')
     expect(bars[0].className).toContain('bg-green-500')
-    expect(bars[1].className).toContain('bg-yellow-500')
+    expect(bars[1].className).toContain('bg-red-500')
+    expect(bars[1].className).not.toContain('bg-yellow-500')
     expect(bars[2].className).toContain('bg-red-500')
   })
 

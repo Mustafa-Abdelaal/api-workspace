@@ -1,6 +1,6 @@
 import type { ScenarioThreadResult } from '@/types/scenario'
 import type { ThreadTone } from '@/lib/threadTone'
-import { toneClass } from '@/lib/threadTone'
+import { toneClass, unjudgedStatusClass } from '@/lib/threadTone'
 
 interface ConcurrencyTimelineProps {
   threads: ScenarioThreadResult[]
@@ -10,10 +10,7 @@ interface ConcurrencyTimelineProps {
 
 function statusColorClass(status: number | null): string {
   if (status === null) return 'bg-muted-foreground/40'
-  if (status >= 200 && status < 300) return 'bg-green-500'
-  if (status >= 300 && status < 400) return 'bg-blue-500'
-  if (status >= 400 && status < 500) return 'bg-yellow-500'
-  return 'bg-red-500'
+  return unjudgedStatusClass(status)
 }
 
 /** Renders an absolute epoch ms (already anchored to the run's own `started_at` at

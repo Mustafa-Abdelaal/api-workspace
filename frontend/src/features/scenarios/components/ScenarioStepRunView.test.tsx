@@ -40,6 +40,46 @@ describe('ScenarioStepRunView', () => {
     expect(screen.queryByText(/^as /)).not.toBeInTheDocument()
   })
 
+  describe('collapsing passed steps once the run has finished (UX-workflow-run-collapse-passed)', () => {
+    const passing = makeStep({
+      threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
+    })
+    const failing = makeStep({
+      threads: [{ threadIndex: 0, status: 'error', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+      assertionResults: { perThread: [[{ pass: false, label: 'status eq 201 — got 409' }]], batch: [] },
+    })
+
+    it('shows only the heading of a passed step, and opens it on request', () => {
+      render(<ScenarioStepRunView step={passing} index={0} collapsible />)
+      expect(screen.getByText(/1\. Redeem Coupon/)).toBeInTheDocument()
+      expect(screen.queryByText(/^201 ·/)).not.toBeInTheDocument()
+      fireEvent.click(screen.getByRole('button', { name: 'Expand step 1' }))
+      expect(screen.getByText(/^201 ·/)).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Collapse step 1' })).toHaveAttribute('aria-expanded', 'true')
+    })
+
+    it('guards existing behaviour: a failed step stays open, and every step stays open while the run is still going', () => {
+      const { unmount } = render(<ScenarioStepRunView step={failing} index={0} collapsible />)
+      expect(screen.getByText(/^409 ·/)).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /step 1$/ })).not.toBeInTheDocument()
+      unmount()
+
+      render(<ScenarioStepRunView step={passing} index={0} />)
+      expect(screen.getByText(/^201 ·/)).toBeInTheDocument()
+    })
+  })
+
+  it('draws a step without rules the same colour on its dots and bars: a 4xx is red on both, never amber', () => {
+    const { container } = render(<ScenarioStepRunView step={makeStep()} index={0} />)
+    const dots = [...container.querySelectorAll('button span.rounded-full')].map((dot) => dot.className)
+    const bars = [...container.querySelectorAll('[data-testid^="concurrency-bar-"]')].map((bar) => bar.className)
+    expect(dots[0]).toContain('bg-green-500')
+    expect(bars[0]).toContain('bg-green-500')
+    expect(dots[1]).toContain('bg-red-500')
+    expect(bars[1]).toContain('bg-red-500')
+  })
+
   it('renders a thread chip per thread with status and timing', () => {
     render(<ScenarioStepRunView step={makeStep()} index={0} />)
     expect(screen.getByText(/^201 ·/)).toBeInTheDocument()

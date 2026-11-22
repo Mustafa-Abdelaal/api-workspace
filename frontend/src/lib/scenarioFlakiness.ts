@@ -17,6 +17,10 @@ export interface FlakyAssertion {
   passHistory: boolean[]
 }
 
+/** A rule is only called flaky once it has been judged in this many runs: one flip across two runs is
+ *  as likely a real change as noise (UX-workflow-flaky-banner). */
+export const MIN_RUNS_FOR_FLAKY = 3
+
 function stepFromRun(run: ScenarioRun, stepId: string): ScenarioStepRun | undefined {
   return run.steps.find((s) => s.stepId === stepId)
 }
@@ -63,7 +67,7 @@ export function computeFlakyAssertions(runs: ScenarioRun[]): FlakyAssertion[] {
  * zero-backend-change precedent as the Contract Health view and Run Comparison.
  */
 function computeFlakyAssertionsInOneEnvironment(runs: ScenarioRun[]): Omit<FlakyAssertion, 'environmentName'>[] {
-  if (runs.length < 2) return []
+  if (runs.length < MIN_RUNS_FOR_FLAKY) return []
   const orderedRuns = [...runs].sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime())
 
   const stepIds: string[] = []
@@ -107,7 +111,7 @@ function computeFlakyAssertionsInOneEnvironment(runs: ScenarioRun[]): Omit<Flaky
           }
         }
 
-        if (passHistory.length >= 2 && new Set(passHistory).size > 1) {
+        if (passHistory.length >= MIN_RUNS_FOR_FLAKY && new Set(passHistory).size > 1) {
           flaky.push({ stepId, stepLabel, kind, ruleIndex, label, passHistory })
         }
       }

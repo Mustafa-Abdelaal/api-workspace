@@ -360,7 +360,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/coupons/redeem' },
     })
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'couponToken' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
@@ -397,7 +397,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/x' },
     })
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
@@ -430,7 +430,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/login' },
     })
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     await user.click(screen.getByLabelText('Extract variable key'))
     const list = await screen.findByRole('listbox', { name: 'Variables to extract into' })
@@ -1032,7 +1032,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Login', 'https://api.example.com/login')
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
@@ -1061,7 +1061,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Login', 'https://api.example.com/login')
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
 
@@ -1092,7 +1092,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Login', 'https://api.example.com/login')
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'authToken' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
@@ -1126,7 +1126,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
       target: { value: 'https://api.example.com/orders' },
     })
     openSection('Extract', 2)
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.id' } })
     fireEvent.change(screen.getByLabelText('Extract variable key'), { target: { value: 'orderId' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
@@ -1154,7 +1154,7 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     useScenarioRunStore.getState().mergeWorkflowVariables(TAB_ID, { authToken: 'wf-token' })
     addCustomStep('Login', 'https://api.example.com/login')
     openSection('Extract')
-    fireEvent.click(screen.getByRole('button', { name: /add extract rule/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add rule to extract/i }))
     fireEvent.change(screen.getByLabelText('Extract jsonPath'), { target: { value: 'data.token' } })
     // …then the user points the rule at the project's own `authToken` instead.
     await user.click(screen.getByLabelText('Extract variable key'))
