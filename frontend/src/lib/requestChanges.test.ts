@@ -105,7 +105,7 @@ describe('describeRequestChanges', () => {
   it('reports a Body mode change', () => {
     const before = { ...base, bodyMode: 'form' as const }
     const after = { ...base, bodyMode: 'raw' as const }
-    expect(changeLineText(describeRequestChanges(before, after, [])[0])).toBe('Body mode: changed from Form to Raw')
+    expect(changeLineText(describeRequestChanges(before, after, [])[0])).toBe('Body mode: changed from Fields to Raw')
   })
 
   it('shows (empty) for an empty value', () => {

@@ -50,7 +50,7 @@ Hard rule (CLAUDE.md Rule 14, review rule `UI-12`). Every path that opens a body
 
 ## Body Input Mode
 
-The request body editor supports three modes: **Form** (key-value rows with a per-row type), **URL-encoded** (`application/x-www-form-urlencoded` rows) and **Raw** (text area).
+The request body editor supports three modes: **Form** (key-value rows with a per-row type; the switch labels it **Fields** — a label only, the stored `body_mode` value and the code name stay `form`, and the same label is used on the workflow step Body and Example body switches, while Headers, Params and Assertions strips keep "Form"), **URL-encoded** (`application/x-www-form-urlencoded` rows) and **Raw** (text area).
 
 - Mode state lives in Zustand UIStore as `bodyModes: Record<tabId, 'form' | 'raw' | 'urlencoded'>` (defaults to `'form'` when absent); URL-encoded rows live in `urlencodedRows`.
 - Form row state lives in `formRows: Record<tabId, FormBodyRow[]>` — each row has `{id, key, value, enabled, literal?}`. A row with `literal: true` holds a typed value (number, true/false, null, list or object) written as text and is **sent as that type**; every other row is sent as a string. The **Sent as** select on each row switches it (`retypeFormRow`), `formRowKind` reads it back, and `formRowsToObject` is the one place rows become the dispatched object (Send, Save, history restore). Reading a JSON body into rows (`parseJsonBodyToFormRows`) keeps every value's type, so Form → Send never changes what an endpoint receives. List and Object rows are edited as text in the Value box (no nested editor yet — `docs/backlog.md`).

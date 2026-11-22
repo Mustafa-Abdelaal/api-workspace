@@ -54,7 +54,7 @@ export function changeLineKey(line: RequestChangeLine): string {
   return `${line.kind}:${line.location}:${line.key}:${line.index}`
 }
 
-const MODE_NAME: Record<'form' | 'raw' | 'urlencoded', string> = { form: 'Form', raw: 'Raw', urlencoded: 'Urlencoded' }
+const MODE_NAME: Record<'form' | 'raw' | 'urlencoded', string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded' }
 
 /** Cuts any value over 60 characters to 57 plus an ellipsis. */
 function truncate(value: string): string {

@@ -18,7 +18,7 @@ interface UrlencodedBodyEditorProps {
 /**
  * Body editor for `application/x-www-form-urlencoded` — key/value rows that
  * serialize to `key=value&key2=value2` (not JSON, unlike Form mode's rows).
- * "Load from Form" copies the Form tab's current rows here so switching
+ * "Load from Fields" copies the Fields tab's current rows here so switching
  * encoders on the same fields doesn't require retyping them.
  */
 export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorProps) {
@@ -142,7 +142,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
             className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
           >
             <Download size={11} />
-            Load from Form
+            Load from Fields
           </button>
         )}
       </div>

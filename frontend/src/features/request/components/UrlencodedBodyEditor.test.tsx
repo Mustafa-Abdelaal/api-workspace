@@ -31,9 +31,9 @@ describe('UrlencodedBodyEditor', () => {
     expect(screen.queryAllByLabelText('Row key')).toHaveLength(0)
   })
 
-  it('hides the Load from Form button when the Form tab has no rows', () => {
+  it('hides the Load from Fields button when the Form tab has no rows', () => {
     renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID} />)
-    expect(screen.queryByRole('button', { name: 'Load from Form' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load from Fields' })).not.toBeInTheDocument()
   })
 
   // ── Happy path — row rendering ─────────────────────────────────────────────
@@ -135,22 +135,22 @@ describe('UrlencodedBodyEditor', () => {
     expect(rows[0].id).toBe('row-2')
   })
 
-  // ── Load from Form (quick-load) ────────────────────────────────────────────
+  // ── Load from Fields (quick-load) ────────────────────────────────────────────
 
-  it('shows the Load from Form button when the Form tab has rows', () => {
+  it('shows the Load from Fields button when the Form tab has rows', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'f1', key: 'client_id', value: 'abc', enabled: true }] },
     })
     renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID} />)
-    expect(screen.getByRole('button', { name: 'Load from Form' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Load from Fields' })).toBeInTheDocument()
   })
 
-  it('hides the Load from Form button when Form rows only have blank keys', () => {
+  it('hides the Load from Fields button when Form rows only have blank keys', () => {
     useUIStore.setState({
       formRows: { [TAB_ID]: [{ id: 'f1', key: '', value: 'abc', enabled: true }] },
     })
     renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID} />)
-    expect(screen.queryByRole('button', { name: 'Load from Form' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Load from Fields' })).not.toBeInTheDocument()
   })
 
   it('replaces urlencoded rows with a copy of the Form tab\'s rows when clicked', async () => {
@@ -163,7 +163,7 @@ describe('UrlencodedBodyEditor', () => {
     })
     renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID} />)
 
-    await user.click(screen.getByRole('button', { name: 'Load from Form' }))
+    await user.click(screen.getByRole('button', { name: 'Load from Fields' }))
 
     const rows = useUIStore.getState().urlencodedRows[TAB_ID]
     expect(rows).toHaveLength(1)

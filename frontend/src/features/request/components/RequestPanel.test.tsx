@@ -899,7 +899,7 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
 
-    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByDisplayValue('email')).toBeInTheDocument()
     expect(screen.getByDisplayValue('dispatcher@example.com')).toBeInTheDocument()
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))
@@ -917,7 +917,7 @@ describe('RequestPanel', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Body' }))
 
-    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true')
     const emailInput = screen.getByDisplayValue('dispatcher@example.com')
     expect(emailInput).toBeInTheDocument()
     await waitFor(() => expect(useUIStore.getState().saveStatus[ep2.id]).toBe('saved'))

@@ -766,7 +766,7 @@ export function ScenarioStepCard({
                           bodyNeedsRaw && 'opacity-50 cursor-not-allowed hover:text-muted-foreground',
                         )}
                       >
-                        Form
+                        Fields
                       </button>
                       <button
                         type="button"

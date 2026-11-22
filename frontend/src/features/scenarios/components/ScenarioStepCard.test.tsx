@@ -13,9 +13,9 @@ import type { ProjectDefaultHeader } from '@/types/project'
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
 
-// Body and Assertions each have their own Form/Raw toggle strip — scope by
-// tablist name to avoid ambiguous-match errors ("Form"/"Raw" exist twice).
-function bodyModeTab(name: 'Form' | 'Raw') {
+// Body (Fields/Raw) and Assertions (Form/Raw) each have their own toggle strip — scope by
+// tablist name to avoid ambiguous-match errors ("Raw" exists twice).
+function bodyModeTab(name: 'Fields' | 'Raw') {
   return within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name })
 }
 
@@ -311,7 +311,7 @@ describe('ScenarioStepCard — project default headers visibility (Finding F-02)
 describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)', () => {
   it('defaults to Form mode with no JSON textarea visible', () => {
     renderCard()
-    expect(bodyModeTab('Form')).toHaveAttribute('aria-selected', 'true')
+    expect(bodyModeTab('Fields')).toHaveAttribute('aria-selected', 'true')
     expect(screen.queryByLabelText('Request body')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
   })
@@ -338,7 +338,7 @@ describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)
         bodyText: JSON.stringify({ code: 'SAVE10' }, null, 2),
       },
     })
-    await user.click(bodyModeTab('Form'))
+    await user.click(bodyModeTab('Fields'))
     expect(onUpdate).toHaveBeenCalledWith({
       bodyMode: 'form',
       bodyRows: [{ id: 'r1', key: 'code', value: 'SAVE10', enabled: true }],
@@ -356,7 +356,7 @@ describe('ScenarioStepCard — Body Form/Raw toggle (Form-First Input Principle)
         bodyText: '{"code":"SAVE20","qty":3}',
       },
     })
-    await user.click(bodyModeTab('Form'))
+    await user.click(bodyModeTab('Fields'))
     const patch = onUpdate.mock.calls[0][0]
     expect(patch.bodyMode).toBe('form')
     expect(patch.bodyRows).toMatchObject([

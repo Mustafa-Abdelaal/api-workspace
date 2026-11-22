@@ -161,7 +161,7 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
               : 'bg-transparent text-muted-foreground hover:text-foreground',
           )}
         >
-          Form
+          Fields
         </button>
         <button
           role="tab"

@@ -49,7 +49,7 @@ describe('BodyEditor', () => {
     useUIStore.setState({ bodyModes: { [TAB_ID]: 'form' } })
     renderEditor('POST')
     const strip = within(screen.getByRole('tablist', { name: 'Body input mode' }))
-    strip.getByRole('tab', { name: 'Form' }).focus()
+    strip.getByRole('tab', { name: 'Fields' }).focus()
 
     await user.keyboard('{ArrowRight}')
     expect(strip.getByRole('tab', { name: 'Urlencoded' })).toHaveFocus()
@@ -200,7 +200,7 @@ describe('BodyEditor', () => {
   it('renders Form, Urlencoded, and Raw toggle tabs for body methods', () => {
     seedDraft()
     renderEditor('POST')
-    expect(screen.getByRole('tab', { name: 'Form' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Fields' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Urlencoded' })).toBeInTheDocument()
     expect(screen.getByRole('tab', { name: 'Raw' })).toBeInTheDocument()
   })
@@ -214,14 +214,14 @@ describe('BodyEditor', () => {
       },
     })
     renderEditor()
-    expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'false')
   })
 
   it('does not render Form/Urlencoded/Raw toggle for GET (body not supported)', () => {
     seedDraft()
     renderEditor('GET')
-    expect(screen.queryByRole('tab', { name: 'Form' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'Fields' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Urlencoded' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Raw' })).not.toBeInTheDocument()
   })
@@ -230,7 +230,7 @@ describe('BodyEditor', () => {
     const user = userEvent.setup()
     seedDraft()
     renderEditor()
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     expect(screen.queryByRole('textbox', { name: 'Request body' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Row' })).toBeInTheDocument()
     expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('form')
@@ -240,7 +240,7 @@ describe('BodyEditor', () => {
     const user = userEvent.setup()
     seedDraft()
     renderEditor()
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     await user.click(screen.getByRole('tab', { name: 'Raw' }))
     expect(screen.getByRole('textbox', { name: 'Request body' })).toBeInTheDocument()
     expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('raw')
@@ -250,7 +250,7 @@ describe('BodyEditor', () => {
     const user = userEvent.setup()
     seedDraft('{"name":"Alice","role":"admin"}')
     renderEditor()
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     const rows = useUIStore.getState().formRows[TAB_ID]
     expect(rows).toHaveLength(2)
     expect(rows[0]).toMatchObject({ key: 'name', value: 'Alice', enabled: true })
@@ -261,7 +261,7 @@ describe('BodyEditor', () => {
     const user = userEvent.setup()
     seedDraft('{not valid json}')
     renderEditor()
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     expect(useUIStore.getState().formRows[TAB_ID]).toHaveLength(0)
   })
 
@@ -270,7 +270,7 @@ describe('BodyEditor', () => {
     seedDraft('{"x":"1"}')
     renderEditor()
     // Parse into form
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     expect(useUIStore.getState().formRows[TAB_ID]).toHaveLength(1)
     // Serialize back to raw
     await user.click(screen.getByRole('tab', { name: 'Raw' }))
@@ -294,7 +294,7 @@ describe('BodyEditor', () => {
     const user = userEvent.setup()
     seedDraft()
     renderEditor()
-    await user.click(screen.getByRole('tab', { name: 'Form' }))
+    await user.click(screen.getByRole('tab', { name: 'Fields' }))
     await user.click(screen.getByRole('button', { name: 'Add Row' }))
     const formRowId = useUIStore.getState().formRows[TAB_ID][0].id
     useUIStore.getState().updateFormRow(TAB_ID, formRowId, { key: 'client_id', value: 'abc' })

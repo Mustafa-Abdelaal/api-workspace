@@ -253,7 +253,7 @@ function BodyField({ id, label, value, onChange, placeholder, textAllowed = fals
                   mode === m ? 'bg-muted/60 text-foreground' : 'bg-transparent text-muted-foreground hover:text-foreground',
                 )}
               >
-                {m === 'form' ? 'Form' : 'Raw'}
+                {m === 'form' ? 'Fields' : 'Raw'}
               </button>
             ))}
           </div>

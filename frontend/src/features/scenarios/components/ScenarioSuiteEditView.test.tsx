@@ -604,7 +604,7 @@ describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
   it('seeds a new step in Form mode by default (no prior preference)', () => {
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step 1', 'https://api.example.com/one')
-    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' })).toHaveAttribute(
+    expect(within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Fields' })).toHaveAttribute(
       'aria-selected',
       'true',
     )
@@ -628,7 +628,7 @@ describe('ScenarioSuiteEditView — new steps start in Form (Rule 14)', () => {
     const step1Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[0])
     expect(step1Body.getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')
     const step2Body = within(screen.getAllByRole('tablist', { name: 'Body input mode' })[1])
-    expect(step2Body.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+    expect(step2Body.getByRole('tab', { name: 'Fields' })).toHaveAttribute('aria-selected', 'true')
     openSection('Checks', 1)
     openSection('Checks', 2)
     const step1Assertions = within(screen.getAllByRole('tablist', { name: 'Assertions input mode' })[0])
@@ -1491,7 +1491,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       })
     })
     expect(
-      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' }),
+      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Fields' }),
     ).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -1584,7 +1584,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(screen.getByRole('combobox', { name: 'Sent as for vip' })).toHaveTextContent('True/false')
     expect(screen.getByRole('combobox', { name: 'Sent as for tags' })).toHaveTextContent('List')
     expect(
-      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Form' }),
+      within(screen.getByRole('tablist', { name: 'Body input mode' })).getByRole('tab', { name: 'Fields' }),
     ).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -2320,7 +2320,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     clickBodyRawTab()
     fireEvent.change(screen.getByPlaceholderText('{ "code": "SAVE10" }'), { target: { value: '[{"id": 1}]' } })
     const tablist = screen.getByRole('tablist', { name: 'Body input mode' })
-    const formTab = within(tablist).getByRole('tab', { name: 'Form' })
+    const formTab = within(tablist).getByRole('tab', { name: 'Fields' })
     expect(formTab).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(formTab)
     expect(within(tablist).getByRole('tab', { name: 'Raw' })).toHaveAttribute('aria-selected', 'true')

@@ -255,7 +255,7 @@ describe('ExampleFormModal', () => {
     const onSaved = vi.fn()
     renderModal({ example: { ...mockExamples[0], response_body: null, response_body_text: 'Too many requests' }, onSaved })
 
-    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Form' }))
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Fields' }))
     expect(screen.getByText(/can’t be shown as rows, so it’s kept/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
 
@@ -275,7 +275,7 @@ describe('ExampleFormModal', () => {
     const onSaved = vi.fn()
     renderModal({ example: { ...mockExamples[0], response_body: null, response_body_text: 'Too many requests' }, onSaved })
 
-    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Form' }))
+    await user.click(within(screen.getByRole('tablist', { name: 'Response Body input mode' })).getByRole('tab', { name: 'Fields' }))
     const responseBody = screen.getByRole('group', { name: /Response Body/ })
     await user.click(within(responseBody).getByRole('button', { name: 'Add Row' }))
     expect(screen.getByText(/can’t be shown as rows, so it’s kept/)).toBeInTheDocument()
@@ -329,7 +329,7 @@ describe('ExampleFormModal', () => {
     renderModal()
 
     for (const label of ['Request Body', 'Response Body']) {
-      expect(within(screen.getByRole('tablist', { name: `${label} input mode` })).getByRole('tab', { name: 'Form' }))
+      expect(within(screen.getByRole('tablist', { name: `${label} input mode` })).getByRole('tab', { name: 'Fields' }))
         .toHaveAttribute('aria-selected', 'true')
     }
     await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Typed')
@@ -347,7 +347,7 @@ describe('ExampleFormModal', () => {
   it('opens a saved object body in typed rows and a list body in Raw', () => {
     renderModal({ example: { ...mockExamples[0], request_body: { qty: 2, vip: true }, response_body: [{ id: 1 }] as unknown as Record<string, unknown> } })
 
-    expect(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Form' }))
+    expect(within(screen.getByRole('tablist', { name: 'Request Body input mode' })).getByRole('tab', { name: 'Fields' }))
       .toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('combobox', { name: 'Sent as for qty' })).toHaveTextContent('Number')
     expect(screen.getByRole('combobox', { name: 'Sent as for vip' })).toHaveTextContent('True/false')
@@ -382,7 +382,7 @@ describe('ExampleFormModal', () => {
     renderModal({ example: { ...mockExamples[0], response_body: [{ id: 1 }] as unknown as Record<string, unknown> } })
     const modes = within(screen.getByRole('tablist', { name: 'Response Body input mode' }))
 
-    await user.click(modes.getByRole('tab', { name: 'Form' }))
+    await user.click(modes.getByRole('tab', { name: 'Fields' }))
     await user.click(modes.getByRole('tab', { name: 'Raw' }))
 
     expect(screen.getByRole('textbox', { name: /response body/i })).toHaveValue('[\n  {\n    "id": 1\n  }\n]')
