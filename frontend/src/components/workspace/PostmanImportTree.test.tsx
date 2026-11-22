@@ -164,7 +164,7 @@ describe('PostmanImportTree', () => {
     expect(screen.getByText('· 1 shown')).toBeInTheDocument()
   })
 
-  it('a folder’s own count stays truthful (full descendant set) while filtering hides some of its children', async () => {
+  it('a folder’s count follows the search: 1/1 while only login shows, 2/2 again once the search is cleared', async () => {
     const user = userEvent.setup()
     // Auth (f1) has 2 real descendants: its own "login" endpoint plus "refresh" nested
     // under its "Tokens" child folder. Both are selected.
@@ -172,9 +172,29 @@ describe('PostmanImportTree', () => {
 
     await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
 
-    // Only "login" matches and is shown, but Auth's badge must still read "2/2" (its real,
-    // full selected/total count) — not "1/1", which would misreport "refresh" as gone.
+    // Only "login" matches and is shown, so Auth's badge follows the search: 1/1.
+    expect(screen.getByText('1/1')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    // Search cleared: back to the full descendant count 2/2.
     expect(screen.getByText('2/2')).toBeInTheDocument()
+  })
+
+  it('ticking a folder while searching selects only the endpoints the search shows', async () => {
+    const user = userEvent.setup()
+    // Start with e1 and e2 unselected.
+    render(<StatefulTree initial={new Set(['e3'])} />)
+
+    await user.type(screen.getByRole('textbox', { name: /search endpoints/i }), 'login')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Auth folder' }))
+
+    // Only the shown endpoint (e1) is selected; the hidden one (e2) stays unselected.
+    expect(screen.getByRole('checkbox', { name: 'GET login' })).toBeChecked()
+    // e2 is hidden by the search, but its selection state is unchanged (unselected).
+    await user.click(screen.getByRole('button', { name: 'Clear search' }))
+    expect(screen.getByRole('checkbox', { name: 'GET refresh' })).not.toBeChecked()
   })
 
   it('shows a no-match message, clearable from the search box, when nothing matches', async () => {

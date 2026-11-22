@@ -231,16 +231,18 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
   const descendantIds = useMemo(() => allDescendantEndpointIds(node), [node])
   const labelId = useId()
 
-  // Hide folders with nothing matching the current search — same "filter endpoints,
-  // folders just follow" rule as FolderTreePanel.tsx's sidebar filter. The checkbox
-  // and count below still cover this folder's *full* descendant set, not just the
-  // matching ones — same reasoning as the top-level summary above: a search result
-  // count masquerading as the real selection count is what got reported as
-  // misleading, not the act of hiding non-matching rows.
-  if (matchedIds && !descendantIds.some((id) => matchedIds.has(id))) return null
+  // While a search is active, a folder acts only on the endpoints under it that
+  // match the search ("select what you see"): badge, state and click all use the
+  // shown subset, so the count never disagrees with what a click selects. Without
+  // a search nothing changes (shownIds === descendantIds).
+  const shownIds = matchedIds ? descendantIds.filter((id) => matchedIds.has(id)) : descendantIds
 
-  const state = folderCheckState(descendantIds, selectedIds)
-  const selectedCount = descendantIds.filter((id) => selectedIds.has(id)).length
+  // Hide folders with nothing matching the current search — same "filter endpoints,
+  // folders just follow" rule as FolderTreePanel.tsx's sidebar filter.
+  if (shownIds.length === 0) return null
+
+  const state = folderCheckState(shownIds, selectedIds)
+  const selectedCount = shownIds.filter((id) => selectedIds.has(id)).length
 
   // Force-expand while filtering so a match below is actually visible, regardless of
   // this folder's own collapsed/expanded state.
@@ -264,13 +266,13 @@ function FolderNode({ node, depth, selectedIds, onToggle, matchedIds, expandToke
           aria-describedby={rowLabels?.has(node.folder._id) ? labelId : undefined}
           checked={state === 'checked'}
           indeterminate={state === 'indeterminate'}
-          onCheckedChange={(v) => onToggle(descendantIds, v === true)}
+          onCheckedChange={(v) => onToggle(shownIds, v === true)}
         />
         <FolderIcon size={12} className="shrink-0 text-muted-foreground" />
         <span className="flex-1 min-w-0 truncate text-xs">{node.folder.name}</span>
         <RowLabel id={labelId} label={rowLabels?.get(node.folder._id)} taken={state === 'checked'} />
         <span className="shrink-0 pr-2 text-[10px] text-muted-foreground font-mono">
-          {selectedCount}/{descendantIds.length}
+          {selectedCount}/{shownIds.length}
         </span>
       </div>
       {isExpanded && (

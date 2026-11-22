@@ -2864,6 +2864,16 @@ describe('executeImport', () => {
     expect(updateEndpoint).toHaveBeenCalledWith(EP_ID, { resource_id: RESOURCE_ID, response_wrapped: false })
   })
 
+  it('creates resource fields in chunks of at most 100', async () => {
+    const body = Object.fromEntries(Array.from({ length: 101 }, (_, i) => [`key${i}`, 'v']))
+    const col = makeCollection({ item: [{ name: 'Get Items', request: { method: 'GET', url: { raw: '/items' } }, response: [{ name: 'Success', code: 200, body: JSON.stringify(body) }] }] })
+    const plan = buildImportPlan(col, null)
+    await executeImport(plan, { mode: 'new', name: 'Test' }, () => {}, { createResources: true })
+    const calls = vi.mocked(createBatchFieldsForResource).mock.calls
+    expect(calls.map((c) => c[1].length)).toEqual([100, 1])
+    expect(calls[0][0]).toBe(RESOURCE_ID)
+  })
+
   it('creates project variables from collection variables', async () => {
     const col = makeCollection({ variable: [{ key: 'base', value: 'http://localhost' }] })
     const plan = buildImportPlan(col, null)

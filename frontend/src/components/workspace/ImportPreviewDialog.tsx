@@ -469,7 +469,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
             )}
 
             {!enriching && hasSelectableContent && selectedEndpointIds && (
-              <div className="flex flex-auto min-h-40 flex-col gap-1.5">
+              <div className="flex flex-auto min-h-40 group-data-[maximized]/dialog:min-h-[60vh] flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">Select content to import</Label>
                 <PostmanImportTree
                   folders={plan.folders}

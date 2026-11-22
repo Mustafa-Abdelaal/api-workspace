@@ -2134,14 +2134,16 @@ export async function executeImport(
 
     if (options.createResources && ep.resourceFields.length > 0) {
       const resource = await createResource(projectId, { name: defaultResourceName(ep.name) })
-      await createBatchFieldsForResource(
-        resource.id,
-        ep.resourceFields.map((field) => ({
-          name: field.name,
-          type: field.type,
-          required: false,
-        })),
-      )
+      const resourceFields = ep.resourceFields.map((field) => ({
+        name: field.name,
+        type: field.type,
+        required: false,
+      }))
+      // The batch route rejects more than 100 fields per request; send them in chunks
+      // so a response whose body has 101+ top-level keys still imports.
+      for (let i = 0; i < resourceFields.length; i += 100) {
+        await createBatchFieldsForResource(resource.id, resourceFields.slice(i, i + 100))
+      }
       // Inferred from an example response body, so it describes the whole body (ADR 030).
       await updateEndpoint(created.id, { resource_id: resource.id, response_wrapped: false })
       result.resourceCount++

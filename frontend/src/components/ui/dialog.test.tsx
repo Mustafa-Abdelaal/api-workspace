@@ -48,6 +48,18 @@ describe('DialogContent maximize toggle', () => {
     expect(screen.getByRole('button', { name: /^restore$/i })).toBeInTheDocument()
   })
 
+  it('toggles the data-maximized attribute with Maximize/Restore', () => {
+    renderDialog(true)
+    const popup = screen.getByRole('dialog')
+    expect(popup).not.toHaveAttribute('data-maximized')
+
+    fireEvent.click(screen.getByRole('button', { name: /^maximize$/i }))
+    expect(popup).toHaveAttribute('data-maximized')
+
+    fireEvent.click(screen.getByRole('button', { name: /^restore$/i }))
+    expect(popup).not.toHaveAttribute('data-maximized')
+  })
+
   it('restores original size when clicked again', () => {
     renderDialog(true)
     const toggle = () => screen.getByRole('button', { name: /maximize|restore/i })
