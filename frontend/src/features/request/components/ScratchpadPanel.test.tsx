@@ -132,6 +132,14 @@ describe('ScratchpadPanel — request/response split', () => {
     expect(screen.getByText('Response · nothing sent yet')).toBeInTheDocument()
   })
 
+  it('marks the always-visible response column as the Alt+Shift+J response area', () => {
+    const { container } = renderWithProviders(<ScratchpadPanel />)
+    const area = container.querySelector('[data-focus-area="response"]') as HTMLElement
+    expect(area).not.toBeNull()
+    expect(area.tabIndex).toBe(-1)
+    expect(area.classList.contains('hidden')).toBe(false)
+  })
+
   it('splits 50/50 once a Send has a response', () => {
     renderWithProviders(<ScratchpadPanel />)
     act(() => useExecutionStore.getState().setSuccess('scratchpad', entry.response))

@@ -930,7 +930,11 @@ export function RequestPanel({
 
       {/* ── Response pane (+ the full-screen request side menu beside it) ──── */}
       <div className="flex relative" style={layout.response}>
-      <div className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border">
+      <div
+        data-focus-area="response"
+        tabIndex={-1}
+        className="flex-1 min-w-0 flex flex-col overflow-hidden border-t border-border outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/40"
+      >
         {layout.collapsed && (
           <div className="@container flex items-center h-9 px-3 border-b border-border/50 shrink-0">
             <span className="text-[10px] font-medium text-muted-foreground uppercase tracking-wide flex-1 min-w-0 truncate">

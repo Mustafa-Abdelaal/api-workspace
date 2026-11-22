@@ -1104,6 +1104,9 @@ describe('RequestPanel', () => {
     renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
     await waitForEndpointLoaded()
     expect(screen.getByText('No response yet')).toBeInTheDocument()
+    const response = document.querySelector('[data-focus-area="response"]')
+    expect(response).not.toBeNull()
+    expect((response as HTMLElement).tabIndex).toBe(-1)
   })
 
   it('shows the response status after Send is clicked', async () => {

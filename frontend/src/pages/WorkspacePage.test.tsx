@@ -59,6 +59,13 @@ describe('WorkspacePage', () => {
     expect(screen.getByText('POSTBOY')).toBeInTheDocument()
   })
 
+  it('Skip to request link precedes the top bar', () => {
+    renderWithProviders(<WorkspacePage />)
+    const link = screen.getByRole('link', { name: 'Skip to request' })
+    const topBar = screen.getByText('POSTBOY')
+    expect(link.compareDocumentPosition(topBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('shows the user email in the top bar account menu', async () => {
     const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
@@ -69,6 +76,8 @@ describe('WorkspacePage', () => {
   it('renders the Projects section header in the sidebar', () => {
     renderWithProviders(<WorkspacePage />)
     expect(screen.getByText('Projects')).toBeInTheDocument()
+    expect(document.querySelector('[data-focus-area="sidebar"]')).not.toBeNull()
+    expect(document.querySelector('[data-focus-area="main"]')).not.toBeNull()
   })
 
   it('renders the project list after loading', async () => {

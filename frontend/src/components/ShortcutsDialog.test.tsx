@@ -92,6 +92,13 @@ describe('ShortcutsDialog', () => {
     expect(within(workflowRow).getByText('—')).toBeInTheDocument()
   })
 
+  it('shows the next-area shortcut with Alt+Shift+J / ⌥⇧J', () => {
+    renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
+    const row = screen.getByText('Next area (sidebar · request · response)').closest('tr') as HTMLElement
+    expect(within(row).getByText('Alt+Shift+J')).toBeInTheDocument()
+    expect(within(row).getByText('⌥⇧J')).toBeInTheDocument()
+  })
+
   it('calls onOpenChange(false) when the dialog close button is clicked', () => {
     const onOpenChange = vi.fn()
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={onOpenChange} />)

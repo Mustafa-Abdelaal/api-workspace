@@ -38,6 +38,7 @@ const SHORTCUTS: Shortcut[] = [
   { action: 'Previous / next tab',    mac: ['⌥⇧[', '⌥⇧]'], win: ['Alt+Shift+[', 'Alt+Shift+]'], postman: 'Ctrl+Tab / ⇧⌘]' },
   { action: 'Switch view: Run · Contract · Examples · History', mac: ['⌥⇧1–4'], win: ['Alt+Shift+1–4'] },
   { action: 'Full-screen response',   mac: ['⌥⇧F'],  win: ['Alt+Shift+F'] },
+  { action: 'Next area (sidebar · request · response)', mac: ['⌥⇧J'], win: ['Alt+Shift+J'] },
   { action: 'New project',            mac: ['⌥⇧N'],  win: ['Alt+Shift+N'] },
   { action: 'New endpoint',           mac: ['⌥⇧E'],  win: ['Alt+Shift+E'] },
   { action: 'Open Workflow panel',    mac: ['⌘⇧S'], win: ['Ctrl+Shift+S'] },

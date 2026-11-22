@@ -16,6 +16,7 @@ import { TabErrorBoundary } from '@/components/TabErrorBoundary'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { TopBar } from '@/components/workspace/TopBar'
+import { SkipToRequest } from '@/components/workspace/SkipToRequest'
 import { TabBar } from '@/components/workspace/TabBar'
 import { EndpointSummaryCard } from '@/components/workspace/EndpointSummaryCard'
 import { ProjectPanel } from '@/features/projects/components/ProjectPanel'
@@ -1164,12 +1165,13 @@ export function WorkspacePage() {
   return (
     <WorkspaceErrorBoundary>
     <div className="h-screen flex flex-col overflow-hidden bg-background text-foreground">
+      <SkipToRequest />
       <TopBar />
 
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Sidebar — inline flex sibling once there's room for it */}
         {!sidebarOverlay && (
-          <aside hidden={fullScreen} className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
+          <aside hidden={fullScreen} data-focus-area="sidebar" className="shrink-0 flex border-r border-border overflow-hidden bg-sidebar" style={{ width: sidebarWidth }}>
             {sidebarBody}
           </aside>
         )}
@@ -1198,6 +1200,7 @@ export function WorkspacePage() {
             <aside
               ref={sidebarDrawerRef}
               tabIndex={-1}
+              data-focus-area="sidebar"
               className="absolute inset-y-0 left-0 z-50 flex border-r border-border bg-sidebar shadow-lg overflow-hidden outline-none"
               style={{ width: sidebarWidth }}
               aria-label="Sidebar"
@@ -1208,7 +1211,7 @@ export function WorkspacePage() {
         )}
 
         {/* Main content area */}
-        <main className="flex-1 min-w-0 flex overflow-hidden">
+        <main tabIndex={-1} data-focus-area="main" className="flex-1 min-w-0 flex overflow-hidden outline-none">
           {/* Center column */}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {/* Stays mounted (its shortcuts and scroll position) while the response is full screen. */}
