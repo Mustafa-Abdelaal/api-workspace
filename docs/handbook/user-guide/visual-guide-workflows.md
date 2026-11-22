@@ -277,7 +277,7 @@ that set variables (Login and Create Fixture), once, then the failed race step, 
 Hovering it says how many earlier steps it replays: *"Replays 2 earlier steps that set variables, then
 1 failed step, as a new run."* A suite with no extract rules keeps the plain **Re-run failed step(s)**.
 
-Once at least two runs share the exact same assertion rule with different outcomes, an amber
+Once at least three runs in the same environment have judged the exact same assertion rule with different outcomes, an amber
 **Flaky assertions** banner appears above the history list, showing a dot-per-run pass/fail pattern for
 that specific rule — this workflow's race step happened to fail consistently every time it ran against
 the multi-worker backend, so no flakiness ever triggered here, but the mechanism is exactly the same

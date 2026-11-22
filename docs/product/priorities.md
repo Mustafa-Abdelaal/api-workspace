@@ -78,18 +78,18 @@ Rows in the same group touch the same files and must be built one after the othe
 | 38 | BUNDLE-workflow-editor | P2 | S–M | **SHIPPED 2026-11-19** (`6cb0b23c`; drop at the next ranking). An unfilled expected value vanishes on Save and the step reads "no rules set", with three small editor fixes. |
 | 39 | UX-sample-id-from-variable | P2 | S | **SHIPPED 2026-11-19** (`db15eb1f`; drop at the next ranking). A sample `id` of 1 can land an update on someone else's record. |
 | 40 | UX-sync-query-param-samples | P2 | S | Required query params still open empty. |
-| 41 | BUNDLE-workflow-run | P2–P3 | M | The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
+| 41 | BUNDLE-workflow-run | P2–P3 | M | **SHIPPED 2026-11-22** (`cb341941`; drop at the next ranking). The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
 | 42 | BUNDLE-workflow-history | P2–P3 | S–M | Step counts, undo for deleted history, result marks on the rows. |
 | 43 | UX-workflow-run-render-cost | P2 | M | Each thread result re-renders every step. Its old lane has no commits: build fresh. |
 | 44 | UX-workflow-rerun-from-chosen-step | P3 | S–M | Re-run a Workflow from a step the user picks. |
-| 45 | UX-body-mode-labels | P3 | S | Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
+| 45 | UX-body-mode-labels | P3 | S | **SHIPPED 2026-11-22** (`d519ef38`; drop at the next ranking). Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
 | 46 | BUNDLE-address-bar | P3 | S | Ctrl+L focus when the bar first appears; Enter must not send while the `{{` popup is only a hint. After 9. |
-| 47 | BUNDLE-summary-card | P3 | S | The "0 fields" flash and clickable links in long descriptions. |
-| 48 | BUNDLE-import | P3 | S | A taller import preview with counts that follow the search; Resource field writes in groups of 100. |
-| 49 | UX-viewonly-no-unsaved-nag | P3 | S | A view-only member sees "unsaved" marks and a leave warning for changes they can't save. |
+| 47 | BUNDLE-summary-card | P3 | S | **SHIPPED 2026-11-22** (`5f4e0b63`; drop at the next ranking). The "0 fields" flash and clickable links in long descriptions. |
+| 48 | BUNDLE-import | P3 | S | **SHIPPED 2026-11-22** (`e9618e14`; drop at the next ranking). A taller import preview with counts that follow the search; Resource field writes in groups of 100. |
+| 49 | UX-viewonly-no-unsaved-nag | P3 | S | **SHIPPED 2026-11-22** (`f35df30b`; drop at the next ranking). A view-only member sees "unsaved" marks and a leave warning for changes they can't save. |
 | 50 | UX-skip-to-request | P3 | S | A "Skip to request" link and F6 between the three areas. |
 | 51 | UX-postman-code-snippets | P3 | M | Copy as cURL only; add fetch and Python requests. |
-| 52 | UX-sync-docs-ownership-contradiction | P3 | S | `docs/source-sync.md` says body and query values belong to the user; ADR 033 resets them on every push. |
+| 52 | UX-sync-docs-ownership-contradiction | P3 | S | **SHIPPED 2026-11-22** (`a1e315d1`; drop at the next ranking). `docs/source-sync.md` says body and query values belong to the user; ADR 033 resets them on every push. |
 | 53 | ENV-NONE-SERVER-SELECTION | P3 | S | Save "No Environment" as the account's selection on the server. After 14. |
 | 54 | UX-sidebar-same-name-owner-hint | P3 | S | Two projects with one name read alike; needs an additive API field. |
 | 55 | AUTH-CONFIG-LEGACY-REMOVE | P3 | S | Approved 2026-11-14: remove the old per-environment login endpoints (a public route; reviewer required). |

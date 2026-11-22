@@ -66,9 +66,11 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-login-menu-heading`, `UX-summary-card-light-links` (names look like links in the light theme), `UX-token-pointer-when-configured` (names the area's login, ADR 039), `UX-login-delete-step-count`.
 
 ### BUNDLE-summary-card Summary card follow-ups
+**Status:** **SHIPPED 2026-11-22** (`5f4e0b63`): both items below (no field count until the fields load; links in an expanded long description open in a new tab, with a chevron **Show less** button).
 `UX-summary-resource-zero-fields-flash` (" · 0 fields" until the query settles), `UX-description-links-in-long-text`.
 
 ### BUNDLE-import Import preview and large imports
+**Status:** **SHIPPED 2026-11-22** (`e9618e14`): both items below (Maximize gives the tree at least 60vh and a folder's count and checkbox follow the search; Resource fields are written in groups of 100).
 `UX-import-preview-maximize-and-counts`, `UX-import-resource-field-chunks`.
 
 ### BUNDLE-workflow-sidebar Workflow names readable in the sidebar
@@ -79,6 +81,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-workflow-rule-empty-value-dropped` (an unfilled expected value vanishes on Save), `UX-workflow-path-param-hint-id-only`, `UX-workflow-picker-flip-up`, `UX-workflow-template-duplicate-tabs`.
 
 ### BUNDLE-workflow-run Workflow run screen polish
+**Status:** **SHIPPED 2026-11-22** (`cb341941`): all six items below except the bare `token` and casing nits of `UX-workflow-polish-nits`; **Run** pauses on `[redacted]` (Run view only, **Re-run failed steps** is not checked); the divergence icon got an accessible name, no visible marker. Proposed follow-ups, not promoted: check **Re-run failed steps** for `[redacted]` (P3, S); the two leftover polish nits (P3, XS); settle the file-upload and body-on-GET question left open by `UX-body-mode-labels` (P3, S).
 `UX-workflow-flaky-banner`, `UX-workflow-run-collapse-passed`, `UX-workflow-divergence-icon-hover-only`, `UX-workflow-redacted-placeholder`, `UX-run-colour-vocabulary` (one colour meaning for every run result), `UX-workflow-polish-nits`.
 
 ### BUNDLE-workflow-history Workflow run history

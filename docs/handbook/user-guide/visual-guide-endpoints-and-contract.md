@@ -121,7 +121,7 @@ response — deliberately chosen to hit every quirk documented below.
 The tree mirrors the collection's own folder structure, with a checkbox per folder and endpoint, a
 search box that filters it by name or URL, and buttons to expand or collapse every folder —
 everything starts selected, so importing the whole collection needs no interaction here. Uncheck an
-endpoint to leave it out, or uncheck a folder to exclude everything inside it at once; a folder with
+endpoint to leave it out, or uncheck a folder to exclude everything inside it at once (while a search is active, a folder's checkbox and its n/m count cover only the endpoints the search shows); a folder with
 only some of its endpoints selected shows a dash instead of a check, and the "N of M endpoints
 selected" line above the tree always reflects the current selection. Only the checked endpoints (and
 whichever folders still contain at least one of them) actually get created on Import.
