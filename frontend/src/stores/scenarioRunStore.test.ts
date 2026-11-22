@@ -209,6 +209,27 @@ describe('scenarioRunStore', () => {
     expect(useScenarioRunStore.getState().runs).toEqual({})
   })
 
+  // ── Step identity (UX-workflow-run-render-cost) ───────────────────────────
+
+  it('a thread result, fired time, status and assertion result replace only their own step', () => {
+    const stepB: ScenarioStepRun = { ...STEPS[0], stepId: 'step-2', label: 'Step Two' }
+    useScenarioRunStore.getState().startRun(SUITE, [STEPS[0], stepB])
+    const store = useScenarioRunStore.getState()
+    const before = store.runs[SUITE].steps
+
+    store.setThreadStatus(SUITE, 'step-1', 0, 'running')
+    store.recordThreadFired(SUITE, 'step-1', 0, 1, 2)
+    store.recordThreadResult(SUITE, 'step-1', 0, 200, 12, '{}')
+    store.recordAssertionResults(SUITE, 'step-1', [[], []], [])
+    store.recordStepRequest(SUITE, 'step-1', { method: 'GET', url: '/x' })
+
+    const after = useScenarioRunStore.getState().runs[SUITE].steps
+    expect(after[1]).toBe(before[1])
+    expect(after[0]).not.toBe(before[0])
+    // The step's other thread keeps its object too.
+    expect(after[0].threads[1]).toBe(before[0].threads[1])
+  })
+
   // ── Multi-suite isolation ─────────────────────────────────────────────────
 
   it('mutations on one suite run do not affect another suite run', () => {

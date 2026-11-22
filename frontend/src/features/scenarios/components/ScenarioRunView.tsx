@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -15,7 +15,6 @@ import { stepHasRules } from '@/lib/threadTone'
 import { redactedStepFields } from '@/lib/redactedPlaceholderFields'
 import { RedactedStepsNote } from '@/features/scenarios/components/RedactedStepsNote'
 import { stepIdsToReplay } from '@/lib/scenarioReRunPlan'
-import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -185,7 +184,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     return { name: login.name, active: !pinned }
   }
   const resourceNames = useMemo(() => new Map((resources ?? []).map((r) => [r.id, r.name])), [resources])
-  const resourceName = (resourceId: string) => resourceNames.get(resourceId)
+  const resourceName = useCallback((resourceId: string) => resourceNames.get(resourceId), [resourceNames])
   const suiteStepsById = useMemo(() => new Map(suite.steps.map((step) => [step.id, step])), [suite.steps])
   // The first step whose every thread got a 401 while it sent Login Token Automation's token gets
   // the Refresh token prompt (UX-workflow-login-automation-ignored) — once, not under every step.
@@ -590,23 +589,12 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                   step={step}
                   maskedStep={maskedSteps[index]}
                   index={index}
-                  ruleSummary={
-                    suiteStep && (
-                      <StepRuleSummary
-                        assertions={suiteStep.assertions}
-                        threadCount={step.threads.length}
-                        resourceName={resourceName}
-                      />
-                    )
-                  }
-                  notice={
-                    step.stepId === tokenRejectedStepId ? (
-                      <LoginTokenRejectedNotice
-                        onRefresh={() => loginToken.refresh(step.stepId)}
-                        isRefreshing={loginToken.isRefreshing}
-                      />
-                    ) : undefined
-                  }
+                  showRuleSummary={!!suiteStep}
+                  assertions={suiteStep?.assertions}
+                  resourceName={resourceName}
+                  tokenRejected={step.stepId === tokenRejectedStepId}
+                  onRefreshToken={loginToken.refresh}
+                  isRefreshingToken={loginToken.isRefreshing}
                   noLogin={noLogin}
                   collapsible={run.status === 'done'}
                   rulesPending={

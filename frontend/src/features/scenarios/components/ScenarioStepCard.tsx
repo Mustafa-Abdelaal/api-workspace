@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { memo, useMemo, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { AlertTriangle, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
@@ -100,17 +100,19 @@ interface ScenarioStepCardProps {
   /** The Base URL resolved for each of the project's environments (`useEnvironmentBaseUrls`) —
    * finds a host baked into a step picked before endpoint steps stored their path. */
   environmentBases: string[]
-  onToggleCollapse: () => void
-  onUpdate: (patch: Partial<StepDraft>) => void
-  onRemove: () => void
-  onDuplicate: () => void
-  onToggleMode: () => void
-  onEndpointSelect: (endpoint: Endpoint) => void
-  onDryRun: () => void
-  onTouchField: (field: keyof StepFieldTouched) => void
+  /** The step-level handlers take the step's key (or the step) as their first argument, so the
+   * view passes one stable function for every card and `memo` can skip a card whose step didn't change. */
+  onToggleCollapse: (key: string) => void
+  onUpdate: (key: string, patch: Partial<StepDraft>) => void
+  onRemove: (key: string) => void
+  onDuplicate: (key: string) => void
+  onToggleMode: (key: string) => void
+  onEndpointSelect: (key: string, endpoint: Endpoint) => void
+  onDryRun: (step: StepDraft) => void
+  onTouchField: (key: string, field: keyof StepFieldTouched) => void
   /** Dismisses the note that sync deleted this step's endpoint (ADR 037 §6.4); only for a saved,
    *  detached step. */
-  onDismissDetached?: () => void
+  onDismissDetached?: (key: string) => void
   isDismissingDetached?: boolean
 }
 
@@ -118,7 +120,7 @@ interface ScenarioStepCardProps {
  * (rather than an inline `.map()` callback) because `useSortable` is a hook and hooks
  * cannot be called from inside a loop callback — the same reason `EndpointRow`/`FolderRow`
  * are their own components (Finding 4, remediation step 7). */
-export function ScenarioStepCard({
+export const ScenarioStepCard = memo(function ScenarioStepCard({
   step,
   index,
   projectId,
@@ -136,17 +138,27 @@ export function ScenarioStepCard({
   suiteDelayMs,
   urlContext,
   environmentBases,
-  onToggleCollapse,
-  onUpdate,
-  onRemove,
-  onDuplicate,
-  onToggleMode,
-  onEndpointSelect,
-  onDryRun,
-  onTouchField,
-  onDismissDetached,
+  onToggleCollapse: toggleCollapse,
+  onUpdate: updateStep,
+  onRemove: removeStep,
+  onDuplicate: duplicateStep,
+  onToggleMode: toggleMode,
+  onEndpointSelect: selectEndpoint,
+  onDryRun: dryRunStep,
+  onTouchField: touchField,
+  onDismissDetached: dismissDetached,
   isDismissingDetached = false,
 }: ScenarioStepCardProps) {
+  // The card binds its own key here, so everything below reads as before.
+  const onToggleCollapse = () => toggleCollapse(step.key)
+  const onUpdate = (patch: Partial<StepDraft>) => updateStep(step.key, patch)
+  const onRemove = () => removeStep(step.key)
+  const onDuplicate = () => duplicateStep(step.key)
+  const onToggleMode = () => toggleMode(step.key)
+  const onEndpointSelect = (endpoint: Endpoint) => selectEndpoint(step.key, endpoint)
+  const onDryRun = () => dryRunStep(step)
+  const onTouchField = (field: keyof StepFieldTouched) => touchField(step.key, field)
+  const onDismissDetached = dismissDetached ? () => dismissDetached(step.key) : undefined
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: step.key,
   })
@@ -1140,4 +1152,4 @@ export function ScenarioStepCard({
       )}
     </div>
   )
-}
+})

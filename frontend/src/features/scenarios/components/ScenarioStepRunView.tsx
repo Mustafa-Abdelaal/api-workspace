@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react'
+import { memo, useId, useState } from 'react'
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
 import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,10 @@ import { ConcurrencyTimeline } from '@/features/scenarios/components/Concurrency
 import { threadTones, toneClass, unjudgedStatusClass, type ThreadTone } from '@/lib/threadTone'
 import { isStoppedOrTimedOut } from '@/lib/requestDispatcher'
 import { detectLikelySerializedExecution } from '@/lib/detectSerializedExecution'
-import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult } from '@/types/scenario'
+import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
+import { LoginTokenRejectedNotice } from '@/features/scenarios/components/LoginTokenRejectedNotice'
+import type { RefreshAuthTokenResult } from '@/hooks/useRefreshAuthToken'
+import type { AssertionResult, ScenarioStepRun, ScenarioThreadResult, StepAssertionConfig } from '@/types/scenario'
 
 /** Spread between the earliest and latest thread dispatch timestamp, once every thread has fired. */
 function fireSpreadMs(threads: ScenarioThreadResult[]): number | null {
@@ -170,12 +173,17 @@ interface ScenarioStepRunViewProps {
    *  thread detail can reveal `step` itself. Omitted, `step` is shown as it is. */
   maskedStep?: ScenarioStepRun
   index: number
-  /** What the step checks (`StepRuleSummary`), shown under its heading in the live Run view.
-   * Omitted for history rows: a persisted run keeps its results, not the rules it ran with. */
-  ruleSummary?: ReactNode
-  /** A prompt about this step's outcome, shown under its results (the live Run view's Refresh
-   * token prompt after a rejected Login Token Automation token). */
-  notice?: ReactNode
+  /** Shows what the step checks (`StepRuleSummary`) under its heading in the live Run view, from
+   * `assertions` and `resourceName`. Omitted for history rows: a persisted run keeps its results,
+   * not the rules it ran with. Plain data, not a built element, so `memo` can skip an unchanged step. */
+  showRuleSummary?: boolean
+  assertions?: StepAssertionConfig | null
+  resourceName?: (resourceId: string) => string | undefined
+  /** Shows the Refresh token prompt under this step's results (the live Run view, after a
+   * rejected Login Token Automation token); `onRefreshToken` gets this step's id. */
+  tokenRejected?: boolean
+  onRefreshToken?: (stepId: string) => Promise<RefreshAuthTokenResult>
+  isRefreshingToken?: boolean
   /** When true and every thread settled with 401, renders an amber "No login" marker. */
   noLogin?: boolean
   /** When true, the step has rules but its results have not been judged yet (live run settling):
@@ -188,7 +196,20 @@ interface ScenarioStepRunViewProps {
 
 const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
 
-export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSummary, notice, noLogin, rulesPending, collapsible }: ScenarioStepRunViewProps) {
+export const ScenarioStepRunView = memo(function ScenarioStepRunView({
+  step: rawStep,
+  maskedStep,
+  index,
+  showRuleSummary,
+  assertions,
+  resourceName,
+  tokenRejected,
+  onRefreshToken,
+  isRefreshingToken,
+  noLogin,
+  rulesPending,
+  collapsible,
+}: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const verdict = stepRunVerdict(rawStep)
   const [openedByUser, setOpenedByUser] = useState(false)
@@ -279,7 +300,9 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
       </span>
       {!collapsed && (
       <div id={bodyId} className="flex flex-col gap-1.5">
-      {ruleSummary}
+      {showRuleSummary && (
+        <StepRuleSummary assertions={assertions} threadCount={step.threads.length} resourceName={resourceName} />
+      )}
       {step.assertionResults && step.assertionResults.batch.length > 0 && (
         <div className="flex flex-col gap-0.5 pl-0.5">
           {step.assertionResults.batch.map((result, resultIndex) => (
@@ -363,9 +386,11 @@ export function ScenarioStepRunView({ step: rawStep, maskedStep, index, ruleSumm
           )}
         </div>
       )}
-      {notice}
+      {tokenRejected && onRefreshToken && (
+        <LoginTokenRejectedNotice onRefresh={() => onRefreshToken(rawStep.stepId)} isRefreshing={!!isRefreshingToken} />
+      )}
       </div>
       )}
     </div>
   )
-}
+})

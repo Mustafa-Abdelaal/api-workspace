@@ -76,15 +76,17 @@ function renderCard(overrides: {
       suiteDelayMs="0"
       urlContext={overrides.urlContext ?? { projectBaseUrl: '', scopes: [] }}
       environmentBases={overrides.environmentBases ?? []}
-      onToggleCollapse={overrides.onToggleCollapse ?? vi.fn()}
-      onUpdate={overrides.onUpdate ?? vi.fn()}
-      onRemove={overrides.onRemove ?? vi.fn()}
+      // The card hands its step's key (or the step) to the keyed handlers; the tests' spies take
+      // what each action carries.
+      onToggleCollapse={() => overrides.onToggleCollapse?.()}
+      onUpdate={(_key, patch) => overrides.onUpdate?.(patch)}
+      onRemove={() => overrides.onRemove?.()}
       onDuplicate={vi.fn()}
       onToggleMode={vi.fn()}
       onEndpointSelect={vi.fn()}
       onDryRun={vi.fn()}
-      onTouchField={overrides.onTouchField ?? vi.fn()}
-      onDismissDetached={overrides.onDismissDetached}
+      onTouchField={(_key, field) => overrides.onTouchField?.(field)}
+      onDismissDetached={overrides.onDismissDetached ? () => overrides.onDismissDetached?.() : undefined}
       isDismissingDetached={overrides.isDismissingDetached}
     />,
   )
@@ -233,6 +235,48 @@ describe('ScenarioStepCard — expanded (default)', () => {
     expect(headersColumn.parentElement).toHaveClass('flex-col', '@2xl:flex-row')
     expect(headersColumn).toHaveClass('min-w-0')
     expect(bodyColumn).toHaveClass('min-w-0')
+  })
+
+  it('is memoized, so a step list re-render skips a card whose props are unchanged', () => {
+    expect((ScenarioStepCard as unknown as { $$typeof: symbol }).$$typeof).toBe(Symbol.for('react.memo'))
+  })
+
+  it('hands its own step key to the keyed handlers', async () => {
+    const user = userEvent.setup()
+    const onRemove = vi.fn()
+    const onUpdate = vi.fn()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    renderWithProviders(
+      <ScenarioStepCard
+        step={baseStep({ key: 'step-key-7' })}
+        index={0}
+        projectId={projectId}
+        isPending={false}
+        isCollapsed={false}
+        dryRun={undefined}
+        touched={undefined}
+        noExampleHint={false}
+        headerSuggestions={[]}
+        extractTargets={[]}
+        projectDefaultHeaders={[]}
+        suiteThreadCount="1"
+        suiteDelayMs="0"
+        urlContext={{ projectBaseUrl: '', scopes: [] }}
+        environmentBases={[]}
+        onToggleCollapse={vi.fn()}
+        onUpdate={onUpdate}
+        onRemove={onRemove}
+        onDuplicate={vi.fn()}
+        onToggleMode={vi.fn()}
+        onEndpointSelect={vi.fn()}
+        onDryRun={vi.fn()}
+        onTouchField={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /remove step 1/i }))
+    expect(onRemove).toHaveBeenCalledWith('step-key-7')
+    fireEvent.change(screen.getByPlaceholderText('Label'), { target: { value: 'Renamed' } })
+    expect(onUpdate).toHaveBeenCalledWith('step-key-7', { label: 'Renamed' })
   })
 
   it('renders a collapse toggle that calls onToggleCollapse', async () => {

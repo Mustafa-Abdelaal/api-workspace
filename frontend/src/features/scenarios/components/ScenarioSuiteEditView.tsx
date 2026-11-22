@@ -48,6 +48,8 @@ import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useEnvironmentBaseUrls, useWorkflowUrlContext } from '@/hooks/useWorkflowBaseUrls'
+import { useStableCallback, useStableContent, useStableContentByKey } from '@/hooks/useStableContent'
+import type { ProjectDefaultHeader } from '@/types/project'
 import { useEnvironmentVariableList, useUpsertEnvironmentVariable } from '@/features/variables/queries/useEnvironments'
 import { useUpsertGlobalVariable } from '@/features/variables/queries/usePersonalVariables'
 import { useProjectVariableList, useUpsertProjectVariable } from '@/features/variables/queries/useProjectVariables'
@@ -94,6 +96,7 @@ import type { Endpoint } from '@/types/endpoint'
 import type { ScenarioSuite } from '@/types/scenario'
 
 const NO_WORKFLOW_VALUES: Record<string, string> = {}
+const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
 
 interface ScenarioSuiteEditViewProps {
   tabId: string
@@ -166,7 +169,8 @@ export function ScenarioSuiteEditView({
   const queryClient = useQueryClient()
   const { data: projects } = useProjectList()
   const project = projects?.find((p) => p.id === projectId)
-  const { data: projectDefaultHeaders = [] } = useProjectDefaultHeaders(projectId)
+  // A shared empty list while loading: a fresh `[]` each render would re-render every step card.
+  const { data: projectDefaultHeaders = NO_DEFAULT_HEADERS } = useProjectDefaultHeaders(projectId)
 
   // Resolved against this suite's own fixed `projectId`, not the raw global
   // `activeEnvironmentId` — the same fix already applied to the real run in
@@ -804,6 +808,33 @@ export function ScenarioSuiteEditView({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
 
+  // One handler per action for every step card, never rebuilt per render, so a keystroke in one
+  // step re-renders that card alone (UX-workflow-run-render-cost). Each runs the latest handler.
+  const cardToggleCollapse = useStableCallback(toggleCollapsed)
+  const cardUpdate = useStableCallback(updateStep)
+  const cardRemove = useStableCallback(removeStep)
+  const cardDuplicate = useStableCallback(handleDuplicateStep)
+  const cardToggleMode = useStableCallback(toggleStepMode)
+  const cardEndpointSelect = useStableCallback((key: string, endpoint: Endpoint) => void handleEndpointSelect(key, endpoint))
+  const cardDryRun = useStableCallback(requestDryRun)
+  const cardTouchField = useStableCallback(touchField)
+  const cardDismissDetached = useStableCallback(handleDismissDetached)
+  // Each step's `{{variable}}` suggestions depend on the steps before it, so they are rebuilt on
+  // every edit; an unchanged list keeps its reference.
+  const stepHeaderSuggestions = useStableContentByKey(
+    Object.fromEntries(
+      (form?.steps ?? []).map((step, index) => [
+        step.key,
+        stepVariableSuggestions(form?.steps ?? [], index, workflowValues, headerSuggestions),
+      ]),
+    ),
+  )
+  const stableExtractTargets = useStableContent(extractTargets)
+  // Rebuilt by their hooks whenever a variable list reloads, though usually with the same data.
+  const stableUrlContext = useStableContent(urlContext)
+  const stableEnvironmentBases = useStableContent(environmentBases)
+  const stableProjectDefaultHeaders = useStableContent(projectDefaultHeaders)
+
   if (!form) return null // seed effect hasn't committed yet — one-tick flash on first-ever mount
 
   return (
@@ -932,26 +963,26 @@ export function ScenarioSuiteEditView({
                   dryRun={dryRunResults[step.key]}
                   touched={fieldTouched[step.key]}
                   noExampleHint={!!noExampleHint[step.key]}
-                  headerSuggestions={stepVariableSuggestions(form.steps, index, workflowValues, headerSuggestions)}
-                  extractTargets={extractTargets}
+                  headerSuggestions={stepHeaderSuggestions[step.key]}
+                  extractTargets={stableExtractTargets}
                   personalWrites={!!project && !canEditProject(project)}
                   hasEnvironment={activeEnvironmentId != null}
-                  projectDefaultHeaders={projectDefaultHeaders}
+                  projectDefaultHeaders={stableProjectDefaultHeaders}
                   suiteThreadCount={form.thread_count}
                   suiteDelayMs={form.delay_ms}
-                  urlContext={urlContext}
-                  environmentBases={environmentBases}
-                  onToggleCollapse={() => toggleCollapsed(step.key)}
-                  onUpdate={(patch) => updateStep(step.key, patch)}
-                  onRemove={() => removeStep(step.key)}
-                  onDuplicate={() => handleDuplicateStep(step.key)}
-                  onToggleMode={() => toggleStepMode(step.key)}
-                  onEndpointSelect={(endpoint) => void handleEndpointSelect(step.key, endpoint)}
-                  onDryRun={() => requestDryRun(step)}
-                  onTouchField={(field) => touchField(step.key, field)}
+                  urlContext={stableUrlContext}
+                  environmentBases={stableEnvironmentBases}
+                  onToggleCollapse={cardToggleCollapse}
+                  onUpdate={cardUpdate}
+                  onRemove={cardRemove}
+                  onDuplicate={cardDuplicate}
+                  onToggleMode={cardToggleMode}
+                  onEndpointSelect={cardEndpointSelect}
+                  onDryRun={cardDryRun}
+                  onTouchField={cardTouchField}
                   onDismissDetached={
                     suite?.steps.some((saved) => saved.id === step.key && saved.detached_from)
-                      ? () => handleDismissDetached(step.key)
+                      ? cardDismissDetached
                       : undefined
                   }
                   isDismissingDetached={dismissDetached.isPending}
