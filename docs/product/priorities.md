@@ -87,12 +87,12 @@ Rows in the same group touch the same files and must be built one after the othe
 | 47 | BUNDLE-summary-card | P3 | S | **SHIPPED 2026-11-22** (`5f4e0b63`; drop at the next ranking). The "0 fields" flash and clickable links in long descriptions. |
 | 48 | BUNDLE-import | P3 | S | **SHIPPED 2026-11-22** (`e9618e14`; drop at the next ranking). A taller import preview with counts that follow the search; Resource field writes in groups of 100. |
 | 49 | UX-viewonly-no-unsaved-nag | P3 | S | **SHIPPED 2026-11-22** (`f35df30b`; drop at the next ranking). A view-only member sees "unsaved" marks and a leave warning for changes they can't save. |
-| 50 | UX-skip-to-request | P3 | S | A "Skip to request" link and F6 between the three areas. |
+| 50 | UX-skip-to-request | P3 | S | **SHIPPED 2026-11-22** (`026d0e2f`; drop at the next ranking). A "Skip to request" link and Alt+Shift+J (not F6, which browsers reserve) between the three areas. |
 | 51 | UX-postman-code-snippets | P3 | M | Copy as cURL only; add fetch and Python requests. |
 | 52 | UX-sync-docs-ownership-contradiction | P3 | S | **SHIPPED 2026-11-22** (`a1e315d1`; drop at the next ranking). `docs/source-sync.md` says body and query values belong to the user; ADR 033 resets them on every push. |
-| 53 | ENV-NONE-SERVER-SELECTION | P3 | S | Save "No Environment" as the account's selection on the server. After 14. |
+| 53 | ENV-NONE-SERVER-SELECTION | P3 | S | **SHIPPED 2026-11-22** (`230e19a4`; drop at the next ranking). "No Environment" is saved as the account's selection on the server, so it survives logout and follows the account. |
 | 54 | UX-sidebar-same-name-owner-hint | P3 | S | Two projects with one name read alike; needs an additive API field. |
-| 55 | AUTH-CONFIG-LEGACY-REMOVE | P3 | S | Approved 2026-11-14: remove the old per-environment login endpoints (a public route; reviewer required). |
+| 55 | AUTH-CONFIG-LEGACY-REMOVE | P3 | S | **SHIPPED 2026-11-22** (`c7814d40`; drop at the next ranking). Approved 2026-11-14: the old per-environment login endpoints are removed (a public route; reviewer required). |
 | 56 | HIST-MASK-URL-SECRETS | P2 | S | **Proposed 2026-11-15** (found by the called-URL slice). History stores the sent URL with Secret variable values in clear, readable by every member in the History list and on a History tab's Recorded side. Mask them before the row is saved, as the body already is. Its own slice because it changes how credentials are stored. Reviewer required (masking). |
 | 57 | UX-import-shortcut-ctrl-o | P2 | S | **Proposed 2026-11-15** (found by the shortcut-list slice). Postman's `Ctrl/⌘+O` opens its full Import and Postboy has no key for it, so the list's Import cell stays empty; a switcher reaches for it first. |
 | 58 | UX-env-switch-stale-response-c | P3 | S | **Proposed 2026-11-15** (the split-off half of row 9). A response sent in Local stays unmarked after the user switches to **No Environment**; show the **From Local** marker once the environment list has loaded and nothing is selected. After 9. |
