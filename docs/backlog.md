@@ -1450,7 +1450,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** a small row of the same marks in each collapsed History row, from `stepRunVerdict`.
 
 ### UX-workflow-rerun-from-chosen-step Re-run from a step the user picks
-**Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-rerun-failed-chains`. **Level:** P3. **Size:** S.
+**Status:** **SHIPPED 2026-11-22** (`3b0e839c`): every step in an opened History run has a **Run from step N onward** icon that replays the earlier extracting steps, then runs that step and every enabled step after it, as a new run. Was: ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-rerun-failed-chains`. **Level:** P3. **Size:** S.
 **Problem:** **Re-run from step N** always starts at the first failed step; a user who wants to run from a different step, or a passed one, has no way to say so.
 **Recommended shape:** let the user choose the starting step; run from it onward, replaying the earlier extracting steps first (`stepIdsToReplay`).
 

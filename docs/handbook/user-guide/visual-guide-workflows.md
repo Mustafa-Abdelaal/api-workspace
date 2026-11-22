@@ -269,6 +269,11 @@ Expanding any run with a failed step reveals a re-run button. This suite has ext
 its three steps, so the button reads **Re-run from step 3** rather than **Re-run failed step(s)**.
 (The screenshot below predates this: it still shows the old greyed-out button.)
 
+Each step heading in an expanded run also carries a small restart icon (**Run from step N onward**)
+that runs the Workflow from that step to the end as a new run, replaying the earlier steps that set
+variables first. It is disabled while a run is in progress, and it is not shown for steps that are
+skipped in runs or no longer in the Workflow.
+
 ![An expanded failed run: a grayed-out "Re-run failed step" button, the run's Shared Thread Variables, and its Login/Create Fixture/race-step detail below](images/workflows/17-history-rerun-disabled.png)
 
 Re-running only the failed race step in isolation would mean racing against `{{fixtureId}}` — a fixture

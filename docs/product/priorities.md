@@ -81,7 +81,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 41 | BUNDLE-workflow-run | P2–P3 | M | **SHIPPED 2026-11-22** (`cb341941`; drop at the next ranking). The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
 | 42 | BUNDLE-workflow-history | P2–P3 | S–M | **SHIPPED 2026-11-22** (`9e0cdbc0`; drop at the next ranking). Step counts, undo for deleted history, result marks on the rows. |
 | 43 | UX-workflow-run-render-cost | P2 | M | **SHIPPED 2026-11-22** (`ece4e296`; drop at the next ranking). Each thread result re-rendered every step. |
-| 44 | UX-workflow-rerun-from-chosen-step | P3 | S–M | Re-run a Workflow from a step the user picks. |
+| 44 | UX-workflow-rerun-from-chosen-step | P3 | S–M | **SHIPPED 2026-11-22** (`3b0e839c`; drop at the next ranking). Re-run a Workflow from a step the user picks. |
 | 45 | UX-body-mode-labels | P3 | S | **SHIPPED 2026-11-22** (`d519ef38`; drop at the next ranking). Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
 | 46 | BUNDLE-address-bar | P3 | S | Ctrl+L focus when the bar first appears; Enter must not send while the `{{` popup is only a hint. After 9. |
 | 47 | BUNDLE-summary-card | P3 | S | **SHIPPED 2026-11-22** (`5f4e0b63`; drop at the next ranking). The "0 fields" flash and clickable links in long descriptions. |
