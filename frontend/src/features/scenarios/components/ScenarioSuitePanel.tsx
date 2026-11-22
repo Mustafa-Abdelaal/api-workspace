@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight, FileText } from 'lucide-react'
 import { toast } from 'sonner'
+import { useQueryClient } from '@tanstack/react-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,9 +17,10 @@ import {
   useDeleteScenarioSuite,
   useDuplicateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
+import { useScenarioRunList, scenarioRunsQueryKey } from '@/features/scenarios/queries/useScenarioRunList'
 import { useUIStore } from '@/lib/store'
 import { SCENARIO_SUITE_TEMPLATES, isUntouchedNewSuite, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
-import type { ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
+import type { ScenarioRun, ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
   projectId: string
@@ -31,6 +33,7 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
   const createSuite = useCreateScenarioSuite(projectId)
+  const queryClient = useQueryClient()
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
@@ -117,6 +120,8 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
     // single re-create, so it gets an Undo toast like FolderRow's move-undo
     // (2026-08-20 UX audit P1-5 remainder).
     const suite = suites?.find((s) => s.id === id)
+    // The run list, already in the query cache from the confirmation row — no new request.
+    const runs: ScenarioRun[] = queryClient.getQueryData<ScenarioRun[]>(scenarioRunsQueryKey(id)) ?? []
     deleteSuite.mutate(id, {
       onSuccess: () => {
         if (!suite) return
@@ -151,6 +156,8 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
                 steps,
               }),
           },
+          // Runs are re-created with a fresh id on Undo — the history itself never comes back.
+          ...(runs.length > 0 ? { description: 'Run history is not restored' } : {}),
         })
       },
       onSettled: () => setDeletingId(null),
@@ -250,6 +257,7 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
                 <ScenarioSuiteDeleteConfirm
                   key={suite.id}
                   suiteName={suite.name}
+                  suiteId={suite.id}
                   isPending={deleteSuite.isPending}
                   onConfirm={() => handleDeleteConfirm(suite.id)}
                   onCancel={() => setDeletingId(null)}
@@ -341,6 +349,7 @@ function ScenarioSuiteRow({ suite, onOpen, onEdit, onDelete }: ScenarioSuiteRowP
 
 interface ScenarioSuiteDeleteConfirmProps {
   suiteName: string
+  suiteId: string
   isPending: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -348,10 +357,15 @@ interface ScenarioSuiteDeleteConfirmProps {
 
 function ScenarioSuiteDeleteConfirm({
   suiteName,
+  suiteId,
   isPending,
   onConfirm,
   onCancel,
 }: ScenarioSuiteDeleteConfirmProps) {
+  const { data: runs } = useScenarioRunList(suiteId)
+  const runCount = runs?.length ?? 0
+  const runLabel = runCount >= 50 ? '50+ runs' : runCount === 1 ? '1 run' : `${runCount} runs`
+
   return (
     <div
       className="px-2 py-1 flex items-center gap-2 text-xs rounded-sm bg-destructive/10"
@@ -365,6 +379,11 @@ function ScenarioSuiteDeleteConfirm({
       <span className="flex-1 text-muted-foreground truncate">
         Delete <span className="text-foreground font-mono">{suiteName}</span>?
       </span>
+      {runCount > 0 && (
+        <span className="text-[10px] text-muted-foreground shrink-0" title="Its run history is deleted with it" aria-label={`${runLabel} — its run history is deleted with it`}>
+          {runLabel}
+        </span>
+      )}
       <Button
         variant="destructive"
         size="sm"

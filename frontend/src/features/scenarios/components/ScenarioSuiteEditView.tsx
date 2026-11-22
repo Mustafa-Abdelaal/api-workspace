@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Plus } from 'lucide-react'
+import { toast } from 'sonner'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import { extractRowsOnPick } from '@/lib/chainRules'
 import { revealStep } from '@/lib/revealStep'
@@ -379,7 +380,21 @@ export function ScenarioSuiteEditView({
   }
 
   function removeStep(key: string) {
-    setForm((s) => ({ ...s, steps: s.steps.filter((step) => step.key !== key) }))
+    const step = form?.steps.find((candidate) => candidate.key === key)
+    const index = form?.steps.findIndex((candidate) => candidate.key === key)
+    setForm((s) => ({ ...s, steps: s.steps.filter((candidate) => candidate.key !== key) }))
+    // No step under that key — nothing removed, nothing to undo.
+    if (step === undefined || index === -1) return
+    toast.success(`Removed step ${index + 1}`, {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          setForm((s) => ({
+            ...s,
+            steps: [...s.steps.slice(0, index), step, ...s.steps.slice(index)],
+          })),
+      },
+    })
   }
 
   function handleDuplicateStep(key: string) {

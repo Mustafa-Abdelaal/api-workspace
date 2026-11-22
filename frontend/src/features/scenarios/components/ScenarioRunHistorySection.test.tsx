@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -494,6 +494,108 @@ describe('ScenarioRunHistorySection', () => {
     renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
 
     await waitFor(() => expect(screen.getByText('0/1 steps passed')).toBeInTheDocument())
+  })
+
+  it('shows one result mark per step in a collapsed row', async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-pass',
+          label: 'Pass',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'status eq 200' }]], batch: [] },
+        },
+        {
+          stepId: 'step-fail',
+          label: 'Fail',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[]], batch: [{ pass: false, label: 'count eq 1' }] },
+        },
+        {
+          stepId: 'step-error',
+          label: 'Error',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'error', responseStatus: 0, durationMs: null, responseBody: null, firedAtMs: 1 }],
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Steps: passed, failed, error' })).toBeInTheDocument())
+    // Collapsed — none of the step details are rendered.
+    expect(screen.queryByText(/1\. Pass/)).not.toBeInTheDocument()
+  })
+
+  it('lists every verdict word once per step, including repeats', async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-pass-1',
+          label: 'First',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'ok' }]], batch: [] },
+        },
+        {
+          stepId: 'step-fail',
+          label: 'Fail',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[]], batch: [{ pass: false, label: 'count eq 1' }] },
+        },
+        {
+          stepId: 'step-pass-2',
+          label: 'Third',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'ok' }]], batch: [] },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByRole('img', { name: 'Steps: passed, failed, passed' })).toBeInTheDocument())
+  })
+
+  it("explains in the fraction's tooltip which steps are not counted", async () => {
+    const run = makeRun({
+      steps: [
+        {
+          stepId: 'step-pass',
+          label: 'Pass',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[{ pass: true, label: 'ok' }]], batch: [] },
+        },
+        {
+          stepId: 'step-continue',
+          label: 'Continue',
+          blocking: false,
+          threads: [{ threadIndex: 0, status: 'error', responseStatus: 500, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+          assertionResults: { perThread: [[{ pass: false, label: 'ok' }]], batch: [] },
+        },
+        {
+          stepId: 'step-no-checks',
+          label: 'No checks',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 200, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+
+    await waitFor(() => expect(screen.getByText('1/1 steps passed')).toBeInTheDocument())
+    // Scope to this run's row so the assertion can't match another run's identical fraction text.
+    const marks = screen.getByRole('img', { name: /Steps:/ })
+    const rowHeader = marks.closest('button')
+    expect(rowHeader).not.toBeNull()
+    const fraction = within(rowHeader!).getByText('1/1 steps passed')
+    expect(fraction).toHaveAttribute('title', '1 of 1 checked steps passed · 1 not counted (continue on failure), 1 not counted (no checks)')
   })
 
   it('with only one past run, shows a disabled checkbox and says why Compare is unavailable', async () => {

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { ScenarioStepRunView } from '@/features/scenarios/components/ScenarioStepRunView'
+import { RunStepMarks } from './RunStepMarks'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { looksSecretLike } from '@/lib/headerDedupe'
 import { useUIStore } from '@/lib/store'
@@ -55,11 +56,48 @@ function stepPassed(step: ScenarioStepRun): boolean | null {
   return results.every((result) => result.pass)
 }
 
-/** `N/M steps passed` — only counting blocking steps that actually configured assertions. `null` if none did. */
-function stepPassFraction(steps: ScenarioStepRun[]): { passed: number; total: number } | null {
-  const withAssertions = steps.map(stepPassed).filter((passed): passed is boolean => passed !== null)
-  if (withAssertions.length === 0) return null
-  return { passed: withAssertions.filter(Boolean).length, total: withAssertions.length }
+/** `N/M steps passed` — only counting blocking steps that actually configured assertions. `null` if none did.
+ *  `notCounted.continueOnFailure` — steps with `blocking: false` ("continue on failure"); `notCounted.noChecks`
+ *  — blocking steps that configured no assertions. The visible text stays `N/M steps passed`; the reasons
+ *  move into the fraction's title. */
+interface StepPassFraction {
+  passed: number
+  total: number
+  notCounted: { continueOnFailure: number; noChecks: number }
+}
+
+function stepPassFraction(steps: ScenarioStepRun[]): StepPassFraction | null {
+  const counted: boolean[] = []
+  let continueOnFailure = 0
+  let noChecks = 0
+  for (const step of steps) {
+    if (step.blocking === false) {
+      continueOnFailure += 1
+      continue
+    }
+    const results = [...(step.assertionResults?.perThread.flat() ?? []), ...(step.assertionResults?.batch ?? [])]
+    if (results.length === 0) {
+      noChecks += 1
+      continue
+    }
+    counted.push(results.every((result) => result.pass))
+  }
+  if (counted.length === 0) return null
+  return { passed: counted.filter(Boolean).length, total: counted.length, notCounted: { continueOnFailure, noChecks } }
+}
+
+/** `N of M checked steps passed`, plus one `·`-separated clause per "not counted" reason. */
+function fractionTitle(fraction: StepPassFraction): string {
+  let title = `${fraction.passed} of ${fraction.total} checked steps passed`
+  const reasons: string[] = []
+  if (fraction.notCounted.continueOnFailure > 0) {
+    reasons.push(`${fraction.notCounted.continueOnFailure} not counted (continue on failure)`)
+  }
+  if (fraction.notCounted.noChecks > 0) {
+    reasons.push(`${fraction.notCounted.noChecks} not counted (no checks)`)
+  }
+  if (reasons.length > 0) title += ` · ${reasons.join(', ')}`
+  return title
 }
 
 /** A blocking step counts as failed for "re-run failed steps" when it never got a real
@@ -112,6 +150,8 @@ function ScenarioRunHistoryRow({
   const linked = useUIStore((s) => s.scenarioLinkedRunId[run.scenario_suite_id]) === run.id
   const [expanded, setExpanded] = useState(linked)
   const rowRef = useRef<HTMLDivElement>(null)
+  // Unique per row so multiple History rows don't share one described-by target.
+  const fractionDescribedById = useId()
 
   // A link that landed on this run opens its row already expanded — scroll it into view.
   useEffect(() => {
@@ -171,6 +211,7 @@ function ScenarioRunHistoryRow({
           className="h-7 px-1.5 flex items-center gap-1.5 flex-1 text-left rounded-sm hover:bg-accent hover:text-accent-foreground"
           onClick={handleToggle}
           aria-expanded={expanded}
+          aria-describedby={fraction ? fractionDescribedById : undefined}
         >
           <ChevronRight
             size={12}
@@ -191,13 +232,16 @@ function ScenarioRunHistoryRow({
           <span className="text-[10px] text-muted-foreground shrink-0">
             {run.steps.length} step{run.steps.length === 1 ? '' : 's'}
           </span>
+          <RunStepMarks steps={run.steps} />
           {fraction && (
-            <span
-              className="text-[10px] text-muted-foreground shrink-0"
-              title="Steps that configured assertions and passed all of them"
-            >
-              {fraction.passed}/{fraction.total} steps passed
-            </span>
+            <>
+              <span className="text-[10px] text-muted-foreground shrink-0" title={fractionTitle(fraction)}>
+                {fraction.passed}/{fraction.total} steps passed
+              </span>
+              <span id={fractionDescribedById} className="sr-only">
+                {fractionTitle(fraction)}
+              </span>
+            </>
           )}
           <RunOutcomeBadge
             outcome={outcome}

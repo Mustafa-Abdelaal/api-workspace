@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
-import { act, screen, waitFor, fireEvent } from '@testing-library/react'
+import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -287,6 +287,59 @@ describe('ScenarioSuitePanel', () => {
 
     await waitFor(() => expect(postBodies).toHaveLength(1))
     expect(postBodies[0]).toMatchObject({ name: mockScenarioSuites[0].name })
+    toastSuccessSpy.mockRestore()
+  })
+
+  it('names the run count in the delete confirmation', async () => {
+    // Two runs → "2 runs" with the tooltip, scoped to the confirmation row.
+    // Asserts `2 runs`, which only the new code produces, so the test fails without the change.
+    server.use(
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [{ id: 'run-1' }, { id: 'run-2' }] })),
+    )
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
+    const deleteButton = screen.getByRole('button', { name: /^delete$/i })
+    expect(deleteButton).toBeInTheDocument()
+    const confirmRow = deleteButton.closest('div')
+    expect(confirmRow).not.toBeNull()
+    await waitFor(() => expect(within(confirmRow!).getByText('2 runs')).toBeInTheDocument())
+    expect(within(confirmRow!).getByText('2 runs')).toHaveAttribute('title', 'Its run history is deleted with it')
+    fireEvent.click(screen.getByRole('button', { name: /cancel/i }))
+    expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
+  })
+
+  it('tells the Undo toast that run history is not restored', async () => {
+    const toastSuccessSpy = vi.spyOn(toast, 'success')
+    server.use(
+      http.delete(`${API}/scenario-suites/:id`, () => new HttpResponse(null, { status: 204 })),
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [{ id: 'run-1' }] })),
+      http.post(`${API}/projects/:projectId/scenario-suites`, async () => {
+        return HttpResponse.json({ data: { ...mockScenarioSuites[0], id: 'recreated-id' } }, { status: 201 })
+      }),
+    )
+
+    renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
+    await waitFor(() => screen.getByText('Coupon Race'))
+
+    fireEvent.click(screen.getByRole('button', { name: /delete workflow Coupon Race/i }))
+    const deleteButton = screen.getByRole('button', { name: /^delete$/i })
+    expect(deleteButton).toBeInTheDocument()
+    const confirmRow = deleteButton.closest('div')
+    expect(confirmRow).not.toBeNull()
+    await waitFor(() => expect(within(confirmRow!).getByText('1 run')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { name: /^delete$/i }))
+
+    await waitFor(() =>
+      expect(toastSuccessSpy).toHaveBeenCalledWith(
+        `Deleted "${mockScenarioSuites[0].name}"`,
+        expect.objectContaining({
+          description: 'Run history is not restored',
+          action: expect.objectContaining({ label: 'Undo' }),
+        }),
+      ),
+    )
     toastSuccessSpy.mockRestore()
   })
 
