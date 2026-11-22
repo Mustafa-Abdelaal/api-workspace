@@ -408,6 +408,109 @@ describe('ScenarioRunHistorySection', () => {
     expect(screen.queryByRole('button', { name: /re-run failed step/i })).not.toBeInTheDocument()
   })
 
+  it('shows a "Run from step N onward" button for a passed step when planFromStep is passed', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    const received: string[][] = []
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        planFromStep={(id) => (id === 'step-1' ? ['step-0', 'step-1'] : [])}
+        onReRunFailedSteps={(ids) => received.push(ids)}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const btn = screen.getByRole('button', { name: 'Run from step 1 onward' })
+    expect(btn).toBeInTheDocument()
+    // old failed-step button is absent
+    expect(screen.queryByRole('button', { name: /re-run failed step/i })).not.toBeInTheDocument()
+    fireEvent.click(btn)
+    expect(received).toEqual([['step-0', 'step-1']])
+  })
+
+  it('renders no "Run from step N onward" button when planFromStep returns [] or is omitted', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    const { unmount } = renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        planFromStep={() => []}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.queryByRole('button', { name: /Run from step .* onward/ })).not.toBeInTheDocument()
+    unmount()
+
+    useUIStore.getState().setScenarioLinkedRun(suiteId, null)
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(<ScenarioRunHistorySection suiteId={suiteId} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    expect(screen.queryByRole('button', { name: /Run from step .* onward/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the "Runs from step N onward" tooltip when nothing earlier is replayed', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        planFromStep={(id) => (id === 'step-1' ? ['step-1'] : [])}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const btn = screen.getByRole('button', { name: 'Run from step 1 onward' })
+    expect(btn).toHaveAttribute('title', expect.stringMatching(/^Runs from step 1 onward/))
+  })
+
+  it('disables the "Run from step N onward" button while running and shows the replay title', async () => {
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeRun()] })))
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        isRunning
+        planFromStep={(id) => (id === 'step-1' ? ['step-0', 'step-1'] : [])}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const btn = screen.getByRole('button', { name: 'Run from step 1 onward' })
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveAttribute('title', expect.stringMatching(/^Replays 1 earlier step/))
+  })
+
+  it('keeps the failed-step "Re-run from step N" button working when planFromStep is also passed', async () => {
+    const run = makeRun({
+      passed: false,
+      steps: [
+        {
+          stepId: 'step-1',
+          label: 'Redeem Coupon',
+          blocking: true,
+          threads: [{ threadIndex: 0, status: 'success', responseStatus: 409, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+          assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+        },
+      ],
+    })
+    server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [run] })))
+    const received: string[][] = []
+    renderWithProviders(
+      <ScenarioRunHistorySection
+        suiteId={suiteId}
+        canReRunFailedSteps={false}
+        planReRun={(ids) => ['step-0', ...ids]}
+        planFromStep={(id) => (id === 'step-1' ? ['step-0', 'step-1'] : [])}
+        onReRunFailedSteps={(ids) => received.push(ids)}
+      />,
+    )
+    await waitFor(() => expect(screen.getByText('assertions failed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    const btn = screen.getByRole('button', { name: 'Re-run from step 1' })
+    fireEvent.click(btn)
+    expect(received).toContainEqual(['step-0', 'step-1'])
+  })
+
   it('offers an enabled "Re-run from step N" for an extracting suite and sends the planned ids', async () => {
     server.use(http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [makeFailedRun()] })))
     const received: string[][] = []

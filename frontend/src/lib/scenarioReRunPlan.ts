@@ -26,3 +26,24 @@ export function stepIdsToReplay(
   }
   return replay
 }
+
+/**
+ * Re-run from a chosen step onward: earlier enabled steps with `extract` rules (so variables
+ * are rebuilt), then the chosen step and every enabled step after it, all in suite order.
+ */
+export function stepIdsFromStep(
+  enabledSteps: Pick<ScenarioStep, 'id' | 'extract'>[],
+  startStepId: string,
+): string[] {
+  const startIndex = enabledSteps.findIndex((step) => step.id === startStepId)
+  if (startIndex === -1) return []
+  const result: string[] = []
+  for (let i = 0; i < startIndex; i++) {
+    const step = enabledSteps[i]
+    if ((step.extract?.length ?? 0) > 0) result.push(step.id)
+  }
+  for (let i = startIndex; i < enabledSteps.length; i++) {
+    result.push(enabledSteps[i].id)
+  }
+  return result
+}

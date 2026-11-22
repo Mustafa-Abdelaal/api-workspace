@@ -1,5 +1,5 @@
 import { memo, useId, useState } from 'react'
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, Zap, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, EyeOff, KeyRound, RotateCcw, Zap, XCircle } from 'lucide-react'
 import { stepRunVerdict, isRunFailure } from '@/lib/stepRunVerdict'
 import { Button } from '@/components/ui/button'
 import { JsonBlock } from '@/components/ReadableJson'
@@ -192,6 +192,9 @@ interface ScenarioStepRunViewProps {
   /** Set once the run has finished: a passed step then shows only its heading until it is opened
    *  (UX-workflow-run-collapse-passed). Failed, errored and unchecked steps stay open. */
   collapsible?: boolean
+  /** History rows only, so the live Run view's memoised steps never receive it: re-runs the
+   *  Workflow from this step onward as a new run. */
+  rerunFrom?: { title: string; disabled: boolean; onClick: () => void }
 }
 
 const NO_LOGIN_HINT = 'Set Auth to Inherit and pick a login, or use ' + '{{token}}.'
@@ -209,6 +212,7 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
   noLogin,
   rulesPending,
   collapsible,
+  rerunFrom,
 }: ScenarioStepRunViewProps) {
   const step = maskedStep ?? rawStep
   const verdict = stepRunVerdict(rawStep)
@@ -296,6 +300,18 @@ export const ScenarioStepRunView = memo(function ScenarioStepRunView({
             <Zap size={10} className="shrink-0" />
             {spread.toFixed(2)}ms spread
           </span>
+        )}
+        {rerunFrom && (
+          <button
+            type="button"
+            className="ml-auto inline-flex h-6 w-6 items-center justify-center shrink-0 rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 -my-1"
+            aria-label={`Run from step ${index + 1} onward`}
+            title={rerunFrom.title}
+            disabled={rerunFrom.disabled}
+            onClick={rerunFrom.onClick}
+          >
+            <RotateCcw size={11} aria-hidden="true" />
+          </button>
         )}
       </span>
       {!collapsed && (

@@ -1212,4 +1212,37 @@ describe('ScenarioRunView thread dots while the rules are still being judged', (
       expect(dot.className).not.toContain('bg-muted-foreground')
     }
   })
+
+  it('wires planFromStep so a History step can re-run the Workflow from itself onward', async () => {
+    let callCount = 0
+    server.use(
+      http.post(STEP_URL, () => { callCount++; return HttpResponse.json({ ok: true }, { status: 201 }) }),
+      http.get(`${API}/scenario-suites/:suiteId/runs`, () =>
+        HttpResponse.json({
+          data: [{
+            id: 'run-1',
+            scenario_suite_id: mockScenarioSuites[0].id,
+            created_by: mockUser.id,
+            passed: true,
+            started_at: '2026-08-04T10:00:00.000000Z',
+            finished_at: '2026-08-04T10:00:01.000000Z',
+            steps: [{
+              stepId: mockScenarioSuites[0].steps[0].id,
+              label: 'Redeem Coupon',
+              blocking: true,
+              threads: [{ threadIndex: 0, status: 'success', responseStatus: 201, durationMs: 42, responseBody: null, firedAtMs: 100 }],
+              assertionResults: { perThread: [[{ pass: true, label: 'status eq 201' }]], batch: [] },
+            }],
+            thread_variables: {},
+            created_at: '2026-08-04T10:00:01.000000Z',
+          }],
+        }),
+      ),
+    )
+    renderWithProviders(<ScenarioRunView suite={mockScenarioSuites[0]} />)
+    await waitFor(() => expect(screen.getByText('passed')).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { expanded: false }))
+    fireEvent.click(screen.getByRole('button', { name: 'Run from step 1 onward' }))
+    await waitFor(() => expect(callCount).toBeGreaterThan(0))
+  })
 })

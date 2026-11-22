@@ -37,6 +37,12 @@ interface ScenarioRunHistorySectionProps {
    * pass it keeps today's disabled button + tooltip; `ScenarioRunView` always passes it.
    */
   planReRun?: (failedStepIds: string[]) => string[]
+  /**
+   * Re-run the Workflow from a chosen step onward: returns the steps to send (earlier
+   * extracting steps, then the chosen step and every enabled step after it). Optional —
+   * when omitted no step heading gets a restart icon.
+   */
+  planFromStep?: (stepId: string) => string[]
   isRunning?: boolean
   onReRunFailedSteps?: (stepIds: string[]) => void
   /** The project's Secret switches (`useSecretKeyTest`); the name guess when omitted. */
@@ -127,6 +133,11 @@ interface ScenarioRunHistoryRowProps {
    * disabled-button behaviour.
    */
   planReRun?: (failedStepIds: string[]) => string[]
+  /**
+   * Re-run the Workflow from a chosen step onward: returns the steps to send. Undefined
+   * means no step heading gets a restart icon.
+   */
+  planFromStep?: (stepId: string) => string[]
   isRunning: boolean
   onReRunFailedSteps: (stepIds: string[]) => void
   isSecretKey: SecretKeyTest
@@ -141,6 +152,7 @@ function ScenarioRunHistoryRow({
   onToggleSelect,
   canReRunFailedSteps,
   planReRun,
+  planFromStep,
   isRunning,
   onReRunFailedSteps,
   isSecretKey,
@@ -178,6 +190,22 @@ function ScenarioRunHistoryRow({
   // Runs saved since UX-workflow-secrets-in-run-history are stored masked; an older run's
   // credential fields and credential-like values are masked on screen, revealed per thread.
   const maskedSteps = useMemo(() => redactRunForHistory(run.steps, run.thread_variables, new Set(), []).steps, [run])
+  const rerunFromList = useMemo(() => {
+    if (!planFromStep) return run.steps.map(() => undefined)
+    return run.steps.map((step, index) => {
+      const fromIds = planFromStep(step.stepId) ?? []
+      if (fromIds.length === 0) return undefined
+      const earlierCount = fromIds.indexOf(step.stepId)
+      return {
+        title:
+          earlierCount === 0
+            ? `Runs from step ${index + 1} onward, as a new run`
+            : `Replays ${earlierCount} earlier step${earlierCount === 1 ? '' : 's'} that set variables, then runs from step ${index + 1} onward, as a new run`,
+        disabled: isRunning,
+        onClick: () => onReRunFailedSteps(fromIds),
+      }
+    })
+  }, [run.steps, planFromStep, isRunning, onReRunFailedSteps])
 
   // Opening makes this row the linked run (the last one opened wins in the URL);
   // collapsing the linked row clears the link. Closing another row leaves it.
@@ -319,7 +347,14 @@ function ScenarioRunHistoryRow({
             </div>
           )}
           {run.steps.map((step, index) => (
-            <ScenarioStepRunView key={step.stepId} step={step} maskedStep={maskedSteps[index]} index={index} collapsible />
+            <ScenarioStepRunView
+              key={step.stepId}
+              step={step}
+              maskedStep={maskedSteps[index]}
+              index={index}
+              collapsible
+              rerunFrom={rerunFromList[index]}
+            />
           ))}
         </div>
       )}
@@ -381,6 +416,7 @@ export function ScenarioRunHistorySection({
   skippedStepIds = NO_SKIPPED_STEPS,
   canReRunFailedSteps = true,
   planReRun,
+  planFromStep,
   isRunning = false,
   onReRunFailedSteps = () => {},
   isSecretKey = looksSecretLike,
@@ -477,6 +513,7 @@ export function ScenarioRunHistorySection({
                 onToggleSelect={() => toggleSelect(run.id)}
                 canReRunFailedSteps={canReRunFailedSteps}
                 planReRun={planReRun}
+                planFromStep={planFromStep}
                 isRunning={isRunning}
                 onReRunFailedSteps={onReRunFailedSteps}
                 isSecretKey={isSecretKey}

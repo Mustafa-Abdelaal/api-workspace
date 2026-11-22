@@ -14,7 +14,7 @@ import { RunAsMenu } from '@/features/scenarios/components/RunAsMenu'
 import { stepHasRules } from '@/lib/threadTone'
 import { redactedStepFields } from '@/lib/redactedPlaceholderFields'
 import { RedactedStepsNote } from '@/features/scenarios/components/RedactedStepsNote'
-import { stepIdsToReplay } from '@/lib/scenarioReRunPlan'
+import { stepIdsToReplay, stepIdsFromStep } from '@/lib/scenarioReRunPlan'
 import { ThreadVariableChip } from '@/features/scenarios/components/ThreadVariableChip'
 import { StepRuleSummary } from '@/features/scenarios/components/StepRuleSummary'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
@@ -616,6 +616,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           skippedStepIds={skippedStepIds}
           canReRunFailedSteps={!hasExtractRules}
           planReRun={(failedIds) => stepIdsToReplay(enabledSteps, failedIds)}
+          planFromStep={useCallback((stepId: string) => stepIdsFromStep(enabledSteps, stepId), [enabledSteps])}
           isRunning={isRunning}
           onReRunFailedSteps={reRunFailedSteps}
         />
