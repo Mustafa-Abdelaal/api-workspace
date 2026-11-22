@@ -3,10 +3,8 @@
 namespace App\Services;
 
 use App\DataTransferObjects\AuthLoginDTO;
-use App\DataTransferObjects\EnvironmentAuthConfigDTO;
 use App\Models\AuthArea;
 use App\Models\AuthLogin;
-use App\Models\Environment;
 use App\Models\Project;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * The logins of an area (ADR 039 §1–§2), and the *Default* login that stands in for the old project
  * Default Auth and per-environment Login Token Automation (ADR 039 §10): `ProjectResource`'s default
- * auth fields and the `environments/{environment}/auth-config` endpoints read and write it.
+ * auth fields read and write it.
  */
 class AuthLoginService extends BaseService
 {
@@ -133,17 +131,6 @@ class AuthLoginService extends BaseService
             $attributes['auth_config'] = $fields['default_auth_config'];
         }
         $login->update($attributes);
-
-        return $login;
-    }
-
-    /** `PUT environments/{environment}/auth-config`: one login setup for every environment now (ADR
-     *  039 §2), so this writes the project's Default login whichever environment it names. */
-    public function updateFromEnvironment(Environment $environment, User $user, EnvironmentAuthConfigDTO $dto): AuthLogin
-    {
-        $this->projectMemberService->assertCanEdit($environment->project, $user);
-        $login = $this->defaultLoginFor($environment->project);
-        $this->write($environment->project, $login, $dto->toArray());
 
         return $login;
     }

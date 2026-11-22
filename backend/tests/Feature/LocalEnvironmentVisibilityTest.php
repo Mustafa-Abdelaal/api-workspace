@@ -18,6 +18,7 @@ use App\Models\Resource;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
+use App\Services\AuthLoginService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -143,7 +144,6 @@ class LocalEnvironmentVisibilityTest extends TestCase
 
             $this->actingAs($user)->getJson("/api/environments/{$this->local->id}")->assertNotFound();
             $this->actingAs($user)->getJson("/api/environments/{$this->local->id}/variables")->assertNotFound();
-            $this->actingAs($user)->getJson("/api/environments/{$this->local->id}/auth-config")->assertNotFound();
             $this->actingAs($user)->postJson("/api/environments/{$this->local->id}/activate")->assertNotFound();
             $variable = EnvironmentVariable::factory()->create(['environment_id' => $this->local->id, 'key' => 'secret_'.$user->id]);
             $this->actingAs($user)->getJson("/api/environment-variables/{$variable->id}")->assertNotFound();
@@ -301,8 +301,8 @@ class LocalEnvironmentVisibilityTest extends TestCase
         $this->actingAs($this->alice)->putJson("/api/endpoints/{$shared->id}", ['resource_id' => $this->localResource->id])
             ->assertStatus(422)
             ->assertJsonValidationErrors(['resource_id']);
-        $development = Environment::where('project_id', $this->project->id)->where('name', 'development')->sole();
-        $this->actingAs($this->alice)->putJson("/api/environments/{$development->id}/auth-config", ['login_endpoint_id' => $this->localEndpoint->id])
+        $defaultLogin = app(AuthLoginService::class)->defaultLoginFor($this->project);
+        $this->actingAs($this->alice)->patchJson("/api/auth-logins/{$defaultLogin->id}", ['login_endpoint_id' => $this->localEndpoint->id])
             ->assertStatus(422);
     }
 

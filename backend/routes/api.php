@@ -9,7 +9,6 @@ use App\Http\Controllers\ConcurrencyFixtureController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\EndpointController;
 use App\Http\Controllers\EndpointExampleController;
-use App\Http\Controllers\EnvironmentAuthConfigController;
 use App\Http\Controllers\EnvironmentController;
 use App\Http\Controllers\EnvironmentVariableController;
 use App\Http\Controllers\FieldController;
@@ -144,9 +143,6 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('environment-variables/{variable}', [EnvironmentVariableController::class, 'show']);
     Route::put('environment-variables/{variable}', [EnvironmentVariableController::class, 'update']);
     Route::delete('environment-variables/{variable}', [EnvironmentVariableController::class, 'destroy']);
-
-    Route::get('environments/{environment}/auth-config', [EnvironmentAuthConfigController::class, 'show']);
-    Route::put('environments/{environment}/auth-config', [EnvironmentAuthConfigController::class, 'update']);
 
     // Auth areas and their logins (ADR 039). Any member reads them and switches their own login;
     // the rest needs the edit right (ADR 025).

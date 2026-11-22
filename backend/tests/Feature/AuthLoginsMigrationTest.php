@@ -117,15 +117,14 @@ class AuthLoginsMigrationTest extends TestCase
         $this->assertNull($emptyDefault->login_endpoint_id);
         $this->assertSame('token', $emptyDefault->token_variable_key);
 
-        // The public fields and the old endpoints now answer from the Default login.
+        // The public fields now answer from the Default login.
         $this->actingAs($owner)->getJson("/api/projects/{$project->id}")
             ->assertOk()
             ->assertJsonPath('data.default_auth_type', 'bearer')
             ->assertJsonPath('data.default_auth_config', ['token' => '{{token}}']);
-        $this->actingAs($owner)->getJson("/api/environments/{$staging->id}/auth-config")
-            ->assertOk()
-            ->assertJsonPath('data.login_endpoint_id', $login->id)
-            ->assertJsonPath('data.username', '{{login_username_2}}');
+        $defaultLogin = $project->fresh()->defaultAuthLogin;
+        $this->assertSame($login->id, $defaultLogin->login_endpoint_id);
+        $this->assertSame('{{login_username_2}}', $defaultLogin->username);
 
         // Afterwards, there is nothing left to preview.
         $this->assertSame(0, Artisan::call('postboy:migrate-auth-logins', ['--dry-run' => true]));
@@ -250,7 +249,8 @@ class AuthLoginsMigrationTest extends TestCase
         [$development, $production] = Environment::factory()->count(2)->create(['project_id' => $project->id]);
         $login = Endpoint::factory()->create(['project_id' => $project->id]);
         $this->actingAs($owner)->patchJson("/api/projects/{$project->id}", ['default_auth_type' => 'basic', 'default_auth_config' => ['username' => 'u']])->assertOk();
-        $this->actingAs($owner)->putJson("/api/environments/{$development->id}/auth-config", [
+        $defaultLogin = $project->fresh()->defaultAuthLogin;
+        $this->actingAs($owner)->patchJson("/api/auth-logins/{$defaultLogin->id}", [
             'login_endpoint_id' => $login->id,
             'token_path' => 'data.token',
             'username' => '{{login_username}}',

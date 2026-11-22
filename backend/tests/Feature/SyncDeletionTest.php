@@ -6,7 +6,6 @@ use App\Models\AuthArea;
 use App\Models\AuthAreaTarget;
 use App\Models\Endpoint;
 use App\Models\EndpointExample;
-use App\Models\Environment;
 use App\Models\Field;
 use App\Models\Folder;
 use App\Models\IntegrationContract;
@@ -651,19 +650,20 @@ class SyncDeletionTest extends TestCase
     public function test_picking_another_login_endpoint_clears_the_deleted_marker(): void
     {
         $this->push($this->withGone())->assertStatus(200);
-        $environment = Environment::factory()->create(['project_id' => $this->project->id]);
-        app(AuthLoginService::class)->defaultLoginFor($this->project)->update(['login_endpoint_id' => $this->endpoint('POST /api/gone')->id]);
+        $login = app(AuthLoginService::class)->defaultLoginFor($this->project);
+        $login->update(['login_endpoint_id' => $this->endpoint('POST /api/gone')->id]);
         $this->push(['/api/kept' => $this->withGone()['/api/kept']])->assertStatus(200);
 
-        $this->actingAs($this->owner)->getJson("/api/environments/{$environment->id}/auth-config")
-            ->assertJsonPath('data.login_endpoint_id', null)
-            ->assertJsonPath('data.login_endpoint_detached_from', 'POST /api/gone');
+        $login->refresh();
+        $this->assertNull($login->login_endpoint_id);
+        $this->assertSame('POST /api/gone', $login->login_endpoint_detached_from);
         // Changing something else keeps the warning.
-        $this->actingAs($this->owner)->putJson("/api/environments/{$environment->id}/auth-config", ['token_path' => 'data.token'])
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['token_path' => 'data.token'])
+            ->assertOk()
             ->assertJsonPath('data.login_endpoint_detached_from', 'POST /api/gone');
 
-        $this->actingAs($this->owner)->putJson("/api/environments/{$environment->id}/auth-config", ['login_endpoint_id' => $this->endpoint('GET /api/kept')->id])
-            ->assertStatus(200)
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['login_endpoint_id' => $this->endpoint('GET /api/kept')->id])
+            ->assertOk()
             ->assertJsonPath('data.login_endpoint_detached_from', null);
     }
 }

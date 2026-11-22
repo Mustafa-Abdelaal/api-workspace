@@ -405,7 +405,12 @@ class AuthAreaControllerTest extends TestCase
         $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'token_variable_key' => 'token_seller']);
         AuthLogin::factory()->create(['auth_area_id' => $this->defaultLogin()->auth_area_id, 'token_variable_key' => 'token_admin']);
         $foreign = Endpoint::factory()->create();
+        $local = Endpoint::factory()->create(['project_id' => $this->project->id, 'local_owner_id' => $this->owner->id]);
 
+        // A login is shared, so a member's local-only endpoint can't be its login endpoint (ADR 037 §3).
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['login_endpoint_id' => $local->id])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['login_endpoint_id' => "Pick one of this project's shared endpoints."]);
         $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", [
             'token_variable_key' => 'token_admin',
             'login_endpoint_id' => $foreign->id,
