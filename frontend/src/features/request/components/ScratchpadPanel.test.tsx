@@ -272,6 +272,45 @@ describe('ScratchpadPanel — cURL actions', () => {
     ])
     expect(await screen.findByRole('tab', { name: 'Body' })).toBeInTheDocument()
   })
+
+  it('Copy as fetch from the menu copies a fetch call', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    // userEvent.click on the Base UI dropdown trigger is unreliable in jsdom; fireEvent opens it.
+    fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Copy as fetch'))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toMatch(/^fetch\("https:\/\/example\.com\/books"/)
+    writeText.mockRestore()
+  })
+
+  it('Copy as Python from the menu copies a requests call', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Copy as Python'))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    const text = writeText.mock.calls[0][0]
+    expect(text).toContain('import requests')
+    expect(text).toContain('requests.request("GET", url)')
+    writeText.mockRestore()
+  })
+
+  it('Copy as cURL from the menu still copies cURL', async () => {
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    fireEvent.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Copy as cURL'))
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toMatch(/^curl /)
+    writeText.mockRestore()
+  })
 })
 
 // UX-scratchpad-save-flow — Save as Endpoint has its own dialog, not Import from cURL.

@@ -306,6 +306,8 @@ interface URLBarProps {
   onToggleCurlPreview?: () => void
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
+  /** Copies the resolved request as a fetch call (`'fetch'`) or a Python requests script (`'python'`). */
+  onCopySnippet?: (format: 'fetch' | 'python') => void
   onOpenBaseUrlSettings?: () => void
   onOpenBaseUrlVariable?: () => void
   baseUrlSource?: BaseUrlSource
@@ -323,7 +325,7 @@ interface URLBarProps {
   canEditBaseUrl?: boolean
 }
 
-export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
+export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolvedBaseUrl = '', baseUrlSource = 'none', baseUrlDisabled = false, onToggleBaseUrl, inputClassName, onCopyCurl, curlCopied, onToggleCurlPreview, curlPreviewOpen, onEditCurl, onCopySnippet, onOpenBaseUrlSettings, onOpenBaseUrlVariable, inputDescribedBy, hideBaseUrl = false, canEditBaseUrl = false }: URLBarProps) {
   const url = useUIStore((s) => s.requestDrafts[tabId]?.url ?? '')
   const setDraftUrl = useUIStore((s) => s.setDraftUrl)
   const setCurlImportDialogOpen = useUIStore((s) => s.setCurlImportDialogOpen)
@@ -555,10 +557,22 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
             }
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[160px]">
-            <DropdownMenuItem onClick={onCopyCurl} className="text-xs gap-2">
+            <DropdownMenuItem onClick={() => onCopyCurl()} className="text-xs gap-2">
               <Copy size={11} />
               Copy as cURL
             </DropdownMenuItem>
+            {onCopySnippet && (
+              <>
+                <DropdownMenuItem onClick={() => onCopySnippet('fetch')} className="text-xs gap-2">
+                  <Copy size={11} />
+                  Copy as fetch
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => onCopySnippet('python')} className="text-xs gap-2">
+                  <Copy size={11} />
+                  Copy as Python
+                </DropdownMenuItem>
+              </>
+            )}
             {onToggleCurlPreview && (
               <DropdownMenuItem onClick={onToggleCurlPreview} className="text-xs gap-2">
                 <Terminal size={11} />
@@ -578,7 +592,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
         <button
           type="button"
           className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-          onClick={onCopyCurl}
+          onClick={() => onCopyCurl()}
           aria-label="Copy as cURL"
           title="Copy as cURL"
         >
