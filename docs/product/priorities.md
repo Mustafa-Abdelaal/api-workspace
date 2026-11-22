@@ -79,8 +79,8 @@ Rows in the same group touch the same files and must be built one after the othe
 | 39 | UX-sample-id-from-variable | P2 | S | **SHIPPED 2026-11-19** (`db15eb1f`; drop at the next ranking). A sample `id` of 1 can land an update on someone else's record. |
 | 40 | UX-sync-query-param-samples | P2 | S | Required query params still open empty. |
 | 41 | BUNDLE-workflow-run | P2–P3 | M | **SHIPPED 2026-11-22** (`cb341941`; drop at the next ranking). The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
-| 42 | BUNDLE-workflow-history | P2–P3 | S–M | Step counts, undo for deleted history, result marks on the rows. |
-| 43 | UX-workflow-run-render-cost | P2 | M | Each thread result re-renders every step. Its old lane has no commits: build fresh. |
+| 42 | BUNDLE-workflow-history | P2–P3 | S–M | **SHIPPED 2026-11-22** (`9e0cdbc0`; drop at the next ranking). Step counts, undo for deleted history, result marks on the rows. |
+| 43 | UX-workflow-run-render-cost | P2 | M | **SHIPPED 2026-11-22** (`ece4e296`; drop at the next ranking). Each thread result re-rendered every step. |
 | 44 | UX-workflow-rerun-from-chosen-step | P3 | S–M | Re-run a Workflow from a step the user picks. |
 | 45 | UX-body-mode-labels | P3 | S | **SHIPPED 2026-11-22** (`d519ef38`; drop at the next ranking). Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
 | 46 | BUNDLE-address-bar | P3 | S | Ctrl+L focus when the bar first appears; Enter must not send while the `{{` popup is only a hint. After 9. |
@@ -88,7 +88,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 48 | BUNDLE-import | P3 | S | **SHIPPED 2026-11-22** (`e9618e14`; drop at the next ranking). A taller import preview with counts that follow the search; Resource field writes in groups of 100. |
 | 49 | UX-viewonly-no-unsaved-nag | P3 | S | **SHIPPED 2026-11-22** (`f35df30b`; drop at the next ranking). A view-only member sees "unsaved" marks and a leave warning for changes they can't save. |
 | 50 | UX-skip-to-request | P3 | S | **SHIPPED 2026-11-22** (`026d0e2f`; drop at the next ranking). A "Skip to request" link and Alt+Shift+J (not F6, which browsers reserve) between the three areas. |
-| 51 | UX-postman-code-snippets | P3 | M | Copy as cURL only; add fetch and Python requests. |
+| 51 | UX-postman-code-snippets | P3 | M | **SHIPPED 2026-11-22** (`65053f44`; drop at the next ranking). Copy as cURL only; fetch and Python requests added. |
 | 52 | UX-sync-docs-ownership-contradiction | P3 | S | **SHIPPED 2026-11-22** (`a1e315d1`; drop at the next ranking). `docs/source-sync.md` says body and query values belong to the user; ADR 033 resets them on every push. |
 | 53 | ENV-NONE-SERVER-SELECTION | P3 | S | **SHIPPED 2026-11-22** (`230e19a4`; drop at the next ranking). "No Environment" is saved as the account's selection on the server, so it survives logout and follows the account. |
 | 54 | UX-sidebar-same-name-owner-hint | P3 | S | Two projects with one name read alike; needs an additive API field. |
@@ -101,6 +101,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 61 | UX-sync-folder-counts-across-environments | P3 | M | **Proposed 2026-11-15** (found by the sync folder slice). Count folder membership across all of a project's shared environment contracts, so a shared endpoint doesn't flip folders between deploys while environments run different code. |
 | 62 | UX-workflow-run-as-one-run-per-area | P3 | S | **Proposed 2026-11-16** (found by the review of the one-run **Run as** menu). The one-run pick replaces the active login only for steps in that login's area, so landlord steps keep the landlord login while you play Buyer. Today it applies to every Inherit step whatever its area. |
 | 63 | UX-422-mark-urlencoded-and-step-rows | P3 | S | **Proposed 2026-11-16** (found by the review of the 422 body marks). Mark Urlencoded body rows and Workflow step body rows from a 422 the same way, reusing `lib/bodyErrorPaths.ts`. |
+| 64 | UX-workflow-delete-soft-delete | P3 | S | **Proposed 2026-11-22** (found by the review of BUNDLE-workflow-history). Soft delete, so that Undo after a workflow delete brings its run history back too; today Undo re-creates the workflow with a fresh id and without its runs. |
 
 ## Waiting on the owner
 
