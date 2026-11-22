@@ -274,4 +274,30 @@ class EnvironmentService extends BaseService
 
         return $this->withSelectionOf($environment, $user);
     }
+
+    /** Selects "No Environment" for `$user` only: the caller's one selection row for the project gets a
+     *  null environment, which is a choice of its own (a project with no row is "never chose" and keeps
+     *  the default). Never touches another member's row. Same upsert as `activate`. */
+    public function deactivate(Project $project, User $user): void
+    {
+        EnvironmentSelection::query()->upsert(
+            [[
+                'project_id' => $project->id,
+                'user_id' => $user->id,
+                'environment_id' => null,
+            ]],
+            ['project_id', 'user_id'],
+            ['environment_id'],
+        );
+    }
+
+    /** True when `$user` explicitly chose "No Environment" in the project (a selection row with no environment). */
+    public function hasChosenNone(Project $project, User $user): bool
+    {
+        return EnvironmentSelection::query()
+            ->where('project_id', $project->id)
+            ->where('user_id', $user->id)
+            ->whereNull('environment_id')
+            ->exists();
+    }
 }

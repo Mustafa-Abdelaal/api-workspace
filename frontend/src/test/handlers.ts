@@ -1421,6 +1421,14 @@ export const handlers = [
     return HttpResponse.json({ data: [] })
   }),
 
+  http.post(`${API}/projects/:projectId/environments/deselect`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    return HttpResponse.json({ data: [], meta: { no_environment_selected: true } })
+  }),
+
   http.get(`${API}/environments/:envId/variables`, ({ request }) => {
     const auth = request.headers.get('Authorization')
     if (!auth?.startsWith('Bearer ')) {

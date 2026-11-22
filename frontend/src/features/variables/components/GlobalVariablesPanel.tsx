@@ -37,6 +37,7 @@ import {
   useRenameEnvironment,
   useDeleteEnvironment,
   useActivateEnvironment,
+  useDeactivateEnvironment,
   useEnvironmentVariableList,
 } from '@/features/variables/queries/useEnvironments'
 import { ApiError } from '@/lib/api'
@@ -920,6 +921,7 @@ function ProjectTab() {
   const rename = useRenameEnvironment(selectedProjectId ?? '')
   const remove = useDeleteEnvironment(selectedProjectId ?? '')
   const activate = useActivateEnvironment(selectedProjectId ?? '')
+  const deactivate = useDeactivateEnvironment(selectedProjectId ?? '')
 
   // Base URL: a direct mirror of project.base_url — see the note above BaseUrlInput.
   const updateProject = useUpdateProject()
@@ -954,8 +956,16 @@ function ProjectTab() {
 
   function handleActivate(id: string) {
     if (activeEnvironmentId === id) {
+      // Saved on the server too, like a pick, so the choice follows this account (ADR 037 §1).
       if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, true)
       setActiveEnvironment(null)
+      deactivate.mutate(undefined, {
+        onError: (error) => {
+          if (!(error instanceof ApiError)) return
+          if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, false)
+          setActiveEnvironment(id)
+        },
+      })
     } else {
       const previous = activeEnvironmentId
       setActiveEnvironment(id)

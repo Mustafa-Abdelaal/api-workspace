@@ -1437,6 +1437,48 @@ describe('GlobalVariablesPanel', () => {
     expect(hasChosenNoEnvironment('proj-1')).toBe(true)
   })
 
+  it('deactivating the active environment saves "No Environment" on the server', async () => {
+    const user = userEvent.setup()
+    let deselected = 0
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'Local'), is_active: true }] }),
+      ),
+      http.post(`${API}/projects/proj-1/environments/deselect`, () => {
+        deselected += 1
+        return HttpResponse.json({ data: [], meta: { no_environment_selected: true } })
+      }),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(await screen.findByRole('button', { name: 'Deactivate Local' }))
+
+    await waitFor(() => expect(deselected).toBe(1))
+    expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+  })
+
+  it('deactivating puts the environment back when the server refuses to save "No Environment"', async () => {
+    const user = userEvent.setup()
+    server.use(
+      http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [{ ...makeEnv('env-1', 'Local'), is_active: true }] }),
+      ),
+      http.post(`${API}/projects/proj-1/environments/deselect`, () =>
+        HttpResponse.json({ message: 'Not found.' }, { status: 404 }),
+      ),
+    )
+    useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+    renderPanel()
+
+    await user.click(screen.getByRole('tab', { name: 'Project' }))
+    await user.click(await screen.findByRole('button', { name: 'Deactivate Local' }))
+
+    await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+    expect(hasChosenNoEnvironment('proj-1')).toBe(false)
+  })
+
   it('Add Variable inside an environment creates a local pending row; API fires once the row is fully committed', async () => {
     const user = userEvent.setup()
     let capturedBody: unknown = null

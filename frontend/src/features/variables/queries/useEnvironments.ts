@@ -7,6 +7,7 @@ import {
   updateEnvironment,
   deleteEnvironment,
   activateEnvironment,
+  deactivateEnvironment,
   listEnvironmentVariables,
   createEnvironmentVariable,
   updateEnvironmentVariable,
@@ -87,6 +88,17 @@ export function useActivateEnvironment(projectId: string) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => activateEnvironment(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
+    },
+  })
+}
+
+/** Saves "No Environment" as this account's selection; the caller sets the local pick itself. */
+export function useDeactivateEnvironment(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => deactivateEnvironment(projectId),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(projectId) })
     },

@@ -1,4 +1,5 @@
 import { apiFetch } from '@/lib/api'
+import { setChosenNoEnvironment } from '@/lib/store'
 import type {
   ProjectVariable,
   Environment,
@@ -117,10 +118,16 @@ export async function deleteVariableOverride(id: string): Promise<void> {
 // ── Environments ──────────────────────────────────────────────────────────────
 
 interface EnvResponse { data: Environment }
-interface EnvListResponse { data: Environment[] }
+interface EnvListResponse { data: Environment[]; meta?: { no_environment_selected?: boolean } }
 
+/** The list also carries this account's own "No Environment" choice (`meta.no_environment_selected`,
+ *  ADR 037 §1). Only a `true` is copied into this browser's "chose No Environment" mirror
+ *  (`setChosenNoEnvironment`), so the choice follows the account to a new browser or a later login. A
+ *  `false` only means the server holds no such choice, so it never erases one this browser holds: ending
+ *  a "none" choice happens where the user picks an environment. */
 export async function listEnvironments(projectId: string): Promise<Environment[]> {
   const res = await apiFetch<EnvListResponse>(`/projects/${projectId}/environments`)
+  if (res.meta?.no_environment_selected) setChosenNoEnvironment(projectId, true)
   return res.data
 }
 
@@ -148,6 +155,11 @@ export async function updateEnvironment(
 
 export async function deleteEnvironment(id: string): Promise<void> {
   await apiFetch<void>(`/environments/${id}`, { method: 'DELETE' })
+}
+
+/** Saves "No Environment" as this account's selection in the project (ADR 037 §1). */
+export async function deactivateEnvironment(projectId: string): Promise<void> {
+  await apiFetch<EnvListResponse>(`/projects/${projectId}/environments/deselect`, { method: 'POST' })
 }
 
 export async function activateEnvironment(id: string): Promise<Environment> {

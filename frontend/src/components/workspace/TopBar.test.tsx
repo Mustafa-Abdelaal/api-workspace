@@ -680,6 +680,78 @@ describe('TopBar', () => {
       expect(hasChosenNoEnvironment('proj-1')).toBe(true)
     })
 
+    it('saves "No Environment" as this account\'s selection on the server', async () => {
+      const user = userEvent.setup()
+      let deselected = 0
+      server.use(http.post(`${API}/projects/proj-1/environments/deselect`, () => {
+        deselected += 1
+        return HttpResponse.json({ data: [], meta: { no_environment_selected: true } })
+      }))
+      serveEnvs({ ...makeEnv('env-1', 'Staging'), is_active: true })
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+      renderTopBar()
+
+      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+      await user.click(await screen.findByRole('option', { name: 'No Environment' }))
+
+      await waitFor(() => expect(deselected).toBe(1))
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+    })
+
+    it('puts the pick back when the server refuses to save "No Environment"', async () => {
+      const user = userEvent.setup()
+      server.use(http.post(`${API}/projects/proj-1/environments/deselect`, () =>
+        HttpResponse.json({ message: 'Not found.' }, { status: 404 })))
+      serveEnvs({ ...makeEnv('env-1', 'Staging'), is_active: true })
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: 'env-1' })
+      renderTopBar()
+
+      await user.click(screen.getByRole('combobox', { name: 'Active environment' }))
+      await user.click(await screen.findByRole('option', { name: 'No Environment' }))
+
+      await waitFor(() => expect(useUIStore.getState().activeEnvironmentId).toBe('env-1'))
+      expect(hasChosenNoEnvironment('proj-1')).toBe(false)
+    })
+
+    it('stays on "No Environment" in a fresh browser when the account chose it on the server', async () => {
+      let activated = 0
+      server.use(http.post(`${API}/environments/:envId/activate`, () => {
+        activated += 1
+        return HttpResponse.json({ data: makeEnv('env-1', 'Staging') })
+      }))
+      server.use(http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({ data: [makeEnv('env-1', 'Staging')], meta: { no_environment_selected: true } })))
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      renderTopBar()
+
+      await waitFor(() => expect(hasChosenNoEnvironment('proj-1')).toBe(true))
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      expect(activated).toBe(0)
+    })
+
+    it('keeps this browser\'s "No Environment" choice when the list says the server holds none', async () => {
+      setChosenNoEnvironment('proj-1', true)
+      let activated = 0
+      server.use(http.post(`${API}/environments/:envId/activate`, () => {
+        activated += 1
+        return HttpResponse.json({ data: makeEnv('env-1', 'Staging') })
+      }))
+      server.use(http.get(`${API}/projects/proj-1/environments`, () =>
+        HttpResponse.json({
+          data: [{ ...makeEnv('env-1', 'Staging'), is_active: true }],
+          meta: { no_environment_selected: false },
+        })))
+      useUIStore.setState({ selectedProjectId: 'proj-1', activeEnvironmentId: null })
+      renderTopBar()
+
+      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Active environment' })).toBeInTheDocument())
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(hasChosenNoEnvironment('proj-1')).toBe(true)
+      expect(useUIStore.getState().activeEnvironmentId).toBeNull()
+      expect(activated).toBe(0)
+    })
+
     it('ends the "No Environment" choice once the user picks an environment again', async () => {
       setChosenNoEnvironment('proj-1', true)
       serveEnvs(makeEnv('env-1', 'Staging'))

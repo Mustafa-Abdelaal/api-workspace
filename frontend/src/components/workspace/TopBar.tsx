@@ -25,7 +25,7 @@ import { useAuthStore } from '@/lib/authStore'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { useUIStore, hasChosenNoEnvironment, setChosenNoEnvironment } from '@/lib/store'
 import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
-import { useEnvironmentList, useActivateEnvironment } from '@/features/variables/queries/useEnvironments'
+import { useEnvironmentList, useActivateEnvironment, useDeactivateEnvironment } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 import { ImportEntrypointDialog } from '@/features/request/components/ImportEntrypointDialog'
@@ -71,6 +71,7 @@ export function TopBar() {
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
+  const deactivateEnvironment = useDeactivateEnvironment(selectedProjectId ?? '')
 
   const { data: projects = [] } = useProjectList()
   const selectedProject = projects.find((p) => p.id === selectedProjectId) ?? null
@@ -266,8 +267,18 @@ export function TopBar() {
       return
     }
     if (value == null || value === NO_ENV_VALUE) {
+      // Saved on the server like a pick, so "No Environment" follows this account to its other
+      // browsers and survives logout; only a server rejection undoes the local choice.
+      const previous = activeEnvironmentId
       if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, true)
       setActiveEnvironment(null)
+      deactivateEnvironment.mutate(undefined, {
+        onError: (error) => {
+          if (!(error instanceof ApiError)) return
+          if (selectedProjectId) setChosenNoEnvironment(selectedProjectId, false)
+          setActiveEnvironment(previous)
+        },
+      })
       return
     }
     // Mirrors GlobalVariablesPanel.handleActivate — write this account's selection on the

@@ -136,6 +136,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::apiResource('projects.environments', EnvironmentController::class)
         ->shallow();
+    Route::post('projects/{project}/environments/deselect', [EnvironmentController::class, 'deselect']);
     Route::post('environments/{environment}/activate', [EnvironmentController::class, 'activate']);
 
     Route::get('environments/{environment}/variables', [EnvironmentVariableController::class, 'index']);

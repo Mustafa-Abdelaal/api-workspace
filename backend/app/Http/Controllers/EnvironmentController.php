@@ -6,6 +6,7 @@ use App\DataTransferObjects\EnvironmentDTO;
 use App\Http\Requests\StoreEnvironmentRequest;
 use App\Http\Requests\UpdateEnvironmentRequest;
 use App\Http\Resources\EnvironmentResource;
+use App\Models\Project;
 use App\Services\EnvironmentService;
 use App\Services\ProjectService;
 use Illuminate\Http\JsonResponse;
@@ -24,9 +25,17 @@ class EnvironmentController extends BaseController
     {
         $project = $this->projectService->findForUser($request->user(), $project);
 
+        return $this->environmentList($project, $request);
+    }
+
+    /** The viewer's own "No Environment" choice rides along in `meta` (ADR 037 §1): additive, `is_active` is unchanged. */
+    private function environmentList(Project $project, Request $request): AnonymousResourceCollection
+    {
         return EnvironmentResource::collection(
             $this->environmentService->list($project, $request->user())
-        );
+        )->additional(['meta' => [
+            'no_environment_selected' => $this->environmentService->hasChosenNone($project, $request->user()),
+        ]]);
     }
 
     public function store(StoreEnvironmentRequest $request, string $project): JsonResponse
@@ -80,5 +89,13 @@ class EnvironmentController extends BaseController
         );
 
         return new EnvironmentResource($model);
+    }
+
+    public function deselect(Request $request, string $project): AnonymousResourceCollection
+    {
+        $project = $this->projectService->findForUser($request->user(), $project);
+        $this->environmentService->deactivate($project, $request->user());
+
+        return $this->environmentList($project, $request);
     }
 }

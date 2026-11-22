@@ -516,6 +516,124 @@ class EnvironmentControllerTest extends TestCase
         $this->assertDatabaseCount('environment_selections', 0);
     }
 
+    // -------------------------------------------------------------------------
+    // POST /api/projects/{project}/environments/deselect ("No Environment" as a selection)
+    // -------------------------------------------------------------------------
+
+    public function test_deselect_stores_an_explicit_none_selection_for_the_caller(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $this->select($environment, $user);
+
+        $response = $this->actingAs($user)->postJson("/api/projects/{$project->id}/environments/deselect");
+
+        $response->assertStatus(200)
+            ->assertJsonPath('meta.no_environment_selected', true)
+            ->assertJsonPath('data.0.is_active', false);
+        $this->assertDatabaseHas('environment_selections', [
+            'project_id' => $project->id,
+            'user_id' => $user->id,
+            'environment_id' => null,
+        ]);
+        $this->assertDatabaseCount('environment_selections', 1);
+    }
+
+    public function test_deselect_is_reported_by_the_environment_list(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', false);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/environments/deselect")->assertStatus(200);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', true);
+    }
+
+    public function test_deselect_leaves_another_members_selection_untouched(): void
+    {
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $teammate = User::factory()->create();
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $teammate->id]);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $this->select($environment, $owner);
+        $this->select($environment, $teammate);
+
+        $this->actingAs($teammate)->postJson("/api/projects/{$project->id}/environments/deselect")->assertStatus(200);
+
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $owner->id, 'environment_id' => $environment->id]);
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $teammate->id, 'environment_id' => null]);
+        $this->actingAs($owner)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', false)
+            ->assertJsonPath('data.0.is_active', true);
+    }
+
+    public function test_activate_after_deselect_replaces_the_none_selection(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->postJson("/api/projects/{$project->id}/environments/deselect")->assertStatus(200);
+        $this->actingAs($user)->postJson("/api/environments/{$environment->id}/activate")->assertStatus(200);
+
+        $this->assertDatabaseCount('environment_selections', 1);
+        $this->assertDatabaseHas('environment_selections', ['user_id' => $user->id, 'environment_id' => $environment->id]);
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', false);
+    }
+
+    public function test_a_project_without_a_selection_row_is_not_none(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        Environment::factory()->create(['project_id' => $project->id]);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', false);
+        $this->assertDatabaseCount('environment_selections', 0);
+    }
+
+    public function test_deleting_the_selected_environment_falls_back_to_never_chose(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $environment = Environment::factory()->create(['project_id' => $project->id]);
+        $this->select($environment, $user);
+        $this->actingAs($user)->deleteJson("/api/environments/{$environment->id}")->assertStatus(204);
+
+        $this->actingAs($user)->getJson("/api/projects/{$project->id}/environments")
+            ->assertJsonPath('meta.no_environment_selected', false);
+    }
+
+    public function test_deselect_returns_404_for_another_users_project(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = Project::factory()->create(['created_by' => $other->id]);
+
+        $this->actingAs($user)
+            ->postJson("/api/projects/{$project->id}/environments/deselect")
+            ->assertStatus(404);
+
+        $this->assertDatabaseCount('environment_selections', 0);
+    }
+
+    public function test_deselect_requires_authentication(): void
+    {
+        $project = Project::factory()->create();
+
+        $this->postJson("/api/projects/{$project->id}/environments/deselect")->assertStatus(401);
+
+        $this->assertDatabaseCount('environment_selections', 0);
+    }
+
     private function select(Environment $environment, User $user): void
     {
         EnvironmentSelection::query()->create([
