@@ -1,6 +1,6 @@
 import { useState, useId } from 'react'
 import { useUIStore } from '@/lib/store'
-import { ArrowRight, FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
+import { ArrowRight, ChevronUp, FileCode2, Layers, ShieldCheck, AlertTriangle, Shield, ShieldOff, Lock, Unlock, StickyNote, BookOpen } from 'lucide-react'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
@@ -69,9 +69,11 @@ function DTOSummary({
           title={canEdit ? 'Request schema defined — click to edit' : 'Request schema defined — click to view'}
         >
           {dto.description || 'Request DTO'}
-          <span className="text-muted-foreground font-sans ml-1">
-            {fields && fields.length > 0 ? `· ${fields.length} fields` : '· started, no fields yet'}
-          </span>
+          {fields !== undefined && (
+            <span className="text-muted-foreground font-sans ml-1">
+              {fields.length > 0 ? `· ${fields.length} fields` : '· started, no fields yet'}
+            </span>
+          )}
         </button>
       ) : canEdit ? (
         <button
@@ -128,9 +130,11 @@ function ResourceSummary({
         >
           <span className="block max-w-full truncate text-xs text-foreground font-mono leading-tight hover:underline underline-offset-2">
             {resource.name}
-            <span className="text-muted-foreground font-sans ml-1">
-              · {fields?.length ?? 0} fields
-            </span>
+            {fields !== undefined && (
+              <span className="text-muted-foreground font-sans ml-1">
+                · {fields.length} fields
+              </span>
+            )}
           </span>
           {/* The plain single object is the default and stays unsaid; only a list says so. */}
           {endpoint.response_shape !== 'single' && (
@@ -329,7 +333,7 @@ function EndpointDescription({ description, managed }: { description: string; ma
   const long = description.length > DESCRIPTION_CLAMP_CHARS || description.split('\n').length > 2
   const text = (
     <span className={cn('whitespace-pre-line break-words', long && !expanded && 'line-clamp-2')}>
-      <InlineMarkdown text={description} links={!long} />
+      <InlineMarkdown text={description} links={!long || expanded} />
     </span>
   )
   return (
@@ -338,15 +342,18 @@ function EndpointDescription({ description, managed }: { description: string; ma
       <span className="shrink-0 font-medium text-foreground/80">Description</span>
       <div className="min-w-0 flex flex-col gap-0.5">
         {long ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((open) => !open)}
-            aria-expanded={expanded}
-            className="min-w-0 text-left rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring transition-colors"
-          >
-            {text}
-            <span className="sr-only">{expanded ? ' (show less)' : ' (show all)'}</span>
-          </button>
+          <div className="min-w-0 flex flex-col gap-0.5">
+            {expanded ? <div className="min-w-0">{text}</div> : null}
+            <button
+              type="button"
+              onClick={() => setExpanded((open) => !open)}
+              aria-expanded={expanded}
+              className="min-w-0 text-left self-start rounded hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring transition-colors"
+            >
+              {expanded ? <ChevronUp size={12} aria-hidden="true" /> : text}
+              <span className="sr-only">{expanded ? 'Show less' : ' (show all)'}</span>
+            </button>
+          </div>
         ) : (
           <div className="min-w-0">{text}</div>
         )}

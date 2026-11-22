@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, waitFor } from '@testing-library/react'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -539,6 +539,7 @@ describe('EndpointSummaryCard – description (UX-sync-endpoint-descriptions)', 
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText(/Lists every cash register/)).not.toHaveClass('line-clamp-2')
+    expect(toggle.contains(screen.getByText(/Lists every cash register/))).toBe(false)
   })
 
   it('sits above the team notes', () => {
@@ -583,5 +584,94 @@ describe('EndpointSummaryCard – description (UX-sync-endpoint-descriptions)', 
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     await user.click(toggle)
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(toggle.contains(screen.getByText('docs'))).toBe(false)
+  })
+
+  it('makes a link in an expanded long description a real link', async () => {
+    const user = userEvent.setup()
+    const description = `Lists every cash register transaction for the tenant. ${'It pages the results and filters by date. '.repeat(4)} See [docs](https://x.test)`
+    renderCard({ ...mockEndpoints[0], description })
+    expect(screen.queryByRole('link', { name: 'docs' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: /Lists every cash register.*\(show all\)/s })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const link = screen.getByRole('link', { name: 'docs' })
+    expect(link).toHaveAttribute('href', 'https://x.test')
+    expect(link).toHaveAttribute('target', '_blank')
+    expect(toggle.contains(link)).toBe(false)
+  })
+
+  it('collapses again from the toggle and returns to underlined text', async () => {
+    const user = userEvent.setup()
+    const description = `Lists every cash register transaction for the tenant. ${'It pages the results and filters by date. '.repeat(4)} See [docs](https://x.test)`
+    renderCard({ ...mockEndpoints[0], description })
+    const toggle = screen.getByRole('button', { name: /Lists every cash register.*\(show all\)/s })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'docs' })).toBeInTheDocument()
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'docs' })).not.toBeInTheDocument()
+    expect(screen.getByText(/Lists every cash register/)).toHaveClass('line-clamp-2')
+    expect(toggle).toHaveFocus()
+  })
+})
+
+describe('EndpointSummaryCard – field counts while loading', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetExecutionStore()
+    localStorage.setItem(
+      'auth-storage',
+      JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
+    )
+    useUIStore.setState({ authDrafts: {} })
+  })
+
+  it('shows no field count in the Response Resource column until the fields load', async () => {
+    server.use(
+      http.get(`${API}/resources/${resource.id}/fields`, async () => {
+        await delay('infinite')
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    renderCard(epWithResource)
+    const btn = await screen.findByRole('button', { name: /edit response resource/i })
+    expect(btn).toHaveTextContent(resource.name)
+    expect(btn).not.toHaveTextContent(/fields/)
+  })
+
+  it('says · 2 fields once the resource\'s fields have loaded', async () => {
+    renderCard(epWithResource)
+    const btn = await screen.findByRole('button', { name: /edit response resource/i })
+    await waitFor(() => expect(btn).toHaveTextContent(/· 2 fields/))
+  })
+
+  it('still says 0 fields for a resource whose list loaded empty', async () => {
+    server.use(
+      http.get(`${API}/resources/${resource.id}/fields`, () => HttpResponse.json({ data: [] })),
+    )
+    renderCard(epWithResource)
+    const btn = await screen.findByRole('button', { name: /edit response resource/i })
+    await waitFor(() => expect(btn).toHaveTextContent(/· 0 fields/))
+  })
+
+  it('shows no schema count until the DTO\'s fields load', async () => {
+    server.use(
+      http.get(`${API}/dtos/${mockDTO.id}/fields`, async () => {
+        await delay('infinite')
+        return HttpResponse.json({ data: [] })
+      }),
+    )
+    renderCard(epWithDTO)
+    const btn = await screen.findByRole('button', { name: /edit request schema/i })
+    expect(btn).not.toHaveTextContent(/fields/)
+    expect(btn).not.toHaveTextContent(/started/)
+  })
+
+  it('says · 2 fields once the DTO\'s fields have loaded', async () => {
+    renderCard(epWithDTO)
+    const btn = await screen.findByRole('button', { name: /edit request schema/i })
+    await waitFor(() => expect(btn).toHaveTextContent(/· 2 fields/))
   })
 })
