@@ -1620,3 +1620,102 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
 **Problem:** the workspace top bar now keeps the account actions (Profile, Refresh all data, Toggle theme, Keyboard shortcuts, Log out) in an avatar menu, while the Profile and Admin pages keep their own header icons (theme, shortcuts, Log out).
 **Recommended shape:** show the same avatar menu in those headers, so the account actions sit in one place on every screen.
+
+## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
+
+Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT` waits on one owner answer (who sees the project). The four additions are proposed for the owner to approve one by one.
+
+### ⚑ SAKUGA-FX Optional anime-style hit effects ("Sakuga effects"), off by default, themed per world
+**Status:** ⚑ promoted 2026-11-24 by the owner. Not 🎨-gated: the owner asked the implementing agent to design it, ship it behind a default-off switch and push, and will judge it from real users' feedback afterwards (owner preference 31). **Level:** P3. **Size:** L, built as three slices in order (a, b, c below).
+
+**The owner's words:** *"I've seen and LOVED sakuga vfx, integrate it into our UI but make it toggelable from under the theme toggle with the default off, until I decide it's good enough to be our default, keep it as an option and gather feedback for it (Also do a bunch of UI/UX audits to make sure it fits our whole theme both in dark and light mode and customize it to suit both, like I can imagine dark mode effects being futuristic and different than desert-dawn-style dark mode of primitive animations, again you can let the implementing agent do its best to fit the app theme itself with a bunch of UI/UX work to make it looks good and push, and I'll give it feedback afterwards from actual users)"*
+
+**What Sakuga VFX is** (read 2026-11-24 from its README, not its code): `finktheartist/sakuga-vfx` on GitHub, MIT licensed, live gallery at `https://sakuga-vfx.vercel.app`. Twelve web components (`<sakuga-button>`, toggle, slider, checkbox, radio, input, tabs, progress, rating, toast, tooltip) that react like anime "sakuga" key animation: a press squashes then bursts, smoke puffs and wedges fly, a tick draws itself, Japanese sound-effect lettering lands (ドン!, ズザッ, ゴゴゴゴ). All effects draw on **one canvas over the page** (pointer events off) from a shared ~40 KB core (springs, effects layer, lettering as vector paths). Colours are `--sk-*` CSS variables (`--sk-ink`, `--sk-card`, `--sk-pri`, `--sk-acc` …). The README says reduced motion turns every effect off and keeps the springs and state changes. Its author tested it only in headless Chromium. The toggle uses a 500 KB, 43-frame AI-generated sprite sheet in lavender.
+
+**Problem:** none; this is delight. The owner wants the anime feel in Postboy as an option to try on real users before deciding whether it becomes the default.
+
+**Recommended shape (settled; the implementing agent decides the visual details):**
+- **One switch, under Toggle theme.** In the top bar's avatar menu, directly below **Toggle theme**: **Anime effects** with a sparkles icon, an on/off state and a small **Beta** tag; hover explains it (owner preference 23): *"Sakuga-style hit effects on Send, Save and Workflow runs. Off by default."* The same switch in Search everywhere (**Toggle anime effects**), and on the Profile and Admin page headers wherever their own theme toggle sits. **Off by default**, remembered per browser like the theme.
+- **Effects at moments, not on every keystroke.** Postboy is used for hours at a stretch (PRODUCT.md), so effects mark results, never typing, scrolling, hover or tree clicks. Candidate moments: Send result (a burst on 2xx, a heavier "crack" with a small shake on 4xx/5xx, nothing on a network error), Save, a Workflow run finishing (pass burst / fail crack) and its progress "charging", a toast landing, a checkbox ticking in the rule editors, the theme switch itself. Never Sakuga's per-keystroke input dust.
+- **Two worlds, two effect styles** (DESIGN.md: Wanderer is desert day, Duelist is desert night). **Wanderer (light):** hand-drawn, primitive ink — sand and dust puffs, terracotta brush bursts, ink-stroke lettering, slightly rough timing like hand-drawn frames. **Duelist (dark):** futuristic — ice-cyan holographic shards, thin scanline or glitch flicker, gold-trim sparks, glow, crisp HUD-style lettering. Colours come from the theme's own tokens, never Sakuga's lavender/pink defaults.
+- **Never in the way.** Effects play after the state change and never delay it, stay short (about 400 ms or less), never hide a response or dialog text for more than a frame, and cost nothing when off.
+- **Reduced motion wins.** With `prefers-reduced-motion: reduce` effects stay off; the menu item is disabled with a hover saying why (owner preference 21).
+
+**Brief.**
+- *Decisions already made:* default off; the switch sits under Toggle theme; per-world styles as above; the owner wants it **pushed** once done and will collect users' feedback themselves; feedback rows go to `docs/product/feedback.md` as they come.
+- *How to bring it in (CLAUDE.md Rule 6: Tailwind + shadcn only, no competing UI library, no CSS files):* do **not** use Sakuga's custom elements or replace our shadcn controls. Port only its effects core (the one overlay canvas, springs, particles, lettering) into a TypeScript module, e.g. `frontend/src/lib/sakuga/`, keep the MIT notice and a credit line in that folder, and fire effects from our existing components through one small hook or function (e.g. `playEffect(el, 'send-ok')`). Load the module with a dynamic `import()` only when the switch is on, so the bundle is unchanged for everyone else. Do not ship the 500 KB sprite-sheet toggle.
+- *Files known to be touched:* `frontend/src/lib/store.ts` (the persisted `theme` lives here; add the effects flag beside it, Rule 5: UI state in Zustand), `frontend/src/components/workspace/TopBar.tsx` (the avatar menu's **Toggle theme** item, about line 501), `frontend/src/components/workspace/CommandPalette.tsx` (the `toggle-theme` action, about line 256), `frontend/src/pages/ProfilePage.tsx` and `AdminUsersPage.tsx` / `AdminProjectsPage.tsx` (their own theme toggles), `DESIGN.md` (a short "Anime effects (optional)" motion section per world). Find the Send, Save, toast and Workflow-run call sites from there.
+- *Copy for the timing and restraint:* the sign-in stage motion (`LOGIN-STAGE-MOTION`, `components/auth/`, `lib/loginLight.ts`) is the existing precedent for theme-specific motion and its review findings. Keep the sign-in stage's own motion as it is; effects run in the workspace.
+- *Performance traps:* one canvas for the whole app; `requestAnimationFrame` only while an effect is alive; a particle cap; a 50-thread Workflow run plays one effect per step or per run, never per thread (precedent: `UX-workflow-run-render-cost`). Canvas over modals: make sure it never intercepts clicks (pointer events off) and does not sit over the Base UI dialog focus trap in a way that breaks screen readers (`aria-hidden`).
+- *Slices:* **(a)** the engine, the switch in all three places, reduced motion, and Send + Save effects in both worlds. **(b)** Workflow run progress and finish, toasts, rule-editor checkboxes, the theme switch. **(c)** the audit pass the owner asked for: run the `impeccable` critique and polish and a `ux-audit` look-and-feel pass on the effects in light and dark, walk every moment in Playwright with screenshots mid-effect in both themes, fix what fails, and note in `Decisions:` what was tuned and why.
+- *Tests that prove it is done:* off by default and remembered after reload; the menu item, the palette command and the Profile/Admin toggles change the same flag; with the flag off the effects module is never imported and no canvas is mounted; with reduced motion the item is disabled and nothing plays; a 2xx Send and a 4xx Send each ask for their effect (spy on the effect function); a Workflow run with many threads asks for one finish effect. Playwright light + dark walk is required (styling).
+- *Docs:* the handbook page that covers the theme and account menu, `features.md`, `DESIGN.md`.
+- *Known trap:* scripted keyboard and Select clicks in Playwright are unreliable (CLAUDE.md §9); time screenshots to land mid-effect (effects are short).
+
+### POSTBOY-API-PROJECT An official "Postboy API" project: every Postboy endpoint, with notes and examples, kept current by Postboy syncing itself
+**Status:** proposed 2026-11-24 by the owner; one open question (who sees the project) before it is built. **Level:** P2. **Size:** L, two slices.
+
+**The owner's words:** *"So I noticed postboy doesn't have official project for postboy endpoints themselves. We did integrate manually with other projects like WMS or PMS, but some projects I don't have the repo for also wants to integrate, some aren't even written with laravel, so for those I can just expose the sync endpoint and they can use it for their own projects to make custom commands or logic calling it. So I want Postboy's endpoints to be available as an official projects with full examples and notes and everything for all end points as we have full access to them!"*
+
+**Problem:** teams whose repos the owner can't touch, some not on Laravel, want to push their contracts into Postboy. Today the only sender is PMS's own `php artisan postboy:sync` command, and the push is documented only in markdown files in this repo (`docs/source-sync.md` §4, `docs/integrations/source-sync-sender-changes.md`). Those teams need to see and try the sync endpoint, and the rest of Postboy's API, the way they see any other API: as a Postboy project with notes and examples.
+
+**Recommended shape:**
+- **Postboy describes itself the way PMS does.** Add `dedoc/scramble` (the generator PMS already uses, `^0.13.49`) so Postboy produces its own OpenAPI document from its routes, Form Requests and Resources. Every one of the ~90 routes in `backend/routes/api.php` gets a PHPDoc description (the "notes") and every request field an example value (the "examples").
+- **It syncs itself on every deploy, with the same request an outside team would send.** A deploy step runs `php artisan scramble:export` and then a plain `curl -X PUT {POSTBOY_URL}/api/integrations/postboy/sync` with the project code from a pipeline secret. That step is itself the copy-ready example for a team without Laravel. Because it goes through the normal sync route, the owner's sync rules hold: code is the source of truth, deleted in git means deleted on deploy, and the team layer (values, notes, saved examples, Workflows) survives (owner preferences 12 and 13).
+- **What a reader gets:** folders by area (Auth, Projects, Endpoints, Environments, Workflows, Integrations …); every endpoint with its description, filled Form rows, a "From contract" example and its response shape; Project Default Auth set to log in through `POST /api/auth/login` with each member's own account (personal values, owner preference 8); the sync endpoint with a small sample `spec` and a `{{syncCode}}` personal Secret variable.
+- **Safety:** running a request in this project acts on the caller's real Postboy data, exactly like the UI does. Mark the production environment as production so the existing "confirm once per login before writes" guard applies (owner preference 11).
+
+**Open (for the owner):** who sees the project.
+- **Recommended: every account becomes a view-only member automatically** (added at invite or registration, and once for existing accounts). It uses the existing membership and "may edit this project" grain (ADR 025); admins edit; an owner can still remove someone.
+- Alternative: a normal project the admin owns and shares by hand (no code, but every new integrator must be added).
+- Alternative: a new "visible to everyone" project kind (a new permission concept, larger and riskier).
+
+**Brief (partial; complete it once the open question is answered):**
+- *Slice (a):* Scramble installed and configured; a feature test that every route in `routes/api.php` appears in the exported document, and that every operation has a non-empty description (so "full notes" stays true when someone adds an endpoint); the deploy step that exports and pushes; the project and its `postboy` integration created once (idempotently) on each Postboy instance. The deploy step is a CI pipeline change (CLAUDE.md §1a escalation 7): the owner's request covers it, name it in `Decisions:`.
+- *Slice (b):* descriptions and field examples on every controller method, Form Request and Resource, area by area, plus the project's Default Auth and the `syncCode` variable.
+- *Copy:* how PMS configures Scramble for its push (`~/Projects/pharmacy-management-system`, `composer.json` has `dedoc/scramble`); the wire contract in `docs/source-sync.md` §4.
+- *Traps:* Postboy reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so error examples need the addition `SYNC-ERROR-EXAMPLES` below; the sync route's own request body (`spec`) is a free-form object that Scramble will describe loosely, so give it a hand-written example; Postboy pushing to itself must not count against the 30-per-minute sync throttle in tests.
+
+### SYNC-SENDER-KIT Copy-ready push snippets for any language on the Integrations tab
+**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P2. **Size:** M.
+**For:** the outside teams the owner described (no repo access, not on Laravel). **Pain:** the only working sender is a Laravel command in PMS; the push rules (dry run first, the 409 safety net, 401/422 handling) live in a markdown file in this repo.
+**Recommended shape:** on Project Settings → Integrations, beside the project code, a **Push from your pipeline** box with tabs **cURL · Node · Python · Go · GitHub Actions · Azure Pipelines**. Each snippet is filled with this Postboy's address and this integration's key (never the code itself; it reads `POSTBOY_SYNC_CODE` from the environment), does a dry run first, stops on `would_be_refused`, and exits non-zero on 401/422. A **Copy** button per tab. Sketch:
+
+```
+ Integrations ─ pms ──────────────────────────────────────────────
+  Project code  pbi_••••••••••  [Rotate]
+  Push from your pipeline   (i)
+  [cURL] [Node] [Python] [Go] [GitHub Actions] [Azure Pipelines]
+  ┌─────────────────────────────────────────────────────── [Copy] ┐
+  │ curl -X PUT https://postboy.example.com/api/integrations/pms/sync \
+  │   -H "Authorization: Bearer $POSTBOY_SYNC_CODE" \
+  │   -H "Content-Type: application/json" \
+  │   --data @payload.json                                         │
+  └────────────────────────────────────────────────────────────────┘
+  Generate payload.json from your OpenAPI file · See it in Postboy API ↗
+```
+
+**Why now:** it is the other half of `POSTBOY-API-PROJECT` (the project shows the endpoint; the kit gives the script). Not SDK code generation (a `PRODUCT.md` non-goal): these are fixed scripts that call one endpoint.
+
+### SYNC-READINESS-REPORT After a push, show what the pushed contract is missing
+**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P2. **Size:** M.
+**For:** backend developers of every sender; frontend, mobile and QA readers downstream. **Pain:** "synced endpoints must be ready to use" (`users.md` pain theme 2): when descriptions were first shown, only 3 of PMS's 120 endpoints had one (`UX-sync-endpoint-descriptions`). An outside team pushing its first spec has no way to see what its readers will miss.
+**Recommended shape:** on the Integrations tab, under the integration, one line per gap from the last shared push, each a short count with the list on hover or click (owner preference 23): *"41 endpoints have no description · 12 request fields have no example · 9 endpoints have no response shape"*, each linking to the endpoints. Sketch:
+
+```
+  pms · last push production · 2h ago
+  ⚠ 41 no description   ⚠ 12 fields without example   ⚠ 9 no response shape
+     └ hover: GET /v1/customers, POST /v1/orders … (click to open)
+```
+
+**Open:** whether the counts come from the stored contracts at view time (no new storage; ADR 028 forbids a run-history table) — recommended.
+
+### SYNC-ERROR-EXAMPLES Read error responses (401, 404, 422) from a pushed contract as examples
+**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P3. **Size:** M. **Changes a settled decision:** today the importer reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so this needs an ADR amendment.
+**For:** frontend and mobile developers and QA. **Pain:** they need to know what a validation failure looks like before they hit one; "full examples" in the owner's request includes the failures.
+**Recommended shape:** a pushed 401, 404 and 422 response with an example becomes a read-only **From contract** example beside the success one, regenerated on every push like today's. For Postboy itself the examples come from the four test cases every endpoint already has (CLAUDE.md Rule 8: 2xx, 401, 404, 422).
+
+### OFFICIAL-PROJECT-STARTER-WORKFLOWS Ready-made Workflows in the Postboy API project for the common integration jobs
+**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P3. **Size:** S–M. After `POSTBOY-API-PROJECT`.
+**For:** an outside team setting up its first push; any member learning Workflows. **Pain:** connecting a backend today means reading `docs/integrations/source-sync-sender-changes.md` and doing the steps by hand.
+**Recommended shape:** two Workflows in the official project that a member runs with their own login: **Connect a backend** (create a project → add an integration → dry-run push of a tiny sample spec → real push → list the project's endpoints) and **Check a spec before pushing** (dry run only, the result's counts and `would_be_refused` as checks). They live in the team layer, so a sync never removes them. They double as a live demo of Workflows on real endpoints.
