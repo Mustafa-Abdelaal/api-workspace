@@ -1623,7 +1623,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
 
-Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` is not approved: the owner did not see what the scripts do, and it waits for their answer to the explanation.
+Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` was promoted later that day, after the owner had the scripts explained (*"YES OFC ! I approve"*).
 
 ### ⚑ SAKUGA-FX Optional anime-style hit effects ("Sakuga effects"), off by default, themed per world
 **Status:** ⚑ promoted 2026-11-24 by the owner. Not 🎨-gated: the owner asked the implementing agent to design it, ship it behind a default-off switch and push, and will judge it from real users' feedback afterwards (owner preference 31). **Level:** P3. **Size:** L, built as three slices in order (a, b, c below).
@@ -1677,7 +1677,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - *Traps:* Postboy reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so error examples need the addition `SYNC-ERROR-EXAMPLES` below; the sync route's own request body (`spec`) is a free-form object that Scramble will describe loosely, so give it a hand-written example; Postboy pushing to itself must not count against the 30-per-minute sync throttle in tests.
 
 ### SYNC-SENDER-KIT Copy-ready push snippets for any language on the Integrations tab
-**Status:** proposed 2026-11-24; **not approved** — the owner asked *"I don't get it, what do these scripts do?"* (2026-11-24). Explained in that session; waits for their answer. **Level:** P2. **Size:** M.
+**Status:** ⚑ promoted 2026-11-24 after the explanation (*"YES OFC ! I approve"*). **Level:** P2. **Size:** M.
 **For:** the outside teams the owner described (no repo access, not on Laravel). **Pain:** the only working sender is a Laravel command in PMS; the push rules (dry run first, the 409 safety net, 401/422 handling) live in a markdown file in this repo.
 **Recommended shape:** on Project Settings → Integrations, beside the project code, a **Push from your pipeline** box with tabs **cURL · Node · Python · Go · GitHub Actions · Azure Pipelines**. Each snippet is filled with this Postboy's address and this integration's key (never the code itself; it reads `POSTBOY_SYNC_CODE` from the environment), does a dry run first, stops on `would_be_refused`, and exits non-zero on 401/422. A **Copy** button per tab. Sketch:
 
