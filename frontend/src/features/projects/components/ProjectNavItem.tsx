@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { ChevronDown, ChevronRight, Settings, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Download, MoreHorizontal, PencilLine, Settings, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -25,6 +26,9 @@ function projectAvatarColor(name: string): string {
   return PROJECT_AVATAR_COLORS[Math.abs(hash) % PROJECT_AVATAR_COLORS.length]
 }
 import type { Project } from '@/types/project'
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
+import { ContextMenu, ContextMenuTrigger, ContextMenuContent, ContextMenuItem } from '@/components/ui/context-menu'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useUpdateProject, useDeleteProject } from '@/features/projects/queries/useProjectMutations'
 import { useUIStore } from '@/lib/store'
 import { canEditProject } from '@/lib/permissions'
@@ -95,6 +99,17 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
     )
   }
 
+  function handleOpenSettings() {
+    openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
+  }
+
+  // The same download as Search everywhere's Export to Postman and the top bar's entry, for this row's project.
+  function handleExport() {
+    void downloadPostmanExport(project)
+      .then((r) => toast.success(`Exported ${r.fileName}`))
+      .catch(() => toast.error('Export failed'))
+  }
+
   function handleDeleteOpen() {
     deleteProject.reset()
     setIsPendingDelete(true)
@@ -110,6 +125,16 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
       },
     })
   }
+
+  // One list for the "…" menu and the right-click menu. Renaming and deleting are the owner's
+  // (the server 404s anyone else, ADR 025), so those entries are left out for other members.
+  const menuEntries = [
+    { key: 'settings', label: 'Settings', icon: <Settings size={12} className="shrink-0" />, onSelect: handleOpenSettings },
+    ...(isOwner ? [{ key: 'rename', label: 'Rename', icon: <PencilLine size={12} className="shrink-0" />, onSelect: () => setIsEditing(true) }] : []),
+    { key: 'export', label: 'Export to Postman', icon: <Download size={12} className="shrink-0" />, onSelect: handleExport },
+    ...(isOwner ? [{ key: 'delete', label: 'Delete', icon: <Trash2 size={12} className="shrink-0" />, onSelect: handleDeleteOpen, danger: true }] : []),
+  ]
+  const dangerClass = 'text-red-700 dark:text-red-400 focus:text-red-700 dark:focus:text-red-400'
 
   const deleteDialog = (
     <ProjectNavItemDeleteConfirm
@@ -139,6 +164,8 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
   return (
     <div>
       {/* Project row */}
+      <ContextMenu>
+      <ContextMenuTrigger>
       <div
         data-testid="project-row"
         className={cn(
@@ -197,25 +224,42 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
             'shrink-0 w-6 h-6 items-center justify-center text-muted-foreground hover:text-foreground rounded-sm',
             isSelected ? 'flex' : 'hidden group-hover:flex group-focus-within:flex',
           )}
-          onClick={() => openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })}
+          onClick={handleOpenSettings}
           aria-label={`Open settings for ${project.name}${hint ? ` (${hint})` : ''}`}
           title="Project Settings"
         >
           <Settings size={11} />
         </button>
-        <span className="shrink-0 hidden group-hover:flex group-focus-within:flex gap-1">
-          {/* Deleting is the owner's (the server 404s anyone else). */}
-          {isOwner && (
-            <button
-              className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-red-700 dark:hover:text-red-400 rounded-sm"
-              onClick={handleDeleteOpen}
-              aria-label={`Delete ${project.name}${hint ? ` (${hint})` : ''}`}
-            >
-              <Trash2 size={11} />
-            </button>
-          )}
-        </span>
+        {/* The "…" menu replaces the bare trash icon: Settings, Rename, Export and Delete (Delete
+            still asks first). Shown like the gear on a non-selected row, and kept while open. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            className="shrink-0 w-6 h-6 hidden group-hover:flex group-focus-within:flex data-popup-open:flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            aria-label={`More actions for ${project.name}${hint ? ` (${hint})` : ''}`}
+            title="More actions"
+          >
+            <MoreHorizontal size={13} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {menuEntries.map((entry) => (
+              <DropdownMenuItem key={entry.key} className={entry.danger ? dangerClass : undefined} onClick={entry.onSelect}>
+                {entry.icon}
+                {entry.label}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        {menuEntries.map((entry) => (
+          <ContextMenuItem key={entry.key} className={entry.danger ? dangerClass : undefined} onClick={entry.onSelect}>
+            {entry.icon}
+            {entry.label}
+          </ContextMenuItem>
+        ))}
+      </ContextMenuContent>
+      </ContextMenu>
 
       {/* Inline endpoint list — expansion is independent of selection.
           Both projects can be expanded simultaneously, just like VS Code / Postman. */}

@@ -12,6 +12,7 @@ export type GlobalSearchActionId =
   | 'import-postman'
   | 'import-curl'
   | 'export-postman'
+  | 'copy-link'
   | 'send-request'
   | 'run-workflow'
   | 'switch-environment'

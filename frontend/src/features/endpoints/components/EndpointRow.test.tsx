@@ -564,7 +564,7 @@ describe('EndpointRow', () => {
     it('right-clicking the row shows Edit/Duplicate/Delete menu items', async () => {
       renderRow()
       fireEvent.contextMenu(getRowEl())
-      expect(await screen.findByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
+      expect(await screen.findByRole('menuitem', { name: 'Details…' })).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Delete' })).toBeInTheDocument()
     })
@@ -574,7 +574,7 @@ describe('EndpointRow', () => {
       const onEdit = vi.fn()
       renderRow({ onEdit })
       fireEvent.contextMenu(getRowEl())
-      await user.click(await screen.findByRole('menuitem', { name: 'Edit' }))
+      await user.click(await screen.findByRole('menuitem', { name: 'Details…' }))
       expect(onEdit).toHaveBeenCalledWith(endpoint)
     })
 
@@ -586,12 +586,12 @@ describe('EndpointRow', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument()
     })
 
-    it('shows only the favorite and Copy Link items (no Edit/Duplicate/Delete) when canEdit is false', async () => {
+    it('shows only the favorite and Copy link items (no Edit/Duplicate/Delete) when canEdit is false', async () => {
       renderRow({ canEdit: false })
       fireEvent.contextMenu(getRowEl())
       expect(await screen.findByRole('menuitem', { name: 'Add to favorites' })).toBeInTheDocument()
-      expect(screen.getByRole('menuitem', { name: 'Copy Link' })).toBeInTheDocument()
-      expect(screen.queryByRole('menuitem', { name: 'Edit' })).not.toBeInTheDocument()
+      expect(screen.getByRole('menuitem', { name: 'Copy link' })).toBeInTheDocument()
+      expect(screen.queryByRole('menuitem', { name: 'Details…' })).not.toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument()
       expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
     })
@@ -696,21 +696,70 @@ describe('EndpointRow', () => {
       await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
       const dialog = await screen.findByRole('dialog')
       expect(await within(dialog).findByText(/No folders yet/)).toBeInTheDocument()
-      expect(dialog).toHaveAccessibleDescription(/Create one with/)
+      expect(dialog).toHaveAccessibleDescription(/Or use New folder in the sidebar/)
       // The icon is a keyboard-reachable button that opens the shared tooltip.
       const help = within(dialog).getByRole('button', { name: 'How to add a folder' })
       expect(help).toHaveClass('h-6', 'w-6')
       help.focus()
       expect(help).toHaveFocus()
       await user.hover(help)
-      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(/Create one with New folder/))
+      await waitFor(() => expect(document.querySelector('[data-slot="tooltip-content"]')).toHaveTextContent(/Or use New folder in the sidebar/))
       expect(within(dialog).queryByRole('button', { name: /select folder/i })).not.toBeInTheDocument()
+    })
+
+    it('creates a folder from the empty dialog and moves the endpoint into it', async () => {
+      const user = userEvent.setup()
+      const bodies = capturePatches()
+      const created: unknown[] = []
+      server.use(
+        http.get(`${API}/projects/:projectId/folders`, () => HttpResponse.json({ data: [] })),
+        http.post(`${API}/projects/:projectId/folders`, async ({ request }) => {
+          const body = (await request.json()) as { name: string }
+          created.push(body)
+          return HttpResponse.json({
+            data: { id: 'new-folder-1', project_id: endpoint.project_id, parent_id: null, name: body.name, order: 0, created_at: '', updated_at: '' },
+          }, { status: 201 })
+        }),
+      )
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(await within(dialog).findByRole('button', { name: 'New folder' }))
+      await user.type(within(dialog).getByRole('textbox', { name: 'New folder name' }), 'Reports')
+      await user.click(within(dialog).getByRole('button', { name: 'Create and move' }))
+
+      await waitFor(() => expect(created).toEqual([{ name: 'Reports' }]))
+      await waitFor(() => expect(bodies).toEqual([{ folder_id: 'new-folder-1', order: 0 }]))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    })
+
+    it('keeps the empty dialog open and sends no move when creating the folder fails', async () => {
+      const user = userEvent.setup()
+      const bodies = capturePatches()
+      const toastErrorSpy = vi.spyOn(toast, 'error')
+      server.use(
+        http.get(`${API}/projects/:projectId/folders`, () => HttpResponse.json({ data: [] })),
+        http.post(`${API}/projects/:projectId/folders`, () => HttpResponse.json({ message: 'boom' }, { status: 500 })),
+      )
+      renderRow()
+      fireEvent.contextMenu(getRowEl())
+      await user.click(await screen.findByRole('menuitem', { name: 'Move to…' }))
+      const dialog = await screen.findByRole('dialog')
+      await user.click(await within(dialog).findByRole('button', { name: 'New folder' }))
+      await user.type(within(dialog).getByRole('textbox', { name: 'New folder name' }), 'Reports')
+      await user.click(within(dialog).getByRole('button', { name: 'Create and move' }))
+
+      await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith('Couldn\'t create "Reports"'))
+      expect(screen.getByRole('dialog')).toBeInTheDocument()
+      expect(bodies).toEqual([])
+      toastErrorSpy.mockRestore()
     })
 
     it('is not offered to a member who cannot edit', async () => {
       renderRow({ canEdit: false })
       fireEvent.contextMenu(getRowEl())
-      await screen.findByRole('menuitem', { name: 'Copy Link' })
+      await screen.findByRole('menuitem', { name: 'Copy link' })
       expect(screen.queryByRole('menuitem', { name: 'Move to…' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^Move / })).not.toBeInTheDocument()
     })
@@ -718,7 +767,7 @@ describe('EndpointRow', () => {
 
   // ── Copy Link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity) ─
 
-  describe('Copy Link', () => {
+  describe('Copy link', () => {
     it('copies a /workspace?p=&e= URL for this endpoint and shows a confirmation toast', async () => {
       const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText')
       const toastSuccessSpy = vi.spyOn(toast, 'success')
@@ -727,7 +776,7 @@ describe('EndpointRow', () => {
       // fireEvent, not userEvent — a synchronous navigator.clipboard.writeText() call in a
       // click handler makes userEvent.click silently no-op in this test environment (see
       // CLAUDE.md §9 tooling-quirk bullet; matches CopyValueButton.test.tsx's convention).
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
 
       expect(clipboardSpy).toHaveBeenCalledWith(
         `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`,
@@ -743,7 +792,7 @@ describe('EndpointRow', () => {
       const toastErrorSpy = vi.spyOn(toast, 'error')
       renderRow()
       fireEvent.contextMenu(getRowEl())
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
 
       await waitFor(() => expect(toastErrorSpy).toHaveBeenCalledWith(COPY_FAILED_MESSAGE))
       expect(toastSuccessSpy).not.toHaveBeenCalled()
@@ -752,11 +801,11 @@ describe('EndpointRow', () => {
       toastErrorSpy.mockRestore()
     })
 
-    it('does not call onOpen when Copy Link is clicked', async () => {
+    it('does not call onOpen when Copy link is clicked', async () => {
       const onOpen = vi.fn()
       renderRow({ onOpen })
       fireEvent.contextMenu(getRowEl())
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
       expect(onOpen).not.toHaveBeenCalled()
     })
 
@@ -764,7 +813,7 @@ describe('EndpointRow', () => {
       const clipboardSpy = vi.spyOn(navigator.clipboard, 'writeText')
       renderRow({ canEdit: false })
       fireEvent.contextMenu(getRowEl())
-      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy Link' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
       expect(clipboardSpy).toHaveBeenCalled()
       clipboardSpy.mockRestore()
     })
@@ -968,6 +1017,54 @@ describe('EndpointRow', () => {
     fireEvent.contextMenu(getRowEl())
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
     expect(screen.getByRole('textbox', { name: 'Rename endpoint' })).toBeInTheDocument()
+  })
+
+  it('lists Rename above Details… in the "…" menu', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    await user.click(screen.getByLabelText(`More actions for ${endpoint.path}`))
+    const names = (await screen.findAllByRole('menuitem')).map((el) => el.textContent)
+    expect(names.indexOf('Rename')).toBeGreaterThan(-1)
+    expect(names.indexOf('Details…')).toBe(names.indexOf('Rename') + 1)
+    expect(names).not.toContain('Edit')
+  })
+
+  it('copies the endpoint link from the "…" menu', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText')
+    renderRow({ isActive: true })
+    await user.click(screen.getByLabelText(`More actions for ${endpoint.path}`))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`)
+    writeText.mockRestore()
+  })
+
+  it('shows a Rename icon on the open row that starts the rename', async () => {
+    const user = userEvent.setup()
+    renderRow({ isActive: true })
+    await user.click(screen.getByRole('button', { name: `Rename ${endpoint.path}` }))
+    expect(screen.getByRole('textbox', { name: 'Rename endpoint' })).toBeInTheDocument()
+  })
+
+  it('shows no Rename icon on a row that is not open', () => {
+    renderRow({ isActive: false })
+    expect(screen.queryByRole('button', { name: `Rename ${endpoint.path}` })).not.toBeInTheDocument()
+  })
+
+  it('starts the rename when F2 is pressed on the focused row', async () => {
+    const user = userEvent.setup()
+    renderRow()
+    getOpenButton().focus()
+    await user.keyboard('{F2}')
+    expect(screen.getByRole('textbox', { name: 'Rename endpoint' })).toBeInTheDocument()
+  })
+
+  it('ignores F2 when the row cannot be renamed', async () => {
+    const user = userEvent.setup()
+    renderRow({ canEdit: false })
+    getOpenButton().focus()
+    await user.keyboard('{F2}')
+    expect(screen.queryByRole('textbox', { name: 'Rename endpoint' })).not.toBeInTheDocument()
   })
 
   it('shows no Rename in the "…" menu when canEdit is false', async () => {

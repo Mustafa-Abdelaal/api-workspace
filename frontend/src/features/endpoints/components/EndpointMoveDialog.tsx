@@ -1,8 +1,13 @@
+import { useState } from 'react'
 import { FolderPlus } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { FolderTreePicker } from '@/features/folders/components/FolderTreePicker'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
+import { useCreateFolder } from '@/features/folders/queries/useFolderMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import type { Endpoint } from '@/types/endpoint'
 
@@ -45,6 +50,23 @@ export function EndpointMoveDialog({ endpoint, open, onOpenChange, title, moving
 function MoveTargets({ endpoint, movingIds, onMove }: Pick<EndpointMoveDialogProps, 'endpoint' | 'movingIds' | 'onMove'>) {
   const { data: folders = [] } = useFolderList(endpoint.project_id)
   const { data: endpoints = [] } = useEndpointList(endpoint.project_id)
+  const createFolder = useCreateFolder(endpoint.project_id)
+  const [isNaming, setIsNaming] = useState(false)
+  const [newName, setNewName] = useState('')
+
+  // The empty state's New folder: creates a root folder, then moves the endpoint into it (a new
+  // folder has no siblings, so order 0 and a one-folder path).
+  function handleCreate() {
+    const name = newName.trim()
+    if (!name || createFolder.isPending) return
+    createFolder.mutate(
+      { name },
+      {
+        onSuccess: (folder) => onMove(folder.id, 0, [folder.id], folder.name),
+        onError: () => toast.error(`Couldn't create "${name}"`),
+      },
+    )
+  }
 
   function handleChange(folderId: string | null) {
     // Last in the target folder — the same order a drop onto a folder row gives.
@@ -60,23 +82,48 @@ function MoveTargets({ endpoint, movingIds, onMove }: Pick<EndpointMoveDialogPro
   }
 
   if (folders.length === 0) {
-    const help = 'Create one with New folder at the top of the endpoint list, then move this endpoint into it.'
+    const help = 'Or use New folder in the sidebar.'
     return (
-      <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <Tooltip>
-          <TooltipTrigger
-            className="inline-flex h-6 w-6 -ml-1.5 items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            aria-label="How to add a folder"
+      <div className="flex flex-col gap-2">
+        <DialogDescription className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Tooltip>
+            <TooltipTrigger
+              className="inline-flex h-6 w-6 -ml-1.5 items-center justify-center rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="How to add a folder"
+            >
+              <FolderPlus size={12} aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent side="bottom" align="start" className="max-w-sm">
+              {help}
+            </TooltipContent>
+          </Tooltip>
+          No folders yet
+          <span className="sr-only">{help}</span>
+        </DialogDescription>
+        {isNaming ? (
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(e) => { e.preventDefault(); handleCreate() }}
           >
+            <Input
+              autoFocus
+              className="h-7 text-xs"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              aria-label="New folder name"
+              placeholder="Folder name"
+            />
+            <Button type="submit" size="sm" className="h-7 text-xs" disabled={!newName.trim() || createFolder.isPending}>
+              Create and move
+            </Button>
+          </form>
+        ) : (
+          <Button type="button" variant="outline" size="sm" className="h-7 self-start text-xs gap-1.5" onClick={() => setIsNaming(true)}>
             <FolderPlus size={12} aria-hidden />
-          </TooltipTrigger>
-          <TooltipContent side="bottom" align="start" className="max-w-sm">
-            {help}
-          </TooltipContent>
-        </Tooltip>
-        No folders yet
-        <span className="sr-only">{help}</span>
-      </DialogDescription>
+            New folder
+          </Button>
+        )}
+      </div>
     )
   }
 

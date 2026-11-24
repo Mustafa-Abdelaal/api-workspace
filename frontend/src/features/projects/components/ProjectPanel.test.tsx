@@ -138,8 +138,8 @@ describe('ProjectPanel', () => {
     renderPanel()
     await waitFor(() => screen.getByText('Alpha API'))
 
-    const deleteBtn = screen.getByRole('button', { name: `Delete ${mockProjects[0].name}` })
-    await user.click(deleteBtn)
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProjects[0].name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
     await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
@@ -165,7 +165,8 @@ describe('ProjectPanel', () => {
     renderPanel()
     await waitFor(() => screen.getByText('Alpha API'))
 
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProjects[0].name}` }))
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProjects[0].name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
     await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))

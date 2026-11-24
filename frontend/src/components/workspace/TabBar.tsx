@@ -2,9 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { DndContext, PointerSensor, type Announcements, closestCenter, useSensor, useSensors, type DragEndEvent, type DragStartEvent } from '@dnd-kit/core'
 import { SortableContext, horizontalListSortingStrategy, useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { BookOpen, ChevronDown, History, Plus, Settings, Terminal, X, Zap } from 'lucide-react'
+import { BookOpen, ChevronDown, History, Link, Plus, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { copyEndpointLink } from '@/lib/endpointLink'
 import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
@@ -639,6 +640,12 @@ function TabItem({
         <ContextMenuItem disabled={index <= 0} onClick={() => onCloseToLeft(tab.id)}>
           Close Tabs to the Left
         </ContextMenuItem>
+        {tab.type === 'endpoint' && (
+          <ContextMenuItem onClick={() => void copyEndpointLink(tab.projectId, tab.endpointId)}>
+            <Link size={12} className="shrink-0" />
+            Copy link
+          </ContextMenuItem>
+        )}
         <ContextMenuSeparator />
         {tab.preview && (
           <ContextMenuItem onClick={() => onKeepOpen(tab.id)}>

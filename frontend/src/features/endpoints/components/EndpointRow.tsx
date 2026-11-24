@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, FolderInput, GripVertical, Layers, Link, Lock, MoreHorizontal, Pencil, Star, StarOff, Trash2, Unlink } from 'lucide-react'
+import { Check, Copy, FolderInput, GripVertical, Layers, Link, Lock, MoreHorizontal, PencilLine, SlidersHorizontal, Star, StarOff, Trash2, Unlink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
@@ -40,7 +40,7 @@ import {
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu'
 import type { CreateEndpointPayload, Endpoint } from '@/types/endpoint'
-import { copyToClipboard } from '@/lib/clipboard'
+import { copyEndpointLink } from '@/lib/endpointLink'
 
 interface EndpointRowProps {
   endpoint: Endpoint
@@ -198,9 +198,8 @@ export function EndpointRow({
   // scoped): write-only — copies a URL that opens this exact endpoint in a fresh tab via
   // WorkspacePage's `?p=&e=` handling. Never restores a session snapshot, so there's
   // nothing here that can go stale the way a full state-restore link could.
-  async function handleCopyLink() {
-    const url = `${window.location.origin}/workspace?p=${endpoint.project_id}&e=${endpoint.id}`
-    if (await copyToClipboard(url)) toast.success('Link copied')
+  function handleCopyLink() {
+    void copyEndpointLink(endpoint.project_id, endpoint.id)
   }
 
   const label = endpoint.name ?? endpoint.path
@@ -376,6 +375,9 @@ export function EndpointRow({
           if (useEndpointSelection.getState().ids.length > 0) clearSelection()
           onOpen(endpoint)
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'F2' && canRename) { e.preventDefault(); startRename() }
+        }}
         onDoubleClick={(e) => {
           e.stopPropagation()
           useUIStore.getState().pinTab(endpoint.id)
@@ -459,9 +461,9 @@ export function EndpointRow({
               className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
               onClick={() => onEdit(endpoint)}
               aria-label={`Edit ${endpoint.name ?? endpoint.path}`}
-              title="Edit"
+              title="Details…"
             >
-              <Pencil size={11} />
+              <SlidersHorizontal size={11} />
             </button>
             <button
               className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
@@ -515,6 +517,18 @@ export function EndpointRow({
           focus between. The open row shows it at rest from 150px up, so on a wide open
           row a hover shows both the cluster and "…" (accepted). The right-click menu
           reaches every action. */}
+      {/* Rename icon on the open row (F2 does the same from the focused row). */}
+      {isActive && canRename && (
+        <button
+          type="button"
+          className="hidden @min-[220px]:flex shrink-0 w-6 h-6 items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+          onClick={startRename}
+          aria-label={`Rename ${label}`}
+          title="Rename (F2)"
+        >
+          <PencilLine size={11} />
+        </button>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           className={cn(
@@ -536,23 +550,27 @@ export function EndpointRow({
             {isFavorited ? <StarOff size={12} className="shrink-0" /> : <Star size={12} className="shrink-0" />}
             {isFavorited ? 'Remove from favorites' : 'Add to favorites'}
           </DropdownMenuItem>
+          <DropdownMenuItem onClick={handleCopyLink}>
+            <Link size={12} className="shrink-0" />
+            Copy link
+          </DropdownMenuItem>
           {canEdit && (
             <>
-              <DropdownMenuItem onClick={() => onEdit(endpoint)}>
-                <Pencil size={12} className="shrink-0" />
-                Edit
-              </DropdownMenuItem>
               {canRename && (
                 <DropdownMenuItem onClick={startRename}>
-                  <Pencil size={12} className="shrink-0" />
+                  <PencilLine size={12} className="shrink-0" />
                   Rename
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem onClick={() => onEdit(endpoint)}>
+                <SlidersHorizontal size={12} className="shrink-0" />
+                Details…
+              </DropdownMenuItem>
               <DropdownMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
                 <Copy size={12} className="shrink-0" />
                 Duplicate
               </DropdownMenuItem>
-              {/* A synced endpoint's folder comes from the code (ADR 038 §2); Edit explains that. */}
+              {/* A synced endpoint's folder comes from the code (ADR 038 §2); Details… explains that. */}
               {!managed && (
                 <DropdownMenuItem onClick={() => setIsMoveDialogOpen(true)}>
                   <FolderInput size={12} className="shrink-0" />
@@ -576,21 +594,21 @@ export function EndpointRow({
       </ContextMenuItem>
       <ContextMenuItem onClick={handleCopyLink}>
         <Link size={12} className="shrink-0" />
-        Copy Link
+        Copy link
       </ContextMenuItem>
       {canEdit && (
         <>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => onEdit(endpoint)}>
-            <Pencil size={12} className="shrink-0" />
-            Edit
-          </ContextMenuItem>
           {canRename && (
             <ContextMenuItem onClick={startRename}>
-              <Pencil size={12} className="shrink-0" />
+              <PencilLine size={12} className="shrink-0" />
               Rename
             </ContextMenuItem>
           )}
+          <ContextMenuItem onClick={() => onEdit(endpoint)}>
+            <SlidersHorizontal size={12} className="shrink-0" />
+            Details…
+          </ContextMenuItem>
           <ContextMenuItem onClick={() => duplicateEndpoint.mutate(endpoint.id)}>
             <Copy size={12} className="shrink-0" />
             Duplicate

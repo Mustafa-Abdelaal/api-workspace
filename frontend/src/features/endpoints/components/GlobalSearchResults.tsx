@@ -8,6 +8,7 @@ import {
   KeyRound,
   Keyboard,
   Layers,
+  Link,
   LogOut,
   Moon,
   Play,
@@ -199,6 +200,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <Terminal size={12} className={iconClass} />
     case 'export-postman':
       return <Download size={12} className={iconClass} />
+    case 'copy-link':
+      return <Link size={12} className={iconClass} />
     case 'reopen-closed-tab':
       return <Undo2 size={12} className={iconClass} />
     case 'new-request':

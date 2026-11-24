@@ -486,6 +486,31 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Export failed'))
   })
 
+  it('Copy link appears for an open endpoint tab and copies its address', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText')
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))
+    renderPalette(true)
+    useUIStore.setState({
+      selectedProjectId: projectA.id,
+      openTabs: [{ type: 'endpoint', id: 'ep-9', endpointId: 'ep-9', projectId: projectA.id }],
+      activeTabId: 'ep-9',
+    })
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /search everywhere/i })).toBeInTheDocument())
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'copy link')
+    await user.click(await screen.findByRole('button', { name: /copy link/i }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/workspace?p=${projectA.id}&e=ep-9`))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Link copied'))
+    writeText.mockRestore()
+  })
+
+  it('offers no Copy link command when no endpoint tab is open', async () => {
+    const user = userEvent.setup()
+    renderPalette(true)
+    await user.type(screen.getByRole('textbox', { name: /search everywhere/i }), 'copy link')
+    expect(screen.queryByRole('button', { name: /copy link/i })).not.toBeInTheDocument()
+  })
+
   it('finds Project settings by "settings" and opens the open project\'s Settings tab', async () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [projectA] })))

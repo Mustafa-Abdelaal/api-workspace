@@ -970,6 +970,18 @@ describe('TopBar', () => {
     expect(item.closest('[role="menuitem"]')).toHaveAttribute('aria-disabled', 'true')
   })
 
+  it('Export to Postman names the selected project, with the full name in the tooltip', async () => {
+    const user = userEvent.setup()
+    tbProjectData()
+    useUIStore.setState({ selectedProjectId: 'proj-1' })
+    renderTopBar()
+
+    await user.click(screen.getByRole('button', { name: 'Import / Export' }))
+    const item = (await screen.findByText('Export to Postman')).closest('[role="menuitem"]')
+    await waitFor(() => expect(item).toHaveTextContent(/Export to Postman\s*· Shop API/))
+    expect(item).toHaveAttribute('title', 'Export to Postman · Shop API')
+  })
+
   it('Export to Postman downloads the collection and toasts its file name', async () => {
     const user = userEvent.setup()
     const savedBlobs: Blob[] = []

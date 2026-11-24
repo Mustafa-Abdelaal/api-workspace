@@ -8,6 +8,7 @@ import { canEditProject } from '@/lib/permissions'
 import { useUIStore, type RecentEndpoint, type RecentSend } from '@/lib/store'
 import { activateEnvironment } from '@/features/variables/api'
 import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
+import { copyEndpointLink } from '@/lib/endpointLink'
 import { environmentListQueryKey, useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
@@ -142,6 +143,8 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
           detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${shownLoginArea.name}` : selectedProject.name,
         }]
       : []),
+    // Copy link: the open endpoint's address (`?p=&e=`, the format WorkspacePage reads).
+    ...(activeTab?.type === 'endpoint' ? [{ id: 'copy-link' as const, label: 'Copy link', detail: activeDraft ? `${activeDraft.method} ${activeDraft.url}`.trim() : undefined }] : []),
     ...(hasClosedTab ? [{ id: 'reopen-closed-tab' as const, label: 'Reopen closed tab' }] : []),
     // New endpoint / New folder only for a member who may edit the project — otherwise the
     // command would close the palette and do nothing.
@@ -256,6 +259,9 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     if (actionId === 'toggle-theme') toggleTheme()
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
+    else if (actionId === 'copy-link') {
+      if (activeTab?.type === 'endpoint') void copyEndpointLink(activeTab.projectId, activeTab.endpointId)
+    }
     else if (actionId === 'import-postman') triggerImportEntrypoint()
     else if (actionId === 'import-curl') setCurlImportDialogOpen(true)
     else if (actionId === 'export-postman') {

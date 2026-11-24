@@ -28,7 +28,8 @@ export async function renameProject(page: Page, currentName: string, newName: st
 export async function deleteProject(page: Page, projectName: string): Promise<void> {
   const row = page.getByRole('button', { name: `Select project ${projectName}` });
   await row.hover();
-  await page.getByRole('button', { name: `Delete ${projectName}` }).click();
+  await page.getByRole('button', { name: `More actions for ${projectName}` }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
   // Confirm in the dialog (enabled once it has counted what goes with the project)
   await page.getByRole('dialog').getByRole('button', { name: 'Delete project' }).click();
 }

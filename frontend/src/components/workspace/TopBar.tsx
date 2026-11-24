@@ -399,9 +399,13 @@ export function TopBar() {
               <DropdownMenuItem
                 onClick={() => exportProject.mutate()}
                 disabled={!selectedProject || exportProject.isPending}
+                title={selectedProject ? `Export to Postman · ${selectedProject.name}` : undefined}
                 className="text-xs gap-2">
                 <Download size={12} className="shrink-0" />
-                Export to Postman
+                {/* Names the selected project (it may not be the open tab's): truncated here, the
+                    full name is in the tooltip. */}
+                <span className="shrink-0">Export to Postman</span>
+                {selectedProject && <span className="min-w-0 max-w-[10rem] truncate text-muted-foreground">· {selectedProject.name}</span>}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

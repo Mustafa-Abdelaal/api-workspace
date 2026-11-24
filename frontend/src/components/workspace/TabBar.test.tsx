@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -930,6 +930,15 @@ describe('TabBar', () => {
     function scratchpadTab() {
       return { type: 'scratchpad' as const, id: 'scratchpad', endpointId: '', projectId: '' }
     }
+
+    it('Copy link on an endpoint tab copies its ?p=&e= address; other tabs have none', async () => {
+      const writeText = vi.spyOn(navigator.clipboard, 'writeText')
+      renderTabBarWithCache([tab(ep1), scratchpadTab()], ep1.id)
+      fireEvent.contextMenu(screen.getAllByRole('tab')[0])
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Copy link' }))
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/workspace?p=${projectId}&e=${ep1.id}`)
+      writeText.mockRestore()
+    })
 
     it('shows Close, Close Others, Close All, Close Tabs to the Right/Left on right-click', async () => {
       renderTabBarWithCache([tab(ep1), tab(ep2)], ep1.id)

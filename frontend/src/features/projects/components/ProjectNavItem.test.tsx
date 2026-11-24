@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { toast } from 'sonner'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
@@ -11,6 +12,10 @@ import { mockUser, mockProjects, mockEndpoints, mockFolders, mockResources } fro
 import type { Environment } from '@/types/variable'
 import { ProjectNavItem } from './ProjectNavItem'
 import type { Project } from '@/types/project'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+vi.mock('@/lib/downloadPostmanExport', () => ({ downloadPostmanExport: vi.fn() }))
+import { downloadPostmanExport } from '@/lib/downloadPostmanExport'
 
 const mockProject = mockProjects[0] // Alpha API — id: '01JRTEST000000PROJ0000001'
 const API = 'http://localhost:8000/api'
@@ -69,11 +74,11 @@ describe('ProjectNavItem', () => {
 
   // ── Hint (same-name disambiguation) ────────────────────────────────────────
 
-  it('with hint appends it to the select button, gear button, trash button and visible text', () => {
+  it('with hint appends it to the select button, gear button, "…" button and visible text', () => {
     renderItem({ project: { ...mockProject, name: 'Alpha API' }, hint: 'Storefront' })
     expect(screen.getByRole('button', { name: 'Select project Alpha API (Storefront)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open settings for Alpha API (Storefront)' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Delete Alpha API (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Alpha API (Storefront)' })).toBeInTheDocument()
     expect(screen.getByText(/Storefront/)).toBeInTheDocument()
   })
 
@@ -124,7 +129,7 @@ describe('ProjectNavItem', () => {
     const selectButton = screen.getByRole('button', { name: `Select project ${mockProject.name}` })
     expect(selectButton.contains(screen.getByRole('button', { name: 'Expand endpoints' }))).toBe(false)
     expect(selectButton.contains(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` }))).toBe(false)
-    expect(selectButton.contains(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))).toBe(false)
+    expect(selectButton.contains(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))).toBe(false)
   })
 
   // ── Settings button ──────────────────────────────────────────────────────
@@ -139,8 +144,8 @@ describe('ProjectNavItem', () => {
     const selectedGear = screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })
     expect(selectedGear).toHaveClass('flex')
     expect(selectedGear).not.toHaveClass('hidden')
-    // Delete stays hover-only even on the selected project.
-    expect(screen.getByRole('button', { name: `Delete ${mockProject.name}` }).parentElement).toHaveClass('hidden')
+    // The "…" menu stays hover-only even on the selected project.
+    expect(screen.getByRole('button', { name: `More actions for ${mockProject.name}` })).toHaveClass('hidden')
     unmount()
 
     renderItem({ isSelected: false })
@@ -327,10 +332,72 @@ describe('ProjectNavItem', () => {
     )
   })
 
+  // ── "…" and right-click menu (UX-project-row-menu) ───────────────────────
+
+  it('shows no bare trash button on the row', () => {
+    renderItem()
+    expect(screen.queryByRole('button', { name: `Delete ${mockProject.name}` })).not.toBeInTheDocument()
+  })
+
+  it('lists Settings, Rename, Export and Delete in the "…" menu for the owner', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await screen.findByRole('menuitem', { name: 'Settings' })
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Delete'])
+  })
+
+  it('opens the same menu on right-click', async () => {
+    renderItem()
+    fireEvent.contextMenu(screen.getByTestId('project-row'))
+    await screen.findByRole('menuitem', { name: 'Settings' })
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Settings', 'Rename', 'Export to Postman', 'Delete'])
+  })
+
+  it('Settings in the menu opens the project settings tab', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Settings' }))
+    expect(useUIStore.getState().openTabs.some((t) => t.type === 'project' && t.id === mockProject.id)).toBe(true)
+  })
+
+  it('Rename in the menu swaps the row for the rename input', async () => {
+    const user = userEvent.setup()
+    renderItem()
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+    expect(await screen.findByRole('textbox', { name: 'Project name' })).toBeInTheDocument()
+  })
+
+  it('Export in the menu downloads the project and toasts the file name', async () => {
+    const user = userEvent.setup()
+    vi.mocked(downloadPostmanExport).mockResolvedValue({ fileName: 'Alpha.postman_collection.json', endpointCount: 1, environmentNames: [] })
+    renderItem()
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Export to Postman' }))
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Exported Alpha.postman_collection.json'))
+    expect(vi.mocked(downloadPostmanExport)).toHaveBeenCalledWith(mockProject)
+  })
+
+  it('Delete in the right-click menu still asks first', async () => {
+    const { onDeleted } = renderItem()
+    fireEvent.contextMenu(screen.getByTestId('project-row'))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('heading', { name: `Delete project “${mockProject.name}”?` })).toBeInTheDocument()
+    expect(onDeleted).not.toHaveBeenCalled()
+  })
+
   // ── Delete — confirmation dialog with cascade counts ─────────────────────
 
+  async function openRowMenu(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+  }
+
   async function openDeleteDialog(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
     // Delete stays disabled until the counts are in.
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
@@ -377,17 +444,23 @@ describe('ProjectNavItem', () => {
     ).toBeInTheDocument()
   })
 
-  it('offers no Delete button to a member who is not the owner (the server would 404)', () => {
+  it('offers no Delete or Rename to a member who is not the owner (the server would 404)', async () => {
+    const user = userEvent.setup()
     renderItem({ project: { ...mockProject, my_role: 'backend', my_can_edit: true } })
-    expect(screen.queryByRole('button', { name: `Delete ${mockProject.name}` })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toBeInTheDocument()
+    await openRowMenu(user)
+    expect(await screen.findByRole('menuitem', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Export to Postman' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument()
   })
 
   it('keeps Delete disabled while the counts load', async () => {
     const user = userEvent.setup()
     server.use(http.get(`${API}/projects/${mockProject.id}/endpoints`, () => new Promise(() => undefined)))
     renderItem()
-    await user.click(screen.getByRole('button', { name: `Delete ${mockProject.name}` }))
+    await openRowMenu(user)
+    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeDisabled()
     expect(within(dialog).getByText('Counting what’s in this project…')).toBeInTheDocument()
@@ -408,7 +481,10 @@ describe('ProjectNavItem', () => {
   it('Cancel closes the dialog without deleting and returns focus to the row', async () => {
     const user = userEvent.setup()
     const { onDeleted } = renderItem()
-    screen.getByRole('button', { name: `Delete ${mockProject.name}` }).focus()
+    screen.getByRole('button', { name: `More actions for ${mockProject.name}` }).focus()
+    await user.keyboard('{Enter}')
+    const deleteItem = await screen.findByRole('menuitem', { name: 'Delete' })
+    deleteItem.focus()
     await user.keyboard('{Enter}')
     const dialog = await screen.findByRole('dialog')
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
