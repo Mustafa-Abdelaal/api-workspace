@@ -748,6 +748,24 @@ describe('URLBar', () => {
     expect(screen.getByRole('combobox', { name: 'Request URL' })).not.toHaveFocus()
   })
 
+  it('does not take focus when the bar mounts after Ctrl+L was pressed', () => {
+    seedDraft()
+    act(() => {
+      useUIStore.getState().triggerUrlBarFocus()
+    })
+    expect(useUIStore.getState().urlBarFocusTrigger).toBe(1)
+
+    renderBar()
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    expect(input).not.toHaveFocus()
+
+    act(() => {
+      useUIStore.getState().triggerUrlBarFocus()
+    })
+
+    expect(input).toHaveFocus()
+  })
+
   // ── Enter in the address field sends (UX-url-enter-no-send) ────────────────────
 
   it('calls onSend once when Enter is pressed in the address field', async () => {
@@ -757,6 +775,27 @@ describe('URLBar', () => {
 
     const input = screen.getByRole('combobox', { name: 'Request URL' })
     await user.click(input)
+    await user.keyboard('{Enter}')
+
+    expect(onSend).toHaveBeenCalledOnce()
+  })
+
+  it('closes the {{ hint on Enter without sending, and a second Enter sends', async () => {
+    const user = userEvent.setup()
+    seedDraft('')
+    const { onSend } = renderBar(false)
+
+    const input = screen.getByRole('combobox', { name: 'Request URL' })
+    await user.click(input)
+    await user.type(input, '{{{{') // userEvent escaping: {{ → {, so {{{{ → {{
+    await waitFor(() => expect(screen.getByText(/No variables defined yet/)).toBeInTheDocument())
+
+    await user.keyboard('{Enter}')
+
+    expect(onSend).not.toHaveBeenCalled()
+    expect(input).toHaveValue('{{')
+    await waitFor(() => expect(screen.queryByRole('listbox', { name: 'Variable suggestions' })).not.toBeInTheDocument())
+
     await user.keyboard('{Enter}')
 
     expect(onSend).toHaveBeenCalledOnce()

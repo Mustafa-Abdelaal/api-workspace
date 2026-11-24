@@ -337,6 +337,50 @@ describe('VariableInput', () => {
     expect(input).toHaveValue('{{baseUrl}}')
   })
 
+  it('closes the empty-variables hint on Enter without forwarding it', async () => {
+    const onKeyDown = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<ControlledInput suggestions={[]} onKeyDown={onKeyDown} />)
+    const input = screen.getByRole('combobox', { name: 'Test input' })
+
+    await user.type(input, '{{{{')
+    expect(screen.getByText(/No variables defined yet/)).toBeInTheDocument()
+    onKeyDown.mockClear()
+
+    await user.keyboard('{Enter}')
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(onKeyDown).not.toHaveBeenCalled()
+    expect(input).toHaveValue('{{')
+
+    await user.keyboard('{Enter}')
+
+    expect(onKeyDown).toHaveBeenCalledOnce()
+    expect(onKeyDown.mock.calls[0][0]).toMatchObject({ key: 'Enter' })
+  })
+
+  it('closes the no-match hint on Enter without forwarding it', async () => {
+    const onKeyDown = vi.fn()
+    const user = userEvent.setup()
+    renderWithProviders(<ControlledInput onKeyDown={onKeyDown} />)
+    const input = screen.getByRole('combobox', { name: 'Test input' })
+
+    await user.type(input, '{{{{zzzz')
+    expect(screen.getByText(/No variables match "zzzz"/)).toBeInTheDocument()
+    onKeyDown.mockClear()
+
+    await user.keyboard('{Enter}')
+
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
+    expect(onKeyDown).not.toHaveBeenCalled()
+    expect(input).toHaveValue('{{zzzz')
+
+    await user.keyboard('{Enter}')
+
+    expect(onKeyDown).toHaveBeenCalledOnce()
+    expect(onKeyDown.mock.calls[0][0]).toMatchObject({ key: 'Enter' })
+  })
+
   // ── Chip mode (opt-in) ───────────────────────────────────────────────────────
 
   describe('chips mode', () => {

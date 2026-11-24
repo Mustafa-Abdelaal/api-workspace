@@ -335,13 +335,18 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
   const suggestions = useAllVariableSuggestions(projectId)
   const varInputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
+  // The counter value this bar saw when it mounted — a bar that appears after Ctrl+L was
+  // pressed (a new tab, a note) must not grab focus on its own.
+  const seenFocusTrigger = useRef(urlBarFocusTrigger)
   const [focused, setFocused] = useState(false)
   const [previewRect, setPreviewRect] = useState<DOMRect | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
 
   // Ctrl/Cmd+L (global handler in WorkspacePage) bumps this token — focus straight to the URL bar.
+  // Only a bump seen while the bar is mounted focuses it; the counter value at mount is ignored.
   useEffect(() => {
-    if (urlBarFocusTrigger === 0) return
+    if (seenFocusTrigger.current === urlBarFocusTrigger) return
+    seenFocusTrigger.current = urlBarFocusTrigger
     varInputRef.current?.focus()
   }, [urlBarFocusTrigger])
 

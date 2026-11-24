@@ -556,7 +556,8 @@ interface UIState {
 
   /** One-shot tab id set by Search everywhere when it opens/activates a request tab —
    *  the URLBar whose tabId matches focuses and clears it. Ctrl/Cmd+L still uses
-   *  `triggerUrlBarFocus` (which focuses any open URLBar when its trigger changes). */
+   *  `triggerUrlBarFocus` (which focuses the URLBar that is mounted when the counter
+   *  changes; a bar that mounts later ignores the earlier bump). */
   pendingUrlBarFocusTabId: string | null
   setPendingUrlBarFocusTabId: (tabId: string | null) => void
 

@@ -63,7 +63,8 @@ export interface VariableInputProps {
   autoFocus?: boolean
   onFocus?: () => void
   onBlur?: () => void
-  /** Fires only when the autocomplete dropdown isn't consuming the keystroke (e.g. Enter-to-submit on a plain row). */
+  /** Fires only when the autocomplete dropdown isn't consuming the keystroke (e.g. Enter-to-submit on
+   *  a plain row). Enter is also swallowed while the option-less hint popup is open. */
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void
   'aria-label'?: string
   /** Ids of the text that describes the field, such as a note under its row. */
@@ -168,6 +169,15 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     }
 
     function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+      // An open popup with no option rows is only a hint ("No variables defined yet…",
+      // `No variables match "x"`) — there is nothing to select, so Enter closes it and
+      // stops there instead of reaching the field's own Enter action (e.g. Send).
+      if (dropdownOpen && flatItems.length === 0 && e.key === 'Enter') {
+        e.preventDefault()
+        setDropdownOpen(false)
+        return
+      }
+
       if (!dropdownOpen || flatItems.length === 0) {
         onKeyDown?.(e)
         return
