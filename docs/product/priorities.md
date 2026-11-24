@@ -105,11 +105,11 @@ Rows in the same group touch the same files and must be built one after the othe
 | 65 | SAKUGA-FX (a) | P3 | M | **Promoted 2026-11-24 by the owner.** Optional anime hit effects, off by default, a switch under Toggle theme; the engine, the switch and Send/Save effects in both worlds. Not 🎨-gated (owner preference 31). |
 | 66 | SAKUGA-FX (b) | P3 | M | **Promoted 2026-11-24.** Workflow run, toasts, checkboxes, theme switch effects. After 65. |
 | 67 | SAKUGA-FX (c) | P3 | M | **Promoted 2026-11-24.** The UI/UX audit and polish pass in light and dark the owner asked for. After 66; then push. |
-| 68 | POSTBOY-API-PROJECT | P2 | L | **Proposed 2026-11-24 by the owner; waits on "who sees it".** Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
-| 69 | SYNC-SENDER-KIT | P2 | M | **Proposed 2026-11-24** (product owner). Copy-ready push scripts per language on the Integrations tab. The other half of 68. |
-| 70 | SYNC-READINESS-REPORT | P2 | M | **Proposed 2026-11-24** (product owner). Counts of missing descriptions, examples and response shapes after a push (users.md pain theme 2; 3 of 120 PMS endpoints had a description). |
-| 71 | OFFICIAL-PROJECT-STARTER-WORKFLOWS | P3 | S–M | **Proposed 2026-11-24** (product owner). "Connect a backend" and "Check a spec" Workflows in the official project. After 68. |
-| 72 | SYNC-ERROR-EXAMPLES | P3 | M | **Proposed 2026-11-24** (product owner). 401/404/422 examples from a pushed contract; needs an ADR amendment (the importer reads only 2xx today). |
+| 68 | POSTBOY-API-PROJECT | P2 | L | **Promoted 2026-11-24** (every account a view-only member, admins edit). Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
+| 69 | SYNC-SENDER-KIT | P2 | M | **Proposed 2026-11-24, not approved:** the owner asked what the scripts do; waits on their answer. Copy-ready push scripts per language on the Integrations tab. The other half of 68. |
+| 70 | SYNC-READINESS-REPORT | P2 | M | **Promoted 2026-11-24.** Counts of missing descriptions, examples and response shapes after a push (users.md pain theme 2; 3 of 120 PMS endpoints had a description). |
+| 71 | OFFICIAL-PROJECT-STARTER-WORKFLOWS | P3 | S–M | **Promoted 2026-11-24.** "Connect a backend" and "Check a spec" Workflows in the official project. After 68. |
+| 72 | SYNC-ERROR-EXAMPLES | P3 | M | **Promoted 2026-11-24** (with its ADR amendment). 401/404/422 examples from a pushed contract; needs an ADR amendment (the importer reads only 2xx today). |
 
 ## Waiting on the owner
 

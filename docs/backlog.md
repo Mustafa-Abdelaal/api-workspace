@@ -1623,7 +1623,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
 
-Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT` waits on one owner answer (who sees the project). The four additions are proposed for the owner to approve one by one.
+Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` is not approved: the owner did not see what the scripts do, and it waits for their answer to the explanation.
 
 ### ⚑ SAKUGA-FX Optional anime-style hit effects ("Sakuga effects"), off by default, themed per world
 **Status:** ⚑ promoted 2026-11-24 by the owner. Not 🎨-gated: the owner asked the implementing agent to design it, ship it behind a default-off switch and push, and will judge it from real users' feedback afterwards (owner preference 31). **Level:** P3. **Size:** L, built as three slices in order (a, b, c below).
@@ -1653,7 +1653,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - *Known trap:* scripted keyboard and Select clicks in Playwright are unreliable (CLAUDE.md §9); time screenshots to land mid-effect (effects are short).
 
 ### POSTBOY-API-PROJECT An official "Postboy API" project: every Postboy endpoint, with notes and examples, kept current by Postboy syncing itself
-**Status:** proposed 2026-11-24 by the owner; one open question (who sees the project) before it is built. **Level:** P2. **Size:** L, two slices.
+**Status:** ⚑ promoted 2026-11-24; the owner chose the recommended visibility (*"go with your recommendation"*). **Level:** P2. **Size:** L, two slices.
 
 **The owner's words:** *"So I noticed postboy doesn't have official project for postboy endpoints themselves. We did integrate manually with other projects like WMS or PMS, but some projects I don't have the repo for also wants to integrate, some aren't even written with laravel, so for those I can just expose the sync endpoint and they can use it for their own projects to make custom commands or logic calling it. So I want Postboy's endpoints to be available as an official projects with full examples and notes and everything for all end points as we have full access to them!"*
 
@@ -1665,19 +1665,19 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - **What a reader gets:** folders by area (Auth, Projects, Endpoints, Environments, Workflows, Integrations …); every endpoint with its description, filled Form rows, a "From contract" example and its response shape; Project Default Auth set to log in through `POST /api/auth/login` with each member's own account (personal values, owner preference 8); the sync endpoint with a small sample `spec` and a `{{syncCode}}` personal Secret variable.
 - **Safety:** running a request in this project acts on the caller's real Postboy data, exactly like the UI does. Mark the production environment as production so the existing "confirm once per login before writes" guard applies (owner preference 11).
 
-**Open (for the owner):** who sees the project.
-- **Recommended: every account becomes a view-only member automatically** (added at invite or registration, and once for existing accounts). It uses the existing membership and "may edit this project" grain (ADR 025); admins edit; an owner can still remove someone.
-- Alternative: a normal project the admin owns and shares by hand (no code, but every new integrator must be added).
-- Alternative: a new "visible to everyone" project kind (a new permission concept, larger and riskier).
+**Decided 2026-11-24 (owner): who sees the project.**
+- **Chosen: every account becomes a view-only member automatically** (added at invite or registration, and once for existing accounts). It uses the existing membership and "may edit this project" grain (ADR 025); admins edit; an owner can still remove someone.
+- Not chosen: a normal project the admin owns and shares by hand; a new "visible to everyone" project kind.
 
-**Brief (partial; complete it once the open question is answered):**
+**Brief:**
+- *Visibility (decided):* each instance's official project is marked once (e.g. by its `postboy` integration or a config value naming the project), every existing account is added as a view-only member once, and every new account is added when it is created (invite or registration). Admins get edit rights. Membership is the existing kind, so the "may edit this project" grain (ADR 025) and the 404 hide-existence pattern do not change. This touches membership on account creation: reviewer required (permissions), and backend tests that a new account sees the project read-only and cannot edit it.
 - *Slice (a):* Scramble installed and configured; a feature test that every route in `routes/api.php` appears in the exported document, and that every operation has a non-empty description (so "full notes" stays true when someone adds an endpoint); the deploy step that exports and pushes; the project and its `postboy` integration created once (idempotently) on each Postboy instance. The deploy step is a CI pipeline change (CLAUDE.md §1a escalation 7): the owner's request covers it, name it in `Decisions:`.
 - *Slice (b):* descriptions and field examples on every controller method, Form Request and Resource, area by area, plus the project's Default Auth and the `syncCode` variable.
 - *Copy:* how PMS configures Scramble for its push (`~/Projects/pharmacy-management-system`, `composer.json` has `dedoc/scramble`); the wire contract in `docs/source-sync.md` §4.
 - *Traps:* Postboy reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so error examples need the addition `SYNC-ERROR-EXAMPLES` below; the sync route's own request body (`spec`) is a free-form object that Scramble will describe loosely, so give it a hand-written example; Postboy pushing to itself must not count against the 30-per-minute sync throttle in tests.
 
 ### SYNC-SENDER-KIT Copy-ready push snippets for any language on the Integrations tab
-**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P2. **Size:** M.
+**Status:** proposed 2026-11-24; **not approved** — the owner asked *"I don't get it, what do these scripts do?"* (2026-11-24). Explained in that session; waits for their answer. **Level:** P2. **Size:** M.
 **For:** the outside teams the owner described (no repo access, not on Laravel). **Pain:** the only working sender is a Laravel command in PMS; the push rules (dry run first, the 409 safety net, 401/422 handling) live in a markdown file in this repo.
 **Recommended shape:** on Project Settings → Integrations, beside the project code, a **Push from your pipeline** box with tabs **cURL · Node · Python · Go · GitHub Actions · Azure Pipelines**. Each snippet is filled with this Postboy's address and this integration's key (never the code itself; it reads `POSTBOY_SYNC_CODE` from the environment), does a dry run first, stops on `would_be_refused`, and exits non-zero on 401/422. A **Copy** button per tab. Sketch:
 
@@ -1698,7 +1698,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 **Why now:** it is the other half of `POSTBOY-API-PROJECT` (the project shows the endpoint; the kit gives the script). Not SDK code generation (a `PRODUCT.md` non-goal): these are fixed scripts that call one endpoint.
 
 ### SYNC-READINESS-REPORT After a push, show what the pushed contract is missing
-**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P2. **Size:** M.
+**Status:** ⚑ promoted 2026-11-24 by the owner. **Level:** P2. **Size:** M.
 **For:** backend developers of every sender; frontend, mobile and QA readers downstream. **Pain:** "synced endpoints must be ready to use" (`users.md` pain theme 2): when descriptions were first shown, only 3 of PMS's 120 endpoints had one (`UX-sync-endpoint-descriptions`). An outside team pushing its first spec has no way to see what its readers will miss.
 **Recommended shape:** on the Integrations tab, under the integration, one line per gap from the last shared push, each a short count with the list on hover or click (owner preference 23): *"41 endpoints have no description · 12 request fields have no example · 9 endpoints have no response shape"*, each linking to the endpoints. Sketch:
 
@@ -1708,14 +1708,14 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
      └ hover: GET /v1/customers, POST /v1/orders … (click to open)
 ```
 
-**Open:** whether the counts come from the stored contracts at view time (no new storage; ADR 028 forbids a run-history table) — recommended.
+**Decided 2026-11-24 (owner took the recommendations):** the counts come from the stored contracts at view time (no new storage; ADR 028 forbids a run-history table).
 
 ### SYNC-ERROR-EXAMPLES Read error responses (401, 404, 422) from a pushed contract as examples
-**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P3. **Size:** M. **Changes a settled decision:** today the importer reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so this needs an ADR amendment.
+**Status:** ⚑ promoted 2026-11-24 by the owner, including the ADR amendment it needs (write the amendment to `docs/decisions/` in the same slice; reviewer required, it changes a constraint document). **Level:** P3. **Size:** M. **Changes a settled decision:** today the importer reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so this needs an ADR amendment.
 **For:** frontend and mobile developers and QA. **Pain:** they need to know what a validation failure looks like before they hit one; "full examples" in the owner's request includes the failures.
 **Recommended shape:** a pushed 401, 404 and 422 response with an example becomes a read-only **From contract** example beside the success one, regenerated on every push like today's. For Postboy itself the examples come from the four test cases every endpoint already has (CLAUDE.md Rule 8: 2xx, 401, 404, 422).
 
 ### OFFICIAL-PROJECT-STARTER-WORKFLOWS Ready-made Workflows in the Postboy API project for the common integration jobs
-**Status:** proposed 2026-11-24 (product owner, for the owner to approve). **Level:** P3. **Size:** S–M. After `POSTBOY-API-PROJECT`.
+**Status:** ⚑ promoted 2026-11-24 by the owner. **Level:** P3. **Size:** S–M. After `POSTBOY-API-PROJECT`.
 **For:** an outside team setting up its first push; any member learning Workflows. **Pain:** connecting a backend today means reading `docs/integrations/source-sync-sender-changes.md` and doing the steps by hand.
 **Recommended shape:** two Workflows in the official project that a member runs with their own login: **Connect a backend** (create a project → add an integration → dry-run push of a tiny sample spec → real push → list the project's endpoints) and **Check a spec before pushing** (dry run only, the result's counts and `would_be_refused` as checks). They live in the team layer, so a sync never removes them. They double as a live demo of Workflows on real endpoints.
