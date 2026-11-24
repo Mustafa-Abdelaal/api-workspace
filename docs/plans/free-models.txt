@@ -20,11 +20,18 @@
 # attempt on one item without finishing (nemotron 3.5 super VL finished it in 22 min), and both free reviews
 # it got returned nothing usable (one took 21 min, one went silent for 10 min and was stopped). beam-free built
 # 3 items in 18-19 min each and gave the one useful free review (2 min).
+# 2026-11-24 (owner: "make sure it has our updated free models in global config"): the first five follow the
+# free agent list in ~/.config/offload/config.json (`agent_models.free`, benched 2026-11-23), in its order, except
+# opencode/big-pickle: its id has no -free suffix, so the runner's free-only guard refuses it. The
+# proven builders from the 2026-11-13 measurements follow as fallbacks. Dropped: opencode/glm-5.3-flash-free and
+# opencode/minimax-m3.1-flash-free, which `opencode models` no longer lists. The NVIDIA, Google and Groq models in
+# that config are direct API models for `offload ask`, not OpenCode agents, and none has a -free/:free id.
 
-opencode/beam-free
 opencode/deepseek-v4.1-flash-free
-opencode/glm-5.3-flash-free
+opencode/hy4-flash-free
+opencode/iceman-free
+opencode/beam-free
+openrouter/baidu/ernie-5.5-flash-preview:free
 openrouter/nvidia/nemotron-3.5-super-vl:free
 opencode/nemotron-3.5-super-vl-free
-opencode/minimax-m3.1-flash-free
 openrouter/nvidia/nemotron-3-ultra-550b-a55b:free
