@@ -41,10 +41,15 @@ final class ContractExamples
      */
     public function build(PlannedEndpoint $endpoint): array
     {
+        $samples = [];
+        foreach ($endpoint->queryParamDocs as $doc) {
+            $samples[$doc['key']] = $doc['sample'] ?? null;
+        }
         $queryParams = [];
         foreach ($endpoint->queryParams as $param) {
             if ($param['enabled']) {
-                $queryParams[$param['key']] = $param['value'];
+                // The row's own value (example or default) wins; else the generated sample, which only this example uses.
+                $queryParams[$param['key']] = $param['value'] !== '' ? $param['value'] : ($samples[$param['key']] ?? $param['value']);
             }
         }
         $request = [

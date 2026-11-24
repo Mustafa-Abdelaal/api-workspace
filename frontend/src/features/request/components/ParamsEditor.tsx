@@ -301,7 +301,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
               const enumNoteId = offEnum ? `${fieldNoteId(`${tabId}-query`, row.id)}-enum` : undefined
               const describedBy = [hintId, enumNoteId, noteId].filter(Boolean).join(' ') || undefined
               // The document's example, else its default, shows in an empty value.
-              const placeholder = doc?.example ? `e.g. ${doc.example}` : doc?.default_value ? `default: ${doc.default_value}` : 'value'
+              const placeholder = doc?.example ? `e.g. ${doc.example}` : doc?.default_value ? `default: ${doc.default_value}` : doc?.sample ? `sample: ${doc.sample}` : 'value'
               return (
               <div key={row.id} className="flex flex-col gap-0.5">
               <div className={cn('group/mark flex items-center gap-1', mark && CHANGED_ROW_CLASS)} title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}>

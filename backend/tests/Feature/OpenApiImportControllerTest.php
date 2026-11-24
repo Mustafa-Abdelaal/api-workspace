@@ -194,7 +194,7 @@ class OpenApiImportControllerTest extends TestCase
         $index = Endpoint::where('source_key', 'GET /{}/api/v1/customers')->firstOrFail();
         // MySQL's JSON re-sorts the stored keys; the Resource rebuilds them in contract order.
         $this->assertEquals(
-            [['key' => 'status', 'description' => 'Customer status', 'type' => 'enum', 'required' => false, 'enum_values' => ['active', 'blocked'], 'enum_labels' => null, 'example' => null, 'default_value' => null]],
+            [['key' => 'status', 'description' => 'Customer status', 'type' => 'enum', 'required' => false, 'enum_values' => ['active', 'blocked'], 'enum_labels' => null, 'example' => null, 'default_value' => null, 'sample' => null]],
             $index->query_param_docs,
         );
 

@@ -774,7 +774,7 @@ final class OpenApiMapper
      * description and example win over its schema's. A list's allowed values are its items' enum, so
      * each `status[]` row picks from them.
      *
-     * @return array{key: string, description: ?string, type: string, required: bool, enum_values: list<string>|null, enum_labels: list<string|null>|null, example: ?string, default_value: ?string}
+     * @return array{key: string, description: ?string, type: string, required: bool, enum_values: list<string>|null, enum_labels: list<string|null>|null, example: ?string, default_value: ?string, sample: ?string}
      */
     private function queryParamDoc(array $parameter, array $schema): array
     {
@@ -806,6 +806,8 @@ final class OpenApiMapper
             'enum_labels' => $enumLabels,
             'example' => $field->example,
             'default_value' => $field->defaultValue,
+            // Generated like a body field's sample, only when the document gives no example or default.
+            'sample' => $field->sampleValue,
         ];
     }
 

@@ -351,6 +351,17 @@ describe('ParamsEditor — what the document says about each param (UX-run-query
     expect(screen.getByPlaceholderText('default: 15')).toBeInTheDocument()
   })
 
+  it('shows the generated sample of a required param as a muted placeholder, never as its value', () => {
+    const endpoint: Endpoint = {
+      ...synced,
+      query_params: [{ key: 'limit', value: '', enabled: true }],
+      query_param_docs: [{ ...doc, key: 'limit', type: 'integer', required: true, sample: '15' }],
+    }
+    seedDraft('/orders?limit=')
+    renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
+    expect(screen.getByPlaceholderText('sample: 15')).toHaveValue('')
+  })
+
   it('picks an enum param’s value from its allowed values, labelled', async () => {
     const user = userEvent.setup()
     seedDraft('/orders?status=')

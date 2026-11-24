@@ -54,6 +54,7 @@ class EndpointResource extends JsonResource
                 'enum_labels' => $doc['enum_labels'] ?? null,
                 'example' => $doc['example'] ?? null,
                 'default_value' => $doc['default_value'] ?? null,
+                'sample' => $doc['sample'] ?? null,
             ], $queryParamDocs),
             'headers' => $this->headers,
             'path_params' => $this->path_params,

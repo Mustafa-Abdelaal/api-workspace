@@ -829,11 +829,11 @@ class OpenApiMapperTest extends TestCase
         ]]], ['Kind' => ['type' => 'integer', 'enum' => [1, null, 2], 'x-enum-varnames' => ['Drug', 'None', 'Device']]]);
 
         $this->assertSame([
-            ['key' => 'status', 'description' => 'Filter by status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid'], 'enum_labels' => ['Waiting', 'Paid in full'], 'example' => 'paid', 'default_value' => null],
+            ['key' => 'status', 'description' => 'Filter by status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid'], 'enum_labels' => ['Waiting', 'Paid in full'], 'example' => 'paid', 'default_value' => null, 'sample' => null],
             // A list picks from its items' allowed values; a `null` entry is dropped with its label.
-            ['key' => 'types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => ['Drug', 'Device'], 'example' => null, 'default_value' => null],
+            ['key' => 'types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => ['Drug', 'Device'], 'example' => null, 'default_value' => null, 'sample' => null],
             // Constraints with no column of their own read as the description, like a request field's.
-            ['key' => 'since', 'description' => 'format: date', 'type' => 'string', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => null],
+            ['key' => 'since', 'description' => 'format: date', 'type' => 'string', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => null, 'sample' => '2026-01-15'],
         ], $plan->endpoints[0]->queryParamDocs);
     }
 }

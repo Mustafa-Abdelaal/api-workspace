@@ -949,9 +949,9 @@ class IntegrationSyncControllerTest extends TestCase
 
         $orders = $this->endpoint('GET /api/orders');
         $docs = [
-            ['key' => 'status', 'description' => 'Order status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid', 'cancelled'], 'enum_labels' => ['Pending', 'Paid', 'Cancelled'], 'example' => null, 'default_value' => null],
-            ['key' => 'item_types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => null, 'example' => null, 'default_value' => null],
-            ['key' => 'per_page', 'description' => null, 'type' => 'integer', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => '15'],
+            ['key' => 'status', 'description' => 'Order status', 'type' => 'enum', 'required' => true, 'enum_values' => ['pending', 'paid', 'cancelled'], 'enum_labels' => ['Pending', 'Paid', 'Cancelled'], 'example' => null, 'default_value' => null, 'sample' => null],
+            ['key' => 'item_types[]', 'description' => null, 'type' => 'array', 'required' => false, 'enum_values' => ['1', '2'], 'enum_labels' => null, 'example' => null, 'default_value' => null, 'sample' => null],
+            ['key' => 'per_page', 'description' => null, 'type' => 'integer', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => '15', 'sample' => null],
         ];
         $owner = User::findOrFail($this->project->created_by);
         $this->actingAs($owner)->getJson("/api/endpoints/{$orders->id}")
@@ -976,6 +976,24 @@ class IntegrationSyncControllerTest extends TestCase
         unset($paths['/api/orders']['get']['parameters'][0]['description']);
         $this->push(['override' => false, 'spec' => $this->spec($paths)])->assertStatus(200);
         $this->assertNull($orders->fresh()->query_param_docs[0]['description']);
+    }
+
+    public function test_a_query_param_without_an_example_or_default_exposes_its_generated_sample(): void
+    {
+        $paths = ['/api/orders' => ['get' => [
+            'parameters' => [['name' => 'page_size', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'integer']]],
+            'responses' => ['204' => ['description' => '']],
+        ]]];
+        $this->push(['spec' => $this->spec($paths)])->assertStatus(200);
+
+        $orders = $this->endpoint('GET /api/orders');
+        $owner = User::findOrFail($this->project->created_by);
+        $this->actingAs($owner)->getJson("/api/endpoints/{$orders->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('data.query_param_docs.0.key', 'page_size')
+            ->assertJsonPath('data.query_param_docs.0.sample', '15')
+            // The row itself stays empty: the sample is only a placeholder.
+            ->assertJsonPath('data.query_params', [['key' => 'page_size', 'value' => '', 'enabled' => true]]);
     }
 
     public function test_query_param_docs_fill_in_on_a_push_whose_contract_did_not_change(): void

@@ -26,6 +26,8 @@ export interface QueryParamDoc {
   enum_labels: (string | null)[] | null
   example: string | null
   default_value: string | null
+  /** A generated value for a param the document gives no example or default; a placeholder only. */
+  sample?: string | null
 }
 
 export interface EndpointHeaderRow {
