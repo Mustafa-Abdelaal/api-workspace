@@ -12,6 +12,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { resetLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
+import { ANIME_EFFECTS_KEY, readAnimeEffects, writeAnimeEffects } from '@/lib/sakuga/setting'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
@@ -503,6 +504,9 @@ interface UIState {
 
   theme: 'dark' | 'light'
   toggleTheme: () => void
+
+  animeEffects: boolean
+  setAnimeEffects: (on: boolean) => void
 
   /** Ephemeral variable overrides — highest resolver priority, never persisted. */
   sessionOverrides: Record<string, string>
@@ -1197,6 +1201,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       document.documentElement.classList.toggle('dark', next === 'dark')
       return { theme: next }
     })
+  },
+
+  animeEffects: readAnimeEffects(),
+  setAnimeEffects: (on) => {
+    writeAnimeEffects(on)
+    set({ animeEffects: on })
   },
 
   sessionOverrides: {},
@@ -2621,6 +2631,7 @@ export function resetUIStore() {
   localStorage.removeItem(ACTIVE_ENV_KEY)
   writeNoEnvironmentProjects([])
   localStorage.removeItem('theme')
+  localStorage.removeItem(ANIME_EFFECTS_KEY)
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('responseSideMenuWidth')
@@ -2704,6 +2715,7 @@ export function resetUIStore() {
     fieldManagerResourceId: null,
     fieldManagerHighlightFieldName: null,
     theme: 'dark',
+    animeEffects: false,
     sessionOverrides: {},
     variablesPanelWidth: 340,
     sidebarWidth: 256,
