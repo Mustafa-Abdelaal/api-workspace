@@ -1,7 +1,9 @@
+import { useRef } from 'react'
 import { Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { stopEffects } from '@/lib/sakuga'
+import { useThemeEffect } from '@/lib/sakuga/useThemeEffect'
 import { useUIStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -11,6 +13,8 @@ export function AnimeEffectsToggle() {
   const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
   const prefersReducedMotion = usePrefersReducedMotion()
   const on = animeEffects && !prefersReducedMotion
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  useThemeEffect(buttonRef)
 
   // The title only reaches mouse users; the same text is repeated in an sr-only span
   // pointed at by the button's aria-describedby so keyboard and screen-reader users get it
@@ -23,6 +27,7 @@ export function AnimeEffectsToggle() {
     <span title={description} className="flex">
       <span id="anime-effects-description" className="sr-only">{description}</span>
       <Button
+        ref={buttonRef}
         variant="ghost"
         size="sm"
         className={cn(

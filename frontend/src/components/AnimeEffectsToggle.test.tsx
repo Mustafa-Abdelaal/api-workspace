@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AnimeEffectsToggle } from './AnimeEffectsToggle'
-import { stopEffects } from '@/lib/sakuga'
+import { playEffect, stopEffects } from '@/lib/sakuga'
 import { useUIStore } from '@/lib/store'
 
 vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
@@ -15,6 +15,7 @@ describe('AnimeEffectsToggle', () => {
     useUIStore.setState({ animeEffects: false })
     localStorage.clear()
     vi.mocked(stopEffects).mockClear()
+    vi.mocked(playEffect).mockClear()
   })
 
   afterEach(() => {
@@ -74,5 +75,16 @@ describe('AnimeEffectsToggle', () => {
     fireEvent.click(button)
     expect(useUIStore.getState().animeEffects).toBe(true)
     expect(stopEffects).not.toHaveBeenCalled()
+  })
+
+  it('plays the theme effect when the theme changes, not on mount', () => {
+    useUIStore.setState({ theme: 'light' })
+    render(<AnimeEffectsToggle />)
+    expect(playEffect).not.toHaveBeenCalled()
+
+    act(() => useUIStore.getState().toggleTheme())
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(screen.getByRole('button', { name: 'Anime effects' }), 'theme')
   })
 })

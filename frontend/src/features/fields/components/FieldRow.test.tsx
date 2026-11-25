@@ -1,8 +1,15 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { FieldRow } from './FieldRow'
+import { playEffect } from '@/lib/sakuga'
 import type { Field } from '@/types/field'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()) }))
+
+beforeEach(() => {
+  vi.mocked(playEffect).mockClear()
+})
 
 const mockField: Field = {
   id: 'field-1',
@@ -351,3 +358,44 @@ describe('FieldRow — array/object not yet implemented', () => {
 })
 
 // NewFieldRow's own tests live in NewFieldRow.test.tsx.
+
+describe('FieldRow — field rules tick effect', () => {
+  it('ticking Required plays the tick effect, unticking plays nothing', async () => {
+    const user = userEvent.setup()
+    render(
+      <FieldRow side="request"
+        field={{ ...mockField, required: false }}
+        canEdit
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+
+    const required = screen.getByRole('checkbox', { name: 'Required' })
+    await user.click(required)
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(required, 'tick')
+
+    await user.click(required)
+    expect(playEffect).toHaveBeenCalledTimes(1)
+  })
+
+  it('ticking Required via its text label plays the tick effect', async () => {
+    const user = userEvent.setup()
+    render(
+      <FieldRow side="request"
+        field={{ ...mockField, required: false }}
+        canEdit
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: /edit field email/i }))
+
+    const required = screen.getByRole('checkbox', { name: 'Required' })
+    await user.click(screen.getByText('Required'))
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(required, 'tick')
+  })
+})

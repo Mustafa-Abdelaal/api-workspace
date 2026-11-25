@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockUser } from '@/test/handlers'
-import { stopEffects } from '@/lib/sakuga'
+import { stopEffects, playEffect } from '@/lib/sakuga'
 import { TopBar } from './TopBar'
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
@@ -30,6 +30,7 @@ describe('TopBar Anime effects', () => {
     resetUIStore()
     useAuthStore.setState({ token: 'test-token', user: mockUser })
     vi.mocked(stopEffects).mockClear()
+    vi.mocked(playEffect).mockClear()
   })
 
   afterEach(() => {
@@ -95,5 +96,17 @@ describe('TopBar Anime effects', () => {
 
     fireEvent.click(item)
     expect(useUIStore.getState().animeEffects).toBe(false)
+  })
+
+  it('plays the theme effect at the account-menu trigger when the theme is toggled', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+
+    await user.click(screen.getByRole('menuitem', { name: 'Toggle theme' }))
+
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(trigger, 'theme')
   })
 })

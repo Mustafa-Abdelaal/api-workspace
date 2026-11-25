@@ -27,6 +27,7 @@ import {
   AlertDialogCancel,
 } from '@/components/ui/alert-dialog'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
+import { playEffect } from '@/lib/sakuga'
 import type { Field, FieldType, UpdateFieldPayload } from '@/types/field'
 import type { FieldEnvironmentNote } from '@/lib/sourceFieldDiff'
 import {
@@ -70,6 +71,8 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
   const [form, setForm] = useState<FieldForm>(() => defaultForm(field))
   const rowRef = useRef<HTMLDivElement>(null)
   const editButtonRef = useRef<HTMLButtonElement>(null)
+  const requiredRef = useRef<HTMLButtonElement>(null)
+  const nullableRef = useRef<HTMLButtonElement>(null)
   // Save/Cancel unmount the editor; hand focus back to the row's Edit button, not <body>.
   useFocusOnClose(isEditing, editButtonRef)
 
@@ -102,6 +105,17 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
   function handleCancel() {
     setForm(defaultForm(field))
     setIsEditing(false)
+  }
+
+  // One path for both the checkbox and its text label, so a tick plays on either (FR1).
+  function setRequired(next: boolean) {
+    setForm((s) => ({ ...s, required: next }))
+    if (next) void playEffect(requiredRef.current, 'tick')
+  }
+
+  function setNullable(next: boolean) {
+    setForm((s) => ({ ...s, nullable: next }))
+    if (next) void playEffect(nullableRef.current, 'tick')
   }
 
   if (!isEditing) {
@@ -249,30 +263,32 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
         </Select>
         <div className="flex items-center gap-1">
           <Checkbox
+            ref={requiredRef}
             aria-labelledby={`req-${field.id}-label`}
             checked={form.required}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, required: v as boolean }))}
+            onCheckedChange={(v) => setRequired(v as boolean)}
             disabled={isPending}
           />
           <Label
             id={`req-${field.id}-label`}
             className="text-xs cursor-pointer"
-            onClick={() => setForm((s) => ({ ...s, required: !s.required }))}
+            onClick={() => setRequired(!form.required)}
           >
             Required
           </Label>
         </div>
         <div className="flex items-center gap-1">
           <Checkbox
+            ref={nullableRef}
             aria-labelledby={`null-${field.id}-label`}
             checked={form.nullable}
-            onCheckedChange={(v) => setForm((s) => ({ ...s, nullable: v as boolean }))}
+            onCheckedChange={(v) => setNullable(v as boolean)}
             disabled={isPending}
           />
           <Label
             id={`null-${field.id}-label`}
             className="text-xs cursor-pointer"
-            onClick={() => setForm((s) => ({ ...s, nullable: !s.nullable }))}
+            onClick={() => setNullable(!form.nullable)}
           >
             Nullable
           </Label>

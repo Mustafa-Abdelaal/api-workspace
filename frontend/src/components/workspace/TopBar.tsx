@@ -38,6 +38,7 @@ import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
 import { stopEffects } from '@/lib/sakuga'
+import { useThemeEffect } from '@/lib/sakuga/useThemeEffect'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
@@ -72,6 +73,11 @@ export function TopBar() {
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const [pulseEnvPicker, setPulseEnvPicker] = useState(false)
+
+  // The theme effect anchors on the account-menu trigger (the avatar button), which stays on
+  // screen after the menu closes; one mount here covers the menu item, the palette and the shortcut.
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
+  useThemeEffect(accountTriggerRef)
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
@@ -487,6 +493,7 @@ export function TopBar() {
           {user && (
             <DropdownMenu>
               <DropdownMenuTrigger
+                ref={accountTriggerRef}
                 disabled={isPending}
                 className="h-6 px-1 flex items-center gap-0.5 rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
                 aria-label={isPending ? 'Logging out…' : 'Account menu'}

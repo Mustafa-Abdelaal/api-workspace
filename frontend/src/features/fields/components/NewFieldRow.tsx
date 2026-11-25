@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -11,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FIELD_TYPES, NESTED_FIELD_TYPES } from '@/lib/constants'
+import { playEffect } from '@/lib/sakuga'
 import { FIELD_DESCRIPTION_MAX, fieldEditorKeys, type FieldForm } from './fieldFormUtils'
 import type { FieldType } from '@/types/field'
 
@@ -34,6 +36,19 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, onSubmit, isPendi
   const editorKeys = fieldEditorKeys(() => { if (form.name.trim() && !isPending) onSubmit() }, onRemove)
   const reqLabelId = `new-field-req-label-${rowId}`
   const nullLabelId = `new-field-null-label-${rowId}`
+  const requiredRef = useRef<HTMLButtonElement>(null)
+  const nullableRef = useRef<HTMLButtonElement>(null)
+
+  // One path for both the checkbox and its text label, so a tick plays on either (FR1).
+  function setRequired(next: boolean) {
+    onChange({ required: next })
+    if (next) void playEffect(requiredRef.current, 'tick')
+  }
+
+  function setNullable(next: boolean) {
+    onChange({ nullable: next })
+    if (next) void playEffect(nullableRef.current, 'tick')
+  }
 
   return (
     <div
@@ -72,30 +87,32 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, onSubmit, isPendi
         </Select>
         <div className="flex items-center gap-1">
           <Checkbox
+            ref={requiredRef}
             aria-labelledby={reqLabelId}
             checked={form.required}
-            onCheckedChange={(v) => onChange({ required: v as boolean })}
+            onCheckedChange={(v) => setRequired(v as boolean)}
             disabled={isPending}
           />
           <Label
             id={reqLabelId}
             className="text-xs cursor-pointer"
-            onClick={() => onChange({ required: !form.required })}
+            onClick={() => setRequired(!form.required)}
           >
             Required
           </Label>
         </div>
         <div className="flex items-center gap-1">
           <Checkbox
+            ref={nullableRef}
             aria-labelledby={nullLabelId}
             checked={form.nullable}
-            onCheckedChange={(v) => onChange({ nullable: v as boolean })}
+            onCheckedChange={(v) => setNullable(v as boolean)}
             disabled={isPending}
           />
           <Label
             id={nullLabelId}
             className="text-xs cursor-pointer"
-            onClick={() => onChange({ nullable: !form.nullable })}
+            onClick={() => setNullable(!form.nullable)}
           >
             Nullable
           </Label>

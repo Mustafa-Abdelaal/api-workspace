@@ -1,8 +1,15 @@
-import { describe, it, expect, vi } from 'vitest'
+import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { NewFieldRow } from './NewFieldRow'
+import { playEffect } from '@/lib/sakuga'
 import { defaultForm } from './fieldFormUtils'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()) }))
+
+beforeEach(() => {
+  vi.mocked(playEffect).mockClear()
+})
 
 describe('NewFieldRow — array/object not yet implemented', () => {
   it('does not list array or object as selectable types', async () => {
@@ -66,6 +73,30 @@ describe('NewFieldRow — required/nullable checkboxes', () => {
 
     const checkboxes = screen.getAllByRole('checkbox', { name: 'Required' })
     expect(checkboxes).toHaveLength(2)
+  })
+})
+
+describe('NewFieldRow — field rules tick effect', () => {
+  it('ticking Nullable plays the tick effect', async () => {
+    const user = userEvent.setup()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />)
+
+    const nullable = screen.getByRole('checkbox', { name: 'Nullable' })
+    await user.click(nullable)
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(nullable, 'tick')
+  })
+
+  it('ticking Required via its text label plays the tick effect', async () => {
+    const user = userEvent.setup()
+    render(<NewFieldRow rowId="r1" form={defaultForm()} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />)
+
+    const required = screen.getByRole('checkbox', { name: 'Required' })
+    await user.click(screen.getByText('Required'))
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(required, 'tick')
   })
 })
 
