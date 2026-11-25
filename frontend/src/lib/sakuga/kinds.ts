@@ -10,7 +10,16 @@ export type World = 'wanderer' | 'duelist'
 
 export type Shape = 'puff' | 'stroke' | 'shard' | 'spark' | 'scan' | 'text'
 
-export type EffectKind = 'send-ok' | 'send-fail' | 'save'
+export type EffectKind =
+  | 'send-ok'
+  | 'send-fail'
+  | 'save'
+  | 'run-pass'
+  | 'run-fail'
+  | 'run-charge'
+  | 'toast'
+  | 'tick'
+  | 'theme'
 
 export interface Particle {
   /** Start point, in viewport px. */
@@ -54,13 +63,20 @@ interface DuelistPalette {
   trim: string
 }
 
-const SOUND: Record<EffectKind, string> = {
+/** Kinds fired often (charge, toast, tick) letter nothing; one entry per kind that does. */
+const SOUND: Partial<Record<EffectKind, string>> = {
   'send-ok': 'ドン!',
   'send-fail': 'バキッ!',
   save: 'カチッ',
+  'run-pass': 'ズバッ!',
+  'run-fail': 'ガシャン!',
+  theme: 'シュン!',
 }
 
 const LETTERING_LIFE = 380
+/** `run-charge` gathers from this radius onto its target over this life (power gathering). */
+const CHARGE_RADIUS = 32
+const CHARGE_LIFE = 240
 /** Wanderer draws on twos; Duelist is smooth. */
 const WANDERER_HOLD = 40
 const DUELIST_HOLD = 0
@@ -146,6 +162,29 @@ function lettering(
   })
 }
 
+/**
+ * A particle that starts `radius` px out from (x, y) and lands exactly on it at the end of its
+ * `life`: the inward-pointing counterpart of `heading()`.
+ */
+function converge(
+  shape: Shape,
+  x: number,
+  y: number,
+  colour: string,
+  hold: number,
+  radius: number,
+  life: number,
+): Particle {
+  const angle = random(0, Math.PI * 2)
+  return particle(shape, x + Math.cos(angle) * radius, y + Math.sin(angle) * radius, colour, hold, {
+    vx: (-Math.cos(angle) * radius) / life,
+    vy: (-Math.sin(angle) * radius) / life,
+    angle: angle + Math.PI,
+    life,
+    size: random(4, 7),
+  })
+}
+
 function wandererSpawn(
   kind: EffectKind,
   palette: WandererPalette,
@@ -157,14 +196,24 @@ function wandererSpawn(
   const add = (count: number, make: (index: number) => Particle) => {
     for (let i = 0; i < count; i++) particles.push(make(i))
   }
-  const puff = (colour: string) =>
+  const puff = (colour: string, extra: Partial<Particle> = {}) =>
     particle('puff', x, y, colour, hold, {
       ...heading(0.05, 0.12),
       gravity: -0.0002,
       life: 380,
+      ...extra,
     })
-  const stroke = (colour: string, speedMin: number, speedMax: number) =>
-    particle('stroke', x, y, colour, hold, { ...heading(speedMin, speedMax), size: random(6, 10) })
+  const stroke = (
+    colour: string,
+    speedMin: number,
+    speedMax: number,
+    extra: Partial<Particle> = {},
+  ) =>
+    particle('stroke', x, y, colour, hold, {
+      ...heading(speedMin, speedMax),
+      size: random(6, 10),
+      ...extra,
+    })
 
   if (kind === 'send-ok') {
     add(10, () => stroke(palette.accent, 0.2, 0.4))
@@ -172,14 +221,39 @@ function wandererSpawn(
   } else if (kind === 'send-fail') {
     add(14, () => stroke(palette.danger, 0.3, 0.5))
     add(10, () => puff(palette.deepDust))
+  } else if (kind === 'run-pass') {
+    add(14, () => stroke(palette.accent, 0.25, 0.45))
+    add(10, () => puff(palette.dust))
+  } else if (kind === 'run-fail') {
+    add(16, () => stroke(palette.danger, 0.3, 0.55))
+    add(12, () => puff(palette.deepDust))
+  } else if (kind === 'run-charge') {
+    add(8, () => converge('stroke', x, y, palette.dust, hold, CHARGE_RADIUS, CHARGE_LIFE))
+  } else if (kind === 'toast') {
+    add(6, () =>
+      puff(palette.deepDust, {
+        vx: random(0.06, 0.12) * (Math.random() < 0.5 ? -1 : 1),
+        vy: random(-0.02, 0),
+        gravity: -0.0001,
+        life: 320,
+      }),
+    )
+  } else if (kind === 'tick') {
+    add(4, () => stroke(palette.accent, 0.12, 0.2, { size: random(4, 6), life: 220 }))
+    add(1, () => puff(palette.dust))
+  } else if (kind === 'theme') {
+    add(12, () => puff(palette.dust))
+    add(8, () => stroke(palette.accent, 0.2, 0.4))
   } else {
     add(6, () => puff(palette.dust))
     add(4, () => stroke(palette.accent, 0.15, 0.25))
   }
 
-  particles.push(
-    lettering(kind, x, y, palette.ink, hold, { angle: -0.14, outline: palette.background }),
-  )
+  if (SOUND[kind]) {
+    particles.push(
+      lettering(kind, x, y, palette.ink, hold, { angle: -0.14, outline: palette.background }),
+    )
+  }
   return particles
 }
 
@@ -189,18 +263,28 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
   const add = (count: number, make: (index: number) => Particle) => {
     for (let i = 0; i < count; i++) particles.push(make(i))
   }
-  const shard = (colour: string, speedMin: number, speedMax: number) =>
-    particle('shard', x, y, colour, hold, { ...heading(speedMin, speedMax), size: random(3, 6) })
-  const spark = () =>
+  const shard = (
+    colour: string,
+    speedMin: number,
+    speedMax: number,
+    extra: Partial<Particle> = {},
+  ) =>
+    particle('shard', x, y, colour, hold, {
+      ...heading(speedMin, speedMax),
+      size: random(3, 6),
+      ...extra,
+    })
+  const spark = (extra: Partial<Particle> = {}) =>
     particle('spark', x, y, palette.trim, hold, {
       ...heading(0.1, 0.3),
       life: 260,
       size: random(1.5, 2.5),
+      ...extra,
     })
 
   if (kind === 'send-ok') {
     add(14, () => shard(palette.accent, 0.25, 0.45))
-    add(8, spark)
+    add(8, () => spark())
   } else if (kind === 'send-fail') {
     add(16, () => shard(palette.danger, 0.35, 0.55))
     add(4, (index) =>
@@ -210,12 +294,50 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
         size: 140,
       }),
     )
+  } else if (kind === 'run-pass') {
+    add(16, () => shard(palette.accent, 0.25, 0.45))
+    add(10, () => spark())
+  } else if (kind === 'run-fail') {
+    add(18, () => shard(palette.danger, 0.35, 0.55))
+    add(4, (index) =>
+      particle('scan', x, y, palette.accent, hold, {
+        y0: y + (index % 2 === 0 ? 16 : -16),
+        life: 160,
+        size: 140,
+      }),
+    )
+  } else if (kind === 'run-charge') {
+    add(8, () => converge('shard', x, y, palette.accent, hold, CHARGE_RADIUS, CHARGE_LIFE))
+  } else if (kind === 'toast') {
+    add(2, (index) =>
+      particle('scan', x, y, palette.accent, hold, {
+        y0: y + (index === 0 ? 10 : -10),
+        life: 160,
+        size: 90,
+      }),
+    )
+    add(4, () => spark({ life: 220 }))
+  } else if (kind === 'tick') {
+    add(4, () => shard(palette.accent, 0.12, 0.2, { size: random(2, 4), life: 220 }))
+    add(1, () => spark())
+  } else if (kind === 'theme') {
+    add(3, (index) =>
+      particle('scan', x, y, palette.accent, hold, {
+        y0: y + (index - 1) * 24,
+        life: 200,
+        size: 220,
+      }),
+    )
+    add(10, () => shard(palette.accent, 0.2, 0.4))
+    add(6, () => spark())
   } else {
     add(8, () => shard(palette.accent, 0.15, 0.3))
-    add(6, spark)
+    add(6, () => spark())
   }
 
-  particles.push(lettering(kind, x, y, palette.ink, hold, { angle: 0, glow: palette.accent }))
+  if (SOUND[kind]) {
+    particles.push(lettering(kind, x, y, palette.ink, hold, { angle: 0, glow: palette.accent }))
+  }
   return particles
 }
 

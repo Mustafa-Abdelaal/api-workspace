@@ -183,4 +183,31 @@ describe('sakuga settings and playEffect', () => {
     expect(ok.className).not.toContain('card-shake')
     expect(saved.className).not.toContain('card-shake')
   })
+
+  it('a failed run shakes its target; run-pass, run-charge, toast, tick and theme do not', async () => {
+    store.useUIStore.getState().setAnimeEffects(true)
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+
+    const failed = document.createElement('button')
+    const passed = document.createElement('button')
+    const charging = document.createElement('button')
+    const toast = document.createElement('button')
+    const tick = document.createElement('button')
+    const theme = document.createElement('button')
+    document.body.append(failed, passed, charging, toast, tick, theme)
+
+    await sakuga.playEffect(failed, 'run-fail')
+    await sakuga.playEffect(passed, 'run-pass')
+    await sakuga.playEffect(charging, 'run-charge')
+    await sakuga.playEffect(toast, 'toast')
+    await sakuga.playEffect(tick, 'tick')
+    await sakuga.playEffect(theme, 'theme')
+
+    expect(failed.className).toContain('card-shake')
+    expect(passed.className).not.toContain('card-shake')
+    expect(charging.className).not.toContain('card-shake')
+    expect(toast.className).not.toContain('card-shake')
+    expect(tick.className).not.toContain('card-shake')
+    expect(theme.className).not.toContain('card-shake')
+  })
 })
