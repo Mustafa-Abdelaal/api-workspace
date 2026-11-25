@@ -1326,7 +1326,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-token-refresh-readonly | P2 | S | QA | A member who can't edit sees the automation summary but has no *Refresh Token* / "Log in now"; it would write to their own override (WF-ANY-01). **Superseded 2026-10-26 by ADR 039's switcher (Log in again for every member).** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-move-dialog-extra-step | P3 | S | Power | Move to… dialogs (endpoint and folder) need a click on *Select folder* before picking; open the list with the dialog, name the target in the "Moved" toasts, show the New folder icon in the empty-state copy. **Shipped 2026-11-12.** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-token-pointer-when-configured | P3 | S | Both | The Extractions pointer says "use Login Token Automation" even when it's already set up for this environment; say "already logs in for {{token}} here". | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
-| UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. **Shipped 2026-11-13** with the description, or creation time when no distinct description; the owner's name needs an API field (`UX-sidebar-same-name-owner-hint`). | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
+| UX-sidebar-same-name-projects | P3 | S | Both | Two projects named "Bookshop" look and read identical in the sidebar; append the owner or description when names collide. **Shipped 2026-11-13** with the description, or creation time when no distinct description; the owner's name needs an API field (`UX-sidebar-same-name-owner-hint`). The owner's name shipped 2026-11-25 (`65829ac0`, `owner_name` on the project resource) as the first choice when every owner differs. | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 | UX-export-help-wall | P3 | S | Beginner | Settings → Overview → Export: ~420 characters of edge cases under one checkbox; one line per option, details behind a disclosure. **Shipped 2026-11-13.** | [report](audits/2026-10-22-ux-audit-fix/findings.md) |
 
 ### UX-sync-enrich-unmatched-step Bring the unmatched Postman requests in as hand-made endpoints in a second step
@@ -1448,6 +1448,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: `VariableInput.tsx`, `URLBar.tsx`. Tests: Enter with the hint open does not send.
 
 ### UX-sidebar-same-name-owner-hint Show the owner's name as the hint for same-named projects
+**SHIPPED 2026-11-25** (`65829ac0`): when every same-named project has a different owner, the grey hint is the owner (**Bookshop by Sara Ali**), also in the tooltip and screen-reader name; otherwise the description, then the creation time, as before. The project resource gained `owner_name` (additive).
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-13. **Found:** by the Opus review of `UX-sidebar-same-name-projects`. **Level:** P3. **Size:** S.
 **Problem:** same-named projects in the sidebar are told apart by description or creation time. The audit that raised `UX-sidebar-same-name-projects` asked for the owner's name, which reads better than a date, but the project resource carries no owner name.
 **Recommended shape:** add the owner's display name to the project data the API returns, as a new field only (rule 10, additive contracts), and use it as the hint first.
@@ -1600,6 +1601,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-15): found by the docs notes of the four landings of that day
 
 ### HIST-MASK-URL-SECRETS History masks Secret variable values in the sent URL
+**SHIPPED 2026-11-25** (`34243d17`): the History row stores the URL with every Secret variable value (and sent credential) as `[redacted]`, in path and query, typed or URL-encoded; values under 6 characters stay visible, except a value typed over a masked path segment. Send pauses on a path segment still holding `[redacted]`. Older entries are not backfilled.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 56. **Found:** by the called-URL slice (`UX-env-switch-stale-response-b`, `bd9a439e`). **Level:** P2. **Size:** S. Reviewer required (credentials).
 **Problem:** History stores the sent URL with Secret variable values in clear, readable by every member in the History list and on a History tab's Recorded side. The response header's called-URL line masks them, and History's request body already does.
 **Recommended shape:** mask the URL's Secret variable values (plain and URL-encoded) before the History row is saved, as the body already is.
@@ -1749,6 +1751,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - *Traps:* Postboy reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so error examples need the addition `SYNC-ERROR-EXAMPLES` below; the sync route's own request body (`spec`) is a free-form object that Scramble will describe loosely, so give it a hand-written example; Postboy pushing to itself must not count against the 30-per-minute sync throttle in tests.
 
 ### SYNC-SENDER-KIT Copy-ready push snippets for any language on the Integrations tab
+**SHIPPED 2026-11-25** (`39820acf`): each integration row has a closed **Push from your pipeline** box with cURL, Node, Python, Go, GitHub Actions and Azure Pipelines scripts and a Copy button. The scripts read the OpenAPI file directly (`POSTBOY_SPEC_FILE`), so the sketch's "Generate payload.json" and "See it in Postboy API" lines were dropped.
 **Status:** ⚑ promoted 2026-11-24 after the explanation (*"YES OFC ! I approve"*). **Level:** P2. **Size:** M.
 **For:** the outside teams the owner described (no repo access, not on Laravel). **Pain:** the only working sender is a Laravel command in PMS; the push rules (dry run first, the 409 safety net, 401/422 handling) live in a markdown file in this repo.
 **Recommended shape:** on Project Settings → Integrations, beside the project code, a **Push from your pipeline** box with tabs **cURL · Node · Python · Go · GitHub Actions · Azure Pipelines**. Each snippet is filled with this Postboy's address and this integration's key (never the code itself; it reads `POSTBOY_SYNC_CODE` from the environment), does a dry run first, stops on `would_be_refused`, and exits non-zero on 401/422. A **Copy** button per tab. Sketch:
@@ -1789,6 +1792,23 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 **Recommended shape:** a pushed 401, 404 and 422 response with an example becomes a read-only **From contract** example beside the success one, regenerated on every push like today's. For Postboy itself the examples come from the four test cases every endpoint already has (CLAUDE.md Rule 8: 2xx, 401, 404, 422).
 
 ### OFFICIAL-PROJECT-STARTER-WORKFLOWS Ready-made Workflows in the Postboy API project for the common integration jobs
+**SHIPPED 2026-11-25** (`4efca6e6`): rerunning `php artisan postboy:official-project` after the first deploy push seeds **Connect a backend** (5 steps) and **Check a spec before pushing** (1 step) once, plus an empty, non-secret personal `integrationKey` variable. Each run of **Connect a backend** creates its own demo project and integration.
 **Status:** ⚑ promoted 2026-11-24 by the owner. **Level:** P3. **Size:** S–M. After `POSTBOY-API-PROJECT`.
 **For:** an outside team setting up its first push; any member learning Workflows. **Pain:** connecting a backend today means reading `docs/integrations/source-sync-sender-changes.md` and doing the steps by hand.
 **Recommended shape:** two Workflows in the official project that a member runs with their own login: **Connect a backend** (create a project → add an integration → dry-run push of a tiny sample spec → real push → list the project's endpoints) and **Check a spec before pushing** (dry run only, the result's counts and `would_be_refused` as checks). They live in the team layer, so a sync never removes them. They double as a live demo of Workflows on real endpoints.
+
+## Proposed 2026-11-26: follow-ups from the 2026-11-25 overnight run's reviews
+
+Not promoted: each waits for the owner.
+
+### UX-sidebar-same-name-hint-you Say "by you" instead of your own name in the same-name hint
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-sidebar-same-name-owner-hint`. **Level:** P3. **Size:** S.
+**Pain:** among same-named projects, your own one reads **Bookshop by <your name>**, which is slower to spot than "by you". **Shape:** show "by you" for projects you own, in the hint, tooltip and screen-reader name.
+
+### SYNC-SENDER-KIT-ENVIRONMENT Fill the CI push scripts' environment with one of the project's own environments
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `SYNC-SENDER-KIT`. **Level:** P3. **Size:** S.
+**Pain:** the GitHub Actions and Azure Pipelines scripts set `POSTBOY_ENVIRONMENT` to a hard-coded `production`, so a pasted step can create a stray environment in a project that names its environments differently. **Shape:** fill it with one of the project's own environment names.
+
+### OFFICIAL-WORKFLOW-DEMO-CLEANUP Connect a backend leaves no demo project behind
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `OFFICIAL-PROJECT-STARTER-WORKFLOWS`. **Level:** P3. **Size:** S.
+**Pain:** every run of the official project's **Connect a backend** Workflow leaves a "My backend (demo)" project in the member's sidebar. **Shape:** add a last step that deletes it, or say in the Workflow's description that the demo project stays.

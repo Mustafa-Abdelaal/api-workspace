@@ -3,6 +3,13 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-26 (night run docs writer, 20261125-205726): NOT advanced, still a3217fd, for the same reason. This pass wrote
+     the README, handbook (user-guide auth-accounts, history, project-management, scenario-suite and visual-guide-history
+     prose; technical history), backlog, priorities, features and feedback edits for b528c7d9 (SAKUGA-FX b1, no visible
+     change), 2a188447 (SAKUGA-FX b2), 5f0709f0 (SAKUGA-FX b3), 65829ac0 (UX-sidebar-same-name-owner-hint), 39820acf
+     (SYNC-SENDER-KIT), 4efca6e6 (OFFICIAL-PROJECT-STARTER-WORKFLOWS) and 34243d17 (HIST-MASK-URL-SECRETS), plus one
+     stale-screenshots row (admin/15-verified-badge-sidebar.png, the same-named sidebar hint); no guide image shows the
+     Integrations row, the starter Workflows or a secret-bearing History URL. DEPLOYMENT.md (official-project rerun now seeds Workflows) is outside this writer's files. -->
 <!-- 2026-11-25 (night run docs writer, 20261124-213607, second pass): NOT advanced, still a3217fd, for the same reason. This
      pass wrote the README, handbook (user-guide endpoints, project-management, visual-guide-getting-started and
      visual-guide-workflows prose; technical auth-accounts, endpoints), backlog, priorities, features, feedback and

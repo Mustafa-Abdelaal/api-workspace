@@ -160,7 +160,9 @@ A fresh endpoint (nothing sent against it yet) shows a plain empty state instead
 History is visible to every project member, so a real bearer token or API key would otherwise leak
 to anyone with access to the project. Any `Authorization` header, and the API key your auth adds
 (its header, such as `X-API-Key`, or its query parameter), is saved as `[redacted]`, and so is a
-password or other credential field in the request body (Load into Run puts your `{{password}}` back). Expand any
+password or other credential field in the request body (Load into Run puts your `{{password}}` back). The URL's Secret
+variable values, in the path and the query, are saved as `[redacted]` too, and a path segment still holding
+`[redacted]` pauses Send like a header or body field. Expand any
 entry whose request carried an `Authorization` header — sent one manually here, alongside the
 project's inherited headers — and it shows `[redacted]` instead of the real value:
 
