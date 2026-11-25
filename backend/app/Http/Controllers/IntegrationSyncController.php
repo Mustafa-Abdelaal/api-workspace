@@ -17,6 +17,17 @@ class IntegrationSyncController extends BaseController
         private readonly OpenApiImportService $openApiImportService,
     ) {}
 
+    /**
+     * Push a contract into a project (sync).
+     *
+     * The Source Sync push: send the complete OpenAPI document of an API as spec and Postboy
+     * creates, updates and (once no source holds them any more) deletes the project's synced
+     * endpoints. Authenticate with the integration's sync code as Authorization: Bearer pbi_...
+     * (project code) or pbu_... (a member's personal code), not with a user token. Send dry_run:
+     * true first to see what would change; a push that would delete too many endpoints answers 409
+     * unless allow_mass_delete is true. A wrong code answers 401, an invalid document 422, and
+     * more than 30 pushes a minute 429.
+     */
     public function __invoke(SyncIntegrationRequest $request): OpenApiImportResultResource
     {
         /** @var ProjectIntegration $integration */

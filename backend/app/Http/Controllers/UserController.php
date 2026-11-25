@@ -11,6 +11,12 @@ class UserController extends BaseController
 {
     public function __construct(private readonly UserService $userService) {}
 
+    /**
+     * Search accounts.
+     *
+     * Finds accounts by name or email so you can add them to a project. Returns a short list of
+     * matches.
+     */
     public function search(Request $request): AnonymousResourceCollection
     {
         $request->validate([

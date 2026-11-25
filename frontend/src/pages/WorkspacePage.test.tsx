@@ -583,6 +583,17 @@ describe('WorkspacePage — single-project auto-select', () => {
     expect(useUIStore.getState().selectedProjectId).toBeNull()
     expect(screen.getByText('Select a project')).toBeInTheDocument()
   })
+
+  it('opens the one project besides the official Postboy API project', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [{ ...mockProjects[1], is_official: true }, mockProjects[0]] }),
+      ),
+    )
+    renderWithProviders(<WorkspacePage />)
+
+    await waitFor(() => expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id))
+  })
 })
 
 // ── Contract View Mode ─────────────────────────────────────────────────────────

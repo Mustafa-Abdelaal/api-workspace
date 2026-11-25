@@ -22,6 +22,7 @@ const project: Project = {
   default_auth_config: null,
   my_role: 'qa',
   my_can_edit: false,
+  is_official: false,
   member_count: 2,
   is_verified: false,
   created_at: TS,

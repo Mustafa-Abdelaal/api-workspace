@@ -20,6 +20,12 @@ class ProjectDefaultHeaderController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List default headers.
+     *
+     * Returns every default header of the project, in the order the app shows them. Any member of
+     * the project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -29,6 +35,13 @@ class ProjectDefaultHeaderController extends BaseController
         );
     }
 
+    /**
+     * Add a default header.
+     *
+     * Adds a header that is sent with every request of the project unless the request overrides
+     * it. Needs the right to edit the project; a project you are not a member of, or may not edit,
+     * answers 404.
+     */
     public function store(StoreProjectDefaultHeaderRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -42,6 +55,13 @@ class ProjectDefaultHeaderController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Update a default header.
+     *
+     * Changes the sent fields of the default header and returns it. Fields left out stay as they
+     * are; a failed check answers 422. Needs the right to edit the project; a project you are not
+     * a member of, or may not edit, answers 404.
+     */
     public function update(UpdateProjectDefaultHeaderRequest $request, string $projectDefaultHeader): ProjectDefaultHeaderResource
     {
         $header = $this->projectDefaultHeaderService->findForUser($request->user(), $projectDefaultHeader);
@@ -54,6 +74,12 @@ class ProjectDefaultHeaderController extends BaseController
         return new ProjectDefaultHeaderResource($updated);
     }
 
+    /**
+     * Delete a default header.
+     *
+     * Removes the default header for good and answers 204 with no body. Needs the right to edit
+     * the project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $projectDefaultHeader): Response
     {
         $header = $this->projectDefaultHeaderService->findForUser($request->user(), $projectDefaultHeader);

@@ -13,6 +13,12 @@ class ConcurrencyFixtureController extends BaseController
 {
     public function __construct(private readonly ConcurrencyFixtureService $concurrencyFixtureService) {}
 
+    /**
+     * Create a concurrency fixture.
+     *
+     * Creates a small record the signed-in user can claim from a Workflow with many parallel
+     * requests, to check how an API behaves under concurrency.
+     */
     public function store(StoreConcurrencyFixtureRequest $request): JsonResponse
     {
         $fixture = $this->concurrencyFixtureService->create(
@@ -24,6 +30,11 @@ class ConcurrencyFixtureController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a concurrency fixture.
+     *
+     * Returns the fixture's current claim state. Another user's fixture answers 404.
+     */
     public function show(Request $request, string $concurrencyFixture): ConcurrencyFixtureResource
     {
         return new ConcurrencyFixtureResource(
@@ -31,6 +42,12 @@ class ConcurrencyFixtureController extends BaseController
         );
     }
 
+    /**
+     * Claim a concurrency fixture.
+     *
+     * Tries to claim the fixture; of many parallel claims exactly one wins and the rest answer
+     * 409. Another user's fixture answers 404.
+     */
     public function claim(Request $request, string $concurrencyFixture): JsonResponse
     {
         $fixture = $this->concurrencyFixtureService->findForUser($request->user(), $concurrencyFixture);

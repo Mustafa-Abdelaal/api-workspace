@@ -21,6 +21,13 @@ class EnvironmentController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List a project's environments.
+     *
+     * Returns the project's shared environments (such as staging or production) and the signed-in
+     * member's own private one. Any member of the project can read it; a project you are not a
+     * member of answers 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -38,6 +45,13 @@ class EnvironmentController extends BaseController
         ]]);
     }
 
+    /**
+     * Create an environment.
+     *
+     * Adds an environment in the project and returns it. The body is validated first; a failed
+     * check answers 422 with the field errors. Needs the right to edit the project; a project you
+     * are not a member of, or may not edit, answers 404.
+     */
     public function store(StoreEnvironmentRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -51,6 +65,12 @@ class EnvironmentController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show an environment.
+     *
+     * Returns one environment with its current values. Any member of the project can read it; a
+     * project you are not a member of answers 404.
+     */
     public function show(Request $request, string $environment): EnvironmentResource
     {
         $user = $request->user();
@@ -60,6 +80,13 @@ class EnvironmentController extends BaseController
         );
     }
 
+    /**
+     * Update an environment.
+     *
+     * Changes the sent fields of the environment and returns it. Fields left out stay as they are;
+     * a failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateEnvironmentRequest $request, string $environment): EnvironmentResource
     {
         $model = $this->environmentService->update(
@@ -71,6 +98,12 @@ class EnvironmentController extends BaseController
         return new EnvironmentResource($model);
     }
 
+    /**
+     * Delete an environment.
+     *
+     * Removes the environment for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $environment): Response
     {
         $this->environmentService->delete(
@@ -81,6 +114,12 @@ class EnvironmentController extends BaseController
         return response()->noContent();
     }
 
+    /**
+     * Select an environment.
+     *
+     * Makes this the signed-in member's selected environment for the project; the choice is per
+     * account and changes nothing for anyone else. Any member may select.
+     */
     public function activate(Request $request, string $environment): EnvironmentResource
     {
         $model = $this->environmentService->activate(
@@ -91,6 +130,12 @@ class EnvironmentController extends BaseController
         return new EnvironmentResource($model);
     }
 
+    /**
+     * Clear the selected environment.
+     *
+     * Removes the signed-in member's environment selection for the project, so requests run with
+     * no environment. Any member may do this.
+     */
     public function deselect(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);

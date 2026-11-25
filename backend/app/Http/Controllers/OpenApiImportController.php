@@ -19,7 +19,13 @@ class OpenApiImportController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
-    /** `POST /api/projects/{project}/openapi-import` — edit rights are checked under the import's lock. */
+    /**
+     * Import an OpenAPI file into a project.
+     *
+     * The manual twin of the sync push: the same importer, run as the signed-in user, on an OpenAPI
+     * document of up to 10 MB. Needs the right to edit the project (checked under the import's lock);
+     * a project you may not edit answers 404 and an invalid document 422.
+     */
     public function store(ImportOpenApiRequest $request, string $project): OpenApiFileImportResultResource
     {
         return new OpenApiFileImportResultResource(
@@ -31,7 +37,13 @@ class OpenApiImportController extends BaseController
         );
     }
 
-    /** `POST /api/openapi-import` — creates the project and imports into it in one transaction. */
+    /**
+     * Import an OpenAPI file into a new project.
+     *
+     * Creates a project owned by the signed-in user and imports the OpenAPI document into it in one
+     * transaction, so a failed import leaves no empty project behind. Documents up to 10 MB; an
+     * invalid one answers 422.
+     */
     public function storeIntoNewProject(ImportOpenApiIntoNewProjectRequest $request): OpenApiFileImportResultResource
     {
         $validated = $request->validated();

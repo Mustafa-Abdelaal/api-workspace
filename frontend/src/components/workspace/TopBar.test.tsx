@@ -934,7 +934,7 @@ describe('TopBar', () => {
 
   const TB_PROJECT = {
     id: 'proj-1', name: 'Shop API', description: null, base_url: 'https://api.example.com',
-    default_auth_type: 'none', default_auth_config: null, my_role: 'qa', my_can_edit: false,
+    default_auth_type: 'none', default_auth_config: null, my_role: 'qa', my_can_edit: false, is_official: false,
     member_count: 2, is_verified: false, created_at: '', updated_at: '',
   }
 

@@ -20,6 +20,12 @@ class EndpointExampleController extends BaseController
         private readonly EndpointService $endpointService,
     ) {}
 
+    /**
+     * List saved examples.
+     *
+     * Returns every example of the endpoint, in the order the app shows them. Any member of the
+     * project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $endpoint): AnonymousResourceCollection
     {
         $endpoint = $this->endpointService->findForUser($request->user(), $endpoint);
@@ -29,6 +35,13 @@ class EndpointExampleController extends BaseController
         );
     }
 
+    /**
+     * Create an example.
+     *
+     * Adds an example of the endpoint and returns it. The body is validated first; a failed check
+     * answers 422 with the field errors. Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function store(StoreEndpointExampleRequest $request, string $endpoint): JsonResponse
     {
         $endpoint = $this->endpointService->findForUser($request->user(), $endpoint);
@@ -41,6 +54,12 @@ class EndpointExampleController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show an example.
+     *
+     * Returns one example with its current values. Any member of the project can read it; a
+     * project you are not a member of answers 404.
+     */
     public function show(Request $request, string $example): EndpointExampleResource
     {
         return new EndpointExampleResource(
@@ -48,6 +67,13 @@ class EndpointExampleController extends BaseController
         );
     }
 
+    /**
+     * Update an example.
+     *
+     * Changes the sent fields of the example and returns it. Fields left out stay as they are; a
+     * failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateEndpointExampleRequest $request, string $example): EndpointExampleResource
     {
         $model = $this->endpointExampleService->update(
@@ -58,6 +84,12 @@ class EndpointExampleController extends BaseController
         return new EndpointExampleResource($model);
     }
 
+    /**
+     * Delete an example.
+     *
+     * Removes the example for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $example): Response
     {
         $this->endpointExampleService->delete(

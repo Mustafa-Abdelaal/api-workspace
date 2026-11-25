@@ -17,6 +17,13 @@ class FieldController extends BaseController
 {
     public function __construct(private readonly FieldService $fieldService) {}
 
+    /**
+     * List a request body's fields.
+     *
+     * Returns the fields that make up the request DTO (the body or parameters) of an endpoint,
+     * with their types and sample values. Any member of the project can read it; a project you are
+     * not a member of answers 404.
+     */
     public function indexForDTO(Request $request, string $dto): AnonymousResourceCollection
     {
         return FieldResource::collection(
@@ -24,6 +31,12 @@ class FieldController extends BaseController
         );
     }
 
+    /**
+     * List a Resource's fields.
+     *
+     * Returns the fields of a reusable response Resource with their types and sample values. Any
+     * member of the project can read it; a project you are not a member of answers 404.
+     */
     public function indexForResource(Request $request, string $resource): AnonymousResourceCollection
     {
         return FieldResource::collection(
@@ -31,6 +44,13 @@ class FieldController extends BaseController
         );
     }
 
+    /**
+     * List an endpoint's response fields.
+     *
+     * Returns the fields of the endpoint's own response shape, for endpoints that do not point at
+     * a shared Resource. Any member of the project can read it; a project you are not a member of
+     * answers 404.
+     */
     public function indexForEndpoint(Request $request, string $endpoint): AnonymousResourceCollection
     {
         return FieldResource::collection(
@@ -38,6 +58,12 @@ class FieldController extends BaseController
         );
     }
 
+    /**
+     * Add a field to an endpoint's response.
+     *
+     * Adds one response field to the endpoint and returns it. Needs the right to edit the project;
+     * a project you are not a member of, or may not edit, answers 404.
+     */
     public function storeForEndpoint(StoreFieldRequest $request, string $endpoint): JsonResponse
     {
         $field = $this->fieldService->createForEndpoint(
@@ -49,6 +75,13 @@ class FieldController extends BaseController
         return (new FieldResource($field))->response()->setStatusCode(201);
     }
 
+    /**
+     * Add many response fields to an endpoint.
+     *
+     * Adds a list of response fields in one call; all or none are kept (422 on a failed check).
+     * Needs the right to edit the project; a project you are not a member of, or may not edit,
+     * answers 404.
+     */
     public function storeBatchForEndpoint(StoreBatchFieldRequest $request, string $endpoint): JsonResponse
     {
         $dtos = array_map(
@@ -61,6 +94,12 @@ class FieldController extends BaseController
         return FieldResource::collection($fields)->response()->setStatusCode(201);
     }
 
+    /**
+     * Add a field to a request body.
+     *
+     * Adds one field to the request DTO and returns it. Needs the right to edit the project; a
+     * project you are not a member of, or may not edit, answers 404.
+     */
     public function storeForDTO(StoreFieldRequest $request, string $dto): JsonResponse
     {
         $field = $this->fieldService->createForDTO(
@@ -73,6 +112,13 @@ class FieldController extends BaseController
         return $fieldResource->response()->setStatusCode(201);
     }
 
+    /**
+     * Add many fields to a request body.
+     *
+     * Adds a list of fields to the request DTO in one call. All of them are validated first, and
+     * none is kept when one fails (422). Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function storeBatchForDTO(StoreBatchFieldRequest $request, string $dto): JsonResponse
     {
         $dtos = array_map(
@@ -91,6 +137,12 @@ class FieldController extends BaseController
         return $collection->response()->setStatusCode(201);
     }
 
+    /**
+     * Add a field to a Resource.
+     *
+     * Adds one field to the Resource and returns it. Needs the right to edit the project; a
+     * project you are not a member of, or may not edit, answers 404.
+     */
     public function storeForResource(StoreFieldRequest $request, string $resource): JsonResponse
     {
         $field = $this->fieldService->createForResource(
@@ -103,6 +155,13 @@ class FieldController extends BaseController
         return $fieldResource->response()->setStatusCode(201);
     }
 
+    /**
+     * Add many fields to a Resource.
+     *
+     * Adds a list of fields to the Resource in one call; all or none are kept (422 on a failed
+     * check). Needs the right to edit the project; a project you are not a member of, or may not
+     * edit, answers 404.
+     */
     public function storeBatchForResource(StoreBatchFieldRequest $request, string $resource): JsonResponse
     {
         $dtos = array_map(
@@ -121,6 +180,12 @@ class FieldController extends BaseController
         return $collection->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a field.
+     *
+     * Returns one field with its type, nullability, description and sample value. Any member of
+     * the project can read it; a project you are not a member of answers 404.
+     */
     public function show(Request $request, string $field): FieldResource
     {
         return new FieldResource(
@@ -128,6 +193,12 @@ class FieldController extends BaseController
         );
     }
 
+    /**
+     * Update a field.
+     *
+     * Changes the sent attributes of the field; the rest stay as they are. Needs the right to edit
+     * the project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function update(UpdateFieldRequest $request, string $field): FieldResource
     {
         $model = $this->fieldService->update(
@@ -139,6 +210,12 @@ class FieldController extends BaseController
         return new FieldResource($model);
     }
 
+    /**
+     * Delete a field.
+     *
+     * Removes the field and answers 204. Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $field): Response
     {
         $this->fieldService->delete(

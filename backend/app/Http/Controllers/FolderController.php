@@ -20,6 +20,12 @@ class FolderController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List folders.
+     *
+     * Returns every folder in the project, in the order the app shows them. Any member of the
+     * project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -29,6 +35,13 @@ class FolderController extends BaseController
         );
     }
 
+    /**
+     * Create a folder.
+     *
+     * Adds a folder in the project and returns it. The body is validated first; a failed check
+     * answers 422 with the field errors. Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function store(StoreFolderRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -42,6 +55,12 @@ class FolderController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a folder.
+     *
+     * Returns one folder with its current values. Any member of the project can read it; a project
+     * you are not a member of answers 404.
+     */
     public function show(Request $request, string $folder): FolderResource
     {
         return new FolderResource(
@@ -49,6 +68,13 @@ class FolderController extends BaseController
         );
     }
 
+    /**
+     * Update a folder.
+     *
+     * Changes the sent fields of the folder and returns it. Fields left out stay as they are; a
+     * failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateFolderRequest $request, string $folder): FolderResource
     {
         $model = $this->folderService->update(
@@ -60,6 +86,12 @@ class FolderController extends BaseController
         return new FolderResource($model);
     }
 
+    /**
+     * Delete a folder.
+     *
+     * Removes the folder for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $folder): Response
     {
         $this->folderService->delete(

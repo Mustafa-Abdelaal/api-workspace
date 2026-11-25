@@ -62,3 +62,32 @@ steps:
         if [ -d dist ]; then mv dist dist-old; fi
         mv dist-incoming dist
         rm -rf dist-old
+
+  # Postboy documents itself: export this build's own OpenAPI document and push it into the official
+  # "Postboy API" project with the same plain request an outside team would send (docs/source-sync.md §4).
+  # Needs, in the api-workspace-deploy group: POSTBOY_URL (this site's address, no trailing slash) and
+  # POSTBOY_SYNC_CODE (a secret: the project code `php artisan postboy:official-project` printed once).
+  # Skipped, with a message, until the code exists. continueOnError: a failed documentation push turns the
+  # run orange but never undoes a deploy that already went out. Needs `jq` and `curl` on the server.
+  - task: SSH@0
+    displayName: 'Push Postboy API document into the official Postboy API project'
+    continueOnError: true
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      runOptions: 'inline'
+      failOnStdErr: false
+      inline: |
+        set -e
+        CODE='$(POSTBOY_SYNC_CODE)'
+        URL='$(POSTBOY_URL)'
+        case "$CODE" in pbi_*) ;; *) echo "POSTBOY_SYNC_CODE is not set: skipping the self-push (see DEPLOYMENT.md)."; exit 0 ;; esac
+        case "$URL" in http*) ;; *) echo "POSTBOY_URL is not set: skipping the self-push (see DEPLOYMENT.md)."; exit 0 ;; esac
+        cd "$(APP_DIRECTORY)/backend"
+        WORK="$(mktemp -d)"
+        trap 'rm -rf "$WORK"' EXIT
+        php -d memory_limit=512M artisan scramble:export --path="$WORK/spec.json" --no-interaction
+        jq -n --slurpfile spec "$WORK/spec.json" --arg sha '$(Build.SourceVersion)' --arg url "$URL" \
+          '{override: true, source: {sha: $sha, branch: "main", generator: "dedoc/scramble", app_url: $url}, spec: $spec[0]}' > "$WORK/payload.json"
+        curl --fail-with-body -sS -X PUT "$URL/api/integrations/postboy/sync" \
+          -H "Authorization: Bearer $CODE" -H "Content-Type: application/json" -H "Accept: application/json" \
+          --data @"$WORK/payload.json"

@@ -16,6 +16,13 @@ class AuthController extends BaseController
 {
     public function __construct(private readonly AuthService $authService) {}
 
+    /**
+     * Register a new account.
+     *
+     * Creates an account and signs it in, returning the user and a bearer token. Registration is
+     * invite-only: unless the instance enables it, the answer is 403 (Registration is closed). A
+     * taken email or a weak password answers 422. No token is needed.
+     */
     public function register(RegisterRequest $request): JsonResponse
     {
         if (! config('app.registration_enabled', false)) {
@@ -31,6 +38,13 @@ class AuthController extends BaseController
         ], 201);
     }
 
+    /**
+     * Sign in.
+     *
+     * Signs in with an email and password, or with a stored access token, and returns the user and
+     * a bearer token for the Authorization header. Wrong credentials answer 422. A new login on
+     * the same device name replaces the earlier token. No token is needed.
+     */
     public function login(LoginRequest $request): JsonResponse
     {
         $result = $this->authService->login(LoginDTO::fromArray($request->validated()));
@@ -42,6 +56,12 @@ class AuthController extends BaseController
         ]);
     }
 
+    /**
+     * Sign out.
+     *
+     * Revokes the bearer token that made the call, so it stops working at once. Answers 204 with
+     * no body.
+     */
     public function logout(): Response
     {
         // Intentionally does not revoke the token: it's a reusable login credential
@@ -50,6 +70,12 @@ class AuthController extends BaseController
         return response()->noContent();
     }
 
+    /**
+     * Show the signed-in account.
+     *
+     * Returns the account the bearer token belongs to: name, email, whether it is an admin and
+     * whether it must change its password.
+     */
     public function me(Request $request): JsonResponse
     {
         return response()->json([

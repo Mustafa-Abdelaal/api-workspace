@@ -20,6 +20,12 @@ class ResourceController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List Resources.
+     *
+     * Returns every Resource of the project, in the order the app shows them. Any member of the
+     * project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -29,6 +35,13 @@ class ResourceController extends BaseController
         );
     }
 
+    /**
+     * Create a Resource.
+     *
+     * Adds a Resource of the project and returns it. The body is validated first; a failed check
+     * answers 422 with the field errors. Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function store(StoreResourceRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -42,6 +55,12 @@ class ResourceController extends BaseController
         return $apiResource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a Resource.
+     *
+     * Returns one Resource with its current values. Any member of the project can read it; a
+     * project you are not a member of answers 404.
+     */
     public function show(Request $request, string $resource): ResourceResource
     {
         return new ResourceResource(
@@ -49,6 +68,13 @@ class ResourceController extends BaseController
         );
     }
 
+    /**
+     * Update a Resource.
+     *
+     * Changes the sent fields of the Resource and returns it. Fields left out stay as they are; a
+     * failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateResourceRequest $request, string $resource): ResourceResource
     {
         $model = $this->resourceService->update(
@@ -60,6 +86,12 @@ class ResourceController extends BaseController
         return new ResourceResource($model);
     }
 
+    /**
+     * Delete a Resource.
+     *
+     * Removes the Resource for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $resource): Response
     {
         $this->resourceService->delete(
@@ -70,6 +102,13 @@ class ResourceController extends BaseController
         return response()->noContent();
     }
 
+    /**
+     * List where a Resource is used.
+     *
+     * Returns the endpoints and other Resources that point at this Resource, so you know what a
+     * change touches. Any member of the project can read it; a project you are not a member of
+     * answers 404.
+     */
     public function usages(Request $request, string $resource): JsonResponse
     {
         $resource = $this->resourceService->findForUser($request->user(), $resource);

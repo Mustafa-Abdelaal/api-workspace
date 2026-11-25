@@ -592,11 +592,14 @@ export function WorkspacePage() {
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
 
   // First-run clarity: with exactly one project in the workspace, open it automatically
-  // instead of leaving the user on a "select a project" empty state every session.
+  // instead of leaving the user on a "select a project" empty state every session. The
+  // official Postboy API project, which every account belongs to, doesn't count, so an
+  // invited member still lands in the project they were invited to.
   useEffect(() => {
-    if (selectedProjectId === null && projects?.length === 1) {
-      setSelectedProject(projects[0].id)
-    }
+    if (selectedProjectId !== null || !projects) return
+    const own = projects.filter((p) => !p.is_official)
+    const only = own.length === 1 ? own[0] : projects.length === 1 ? projects[0] : null
+    if (only) setSelectedProject(only.id)
   }, [selectedProjectId, projects, setSelectedProject])
 
   // Deep link: ?p=<projectId>&e=<endpointId> (endpoint tab) or ?p=<projectId>&s=<subTab>

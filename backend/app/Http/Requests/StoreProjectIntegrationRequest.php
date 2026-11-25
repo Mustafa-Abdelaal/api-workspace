@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Services\OfficialProjectService;
+use App\Services\ProjectIntegrationService;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreProjectIntegrationRequest extends FormRequest
 {
@@ -14,7 +17,7 @@ class StoreProjectIntegrationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'key' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9-]{1,62}$/'],
+            'key' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9-]{1,62}$/', Rule::notIn([OfficialProjectService::officialKey()])],
         ];
     }
 
@@ -22,6 +25,7 @@ class StoreProjectIntegrationRequest extends FormRequest
     {
         return [
             'key.regex' => 'The key must be 2–63 lowercase letters, digits or hyphens, starting with a letter or digit.',
+            'key.not_in' => ProjectIntegrationService::RESERVED_KEY_MESSAGE,
         ];
     }
 }

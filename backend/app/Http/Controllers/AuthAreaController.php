@@ -20,6 +20,13 @@ class AuthAreaController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List a project's auth areas.
+     *
+     * Returns the project's auth areas, the named places that hold logins and the endpoints they
+     * apply to. Any member of the project can read it; a project you are not a member of answers
+     * 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -29,6 +36,13 @@ class AuthAreaController extends BaseController
         );
     }
 
+    /**
+     * Create an auth area.
+     *
+     * Adds an auth area in the project and returns it. The body is validated first; a failed check
+     * answers 422 with the field errors. Needs the right to edit the project; a project you are
+     * not a member of, or may not edit, answers 404.
+     */
     public function store(StoreAuthAreaRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -42,6 +56,12 @@ class AuthAreaController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show an auth area.
+     *
+     * Returns one auth area with its logins and the endpoints it covers. Any member of the project
+     * can read it; a project you are not a member of answers 404.
+     */
     public function show(Request $request, string $authArea): AuthAreaResource
     {
         $user = $request->user();
@@ -51,6 +71,13 @@ class AuthAreaController extends BaseController
         );
     }
 
+    /**
+     * Update an auth area.
+     *
+     * Changes the sent fields of the auth area and returns it. Fields left out stay as they are; a
+     * failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateAuthAreaRequest $request, string $authArea): AuthAreaResource
     {
         $area = $this->authAreaService->update(
@@ -62,6 +89,12 @@ class AuthAreaController extends BaseController
         return new AuthAreaResource($area);
     }
 
+    /**
+     * Delete an auth area.
+     *
+     * Removes the auth area for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $authArea): Response
     {
         $this->authAreaService->delete(

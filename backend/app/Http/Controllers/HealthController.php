@@ -7,6 +7,12 @@ use Illuminate\Support\Facades\DB;
 
 class HealthController extends BaseController
 {
+    /**
+     * Check the API is up.
+     *
+     * Answers 200 with a small status body when the application responds. Used by deploy checks.
+     * No token is needed.
+     */
     public function __invoke(): JsonResponse
     {
         $db = 'error';

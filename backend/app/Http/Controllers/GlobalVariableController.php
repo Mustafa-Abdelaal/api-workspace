@@ -18,6 +18,12 @@ class GlobalVariableController extends BaseController
         private readonly GlobalVariableService $globalVariableService,
     ) {}
 
+    /**
+     * List your global variables.
+     *
+     * Returns the signed-in account's own global variables, which apply in every project. Nobody
+     * else's are ever returned.
+     */
     public function index(Request $request): AnonymousResourceCollection
     {
         return GlobalVariableResource::collection(
@@ -25,6 +31,12 @@ class GlobalVariableController extends BaseController
         );
     }
 
+    /**
+     * Create a global variable.
+     *
+     * Adds a variable to the signed-in account's globals and returns it; a name already in use
+     * answers 422.
+     */
     public function store(StoreGlobalVariableRequest $request): JsonResponse
     {
         $variable = $this->globalVariableService->create(
@@ -36,6 +48,12 @@ class GlobalVariableController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Update a global variable.
+     *
+     * Changes the variable's value or flags; fields left out stay. Another account's variable
+     * answers 404.
+     */
     public function update(UpdateGlobalVariableRequest $request, string $globalVariable): GlobalVariableResource
     {
         $model = $this->globalVariableService->update(
@@ -46,6 +64,11 @@ class GlobalVariableController extends BaseController
         return new GlobalVariableResource($model);
     }
 
+    /**
+     * Delete a global variable.
+     *
+     * Removes the variable and answers 204. Another account's variable answers 404.
+     */
     public function destroy(Request $request, string $globalVariable): Response
     {
         $this->globalVariableService->delete(

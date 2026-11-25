@@ -20,6 +20,12 @@ class ScenarioSuiteController extends BaseController
         private readonly ProjectService $projectService,
     ) {}
 
+    /**
+     * List a project's Workflows.
+     *
+     * Returns the project's Workflows (scenario suites) with their step counts. Any member of the
+     * project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -29,6 +35,12 @@ class ScenarioSuiteController extends BaseController
         );
     }
 
+    /**
+     * Create a Workflow.
+     *
+     * Creates a Workflow with its ordered steps and returns it. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function store(StoreScenarioSuiteRequest $request, string $project): JsonResponse
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -42,6 +54,12 @@ class ScenarioSuiteController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a Workflow.
+     *
+     * Returns one Workflow with its steps, extraction rules and settings. Any member of the
+     * project can read it; a project you are not a member of answers 404.
+     */
     public function show(Request $request, string $suite): ScenarioSuiteResource
     {
         return new ScenarioSuiteResource(
@@ -49,6 +67,12 @@ class ScenarioSuiteController extends BaseController
         );
     }
 
+    /**
+     * Update a Workflow.
+     *
+     * Replaces the Workflow's name, settings and steps. Needs the right to edit the project; a
+     * project you are not a member of, or may not edit, answers 404.
+     */
     public function update(UpdateScenarioSuiteRequest $request, string $suite): ScenarioSuiteResource
     {
         $model = $this->scenarioSuiteService->update(
@@ -60,6 +84,13 @@ class ScenarioSuiteController extends BaseController
         return new ScenarioSuiteResource($model);
     }
 
+    /**
+     * Dismiss a detached-step note.
+     *
+     * Clears the note on a step that sync detached from its deleted endpoint, once you have looked
+     * at it. Needs the right to edit the project; a project you are not a member of, or may not
+     * edit, answers 404.
+     */
     public function dismissDetached(Request $request, string $suite, string $step): ScenarioSuiteResource
     {
         return new ScenarioSuiteResource($this->scenarioSuiteService->dismissDetached(
@@ -69,6 +100,12 @@ class ScenarioSuiteController extends BaseController
         ));
     }
 
+    /**
+     * Delete a Workflow.
+     *
+     * Removes the Workflow and its run history and answers 204. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $suite): Response
     {
         $this->scenarioSuiteService->delete(
@@ -78,6 +115,12 @@ class ScenarioSuiteController extends BaseController
         return response()->noContent();
     }
 
+    /**
+     * Duplicate a Workflow.
+     *
+     * Copies the Workflow with its steps under a new name. Needs the right to edit the project; a
+     * project you are not a member of, or may not edit, answers 404.
+     */
     public function duplicate(Request $request, string $suite): JsonResponse
     {
         $source = $this->scenarioSuiteService->findForUser($request->user(), $suite);

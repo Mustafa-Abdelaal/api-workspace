@@ -12,6 +12,13 @@ class ProxyController extends BaseController
 {
     public function __construct(private readonly ProxyService $proxyService) {}
 
+    /**
+     * Send a request through Postboy.
+     *
+     * Sends the described HTTP request from the server, so the browser avoids CORS limits, and
+     * returns the status, headers, body and timing. Postboy does not store the response. Limited
+     * to 60 requests a minute per user.
+     */
     public function dispatch(ProxyRequestRequest $request): JsonResponse
     {
         try {

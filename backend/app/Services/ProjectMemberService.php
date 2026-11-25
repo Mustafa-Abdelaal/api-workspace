@@ -29,6 +29,7 @@ class ProjectMemberService extends BaseService
         private readonly ProjectMember $projectMember,
         private readonly UserService $userService,
         private readonly SyncDeletionService $syncDeletionService,
+        private readonly OfficialProjectService $officialProjectService,
     ) {}
 
     public function getModel(): Model
@@ -36,9 +37,24 @@ class ProjectMemberService extends BaseService
         return $this->projectMember;
     }
 
-    public function list(Project $project): Collection
+    /** Every member of the project. In the official project, which every account joins, a viewer who
+     *  can't edit sees only themselves and the editors, so no account can read every other account's
+     *  name and email. `$viewer` null (the admin view) lists everyone. */
+    public function list(Project $project, ?User $viewer = null): Collection
     {
-        return $project->members()->with(['user', 'project'])->get();
+        $members = $project->members()->with(['user', 'project'])->get();
+
+        if ($viewer === null || $this->officialProjectService->officialProject()?->id !== $project->id) {
+            return $members;
+        }
+
+        $mine = $members->firstWhere('user_id', $viewer->id);
+
+        if ($mine?->canEdit()) {
+            return $members;
+        }
+
+        return $members->filter(fn (ProjectMember $m): bool => $m->user_id === $viewer->id || $m->canEdit())->values();
     }
 
     public function createOwner(Project $project, User $user): ProjectMember
@@ -78,6 +94,11 @@ class ProjectMemberService extends BaseService
             ]);
 
             $member->load('user');
+
+            // A freshly invited account joins the official Postboy API project too, view-only.
+            if ($provisioned) {
+                $this->officialProjectService->addAccount($member->user);
+            }
 
             return $member;
         });
@@ -175,10 +196,26 @@ class ProjectMemberService extends BaseService
 
             $member->delete();
 
-            if ($pendingUser && ! $pendingUser->projectMemberships()->exists()) {
-                $pendingUser->delete();
+            if ($pendingUser) {
+                $this->deleteIfOrphaned($pendingUser);
             }
         });
+    }
+
+    /** Deletes a pending (never signed-in) account left with no membership but the official project's,
+     *  which every account gets, so cancelling an invite leaves no account behind. */
+    private function deleteIfOrphaned(User $pendingUser): void
+    {
+        $official = $this->officialProjectService->officialProject();
+        $others = $pendingUser->projectMemberships()
+            ->when($official !== null, fn ($q) => $q->where('project_id', '!=', $official?->id));
+
+        if ($others->exists()) {
+            return;
+        }
+
+        $pendingUser->projectMemberships()->delete();
+        $pendingUser->delete();
     }
 
     /** A removed member's (or deleted account's) environment selection and active logins (ADR 039 §3), private local

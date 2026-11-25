@@ -34,7 +34,7 @@ class ProjectService extends BaseService
     public function list(User $user): Collection
     {
         return $this->getQuery()
-            ->with(['members', 'defaultAuthLogin'])
+            ->with(['members', 'defaultAuthLogin', 'integration.createdBy'])
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->latest()
             ->get();
@@ -86,14 +86,14 @@ class ProjectService extends BaseService
         // Every project starts with *Everything else* and its Default login (ADR 039 §1).
         $login = $this->authLoginService->writeDefaultAuth($project, array_intersect_key($fields, array_flip(self::DEFAULT_AUTH_FIELDS)));
 
-        return $project->load('members')->setRelation('defaultAuthLogin', $login);
+        return $project->load(['members', 'integration.createdBy'])->setRelation('defaultAuthLogin', $login);
     }
 
     public function findForUser(User $user, string $id): Project
     {
         /** @var Project */
         return $this->getQuery()
-            ->with(['members', 'defaultAuthLogin'])
+            ->with(['members', 'defaultAuthLogin', 'integration.createdBy'])
             ->whereHas('members', fn ($q) => $q->where('user_id', $user->id))
             ->findOrFail($id);
     }

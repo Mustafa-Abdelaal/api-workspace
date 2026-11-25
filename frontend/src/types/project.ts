@@ -14,6 +14,8 @@ export interface Project {
   /** The viewer's effective edit right — role default or the owner's per-member override (ADR 025). */
   my_can_edit: boolean
   member_count: number
+  /** The official "Postboy API" project every account belongs to (view-only; admins edit). */
+  is_official: boolean
   created_at: string
   updated_at: string
 }

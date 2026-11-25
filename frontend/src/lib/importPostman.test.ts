@@ -2001,7 +2001,7 @@ describe('executeImport', () => {
     vi.mocked(createProject).mockResolvedValue({
       id: PROJ_ID, name: 'My API', description: null,
       base_url: null, default_auth_type: 'none', default_auth_config: null,
-      my_role: 'owner', my_can_edit: true, member_count: 1, is_verified: false,
+      my_role: 'owner', my_can_edit: true, is_official: false, member_count: 1, is_verified: false,
       created_at: '', updated_at: '',
     })
     vi.mocked(createFolder).mockResolvedValue({

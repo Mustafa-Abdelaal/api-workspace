@@ -25,6 +25,13 @@ class IntegrationContractController extends BaseController
         private readonly EndpointService $endpointService,
     ) {}
 
+    /**
+     * List a project's push sources.
+     *
+     * Returns every source (an environment, or the manual push) that has pushed a contract into
+     * the project, with when it last pushed. Any member of the project can read it; a project you
+     * are not a member of answers 404.
+     */
     public function indexForProject(Request $request, string $project): SourceEnvironmentsResource
     {
         $project = $this->projectService->findForUser($request->user(), $project);
@@ -32,6 +39,13 @@ class IntegrationContractController extends BaseController
         return new SourceEnvironmentsResource($this->integrationContractService->listForProject($project, $request->user()));
     }
 
+    /**
+     * Show which sources have an endpoint.
+     *
+     * Returns, for one endpoint, each push source's stored contract for it, so the UI can show
+     * field-level differences between environments. Any member of the project can read it; a
+     * project you are not a member of answers 404.
+     */
     public function indexForEndpoint(Request $request, string $endpoint): AnonymousResourceCollection
     {
         $endpoint = $this->endpointService->findForUser($request->user(), $endpoint);
@@ -39,6 +53,12 @@ class IntegrationContractController extends BaseController
         return EndpointSourceContractResource::collection($this->integrationContractService->listForEndpoint($endpoint, $request->user()));
     }
 
+    /**
+     * Preview removing a source's contract.
+     *
+     * Reports what deleting the source's stored contract would delete or keep, without changing
+     * anything. Only the project owner may call it.
+     */
     public function removalPreview(Request $request, string $integration, string $contract): ContractRemovalPreviewResource
     {
         $integration = $this->projectIntegrationService->findWithOwnerCheck($request->user(), $integration);
@@ -46,6 +66,12 @@ class IntegrationContractController extends BaseController
         return new ContractRemovalPreviewResource($this->projectIntegrationService->previewContractRemoval($integration, $contract, $request->user()));
     }
 
+    /**
+     * Remove a source's contract.
+     *
+     * Deletes the source's stored contract; endpoints that no other source holds are deleted with
+     * it. Only the project owner may call it.
+     */
     public function destroy(DestroyIntegrationContractRequest $request, string $integration, string $contract): Response
     {
         $integration = $this->projectIntegrationService->findWithOwnerCheck($request->user(), $integration);

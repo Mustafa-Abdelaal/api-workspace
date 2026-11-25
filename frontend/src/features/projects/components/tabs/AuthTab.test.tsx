@@ -27,6 +27,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     default_auth_config: { type: 'oauth2', token_url: 'https://auth.test/token', client_id: 'app' },
     my_role: 'owner',
     my_can_edit: true,
+    is_official: false,
     member_count: 1,
     is_verified: false,
     created_at: '2026-01-01T00:00:00.000000Z',

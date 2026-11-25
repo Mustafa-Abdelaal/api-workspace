@@ -18,6 +18,12 @@ class ScenarioRunController extends BaseController
         private readonly ScenarioSuiteService $scenarioSuiteService,
     ) {}
 
+    /**
+     * List a Workflow's runs.
+     *
+     * Returns the earlier runs of the Workflow, newest first, with their outcome. Any member of
+     * the project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $suite): AnonymousResourceCollection
     {
         $suite = $this->scenarioSuiteService->findForUser($request->user(), $suite);
@@ -27,6 +33,13 @@ class ScenarioRunController extends BaseController
         );
     }
 
+    /**
+     * Record a Workflow run.
+     *
+     * Stores the result of a Workflow run the client has just performed, step by step. Postboy
+     * itself never runs the steps. Any member of the project can read it; a project you are not a
+     * member of answers 404.
+     */
     public function store(StoreScenarioRunRequest $request, string $suite): JsonResponse
     {
         $suite = $this->scenarioSuiteService->findForUser($request->user(), $suite);
@@ -40,6 +53,12 @@ class ScenarioRunController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a Workflow run.
+     *
+     * Returns one run with every step's request, response and checks. Any member of the project
+     * can read it; a project you are not a member of answers 404.
+     */
     public function show(Request $request, string $run): ScenarioRunResource
     {
         return new ScenarioRunResource(

@@ -16,6 +16,11 @@ class ProfileController extends BaseController
 {
     public function __construct(private readonly AuthService $authService) {}
 
+    /**
+     * Update your profile.
+     *
+     * Changes the signed-in account's name or email. A taken email answers 422.
+     */
     public function update(UpdateProfileRequest $request): JsonResponse
     {
         $user = $this->authService->updateProfile(
@@ -26,6 +31,11 @@ class ProfileController extends BaseController
         return response()->json(['user' => new UserResource($user)]);
     }
 
+    /**
+     * Change your password.
+     *
+     * Sets a new password after checking the current one; a wrong current password answers 422.
+     */
     public function changePassword(ChangePasswordRequest $request): Response
     {
         $this->authService->changePassword(
@@ -36,6 +46,12 @@ class ProfileController extends BaseController
         return response()->noContent();
     }
 
+    /**
+     * Regenerate your access token.
+     *
+     * Creates a new personal access token for signing in by token and returns it once; the old
+     * token stops working.
+     */
     public function regenerateToken(Request $request): JsonResponse
     {
         return response()->json($this->authService->regenerateToken($request->user()));

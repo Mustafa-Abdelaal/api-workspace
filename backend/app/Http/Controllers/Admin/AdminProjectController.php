@@ -17,11 +17,23 @@ class AdminProjectController extends BaseController
         private readonly ProjectMemberService $projectMemberService,
     ) {}
 
+    /**
+     * List every project (admin).
+     *
+     * Returns all projects of the instance with their owners, for the admin pages. Only admin
+     * accounts may call it; everyone else gets 403.
+     */
     public function index(): AnonymousResourceCollection
     {
         return AdminProjectResource::collection($this->projectService->listAllForAdmin());
     }
 
+    /**
+     * Mark a project verified (admin).
+     *
+     * Sets or clears the verified flag the admin pages show on a project. Only admin accounts may
+     * call it; everyone else gets 403.
+     */
     public function verify(SetProjectVerifiedRequest $request, string $project): AdminProjectResource
     {
         $project = $this->projectService->findAnyForAdmin($project);
@@ -30,6 +42,12 @@ class AdminProjectController extends BaseController
         return new AdminProjectResource($updated);
     }
 
+    /**
+     * List a project's members (admin).
+     *
+     * Returns the members of any project with their roles, for the admin pages. Only admin
+     * accounts may call it; everyone else gets 403.
+     */
     public function members(string $project): AnonymousResourceCollection
     {
         $project = $this->projectService->findAny($project);

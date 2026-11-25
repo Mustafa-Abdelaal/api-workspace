@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
+use Dedoc\Scramble\Scramble;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -12,7 +13,12 @@ use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
-    public function register(): void {}
+    public function register(): void
+    {
+        // The OpenAPI document is only exported (`scramble:export`, the deploy's self-push); no /docs UI
+        // routes. Scramble reads this while its own provider boots, which is before this one's boot().
+        Scramble::ignoreDefaultRoutes();
+    }
 
     public function boot(): void
     {

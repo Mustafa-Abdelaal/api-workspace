@@ -17,6 +17,7 @@ class AuthService extends BaseService
     public function __construct(
         private readonly User $user,
         private readonly TeamService $teamService,
+        private readonly OfficialProjectService $officialProjectService,
     ) {}
 
     public function getModel(): Model
@@ -34,6 +35,8 @@ class AuthService extends BaseService
         if ($defaultTeam) {
             $this->teamService->addMember($defaultTeam, $user);
         }
+
+        $this->officialProjectService->addAccount($user);
 
         $newToken = $user->createToken('api', ['*'], now()->addMinutes((int) config('sanctum.expiration')));
 

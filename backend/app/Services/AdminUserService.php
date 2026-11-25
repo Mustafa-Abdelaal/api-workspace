@@ -18,6 +18,7 @@ class AdminUserService extends BaseService
         private readonly User $user,
         private readonly Project $project,
         private readonly ProjectMemberService $projectMemberService,
+        private readonly OfficialProjectService $officialProjectService,
     ) {}
 
     public function getModel(): Model
@@ -45,6 +46,8 @@ class AdminUserService extends BaseService
             $project = $this->project->newQuery()->findOrFail($dto->projectId);
             $this->projectMemberService->assignUser($project, $user, $dto->role);
         }
+
+        $this->officialProjectService->addAccount($user);
 
         return $user->load('projectMemberships.project');
     }

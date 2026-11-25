@@ -20,6 +20,13 @@ class AuthLoginController extends BaseController
         private readonly AuthAreaService $authAreaService,
     ) {}
 
+    /**
+     * Add a login to an auth area.
+     *
+     * Adds a named login with its credentials to the auth area. Secret values are stored encrypted
+     * and shown masked afterwards. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function store(StoreAuthLoginRequest $request, string $authArea): JsonResponse
     {
         $login = $this->authLoginService->create(
@@ -32,6 +39,12 @@ class AuthLoginController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Update a login.
+     *
+     * Changes the login's name or credentials; fields left out stay as they are. Needs the right
+     * to edit the project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function update(UpdateAuthLoginRequest $request, string $authLogin): AuthLoginResource
     {
         $login = $this->authLoginService->update(
@@ -43,6 +56,12 @@ class AuthLoginController extends BaseController
         return new AuthLoginResource($login);
     }
 
+    /**
+     * Delete a login.
+     *
+     * Removes the login from its auth area and answers 204. Needs the right to edit the project; a
+     * project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $authLogin): Response
     {
         $this->authLoginService->delete(
@@ -53,7 +72,13 @@ class AuthLoginController extends BaseController
         return response()->noContent();
     }
 
-    /** Makes this login the caller's active one in its area (ADR 039 §3); any member may switch. */
+    /**
+     * Switch your active login.
+     *
+     * Makes this login the signed-in member's active one in its auth area (ADR 039 §3). The choice is
+     * per account and changes nothing for other members. Any member may switch, even without the
+     * right to edit the project.
+     */
     public function activate(Request $request, string $authLogin): AuthAreaResource
     {
         return new AuthAreaResource($this->authAreaService->activate(

@@ -20,6 +20,12 @@ class EnvironmentVariableController extends BaseController
         private readonly EnvironmentService $environmentService,
     ) {}
 
+    /**
+     * List variables.
+     *
+     * Returns every variable of the environment, in the order the app shows them. Any member of
+     * the project can read it; a project you are not a member of answers 404.
+     */
     public function index(Request $request, string $environment): AnonymousResourceCollection
     {
         $environment = $this->environmentService->findForUser($request->user(), $environment);
@@ -29,6 +35,13 @@ class EnvironmentVariableController extends BaseController
         );
     }
 
+    /**
+     * Create a variable.
+     *
+     * Adds a variable of the environment and returns it. The body is validated first; a failed
+     * check answers 422 with the field errors. Needs the right to edit the project; a project you
+     * are not a member of, or may not edit, answers 404.
+     */
     public function store(StoreEnvironmentVariableRequest $request, string $environment): JsonResponse
     {
         $environment = $this->environmentService->findForUser($request->user(), $environment);
@@ -42,6 +55,12 @@ class EnvironmentVariableController extends BaseController
         return $resource->response()->setStatusCode(201);
     }
 
+    /**
+     * Show a variable.
+     *
+     * Returns one variable with its current values. Any member of the project can read it; a
+     * project you are not a member of answers 404.
+     */
     public function show(Request $request, string $variable): EnvironmentVariableResource
     {
         return new EnvironmentVariableResource(
@@ -49,6 +68,13 @@ class EnvironmentVariableController extends BaseController
         );
     }
 
+    /**
+     * Update a variable.
+     *
+     * Changes the sent fields of the variable and returns it. Fields left out stay as they are; a
+     * failed check answers 422. Needs the right to edit the project; a project you are not a
+     * member of, or may not edit, answers 404.
+     */
     public function update(UpdateEnvironmentVariableRequest $request, string $variable): EnvironmentVariableResource
     {
         $model = $this->environmentVariableService->update(
@@ -60,6 +86,12 @@ class EnvironmentVariableController extends BaseController
         return new EnvironmentVariableResource($model);
     }
 
+    /**
+     * Delete a variable.
+     *
+     * Removes the variable for good and answers 204 with no body. Needs the right to edit the
+     * project; a project you are not a member of, or may not edit, answers 404.
+     */
     public function destroy(Request $request, string $variable): Response
     {
         $this->environmentVariableService->delete(

@@ -117,6 +117,13 @@ class Project extends BaseULIDModel
         return $this->hasMany(AuthArea::class);
     }
 
+    /** The project's source-sync integration (at most one per project, ADR 027).
+     *  @return HasOne<ProjectIntegration, $this> */
+    public function integration(): HasOne
+    {
+        return $this->hasOne(ProjectIntegration::class);
+    }
+
     /** *Everything else*, the area of every endpoint no other area targets (ADR 039 §1).
      *  @return HasOne<AuthArea, $this> */
     public function defaultAuthArea(): HasOne

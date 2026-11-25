@@ -23,6 +23,8 @@ class ProjectIntegrationService extends BaseService
 {
     private const ONE_PER_PROJECT_MESSAGE = 'This project already has an integration.';
 
+    public const RESERVED_KEY_MESSAGE = 'This key is reserved.';
+
     public function __construct(
         private readonly ProjectIntegration $projectIntegration,
         private readonly IntegrationContractService $integrationContractService,
@@ -45,7 +47,7 @@ class ProjectIntegrationService extends BaseService
     public function create(Project $project, User $actor, ProjectIntegrationDTO $dto): ProjectIntegration
     {
         $this->enforceOwner($project, $actor);
-        $this->validateBeforeCreate($project, $dto);
+        $this->validateBeforeCreate($project, $actor, $dto);
 
         $token = $this->generateToken();
 
@@ -133,8 +135,14 @@ class ProjectIntegrationService extends BaseService
     /** One integration per project; keys are unique across every project (the key alone must
      *  identify the project the sender pushes to), so a key held by another project is
      *  rejected too. */
-    protected function validateBeforeCreate(Project $project, ProjectIntegrationDTO $dto): void
+    protected function validateBeforeCreate(Project $project, User $actor, ProjectIntegrationDTO $dto): void
     {
+        // The official project's key is reserved: only an admin (the `postboy:official-project`
+        // command) may create it, or any owner could make every account join their project.
+        if ($dto->key === OfficialProjectService::officialKey() && ! $actor->is_admin) {
+            throw ValidationException::withMessages(['key' => [self::RESERVED_KEY_MESSAGE]]);
+        }
+
         Validator::validate(['project' => $project->id], [
             'project' => [Rule::unique('project_integrations', 'project_id')],
         ], [
