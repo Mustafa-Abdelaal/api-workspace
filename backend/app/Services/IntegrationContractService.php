@@ -18,6 +18,9 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *  environment) to one row; removing a contract takes the same lock. */
 class IntegrationContractService extends BaseService
 {
+    /** How many endpoints a readiness gap lists; its count covers them all. */
+    public const READINESS_LIST_CAP = 50;
+
     public function __construct(
         private readonly IntegrationContract $integrationContract,
         private readonly ProjectService $projectService,
@@ -160,6 +163,58 @@ class IntegrationContractService extends BaseService
         }
 
         return $entries;
+    }
+
+    /**
+     * What the integration's latest shared push leaves its readers without, read from the stored
+     * contract at view time (ADR 028: no run history): endpoints whose synced row has no description,
+     * request fields with no example, default or allowed values, and endpoints with no response
+     * Resource or fields. Each gap's list is sorted by path and capped at READINESS_LIST_CAP; its count is not. Before
+     * the first shared push every gap is empty. The caller has checked membership.
+     *
+     * @return array{contract: IntegrationContract|null, gaps: array<string, array{count: int, endpoints: list<array{id: string|null, method: string, path: string}>}>}
+     */
+    public function readinessForIntegration(ProjectIntegration $integration): array
+    {
+        $gaps = ['no_description' => [], 'no_example' => [], 'no_response_shape' => []];
+        $counts = ['no_description' => 0, 'no_example' => 0, 'no_response_shape' => 0];
+        $contract = $this->otherSharedContracts($integration, null)
+            ->sortBy([['synced_at', 'desc'], ['id', 'asc']])
+            ->first();
+
+        if ($contract !== null) {
+            $contract->load('environment');
+            $rows = $this->endpointService->listSourcedForImport($integration->project)
+                ->whereNull('local_owner_id')
+                ->keyBy('source_key');
+            foreach ($contract->contract['endpoints'] ?? [] as $key => $stored) {
+                /** @var Endpoint|null $row */
+                $row = $rows->get($key);
+                $entry = ['id' => $row?->id, 'method' => (string) $stored['method'], 'path' => (string) $stored['path']];
+                if ($row !== null && trim((string) $row->description) === '') {
+                    $counts['no_description']++;
+                    $gaps['no_description'][] = $entry;
+                }
+                $missing = count(array_filter($stored['request_fields'] ?? [], fn (array $field) => ($field['example'] ?? null) === null && ($field['default_value'] ?? null) === null && empty($field['enum_values'])));
+                if ($missing > 0) {
+                    $counts['no_example'] += $missing;
+                    $gaps['no_example'][] = $entry;
+                }
+                if (($stored['response']['resource'] ?? null) === null && ($stored['response']['fields'] ?? []) === []) {
+                    $counts['no_response_shape']++;
+                    $gaps['no_response_shape'][] = $entry;
+                }
+            }
+        }
+
+        // MySQL's JSON column reorders the contract's keys, so the lists are sorted here.
+        $result = [];
+        foreach ($gaps as $name => $endpoints) {
+            usort($endpoints, fn (array $a, array $b) => [$a['path'], $a['method']] <=> [$b['path'], $b['method']]);
+            $result[$name] = ['count' => $counts[$name], 'endpoints' => array_slice($endpoints, 0, self::READINESS_LIST_CAP)];
+        }
+
+        return ['contract' => $contract, 'gaps' => $result];
     }
 
     /** Import and removal path: every Resource key in the integration's shared contracts, and in

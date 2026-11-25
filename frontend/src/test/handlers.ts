@@ -1399,6 +1399,18 @@ export const handlers = [
     return HttpResponse.json({ data: { deleted: [], detached_steps: [], synced: 0, mass_delete: false } })
   }),
 
+  // What an integration's last push is missing (fallback — no push yet, nothing counted).
+  http.get(`${API}/integrations/:integrationId/readiness`, ({ request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const none = { count: 0, endpoints: [] }
+    return HttpResponse.json({
+      data: { environment: null, synced_at: null, no_description: none, no_example: none, no_response_shape: none },
+    })
+  }),
+
   // ── Integrations (fallback — returns empty list) ──────────────────────────────
 
   http.get(`${API}/projects/:projectId/integrations`, ({ request }) => {

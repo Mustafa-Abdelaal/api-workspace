@@ -1,0 +1,124 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { IntegrationReadiness } from './IntegrationReadiness'
+import { server } from '@/test/server'
+import { mockToken, mockUser } from '@/test/handlers'
+import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import type { IntegrationReadiness as Readiness } from '@/types/integrationReadiness'
+import type { ProjectIntegration } from '@/types/project'
+
+const API = 'http://localhost:8000/api'
+const PROJECT_ID = '01JRTEST00000000PROJECT01'
+
+const pms: ProjectIntegration = {
+  id: '01JRTEST000000INTEGRATION1',
+  project_id: PROJECT_ID,
+  key: 'pms',
+  token_last_four: 'wxyz',
+  last_synced_at: '2026-11-24T09:30:00.000000Z',
+  last_status: 'applied',
+  last_summary: null,
+  last_source: null,
+  last_error: null,
+  created_at: '2026-09-28T00:00:00.000000Z',
+  updated_at: '2026-09-28T00:00:00.000000Z',
+}
+
+const none = { count: 0, endpoints: [] }
+
+const readiness: Readiness = {
+  environment: 'production',
+  synced_at: '2026-11-24T09:30:00.000000Z',
+  no_description: {
+    count: 2,
+    endpoints: [
+      { id: '01JRTEST0000000ENDPOINT001', method: 'GET', path: '/v1/customers' },
+      { id: null, method: 'DELETE', path: '/v1/orders/{order}' },
+    ],
+  },
+  no_example: { count: 1, endpoints: [{ id: '01JRTEST0000000ENDPOINT002', method: 'POST', path: '/v1/orders' }] },
+  no_response_shape: none,
+}
+
+function serve(body: Readiness | null, status = 200) {
+  server.use(
+    http.get(`${API}/integrations/:integrationId/readiness`, () =>
+      status === 200 ? HttpResponse.json({ data: body }) : HttpResponse.json({ message: 'Server Error' }, { status }),
+    ),
+  )
+}
+
+describe('IntegrationReadiness', () => {
+  beforeEach(() => {
+    useAuthStore.setState({ token: mockToken, user: mockUser })
+  })
+
+  it('shows one count per gap and hides a gap with nothing missing', async () => {
+    serve(readiness)
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    const list = await screen.findByRole('list', { name: 'What the last production push is missing' })
+    expect(list).toHaveTextContent('2 no description')
+    expect(list).toHaveTextContent('1 field without example')
+    expect(screen.queryByText(/no response shape/)).not.toBeInTheDocument()
+  })
+
+  it('opens the chosen endpoint from a count and lists one with no row as plain text', async () => {
+    serve(readiness)
+    const user = userEvent.setup()
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    await user.click(await screen.findByRole('button', { name: '2 no description' }))
+    expect(await screen.findByText('Endpoints with no description')).toBeInTheDocument()
+    expect(screen.getByText('/v1/orders/{order}').closest('button')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: /\/v1\/customers/ }))
+    await waitFor(() =>
+      expect(useUIStore.getState().openTabs.some((tab) => tab.id === '01JRTEST0000000ENDPOINT001')).toBe(true),
+    )
+    expect(useUIStore.getState().selectedProjectId).toBe(PROJECT_ID)
+  })
+
+  it('shows nothing when every count is zero', async () => {
+    let served = false
+    server.use(
+      http.get(`${API}/integrations/:integrationId/readiness`, () => {
+        served = true
+        return HttpResponse.json({
+          data: { ...readiness, no_description: none, no_example: none, no_response_shape: none },
+        })
+      }),
+    )
+    const { container } = renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    await waitFor(() => expect(served).toBe(true))
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows nothing before the first push and while loading', async () => {
+    let served = false
+    server.use(
+      http.get(`${API}/integrations/:integrationId/readiness`, () => {
+        served = true
+        return HttpResponse.json({ data: { ...readiness, synced_at: null, environment: null } })
+      }),
+    )
+    const { container } = renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    expect(container).toBeEmptyDOMElement()
+    await waitFor(() => expect(served).toBe(true))
+    await waitFor(() => expect(container).toBeEmptyDOMElement())
+  })
+
+  it('says so when the check fails', async () => {
+    serve(null, 500)
+    renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+
+    const label = await screen.findByText('Gaps unavailable')
+    expect(label).toHaveAttribute('title', "Couldn't check what the last push is missing. Reload to try again.")
+  })
+})

@@ -100,6 +100,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Each push source's stored contract (ADR 031 §6).
     Route::get('projects/{project}/source-environments', [IntegrationContractController::class, 'indexForProject']);
     Route::get('endpoints/{endpoint}/source-environments', [IntegrationContractController::class, 'indexForEndpoint']);
+    Route::get('integrations/{integration}/readiness', [IntegrationContractController::class, 'readiness']);
     Route::get('integrations/{integration}/contracts/{contract}/removal-preview', [IntegrationContractController::class, 'removalPreview']);
     Route::delete('integrations/{integration}/contracts/{contract}', [IntegrationContractController::class, 'destroy']);
 

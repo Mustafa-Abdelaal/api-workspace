@@ -48,6 +48,8 @@ export function useDeleteIntegrationContract(projectId: string) {
       void queryClient.invalidateQueries({ queryKey: resourcesQueryKey(projectId) })
       // A deleted login endpoint switches its login's automation off (ADR 037 §5, ADR 039 §9).
       void queryClient.invalidateQueries({ queryKey: authAreasQueryKey(projectId) })
+      // The readiness line reads the newest shared contract, which may be the one just removed.
+      void queryClient.invalidateQueries({ queryKey: ['integration-readiness', projectId] })
     },
   })
 }

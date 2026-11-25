@@ -9,6 +9,7 @@ import { mockUser, mockProjects } from '@/test/handlers'
 import { useFolderList } from '@/features/folders/queries/useFolderList'
 import { useResourceList } from '@/features/resources/queries/useResourceList'
 import { useDeleteIntegrationContract } from './useProjectIntegrationMutations'
+import { useIntegrationReadiness } from './useIntegrationReadiness'
 
 const API = 'http://localhost:8000/api'
 const projectId = mockProjects[0].id
@@ -54,5 +55,31 @@ describe('useDeleteIntegrationContract — cache invalidation', () => {
 
     await waitFor(() => expect(folderGets).toBe(foldersBefore + 1))
     await waitFor(() => expect(resourceGets).toBe(resourcesBefore + 1))
+  })
+
+  it('refetches the readiness report, which may read the contract just removed', async () => {
+    let readinessGets = 0
+    server.use(
+      http.get(`${API}/integrations/int-1/readiness`, () => {
+        readinessGets++
+        return HttpResponse.json({ data: null })
+      }),
+      http.delete(`${API}/integrations/int-1/contracts/con-1`, () => new HttpResponse(null, { status: 204 })),
+    )
+    const { result } = renderHook(
+      () => ({
+        readiness: useIntegrationReadiness(projectId, 'int-1', '2026-11-24T09:30:00.000000Z'),
+        remove: useDeleteIntegrationContract(projectId),
+      }),
+      { wrapper: makeSharedWrapper() },
+    )
+    await waitFor(() => expect(result.current.readiness.isSuccess).toBe(true))
+    const before = readinessGets
+
+    await act(async () => {
+      await result.current.remove.mutateAsync({ integrationId: 'int-1', contractId: 'con-1' })
+    })
+
+    await waitFor(() => expect(readinessGets).toBe(before + 1))
   })
 })

@@ -11,6 +11,7 @@ import type {
   UpdateAuthLoginPayload,
 } from '@/types/authArea'
 import type { ContractRemovalPreview, SourceEnvironments } from '@/types/sourceEnvironments'
+import type { IntegrationReadiness } from '@/types/integrationReadiness'
 import type { OpenApiImportBody } from '@/lib/importOpenApi'
 
 interface ProjectListResponse {
@@ -252,6 +253,11 @@ export async function getSourceEnvironments(projectId: string): Promise<SourceEn
 
 export async function getContractRemovalPreview(integrationId: string, contractId: string): Promise<ContractRemovalPreview> {
   const res = await apiFetch<{ data: ContractRemovalPreview }>(`/integrations/${integrationId}/contracts/${contractId}/removal-preview`)
+  return res.data
+}
+
+export async function getIntegrationReadiness(integrationId: string): Promise<IntegrationReadiness> {
+  const res = await apiFetch<{ data: IntegrationReadiness }>(`/integrations/${integrationId}/readiness`)
   return res.data
 }
 
