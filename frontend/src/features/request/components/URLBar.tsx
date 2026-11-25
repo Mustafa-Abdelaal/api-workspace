@@ -603,7 +603,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           }
         </button>
       ) : null}
-      <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} />
+      <SendButton onSend={handleSend} isLoading={isLoading} onCancel={onCancel} tabId={tabId} />
     </div>
   )
 }

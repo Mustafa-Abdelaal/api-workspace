@@ -1,11 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { isMacPlatform } from '@/lib/platform'
+import { playEffect } from '@/lib/sakuga'
+import { resetExecutionStore, useExecutionStore } from '@/stores/executionStore'
+import type { ExecutionResponse } from '@/types/execution'
 import { SendButton } from './SendButton'
 
 vi.mock('@/lib/platform', () => ({ isMacPlatform: vi.fn(() => false) }))
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()) }))
 
 describe('SendButton', () => {
   // ── Label ─────────────────────────────────────────────────────────────────
@@ -90,5 +94,119 @@ describe('SendButton', () => {
     await user.click(screen.getByRole('button', { name: 'Sending request' }))
 
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  // ── Effects ───────────────────────────────────────────────────────────────
+
+  describe('effects', () => {
+    const TAB_ID = 'tab-send-button-effects-test'
+
+    function response(status: number): ExecutionResponse {
+      return { status, statusText: '', headers: {}, body: '', durationMs: 5 }
+    }
+
+    function sendButton() {
+      return screen.getByRole('button', { name: 'Send request' })
+    }
+
+    beforeEach(() => {
+      vi.mocked(playEffect).mockClear()
+      resetExecutionStore()
+    })
+
+    it('plays send-ok when a Send lands with a 2xx', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />)
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(201)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(sendButton(), 'send-ok')
+    })
+
+    it('plays send-fail when a Send lands with a 4xx or 5xx', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />)
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(404)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenLastCalledWith(sendButton(), 'send-fail')
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(500)))
+
+      const button = sendButton()
+      expect(vi.mocked(playEffect).mock.calls).toEqual([
+        [button, 'send-fail'],
+        [button, 'send-fail'],
+      ])
+    })
+
+    it('plays nothing on a network error, then plays for the next 2xx', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />)
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setError(TAB_ID, 'Network Error', true))
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(200)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(sendButton(), 'send-ok')
+    })
+
+    it('plays nothing for a 3xx, then plays for the next 2xx', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />)
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(302)))
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(200)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(sendButton(), 'send-ok')
+    })
+
+    it('plays nothing when the Send is stopped, even if the tab goes back to a success', () => {
+      renderWithProviders(<SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />)
+
+      // The tab showed a success before the Send: no loading transition, so nothing plays.
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(200)))
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+      const previousSuccess = useExecutionStore.getState().tabs[TAB_ID]
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setStopped(TAB_ID, previousSuccess))
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(200)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(sendButton(), 'send-ok')
+    })
+
+    it('plays nothing when the tab switches from a loading one to a finished one', () => {
+      const OTHER_TAB_ID = 'tab-send-button-effects-other'
+      const { rerender } = renderWithProviders(
+        <SendButton onSend={vi.fn()} isLoading={false} tabId={TAB_ID} />,
+      )
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+
+      // The reused button now shows a tab that already has a result: no Send happened here.
+      act(() => useExecutionStore.getState().setSuccess(OTHER_TAB_ID, response(200)))
+      rerender(<SendButton onSend={vi.fn()} isLoading={false} tabId={OTHER_TAB_ID} />)
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      act(() => useExecutionStore.getState().setLoading(OTHER_TAB_ID))
+      act(() => useExecutionStore.getState().setSuccess(OTHER_TAB_ID, response(200)))
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(sendButton(), 'send-ok')
+    })
   })
 })

@@ -4,10 +4,14 @@ import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
+import { playEffect } from '@/lib/sakuga'
+import { resetExecutionStore, useExecutionStore } from '@/stores/executionStore'
 import { mockToken, mockUser, setMockGlobalVariables } from '@/test/handlers'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { URLBar } from './URLBar'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()) }))
 
 const API = 'http://localhost:8000/api'
 const PROJECT_ID = '01JRTEST000000PROJ0000001'
@@ -106,6 +110,32 @@ describe('URLBar', () => {
     // disabled button — userEvent skips the click, no call expected
     await user.click(screen.getByRole('button'))
     expect(onSend).not.toHaveBeenCalled()
+  })
+
+  // ── Send effect wiring ────────────────────────────────────────────────────
+
+  it('plays the Send effect for the tab it sends (tabId reaches the button)', () => {
+    vi.mocked(playEffect).mockClear()
+    resetExecutionStore()
+    seedDraft()
+    renderBar(false)
+
+    act(() => useExecutionStore.getState().setLoading(TAB_ID))
+    act(() =>
+      useExecutionStore.getState().setSuccess(TAB_ID, {
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: '',
+        durationMs: 5,
+      }),
+    )
+
+    expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+    expect(vi.mocked(playEffect)).toHaveBeenCalledWith(
+      screen.getByRole('button', { name: 'Send request' }),
+      'send-ok',
+    )
   })
 
   // ── Chip rendering ─────────────────────────────────────────────────────────

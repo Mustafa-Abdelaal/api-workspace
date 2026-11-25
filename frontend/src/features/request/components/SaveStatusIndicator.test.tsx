@@ -1,13 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest'
-import { screen, waitFor, fireEvent } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, screen, waitFor, fireEvent } from '@testing-library/react'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import { projectsQueryKey } from '@/features/projects/queries/useProjectList'
 import { mockProjects, mockEndpoints, mockUser } from '@/test/handlers'
 import { SaveStatusIndicator } from './SaveStatusIndicator'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()) }))
 
 const API = 'http://localhost:8000/api'
 const TAB_ID = 'tab-save-status-view-only-test'
@@ -121,5 +124,81 @@ describe('SaveStatusIndicator', () => {
     useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, 'other-tab': 'unsaved' } }))
     const { container } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
     expect(container).toBeEmptyDOMElement()
+  })
+
+  // ── Effects ───────────────────────────────────────────────────────────────
+
+  describe('effects', () => {
+    function setStatus(status: 'saved' | 'saving' | 'unsaved') {
+      act(() => useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [TAB_ID]: status } })))
+    }
+
+    beforeEach(() => {
+      vi.mocked(playEffect).mockClear()
+    })
+
+    it('plays save once when a save finishes', () => {
+      setStatus('unsaved')
+      const { rerender } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+
+      setStatus('saving')
+      setStatus('saved')
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(
+        screen.getByLabelText('All changes saved'),
+        'save',
+      )
+
+      // Another render while it stays 'saved' is not another save.
+      rerender(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+    })
+
+    it('plays nothing when a save fails or the diff settles, then plays on the next save', () => {
+      setStatus('saving')
+      renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+
+      // A failed save goes back to 'unsaved'.
+      setStatus('unsaved')
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      // The draft diff settling reports 'saved' straight from 'unsaved'.
+      setStatus('saved')
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      setStatus('saving')
+      setStatus('saved')
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(
+        screen.getByLabelText('All changes saved'),
+        'save',
+      )
+    })
+
+    it('plays nothing when the marker switches from a saving tab to one already saved', () => {
+      const OTHER_TAB_ID = 'tab-save-status-effects-other'
+      const setOtherStatus = (status: 'saved' | 'saving' | 'unsaved') =>
+        act(() =>
+          useUIStore.setState((s) => ({ saveStatus: { ...s.saveStatus, [OTHER_TAB_ID]: status } })),
+        )
+
+      setStatus('saving')
+      setOtherStatus('saved')
+      const { rerender } = renderWithProviders(<SaveStatusIndicator tabId={TAB_ID} canEdit />)
+
+      rerender(<SaveStatusIndicator tabId={OTHER_TAB_ID} canEdit />)
+      expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+
+      setOtherStatus('saving')
+      setOtherStatus('saved')
+
+      expect(vi.mocked(playEffect)).toHaveBeenCalledOnce()
+      expect(vi.mocked(playEffect)).toHaveBeenCalledWith(
+        screen.getByLabelText('All changes saved'),
+        'save',
+      )
+    })
   })
 })

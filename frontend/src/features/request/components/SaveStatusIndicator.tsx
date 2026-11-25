@@ -1,6 +1,8 @@
-import { useId } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { Check, Lock, Loader2 } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import type { SaveStatus } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -33,6 +35,17 @@ export function SaveStatusIndicator({ tabId, canEdit }: SaveStatusIndicatorProps
   // Hooks run unconditionally: `useId()` is called here even though the id is only
   // used by the view-only branch, so the hook order never changes between renders.
   const descId = `${useId()}-desc`
+  const savedRef = useRef<HTMLSpanElement>(null)
+  // The tab and status seen on the previous render: only a real Save (the one action that sets
+  // 'saving') finishing fires, and a tab switch never does.
+  const previous = useRef<{ tabId: string; status: SaveStatus | undefined }>({ tabId, status: undefined })
+
+  useEffect(() => {
+    const before = previous.current
+    previous.current = { tabId, status }
+    if (before.tabId !== tabId) return
+    if (before.status === 'saving' && status === 'saved') void playEffect(savedRef.current, 'save')
+  }, [tabId, status])
 
   if (viewOnly) {
     return (
@@ -105,6 +118,7 @@ export function SaveStatusIndicator({ tabId, canEdit }: SaveStatusIndicatorProps
 
   return (
     <span
+      ref={savedRef}
       className="flex items-center gap-1 text-[10px] text-muted-foreground shrink-0"
       aria-label="All changes saved"
     >
