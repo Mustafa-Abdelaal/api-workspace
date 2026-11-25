@@ -64,26 +64,26 @@ Rows in the same group touch the same files and must be built one after the othe
 | 24 | BUNDLE-postman-credential-leaks | P0 | S | **SHIPPED 2026-11-16** (`aed89f17`). A typed Bearer token goes into the Postman export in clear, and the plain import keeps passwords and cookies readable by every member (preference 10). Reviewer required. |
 | 25 | OPENAPI-FORM-BODY-RAW | P1 | S | **SHIPPED 2026-11-16** (`89ec51a7`). Stored `form` bodies the rows would round should open in Raw (CLAUDE.md Rule 14); otherwise the request sent differs from the contract. |
 | 26 | BUNDLE-tabs | P1 | S–M | **SHIPPED 2026-11-19** (`7db11c82`; drop at the next ranking). The **+** and the project-named settings tab shipped; a shortcut for a new request (Alt+T) stays open under `UX-new-request-tab-plus`. No "+" to start a request (preference 18), Project Settings opening twice, and the tab's two unexplained dots. Row 30 waits for it. |
-| 27 | UX-restore-tabs-after-reload | P1 | M | Tabs and the last project are lost on reload. Before 29. |
+| 27 | UX-restore-tabs-after-reload | P1 | M | **SHIPPED 2026-11-25** (`b82ec14d`; drop at the next ranking). Tabs and the last project are lost on reload. Before 29. |
 | 28 | UX-pasted-token-warning | P1 | M | **SHIPPED 2026-11-19** (`b3af419f`; drop at the next ranking). Decided 2026-11-14: mask plus one-click **Move to my variable**, never block (preferences 8, 10). |
 | 29 | UX-one-project-sidebar | P1 | L | Decided 2026-11-14: one project at a time, a switcher on top, tabs from other projects carry a letter and switch the project. The top confusion of the audit (a Send under the wrong environment). Last of the sidebar group. |
-| 30 | BUNDLE-scratchpad | P2 | M | An empty address writes a "GET ERR" History row on every press; the Scratchpad lacks Auth and Save and shows a false chip and 404s. After 26. |
+| 30 | BUNDLE-scratchpad | P2 | M | **SHIPPED 2026-11-25** (`0d5d4e73`; drop at the next ranking). An empty address writes a "GET ERR" History row on every press; the Scratchpad lacks Auth and Save and shows a false chip and 404s. After 26. |
 | 31 | BUG-store-trigger-replays-on-remount | P2 | S | **SHIPPED 2026-11-19** (`98472d70`). Search everywhere and Keyboard shortcuts reopen by themselves after leaving the workspace. Reproduce first. |
 | 32 | UX-new-post-opens-unsaved | P2 | S | **SHIPPED 2026-11-19** (`9e64ffd8`; drop at the next ranking). A brand-new POST endpoint nags as Unsaved (first-hour trap, preference 18). Reproduce first. |
 | 33 | UX-contract-save-wrapped-list | P2 | M | **SHIPPED 2026-11-19** (`fe556c53`). Save as Resource on the owner's normal `{data:[…]}` list reads 0 fields and duplicates Resources. |
-| 34 | BUNDLE-sidebar-menus | P2 | M | Postman's **Copy link**, Rename with F2, a real project row menu, and the Move and Export menu fixes. |
+| 34 | BUNDLE-sidebar-menus | P2 | M | **SHIPPED 2026-11-24** (`e20f059c`; drop at the next ranking). Postman's **Copy link**, Rename with F2, a real project row menu, and the Move and Export menu fixes. |
 | 35 | UX-top-bar-labels | P2 | M | **SHIPPED 2026-11-19** (`993d931b`; drop at the next ranking). Decided 2026-11-14: **Variables** label, an avatar menu, the dot only when offline. |
 | 36 | UX-project-create-side-effects | P3 | S | **SHIPPED 2026-11-19** (`5dcce110`; drop at the next ranking). Creating a project pops a two-sentence notice; pulse the environment picker instead. Same file as 35, after it. |
 | 37 | BUNDLE-workflow-sidebar | P2 | S | Workflow names cut to five letters. After 29. |
 | 38 | BUNDLE-workflow-editor | P2 | S–M | **SHIPPED 2026-11-19** (`6cb0b23c`; drop at the next ranking). An unfilled expected value vanishes on Save and the step reads "no rules set", with three small editor fixes. |
 | 39 | UX-sample-id-from-variable | P2 | S | **SHIPPED 2026-11-19** (`db15eb1f`; drop at the next ranking). A sample `id` of 1 can land an update on someone else's record. |
-| 40 | UX-sync-query-param-samples | P2 | S | Required query params still open empty. |
+| 40 | UX-sync-query-param-samples | P2 | S | **SHIPPED 2026-11-24** (`a4ccae56`; drop at the next ranking). Required query params still open empty. |
 | 41 | BUNDLE-workflow-run | P2–P3 | M | **SHIPPED 2026-11-22** (`cb341941`; drop at the next ranking). The flaky banner, collapsing passed steps, colour meanings and the run screen's small fixes. |
 | 42 | BUNDLE-workflow-history | P2–P3 | S–M | **SHIPPED 2026-11-22** (`9e0cdbc0`; drop at the next ranking). Step counts, undo for deleted history, result marks on the rows. |
 | 43 | UX-workflow-run-render-cost | P2 | M | **SHIPPED 2026-11-22** (`ece4e296`; drop at the next ranking). Each thread result re-rendered every step. |
 | 44 | UX-workflow-rerun-from-chosen-step | P3 | S–M | **SHIPPED 2026-11-22** (`3b0e839c`; drop at the next ranking). Re-run a Workflow from a step the user picks. |
 | 45 | UX-body-mode-labels | P3 | S | **SHIPPED 2026-11-22** (`d519ef38`; drop at the next ranking). Decided 2026-11-14: **Fields \| Urlencoded \| Raw**; label only. Rule 14's wording changes too (reviewer required). |
-| 46 | BUNDLE-address-bar | P3 | S | Ctrl+L focus when the bar first appears; Enter must not send while the `{{` popup is only a hint. After 9. |
+| 46 | BUNDLE-address-bar | P3 | S | **SHIPPED 2026-11-24** (`966defce`; drop at the next ranking). Ctrl+L focus when the bar first appears; Enter must not send while the `{{` popup is only a hint. After 9. |
 | 47 | BUNDLE-summary-card | P3 | S | **SHIPPED 2026-11-22** (`5f4e0b63`; drop at the next ranking). The "0 fields" flash and clickable links in long descriptions. |
 | 48 | BUNDLE-import | P3 | S | **SHIPPED 2026-11-22** (`e9618e14`; drop at the next ranking). A taller import preview with counts that follow the search; Resource field writes in groups of 100. |
 | 49 | UX-viewonly-no-unsaved-nag | P3 | S | **SHIPPED 2026-11-22** (`f35df30b`; drop at the next ranking). A view-only member sees "unsaved" marks and a leave warning for changes they can't save. |
@@ -105,7 +105,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 65 | SAKUGA-FX (a) | P3 | M | **Promoted 2026-11-24 by the owner.** Optional anime hit effects, off by default, a switch under Toggle theme; the engine, the switch and Send/Save effects in both worlds. Not 🎨-gated (owner preference 31). |
 | 66 | SAKUGA-FX (b) | P3 | M | **Promoted 2026-11-24.** Workflow run, toasts, checkboxes, theme switch effects. After 65. |
 | 67 | SAKUGA-FX (c) | P3 | M | **Promoted 2026-11-24.** The UI/UX audit and polish pass in light and dark the owner asked for. After 66; then push. |
-| 68 | POSTBOY-API-PROJECT | P2 | L | **Promoted 2026-11-24** (every account a view-only member, admins edit). Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
+| 68 | POSTBOY-API-PROJECT | P2 | L | **Slice (a) SHIPPED 2026-11-25** (`768b4507`); slice (b) open. **Promoted 2026-11-24** (every account a view-only member, admins edit). Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
 | 69 | SYNC-SENDER-KIT | P2 | M | **Promoted 2026-11-24** after the explanation. Copy-ready push scripts per language on the Integrations tab. The other half of 68. |
 | 70 | SYNC-READINESS-REPORT | P2 | M | **Promoted 2026-11-24.** Counts of missing descriptions, examples and response shapes after a push (users.md pain theme 2; 3 of 120 PMS endpoints had a description). |
 | 71 | OFFICIAL-PROJECT-STARTER-WORKFLOWS | P3 | S–M | **Promoted 2026-11-24.** "Connect a backend" and "Check a spec" Workflows in the official project. After 68. |

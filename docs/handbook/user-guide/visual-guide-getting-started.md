@@ -227,6 +227,7 @@ you're logged in elsewhere (another device, another browser), that stays active.
 Client-side, logging out always clears local session state, cached data, and open-tab state regardless
 of whether the server-side "delete this token" call actually succeeds — deliberate, so that even an
 already-expired session can still be "logged out of" locally, and nothing from one person's session can
-leak into the next person's if a machine is shared. Server-side, only the current session's token is
+leak into the next person's if a machine is shared. Your own unsaved endpoint edits (minus secrets you
+typed) and last project are kept in this browser for your next sign-in; only your account gets them back. Server-side, only the current session's token is
 deleted; every other device or tab you're logged in on elsewhere is untouched.
 </details>

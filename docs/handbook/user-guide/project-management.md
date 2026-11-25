@@ -24,7 +24,11 @@ The moment a project exists, three things are already true, for free:
 
 ### Deleting a project
 
-Only the Owner can delete a project. Hover its row in the sidebar and click the trash icon. A dialog lists what is deleted with it: how many endpoints (with their examples and history), folders, Resources, Workflows (with their runs) and environments (with their variables) it has, and how many other members lose access. If the project has a Source Sync connection ([§8](#8-integrations-tab--let-your-backend-push-its-api-contract)), the dialog says so: its token stops working, so the backend's pushes will fail. The project's settings and variables go too. **Delete project** is enabled once the counts have loaded. There is no undo. If the delete fails, the dialog stays open with the error so you can try again or cancel.
+A project row in the sidebar has a **…** button and a right-click menu with **Settings**, **Rename** (owner), **Export to Postman** and **Delete** (owner).
+
+**The official Postboy API project.** Once an admin runs `php artisan postboy:official-project` on an instance, a project called **Postboy API**, describing Postboy's own API and kept current on each deploy, appears in every account's project list. Every account is a view-only member (read it and try its requests); admins edit it. Accounts created later (by an admin, by invite or by self-registration) join it automatically, and a new member's workspace still opens their own project first. In its Members tab a view-only member sees only themselves and the editors; the member count still counts everyone. The integration key `postboy` is reserved for it ("This key is reserved.").
+
+Only the Owner can delete a project. Open its row's **…** menu (or right-click it) and choose **Delete**. A dialog lists what is deleted with it: how many endpoints (with their examples and history), folders, Resources, Workflows (with their runs) and environments (with their variables) it has, and how many other members lose access. If the project has a Source Sync connection ([§8](#8-integrations-tab--let-your-backend-push-its-api-contract)), the dialog says so: its token stops working, so the backend's pushes will fail. The project's settings and variables go too. **Delete project** is enabled once the counts have loaded. There is no undo. If the delete fails, the dialog stays open with the error so you can try again or cancel.
 
 ---
 
@@ -48,7 +52,7 @@ If you leave it empty, requests are built from a bare path with no host — you'
 
 Below the Base URL on the Overview tab, **Export Postman collection** downloads the project as `<project name>.postman_collection.json`, a Postman Collection v2.1 file, plus one `<environment name>.postman_environment.json` per environment — one download per file, so your browser may ask to allow several downloads and the desktop app may ask where to save each file. Import them together in Postman — or in Postboy's own **Import Postman / OpenAPI**, which brings the environments back by name — and the requests run against whichever environment you select. An info icon beside **Export** explains what goes in, and **What is included?** below the checkboxes gives the full list; your personal overrides never go in. Every member can export, not just those with edit rights; the files contain nothing they can't already see. Your own private `local` environment is never exported.
 
-The same export is also reachable from the top bar: the **Import** menu → **Export to Postman** (or **Export to Postman** in Search everywhere). It exports the selected project with the same files and the Settings defaults (no variable values, no credentials). The **Include values** and **Include credentials** checkboxes stay on this Overview tab.
+The same export is also reachable from the top bar: the **Import** menu → **Export to Postman · <project name>** (a long name is shortened; hover for the full text), from the project row's **…** or right-click menu (or **Export to Postman** in Search everywhere). It exports the selected project with the same files and the Settings defaults (no variable values, no credentials). The **Include values** and **Include credentials** checkboxes stay on this Overview tab.
 
 The file holds:
 

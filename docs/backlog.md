@@ -54,12 +54,15 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-new-request-tab-plus`, `UX-one-settings-tab-per-project`, `UX-postman-polish-nits` (a tab's two unexplained dots: unsaved becomes the close **x** turning into a filled dot). All in `TabBar.tsx` and `lib/store.ts`.
 
 ### BUNDLE-scratchpad The Scratchpad's gaps, and a harmless empty Send
+**SHIPPED 2026-11-25** (`0d5d4e73`).
 `UX-send-empty-address` (an empty address writes a "GET ERR" History row on every press), then `UX-quick-request-tab-gaps` with `UX-scratchpad-no-base-url-chip` and `UX-scratchpad-no-project-404s` (keep the name Scratchpad; Auth, an always-visible Save, no false chip, one cURL menu, no 404s).
 
 ### BUNDLE-sidebar-menus Sidebar and endpoint menus
+**SHIPPED 2026-11-24** (`e20f059c`), with all six items below.
 `UX-endpoint-copy-link` (Postman's **Copy link**), `UX-endpoint-menu-edit-rename` with `UX-endpoint-rename-icon-f2`, `UX-project-row-menu` (a "…" and right-click menu instead of a bare trash icon), `UX-move-empty-new-folder`, `UX-export-menu-names-project`.
 
 ### BUNDLE-address-bar The address bar and Enter
+**SHIPPED 2026-11-24** (`966defce`), with both items below.
 `UX-urlbar-ctrl-l-steals-focus`, `UX-enter-sends-with-empty-variable-hint` (Enter must not send while the `{{` popup is only a hint).
 
 ### BUNDLE-logins Login menu and login hints — **SHIPPED 2026-11-16** (`bc1ece94`; `UX-login-menu-heading`, `UX-summary-card-light-links`, `UX-token-pointer-when-configured` and `UX-login-delete-step-count` with it)
@@ -192,6 +195,7 @@ Other calls settled the same day:
 **Brief.** Decided: in-memory per tab, keyed by the tab and the response it shows; reset on a new response and on tab close; the fold state rides with the scroll (VS Code and Postman keep both). Files: `components/response/ResponseBodyView.tsx` (the scroll container and the tree's fold state), `components/response/ResponseViewer.tsx`, `lib/store.ts` (tab-scoped UI state belongs in Zustand per CLAUDE.md Rule 5, never server state). Tests: scroll a long response, switch tabs, switch back, assert the position and an opened node are restored; a new Send resets to the top; a closed and reopened tab starts at the top. jsdom has no layout, so assert the stored and re-applied `scrollTop` value; prove it live in the end-of-run walk. Traps: the tree may mount before its rows render, so apply the stored position after the rows exist; the response tree's roving-focus work (`UX-response-tree-roving-focus`) touches the same file.
 
 ### UX-endpoint-copy-link "Copy link" for an endpoint
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`).
 **Status:** ⚑ promoted 2026-11-14 (suggested by the product owner, accepted by the owner). **Level:** P2. **Size:** S.
 **Problem:** a link to an endpoint already works (the workspace address carries `?p=<project>&e=<endpoint>`, read in `pages/WorkspacePage.tsx`), but nothing copies one, so a teammate asking "which endpoint?" gets a description. Postman has **Copy link** on every request.
 **Recommended shape:** **Copy link** in the endpoint's **…** and right-click menus, in a tab's right-click menu and as a Search everywhere command; toast *Link copied*. Opening the link signs in first if needed and lands on that endpoint.
@@ -314,6 +318,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** an `*_id` sample offers a `{{variable}}` (or a value taken from an earlier response in the same Workflow) instead of a bare `1`, marked as a sample like the other generated values. Needs the owner's call on which variable name to suggest.
 
 ### UX-sync-query-param-samples Required query params get a sample too
+**SHIPPED 2026-11-24** (`a4ccae56`): every query param with no example or default (not an enum or list), optional ones too, shows a muted `sample: <value>` placeholder that is never sent; the **From contract** example's query uses it. Sending the sample is proposed separately as `UX-sync-query-param-sample-send`.
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: Proposed 2026-10-29. **Found:** 2026-10-29 by the UX-sync-sample-values product review (listed as not done in that row). **Level:** P2. **Size:** S.
 **Problem:** only body fields get generated samples; a required query param (`per_page`, a date range) still opens empty, and the "From contract" example's query shows it empty.
 **Recommended shape:** run the same `SampleValue` over query-param docs, store the sample with the source-layer `query_param_docs`, and show it muted in the Params table like body samples (team layer still seeded only from an example or default, ADR 038 §3).
@@ -1075,12 +1080,14 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `features/endpoints/components/EndpointPanel.tsx`, `components/workspace/TopBar.tsx`. Traps: `UX-sidebar-filter-enter-collapses` shares the filter's keyboard path; the top-bar field is a trigger for the palette, not a second search.
 
 ### UX-project-row-menu A project row has a "…" and right-click menu instead of a bare trash icon
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-40), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.**
 **Problem:** a project row has no right-click menu, and its delete icon sits beside the gear.
 **Recommended shape:** a **…** and right-click menu: Settings, Rename, Export, Delete; remove the bare trash icon.
 **Brief.** File: `features/projects/components/ProjectNavItem.tsx`. Copy the endpoint row's menu (`EndpointRow.tsx`). Delete keeps its confirmation.
 
 ### UX-endpoint-menu-edit-rename The endpoint menu says "Details…" below "Rename"
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`; the Details… hover icon is a sliders icon so it is not mistaken for the Rename pencil).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-41), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** S. **Free-agent-ready.** Related: `UX-endpoint-rename-icon-f2`.
 **Problem:** the menu offers both **Edit** and **Rename**.
 **Recommended shape:** rename **Edit** to **Details…** and place it below **Rename**.
@@ -1093,6 +1100,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `lib/store.ts`, `components/workspace/TabBar.tsx`, `features/projects/components/ProjectSettingsView.tsx`. Same files as the sidebar-and-tabs group.
 
 ### UX-restore-tabs-after-reload Open tabs and the last project come back after a reload or a new sign-in
+**SHIPPED 2026-11-25** (`b82ec14d`): unsaved endpoint drafts (secrets blanked) and the last project, per person and browser; logging out asks only for unsaved Workflow tabs. Workflow, History and Example tabs are not restored (follow-ups proposed as `UX-restore-workflow-tabs` and `UX-no-leave-prompt-for-endpoint-drafts`).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-43), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** M. Split out of `UX-tabs-postman-gestures`.
 **Problem:** endpoint and Workflow tabs are lost on reload (settings tabs survive), and after sign-in nothing is selected under the text *pick up where you left off*.
 **Recommended shape:** remember, per person and browser, the last project, the open tabs and the active one; keep unsaved drafts too.
@@ -1325,6 +1333,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 **Recommended shape:** move them to their own files in `features/variables/components/`, no behaviour change.
 
 ### UX-endpoint-rename-icon-f2 A visible Rename icon and F2 for endpoints
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`).
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed. **Found:** 2026-11-02 during the review of the row-actions, first-run, token template, project variables and Secret switch work. **Level:** P3. **Size:** S.
 **Problem:** Rename is in the **…** and right-click menus and on double-click, but has no icon beside the row and no F2 shortcut.
 **Recommended shape:** a Rename icon on the open row and F2 on the focused row.
@@ -1384,6 +1393,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: the Workflow run timeline and thread chips. Tests: a step without rules and a 4xx answer gives the same colour on the bar and the dot.
 
 ### UX-move-empty-new-folder A New folder button inside the empty Move to… dialog
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
 **Problem:** when a project has no folders, the Move to… dialog shows "No folders yet" with a tooltip saying where to make one, so the dialog is a dead end.
 **Recommended shape:** put a **New folder** button inside the empty state; it creates the folder and moves the endpoint into it.
@@ -1396,6 +1406,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: the command palette's command list. Tests: typing each word shows the command and Enter opens the dialog.
 
 ### UX-export-menu-names-project The Export menu entry names the project it exports
+**SHIPPED 2026-11-24** (`e20f059c`, via `BUNDLE-sidebar-menus`).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
 **Problem:** the top bar's Import / Export menu exports the selected project, which may not be the project of the tab on screen, so the user can export the wrong one.
 **Recommended shape:** label the entry **Export to Postman · <project name>** (truncated, full name in a tooltip).
@@ -1408,6 +1419,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: the import preview tree component. Tests: Maximize changes the tree's height class; a search changes the folder count.
 
 ### UX-enter-sends-with-empty-variable-hint Enter must not send while the {{ popup is only a hint
+**SHIPPED 2026-11-24** (`966defce`, via `BUNDLE-address-bar`).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the end-of-run live walk and product review of the 2026-11-12 batch run. **Level:** P3. **Size:** S.
 **Problem:** with no variables defined, typing `{{` opens a popup that is only a hint ("No variables defined yet…"), and Enter then sends the request instead of being swallowed by the popup.
 **Recommended shape:** while that hint is open, Enter closes it and does nothing else; a second Enter sends.
@@ -1422,6 +1434,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## Proposed 2026-11-14: found by the Opus review of UX-env-switch-stale-response-a
 
 ### UX-urlbar-ctrl-l-steals-focus The address bar's Ctrl+L focus doesn't fire when the bar first appears
+**SHIPPED 2026-11-24** (`966defce`, via `BUNDLE-address-bar`).
 
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-09; until 2026-11-14 it was only a row in `priorities.md`, with no entry here. **Found:** 2026-11-09 by the re-review of the Load into Run note (U2). **Level:** P3. **Size:** S.
 
@@ -1621,6 +1634,30 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** the workspace top bar now keeps the account actions (Profile, Refresh all data, Toggle theme, Keyboard shortcuts, Log out) in an avatar menu, while the Profile and Admin pages keep their own header icons (theme, shortcuts, Log out).
 **Recommended shape:** show the same avatar menu in those headers, so the account actions sit in one place on every screen.
 
+## Proposed 2026-11-25: follow-ups from the overnight run's reviews
+
+Not promoted. Each came from a docs note or an Opus review of a slice that landed on 2026-11-24 or 2026-11-25.
+
+### UX-sync-query-param-sample-send An empty query param is sent with its sample in the Run view
+**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-sync-query-param-samples`. **Level:** P2. **Size:** M.
+**Pain:** a synced endpoint's required `per_page` shows `sample: 15`, but Send leaves it out, so the first Send fails. **Shape:** in the Run view only, fill an empty enabled query row with its sample the way a body sample is sent (sent, never saved).
+
+### UX-restore-workflow-tabs Saved Workflow tabs come back after a reload
+**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
+**Pain:** endpoint tabs survive a reload but Workflow tabs don't. **Shape:** a saved Workflow has a real id and its address already opens it: restore those tabs and drop any whose Workflow was deleted. Unsaved new Workflows (temporary ids) stay excluded.
+
+### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
+**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
+**Pain:** unsaved endpoint edits now survive a reload, so the browser's prompt is friction a Postman user doesn't get. **Shape:** warn on reload only when a Workflow tab is unsaved, as the logout prompt does.
+
+### UX-scratchpad-auth-mask Mask the quick request's Auth token
+**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `BUNDLE-scratchpad`. **Level:** P3. **Size:** S.
+**Pain:** the quick request's Auth tab shows the token in clear text and its request log keeps it. **Shape:** mask the token with a reveal toggle, and mask its value in the Scratchpad request log.
+
+### OFFICIAL-PROJECT-MARKER An Official badge on the Postboy API project
+**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (a). **Level:** P3. **Size:** S.
+**Pain:** the Postboy API project looks like any other project in the list. **Shape:** an **Official** badge in the project list with the tooltip "Postboy's own API, kept current on each deploy. View-only."
+
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
 
 Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` was promoted later that day, after the owner had the scripts explained (*"YES OFC ! I approve"*).
@@ -1653,6 +1690,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - *Known trap:* scripted keyboard and Select clicks in Playwright are unreliable (CLAUDE.md §9); time screenshots to land mid-effect (effects are short).
 
 ### POSTBOY-API-PROJECT An official "Postboy API" project: every Postboy endpoint, with notes and examples, kept current by Postboy syncing itself
+**Slice (a) SHIPPED 2026-11-25** (`768b4507`): Scramble export of Postboy's own API, the `postboy:official-project` command, every account a view-only member (admins edit), the reserved `postboy` integration key and the deploy self-push step. Slice (b) (field examples, Default Auth, the `syncCode` variable, the production environment flag) is still open.
 **Status:** ⚑ promoted 2026-11-24; the owner chose the recommended visibility (*"go with your recommendation"*). **Level:** P2. **Size:** L, two slices.
 
 **The owner's words:** *"So I noticed postboy doesn't have official project for postboy endpoints themselves. We did integrate manually with other projects like WMS or PMS, but some projects I don't have the repo for also wants to integrate, some aren't even written with laravel, so for those I can just expose the sync endpoint and they can use it for their own projects to make custom commands or logic calling it. So I want Postboy's endpoints to be available as an official projects with full examples and notes and everything for all end points as we have full access to them!"*

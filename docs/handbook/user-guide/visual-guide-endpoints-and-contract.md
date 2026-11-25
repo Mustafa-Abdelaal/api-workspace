@@ -78,7 +78,7 @@ duplicate, and delete:
 ![Close-up of the "List Users" row in the sidebar tree, showing method badge and four hover-action icons](images/endpoints-and-contract/06-endpoint-row-actions.png)
 
 Deleting shows a toast with an **Undo** button that re-creates the endpoint. A row's context menu
-(right-click) also offers **Copy Link** — a shareable URL that always opens the endpoint's current,
+(right-click) and its **…** menu also offer **Copy link** (so do an endpoint tab's right-click menu and Search everywhere) — a shareable URL that always opens the endpoint's current,
 live state, never a saved snapshot.
 
 ### Finding an endpoint again
