@@ -814,6 +814,57 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertEquals(['name' => 'Jane', 'age' => 30, 'email' => 'user@example.com'], $this->plain($this->generatedExamples($store)['From contract']->request_body));
     }
 
+    public function test_documented_401_404_and_422_responses_become_from_contract_examples(): void
+    {
+        $paths = $this->paths();
+        $paths['/{tenant}/api/v1/customers/{customer}']['get']['responses'] += [
+            '401' => ['$ref' => '#/components/responses/Unauthenticated'],
+            '403' => ['description' => '', 'content' => ['application/json' => ['example' => ['message' => 'Forbidden.']]]],
+            '404' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+                'allOf' => [['type' => 'object', 'properties' => ['message' => ['type' => 'string']]], ['properties' => ['code' => ['type' => 'integer', 'default' => 44]]]],
+            ]]]],
+            '500' => ['description' => '', 'content' => ['application/json' => ['example' => ['message' => 'Server Error']]]],
+        ];
+        $paths['/{tenant}/api/v1/customers']['post']['responses'] += [
+            '401' => ['description' => 'No body'],
+            '422' => ['description' => '', 'content' => ['application/json' => ['examples' => ['taken' => ['value' => [
+                'message' => 'The name has already been taken.',
+                'errors' => ['name' => ['The name has already been taken.']],
+            ]]]]]],
+        ];
+        $components = ['schemas' => $this->schemas(), 'responses' => ['Unauthenticated' => ['description' => '', 'content' => ['application/json' => ['schema' => [
+            'type' => 'object',
+            'properties' => ['message' => ['type' => 'string', 'example' => 'Unauthenticated.']],
+        ]]]]]];
+
+        $this->push(['spec' => $this->spec($paths, extra: ['components' => $components])])->assertStatus(200)->assertJsonPath('data.summary.added', 3);
+
+        // GET: the 401 from a shared response and the 404 built from its schema, after the success one,
+        // sent as it is; 403 and 500 are not read, and there is no request body to fail validation.
+        $show = $this->generatedExamples($this->endpoint('GET /{}/api/v1/customers/{}'));
+        $this->assertSame(
+            ['From contract' => [200, 0], 'From contract · unauthenticated' => [401, 1], 'From contract · not found' => [404, 2]],
+            array_map(fn (EndpointExample $example) => [$example->response_status_code, $example->order], $show),
+        );
+        $unauthenticated = $show['From contract · unauthenticated'];
+        $this->assertSame(['GET', '/{{tenant}}/api/v1/customers/:customer', null], [$unauthenticated->request_method, $unauthenticated->request_url, $unauthenticated->request_body]);
+        $this->assertEquals(['message' => 'Unauthenticated.'], $this->plain($unauthenticated->response_body));
+        $this->assertEquals(['message' => '', 'code' => 44], $this->plain($show['From contract · not found']->response_body));
+
+        // POST: the document's own 422 wins over the generated one; a 401 without a body adds nothing.
+        $store = $this->generatedExamples($this->endpoint('POST /{}/api/v1/customers'));
+        $this->assertSame(['From contract', 'From contract · validation error'], array_keys($store));
+        $this->assertEquals([
+            'message' => 'The name has already been taken.',
+            'errors' => ['name' => ['The name has already been taken.']],
+        ], $this->plain($store['From contract · validation error']->response_body));
+
+        // The error responses are not contract: dropping them changes no endpoint, only takes their examples away.
+        $this->push(['override' => false, 'spec' => $this->spec()])->assertStatus(200)->assertJsonPath('data.summary.changed', 0);
+        $this->assertSame(['From contract'], array_keys($this->generatedExamples($this->endpoint('GET /{}/api/v1/customers/{}'))));
+        $this->assertSame('The name field is required.', $this->generatedExamples($this->endpoint('POST /{}/api/v1/customers'))['From contract · validation error']->response_body->message);
+    }
+
     public function test_a_spec_example_wins_and_a_paginated_response_gets_its_envelope(): void
     {
         $paths = ['/api/v1/customers' => [

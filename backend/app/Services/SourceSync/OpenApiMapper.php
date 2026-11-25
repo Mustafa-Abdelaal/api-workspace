@@ -29,6 +29,12 @@ final class OpenApiMapper
 
     private const MAX_RESOLVE_STEPS = 64;
 
+    /** The error responses read as "From contract" examples (ADR 038, 2026-11-25 amendment); every other 4xx/5xx is ignored. */
+    private const ERROR_STATUSES = [401, 404, 422];
+
+    /** How deep an error response's schema is followed; deeper values are null, so a cycle stops. */
+    private const MAX_SAMPLE_DEPTH = 5;
+
     /** First words that make a path segment an action ("run-payout-activation") rather than a noun. */
     private const ACTION_VERBS = [
         'activate', 'add', 'apply', 'approve', 'assign', 'attach', 'calculate', 'cancel', 'change', 'check', 'clear',
@@ -282,6 +288,7 @@ final class OpenApiMapper
             successStatus: $this->successStatus($spec),
             requestExample: $this->mediaExample($this->resolver->deref($spec['requestBody'] ?? null)['content'] ?? null),
             responseExample: $this->successExample($spec),
+            errorResponses: $this->errorResponses($spec),
         );
     }
 
@@ -855,6 +862,98 @@ final class OpenApiMapper
     private function successExample(array $operation): mixed
     {
         return $this->mediaExample($this->successResponse($operation)['content'] ?? null);
+    }
+
+    /**
+     * The documented 401, 404 and 422 responses that have a JSON body, by status: the body's own
+     * `example` (or first `examples` entry), else one built from its schema. A response without
+     * JSON content is left out, as there is nothing to show beyond its status.
+     *
+     * @return array<int, array{body: mixed, given: bool}>
+     */
+    private function errorResponses(array $operation): array
+    {
+        $responses = is_array($operation['responses'] ?? null) ? $operation['responses'] : [];
+        $errors = [];
+        foreach (self::ERROR_STATUSES as $status) {
+            $content = $this->resolver->deref($responses[$status] ?? null)['content'] ?? null;
+            $example = $this->mediaExample($content);
+            if ($example !== null) {
+                $errors[$status] = ['body' => $example, 'given' => true];
+
+                continue;
+            }
+            $schema = $this->mediaSchema($content, fn (string $mediaType) => $this->isJson($mediaType));
+            if ($schema !== null) {
+                $errors[$status] = ['body' => $this->schemaSample($schema, 0), 'given' => false];
+            }
+        }
+
+        return $errors;
+    }
+
+    /** A value built from a schema alone: its `example`, else its first `examples` entry, else its
+     *  `default`, else its type's placeholder; `allOf` parts are merged and the first non-null
+     *  `oneOf`/`anyOf` choice is taken. */
+    private function schemaSample(mixed $schema, int $depth): mixed
+    {
+        $schema = $this->resolver->deref($schema);
+        if ($schema === null || $depth > self::MAX_SAMPLE_DEPTH) {
+            return null;
+        }
+        if (array_key_exists('example', $schema)) {
+            return $schema['example'];
+        }
+        $examples = $this->list($schema['examples'] ?? null);
+        if ($examples !== []) {
+            return $examples[0];
+        }
+        if (array_key_exists('default', $schema)) {
+            return $schema['default'];
+        }
+        if ($this->list($schema['allOf'] ?? null) !== []) {
+            $merged = new stdClass;
+            foreach ($schema['allOf'] as $part) {
+                $value = $this->schemaSample($part, $depth + 1);
+                foreach ($value instanceof stdClass ? get_object_vars($value) : [] as $key => $item) {
+                    $merged->{$key} = $item;
+                }
+            }
+
+            return $merged;
+        }
+        $choices = array_values(array_filter(
+            $this->list($schema['oneOf'] ?? $schema['anyOf'] ?? null),
+            fn (mixed $choice) => ! $this->isNullSchema($this->resolver->deref($choice)),
+        ));
+        if ($choices !== []) {
+            return $this->schemaSample($choices[0], $depth + 1);
+        }
+        $enum = $this->list($schema['enum'] ?? null);
+        if ($enum !== []) {
+            return $enum[0];
+        }
+
+        $type = $schema['type'] ?? null;
+        if (is_array($type)) {
+            $type = array_values(array_filter($type, fn (mixed $one) => $one !== 'null'))[0] ?? null;
+        }
+        if ($type === 'object' || ($type === null && $this->hasProperties($schema))) {
+            $object = new stdClass;
+            foreach ($this->properties($schema) as $name => $property) {
+                $object->{$name} = $this->schemaSample($property, $depth + 1);
+            }
+
+            return $object;
+        }
+
+        return match ($type) {
+            'array' => is_array($schema['items'] ?? null) ? [$this->schemaSample($schema['items'], $depth + 1)] : [],
+            'integer', 'number' => 0,
+            'boolean' => false,
+            'string' => '',
+            default => null,
+        };
     }
 
     private function successResponse(array $operation): ?array

@@ -8,8 +8,9 @@ use stdClass;
 /**
  * The read-only "From contract" examples of a synced endpoint (UX-sync-no-examples, ADR 038 §2),
  * built from the plan without touching the database or sending anything: the request with its
- * sample body, the success response with the linked Resource in its envelope (ADR 030 §1), and,
- * when the request has required fields, Laravel's 422 for a request that sends none of them.
+ * sample body, the success response with the linked Resource in its envelope (ADR 030 §1), the
+ * documented 401 and 404 responses, and the 422 for a request that sends nothing: the document's
+ * own, else Laravel's naming the required fields (ADR 038, 2026-11-25 amendment).
  *
  * Each value is a field's example, then its default, then the generated sample (`SampleValue`), then its type's placeholder (`PlannedField::
  * $sample`), so a value the document gives always wins; a request body or success response the
@@ -18,6 +19,10 @@ use stdClass;
 final class ContractExamples
 {
     public const NAME = 'From contract';
+
+    public const UNAUTHENTICATED_NAME = 'From contract · unauthenticated';
+
+    public const NOT_FOUND_NAME = 'From contract · not found';
 
     public const VALIDATION_NAME = 'From contract · validation error';
 
@@ -59,34 +64,69 @@ final class ContractExamples
             'request_query_params' => $queryParams === [] ? null : $queryParams,
         ];
 
+        $requestBody = $endpoint->requestExample ?? ($endpoint->body === null ? null : json_decode($endpoint->body));
         $examples = [[
             'name' => self::NAME,
             ...$request,
-            'request_body' => $endpoint->requestExample ?? ($endpoint->body === null ? null : json_decode($endpoint->body)),
+            'request_body' => $requestBody,
             'response_status_code' => $endpoint->successStatus,
             'response_body' => $endpoint->responseExample ?? $this->responseBody($endpoint),
         ]];
 
-        $required = array_values(array_filter($endpoint->requestFields, fn (PlannedField $field) => $field->required));
-        if ($required !== []) {
-            $errors = new stdClass;
-            foreach ($required as $field) {
-                $errors->{$field->name} = ['The '.str_replace('_', ' ', Str::snake($field->name)).' field is required.'];
+        // The documented 401 and 404 responses (ADR 038, 2026-11-25 amendment), sent as the success request is.
+        foreach ([401 => self::UNAUTHENTICATED_NAME, 404 => self::NOT_FOUND_NAME] as $status => $name) {
+            if (isset($endpoint->errorResponses[$status])) {
+                $examples[] = [
+                    'name' => $name,
+                    ...$request,
+                    'request_body' => $requestBody,
+                    'response_status_code' => $status,
+                    'response_body' => $endpoint->errorResponses[$status]['body'],
+                ];
             }
-            $more = count($required) - 1;
+        }
+
+        $validation = $this->validationBody($endpoint);
+        if ($validation !== null) {
             $examples[] = [
                 'name' => self::VALIDATION_NAME,
                 ...$request,
-                'request_body' => new stdClass,
+                'request_body' => $endpoint->requestFields === [] ? null : new stdClass,
                 'response_status_code' => 422,
-                'response_body' => [
-                    'message' => $errors->{$required[0]->name}[0].($more === 0 ? '' : " (and {$more} more ".($more === 1 ? 'error' : 'errors').')'),
-                    'errors' => $errors,
-                ],
+                'response_body' => $validation,
             ];
         }
 
         return $examples;
+    }
+
+    /**
+     * The 422 for a request that sends nothing: the document's own example wins; else, when the
+     * request has required fields, Laravel's message naming each of them (more telling than a
+     * schema's generic one); else a body built from the documented 422's schema. Null when there
+     * is none of these.
+     */
+    private function validationBody(PlannedEndpoint $endpoint): mixed
+    {
+        $documented = $endpoint->errorResponses[422] ?? null;
+        if ($documented !== null && $documented['given']) {
+            return $documented['body'];
+        }
+
+        $required = array_values(array_filter($endpoint->requestFields, fn (PlannedField $field) => $field->required));
+        if ($required === []) {
+            return $documented['body'] ?? null;
+        }
+        $errors = new stdClass;
+        foreach ($required as $field) {
+            $errors->{$field->name} = ['The '.str_replace('_', ' ', Str::snake($field->name)).' field is required.'];
+        }
+        $more = count($required) - 1;
+
+        return [
+            'message' => $errors->{$required[0]->name}[0].($more === 0 ? '' : " (and {$more} more ".($more === 1 ? 'error' : 'errors').')'),
+            'errors' => $errors,
+        ];
     }
 
     /** The body the endpoint returns (ADR 030 §1), as `buildResponseRoot` reads it in the client:

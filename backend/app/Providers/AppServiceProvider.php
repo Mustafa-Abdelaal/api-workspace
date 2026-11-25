@@ -4,6 +4,13 @@ namespace App\Providers;
 
 use App\Models\PersonalAccessToken;
 use Dedoc\Scramble\Scramble;
+use Dedoc\Scramble\Support\Generator\Operation;
+use Dedoc\Scramble\Support\Generator\Reference;
+use Dedoc\Scramble\Support\Generator\Response;
+use Dedoc\Scramble\Support\Generator\Schema;
+use Dedoc\Scramble\Support\Generator\Types\ObjectType;
+use Dedoc\Scramble\Support\Generator\Types\StringType;
+use Dedoc\Scramble\Support\RouteInfo;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
@@ -25,6 +32,8 @@ class AppServiceProvider extends ServiceProvider
         Model::shouldBeStrict(! app()->isProduction());
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
+        Scramble::configure()->withOperationTransformers($this->documentErrorResponses(...));
+
         RateLimiter::for('proxy', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
@@ -38,5 +47,39 @@ class AppServiceProvider extends ServiceProvider
                 Limit::perMinute(120)->by('ip|'.$request->ip()),
             ];
         });
+    }
+
+    /**
+     * The failures every endpoint is tested for (CLAUDE.md Rule 8) as Postboy's own OpenAPI document
+     * states them, so the official "Postboy API" project shows each as a "From contract" example
+     * (SYNC-ERROR-EXAMPLES). Scramble documents the 401 and 422 but leaves their message empty, and
+     * misses the 404: a signed-in route with an id in its path answers 404 for a record the caller
+     * can't see (hide-existence), but that lookup sits in a service, where Scramble doesn't look.
+     */
+    private function documentErrorResponses(Operation $operation, RouteInfo $routeInfo): void
+    {
+        $messages = [401 => 'Unauthenticated.', 404 => 'No query results for model.', 422 => 'The given data was invalid.'];
+        $codes = [];
+        foreach ($operation->responses ?? [] as $response) {
+            $response = $response instanceof Reference && $response->uri === null ? $response->resolve() : $response;
+            if (! $response instanceof Response || ! isset($messages[(int) $response->code])) {
+                continue;
+            }
+            $codes[] = (int) $response->code;
+            // A shared component: the first operation that uses it fills the message for all of them.
+            $schema = $response->content['application/json'] ?? null;
+            $message = $schema instanceof Schema && $schema->type instanceof ObjectType ? ($schema->type->properties['message'] ?? null) : null;
+            if ($message instanceof StringType && ! is_string($message->example)) {
+                $message->example($messages[(int) $response->code]);
+            }
+        }
+
+        $signedIn = collect($routeInfo->route->gatherMiddleware())->contains(fn (mixed $m) => is_string($m) && str_starts_with($m, 'auth'));
+        if ($signedIn && ! in_array(404, $codes, true) && str_contains($routeInfo->route->uri(), '{')) {
+            $body = (new ObjectType)
+                ->addProperty('message', (new StringType)->setDescription('Error overview.')->example($messages[404]))
+                ->setRequired(['message']);
+            $operation->addResponse(Response::make(404)->setDescription('Not found')->setContent('application/json', Schema::fromType($body)));
+        }
     }
 }

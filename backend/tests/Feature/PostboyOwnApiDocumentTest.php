@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\EndpointExample;
 use App\Models\ProjectIntegration;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -113,5 +114,18 @@ class PostboyOwnApiDocumentTest extends TestCase
 
         $this->assertGreaterThan(80, $integration->project->endpoints()->count());
         $this->assertDatabaseHas('endpoints', ['project_id' => $integration->project_id, 'method' => 'PUT', 'path' => '/integrations/:key/sync']);
+
+        // The failures every endpoint is tested for (401, 404 and 422 beside the 2xx) reach the project as
+        // "From contract" examples, so a member sees what each failure returns before hitting it.
+        $examples = EndpointExample::query()
+            ->where('generated', true)
+            ->whereHas('endpoint', fn ($query) => $query->where('project_id', $integration->project_id))
+            ->get()
+            ->groupBy('response_status_code');
+        foreach ([401, 404, 422] as $status) {
+            $this->assertGreaterThan(10, count($examples->get($status) ?? []), "Too few {$status} examples.");
+        }
+        $this->assertSame('Unauthenticated.', $examples->get(401)?->first()?->response_body->message);
+        $this->assertSame('No query results for model.', $examples->get(404)?->first()?->response_body->message);
     }
 }
