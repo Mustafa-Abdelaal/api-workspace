@@ -3,6 +3,7 @@ import { Toaster } from 'sonner'
 import { useUIStore } from '@/lib/store'
 import { GuestGuard } from '@/components/auth/GuestGuard'
 import { ProtectedRoute } from '@/components/auth/ProtectedRoute'
+import { ToastEffects } from '@/components/ToastEffects'
 import { useMe } from '@/features/auth/queries/useAuthMutations'
 import { LoginPage } from '@/pages/LoginPage'
 import { RegisterPage } from '@/pages/RegisterPage'
@@ -59,6 +60,7 @@ export default function App() {
         // sonner's light success green is 4.26:1 on its own background; darken the text (light theme only).
         className="data-[sonner-theme=light]:[--success-text:hsl(140,100%,20%)]!"
       />
+      <ToastEffects />
       <AppRoutes />
     </BrowserRouter>
   )
