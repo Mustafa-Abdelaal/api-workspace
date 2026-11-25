@@ -93,14 +93,29 @@ describe('TopBar', () => {
     await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
   })
 
-  it('asks before logging out when tabs have unsaved changes', async () => {
+  it('asks before logging out when a Workflow tab has unsaved changes', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({ saveStatus: { 'tab-1': 'unsaved' } })
+    useUIStore.setState({
+      openTabs: [{ type: 'scenario', id: 'suite-1', endpointId: '', projectId: 'proj-1' }],
+      saveStatus: { 'suite-1': 'unsaved' },
+    })
     renderTopBar()
     await openAccountMenu(user)
     await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
-    expect(await screen.findByText(/has unsaved changes/i)).toBeInTheDocument()
+    expect(await screen.findByText('1 open Workflow tab has unsaved changes. Workflow edits will be lost.')).toBeInTheDocument()
     expect(useAuthStore.getState().token).toBe('test-token')
+  })
+
+  it('logs out without asking when only endpoint tabs are unsaved (their edits come back at the next sign-in)', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      openTabs: [{ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' }],
+      saveStatus: { 'ep-1': 'unsaved' },
+    })
+    renderTopBar()
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }))
+    await waitFor(() => expect(useAuthStore.getState().token).toBeNull())
   })
 
   // ── Labels and status dot ─────────────────────────────────────────────────

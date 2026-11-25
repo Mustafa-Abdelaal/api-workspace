@@ -18,13 +18,16 @@ import { useUIStore } from '@/lib/store'
  * clears every open tab regardless of saveStatus, and previously ran unconditionally
  * the moment Log out was clicked, with no warning. Used by every Log out button
  * (TopBar, Profile, Admin Users) so none of them can bypass this.
+ * Unsaved endpoint edits are kept for the next sign-in (UX-restore-tabs-after-reload), so only
+ * unsaved Workflow tabs, whose edits are still lost, ask first.
  */
 export function useGuardedLogout() {
   const { mutate: logoutMutate, isPending } = useLogout()
   const saveStatus = useUIStore((s) => s.saveStatus)
+  const openTabs = useUIStore((s) => s.openTabs)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const unsavedCount = Object.values(saveStatus).filter((s) => s === 'unsaved').length
+  const unsavedCount = openTabs.filter((t) => t.type === 'scenario' && saveStatus[t.id] === 'unsaved').length
 
   function logout() {
     if (unsavedCount > 0) {
@@ -41,8 +44,8 @@ export function useGuardedLogout() {
           <AlertDialogTitle>Unsaved changes</AlertDialogTitle>
           <AlertDialogDescription>
             {unsavedCount === 1
-              ? '1 open tab (endpoint or workflow) has unsaved changes. Logging out will discard it.'
-              : `${unsavedCount} open tabs (endpoints or workflows) have unsaved changes. Logging out will discard them.`}
+              ? '1 open Workflow tab has unsaved changes. Workflow edits will be lost.'
+              : `${unsavedCount} open Workflow tabs have unsaved changes. Workflow edits will be lost.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

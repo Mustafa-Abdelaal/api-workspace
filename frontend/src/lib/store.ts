@@ -17,6 +17,7 @@ import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
 import type { RequestSnapshot } from '@/lib/requestChanges'
 import type { HistoryAuthMode, HistorySendMode } from '@/lib/historySettings'
+import { clearLastProject, clearPersistedDrafts, persistDrafts, persistLastProject, readLastProject, readPersistedDrafts, refillRedacted, type RedactionMarks, type ServerValues } from '@/lib/tabDraftPersistence'
 
 // ── Draft seeding (shared by initDraft and syncDraftFromServer) ───────────────
 
@@ -265,6 +266,22 @@ function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): voi
 }
 
 const _restoredTabs = _readPersistedTabs(_activeUserId)
+// Unsaved drafts of the restored tabs and the last project (UX-restore-tabs-after-reload).
+const _restoredDrafts = readPersistedDrafts(_activeUserId, new Set(_restoredTabs.openTabs.map((t) => t.id)))
+/** Restored blanks that held the endpoint's saved value, per tab, until the tab's first seed refills them. */
+let _pendingRedactionMarks: Record<string, RedactionMarks> = _restoredDrafts.redactionMarks
+/** The endpoint values each tab was last seeded from (memory only): tells a blanked server value from a typed one. */
+let _seedServerValues: Record<string, ServerValues> = {}
+
+/** A project selected only because it was remembered (no restored tab chose it). It is checked
+ *  once against the person's project list, which drops it if it was deleted meanwhile. */
+let _unverifiedLastProjectId: string | null = null
+
+function _restoreSelectedProject(userId: string | null, tabs: WorkspaceTab[], activeTabId: string | null): string | null {
+  const fromTab = _projectIdForTab(tabs, activeTabId)
+  _unverifiedLastProjectId = fromTab ? null : readLastProject(userId)
+  return fromTab ?? _unverifiedLastProjectId
+}
 
 // ── Recently opened endpoints ─────────────────────────────────────────────────
 // Namespaced by user id, same rationale and pattern as tab persistence above
@@ -1169,7 +1186,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   setSidebarOpen: (open) => set({ sidebarOpen: open }),
   toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
 
-  selectedProjectId: _projectIdForTab(_restoredTabs.openTabs, _restoredTabs.activeTabId),
+  selectedProjectId: _restoreSelectedProject(_activeUserId, _restoredTabs.openTabs, _restoredTabs.activeTabId),
   setSelectedProject: (id) => set({ selectedProjectId: id }),
 
   theme: _storedTheme,
@@ -1536,7 +1553,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const { openTabs, activeTabId, selectedProjectId, requestDrafts } = get()
     const validIds = new Set(validProjectIds)
     const next = openTabs.filter((t) => t.projectId === '' || validIds.has(t.projectId))
-    if (next.length === openTabs.length) return
+    // A remembered last project that was deleted (or belongs to another account) is dropped.
+    const unverified = _unverifiedLastProjectId
+    _unverifiedLastProjectId = null
+    if (next.length === openTabs.length) {
+      if (unverified && selectedProjectId === unverified && !validIds.has(unverified)) set({ selectedProjectId: null })
+      return
+    }
 
     const removedIds = openTabs.filter((t) => !next.includes(t)).map((t) => t.id)
     const nextActiveId = next.find((t) => t.id === activeTabId)?.id ?? next[0]?.id ?? null
@@ -1630,7 +1653,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   // ── Request State ─────────────────────────────────────────────────────────────
-  requestDrafts: {},
+  requestDrafts: _restoredDrafts.requestDrafts,
   disabledProjectHeaders: {},
 
   toggleDisabledProjectHeader: (tabId, headerId) => {
@@ -1697,6 +1720,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const state = get()
     const patch: DraftSeedPatch & Partial<Pick<RequestState, 'activeSubTab'>> =
       buildDraftSeedPatch(tabId, defaults, state, { force: false })
+    _seedServerValues = { ..._seedServerValues, [tabId]: defaults }
+    // A restored draft's blanked secrets that were the endpoint's own values come back from the server.
+    const marks = _pendingRedactionMarks[tabId]
+    if (marks) {
+      Object.assign(patch, refillRedacted(tabId, marks, defaults, { ...state, ...patch }))
+      _pendingRedactionMarks = _without(_pendingRedactionMarks, tabId)
+    }
     if (defaults.updatedAt && !state.draftSeedVersion[tabId]) {
       patch.draftSeedVersion = { ...state.draftSeedVersion, [tabId]: defaults.updatedAt }
     }
@@ -1713,6 +1743,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   syncDraftFromServer: (tabId, defaults) => {
     const state = get()
+    _seedServerValues = { ..._seedServerValues, [tabId]: defaults }
     // Never clobber in-progress edits — a bulk/external update (e.g. Project
     // Settings' "remove string from all endpoints") lands here, but a tab the user
     // is actively editing keeps its own state until the user saves or discards.
@@ -1742,12 +1773,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set((s) => ({ draftSeedVersion: { ...s.draftSeedVersion, [tabId]: updatedAt } }))
   },
 
-  queryParamDrafts: {},
+  queryParamDrafts: _restoredDrafts.queryParamDrafts,
   setQueryParamDraft: (tabId, rows) => {
     set((s) => ({ queryParamDrafts: { ...s.queryParamDrafts, [tabId]: rows } }))
   },
 
-  pathParamDrafts: {},
+  pathParamDrafts: _restoredDrafts.pathParamDrafts,
   setPathParamDraft: (tabId, values) => {
     set((s) => ({ pathParamDrafts: { ...s.pathParamDrafts, [tabId]: values } }))
   },
@@ -2046,9 +2077,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   // ── Body form mode ─────────────────────────────────────────────────────────
 
-  bodyModes: {},
-  formRows: {},
-  urlencodedRows: {},
+  bodyModes: _restoredDrafts.bodyModes,
+  formRows: _restoredDrafts.formRows,
+  urlencodedRows: _restoredDrafts.urlencodedRows,
 
   setBodyMode: (tabId, mode, dtoFields) => {
     const { requestDrafts, formRows, urlencodedRows, bodyModes } = get()
@@ -2263,7 +2294,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
 
   // ── Unified save status ───────────────────────────────────────────────────
 
-  saveStatus: {},
+  saveStatus: _restoredDrafts.saveStatus,
 
   setSaveStatus: (tabId, status) => {
     // Any edit to the draft pins a preview tab.
@@ -2349,7 +2380,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   confirmProductionRun: () => set({ productionRunConfirmed: true }),
 
   // ── Chain Rule State ──────────────────────────────────────────────────────────
-  chainRules: {},
+  chainRules: _restoredDrafts.chainRules,
 
   addChainRule: (tabId) => {
     const rule: ChainRule = {
@@ -2466,6 +2497,29 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 }))
 
+// Saves unsaved drafts of open tabs and the selected project per user, so a reload or a
+// return visit picks up where the person left off (UX-restore-tabs-after-reload). Only writes
+// when a watched slice changes; `persistDrafts` strips credentials before saving.
+useUIStore.subscribe((state, prev) => {
+  if (!_activeUserId) return
+  if (state.selectedProjectId && state.selectedProjectId !== prev.selectedProjectId) {
+    persistLastProject(_activeUserId, state.selectedProjectId)
+  }
+  if (
+    state.openTabs !== prev.openTabs ||
+    state.requestDrafts !== prev.requestDrafts ||
+    state.queryParamDrafts !== prev.queryParamDrafts ||
+    state.pathParamDrafts !== prev.pathParamDrafts ||
+    state.bodyModes !== prev.bodyModes ||
+    state.formRows !== prev.formRows ||
+    state.urlencodedRows !== prev.urlencodedRows ||
+    state.chainRules !== prev.chainRules ||
+    state.saveStatus !== prev.saveStatus
+  ) {
+    persistDrafts(_activeUserId, state.openTabs, state, _seedServerValues, _pendingRedactionMarks)
+  }
+})
+
 // ── Derived selectors ─────────────────────────────────────────────────────────
 
 /** Returns the active WorkspaceTab, or null when no tab is active. */
@@ -2483,10 +2537,15 @@ export function useActiveTab(): WorkspaceTab | null {
 export function loadUIStoreForUser(userId: string): void {
   _activeUserId = userId
   const { openTabs, activeTabId } = _readPersistedTabs(userId)
+  const { redactionMarks, ...drafts } = readPersistedDrafts(userId, new Set(openTabs.map((t) => t.id)))
+  _pendingRedactionMarks = redactionMarks
+  _seedServerValues = {}
   useUIStore.setState({
     openTabs,
     activeTabId,
-    selectedProjectId: _projectIdForTab(openTabs, activeTabId),
+    selectedProjectId: _restoreSelectedProject(userId, openTabs, activeTabId),
+    ...drafts,
+    authDrafts: {},
     recentEndpoints: _readPersistedRecents(userId),
     recentSends: _readPersistedSends(userId),
     pendingSendLoad: null,
@@ -2513,6 +2572,9 @@ export function clearSessionOnLogout(): void {
   writeNoEnvironmentProjects([])
   localStorage.removeItem(GLOBAL_VARS_KEY)
   _activeUserId = null
+  _unverifiedLastProjectId = null
+  _pendingRedactionMarks = {}
+  _seedServerValues = {}
   useUIStore.setState({
     openTabs: [],
     activeTabId: null,
@@ -2527,6 +2589,16 @@ export function clearSessionOnLogout(): void {
     contractHealthLastViewedAt: {},
     pendingBaseUrlFocusProjectId: null,
     productionRunConfirmed: false,
+    // This person's unsaved drafts stay in their own saved namespace, not in memory for the next one.
+    requestDrafts: {},
+    queryParamDrafts: {},
+    pathParamDrafts: {},
+    authDrafts: {},
+    bodyModes: {},
+    formRows: {},
+    urlencodedRows: {},
+    chainRules: {},
+    saveStatus: {},
     // History tab ids do not depend on the user: the next person's tab must open as recorded.
     historySendModes: {},
     historyAuthModes: {},
@@ -2561,7 +2633,12 @@ export function resetUIStore() {
   localStorage.removeItem(_favoritesStorageKey(_activeUserId))
   localStorage.removeItem(_recentSearchesStorageKey(_activeUserId))
   localStorage.removeItem(_contractHealthLastViewedStorageKey(_activeUserId))
+  clearPersistedDrafts(_activeUserId)
+  clearLastProject(_activeUserId)
   _activeUserId = null
+  _unverifiedLastProjectId = null
+  _pendingRedactionMarks = {}
+  _seedServerValues = {}
   document.documentElement.classList.add('dark')
   useUIStore.setState({
     openTabs: [],

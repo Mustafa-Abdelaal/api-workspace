@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore, resetUIStore } from '@/lib/store'
+import { useUIStore, resetUIStore, loadUIStoreForUser, clearSessionOnLogout } from '@/lib/store'
 import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { mockUser, mockEndpoints, mockProjects, mockExamples, mockResources, setMockGlobalVariables, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { fieldListForEndpointQueryKey } from '@/features/fields/queries/useFieldList'
@@ -734,6 +734,24 @@ describe('RequestPanel', () => {
     // Give the refetch a moment to land, then confirm the local edit survived.
     await waitFor(() => expect(queryClient.getQueryData(endpointListQueryKey(projectId))).toEqual([externallyUpdatedEndpoint]))
     expect(useUIStore.getState().requestDrafts[ep1.id]?.url).toBe('/users/mine')
+  })
+
+  it('keeps a draft restored after signing back in, with its unsaved dot, when the tab mounts', async () => {
+    // An unsaved edit is saved per person, then comes back at the next sign-in (UX-restore-tabs-after-reload).
+    loadUIStoreForUser(mockUser.id)
+    useUIStore.getState().openTab(tab(ep1))
+    useUIStore.setState((s) => ({
+      requestDrafts: { ...s.requestDrafts, [ep1.id]: { method: 'GET', url: '/users/restored', headers: [], body: '' } },
+      saveStatus: { ...s.saveStatus, [ep1.id]: 'unsaved' },
+    }))
+    clearSessionOnLogout()
+    loadUIStoreForUser(mockUser.id)
+
+    renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+    await waitForEndpointLoaded()
+
+    expect(screen.getByDisplayValue('/users/restored')).toBeInTheDocument()
+    expect(useUIStore.getState().saveStatus[ep1.id]).toBe('unsaved')
   })
 
   // ── Manual save replaces autosave (2026-08-30) ──────────────────────────────
