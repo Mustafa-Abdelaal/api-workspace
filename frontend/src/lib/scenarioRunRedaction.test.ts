@@ -5,9 +5,11 @@ import {
   isSecretThreadVariable,
   maskEchoedValues,
   maskRetypedBodyFields,
+  maskRetypedUrlSegments,
   redactRunForHistory,
   redactSharedRequestBody,
   redactSharedResponseBody,
+  redactSharedUrl,
   restoreMaskedBodyFields,
   secretVariableValues,
   sentCredentialValues,
@@ -260,6 +262,37 @@ describe('redactRunForHistory', () => {
     const c = redactRunForHistory([first, second], { session: 'sess-value-1', authToken: 'sess-value-1' }, new Set(), [], cache)
     expect(c.steps[0]).not.toBe(a.steps[0])
     expect(c.steps[0].threads[0].responseBody).toBe('{"note":"[redacted]"}')
+  })
+})
+
+describe('redactSharedUrl (HIST-MASK-URL-SECRETS)', () => {
+  it('masks a Secret value in the path and the query, typed or percent-encoded, longest first', () => {
+    expect(redactSharedUrl('https://api.example.com/keys/live-api-key-9?sig=a%2Bb%20secret&q=live-api-key-9-extra', [
+      'live-api-key-9',
+      'a+b secret',
+      'live-api-key-9-extra',
+    ])).toBe('https://api.example.com/keys/[redacted]?sig=[redacted]&q=[redacted]')
+  })
+
+  it('leaves a value shorter than six characters visible, and a URL with no secrets unchanged', () => {
+    expect(redactSharedUrl('https://api.example.com/users/pw1?page=2', ['pw1'])).toBe('https://api.example.com/users/pw1?page=2')
+    expect(redactSharedUrl('https://api.example.com/users', [])).toBe('https://api.example.com/users')
+  })
+})
+
+describe('maskRetypedUrlSegments (HIST-MASK-URL-SECRETS)', () => {
+  it('masks by position what a Send put in place of a path segment the recording held as [redacted], however short', () => {
+    expect(maskRetypedUrlSegments('https://api.example.com/keys/[redacted]/usage?page=2', 'https://api.example.com/keys/new-key-123/usage?page=3'))
+      .toBe('https://api.example.com/keys/[redacted]/usage?page=3')
+    expect(maskRetypedUrlSegments('https://api.example.com/pins/[redacted]#top', 'https://api.example.com/pins/1234#top'))
+      .toBe('https://api.example.com/pins/[redacted]#top')
+  })
+
+  it('leaves the URL as sent for an unmasked recording, an unchanged segment or a path of another length', () => {
+    expect(maskRetypedUrlSegments(null, 'https://api.example.com/keys/abc')).toBe('https://api.example.com/keys/abc')
+    expect(maskRetypedUrlSegments('https://api.example.com/keys/abc', 'https://api.example.com/keys/def')).toBe('https://api.example.com/keys/def')
+    expect(maskRetypedUrlSegments('https://api.example.com/keys/[redacted]', 'https://api.example.com/keys/[redacted]')).toBe('https://api.example.com/keys/[redacted]')
+    expect(maskRetypedUrlSegments('https://api.example.com/keys/[redacted]', 'https://api.example.com/keys/new/more')).toBe('https://api.example.com/keys/new/more')
   })
 })
 

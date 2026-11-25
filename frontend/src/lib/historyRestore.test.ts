@@ -397,3 +397,33 @@ describe('buildHistoryRestore — masked body credentials (HIST-MASK-REQ)', () =
     expect(changed.body).toBe(recorded)
   })
 })
+
+describe('buildHistoryRestore — masked URL secrets (HIST-MASK-URL-SECRETS)', () => {
+  const urlVars = { baseUrl: 'https://api.example.com/v1', apiKey: 'live-api-key-9', page: '2' }
+  const urlResolve = (template: string) => interpolate(template, [urlVars])
+
+  it('keeps a {{secret}} path param whose value History stored as [redacted], without saying the path changed', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://api.example.com/v1/users/[redacted]?page=2' }),
+      pathTemplates: ['{{baseUrl}}/users/:id', '{{baseUrl}}/users/:id'],
+      resolve: urlResolve,
+    }, { pathParams: { id: '{{apiKey}}' } }))
+    expect(restore.pathParams).toEqual({ id: '{{apiKey}}' })
+    expect(restore.pathMatched).toBe(true)
+    expect(restore.pathVariablesChanged).toBe(false)
+  })
+
+  it('matches a path template holding a {{secret}} inline, and keeps a query row whose value was partly masked', () => {
+    const restore = buildHistoryRestore(makeInput({
+      entry: makeEntry({ url: 'https://api.example.com/v1/keys/[redacted]/usage?sig=v1-[redacted]&page=2' }),
+      pathTemplates: ['{{baseUrl}}/keys/{{apiKey}}/usage', '{{baseUrl}}/keys/{{apiKey}}/usage'],
+      resolve: urlResolve,
+    }, {
+      pathParams: {},
+      queryParams: [{ key: 'sig', value: 'v1-{{apiKey}}', enabled: true }, { key: 'page', value: '{{page}}', enabled: true }],
+    }))
+    expect(restore.pathMatched).toBe(true)
+    expect(restore.pathVariablesChanged).toBe(false)
+    expect(restore.url).toBe('{{baseUrl}}/keys/{{apiKey}}/usage?sig=v1-{{apiKey}}&page={{page}}')
+  })
+})

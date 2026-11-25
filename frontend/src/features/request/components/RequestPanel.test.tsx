@@ -1460,6 +1460,28 @@ describe('RequestPanel', () => {
       expect(screen.queryByText(/Not sent:/)).not.toBeInTheDocument()
     })
 
+    it('pauses a Send whose URL path still holds [redacted], as a History row saves a Secret value (HIST-MASK-URL-SECRETS)', async () => {
+      const user = userEvent.setup()
+      const sent: string[] = []
+      server.use(
+        http.get(/^https:\/\/example\.com\/keys\//, ({ request }) => {
+          sent.push(request.url)
+          return HttpResponse.json({})
+        }),
+      )
+      useUIStore.setState({
+        requestDrafts: { [ep1.id]: { method: 'GET', url: 'https://example.com/keys/[redacted]/usage', headers: [], body: '' } },
+      })
+
+      renderWithProviders(<RequestPanel canEdit tab={tab(ep1)} />)
+      await waitForEndpointLoaded()
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      const note = await screen.findByRole('alert')
+      expect(note).toHaveTextContent('Not sent: path segment 2 still [redacted]')
+      expect(sent).toEqual([])
+    })
+
     it('clears the [redacted] note once the field has a real value, and sends without pausing', async () => {
       const user = userEvent.setup()
       const sent: (string | null)[] = []

@@ -55,6 +55,13 @@ export function redactedPlaceholderFields(request: ExecutionRequest | null | und
   if (!request) return []
   const fields: RedactedField[] = []
 
+  // A History row masks a Secret variable's value in the URL path too (HIST-MASK-URL-SECRETS); a path
+  // segment has no name, so it is named by its position after the address.
+  const path = request.url.split('#')[0].split('?')[0].replace(/^[a-z][a-z0-9+.-]*:\/\/[^/]*/i, '')
+  path.split('/').filter((segment) => segment !== '').forEach((segment, index) => {
+    if (safeDecode(segment).includes(REDACTED_HEADER_VALUE)) fields.push({ name: `path segment ${index + 1}`, location: 'params' })
+  })
+
   const queryStart = request.url.indexOf('?')
   if (queryStart !== -1) fields.push(...redactedPairs(request.url.slice(queryStart + 1).split('#')[0], 'params'))
 

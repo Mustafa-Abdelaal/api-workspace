@@ -40,6 +40,16 @@ describe('redactedPlaceholderFields', () => {
       { name: 'X-Session', location: 'headers' },
     ])
   })
+
+  it('names a path segment that still holds the placeholder by its position, typed or encoded (HIST-MASK-URL-SECRETS)', () => {
+    expect(redactedPlaceholderFields(request({ method: 'GET', url: 'https://api.test/keys/[redacted]/usage' }))).toEqual([
+      { name: 'path segment 2', location: 'params' },
+    ])
+    expect(redactedPlaceholderFields(request({ method: 'GET', url: 'https://api.test/v1/%5Bredacted%5D?page=2' }))).toEqual([
+      { name: 'path segment 2', location: 'params' },
+    ])
+    expect(redactedPlaceholderFields(request({ method: 'GET', url: '/keys/[redacted]' }))).toEqual([{ name: 'path segment 2', location: 'params' }])
+  })
 })
 
 describe('redactedStepFields', () => {

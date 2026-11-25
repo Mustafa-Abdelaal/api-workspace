@@ -216,6 +216,39 @@ export function maskUrl(url: string, values: string[]): string {
 }
 
 /**
+ * A sent URL as it may be stored where every project member can read it: endpoint History
+ * (HIST-MASK-URL-SECRETS). `secretValues` — the values its Secret variables were sent as
+ * (`urlSecretValues`) and the credentials the request sent — become `[redacted]` wherever the URL
+ * holds them, typed or percent-encoded, longest first so a value holding a shorter secret is masked
+ * whole. A value shorter than `MIN_MASKED_VALUE_LENGTH` stays, as everywhere else.
+ */
+export function redactSharedUrl(url: string, secretValues: Iterable<string>): string {
+  const values = [...new Set(secretValues)]
+    .filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH)
+    .sort((a, b) => b.length - a.length)
+  return values.length === 0 ? url : maskUrl(url, values)
+}
+
+/**
+ * A History tab's sent URL with each path segment its recording held as `[redacted]` (a Secret
+ * variable's value, masked by `redactSharedUrl`) masked again by position, whatever the user typed
+ * over it and however short, as `maskRetypedBodyFields` does for the body. Only a path with the same
+ * number of segments is compared; the query and fragment are left as they are.
+ */
+export function maskRetypedUrlSegments(recordedUrl: string | null, sentUrl: string): string {
+  if (!recordedUrl || !recordedUrl.includes(REDACTED_HEADER_VALUE)) return sentUrl
+  const pathEnd = (url: string) => url.search(/[?#]/) === -1 ? url.length : url.search(/[?#]/)
+  const recorded = recordedUrl.slice(0, pathEnd(recordedUrl)).split('/')
+  const sentEnd = pathEnd(sentUrl)
+  const sent = sentUrl.slice(0, sentEnd).split('/')
+  if (recorded.length !== sent.length) return sentUrl
+  const masked = sent.map((segment, i) =>
+    recorded[i].includes(REDACTED_HEADER_VALUE) && segment !== recorded[i] ? REDACTED_HEADER_VALUE : segment,
+  )
+  return masked.join('/') + sentUrl.slice(sentEnd)
+}
+
+/**
  * A response body as it may be stored where every project member can read it: endpoint History and
  * a saved Example (HIST-MASK). Masked like a Workflow run's History copy: the value of every
  * credential field in it (`access_token`, `password`…) and every credential the request sent

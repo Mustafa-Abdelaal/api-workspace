@@ -1,7 +1,7 @@
 import { HTTP_METHODS } from '@/lib/constants'
 import { parseFormBody } from '@/lib/parseCurl'
 import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
-import { holdsMaskedValue, redactSharedRequestBody, secretVariableValues } from '@/lib/scenarioRunRedaction'
+import { holdsMaskedValue, redactSharedRequestBody, redactSharedUrl, secretVariableValues } from '@/lib/scenarioRunRedaction'
 import { jsonValueToFormRow, serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
@@ -169,6 +169,18 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   /** The current draft's template when it still resolves to what was recorded, else the recorded literal. */
   const keepTemplate = (template: string | undefined, recorded: string): string =>
     template !== undefined && resolve(template) === recorded ? template : recorded
+  const lookup = (key: string) => {
+    const reference = `{{${key}}}`
+    const value = resolve(reference)
+    return value === reference ? null : value
+  }
+  // History stores the URL with its Secret variable values masked (HIST-MASK-URL-SECRETS), so a URL part
+  // is compared once its own Secret values are masked the same way: an unchanged `{{token}}` still matches.
+  const urlIsMasked = holdsMaskedValue(entry.request.url)
+  const resolveUrl = (template: string): string =>
+    urlIsMasked ? redactSharedUrl(resolve(template), secretVariableValues([template], lookup, input.isSecretKey)) : resolve(template)
+  const keepUrlTemplate = (template: string | undefined, recorded: string): string =>
+    template !== undefined && resolveUrl(template) === recorded ? template : recorded
 
   /** Recorded values the tab keeps instead of restoring, with why. */
   const kept: KeptHiddenValue[] = []
@@ -184,11 +196,11 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
   const attempts = [false, true].flatMap((anyVariable) => input.pathTemplates.map((candidate) => ({ candidate, anyVariable })))
   for (const { candidate, anyVariable } of attempts) {
     const templatePath = splitUrl(candidate).path
-    const values = matchPathTemplate(templatePath, recorded.path, resolve, { anyVariable })
+    const values = matchPathTemplate(templatePath, recorded.path, resolveUrl, { anyVariable })
     if (values) {
       path = templatePath
       pathParams = Object.fromEntries(
-        Object.entries(values).map(([key, value]) => [key, keepTemplate(current.pathParams[key], value)]),
+        Object.entries(values).map(([key, value]) => [key, keepUrlTemplate(current.pathParams[key], value)]),
       )
       pathMatched = true
       pathVariablesChanged = anyVariable
@@ -218,7 +230,7 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
         kept.push({ location: 'query', name: p.key, keptBy: 'left-out' })
         return []
       }
-      return [{ key: p.key, value: keepTemplate(existing?.value, p.value), enabled: true }]
+      return [{ key: p.key, value: keepUrlTemplate(existing?.value, p.value), enabled: true }]
     }),
     // Rows that were disabled (so never sent) stay exactly as the user left them.
     ...current.queryParams.filter((q) => !q.enabled),
@@ -285,11 +297,6 @@ export function buildHistoryRestore(input: HistoryRestoreInput): HistoryRestore 
     if (bodyMode === 'raw') {
       // The draft's body also stays when masking what it sends gives the recorded body: only its
       // credentials were masked (HIST-MASK-REQ).
-      const lookup = (key: string) => {
-        const reference = `{{${key}}}`
-        const value = resolve(reference)
-        return value === reference ? null : value
-      }
       const sameOnceMasked = !!current.body && holdsMaskedValue(recordedBody) &&
         redactSharedRequestBody(resolve(current.body), secretVariableValues([current.body], lookup, input.isSecretKey)) === recordedBody
       if (sameOnceMasked) kept.push({ location: 'body', name: '', keptBy: 'own-value' })

@@ -11,7 +11,7 @@ import { rawQueryPairs } from '@/lib/historyRestore'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, redactSharedRequestBody, redactSharedResponseBody, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, maskRetypedUrlSegments, redactSharedRequestBody, redactSharedResponseBody, redactSharedUrl, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { originKeyOf, ownTokenAuth, replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
@@ -678,8 +678,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       // credential it echoes; and the request body's credential fields and credential-named
       // variables (HIST-MASK-REQ), so a login's password isn't stored either. The dispatched
       // `request` above (and the client-only journal entry below) keep the real values.
-      const shared = redactSharedRequest(request, credentialKeys)
+      const redacted = redactSharedRequest(request, credentialKeys)
       const sentValues = sentCredentialValues(request, credentialKeys)
+      // The URL's Secret variable values are masked too, plain or URL-encoded, and what a History
+      // tab's Send typed over a path segment its recording held as `[redacted]` (HIST-MASK-URL-SECRETS).
+      const shared = {
+        ...redacted,
+        url: redactSharedUrl(maskRetypedUrlSegments(recordedMasked?.request.url ?? null, redacted.url), [...urlSecrets, ...sentValues]),
+      }
       const noResponse = result.response.status === 0
       const settings = useCurrent ? 'current' : 'recorded'
       // The credential this Send really carried (Log in again is offered for the login only).

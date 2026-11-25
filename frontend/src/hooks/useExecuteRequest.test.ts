@@ -614,6 +614,79 @@ describe('useExecuteRequest', () => {
     expect(useExecutionStore.getState().tabs[TAB_ID].lastExecutedBodySecrets).toEqual(['pw1', 'live-api-key-9'])
   })
 
+  it("masks the sent URL's Secret variable values in shared history, sends them as typed, and leaves a short one visible (HIST-MASK-URL-SECRETS)", async () => {
+    let wireUrl: string | null = null
+    let historyUrl: string | null = null
+    server.use(
+      http.get(`${TEST_URL}/:key`, ({ request }) => {
+        wireUrl = request.url
+        return HttpResponse.json({ ok: true })
+      }),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        const saved = (await request.json()) as { url: string }
+        historyUrl = saved.url
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'GET', url: saved.url,
+            request_headers: {}, request_body: null, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useUIStore.setState({
+      sessionOverrides: { apiKey: 'live-api-key-9', password: 'pw1' },
+      requestDrafts: { [TAB_ID]: { method: 'GET', url: `${TEST_URL}/{{apiKey}}?sig=v1-{{apiKey}}&pin={{password}}`, headers: [], body: '' } },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(wireUrl).toBe(`${TEST_URL}/live-api-key-9?sig=v1-live-api-key-9&pin=pw1`)
+    await waitFor(() => expect(historyUrl).not.toBeNull())
+    expect(historyUrl).toBe(`${TEST_URL}/[redacted]?sig=v1-[redacted]&pin=pw1`)
+  })
+
+  it('masks again in shared history what a History tab typed over a [redacted] path segment, and sends it as typed (HIST-MASK-URL-SECRETS)', async () => {
+    let wireUrl: string | null = null
+    let historyUrl: string | null = null
+    server.use(
+      http.get(`${TEST_URL}/:key/usage`, ({ request }) => {
+        wireUrl = request.url
+        return HttpResponse.json({ ok: true })
+      }),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        const saved = (await request.json()) as { url: string }
+        historyUrl = saved.url
+        return HttpResponse.json({
+          data: {
+            id: 'hist-2', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'GET', url: saved.url,
+            request_headers: {}, request_body: null, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    useExecutionStore.getState().setRecordedEntry(TAB_ID, {
+      id: 'hist-1', endpointName: null, endpointId: '01JRTESTENDPOINTID000001', method: 'GET', url: `${TEST_URL}/[redacted]/usage`,
+      status: 200, durationMs: 1, timestamp: '2026-01-01T00:00:00.000000Z',
+      request: { method: 'GET', url: `${TEST_URL}/[redacted]/usage`, headers: {}, body: null },
+      response: { status: 200, statusText: 'OK', headers: {}, body: '{}', durationMs: 1 },
+    })
+    seedDraft({ url: `${TEST_URL}/new-key-123/usage` })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001', recorded: { authType: 'none', authConfig: null, auth: 'none' } }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(wireUrl).toBe(`${TEST_URL}/new-key-123/usage`)
+    await waitFor(() => expect(historyUrl).not.toBeNull())
+    expect(historyUrl).toBe(`${TEST_URL}/[redacted]/usage`)
+  })
+
   /** Sends a form body of `{{key}}` to TEST_URL in proj-1 and returns the request body History persisted. */
   async function sendSecretBodyAndReadHistory(key: string, waitFor_: (queryClient: QueryClient) => Promise<void>) {
     let historyBody: { request_body: string | null } | null = null
