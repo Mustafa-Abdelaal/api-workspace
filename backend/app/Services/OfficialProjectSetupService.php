@@ -22,6 +22,7 @@ class OfficialProjectSetupService extends BaseService
         private readonly ProjectIntegrationService $projectIntegrationService,
         private readonly AuthLoginService $authLoginService,
         private readonly ProjectVariableService $projectVariableService,
+        private readonly OfficialProjectWorkflowService $officialProjectWorkflowService,
     ) {}
 
     public function getModel(): Model
@@ -36,6 +37,7 @@ class OfficialProjectSetupService extends BaseService
 
         if ($existing !== null) {
             $this->ensureLoginAndVariables($existing);
+            $this->officialProjectWorkflowService->ensureStarterWorkflows($existing, $owner);
 
             return ['project' => $existing, 'code' => null];
         }
@@ -52,6 +54,7 @@ class OfficialProjectSetupService extends BaseService
             );
 
             $this->ensureLoginAndVariables($project);
+            $this->officialProjectWorkflowService->ensureStarterWorkflows($project, $owner);
 
             return ['project' => $project, 'code' => $integration->plainToken];
         });
@@ -59,8 +62,8 @@ class OfficialProjectSetupService extends BaseService
 
     /**
      * Default Auth logs in through `POST /api/auth/login` with each member's own account: `email`,
-     * `password` and `syncCode` are project variables with an empty shared value that each member
-     * fills with a personal value (owner preference 8). Only empty fields and missing variables are
+     * `password`, `syncCode` and `integrationKey` are project variables with an empty shared value
+     * that each member fills with a personal value (owner preference 8). Only empty fields and missing variables are
      * filled, so a rerun creates nothing twice and overwrites no one's edit. The login and sync
      * endpoints exist only once the first deploy push has synced them; the deploy never runs this
      * command, so the admin runs it once more after that push to link them (DEPLOYMENT.md §11).
@@ -68,6 +71,7 @@ class OfficialProjectSetupService extends BaseService
     private function ensureLoginAndVariables(Project $project): void
     {
         $this->projectVariableService->createIfMissingForImport($project, 'email', '');
+        $this->projectVariableService->createIfMissingForImport($project, 'integrationKey', '');
         $this->projectVariableService->createIfMissingForImport($project, 'password', '', isSecret: true);
         $this->projectVariableService->createIfMissingForImport($project, 'syncCode', '', isSecret: true);
 

@@ -64,7 +64,7 @@ class OfficialProjectTest extends TestCase
 
         $variables = $project->variables()->orderBy('key')->get(['key', 'value', 'is_secret'])
             ->map(fn ($v) => [$v->key, $v->value, (bool) $v->is_secret])->all();
-        $this->assertSame([['email', '', false], ['password', '', true], ['syncCode', '', true]], $variables);
+        $this->assertSame([['email', '', false], ['integrationKey', '', false], ['password', '', true], ['syncCode', '', true]], $variables);
 
         // The first push syncs POST /auth/login; the admin's next run of the command links it and changes nothing else.
         $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'method' => 'POST', 'path' => '/auth/login']);
@@ -79,7 +79,7 @@ class OfficialProjectTest extends TestCase
         $this->assertSame($endpoint->id, $login->login_endpoint_id);
         $this->assertSame('data.token', $login->token_path);
         $this->assertSame(1, AuthLogin::query()->count());
-        $this->assertSame(3, $project->variables()->count());
+        $this->assertSame(4, $project->variables()->count());
         $this->assertSame('pbm_kept', $project->variables()->where('key', 'syncCode')->value('value'));
 
         $sync->refresh();
