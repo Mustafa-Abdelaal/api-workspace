@@ -4,6 +4,28 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 ---
 
+## ⚑ DECIDED 2026-11-25: the three waiting items go first, and every review proposal is promoted
+
+**The owner's words:** *"promote all reviews proposals. Add the work in 'waiting for you' to the top of the backlog to be finished next"* (2026-11-25), after *"I REALLY want to start building the sakuga UI effects"* the same day. **Status:** ⚑ promoted.
+
+**Next up, in this order, before anything else** (`priorities.md`, *Next up*):
+1. **`UX-workflow-a11y-focus-names`** (focus kept on add and remove, named repeated controls, a spoken collapsed Send, fewer per-thread Tab stops in Workflows). Built and parked by the 2026-11-14 night run on branch `lane/ux-workflow-a11y-focus-nam` with failing related tests. The owner hands over the decision: the implementing agent finds why those tests fail (load-sensitive timing or a real bug), fixes the cause without loosening a test (Rule 12), takes light and dark screenshots of the changed Workflow screens, and attaches them to the session report so the owner can look after it lands.
+2. **`UX-AUDIT-TASKS`, the open half:** the agent writes the teammate-session kit (a 4-task script and a note sheet in `docs/audits/`) and the fixtures and checks for the five non-core jobs marked *Not ready* in the task bank. Running the session with a PMS teammate stays the owner's; results go to `docs/product/feedback.md`.
+3. **`UX-sync-dev-copy-stale`:** re-push the PMS dev copy with `--dry-run` from the PMS repo and confirm the 26 old `/:id/api` tenant paths and old names are gone; report what the dry run would change. The dry run talks to the dev Postboy (it leaves this machine); the owner's instruction covers it.
+
+**Then the Sakuga effects** (`SAKUGA-FX` slices a, b, c), the owner's wish of the same day, before the rest of the queue.
+
+**Promoted: every proposal a review, re-review or docs note made.** Their entries below now say ⚑ promoted 2026-11-25; their rows are in `priorities.md` (rows 56–64 unchanged, new rows from 73). The ones that lived only inside a shipped item's status got their own ID here:
+- `LOGIN-STAGE-MOTION-blink`: the Sharingan blink as a sign-in reaction (from the review of slice f; see `LOGIN-STAGE-MOTION`). P3, S.
+- `UX-workflow-run-as-one-run-per-area`: the one-run **Run as** pick applies only to steps in that login's area (see `UX-workflow-run-as-for-one-run`). P3, S.
+- `UX-422-mark-urlencoded-and-step-rows`: a 422 marks Urlencoded and Workflow step body rows too, reusing `lib/bodyErrorPaths.ts` (see `UX-422-mark-body-rows`). P3, S.
+- `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S.
+- `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S.
+- `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS.
+- `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S.
+
+---
+
 ## ⚑ DECIDED 2026-11-15: small items built together as bundles
 
 **The owner's words:** *"I feel like we have too many small UI items, can't we merge some of them together so it's faster to implement?"*, then *"Sure, merge the items as you see fit"*. **Status:** ⚑ promoted (every part was already promoted 2026-11-14).
@@ -84,11 +106,11 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-workflow-rule-empty-value-dropped` (an unfilled expected value vanishes on Save), `UX-workflow-path-param-hint-id-only`, `UX-workflow-picker-flip-up`, `UX-workflow-template-duplicate-tabs`.
 
 ### BUNDLE-workflow-run Workflow run screen polish
-**Status:** **SHIPPED 2026-11-22** (`cb341941`): all six items below except the bare `token` and casing nits of `UX-workflow-polish-nits`; **Run** pauses on `[redacted]` (Run view only, **Re-run failed steps** is not checked); the divergence icon got an accessible name, no visible marker. Proposed follow-ups, not promoted: check **Re-run failed steps** for `[redacted]` (P3, S); the two leftover polish nits (P3, XS); settle the file-upload and body-on-GET question left open by `UX-body-mode-labels` (P3, S).
+**Status:** **SHIPPED 2026-11-22** (`cb341941`): all six items below except the bare `token` and casing nits of `UX-workflow-polish-nits`; **Run** pauses on `[redacted]` (Run view only, **Re-run failed steps** is not checked); the divergence icon got an accessible name, no visible marker. Follow-ups ⚑ promoted 2026-11-25 (`UX-workflow-rerun-failed-redacted-check`, `UX-workflow-polish-nits-rest`, `UX-body-mode-file-upload-question`): check **Re-run failed steps** for `[redacted]` (P3, S); the two leftover polish nits (P3, XS); settle the file-upload and body-on-GET question left open by `UX-body-mode-labels` (P3, S).
 `UX-workflow-flaky-banner`, `UX-workflow-run-collapse-passed`, `UX-workflow-divergence-icon-hover-only`, `UX-workflow-redacted-placeholder`, `UX-run-colour-vocabulary` (one colour meaning for every run result), `UX-workflow-polish-nits`.
 
 ### BUNDLE-workflow-history Workflow run history
-**Status:** **SHIPPED 2026-11-22** (`9e0cdbc0`): all three items below. Proposed follow-up, not promoted: `UX-workflow-delete-soft-delete` (P3, S): soft delete, so that Undo after a workflow delete brings its run history back too; today Undo re-creates the workflow with a fresh id and without its runs, and the toast says so.
+**Status:** **SHIPPED 2026-11-22** (`9e0cdbc0`): all three items below. Follow-up ⚑ promoted 2026-11-25: `UX-workflow-delete-soft-delete` (P3, S): soft delete, so that Undo after a workflow delete brings its run history back too; today Undo re-creates the workflow with a fresh id and without its runs, and the toast says so.
 `UX-workflow-history-step-count`, `UX-workflow-delete-history-undo`, `UX-workflow-history-row-marks`.
 
 ## 🔥 Real-user feedback 2026-11-09: the response area and History (top of the list)
@@ -210,7 +232,7 @@ Other calls settled the same day:
 ### LOGIN-STAGE-MOTION The sign-in screen reacts to you, opens onto the app through the disc, gains scenery, and hides two fan easter eggs
 **Status:** ⚑ promoted 2026-11-14 (the owner's item; *"not really urgent"*). Slices a, b and c SHIPPED 2026-11-15 (LOGIN-STAGE-MOTION-abc); slice d SHIPPED 2026-11-15 (every object the mock offered, ADR 023 §3.8; the dune shapes moved to `lib/loginDunes.ts` with `duneTop()` for slice e's tumbleweeds); slice e SHIPPED 2026-11-15 (ADR 023 §3.9; under reduced motion a summoned tumbleweed rests still on the dune for five seconds); slice f SHIPPED 2026-11-15 (`87e4b74b`; the sign-in pulse is the default reaction and the eyelid blink was not built: see *Proposed* below); all six slices are done.
 
-**Proposed (2026-11-16, from the review of slice f), not promoted:** the Sharingan **blink** as a sign-in reaction (eyelids close over the eye and open again). The mock offered it beside the pulse and only the pulse was built. Level P3, size S. **Design settled 2026-11-14** in a four-round session against a clickable mock of the real sign-in page. **Level:** P3. **Size:** XL, in six slices (a to f), each its own commit.
+**⚑ Promoted 2026-11-25 as `LOGIN-STAGE-MOTION-blink` (proposed 2026-11-16 by the review of slice f):** the Sharingan **blink** as a sign-in reaction (eyelids close over the eye and open again). The mock offered it beside the pulse and only the pulse was built. Level P3, size S. **Design settled 2026-11-14** in a four-round session against a clickable mock of the real sign-in page. **Level:** P3. **Size:** XL, in six slices (a to f), each its own commit.
 **The owner's words (first ask):** *"login screen animation enhancing"*; then *"I want all 3! richer scenes in details and smoother theme switching"*, a light that covers the screen then opens the app, a rolling tumbleweed with the western whistle and a console call to spawn it, and a console call that turns the moon into a big Sharingan. On copyright: *"It's a personal project not commercial so don't worry about copy rights"* (owner preference 27). Every later decision is quoted in `docs/product/feedback.md` (2026-11-14 rows).
 **The mock (read it before building):** branch `prototype/login-stage-motion`, never merged. Check it out, start the stack and open `/login?proto` in the dev build; a demo panel drives every piece and has a **Slow motion (×5)** switch. Code: `frontend/src/components/auth/prototype/` (`LoginStagePrototype.tsx` the page and panel, `PrototypeEffects.tsx` the eyelid light, the tumbleweeds and the Sharingan, `Scenery.tsx` the scenery, `SharinganTriggers.tsx` the four triggers). It is throwaway code written with the Web Animations API, no tests; rewrite it, don't copy it. Screenshots: `docs/product/assets/login-stage-motion/` (`desert-day.jpg`, `desert-night.jpg`, `space.jpg`, `sharingan.jpg`).
 **Existing stage (read first):** ADR 023 (`docs/decisions/023-visual-identity-rebrand.md`) section 3 and its **section 5 rejected list** (constellation lines, ripple or shockwave pulses, and a lunar moon as Duelist's brand mark must not come back). `components/auth/AuthLayout.tsx`, `DuelistBackdrop.tsx`, `WandererBackdrop.tsx`, `BrandDisc.tsx` (the disc: brand mark and theme toggle), the keyframes in `src/index.css`, the console hook `lib/postboyClock.ts`, `hooks/usePrefersReducedMotion`.
@@ -324,7 +346,7 @@ Ranked in `docs/product/priorities.md`.
 **Recommended shape:** run the same `SampleValue` over query-param docs, store the sample with the source-layer `query_param_docs`, and show it muted in the Params table like body samples (team layer still seeded only from an example or default, ADR 038 §3).
 
 ### UX-workflow-run-as-for-one-run Run this Workflow as… for a single run
-**Status:** **SHIPPED 2026-11-16** (`bdc96751`): a **Run as** menu beside Run, shown once the project has more than one login; it applies to every Inherit step without its own pick, resets when you leave the Run view, and leaves the saved Workflow unchanged. **Proposed 2026-11-16, not promoted:** apply the pick only to steps in the picked login's area (P3, size S). **Design approved by the owner 2026-11-14:** a visible **Run as** menu beside Run (not hidden in a split-button arrow). ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: Proposed 2026-10-28. **Found:** 2026-10-28 by the AUTH-AREAS-5 product review. **Level:** P2. **Size:** S–M.
+**Status:** **SHIPPED 2026-11-16** (`bdc96751`): a **Run as** menu beside Run, shown once the project has more than one login; it applies to every Inherit step without its own pick, resets when you leave the Run view, and leaves the saved Workflow unchanged. **⚑ Promoted 2026-11-25 as `UX-workflow-run-as-one-run-per-area` (proposed 2026-11-16):** apply the pick only to steps in the picked login's area (P3, size S). **Design approved by the owner 2026-11-14:** a visible **Run as** menu beside Run (not hidden in a split-button arrow). ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: Proposed 2026-10-28. **Found:** 2026-10-28 by the AUTH-AREAS-5 product review. **Level:** P2. **Size:** S–M.
 **Problem:** to try a Workflow as another role today, an editor has to change each step's **Run as** and save, which changes the Workflow for everyone.
 **Recommended shape:** a one-off login choice in the Run tab, applied to every Inherit step without its own pick, for that run only; the saved Workflow stays unchanged and the run's steps still record the login each sent.
 
@@ -413,7 +435,7 @@ Ranked in `docs/product/priorities.md`.
 ### ⚑ UX-AUDIT-TASKS Cold task test: can people do their jobs without knowing the product?
 
 - [x] **Done 2026-10-22:** the permanent `/ux-audit tasks` mode (`.claude/skills/ux-audit/SKILL.md` §9, `tasks/`, the `blind-tester` subagent) and the whole-product bank (32 jobs, 25 core), approved by the owner; first run `core`: 23/47 job runs unaided ([report](audits/2026-10-22-ux-audit-tasks-core/README.md)).
-- [ ] **Still open:** the teammate session (a 4-task script and a note sheet for the owner to run with a PMS teammate; results to `docs/product/feedback.md`). Also open: fixtures and checks for the five non-core jobs marked *Not ready* in the bank.
+- [ ] **Still open, ⚑ next up (owner 2026-11-25, *⚑ DECIDED 2026-11-25* at the top):** the teammate session (a 4-task script and a note sheet for the owner to run with a PMS teammate; results to `docs/product/feedback.md`). Also open: fixtures and checks for the five non-core jobs marked *Not ready* in the bank.
 
 **Status:** decided by the user on 2026-10-22 (workflow tooling, not a product feature). Next session builds it.
 **The user's words:** *"I don't think our product is accessible/intuitive enough"*, after not finding how to add a personal override (VAR-OVERRIDE-ADD).
@@ -1162,7 +1184,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** File: `pages/WorkspacePage.tsx`. The response tree's own tab stops are `UX-response-tree-roving-focus`. Check F6 against owner preference 6 (browsers reserve F6 for the address bar: this may need another key; ask rather than ship a clash).
 
 ### UX-422-mark-body-rows A 422 marks the body rows it names
-**Status:** **SHIPPED 2026-11-16** (`8d517493`): in the Form body editor, a red edge and alert icon on each row a 422 names (nested paths and closed Object/List rows included), the message on hover and in the value's accessible description; editing the row clears it. Urlencoded and Workflow step body rows are not marked yet: **Proposed 2026-11-16, not promoted** (P3, size S, reuse `lib/bodyErrorPaths.ts`). **Design approved by the owner 2026-11-14:** red edge with the message on hover (not inline text under the row). ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-54), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** M. A differentiator from Postman, not a fix.
+**Status:** **SHIPPED 2026-11-16** (`8d517493`): in the Form body editor, a red edge and alert icon on each row a 422 names (nested paths and closed Object/List rows included), the message on hover and in the value's accessible description; editing the row clears it. Urlencoded and Workflow step body rows are not marked yet: **⚑ promoted 2026-11-25 as `UX-422-mark-urlencoded-and-step-rows`** (proposed 2026-11-16; P3, size S, reuse `lib/bodyErrorPaths.ts`). **Design approved by the owner 2026-11-14:** red edge with the message on hover (not inline text under the row). ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-54), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P3. **Size:** M. A differentiator from Postman, not a fix.
 **Problem:** the response lists `errors.name`, but the body form does not mark the *name* row.
 **Recommended shape:** for a 422 with Laravel's `errors` shape, put a red edge and the message as a tooltip on each matching body row.
 **Brief.** Files: `features/request/components/FormBodyEditor.tsx`, `features/request/components/RequestPanel.tsx`. Traps: nested keys (`items.0.name`) must map to nested rows; the edge clears when the row is edited; colour is never the only signal (accessible description).
@@ -1217,7 +1239,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-sync-endpoint-descriptions | P2 | M | Both | **POSTBOY SIDE SHIPPED 2026-10-29** (a Description line in the Run view's summary card, replacing the one-line tab-row text; `summary` stays unread, ADR 029). Still open on the sender: PHPDoc on PMS controller methods. 3/120 endpoints have a description. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-missing-response-contracts | P2 | M | Both | **POSTBOY SIDE SHIPPED 2026-10-29** (Save-as-example nudge after a 2xx Send; Save as Resource hidden where a sync overwrites it or the member can't edit). Still open on the sender: Resource classes or Scramble annotations in PMS. 46/120 synced endpoints have no response Resource. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-folder-fragmentation | P2 | M | Power | 18 of 39 synced folders hold one endpoint. Don't create single-endpoint folders. **Decided 2026-10-26: A (merge into parent).** **SHIPPED 2026-11-15** (`638d7c4a`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
-| UX-sync-dev-copy-stale | P3 | S | Both | Dev copy (pushed 2026-10-04) has 26 `/:id/api` tenant paths and old names. Re-push with `--dry-run` to confirm they're gone. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
+| UX-sync-dev-copy-stale | P3 | S | Both | **⚑ Next up (owner 2026-11-25):** the agent runs the dry run, see *⚑ DECIDED 2026-11-25* at the top. Dev copy (pushed 2026-10-04) has 26 `/:id/api` tenant paths and old names. Re-push with `--dry-run` to confirm they're gone. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-sync-docs-ownership-contradiction | P3 | S | — | `source-sync.md:315` says body/query values are user-owned; ADR 033 resets them on every push. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-urlbar-no-base-url-contrast | P3 | S | Both | "No base URL" chip 4.37:1 in light (`URLBar.tsx:123`, amber-700 → amber-800). **Shipped 2026-11-13:** chip and popover text are amber-800 in light. | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
 | UX-summary-resource-zero-fields-flash | P3 | S | Both | Summary card shows "· 0 fields" until the field query settles (`EndpointSummaryCard.tsx:117`). | [report](audits/2026-10-17-ux-audit-sync/findings.md) |
@@ -1238,7 +1260,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-no-deep-link | P2 | S | Both | **Shipped 2026-11-15** (`84216f53`): a saved Workflow's address bar is a link (`?p=&w=`, plus `&run=` for an expanded History run). Owner approved the built version 2026-11-14. Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. **Shipped 2026-11-14:** an open step names the differing fields (method, URL, auth) beside the warning, and **Update from endpoint** copies only those from the endpoint; a collapsed step's icon still explains itself only in a hover title (`UX-workflow-divergence-icon-hover-only`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. **Shipped 2026-11-14:** Compare names the failing rule per side with passed/total threads across every thread, labels the columns Earlier/Later, shows each side's status distribution and marks allowed-to-fail steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-a11y-focus-names | P2 | M | Both | Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-a11y-focus-names | P2 | M | Both | **⚑ Next up (owner 2026-11-25):** finish from branch `lane/ux-workflow-a11y-focus-nam`, see *⚑ DECIDED 2026-11-25* at the top. Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-render-cost | P2 | M | Power | No memoization; each thread result re-renders every step. **SHIPPED 2026-11-22** (`ece4e296`): a Run step and an Edit step card redraw only when their own data changes. No visible change. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. **SHIPPED 2026-11-22** (`9e0cdbc0`, inside BUNDLE-workflow-history): the confirm shows the run count, the Undo toast says run history is not restored, and removing a step has an Undo toast. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1431,7 +1453,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** add the owner's display name to the project data the API returns, as a new field only (rule 10, additive contracts), and use it as the hint first.
 **Brief.** Files: the project Resource and its TypeScript type, `frontend/src/lib/projectDisambiguation.ts`. Tests: the 4-tier backend tests for the new field; a colliding group shows owner names.
 
-## Proposed 2026-11-14: found by the Opus review of UX-env-switch-stale-response-a
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus review of UX-env-switch-stale-response-a
 
 ### UX-urlbar-ctrl-l-steals-focus The address bar's Ctrl+L focus doesn't fire when the bar first appears
 **SHIPPED 2026-11-24** (`966defce`, via `BUNDLE-address-bar`).
@@ -1450,7 +1472,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** show the called URL (host included) in the response header. Show the marker when the environment list has loaded and the selected environment is null, with the tooltip "Sent with Local; no environment is selected now".
 **Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
 
-## Proposed 2026-11-14: found by the Opus reviews of the Workflow run view, step markers, re-run, and description slices
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of the Workflow run view, step markers, re-run, and description slices
 
 ### UX-workflow-run-collapse-passed Collapse passed steps once a run has finished
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-workflow-run-view-scan`. **Level:** P3. **Size:** S.
@@ -1487,7 +1509,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** a collapsed step's divergence warning icon explains itself only in a hover title, so keyboard and screen-reader users and touch users get no explanation (rule `A11Y-07`).
 **Recommended shape:** a short visible marker or an accessible name on the icon, so it no longer relies on hover alone.
 
-## Proposed 2026-11-14: found by the Opus reviews of the Postman import and top-bar Import slices
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of the Postman import and top-bar Import slices
 
 ### UX-import-resource-field-chunks Send the import's Resource field writes in groups of 100
 **Status:** ⚑ promoted 2026-11-14 (owner promoted the whole queue). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-import-dto-field-writes`. **Level:** P3. **Size:** XS.
@@ -1501,173 +1523,173 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** the same fix used for the import dialog: skip the counter value already seen when the component mounts.
 **Brief.** Files: `frontend/src/components/workspace/CommandPalette.tsx`, the Keyboard shortcuts dialog, `frontend/src/lib/store.ts`. Tests: open the dialog, unmount and remount the workspace, and the dialog stays closed.
 
-## Proposed 2026-11-14: found by the Opus reviews of the import feedback, Postman word map and response tools slices
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of the import feedback, Postman word map and response tools slices
 
 ### UX-import-reimport-variable-count The Variables count after a re-import counts rows that already existed
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-import-feedback-gaps`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-import-feedback-gaps`. **Level:** P3. **Size:** S.
 **Problem:** after re-importing into an existing project, the "Variables 7" count includes environment rows the project already had, although nothing new is added for them.
 **Recommended shape:** count only the variables the import will actually add.
 
 ### UX-postman-map-in-app-link Link the Coming from Postman page from inside the app
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-terminology-map`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-terminology-map`. **Level:** P3. **Size:** S.
 **Problem:** the word map is a handbook page only; nothing in the app points to it. The link from the import done screen that this item dropped would come back with it.
 **Recommended shape:** a link from the Shortcuts dialog footer or a Help menu, once the app can open a docs page.
 
 ### UX-response-timing-direct-sends Show the time breakdown for direct sends
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the DNS / Connect / TLS / Wait / Download breakdown exists only for requests sent through the proxy; the desktop app and localhost targets show the plain time.
 **Recommended shape:** use the browser's Resource Timing data for direct sends where the target allows it.
 
 ### UX-response-save-binary Saving an image or PDF response gives a working file
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** M.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** M.
 **Problem:** the response body is kept as text, so the Download icon saves a broken file for a binary response.
 **Recommended shape:** keep binary bodies as bytes and save them with the right extension.
 
 ### UX-response-timing-redirects A Redirects row in the time breakdown
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the phases cover only the last redirect hop, so a request that followed redirects shows phases that don't add up to the total.
 **Recommended shape:** a backend change that reports the time of the earlier hops as a Redirects row.
 
-## Proposed 2026-11-16: found by the Opus reviews of the 2026-11-16 night run
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-16): found by the Opus reviews of the 2026-11-16 night run
 
 ### UX-export-legacy-example-credentials Examples saved by an earlier plain Postman import still export their credentials
-**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-postman-credential-leaks`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-postman-credential-leaks`. **Level:** P2. **Size:** S.
 **Problem:** examples stored by a plain import before 2026-11-16 still hold literal credentials, and the Postman export writes them unmasked whatever the Include credentials checkbox says.
 **Recommended shape:** mask them on export unless Include credentials is on, or clean the stored examples once.
 
 ### UX-examples-empty-save-current The Examples empty state can save the tab's last response
-**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-empty-workspace`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-empty-workspace`. **Level:** P3. **Size:** S.
 **Problem:** the empty Examples tab offers only **Add example**, which opens the blank form, even when the tab has a response to keep.
 **Recommended shape:** also offer saving the tab's last response through the existing prefilled Save as Example flow.
 
 ### UX-endpoint-selection-escape Escape clears the endpoint selection
-**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
 **Problem:** a picked set of endpoints can only be cleared with the bar's **Clear selection** button.
 **Recommended shape:** Escape in the sidebar tree clears the selection.
 
 ### UX-endpoint-selection-shift-arrows Shift+arrow keys extend the endpoint selection
-**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
 **Problem:** picking several endpoints works only with the mouse (Ctrl/Cmd+click, Shift+click).
 **Recommended shape:** Shift+Up and Shift+Down extend the selection from the focused row, so keyboard users can move several endpoints too.
 
 ### UX-login-label-all-endpoints-everywhere Show the default area as All endpoints on every screen
-**Status:** Proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-logins`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-logins`. **Level:** P3. **Size:** S.
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
 
-## Proposed 2026-11-14: found by the Opus reviews of My recent sends and the tab gestures
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of My recent sends and the tab gestures
 
 ### UX-recent-sends-search Search my recent sends by name or URL as you type in Search everywhere
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
 **Problem:** Search everywhere lists only the 5 newest sends when its box is empty, so "what I sent on Tuesday" still needs the sidebar or a trip into the endpoint's History.
 **Recommended shape:** once something is typed, match the kept sends by endpoint name, method and URL and list them as a results group.
 
 ### UX-recent-sends-pinned Keep My recent sends reachable at the bottom of the sidebar
-**Status:** Proposed 2026-11-14. **Found:** by the Opus re-review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus re-review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
 **Problem:** the section sits inside the scrolling sidebar, between Resources and Workflows, so a long Resources list pushes it out of sight.
 **Recommended shape:** pin the section at the bottom of the sidebar, outside the scrolling area, still collapsible.
 
 ### UX-tabs-preview-setting A setting to turn preview tabs off
-**Status:** Proposed 2026-11-14. **Found:** by the Opus review of `UX-tabs-postman-gestures`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-tabs-postman-gestures`. **Level:** P3. **Size:** S.
 **Problem:** a user who wants every click to keep its tab has no way to say so; Postman has a setting for it.
 **Recommended shape:** a user setting (kept in this browser) that makes every sidebar click open a normal tab.
 
 ### Open owner decision: double-clicking a sidebar endpoint keeps the tab and also starts a rename
 **Status:** Open question, raised 2026-11-14 by the Opus review of `UX-tabs-postman-gestures`. For members who can edit, a double-click on an endpoint's name keeps the preview tab and also starts renaming it, because the owner earlier asked for double-click to rename. Postman's own double-click only keeps the tab. Decide whether the double-click should keep the tab only (rename stays in the **…** menu and right-click menu) or keep both.
 
-## Proposed 2026-11-15: found by the docs notes of the four landings of that day
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-15): found by the docs notes of the four landings of that day
 
 ### HIST-MASK-URL-SECRETS History masks Secret variable values in the sent URL
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 56. **Found:** by the called-URL slice (`UX-env-switch-stale-response-b`, `bd9a439e`). **Level:** P2. **Size:** S. Reviewer required (credentials).
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 56. **Found:** by the called-URL slice (`UX-env-switch-stale-response-b`, `bd9a439e`). **Level:** P2. **Size:** S. Reviewer required (credentials).
 **Problem:** History stores the sent URL with Secret variable values in clear, readable by every member in the History list and on a History tab's Recorded side. The response header's called-URL line masks them, and History's request body already does.
 **Recommended shape:** mask the URL's Secret variable values (plain and URL-encoded) before the History row is saved, as the body already is.
 **Brief.** Its own slice because it changes how credentials are stored. File: `frontend/src/hooks/useExecuteRequest.ts` (`redactSharedRequest(request, credentialKeys).url`). Test: a Send with a Secret variable in the URL stores `[redacted]` in its History row; a value shorter than 6 characters stays visible, as elsewhere.
 
 ### UX-import-shortcut-ctrl-o Ctrl/⌘+O opens Import, like Postman
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 57. **Found:** by the shortcut-list slice (`UX-postman-shortcut-map`). **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 57. **Found:** by the shortcut-list slice (`UX-postman-shortcut-map`). **Level:** P2. **Size:** S.
 **Problem:** Postman's `Ctrl/⌘+O` opens its full Import. Postboy has no key for Import, so the shortcut list's Import cell in the **In Postman** column is empty on purpose.
 **Recommended shape:** `Ctrl/⌘+O` opens the Import dialog (the top bar's **Import Postman / OpenAPI**), the same on web and desktop; the shortcut list and the README table gain the row.
 **Brief.** Files: `pages/WorkspacePage.tsx` (the key handler), `components/ShortcutsDialog.tsx`. Trap: in a browser `Ctrl+O` is Open file; check that the page can take it (owner preference 6, 15: decide from big-app precedent).
 
 ### UX-env-switch-stale-response-c Mark a response sent in an environment when No Environment is selected
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 58. **Found:** the split-off half of `UX-env-switch-stale-response-b`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 58. **Found:** the split-off half of `UX-env-switch-stale-response-b`. **Level:** P3. **Size:** S.
 **Problem:** a response sent in Local stays unmarked after the user switches to **No Environment**, because the **From <name>** marker needs a selected environment to compare against, and the code can't tell "nothing selected" from "the environment list is still loading".
 **Recommended shape:** show the marker once the environment list has loaded and the selection is empty, with the tooltip "Sent with Local; no environment is selected now", and no marker while the list loads.
 **Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
 
 ### UX-palette-narrow-window-drawer New folder and New project from Search everywhere open the sidebar drawer on a narrow window
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 59. **Found:** by the Search everywhere commands slice. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 59. **Found:** by the Search everywhere commands slice. **Level:** P3. **Size:** S.
 **Problem:** on a narrow window the sidebar is a drawer, and while it is closed the **New folder** and **New project** commands open a row nobody can see: nothing visible happens.
 **Recommended shape:** open the drawer first.
 **Brief.** File: `pages/WorkspacePage.tsx`: open the drawer when `pendingNewFolderProjectId` or `isCreatingProject` is set while `sidebarOverlay` is true, as `handleShowWorkflows` does.
 
 ### UX-workflow-step-send-check-lines A Workflow step's Send result lists every check, not only the failed ones
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 60. **Found:** by the step Send slice (`UX-workflow-dryrun-chain`). **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 60. **Found:** by the step Send slice (`UX-workflow-dryrun-chain`). **Level:** P3. **Size:** S.
 **Problem:** the **N/M pass** badge counts the step's per-thread checks and the Send result lists only the failed ones as text under **Failed checks**, so the passed checks can't be read.
 **Recommended shape:** the Send result lists each check's pass or fail line.
 
 ### UX-sync-folder-counts-across-environments Count a synced folder's endpoints across every shared environment contract
-**Status:** proposed 2026-11-15; ranked in `priorities.md` row 61. **Found:** by the sync folder slice (`UX-sync-folder-fragmentation`, `638d7c4a`). **Level:** P3. **Size:** M.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 61. **Found:** by the sync folder slice (`UX-sync-folder-fragmentation`, `638d7c4a`). **Level:** P3. **Size:** M.
 **Problem:** folder membership is counted per imported document, so while environments run different code a shared endpoint can flip between a folder and its parent from one deploy's push to the next (the environments take turns, as for name and description under ADR 038).
 **Recommended shape:** count folder membership across all of the project's shared environment contracts, not just the pushed document.
 **Brief.** Files: `backend/app/Services/SourceSync/FolderCollapse.php`, `OpenApiMapper.php`, `OpenApiImportService.php`. Trap: personal (local) pushes stay on their own document (ADR 037); amend ADR 029's 2026-11-12 amendment when it ships.
 
-## Proposed 2026-11-19: found by the Opus review of UX-contract-save-wrapped-list
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-19): found by the Opus review of UX-contract-save-wrapped-list
 
 ### UX-contract-link-existing-list-shape Linking an existing Resource to a list response should default to List inside data
-**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P2. **Size:** S.
 **Problem:** when the user links a Resource that already exists from the endpoint's Resource picker on a response that is a list, the shape stays Object, so the Contract view and the drift checks read the wrong shape until the user changes it by hand.
 **Recommended shape:** on a list response, default the shape to List, inside `data`, as Save as Resource now does.
 
 ### UX-contract-save-paginated-response Save as Resource on a paginated response should set the shape to Paginated
-**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P3. **Size:** M.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P3. **Size:** M.
 **Problem:** a response with `data` plus `links` and `meta` is saved as a plain object Resource; only a lone `{data:[…]}` list is recognised.
 **Recommended shape:** create the item Resource and set the shape to Paginated, with `links` and `meta` known.
 
 ### UX-shared-auth-variable-only-author-has Tell teammates when an endpoint's auth uses a variable only its author defined
-**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-pasted-token-warning`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-pasted-token-warning`. **Level:** P2. **Size:** S.
 **Problem:** **Move to my variable** saves the token as the mover's own override, so the shared endpoint now sends `{{bearer_token}}` and a teammate who has not defined that variable gets a silent 401.
 **Recommended shape:** when an endpoint's auth uses a variable only the author (or no one) has a value for, say so for the other members, so a moved token never becomes a silent 401.
 
 ### UX-account-menu-on-profile-and-admin Give the Profile and Admin page headers the same avatar menu
-**Status:** Proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
 **Problem:** the workspace top bar now keeps the account actions (Profile, Refresh all data, Toggle theme, Keyboard shortcuts, Log out) in an avatar menu, while the Profile and Admin pages keep their own header icons (theme, shortcuts, Log out).
 **Recommended shape:** show the same avatar menu in those headers, so the account actions sit in one place on every screen.
 
-## Proposed 2026-11-25: follow-ups from the overnight run's reviews
+## ⚑ Promoted 2026-11-25 (proposed 2026-11-25): follow-ups from the overnight run's reviews
 
-Not promoted. Each came from a docs note or an Opus review of a slice that landed on 2026-11-24 or 2026-11-25.
+⚑ Promoted 2026-11-25 by the owner (every review proposal). Each came from a docs note or an Opus review of a slice that landed on 2026-11-24 or 2026-11-25.
 
 ### UX-sync-query-param-sample-send An empty query param is sent with its sample in the Run view
-**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-sync-query-param-samples`. **Level:** P2. **Size:** M.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-sync-query-param-samples`. **Level:** P2. **Size:** M.
 **Pain:** a synced endpoint's required `per_page` shows `sample: 15`, but Send leaves it out, so the first Send fails. **Shape:** in the Run view only, fill an empty enabled query row with its sample the way a body sample is sent (sent, never saved).
 
 ### UX-restore-workflow-tabs Saved Workflow tabs come back after a reload
-**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
 **Pain:** endpoint tabs survive a reload but Workflow tabs don't. **Shape:** a saved Workflow has a real id and its address already opens it: restore those tabs and drop any whose Workflow was deleted. Unsaved new Workflows (temporary ids) stay excluded.
 
 ### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
-**Status:** Proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
 **Pain:** unsaved endpoint edits now survive a reload, so the browser's prompt is friction a Postman user doesn't get. **Shape:** warn on reload only when a Workflow tab is unsaved, as the logout prompt does.
 
 ### UX-scratchpad-auth-mask Mask the quick request's Auth token
-**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `BUNDLE-scratchpad`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `BUNDLE-scratchpad`. **Level:** P3. **Size:** S.
 **Pain:** the quick request's Auth tab shows the token in clear text and its request log keeps it. **Shape:** mask the token with a reveal toggle, and mask its value in the Scratchpad request log.
 
 ### OFFICIAL-PROJECT-MARKER An Official badge on the Postboy API project
-**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (a). **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (a). **Level:** P3. **Size:** S.
 **Pain:** the Postboy API project looks like any other project in the list. **Shape:** an **Official** badge in the project list with the tooltip "Postboy's own API, kept current on each deploy. View-only."
 
 ### OFFICIAL-PROJECT-SETUP-IN-DEPLOY Run the official project's setup in the deploy step
-**Status:** Proposed 2026-11-25. **Found:** by the Opus re-review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus re-review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
 **Pain:** the Postboy API project's login link and the sync endpoint's `Bearer {{syncCode}}` are set only when an admin reruns `php artisan postboy:official-project` by hand after the first deploy push. **Shape:** run the command in the deploy step after the push. This changes CI, so the owner decides.
 
 ### DEFAULT-LOGIN-EXTRA-FIELDS Extra fixed body fields for a project's Default login
-**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
 **Pain:** the Default login sends only a username and password, so a login route that also needs a fixed field (such as `device_name`) can't be used. **Shape:** let the login step send extra fixed body fields.
 
 ### SYNC-FORBIDDEN-EXAMPLE Read a documented 403 as a From contract example
-**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `SYNC-ERROR-EXAMPLES`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `SYNC-ERROR-EXAMPLES`. **Level:** P3. **Size:** S.
 **Pain:** senders whose routes check permissions document a 403 that no example shows. **Shape:** a documented 403 with a JSON body becomes **From contract · forbidden**, like the 401, 404 and 422 ones.
 
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
