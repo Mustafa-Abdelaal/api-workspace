@@ -2,7 +2,7 @@
 
 > Prefer pictures? [Admin — A Visual Walkthrough](visual-guide-admin.md)
 
-Separate from any project's own roles (Owner/Backend/Frontend/QA), a handful of accounts are flagged as **site admins** — the shield icon in the top-right of the workspace header (visible only to admins) opens the **Admin** console. Its own header carries a theme toggle and keyboard-shortcuts button too, matching the Profile page.
+Separate from any project's own roles (Owner/Backend/Frontend/QA), a handful of accounts are flagged as **site admins** — the shield icon in the top-right of the workspace header (visible only to admins) opens the **Admin** console. Its own header carries a theme toggle, an **Anime effects** sparkles button next to it (the same switch as in the account menu) and a keyboard-shortcuts button too, matching the Profile page.
 
 Being an admin has nothing to do with which projects you belong to or what role you hold on them — it's a site-wide flag, and there's currently no in-app way to grant it to yourself or anyone else; it's set directly by whoever manages the install.
 

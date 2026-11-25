@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { AnimeEffectsToggle } from './AnimeEffectsToggle'
+import { stopEffects } from '@/lib/sakuga'
+import { useUIStore } from '@/lib/store'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
+
+const ANIME_TOOLTIP = 'Anime effects (Beta): Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
+const REDUCED_MOTION_TOOLTIP = 'Unavailable: your device is set to reduce motion.'
+
+describe('AnimeEffectsToggle', () => {
+  beforeEach(() => {
+    useUIStore.setState({ animeEffects: false })
+    localStorage.clear()
+    vi.mocked(stopEffects).mockClear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('is off by default and turns on', async () => {
+    const user = userEvent.setup()
+    render(<AnimeEffectsToggle />)
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button.parentElement).toHaveAttribute('title', ANIME_TOOLTIP)
+    expect(button).toHaveAccessibleDescription(ANIME_TOOLTIP)
+
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(localStorage.getItem('animeEffects')).toBe('on')
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    expect(stopEffects).not.toHaveBeenCalled()
+  })
+
+  it('turning it off stops effects', async () => {
+    useUIStore.setState({ animeEffects: true })
+    const user = userEvent.setup()
+    render(<AnimeEffectsToggle />)
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(stopEffects).toHaveBeenCalledTimes(1)
+  })
+
+  it('is disabled under reduced motion and says why', () => {
+    vi.stubGlobal(
+      'matchMedia',
+      vi.fn().mockReturnValue({
+        matches: true,
+        media: '',
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+      }),
+    )
+    // The stored flag is kept: reduced motion only shows the switch unpressed and disabled.
+    useUIStore.setState({ animeEffects: true })
+    render(<AnimeEffectsToggle />)
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+
+    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-pressed', 'false')
+    expect(button.parentElement).toHaveAttribute('title', REDUCED_MOTION_TOOLTIP)
+    expect(button).toHaveAccessibleDescription(REDUCED_MOTION_TOOLTIP)
+
+    fireEvent.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(stopEffects).not.toHaveBeenCalled()
+  })
+})

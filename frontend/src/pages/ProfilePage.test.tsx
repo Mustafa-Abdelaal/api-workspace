@@ -9,6 +9,9 @@ import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { stopEffects } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 
 const API = 'http://localhost:8000/api'
 
@@ -171,6 +174,21 @@ describe('ProfilePage', () => {
     await user.click(screen.getByRole('button', { name: 'Toggle theme' }))
     expect(useUIStore.getState().theme).not.toBe(before)
     useUIStore.setState({ theme: before })
+  })
+
+  it('the header Anime effects button flips the same flag and off stops effects', async () => {
+    useUIStore.setState({ animeEffects: false })
+    vi.mocked(stopEffects).mockClear()
+    const user = userEvent.setup()
+    renderProfilePage()
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(stopEffects).toHaveBeenCalledTimes(1)
+    useUIStore.setState({ animeEffects: false })
   })
 
   it('opens the keyboard shortcuts dialog from the header', async () => {

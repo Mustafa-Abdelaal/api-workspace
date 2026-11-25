@@ -9,6 +9,7 @@ import { useAdminProjects } from '@/hooks/useAdminProjects'
 import { useSetAdminProjectVerified } from '@/hooks/useSetAdminProjectVerified'
 import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { AnimeEffectsToggle } from '@/components/AnimeEffectsToggle'
 import { AdminProjectMembersDialog } from '@/features/admin/components/AdminProjectMembersDialog'
 import { cn } from '@/lib/utils'
 
@@ -75,6 +76,7 @@ function AdminProjectsContent() {
           aria-label="Toggle theme">
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </Button>
+        <AnimeEffectsToggle />
         <Button variant="ghost" size="sm"
           className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
           onClick={() => setShortcutsOpen(true)}

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -7,9 +7,13 @@ import { AdminProjectsPage } from './AdminProjectsPage'
 import { server } from '@/test/server'
 import { mockUser, mockToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
+import { useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { stopEffects } from '@/lib/sakuga'
 import type { User } from '@/types/auth'
 import type { AdminProject } from '@/types/project'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 
 const API = 'http://localhost:8000/api'
 
@@ -176,5 +180,21 @@ describe('AdminProjectsPage', () => {
     server.use(http.get(`${API}/admin/projects`, () => HttpResponse.json({ data: [] })))
     renderAdminProjectsPage()
     await waitFor(() => expect(screen.getByText('No projects found.')).toBeInTheDocument())
+  })
+
+  it('the header Anime effects button flips the same flag and off stops effects', async () => {
+    useAuthStore.setState({ token: mockToken, user: adminUser })
+    useUIStore.setState({ animeEffects: false })
+    vi.mocked(stopEffects).mockClear()
+    const user = userEvent.setup()
+    renderAdminProjectsPage()
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(button).toHaveAttribute('aria-pressed', 'true')
+    await user.click(button)
+    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(stopEffects).toHaveBeenCalledTimes(1)
+    useUIStore.setState({ animeEffects: false })
   })
 })

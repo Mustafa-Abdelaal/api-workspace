@@ -33,6 +33,7 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ASSIGNABLE_ROLES, ROLE_LABELS } from '@/features/projects/constants'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { AnimeEffectsToggle } from '@/components/AnimeEffectsToggle'
 import { AdminUserProjectsDialog } from '@/features/admin/components/AdminUserProjectsDialog'
 import type { AdminUser } from '@/types/auth'
 import type { ProjectRole } from '@/types/project'
@@ -154,6 +155,7 @@ function AdminUsersContent({ currentUserId }: { currentUserId: string }) {
           aria-label="Toggle theme">
           {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
         </Button>
+        <AnimeEffectsToggle />
         <Button variant="ghost" size="sm"
           className="h-6 w-6 p-0 flex items-center justify-center text-muted-foreground hover:text-foreground"
           onClick={() => setShortcutsOpen(true)}

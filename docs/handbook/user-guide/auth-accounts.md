@@ -39,7 +39,7 @@ Either way, logging in gives your browser/desktop app a fresh session that stays
 
 ## Your Profile
 
-Click your email in the top-right corner of the workspace header to open your **Profile**. Its own header carries a theme toggle and keyboard-shortcuts button too, so you're not stuck without either just because you've navigated away from the main workspace. From here you can:
+Click your email in the top-right corner of the workspace header to open your **Profile**. Its own header carries a theme toggle, an **Anime effects** sparkles button next to it (the same switch as in the account menu) and a keyboard-shortcuts button too, so you're not stuck without them just because you've navigated away from the main workspace. From here you can:
 
 - **Update your display name.**
 - **Change your password** — you'll need to type your current password plus a new one (twice, to confirm).
