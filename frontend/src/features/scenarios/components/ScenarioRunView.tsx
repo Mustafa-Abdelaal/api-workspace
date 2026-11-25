@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -33,7 +34,7 @@ import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import { BASE_URL_VARIABLE_HINT } from '@/features/request/components/variableChips'
-import type { ScenarioStep, ScenarioSuite } from '@/types/scenario'
+import type { ScenarioRunStatus, ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioRunViewProps {
   suite: ScenarioSuite
@@ -50,6 +51,41 @@ const OUTCOME_ANNOUNCEMENT: Record<ScenarioRunOutcome, string> = {
  * `{id}`) — restore the syntax the user actually typed so the warning reads as written. */
 function formatUnresolvedKey(key: string): string {
   return key.startsWith(':') || key.startsWith('{') ? key : `{{${key}}}`
+}
+
+/**
+ * How many of a run's steps have fully landed: a step counts only once it has threads and every
+ * thread reached a real response (`success`/`error` with a non-zero status). A status-0 thread
+ * (Stop's "Request cancelled", a timeout, a network error) means the step never finished, so it
+ * never charges — one per step, never per thread, so a 50-thread step charges once.
+ */
+function finishedStepCount(steps: ScenarioStepRun[]): number {
+  return steps.filter(
+    (step) =>
+      step.threads.length > 0 &&
+      step.threads.every(
+        (thread) => (thread.status === 'success' || thread.status === 'error') && thread.responseStatus !== 0,
+      ),
+  ).length
+}
+
+/**
+ * The effect a just-finished run plays at its verdict bar, or `null` for silence. A stopped run
+ * (any status-0 thread), a run error (a stopped run's pending steps land here), and a blocked run
+ * (never reaches `done`) play nothing. A run with no assertions counts as a pass only when every
+ * blocking thread got a 2xx, and cracks when one got a non-2xx answer.
+ */
+function finishEffect(steps: ScenarioStepRun[]): 'run-pass' | 'run-fail' | null {
+  if (steps.some((step) => step.threads.some((thread) => thread.responseStatus === 0))) return null
+  const outcome = computeRunOutcome(steps, false)
+  if (outcome === 'run_error') return null
+  if (outcome === 'passed') return 'run-pass'
+  if (outcome === 'assertions_failed') return 'run-fail'
+  // `no_assertions`: a pass unless a blocking step's thread got a non-2xx answer.
+  const blockingError = steps.some(
+    (step) => step.blocking !== false && step.threads.some((thread) => thread.status === 'error'),
+  )
+  return blockingError ? 'run-fail' : 'run-pass'
 }
 
 export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
@@ -113,6 +149,36 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // cache reuses every step the store didn't replace, so a thread result re-masks only its step.
   const [redactionCache] = useState(createRunRedactionCache)
   const resultsRef = useRef<HTMLDivElement>(null)
+  const stopRef = useRef<HTMLButtonElement>(null)
+  const verdictRef = useRef<HTMLDivElement>(null)
+  // The suite, run status and finished-step count seen on the previous render: the charge and the
+  // finish fire on a transition, and the suite id keeps a switch from replaying an earlier run.
+  // Seeded on first render so reopening a finished run (or a remount) plays nothing.
+  const previous = useRef<{ suiteId: string; status: ScenarioRunStatus | undefined; finished: number }>({
+    suiteId: suite.id,
+    status: run?.status,
+    finished: finishedStepCount(run?.steps ?? []),
+  })
+
+  useEffect(() => {
+    const before = previous.current
+    const steps = run?.steps ?? []
+    const finished = finishedStepCount(steps)
+    // Overwritten on every run, before any early return, so a reopen after a remount never replays.
+    previous.current = { suiteId: suite.id, status: run?.status, finished }
+    if (before.suiteId !== suite.id) return
+    // One charge per render in which this suite's finished-step count grew, while the previous
+    // render's run was running (the current one may still be running, or done). Never per thread.
+    if (before.status === 'running' && finished > before.finished) {
+      void playEffect(stopRef.current, 'run-charge')
+    }
+    // The finish fires once, on the running → done transition; a status-0 thread or a run error
+    // silences it inside finishEffect. Stop may already be unmounted — playEffect no-ops on null.
+    if (before.status === 'running' && run?.status === 'done') {
+      const effect = finishEffect(steps)
+      if (effect) void playEffect(verdictRef.current, effect)
+    }
+  }, [run, suite.id])
   const runSummary = run && run.status === 'done' ? summarizeRun(run.steps) : null
   const maskedSteps = useMemo(
     () =>
@@ -314,7 +380,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
               <RunAsMenu areas={authAreas ?? []} value={effectiveRunAs} onChange={setRunAsLoginId} disabled={isRunning} />
             )}
             {isRunning ? (
-              <Button size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={cancel} aria-label="Stop run">
+              <Button ref={stopRef} size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={cancel} aria-label="Stop run">
                 <Square size={10} className="mr-1 fill-current" aria-hidden="true" />
                 Stop
               </Button>
@@ -333,20 +399,22 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
         </div>
 
         {run?.status === 'done' && (
-          <RunVerdictBar
-            outcome={computeRunOutcome(run.steps, false)}
-            additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
-            failed={runSummary!.failed}
-            total={runSummary!.total}
-            durationMs={runSummary!.durationMs}
-            onJump={() => {
-              const el = resultsRef.current?.querySelector('[data-run-failure="true"]') as HTMLElement | null
-              if (el) {
-                el.scrollIntoView({ block: 'center' })
-                el.focus()
-              }
-            }}
-          />
+          <div ref={verdictRef}>
+            <RunVerdictBar
+              outcome={computeRunOutcome(run.steps, false)}
+              additionalAssertionFailureCount={countStepsWithFailedAssertions(run.steps)}
+              failed={runSummary!.failed}
+              total={runSummary!.total}
+              durationMs={runSummary!.durationMs}
+              onJump={() => {
+                const el = resultsRef.current?.querySelector('[data-run-failure="true"]') as HTMLElement | null
+                if (el) {
+                  el.scrollIntoView({ block: 'center' })
+                  el.focus()
+                }
+              }}
+            />
+          </div>
         )}
 
         {/* The full plan, not only the steps that override concurrency — listing just the
