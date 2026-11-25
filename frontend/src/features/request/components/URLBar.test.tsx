@@ -727,6 +727,30 @@ describe('URLBar', () => {
     expect(onCopyCurl).toHaveBeenCalledOnce()
   })
 
+  it('imports from cURL from within the actions menu, with no separate bare button beside it', async () => {
+    const user = userEvent.setup()
+    // An empty address used to add its own `>_` button next to the menu.
+    seedDraft('')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} onCopyCurl={vi.fn()} onEditCurl={vi.fn()} />,
+    )
+    expect(screen.queryByRole('button', { name: 'Import from cURL' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Import from cURL'))
+    expect(useUIStore.getState().curlImportDialogOpen).toBe(true)
+  })
+
+  it('offers Import from cURL in the actions menu only while the address is empty', async () => {
+    const user = userEvent.setup()
+    seedDraft('https://api.example.com/users')
+    renderWithProviders(
+      <URLBar tabId={TAB_ID} onSend={vi.fn()} isLoading={false} onCopyCurl={vi.fn()} onEditCurl={vi.fn()} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'cURL actions menu' }))
+    expect(await screen.findByText('Edit as cURL')).toBeInTheDocument()
+    expect(screen.queryByText('Import from cURL')).not.toBeInTheDocument()
+  })
+
   // ── Ctrl/Cmd+L focus (Phase 5.11 Finding 4.2) ──────────────────────────────
 
   it('focuses the URL input when urlBarFocusTrigger is bumped', () => {

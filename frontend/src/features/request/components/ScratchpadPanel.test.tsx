@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -339,5 +339,91 @@ describe('ScratchpadPanel — Save as Endpoint', () => {
     await user.click(within(dialog).getByLabelText('Name'))
     await user.keyboard('{Control>}e{/Control}')
     expect(screen.queryByRole('textbox', { name: 'Edit as cURL' })).not.toBeInTheDocument()
+  })
+})
+
+// BUNDLE-scratchpad — the quick request's first-minute rough edges.
+describe('ScratchpadPanel — first-minute fixes', () => {
+  const urls: string[] = []
+  const onRequestStart = ({ request }: { request: Request }) => { urls.push(`${request.method} ${request.url}`) }
+
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+    resetJournalStore()
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    urls.length = 0
+    server.events.on('request:start', onRequestStart)
+  })
+
+  afterEach(() => {
+    server.events.removeListener('request:start', onRequestStart)
+  })
+
+  it('an empty Send sends nothing, records nothing and puts the cursor in the address field', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(await screen.findByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Request URL' })).toHaveFocus())
+    expect(urls.filter((u) => !u.includes('/api/'))).toEqual([])
+    expect(useJournalStore.getState().entries).toHaveLength(0)
+    expect(useExecutionStore.getState().tabs['scratchpad']?.response ?? null).toBeNull()
+  })
+
+  it('shows no "No base URL" chip for a relative path', async () => {
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: '/users', headers: [], body: '' } },
+    })
+    renderWithProviders(<ScratchpadPanel />)
+    await screen.findByRole('combobox', { name: 'Request URL' })
+    expect(screen.queryByText('No base URL')).not.toBeInTheDocument()
+  })
+
+  it('offers Save as Endpoint before any response is in', async () => {
+    renderWithProviders(<ScratchpadPanel />)
+    expect(await screen.findByRole('button', { name: 'Save as endpoint' })).toBeInTheDocument()
+  })
+
+  it('offers Import from cURL in the cURL menu, the one place for it', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    expect(screen.queryByRole('button', { name: 'Import from cURL' })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'cURL actions menu' }))
+    await user.click(await screen.findByText('Import from cURL'))
+    expect(useUIStore.getState().curlImportDialogOpen).toBe(true)
+  })
+
+  it('makes no /projects// request while mounted', async () => {
+    renderWithProviders(<ScratchpadPanel />)
+    await screen.findByRole('tab', { name: 'Params' })
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(urls.filter((u) => u.includes('/projects//'))).toEqual([])
+  })
+
+  it('sends a bearer token set on the Auth tab, and never saves it to an endpoint', async () => {
+    let authorization: string | null = null
+    server.use(
+      http.get('https://example.com/secure', ({ request }) => {
+        authorization = request.headers.get('Authorization')
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/secure', headers: [], body: '' } },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(await screen.findByRole('tab', { name: 'Auth' }))
+    // Only a token of your own: no Inherit, no OAuth 2.0.
+    expect(screen.queryByRole('button', { name: 'Inherit from Project' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'OAuth 2.0' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    await user.type(screen.getByRole('combobox', { name: 'Bearer token' }), 'abc123')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(authorization).toBe('Bearer abc123'))
+    expect(urls.filter((u) => /\/endpoints/.test(u) && !u.startsWith('GET'))).toEqual([])
+    expect(Object.keys(useUIStore.getState().authDrafts)).toEqual(['scratchpad'])
   })
 })

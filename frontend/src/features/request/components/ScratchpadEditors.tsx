@@ -6,8 +6,13 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { HeadersEditor } from './HeadersEditor'
 import { BodyEditor } from './BodyEditor'
 import { ParamsEditor } from './ParamsEditor'
+import { AuthPanel } from './AuthPanel'
+import type { EndpointAuthType } from '@/types/endpoint'
 
-type SubTab = 'params' | 'headers' | 'body'
+type SubTab = 'params' | 'headers' | 'body' | 'auth'
+
+// The Scratchpad has no project to inherit from and no OAuth2 token storage: a token of your own only.
+const SCRATCHPAD_AUTH_TYPES: EndpointAuthType[] = ['none', 'bearer', 'basic', 'api_key']
 
 interface ScratchpadEditorsProps {
   tabId: string
@@ -16,9 +21,9 @@ interface ScratchpadEditorsProps {
 }
 
 /**
- * The Scratchpad's request editors: the Params / Headers / Body sub-tab strip and the editor it selects. It has no
- * endpoint behind it, so no Auth or Extractions, no contract notes and no project default headers (the Scratchpad's
- * counterpart of `RequestEditors`). The selected sub-tab lives in the UI store (`activeSubTab`) and the edits in the
+ * The Scratchpad's request editors: the Params / Headers / Body / Auth sub-tab strip and the editor it selects. It has no
+ * endpoint behind it, so no Extractions, no contract notes and no project default headers, and its Auth is a token of
+ * your own that is never saved (no Inherit, no OAuth 2.0; the counterpart of `RequestEditors`). The selected sub-tab lives in the UI store (`activeSubTab`) and the edits in the
  * tab's drafts, so the Scratchpad's own pane and the full-screen side menu share both. Only ONE mount may be visible
  * at a time (`ParamsEditor` keeps its rows in local state, and element ids would be duplicated): hide the other with
  * `hidden`. A fragment, so it lays out as direct children of whatever column the caller puts it in.
@@ -29,12 +34,13 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
   // (initDraft records it), then keeps the user's pick for the session.
   const storedSubTab = useUIStore((s) => s.activeSubTab[tabId])
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
+  const authDraft = useUIStore((s) => s.authDrafts[tabId])
   const [draftParamCount, setDraftParamCount] = useState(0)
 
   if (hidden || draftMethod === undefined) return null
 
   const subTab: SubTab =
-    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body'
+    storedSubTab === 'params' || storedSubTab === 'headers' || storedSubTab === 'body' || storedSubTab === 'auth'
       ? storedSubTab
       : defaultRequestSubTab(draftMethod) === 'body' ? 'body' : 'params'
   const showBody = BODY_METHODS.has(draftMethod)
@@ -49,7 +55,7 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
         role="tablist" onKeyDown={handleTablistKeyDown}
         aria-label="Request sections"
       >
-        {(['params', 'headers', 'body'] as SubTab[]).map((t) => (
+        {(['params', 'headers', 'body', 'auth'] as SubTab[]).map((t) => (
           <button
             key={t}
             role="tab"
@@ -80,10 +86,13 @@ export function ScratchpadEditors({ tabId, hidden = false }: ScratchpadEditorsPr
         <ParamsEditor endpoint={null} projectId="" tabId={tabId} onCountChange={setDraftParamCount} />
       )}
       {shownSubTab === 'headers' && (
-        <HeadersEditor tabId={tabId} projectDefaultHeaders={[]} authType="none" authConfig={null} />
+        <HeadersEditor tabId={tabId} projectDefaultHeaders={[]} authType={authDraft?.authType ?? 'none'} authConfig={authDraft?.config ?? null} />
       )}
       {shownSubTab === 'body' && (
         <BodyEditor tabId={tabId} method={draftMethod} endpointId="" endpointName="Scratchpad" projectId="" />
+      )}
+      {shownSubTab === 'auth' && (
+        <AuthPanel endpoint={null} projectId="" tabId={tabId} allowedTypes={SCRATCHPAD_AUTH_TYPES} savesToEndpoint={false} />
       )}
     </>
   )

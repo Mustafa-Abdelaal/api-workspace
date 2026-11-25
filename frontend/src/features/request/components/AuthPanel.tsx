@@ -21,7 +21,8 @@ const AUTH_TYPES: { value: EndpointAuthType; label: string }[] = [
 ]
 
 interface AuthPanelProps {
-  endpoint: Endpoint
+  /** The endpoint whose auth is edited; `null` for the Scratchpad, which has none (its auth starts at No Auth). */
+  endpoint: Endpoint | null
   projectId: string
   tabId: string
   /** True when this tab's Base URL toggle is off (URLBar) — no auth is actually sent
@@ -56,8 +57,8 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
   const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
   const suggestions = useAllVariableSuggestions(projectId)
 
-  const authType = authDraft?.authType ?? endpoint.auth_type
-  const config = authDraft?.config ?? migrateAuthConfig(endpoint.auth_config, endpoint.auth_type as AuthConfig['type'])
+  const authType: EndpointAuthType = authDraft?.authType ?? endpoint?.auth_type ?? 'none'
+  const config = authDraft?.config ?? migrateAuthConfig(endpoint?.auth_config ?? null, authType as AuthConfig['type'])
 
   function handleTypeChange(nextType: EndpointAuthType) {
     setAuthDraft(tabId, nextType, config)
@@ -268,7 +269,7 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
           onPatch={patch}
           suggestions={suggestions}
           projectId={projectId}
-          endpointId={endpoint.id}
+          endpointId={endpoint?.id ?? null}
           fieldClassName="h-7"
           showSignInNotice={false}
         />

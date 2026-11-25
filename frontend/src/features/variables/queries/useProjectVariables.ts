@@ -25,7 +25,7 @@ export function useProjectVariableList(projectId: string | null) {
   return useQuery({
     queryKey: projectVariableQueryKey(projectId ?? ''),
     queryFn: () => listProjectVariables(projectId!),
-    enabled: projectId != null,
+    enabled: !!projectId,
     staleTime: 0,
     // `baseUrl` is reserved — it's `project.base_url` itself (see
     // `isReservedBaseUrlKey`), never a second, independently-stored project

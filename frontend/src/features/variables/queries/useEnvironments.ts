@@ -39,7 +39,8 @@ export function useEnvironmentList(projectId: string | null) {
   return useQuery({
     queryKey: environmentListQueryKey(projectId ?? ''),
     queryFn: () => listEnvironments(projectId!),
-    enabled: projectId != null,
+    // Truthy, not `!= null`: the Scratchpad has no project and passes '' (no `/projects//environments` call).
+    enabled: !!projectId,
     staleTime: 0,
   })
 }

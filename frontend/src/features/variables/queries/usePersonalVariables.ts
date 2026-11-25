@@ -105,7 +105,7 @@ export function useVariableOverrideList(projectId: string | null) {
   return useQuery({
     queryKey: variableOverrideQueryKey(projectId ?? ''),
     queryFn: () => listVariableOverrides(projectId!),
-    enabled: projectId != null,
+    enabled: !!projectId,
     staleTime: 0,
   })
 }

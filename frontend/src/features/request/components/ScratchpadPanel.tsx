@@ -40,18 +40,28 @@ export function ScratchpadPanel() {
   const replaceDraft = useUIStore((s) => s.replaceDraft)
   const [saveDialogOpen, setSaveDialogOpen] = useState(false)
 
-  const responseResult = useExecutionStore((s) => s.tabs[TAB_ID]?.response ?? null)
   const lastExecutedRequest = useExecutionStore((s) => s.tabs[TAB_ID]?.lastExecutedRequest ?? null)
 
-  const { execute, cancel, isLoading, buildRequestPreview } = useExecuteRequest(TAB_ID, {})
+  // The Auth tab's token of your own: a draft that is never saved (no endpoint behind the Scratchpad).
+  const authDraft = useUIStore((s) => s.authDrafts[TAB_ID])
+  const { execute, cancel, isLoading, buildRequestPreview } = useExecuteRequest(TAB_ID, {
+    authType: authDraft?.authType,
+    authConfig: authDraft?.config,
+  })
   // Same project the request resolves against (useExecuteRequest falls back to the selected
   // one), so a write Send at a production-like environment asks first (UX-env-prod-send-unguarded).
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(selectedProjectId)
+  const setPendingUrlBarFocusTabId = useUIStore((s) => s.setPendingUrlBarFocusTabId)
   const send = useCallback(() => {
+    // Nothing to send: put the cursor in the address field instead of recording an empty request in History.
+    if (!(useUIStore.getState().requestDrafts[TAB_ID]?.url ?? '').trim()) {
+      setPendingUrlBarFocusTabId(TAB_ID)
+      return
+    }
     const method = useUIStore.getState().requestDrafts[TAB_ID]?.method ?? 'GET'
     guardProductionRun({ kind: 'send', method }, execute)
-  }, [guardProductionRun, execute])
+  }, [guardProductionRun, execute, setPendingUrlBarFocusTabId])
   // Search everywhere's "Send request" command — the same guarded path as the Send button.
   useSendActiveRequestCommand(TAB_ID, send)
 
@@ -164,15 +174,13 @@ export function ScratchpadPanel() {
         {/* ── Context row ─────────────────────────────────────────────────── */}
         {!fullScreen && <div className="flex items-center gap-2 px-3 py-1 border-b border-border/50 min-h-[26px] shrink-0">
           <span className="text-xs text-muted-foreground italic flex-1">Scratchpad — not saved</span>
-          {responseResult && (
-            <button
-              className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/6 dark:hover:bg-primary/10 transition-colors"
-              onClick={() => setSaveDialogOpen(true)}
-              aria-label="Save as endpoint"
-            >
-              Save as Endpoint…
-            </button>
-          )}
+          <button
+            className="shrink-0 h-6 px-2 text-[10px] font-medium text-primary border border-primary/40 rounded hover:bg-primary/6 dark:hover:bg-primary/10 transition-colors"
+            onClick={() => setSaveDialogOpen(true)}
+            aria-label="Save as endpoint"
+          >
+            Save as Endpoint…
+          </button>
         </div>}
 
         {/* ── Execution row ───────────────────────────────────────────────── */}
@@ -192,6 +200,8 @@ export function ScratchpadPanel() {
               onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)}
               curlPreviewOpen={curlPreviewOpen}
               onEditCurl={() => setCurlEditMode(true)}
+              // No project behind the Scratchpad: a relative path has no Base URL to join, so no chip.
+              hideBaseUrl
             />
           </div>
         </div>}

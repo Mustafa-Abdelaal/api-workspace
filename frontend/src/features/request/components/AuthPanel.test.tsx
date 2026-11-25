@@ -360,4 +360,18 @@ describe('AuthPanel', () => {
     await user.click(screen.getByRole('button', { name: 'Show bearer token' }))
     expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('my-literal-token')
   })
+
+  // The Scratchpad has no endpoint: its Auth starts at No Auth and only offers a token of your own.
+  it('works without an endpoint: starts at No Auth, offers only the allowed types and keeps the pick in the tab draft', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel endpoint={null} projectId="" tabId={TAB_ID} allowedTypes={['none', 'bearer', 'basic', 'api_key']} savesToEndpoint={false} />,
+    )
+    expect(screen.getByRole('button', { name: 'No Auth' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: 'Inherit from Project' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'OAuth 2.0' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    expect(useUIStore.getState().authDrafts[TAB_ID]?.authType).toBe('bearer')
+  })
 })

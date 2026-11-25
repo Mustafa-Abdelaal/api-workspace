@@ -1,6 +1,6 @@
 import { useId, useRef, useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Check, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
+import { AlertTriangle, Check, ClipboardPaste, Copy, Info, Link2, Link2Off, Pencil, Terminal } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -539,17 +539,6 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           Use {typedOrigin} for this project
         </button>
       )}
-      {!url && (
-        <button
-          type="button"
-          className="shrink-0 h-7 px-2 flex items-center justify-center font-mono text-[10px] text-muted-foreground hover:text-muted-foreground border border-dashed border-border/50 hover:border-border rounded transition-colors"
-          onClick={() => setCurlImportDialogOpen(true)}
-          aria-label="Import from cURL"
-          title="Paste a cURL command"
-        >
-          {'>_'}
-        </button>
-      )}
       {onCopyCurl && (onEditCurl || onToggleCurlPreview) ? (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -589,6 +578,13 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
                 <Pencil size={11} />
                 Edit as cURL
                 <span className="ml-auto text-muted-foreground font-mono text-[10px]">{isMacPlatform() ? '⌘E' : 'Ctrl+E'}</span>
+              </DropdownMenuItem>
+            )}
+            {/* Replaces the bare `>_` button and keeps its rule: offered only while the address is empty. It opens the global cURL import dialog. */}
+            {!url && (
+              <DropdownMenuItem onClick={() => setCurlImportDialogOpen(true)} className="text-xs gap-2">
+                <ClipboardPaste size={11} />
+                Import from cURL
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>
