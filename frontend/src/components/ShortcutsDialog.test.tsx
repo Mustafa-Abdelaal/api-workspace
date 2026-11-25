@@ -92,6 +92,14 @@ describe('ShortcutsDialog', () => {
     expect(within(workflowRow).getByText('—')).toBeInTheDocument()
   })
 
+  it('lists Ctrl/⌘+O for Import Postman / OpenAPI, Postman\'s own key', () => {
+    renderWithProviders(<ShortcutsDialog open onOpenChange={vi.fn()} />)
+    const importRow = screen.getByText('Import Postman / OpenAPI').closest('tr') as HTMLElement
+    expect(within(importRow).getByText('⌘O')).toBeInTheDocument()
+    expect(within(importRow).getByText('Ctrl+O')).toBeInTheDocument()
+    expect(within(importRow).getByText('Ctrl/⌘+O')).toBeInTheDocument()
+  })
+
   it('shows the next-area shortcut with Alt+Shift+J / ⌥⇧J', () => {
     renderWithProviders(<ShortcutsDialog open={true} onOpenChange={vi.fn()} />)
     const row = screen.getByText('Next area (sidebar · request · response)').closest('tr') as HTMLElement

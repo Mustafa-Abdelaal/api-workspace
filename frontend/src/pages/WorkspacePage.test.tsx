@@ -1425,6 +1425,18 @@ describe('WorkspacePage — Track H keyboard shortcuts', () => {
     expect(useUIStore.getState().scenarioPanelTrigger).toBe(1)
   })
 
+  it("Ctrl+O and Cmd+O open the Import dialog, and the browser's Open file is prevented", async () => {
+    renderWithProviders(<WorkspacePage />)
+    await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())
+
+    expect(fireEvent.keyDown(document, { key: 'o', ctrlKey: true })).toBe(false)
+    expect(useUIStore.getState().importEntrypointTrigger).toBe(1)
+    fireEvent.keyDown(document, { key: 'o', metaKey: true })
+    expect(useUIStore.getState().importEntrypointTrigger).toBe(2)
+    fireEvent.keyDown(document, { key: 'O', ctrlKey: true, shiftKey: true })
+    expect(useUIStore.getState().importEntrypointTrigger).toBe(2)
+  })
+
   it('Ctrl+Shift+R bumps the run-active-suite trigger (Finding 14)', async () => {
     renderWithProviders(<WorkspacePage />)
     await waitFor(() => expect(screen.getByRole('tablist', { name: 'Open endpoints' })).toBeInTheDocument())

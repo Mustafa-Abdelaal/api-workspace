@@ -978,6 +978,13 @@ export function WorkspacePage() {
         return
       }
 
+      // Ctrl/Cmd+O — open Import (Postman / OpenAPI), as in Postman
+      if (!e.shiftKey && !e.altKey && e.key === 'o') {
+        e.preventDefault()
+        triggerImportEntrypoint()
+        return
+      }
+
       // Ctrl+Shift+F — format (pretty-print) the active tab's JSON request body
       if (e.shiftKey && e.key === 'F') {
         e.preventDefault()
@@ -1033,6 +1040,7 @@ export function WorkspacePage() {
     setIsCreatingProject,
     setActiveTab,
     triggerUrlBarFocus,
+    triggerImportEntrypoint,
     triggerScenarioPanel,
     leaveFullScreenForChrome,
     triggerRunActiveScenarioSuite,
