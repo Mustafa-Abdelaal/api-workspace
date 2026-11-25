@@ -39,7 +39,8 @@ fields are present in the request. A wrong email and a wrong password both produ
 generic "credentials are incorrect" message — that's deliberate, so a failed login never confirms
 whether a given email even has an account. A successful login always includes a `device_name`: the web
 app sends `Web Browser · <id>`, with an id it generates once and keeps in local storage, so each browser
-and the desktop app have their own session and stay signed in side by side.
+and the desktop app have their own session and stay signed in side by side (a login without one, such
+as a project's Default login, gets the device `postboy-login`).
 </details>
 
 ### The other tab: signing in with a token

@@ -106,8 +106,8 @@ empty:
 
 ![The fully authored Login step: method/URL auto-filled to POST http://localhost:8010/api/auth/login, "No saved example to prefill from," Auth set to "Inherit from Project," three Body rows (email, password, device_name) filled in, and one Extract Variable rule mapping jsonPath "token" to variable "authToken"](images/workflows/04-step-login-filled.png)
 
-Fill in the three body fields by hand (`email`, `password`, `device_name` — this backend's login
-requires a device name alongside the usual credentials) and add one **Extract Variable** rule: jsonPath
+Fill in the three body fields by hand (`email`, `password`, `device_name` — the web app sends one
+so each client keeps its own session; without it the server uses `postboy-login`) and add one **Extract Variable** rule: jsonPath
 `token` → variable `authToken`. That's what lets step 3 send `Authorization: Bearer {{authToken}}`
 without you ever touching the token yourself.
 

@@ -105,11 +105,11 @@ Rows in the same group touch the same files and must be built one after the othe
 | 65 | SAKUGA-FX (a) | P3 | M | **Promoted 2026-11-24 by the owner.** Optional anime hit effects, off by default, a switch under Toggle theme; the engine, the switch and Send/Save effects in both worlds. Not 🎨-gated (owner preference 31). |
 | 66 | SAKUGA-FX (b) | P3 | M | **Promoted 2026-11-24.** Workflow run, toasts, checkboxes, theme switch effects. After 65. |
 | 67 | SAKUGA-FX (c) | P3 | M | **Promoted 2026-11-24.** The UI/UX audit and polish pass in light and dark the owner asked for. After 66; then push. |
-| 68 | POSTBOY-API-PROJECT | P2 | L | **Slice (a) SHIPPED 2026-11-25** (`768b4507`); slice (b) open. **Promoted 2026-11-24** (every account a view-only member, admins edit). Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
+| 68 | POSTBOY-API-PROJECT | P2 | L | **SHIPPED 2026-11-25**: slice (a) `768b4507`, slice (b) `fab0d6f7` (field examples, login Default Auth, personal `email`/`password`/`syncCode`). **Promoted 2026-11-24** (every account a view-only member, admins edit). Postboy's own ~90 endpoints as a project with notes and examples, synced by Postboy's deploy; lets teams without Laravel or repo access integrate. |
 | 69 | SYNC-SENDER-KIT | P2 | M | **Promoted 2026-11-24** after the explanation. Copy-ready push scripts per language on the Integrations tab. The other half of 68. |
 | 70 | SYNC-READINESS-REPORT | P2 | M | **Promoted 2026-11-24.** Counts of missing descriptions, examples and response shapes after a push (users.md pain theme 2; 3 of 120 PMS endpoints had a description). |
 | 71 | OFFICIAL-PROJECT-STARTER-WORKFLOWS | P3 | S–M | **Promoted 2026-11-24.** "Connect a backend" and "Check a spec" Workflows in the official project. After 68. |
-| 72 | SYNC-ERROR-EXAMPLES | P3 | M | **Promoted 2026-11-24** (with its ADR amendment). 401/404/422 examples from a pushed contract; needs an ADR amendment (the importer reads only 2xx today). |
+| 72 | SYNC-ERROR-EXAMPLES | P3 | M | **SHIPPED 2026-11-25** (`3af15a8a`, ADR 038 amendment). **Promoted 2026-11-24** (with its ADR amendment). 401/404/422 examples from a pushed contract; needs an ADR amendment (the importer reads only 2xx today). |
 
 ## Waiting on the owner
 

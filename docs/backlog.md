@@ -1658,6 +1658,18 @@ Not promoted. Each came from a docs note or an Opus review of a slice that lande
 **Status:** Proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (a). **Level:** P3. **Size:** S.
 **Pain:** the Postboy API project looks like any other project in the list. **Shape:** an **Official** badge in the project list with the tooltip "Postboy's own API, kept current on each deploy. View-only."
 
+### OFFICIAL-PROJECT-SETUP-IN-DEPLOY Run the official project's setup in the deploy step
+**Status:** Proposed 2026-11-25. **Found:** by the Opus re-review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
+**Pain:** the Postboy API project's login link and the sync endpoint's `Bearer {{syncCode}}` are set only when an admin reruns `php artisan postboy:official-project` by hand after the first deploy push. **Shape:** run the command in the deploy step after the push. This changes CI, so the owner decides.
+
+### DEFAULT-LOGIN-EXTRA-FIELDS Extra fixed body fields for a project's Default login
+**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
+**Pain:** the Default login sends only a username and password, so a login route that also needs a fixed field (such as `device_name`) can't be used. **Shape:** let the login step send extra fixed body fields.
+
+### SYNC-FORBIDDEN-EXAMPLE Read a documented 403 as a From contract example
+**Status:** Proposed 2026-11-25. **Found:** by the Opus review of `SYNC-ERROR-EXAMPLES`. **Level:** P3. **Size:** S.
+**Pain:** senders whose routes check permissions document a 403 that no example shows. **Shape:** a documented 403 with a JSON body becomes **From contract · forbidden**, like the 401, 404 and 422 ones.
+
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
 
 Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` was promoted later that day, after the owner had the scripts explained (*"YES OFC ! I approve"*).
@@ -1690,7 +1702,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 - *Known trap:* scripted keyboard and Select clicks in Playwright are unreliable (CLAUDE.md §9); time screenshots to land mid-effect (effects are short).
 
 ### POSTBOY-API-PROJECT An official "Postboy API" project: every Postboy endpoint, with notes and examples, kept current by Postboy syncing itself
-**Slice (a) SHIPPED 2026-11-25** (`768b4507`): Scramble export of Postboy's own API, the `postboy:official-project` command, every account a view-only member (admins edit), the reserved `postboy` integration key and the deploy self-push step. Slice (b) (field examples, Default Auth, the `syncCode` variable, the production environment flag) is still open.
+**Slice (a) SHIPPED 2026-11-25** (`768b4507`): Scramble export of Postboy's own API, the `postboy:official-project` command, every account a view-only member (admins edit), the reserved `postboy` integration key and the deploy self-push step. **Slice (b) SHIPPED 2026-11-25** (`fab0d6f7`): an example on every request and response field, a Default Auth that logs in through `POST /api/auth/login` with each member's own `{{email}}` / `{{password}}`, the sync endpoint's `Bearer {{syncCode}}`, and the three empty personal variables, set by rerunning `postboy:official-project` after the first deploy push. The production environment flag was not part of that commit.
 **Status:** ⚑ promoted 2026-11-24; the owner chose the recommended visibility (*"go with your recommendation"*). **Level:** P2. **Size:** L, two slices.
 
 **The owner's words:** *"So I noticed postboy doesn't have official project for postboy endpoints themselves. We did integrate manually with other projects like WMS or PMS, but some projects I don't have the repo for also wants to integrate, some aren't even written with laravel, so for those I can just expose the sync endpoint and they can use it for their own projects to make custom commands or logic calling it. So I want Postboy's endpoints to be available as an official projects with full examples and notes and everything for all end points as we have full access to them!"*
@@ -1749,6 +1761,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 **Decided 2026-11-24 (owner took the recommendations):** the counts come from the stored contracts at view time (no new storage; ADR 028 forbids a run-history table).
 
 ### SYNC-ERROR-EXAMPLES Read error responses (401, 404, 422) from a pushed contract as examples
+**SHIPPED 2026-11-25** (`3af15a8a`, with the ADR 038 amendment): a document's 401, 404 and 422 responses with a JSON body become **From contract · unauthenticated**, **From contract · not found** and **From contract · validation error**; a document's own 422 example replaces the generated one.
 **Status:** ⚑ promoted 2026-11-24 by the owner, including the ADR amendment it needs (write the amendment to `docs/decisions/` in the same slice; reviewer required, it changes a constraint document). **Level:** P3. **Size:** M. **Changes a settled decision:** today the importer reads only the first 2xx response and ignores 4xx/5xx (`docs/source-sync.md` §4), so this needs an ADR amendment.
 **For:** frontend and mobile developers and QA. **Pain:** they need to know what a validation failure looks like before they hit one; "full examples" in the owner's request includes the failures.
 **Recommended shape:** a pushed 401, 404 and 422 response with an example becomes a read-only **From contract** example beside the success one, regenerated on every push like today's. For Postboy itself the examples come from the four test cases every endpoint already has (CLAUDE.md Rule 8: 2xx, 401, 404, 422).
