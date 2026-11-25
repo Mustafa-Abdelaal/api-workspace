@@ -90,6 +90,30 @@ function DropdownMenuRadioItem({ className, children, ...props }: MenuPrimitive.
   )
 }
 
+/** A setting switched on or off in a menu, ticked while it is on; the menu stays open so the
+ *  tick is visible. The tick sits on the right so the item's icon lines up with the others'. */
+function DropdownMenuCheckboxItem({ className, children, ...props }: MenuPrimitive.CheckboxItem.Props) {
+  return (
+    <MenuPrimitive.CheckboxItem
+      data-slot="dropdown-menu-checkbox-item"
+      className={cn(
+        'relative flex cursor-default select-none items-center gap-2 rounded-md px-2 py-1.5 text-xs outline-none',
+        'focus:bg-accent focus:text-accent-foreground',
+        'data-disabled:pointer-events-none data-disabled:opacity-50',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span className="ml-auto flex size-3 items-center justify-center" aria-hidden="true">
+        <MenuPrimitive.CheckboxItemIndicator>
+          <Check size={12} />
+        </MenuPrimitive.CheckboxItemIndicator>
+      </span>
+    </MenuPrimitive.CheckboxItem>
+  )
+}
+
 function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<'div'>) {
   return (
     <div
@@ -109,5 +133,6 @@ export {
   DropdownMenuGroupLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuCheckboxItem,
   DropdownMenuSeparator,
 }

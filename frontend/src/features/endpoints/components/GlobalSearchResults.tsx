@@ -14,6 +14,7 @@ import {
   Play,
   Send,
   Settings,
+  Sparkles,
   SquarePen,
   Sun,
   Terminal,
@@ -184,6 +185,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
       return <FolderKanban size={12} className={iconClass} />
     case 'toggle-theme':
       return theme === 'dark' ? <Sun size={12} className={iconClass} /> : <Moon size={12} className={iconClass} />
+    case 'toggle-anime-effects':
+      return <Sparkles size={12} className={iconClass} />
     case 'open-shortcuts':
       return <Keyboard size={12} className={iconClass} />
     case 'send-request':

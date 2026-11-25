@@ -14,11 +14,13 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useLoginSwitch } from '@/hooks/useLoginSwitch'
 import { useLoadRecentSend } from '@/hooks/useLoadRecentSend'
+import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { formatRelativeTime } from '@/lib/formatTime'
 import { sendStatusClass, sendTooltip } from '@/lib/recentSends'
 import { activeLoginOf } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
+  ANIME_EFFECTS_ACTION,
   BASE_ACTIONS,
   PRESELECT_FIRST_ROW,
   handleResultListKeyDown,
@@ -27,6 +29,7 @@ import {
   type VariableSearchHit,
 } from '@/lib/searchEverywhere'
 import { fuzzyScore } from '@/lib/fuzzyMatch'
+import { stopEffects } from '@/lib/sakuga'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import { ApiError } from '@/lib/api'
@@ -72,6 +75,9 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const animeEffects = useUIStore((s) => s.animeEffects)
+  const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
+  const prefersReducedMotion = usePrefersReducedMotion()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const openTab = useUIStore((s) => s.openTab)
@@ -160,7 +166,13 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
           { id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name },
         ]
       : []),
-    ...BASE_ACTIONS,
+    // Listed right after Toggle theme, and only when it would do something: under reduced
+    // motion nothing plays, so the command is left out rather than toggling into silence.
+    ...BASE_ACTIONS.flatMap((a) =>
+      a.id === 'toggle-theme' && !prefersReducedMotion
+        ? [a, { ...ANIME_EFFECTS_ACTION, detail: animeEffects ? 'On' : 'Off' }]
+        : [a],
+    ),
     ...(onLogout ? [{ id: 'log-out' as const, label: 'Log out', keywords: ['sign out', 'logout'] }] : []),
   ]
 
@@ -257,6 +269,11 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       return
     }
     if (actionId === 'toggle-theme') toggleTheme()
+    else if (actionId === 'toggle-anime-effects') {
+      const on = !animeEffects
+      setAnimeEffects(on)
+      if (!on) stopEffects()
+    }
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
     else if (actionId === 'copy-link') {

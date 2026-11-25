@@ -7,6 +7,7 @@ import type { Project } from '@/types/project'
 
 export type GlobalSearchActionId =
   | 'toggle-theme'
+  | 'toggle-anime-effects'
   | 'open-shortcuts'
   | 'new-project'
   | 'import-postman'
@@ -53,6 +54,15 @@ export const BASE_ACTIONS: GlobalSearchAction[] = [
   { id: 'toggle-theme', label: 'Toggle theme' },
   { id: 'open-shortcuts', label: 'Keyboard shortcuts' },
 ]
+
+/** The optional anime-style hit effects switch (Sakuga). Not in `BASE_ACTIONS`: the
+ *  results list knows nothing about reduced motion, so only the palette adds it, and only
+ *  when the device allows motion. */
+export const ANIME_EFFECTS_ACTION: GlobalSearchAction = {
+  id: 'toggle-anime-effects',
+  label: 'Toggle anime effects',
+  keywords: ['sakuga', 'animation', 'vfx'],
+}
 
 /** Tailwind class that marks the first result row as selected while the list doesn't have focus.
  *  Used by GlobalSearchResults, environmentModeList and loginModeList. */

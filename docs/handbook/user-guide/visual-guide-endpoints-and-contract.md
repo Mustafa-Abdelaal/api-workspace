@@ -94,7 +94,7 @@ Matching is fuzzy — letters just need to appear in order, not consecutively. P
 Pressing `Shift` twice (or `Cmd/Ctrl+Shift+K`) opens a separate, bigger **Search everywhere** — a
 centered overlay that searches *every* project you're a member of in one ranked list (words in any order, method included): Endpoints,
 Resources, Workflows, variables, Environments and Projects, plus commands (Send request, Run workflow,
-Switch environment, Reopen closed tab once a tab has been closed, New request, New endpoint, New folder, Project settings, Open variables, Log out, New project, Toggle theme, Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). With the box empty it also lists your 5 newest **My recent sends**; click one to load that request into Run. This automation session couldn't reliably
+Switch environment, Reopen closed tab once a tab has been closed, New request, New endpoint, New folder, Project settings, Open variables, Log out, New project, Toggle theme, Toggle anime effects (not under reduced motion), Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). With the box empty it also lists your 5 newest **My recent sends**; click one to load that request into Run. This automation session couldn't reliably
 trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 [the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
 </details>

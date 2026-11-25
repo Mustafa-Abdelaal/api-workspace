@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sun, Terminal, Upload, User } from 'lucide-react'
+import { Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -36,6 +37,7 @@ import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
+import { stopEffects } from '@/lib/sakuga'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
 import { LazyLoadBoundary } from '@/components/LazyLoadBoundary'
@@ -55,6 +57,8 @@ export function TopBar() {
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
+  const animeEffects = useUIStore((s) => s.animeEffects)
+  const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
 
   // The panel is hidden in a full-screen response, so it does not count as open there.
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen && !(s.activeTabId && s.responseFullScreen[s.activeTabId]))
@@ -259,6 +263,11 @@ export function TopBar() {
   // "PROD" tag — never colour alone (A11Y-07) — in the trigger and the list, so Staging and
   // Production no longer look identical at Send (2026-10-05 UX audit).
   const activeEnvIsProduction = activeEnvironmentId != null && isProductionLikeEnvironment(activeEnvName)
+  // The item's title only reaches mouse users; the same text is repeated in an sr-only span
+  // pointed at by the item's aria-describedby so keyboard and screen-reader users get it too.
+  const animeEffectsDescription = prefersReducedMotion
+    ? 'Unavailable: your device is set to reduce motion.'
+    : 'Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
 
   function handleEnvChange(value: string | null) {
     if (value === NEW_ENV_VALUE) {
@@ -509,6 +518,26 @@ export function TopBar() {
                   {theme === 'dark' ? <Sun size={12} className="shrink-0" /> : <Moon size={12} className="shrink-0" />}
                   Toggle theme
                 </DropdownMenuItem>
+                {/* The dropdown sets `pointer-events-none` on a disabled item, so the hover
+                    text lives on this wrapper: under reduced motion the item can't be hovered
+                    and the wrapper's title says why; the sr-only span gives it to assistive tech. */}
+                <div title={animeEffectsDescription}>
+                  <span id="anime-effects-description" className="sr-only">{animeEffectsDescription}</span>
+                  <DropdownMenuCheckboxItem
+                    aria-describedby="anime-effects-description"
+                    checked={animeEffects && !prefersReducedMotion}
+                    disabled={prefersReducedMotion}
+                    label="Anime effects"
+                    className="text-xs gap-2"
+                    onCheckedChange={(on) => {
+                      setAnimeEffects(on)
+                      if (!on) stopEffects()
+                    }}>
+                    <Sparkles size={12} className="shrink-0" />
+                    Anime effects
+                    <span className="rounded-sm border border-border px-1 text-[9px] font-medium uppercase leading-3 text-muted-foreground">Beta</span>
+                  </DropdownMenuCheckboxItem>
+                </div>
                 <DropdownMenuItem onClick={() => setShortcutsOpen((o) => !o)} className="text-xs gap-2" title="Keyboard shortcuts (?)">
                   <Keyboard size={12} className="shrink-0" />
                   Keyboard shortcuts
