@@ -68,10 +68,10 @@ class ProjectVariableService extends BaseService
 
     /** Import path (ADR 032): a `{{name}}` becomes a project variable only when the project has no
      *  environment to mirror it into, and only if the project has none with that key yet. */
-    public function createIfMissingForImport(Project $project, string $key, ?string $value): void
+    public function createIfMissingForImport(Project $project, string $key, ?string $value, bool $isSecret = false): void
     {
         if (! $this->existsForImport($project, $key)) {
-            $this->getQuery()->create(['project_id' => $project->id, 'key' => $key, 'value' => $value]);
+            $this->getQuery()->create(['project_id' => $project->id, 'key' => $key, 'value' => $value, 'is_secret' => $isSecret]);
         }
     }
 

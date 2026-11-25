@@ -29,8 +29,11 @@ class StoreProjectDefaultHeaderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Accept */
             'key' => ['required', 'string', 'max:500'],
+            /** @example application/json */
             'value' => ['required', 'string', 'max:2000'],
+            /** @example 2 */
             'order' => ['nullable', 'integer'],
         ];
     }

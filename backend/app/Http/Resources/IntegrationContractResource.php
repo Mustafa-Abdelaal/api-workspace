@@ -17,11 +17,16 @@ class IntegrationContractResource extends JsonResource
         $environment = $contract->environment;
 
         return [
+            /** @example 01JD8V83JXEFW3YHCZ6H6SRNWH */
             'id' => $contract->id,
+            /** @example staging */
             'environment' => $environment === null ? null : ['id' => $environment->id, 'name' => $environment->name],
             // An empty `source` decodes to a PHP list; null keeps the type an object or nothing.
+            /** @example {"id":"01JDT5RHEFPB4F21R3JNA9GZJV"} */
             'source' => $contract->source ?: null,
+            /** @example {"id":"01JDTFYB0H8ZCN0HJHRVCS830N"} */
             'summary' => $contract->summary,
+            /** @example 2026-11-24T09:30:00.000000Z */
             'synced_at' => $contract->synced_at,
         ];
     }

@@ -14,8 +14,11 @@ class StoreProjectVariableRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example baseUrl */
             'key' => ['required', 'string', 'max:255'],
+            /** @example https://staging.example.com */
             'value' => ['nullable', 'string'],
+            /** @example false */
             'is_secret' => ['sometimes', 'nullable', 'boolean'],
         ];
     }

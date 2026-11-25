@@ -16,6 +16,7 @@ class DestroyIntegrationContractRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example true */
             'allow_mass_delete' => ['sometimes', 'boolean'],
         ];
     }

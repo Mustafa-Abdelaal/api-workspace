@@ -21,7 +21,25 @@ class SyncIntegrationRequest extends FormRequest
 
     public function rules(): array
     {
-        return OpenApiImportDTO::pushRules();
+        $rules = OpenApiImportDTO::pushRules();
+
+        // The same rules, keyed here so the API document carries each field's example. `spec` is a
+        // free-form object, so its example is a small hand-written document (one path, one 200).
+        return [
+            ...$rules,
+            /** @example true */
+            'dry_run' => $rules['dry_run'],
+            /** @example false */
+            'override' => $rules['override'],
+            /** @example staging */
+            'environment' => $rules['environment'],
+            /** @example {"generator":"dedoc/scramble","commit":"4f2a9c1"} */
+            'source' => $rules['source'],
+            /** @example {"openapi":"3.1.0","info":{"title":"Orders API","version":"1.0.0"},"paths":{"/orders":{"get":{"summary":"List orders","responses":{"200":{"description":"The shop's orders.","content":{"application/json":{"example":{"data":[{"id":"01JD5Z8Q3K7M2N4P6R8T0V2X4Y","status":"paid"}]}}}}}}}}} */
+            'spec' => $rules['spec'],
+            /** @example false */
+            'allow_mass_delete' => $rules['allow_mass_delete'],
+        ];
     }
 
     /** @return list<\Closure(Validator): void> */

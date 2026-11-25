@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\DataTransferObjects\AuthLoginDTO;
+use App\Enums\AuthType;
 use App\Models\AuthArea;
 use App\Models\AuthLogin;
 use App\Models\Project;
@@ -131,6 +132,32 @@ class AuthLoginService extends BaseService
             $attributes['auth_config'] = $fields['default_auth_config'];
         }
         $login->update($attributes);
+
+        return $login;
+    }
+
+    /** Fills the *Default* login's empty fields from `$fields` and leaves every field someone has
+     *  already set alone, so a setup that is run again never overwrites an edit. The caller
+     *  is a trusted setup path (no user, no edit-right check). */
+    public function fillDefaultLogin(Project $project, array $fields): AuthLogin
+    {
+        $login = $this->defaultLoginFor($project);
+        // The body field names start at their column defaults, which count as not set yet.
+        $unset = ['username_field' => 'username', 'password_field' => 'password'];
+        // Auth type None is "not set yet" only while the login has never been filled (no username):
+        // after that, None is someone's deliberate choice and a rerun leaves it, with its config.
+        $neverFilled = in_array($login->auth_type, [null, AuthType::None], true)
+            && in_array($login->username, [null, ''], true);
+        $empty = array_filter(
+            $fields,
+            fn (mixed $value, string $key): bool => in_array($key, ['auth_type', 'auth_config'], true)
+                ? $neverFilled
+                : in_array($login->getAttribute($key), [null, '', [], $unset[$key] ?? null], true),
+            ARRAY_FILTER_USE_BOTH,
+        );
+        if ($empty !== []) {
+            $this->write($project, $login, $empty);
+        }
 
         return $login;
     }

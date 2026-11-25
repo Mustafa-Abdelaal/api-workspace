@@ -14,6 +14,7 @@ class StoreConcurrencyFixtureRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example 3 */
             'slots_remaining' => ['required', 'integer', 'min:1', 'max:1000'],
         ];
     }

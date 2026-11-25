@@ -16,18 +16,31 @@ class ProjectResource extends JsonResource
         $myMember = $members->where('user_id', $user?->id)->first();
 
         return [
+            /** @example 01JDYZ6DYNA3MV4F25GV8F0XWD */
             'id' => $this->id,
+            /** @example Pharmacy API */
             'name' => $this->name,
+            /** @example Orders, stock and prescriptions for the pharmacy app. */
             'description' => $this->description,
+            /** @example https://staging.example.com */
             'base_url' => $this->base_url,
+            /** @example bearer */
             'default_auth_type' => $this->default_auth_type?->value ?? 'none',
+            /** @example {"token":"{{token}}"} */
             'default_auth_config' => $this->default_auth_config,
+            /** @example false */
             'is_verified' => (bool) $this->is_verified,
+            /** @example backend */
             'my_role' => $myMember?->role->value,
+            /** @example true */
             'my_can_edit' => $myMember?->canEdit() ?? false,
+            /** @example 3 */
             'member_count' => $members->count(),
+            /** @example false */
             'is_official' => $this->isOfficial(),
+            /** @example 2026-11-24T09:30:00.000000Z */
             'created_at' => $this->created_at,
+            /** @example 2026-11-24T09:30:00.000000Z */
             'updated_at' => $this->updated_at,
         ];
     }

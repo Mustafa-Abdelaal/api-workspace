@@ -4,6 +4,9 @@ namespace App\DataTransferObjects;
 
 final class LoginDTO extends BaseDTO
 {
+    /** The device a login without `device_name` gets its token under (one token per device per user). */
+    public const DEFAULT_DEVICE_NAME = 'postboy-login';
+
     public function __construct(
         public readonly ?string $email,
         public readonly ?string $password,
@@ -17,7 +20,7 @@ final class LoginDTO extends BaseDTO
             email: $data['email'] ?? null,
             password: $data['password'] ?? null,
             token: $data['token'] ?? null,
-            deviceName: $data['device_name'],
+            deviceName: $data['device_name'] ?? self::DEFAULT_DEVICE_NAME,
         );
     }
 
@@ -37,7 +40,7 @@ final class LoginDTO extends BaseDTO
             'email' => ['required_without:token', 'nullable', 'string', 'email'],
             'password' => ['required_without:token', 'nullable', 'string'],
             'token' => ['required_without_all:email,password', 'nullable', 'string'],
-            'device_name' => ['required', 'string', 'max:255'],
+            'device_name' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

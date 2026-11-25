@@ -24,7 +24,9 @@ class SourceEnvironmentsResource extends JsonResource
         }
 
         return [
+            /** @example [] */
             'contracts' => IntegrationContractResource::collection($contracts),
+            /** @example [] */
             'endpoints' => array_map(
                 fn (string|int $key, array $in) => ['key' => (string) $key, 'contracts' => $in],
                 array_keys($endpoints),

@@ -17,6 +17,7 @@ class StoreProjectIntegrationRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example pms */
             'key' => ['required', 'string', 'regex:/^[a-z0-9][a-z0-9-]{1,62}$/', Rule::notIn([OfficialProjectService::officialKey()])],
         ];
     }

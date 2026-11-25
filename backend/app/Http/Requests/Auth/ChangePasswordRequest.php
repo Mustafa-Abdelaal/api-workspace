@@ -14,7 +14,9 @@ class ChangePasswordRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example correct-horse-42 */
             'current_password' => ['required', 'string'],
+            /** @example {{password}} */
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ];
     }

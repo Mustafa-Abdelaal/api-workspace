@@ -15,12 +15,18 @@ class StoreScenarioRunRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example 2026-11-24T09:30:00.000000Z */
             'started_at' => ['required', 'date'],
+            /** @example 2026-11-24T09:30:00.000000Z */
             'finished_at' => ['required', 'date'],
+            /** @example true */
             'passed' => ['sometimes', 'nullable', 'boolean'],
+            /** @example [] */
             'thread_variables' => ['sometimes', 'nullable', 'array'],
+            /** @example Staging */
             'environment_name' => ['sometimes', 'nullable', 'string', 'max:255'],
 
+            /** @example [] */
             'steps' => ['required', 'array'],
             'steps.*.stepId' => ['required', 'string'],
             'steps.*.label' => ['required', 'string'],

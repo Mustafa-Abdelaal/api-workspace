@@ -95,6 +95,62 @@ class PostboyOwnApiDocumentTest extends TestCase
         $this->assertSame([], $missing, 'Document every controller method with a PHPDoc: a summary line, a blank line, then a description paragraph.');
     }
 
+    /** @param array<string, mixed> $property */
+    private function hasExample(array $property): bool
+    {
+        if (array_key_exists('example', $property) || ($property['examples'] ?? []) !== []) {
+            return true;
+        }
+        // A nullable enum or Resource is `anyOf: [{$ref, examples}, {type: null}]`: the example sits on the branch.
+        foreach (['anyOf', 'oneOf', 'allOf'] as $combinator) {
+            foreach ($property[$combinator] ?? [] as $branch) {
+                if (is_array($branch) && $this->hasExample($branch)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    public function test_every_request_body_and_resource_field_has_an_example(): void
+    {
+        $document = $this->exportDocument();
+        $schemas = $document['components']['schemas'];
+        $missing = [];
+
+        $check = function (string $where, array $schema) use ($schemas, &$missing): void {
+            while (isset($schema['$ref'])) {
+                $schema = $schemas[substr($schema['$ref'], strlen('#/components/schemas/'))] ?? [];
+            }
+            foreach ($schema['properties'] ?? [] as $name => $property) {
+                // Scramble adds `*_confirmation` itself for a `confirmed` rule; there is no rule key to annotate.
+                if (! str_ends_with($name, '_confirmation') && ! $this->hasExample($property)) {
+                    $missing[] = "{$where} {$name}";
+                }
+            }
+        };
+
+        foreach ($document['paths'] as $path => $operations) {
+            foreach ($operations as $method => $operation) {
+                if (in_array($method, self::METHODS, true) && isset($operation['requestBody']['content']['application/json']['schema'])) {
+                    $check(strtoupper($method)." {$path} body", $operation['requestBody']['content']['application/json']['schema']);
+                }
+            }
+        }
+        foreach ($schemas as $name => $schema) {
+            $check("schema {$name}", $schema);
+        }
+
+        $this->assertSame([], $missing, 'Give every Form Request rule key and Resource field a PHPDoc `@example`.');
+
+        // The push's free-form `spec` carries a small hand-written OpenAPI document, parsed as an object.
+        $spec = $schemas['SyncIntegrationRequest']['properties']['spec']['examples'][0] ?? null;
+        $this->assertIsArray($spec);
+        $this->assertSame('3.1.0', $spec['openapi'] ?? null);
+        $this->assertArrayHasKey('200', $spec['paths']['/orders']['get']['responses'] ?? []);
+    }
+
     public function test_the_exported_document_is_accepted_by_the_sync_route_as_the_deploy_sends_it(): void
     {
         $admin = User::factory()->create(['is_admin' => true]);

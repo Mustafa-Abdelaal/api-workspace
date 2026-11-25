@@ -14,8 +14,11 @@ class UpdateEnvironmentVariableRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example baseUrl */
             'key' => ['sometimes', 'required', 'string', 'max:255'],
+            /** @example https://staging.example.com */
             'value' => ['sometimes', 'nullable', 'string'],
+            /** @example false */
             'is_secret' => ['sometimes', 'nullable', 'boolean'],
         ];
     }

@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AuthType;
 use App\Enums\ProjectRole;
+use App\Models\AuthLogin;
+use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\ProjectIntegration;
 use App\Models\User;
@@ -43,6 +46,80 @@ class OfficialProjectTest extends TestCase
         $integration = ProjectIntegration::query()->where('key', 'postboy')->sole();
         $this->assertSame($admin->id, $integration->project->created_by);
         $this->assertSame(ProjectRole::Owner, $integration->project->members()->where('user_id', $admin->id)->sole()->role);
+    }
+
+    public function test_setup_sets_a_login_based_default_auth_and_the_personal_variables_once(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = $this->createOfficialProject($admin);
+
+        $login = $project->authAreas()->where('is_default', true)->sole()->logins()->sole();
+        $this->assertSame(AuthType::Bearer, $login->auth_type);
+        $this->assertSame(['token' => '{{'.$login->token_variable_key.'}}'], $login->auth_config);
+        $this->assertSame('{{email}}', $login->username);
+        $this->assertSame('{{password}}', $login->password);
+        $this->assertSame('email', $login->username_field);
+        $this->assertSame('token', $login->token_path);
+        $this->assertNull($login->login_endpoint_id);
+
+        $variables = $project->variables()->orderBy('key')->get(['key', 'value', 'is_secret'])
+            ->map(fn ($v) => [$v->key, $v->value, (bool) $v->is_secret])->all();
+        $this->assertSame([['email', '', false], ['password', '', true], ['syncCode', '', true]], $variables);
+
+        // The first push syncs POST /auth/login; the admin's next run of the command links it and changes nothing else.
+        $endpoint = Endpoint::factory()->create(['project_id' => $project->id, 'method' => 'POST', 'path' => '/auth/login']);
+        $sync = Endpoint::factory()->create(['project_id' => $project->id, 'method' => 'PUT', 'path' => '/integrations/:key/sync', 'auth_type' => 'none', 'auth_config' => null]);
+        $login->update(['token_path' => 'data.token']);
+        $project->variables()->where('key', 'syncCode')->update(['value' => 'pbm_kept']);
+
+        $this->createOfficialProject($admin);
+        $this->createOfficialProject($admin);
+
+        $login->refresh();
+        $this->assertSame($endpoint->id, $login->login_endpoint_id);
+        $this->assertSame('data.token', $login->token_path);
+        $this->assertSame(1, AuthLogin::query()->count());
+        $this->assertSame(3, $project->variables()->count());
+        $this->assertSame('pbm_kept', $project->variables()->where('key', 'syncCode')->value('value'));
+
+        $sync->refresh();
+        $this->assertSame(AuthType::Bearer, $sync->auth_type);
+        $this->assertSame(['token' => '{{syncCode}}'], $sync->auth_config);
+        // Auth someone set on the sync endpoint is theirs: a later run leaves it.
+        $sync->update(['auth_config' => ['token' => '{{mySyncCode}}']]);
+        $this->createOfficialProject($admin);
+        $this->assertSame(['token' => '{{mySyncCode}}'], $sync->refresh()->auth_config);
+    }
+
+    public function test_the_body_the_default_login_sends_logs_in(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true, 'email' => 'maya@example.com', 'password' => bcrypt('secret123')]);
+        $project = $this->createOfficialProject($admin);
+        $login = $project->authAreas()->where('is_default', true)->sole()->logins()->sole();
+
+        // The same body the login step builds (useRefreshAuthToken): only the username and password
+        // fields, with `{{email}}` / `{{password}}` resolved to this member's own values.
+        $body = [
+            $login->username_field => str_replace('{{email}}', 'maya@example.com', (string) $login->username),
+            $login->password_field => str_replace('{{password}}', 'secret123', (string) $login->password),
+        ];
+
+        $response = $this->postJson('/api/auth/login', $body)->assertOk();
+        $this->assertNotEmpty(data_get($response->json(), (string) $login->token_path));
+    }
+
+    public function test_a_rerun_keeps_a_default_auth_someone_set_to_none(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = $this->createOfficialProject($admin);
+        $login = $project->authAreas()->where('is_default', true)->sole()->logins()->sole();
+        $login->update(['auth_type' => AuthType::None, 'auth_config' => null]);
+
+        $this->createOfficialProject($admin);
+
+        $login->refresh();
+        $this->assertSame(AuthType::None, $login->auth_type);
+        $this->assertNull($login->auth_config);
     }
 
     public function test_command_fails_without_an_owner(): void

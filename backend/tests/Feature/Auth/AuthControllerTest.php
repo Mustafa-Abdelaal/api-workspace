@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Auth;
 
+use App\DataTransferObjects\LoginDTO;
 use App\Models\PersonalAccessToken;
 use App\Models\Team;
 use App\Models\User;
@@ -198,7 +199,32 @@ class AuthControllerTest extends TestCase
     {
         $this->postJson('/api/auth/login', [])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['email', 'password', 'device_name']);
+            ->assertJsonValidationErrors(['email', 'password'])
+            ->assertJsonMissingValidationErrors(['device_name']);
+    }
+
+    public function test_login_without_device_name_uses_the_default_device(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com', 'password' => bcrypt('secret123')]);
+
+        // A project's Default login sends only the username and password fields.
+        $this->postJson('/api/auth/login', ['email' => 'ada@example.com', 'password' => 'secret123'])
+            ->assertOk()
+            ->assertJsonStructure(['user' => ['id'], 'token']);
+        $this->postJson('/api/auth/login', ['email' => 'ada@example.com', 'password' => 'secret123'])->assertOk();
+
+        // One token for that default device: the second login replaced the first.
+        $this->assertDatabaseCount('personal_access_tokens', 1);
+        $this->assertDatabaseHas('personal_access_tokens', ['name' => LoginDTO::DEFAULT_DEVICE_NAME]);
+    }
+
+    public function test_login_rejects_a_device_name_that_is_too_long(): void
+    {
+        User::factory()->create(['email' => 'ada@example.com', 'password' => bcrypt('secret123')]);
+
+        $this->postJson('/api/auth/login', ['email' => 'ada@example.com', 'password' => 'secret123', 'device_name' => str_repeat('d', 256)])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['device_name']);
     }
 
     public function test_login_succeeds_with_exact_plain_token_column_value_from_database(): void

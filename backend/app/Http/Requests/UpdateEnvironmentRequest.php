@@ -14,6 +14,7 @@ class UpdateEnvironmentRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Staging */
             'name' => ['sometimes', 'required', 'string', 'max:255'],
         ];
     }

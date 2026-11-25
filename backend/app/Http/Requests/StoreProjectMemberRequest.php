@@ -21,10 +21,15 @@ class StoreProjectMemberRequest extends FormRequest
         );
 
         return [
+            /** @example 01JDGQCH4XASJBT30Q8FYF292V */
             'user_id' => ['required_without_all:name,email', 'nullable', 'string', Rule::exists('users', 'id')],
+            /** @example Maya Cohen */
             'name' => ['required_with:email', 'nullable', 'string', 'max:255'],
+            /** @example maya.cohen@example.com */
             'email' => ['required_without:user_id', 'nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
+            /** @example backend */
             'role' => ['required', 'string', Rule::in($assignableRoles)],
+            /** @example true */
             'can_edit' => ['sometimes', 'boolean'],
         ];
     }

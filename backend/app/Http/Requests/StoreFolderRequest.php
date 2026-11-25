@@ -14,8 +14,11 @@ class StoreFolderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Orders */
             'name' => ['required', 'string', 'max:255'],
+            /** @example 01JD0FCQMZ8ZJF2VWSCH61ESWQ */
             'parent_id' => ['nullable', 'string'],
+            /** @example 2 */
             'order' => ['sometimes', 'integer', 'min:0'],
         ];
     }

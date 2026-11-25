@@ -340,7 +340,7 @@ curl -I https://your-domain.example/api/... # any known route
 cd /var/www/api-workspace/backend && php artisan schedule:list   # sanctum:prune-expired daily, environments:prune-local hourly
 ```
 
-### 11. The official "Postboy API" project (once per instance)
+### 11. The official "Postboy API" project (once per instance, plus once after the first push)
 
 Postboy describes its own API (`dedoc/scramble`) and pushes it into a project called **Postboy API**
 on every deploy, through the same `PUT /api/integrations/postboy/sync` request an outside team would send
@@ -362,6 +362,12 @@ php artisan postboy:official-project            # owner: the oldest admin; or --
 - It prints the project code (`pbi_…`) **once**. Put it in the `api-workspace-deploy` variable group as a
   **secret** named `POSTBOY_SYNC_CODE`, and add `POSTBOY_URL` (the site's address, no trailing slash).
   Until both exist the deploy step prints a message and skips the push.
+- **After the first deploy that pushes the document, run the command once more.** The deploy itself never
+  runs it, and the endpoints only exist after that push. This run links the project's Default Auth to the
+  `POST /auth/login` endpoint and sets the sync endpoint to `Bearer {{syncCode}}`. Until then, sending a
+  request from the project does not log in, and the sync endpoint answers 401.
+- Each member then fills in their own personal values for the project variables `email`, `password` and
+  `syncCode` (all empty for everyone). Default Auth then logs in with that member's own account.
 - Running the command again is safe: it adds any account that is missing and creates nothing twice. Lost the
   code? Rotate it on the project's Integrations tab and update the secret.
 - The server needs `jq` and `curl` (the push step builds its payload with `jq`).

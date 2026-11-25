@@ -17,6 +17,7 @@ class StoreBatchFieldRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example [] */
             'fields' => ['required', 'array', 'min:1', 'max:100'],
             'fields.*.name' => ['required', 'string', 'max:255'],
             'fields.*.type' => ['required', 'string', Rule::enum(FieldType::class)],

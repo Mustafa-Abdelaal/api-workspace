@@ -22,8 +22,11 @@ class UpdateProjectDefaultHeaderRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Accept */
             'key' => ['sometimes', 'required', 'string', 'max:500'],
+            /** @example application/json */
             'value' => ['sometimes', 'required', 'string', 'max:2000'],
+            /** @example 2 */
             'order' => ['nullable', 'integer'],
         ];
     }

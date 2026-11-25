@@ -16,6 +16,7 @@ class OpenApiFileImportResultResource extends OpenApiImportResultResource
 
         return [
             ...parent::toArray($request),
+            /** @example 01JDCZ2KCNGF2QMSRQ8KJV8QWF */
             'project_id' => $result->projectId,
         ];
     }

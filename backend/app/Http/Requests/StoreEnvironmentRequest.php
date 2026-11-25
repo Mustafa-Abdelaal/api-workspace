@@ -14,6 +14,7 @@ class StoreEnvironmentRequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example Staging */
             'name' => ['required', 'string', 'max:255'],
         ];
     }

@@ -14,6 +14,7 @@ class UpdateRequestDTORequest extends FormRequest
     public function rules(): array
     {
         return [
+            /** @example The body a buyer sends to place an order. */
             'description' => ['nullable', 'string'],
         ];
     }

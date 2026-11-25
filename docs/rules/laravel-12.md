@@ -34,13 +34,13 @@ Exceptions:
 * Bearer tokens exclusively — no sessions or cookies
 * Explicit, non-null `expires_at` on every token
 * Token pruning scheduled daily
-* One token per device per user; `device_name` required on login
+* One token per device per user; `device_name` on login (optional: a login without it — a project's Default login sends only a username and password — gets `LoginDTO::DEFAULT_DEVICE_NAME`)
 * On new token: revoke existing tokens for *that device only*; preserve sessions on other devices
 
 ## Login-by-token: raw column match, no hashing
 
 `POST /api/auth/login` accepts a `token` field as an alternative to `email`/`password`
-(`token` XOR `email`+`password`; `device_name` always required — see `LoginRequest`/`LoginDTO`).
+(`token` XOR `email`+`password`; `device_name` optional, defaulting to `LoginDTO::DEFAULT_DEVICE_NAME` — see `LoginRequest`/`LoginDTO`).
 
 This is deliberately **not** Sanctum's default `PersonalAccessToken::findToken()` behavior.
 `AuthService::resolveUserFromToken()` matches the input directly against the literal

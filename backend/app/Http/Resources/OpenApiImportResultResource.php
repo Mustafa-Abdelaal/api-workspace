@@ -19,15 +19,24 @@ class OpenApiImportResultResource extends JsonResource
         $result = $this->resource;
 
         return [
+            /** @example applied */
             'status' => $result->status,
+            /** @example staging */
             'environment' => $result->environment,
+            /** @example {"added":2,"changed":1,"removed":0,"unchanged":40,"deleted":0,"detached_steps":0} */
             'summary' => $result->summary,
+            /** @example [{"key":"GET /orders","change":"added","name":"List orders"}] */
             'changes' => $result->changes,
+            /** @example [{"key":"DELETE /orders/{id}","name":"Cancel an order"}] */
             'deleted' => $result->deleted,
+            /** @example [{"step_id":"01JD4FC9RNJV69WK0727JFGV09","label":"Place an order","workflow_id":"01JDR3P5J3RQGB4547CX852F63","workflow":"Checkout smoke test","endpoint":"POST /orders"}] */
             'detached_steps' => $result->detachedSteps,
+            /** @example {"deleted":30,"synced":42} */
             'refused' => $result->refused,
             // A dry run's hint that the real push, without `allow_mass_delete`, would be refused.
+            /** @example false */
             'would_be_refused' => $result->wouldBeRefused,
+            /** @example [] */
             'warnings' => [],
         ];
     }
