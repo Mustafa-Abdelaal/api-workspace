@@ -16,6 +16,8 @@ export interface Project {
   member_count: number
   /** The official "Postboy API" project every account belongs to (view-only; admins edit). */
   is_official: boolean
+  /** The display name of the account that owns the project (its creator; ownership never moves). */
+  owner_name: string
   created_at: string
   updated_at: string
 }

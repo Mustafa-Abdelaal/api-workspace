@@ -23,6 +23,7 @@ const project: Project = {
   my_role: 'qa',
   my_can_edit: false,
   is_official: false,
+  owner_name: 'Test User',
   member_count: 2,
   is_verified: false,
   created_at: TS,

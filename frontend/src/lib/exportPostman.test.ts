@@ -69,6 +69,7 @@ function project(overrides: Partial<Project> = {}): Project {
     my_role: 'owner',
     my_can_edit: true,
     is_official: false,
+    owner_name: 'Test User',
     member_count: 1,
     created_at: TS,
     updated_at: TS,

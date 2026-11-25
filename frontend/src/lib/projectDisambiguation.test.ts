@@ -13,6 +13,7 @@ function project(overrides: Partial<Project> = {}): Project {
     my_role: 'owner',
     my_can_edit: true,
     is_official: false,
+    owner_name: 'Sara Ali',
     member_count: 1,
     is_verified: false,
     created_at: '2026-01-01T00:00:00.000000Z',
@@ -28,6 +29,36 @@ describe('projectHints', () => {
       project({ id: '2', name: 'Beta Service' }),
     ]
     expect(projectHints(projects)).toEqual(new Map())
+  })
+
+  it('uses the owner names when every project in the group has a different owner', () => {
+    const projects = [
+      project({ id: '1', name: 'Bookshop', owner_name: 'Sara Ali', description: 'Storefront' }),
+      project({ id: '2', name: 'Bookshop', owner_name: 'Omar Nabil', description: 'Back office' }),
+    ]
+    const hints = projectHints(projects)
+    expect(hints.get('1')).toBe('by Sara Ali')
+    expect(hints.get('2')).toBe('by Omar Nabil')
+  })
+
+  it('cuts a long owner name to 24 characters plus …', () => {
+    const projects = [
+      project({ id: '1', name: 'Bookshop', owner_name: 'Alexandria Montgomery-Fitzgerald' }),
+      project({ id: '2', name: 'Bookshop', owner_name: 'Omar' }),
+    ]
+    expect(projectHints(projects).get('1')).toBe('by Alexandria Montgomery-Fi…')
+  })
+
+  it('falls back to descriptions when two projects in the group share an owner (names compared ignoring case)', () => {
+    const projects = [
+      project({ id: '1', name: 'Bookshop', owner_name: 'Sara Ali', description: 'Storefront' }),
+      project({ id: '2', name: 'Bookshop', owner_name: 'sara ali', description: 'Back office' }),
+      project({ id: '3', name: 'Bookshop', owner_name: 'Omar Nabil', description: 'Warehouse' }),
+    ]
+    const hints = projectHints(projects)
+    expect(hints.get('1')).toBe('Storefront')
+    expect(hints.get('2')).toBe('Back office')
+    expect(hints.get('3')).toBe('Warehouse')
   })
 
   it('maps colliding projects with distinct descriptions to those descriptions', () => {

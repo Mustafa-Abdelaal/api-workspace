@@ -28,6 +28,7 @@ function makeProject(overrides: Partial<Project> = {}): Project {
     my_role: 'owner',
     my_can_edit: true,
     is_official: false,
+    owner_name: 'Test User',
     member_count: 1,
     is_verified: false,
     created_at: '2026-01-01T00:00:00.000000Z',

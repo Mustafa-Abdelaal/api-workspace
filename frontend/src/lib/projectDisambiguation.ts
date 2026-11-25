@@ -1,11 +1,17 @@
 import type { Project } from '@/types/project'
 
+function truncate(text: string): string {
+  return text.length > 24 ? text.slice(0, 24) + '…' : text
+}
+
 /**
  * Returns a map of project id → hint for projects whose names collide
  * (case- and whitespace-insensitive). Only colliding projects appear in the map.
  *
  * Hint rule per colliding group:
- * - If every project in the group has a non-empty description and all those
+ * - If every project in the group has a different owner (names compared
+ *   case-insensitively), the hint is `by <owner name>` (name cut to 24 chars + "…").
+ * - Otherwise, if every project in the group has a non-empty description and all those
  *   descriptions (trimmed, cut to 24 chars + "…") differ from each other, use
  *   the description as the hint.
  * - Otherwise every project in the group uses its creation date and time,
@@ -30,14 +36,20 @@ export function projectHints(projects: Project[]): Map<string, string> {
   for (const group of groups.values()) {
     if (group.length < 2) continue
 
+    // Owner names first: they read better than a description or a date
+    const owners = group.map((p) => p.owner_name.trim())
+    if (owners.every((o) => o !== '') && new Set(owners.map((o) => o.toLowerCase())).size === group.length) {
+      for (let i = 0; i < group.length; i++) {
+        hints.set(group[i].id, `by ${truncate(owners[i])}`)
+      }
+      continue
+    }
+
     // Check if all projects have non-empty descriptions
     const allHaveDescription = group.every((p) => p.description !== null && p.description.trim() !== '')
     if (allHaveDescription) {
       // Generate description hints (trimmed, cut to 24 chars + "…")
-      const descHints = group.map((p) => {
-        const desc = p.description!.trim()
-        return desc.length > 24 ? desc.slice(0, 24) + '…' : desc
-      })
+      const descHints = group.map((p) => truncate(p.description!.trim()))
 
       // Check if all description hints are distinct
       if (new Set(descHints).size === group.length) {

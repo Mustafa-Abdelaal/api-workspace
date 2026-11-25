@@ -38,11 +38,26 @@ class ProjectResource extends JsonResource
             'member_count' => $members->count(),
             /** @example false */
             'is_official' => $this->isOfficial(),
+            /**
+             * The display name of the account that owns the project (its creator; ownership never moves).
+             *
+             * @example Sara Ali
+             */
+            'owner_name' => $this->ownerName(),
             /** @example 2026-11-24T09:30:00.000000Z */
             'created_at' => $this->created_at,
             /** @example 2026-11-24T09:30:00.000000Z */
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /** The list, find and create queries load `createdBy:id,name`; anywhere else it loads lazily. */
+    private function ownerName(): string
+    {
+        /** @var Project $project */
+        $project = $this->resource;
+
+        return $project->createdBy->name;
     }
 
     /** Needs `integration.createdBy` loaded (the project list and find queries do); false otherwise. */

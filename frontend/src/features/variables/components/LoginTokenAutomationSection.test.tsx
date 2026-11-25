@@ -27,6 +27,7 @@ function mockProject(overrides: Partial<Project> = {}): Project {
     // The server's role default (ADR 025); pass my_can_edit to model an override.
     my_can_edit: overrides.my_role === undefined || overrides.my_role === 'owner' || overrides.my_role === 'backend',
     is_official: false,
+    owner_name: 'Test User',
     member_count: 1,
     is_verified: false,
     created_at: '',

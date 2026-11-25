@@ -42,6 +42,25 @@ describe('ProjectPanel', () => {
     expect(screen.getByText('Beta Service')).toBeInTheDocument()
   })
 
+  it('names the owner of each same-named project when the owners differ', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({
+          data: [
+            { ...mockProjects[0], name: 'Bookshop', owner_name: 'Sara Ali' },
+            { ...mockProjects[1], name: 'Bookshop', owner_name: 'Omar Nabil' },
+          ],
+        }),
+      ),
+    )
+    renderPanel()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Select project Bookshop (by Sara Ali)' })).toBeInTheDocument(),
+    )
+    expect(screen.getByRole('button', { name: 'Select project Bookshop (by Omar Nabil)' })).toBeInTheDocument()
+    expect(screen.getByText('by Omar Nabil')).toBeInTheDocument()
+  })
+
   it('renders hints for same-named projects and no suffix for uniquely named ones', async () => {
     server.use(
       http.get(`${API}/projects`, () =>

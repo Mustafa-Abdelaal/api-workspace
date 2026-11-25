@@ -31,6 +31,7 @@ function mockProject(myRole: ProjectRole | null): Project {
     my_role: myRole,
     my_can_edit: myRole === 'owner' || myRole === 'backend',
     is_official: false,
+    owner_name: 'Test User',
     member_count: 1,
     is_verified: false,
     created_at: '',

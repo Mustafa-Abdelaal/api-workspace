@@ -47,6 +47,21 @@ class ProjectControllerTest extends TestCase
             ->assertJsonPath('data.0.member_count', 1);
     }
 
+    public function test_index_gives_each_project_its_owners_name_not_the_viewers(): void
+    {
+        $owner = User::factory()->create(['name' => 'Sara Ali']);
+        $member = User::factory()->create(['name' => 'Omar Nabil']);
+        $shared = $this->createOwnedProject($owner, ['name' => 'Bookshop']);
+        ProjectMember::factory()->backend()->create(['project_id' => $shared->id, 'user_id' => $member->id]);
+        $own = $this->createOwnedProject($member, ['name' => 'Bookshop']);
+
+        $response = $this->actingAs($member)->getJson('/api/projects')->assertStatus(200);
+
+        $names = collect($response->json('data'))->pluck('owner_name', 'id');
+        $this->assertSame('Sara Ali', $names[$shared->id]);
+        $this->assertSame('Omar Nabil', $names[$own->id]);
+    }
+
     public function test_index_returns_projects_newest_first(): void
     {
         $user = User::factory()->create();
@@ -72,7 +87,7 @@ class ProjectControllerTest extends TestCase
 
     public function test_store_creates_project_and_returns_201(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['name' => 'Sara Ali']);
 
         $response = $this->actingAs($user)->postJson('/api/projects', [
             'name' => 'Acme API',
@@ -80,6 +95,7 @@ class ProjectControllerTest extends TestCase
         ]);
 
         $response->assertStatus(201)
+            ->assertJsonPath('data.owner_name', 'Sara Ali')
             ->assertJsonPath('data.name', 'Acme API')
             ->assertJsonPath('data.description', 'Main workspace for Acme.')
             ->assertJsonPath('data.my_role', 'owner')
@@ -213,13 +229,14 @@ class ProjectControllerTest extends TestCase
 
     public function test_show_returns_project_for_owner(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['name' => 'Sara Ali']);
         $project = $this->createOwnedProject($user, ['name' => 'My Project', 'description' => null]);
 
         $response = $this->actingAs($user)->getJson("/api/projects/{$project->id}");
 
         $response->assertStatus(200)
             ->assertJsonPath('data.id', $project->id)
+            ->assertJsonPath('data.owner_name', 'Sara Ali')
             ->assertJsonPath('data.name', 'My Project')
             ->assertJsonPath('data.description', null)
             ->assertJsonPath('data.my_role', 'owner')
@@ -253,7 +270,7 @@ class ProjectControllerTest extends TestCase
 
     public function test_update_modifies_project_for_owner(): void
     {
-        $user = User::factory()->create();
+        $user = User::factory()->create(['name' => 'Sara Ali']);
         $project = $this->createOwnedProject($user, ['name' => 'Old Name']);
 
         $response = $this->actingAs($user)->putJson("/api/projects/{$project->id}", [
@@ -261,7 +278,8 @@ class ProjectControllerTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.name', 'New Name');
+            ->assertJsonPath('data.name', 'New Name')
+            ->assertJsonPath('data.owner_name', 'Sara Ali');
 
         $this->assertDatabaseHas('projects', ['id' => $project->id, 'name' => 'New Name']);
     }
