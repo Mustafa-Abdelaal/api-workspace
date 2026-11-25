@@ -1,30 +1,119 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { activeParticleCount, MAX_PARTICLES, start, teardown } from './engine'
+import { activeParticleCount, MAX_PARTICLES, shake, start, teardown } from './engine'
 
-interface FakeContext {
-  setTransform: ReturnType<typeof vi.fn>
-  clearRect: ReturnType<typeof vi.fn>
-  beginPath: ReturnType<typeof vi.fn>
-  arc: ReturnType<typeof vi.fn>
-  fill: ReturnType<typeof vi.fn>
-  save: ReturnType<typeof vi.fn>
-  restore: ReturnType<typeof vi.fn>
-  fillStyle: string
-  globalAlpha: number
+type EffectKind = 'send-ok' | 'send-fail' | 'save'
+type World = 'wanderer' | 'duelist'
+
+/** Fake token values per world: distinct rgb() strings, so a recorded colour names its world. */
+const TOKENS: Record<World, Record<string, string>> = {
+  wanderer: {
+    '--primary': 'rgb(1, 1, 1)',
+    '--w-line': 'rgb(2, 2, 2)',
+    '--destructive': 'rgb(3, 3, 3)',
+    '--foreground': 'rgb(4, 4, 4)',
+    '--w-dune-near': 'rgb(5, 5, 5)',
+    '--background': 'rgb(6, 6, 6)',
+  },
+  duelist: {
+    '--destructive': 'rgb(7, 7, 7)',
+    '--d-gold': 'rgb(8, 8, 8)',
+    '--primary': 'rgb(9, 9, 9)',
+    '--d-text': 'rgb(10, 10, 10)',
+    '--background': 'rgb(11, 11, 11)',
+  },
 }
 
-function makeFakeContext(): FakeContext {
-  return {
+const SOUND: Record<EffectKind, string> = {
+  'send-ok': 'ドン!',
+  'send-fail': 'バキッ!',
+  save: 'カチッ',
+}
+
+/** The tokens each kind draws with: its accent (danger on a failed send) plus its dust/trim. */
+const EXPECTED: Record<World, Record<EffectKind, string[]>> = {
+  wanderer: {
+    'send-ok': ['rgb(1, 1, 1)', 'rgb(2, 2, 2)'],
+    'send-fail': ['rgb(3, 3, 3)', 'rgb(5, 5, 5)'],
+    save: ['rgb(2, 2, 2)', 'rgb(1, 1, 1)'],
+  },
+  duelist: {
+    'send-ok': ['rgb(9, 9, 9)', 'rgb(8, 8, 8)'],
+    'send-fail': ['rgb(7, 7, 7)', 'rgb(9, 9, 9)'],
+    save: ['rgb(9, 9, 9)', 'rgb(8, 8, 8)'],
+  },
+}
+
+const OTHER_WORLD: Record<World, World> = { wanderer: 'duelist', duelist: 'wanderer' }
+
+const PAIRS: Array<[EffectKind, World]> = [
+  ['send-ok', 'wanderer'],
+  ['send-fail', 'wanderer'],
+  ['save', 'wanderer'],
+  ['send-ok', 'duelist'],
+  ['send-fail', 'duelist'],
+  ['save', 'duelist'],
+]
+
+function makeRecordingContext() {
+  const colours: string[] = []
+  const alphas: number[] = []
+  const texts: Array<{ text: string; x: number; y: number }> = []
+  const context = {
+    colours,
+    alphas,
+    texts,
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
+    stroke: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    fillRect: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    scale: vi.fn(),
+    strokeText: vi.fn(),
+    fillText: vi.fn((text: string, x: number, y: number) => {
+      texts.push({ text, x, y })
+    }),
+    font: '',
+    textAlign: '',
+    lineWidth: 1,
+    lineCap: '',
+    shadowBlur: 0,
     fillStyle: '',
+    strokeStyle: '',
+    shadowColor: '',
     globalAlpha: 1,
   }
+  for (const key of ['fillStyle', 'strokeStyle', 'shadowColor'] as const) {
+    let value = ''
+    Object.defineProperty(context, key, {
+      get: () => value,
+      set: (next: string) => {
+        value = next
+        colours.push(next)
+      },
+    })
+  }
+  let alpha = 1
+  Object.defineProperty(context, 'globalAlpha', {
+    get: () => alpha,
+    set: (next: number) => {
+      alpha = next
+      alphas.push(next)
+    },
+  })
+  return context
+}
+
+function setWorld(world: World) {
+  document.documentElement.classList.toggle('dark', world === 'duelist')
 }
 
 describe('sakuga engine', () => {
@@ -32,12 +121,15 @@ describe('sakuga engine', () => {
   let frameIds: Map<number, FrameRequestCallback>
   let nextFrameId: number
   let now: number
+  let context: ReturnType<typeof makeRecordingContext>
 
   beforeEach(() => {
+    document.documentElement.classList.remove('dark')
     frames = []
     frameIds = new Map()
     nextFrameId = 0
     now = 0
+    context = makeRecordingContext()
     vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => {
       const id = ++nextFrameId
       frameIds.set(id, cb)
@@ -51,14 +143,26 @@ describe('sakuga engine', () => {
       frames = frames.filter((frame) => frame !== cb)
     })
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-      makeFakeContext() as unknown as CanvasRenderingContext2D,
+      context as unknown as CanvasRenderingContext2D,
+    )
+    // jsdom does not see index.css, so the tokens come from the fake palette above.
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () =>
+        ({
+          getPropertyValue: (name: string) =>
+            (document.documentElement.classList.contains('dark')
+              ? TOKENS.duelist
+              : TOKENS.wanderer)[name] ?? '',
+        }) as unknown as CSSStyleDeclaration,
     )
   })
 
   afterEach(() => {
     teardown()
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
+    document.documentElement.classList.remove('dark')
   })
 
   function runFrame(dt = 16) {
@@ -70,8 +174,8 @@ describe('sakuga engine', () => {
   }
 
   it('mounts one hidden, click-through canvas however many effects play', () => {
-    start('burst', 10, 10)
-    start('burst', 20, 20)
+    start('send-ok', 10, 10)
+    start('send-ok', 20, 20)
 
     const canvases = document.querySelectorAll('canvas')
     expect(canvases).toHaveLength(1)
@@ -81,7 +185,7 @@ describe('sakuga engine', () => {
   })
 
   it('stops the frame loop once the effect has ended', () => {
-    start('burst', 10, 10)
+    start('send-ok', 10, 10)
     expect(frames).toHaveLength(1)
 
     for (let i = 0; i < 30; i++) runFrame(16)
@@ -89,26 +193,104 @@ describe('sakuga engine', () => {
     expect(activeParticleCount()).toBe(0)
     expect(frames).toHaveLength(0)
 
-    start('burst', 10, 10)
+    start('send-ok', 10, 10)
     expect(frames).toHaveLength(1)
   })
 
   it('never holds more than the particle cap', () => {
-    for (let i = 0; i < 20; i++) start('burst', 0, 0)
+    for (let i = 0; i < 20; i++) start('send-ok', 0, 0)
 
     expect(activeParticleCount()).toBe(MAX_PARTICLES)
   })
 
   it('re-mounts the canvas after something removed it, and teardown removes it', () => {
-    start('burst', 0, 0)
+    start('send-ok', 0, 0)
     expect(document.querySelectorAll('canvas')).toHaveLength(1)
 
     document.body.innerHTML = ''
-    start('burst', 0, 0)
+    start('send-ok', 0, 0)
     expect(document.querySelectorAll('canvas')).toHaveLength(1)
 
     teardown()
     expect(document.querySelectorAll('canvas')).toHaveLength(0)
     expect(frames).toHaveLength(0)
+  })
+
+  it.each(PAIRS)("%s in %s draws with that world's colours", (kind, world) => {
+    setWorld(world)
+    start(kind, 100, 100)
+    runFrame()
+    runFrame()
+
+    for (const expected of EXPECTED[world][kind]) {
+      expect(context.colours).toContain(expected)
+    }
+    for (const other of Object.values(TOKENS[OTHER_WORLD[world]])) {
+      expect(context.colours).not.toContain(other)
+    }
+  })
+
+  it.each(PAIRS)('%s in %s ends within 400 ms', (kind, world) => {
+    setWorld(world)
+    start(kind, 100, 100)
+
+    expect(activeParticleCount()).toBeGreaterThan(0)
+
+    for (let elapsed = 0; elapsed < 400; elapsed += 16) runFrame(16)
+
+    expect(activeParticleCount()).toBe(0)
+    expect(frames).toHaveLength(0)
+  })
+
+  it.each(PAIRS)('%s in %s stays under the particle cap alone', (kind, world) => {
+    setWorld(world)
+    start(kind, 0, 0)
+
+    expect(activeParticleCount()).toBeGreaterThan(0)
+    expect(activeParticleCount()).toBeLessThanOrEqual(30)
+  })
+
+  it.each(PAIRS)('%s in %s letters its sound above the target, never opaque', (kind, world) => {
+    setWorld(world)
+    start(kind, 100, 200)
+    runFrame()
+    runFrame()
+
+    const lettering = context.texts.find((entry) => entry.text === SOUND[kind]) ?? {
+      text: '',
+      x: 0,
+      y: 0,
+    }
+    expect(lettering.text).toBe(SOUND[kind])
+    expect(lettering.x).toBe(108)
+    expect(lettering.y).toBeLessThanOrEqual(200 - 24)
+    expect(context.alphas.length).toBeGreaterThan(0)
+    for (const alpha of context.alphas) expect(alpha).toBeLessThanOrEqual(0.9)
+  })
+
+  it('shake adds the shake class and removes it by 400 ms', () => {
+    vi.useFakeTimers()
+    const button = document.createElement('button')
+
+    shake(button)
+
+    expect(button.className).toContain('animate-[card-shake_0.4s_')
+    vi.advanceTimersByTime(400)
+    expect(button.className).not.toContain('card-shake')
+  })
+
+  it('restarts the shake on a second call and still clears it', () => {
+    vi.useFakeTimers()
+    const button = document.createElement('button')
+
+    shake(button)
+    vi.advanceTimersByTime(300)
+    shake(button)
+    vi.advanceTimersByTime(300)
+
+    expect(button.className).toContain('card-shake')
+
+    vi.advanceTimersByTime(100)
+    expect(button.className).not.toContain('card-shake')
   })
 })

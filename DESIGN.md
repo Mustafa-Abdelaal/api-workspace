@@ -153,6 +153,9 @@ Tonal layering, not shadows, is the primary depth mechanism — surfaces step th
 ### Named Rules
 **The Flat-By-Default Rule.** A panel, card, or table at rest is flat. Elevation is earned by one of exactly three things: being the primary action surface (composer), being the currently-selected object, or marking a result that just happened. Anything else asking for a shadow should use a tonal surface step instead.
 
+### Anime effects (optional)
+The Sakuga hit effects (`frontend/src/lib/sakuga/`) are the one animated flourish the app allows, and only when the user turns the setting on. Each plays once, in **≤ 400 ms**, from the world's own tokens, so it marks "the result landed" (the Rarity Rule's moment) without delaying the next action. **Wanderer** draws sand puffs, terracotta brush flicks and ink lettering on twos (40 ms holds) for the hand-drawn feel; **Duelist** draws cyan shards, gold trim sparks and glowing HUD lettering, with glitch scan lines on a failure. The lettering sits above the target, never over its label, and with reduced motion nothing plays.
+
 ## Shapes
 
 Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `sm` (6px) for tight controls, `md` (8px) for badges and the `xs`/`sm` button sizes, `lg` (10px, the base) for default buttons, inputs and panels, up through `xl`–`4xl` for larger surfaces that need it (rare in this dense a UI).

@@ -38,4 +38,5 @@ export async function playEffect(el: Element | null, kind: EffectKind): Promise<
   if (!useUIStore.getState().animeEffects) return
   engineModule = engine
   engine.start(kind, rect.left + rect.width / 2, rect.top + rect.height / 2)
+  if (kind === 'send-fail') engine.shake(el)
 }

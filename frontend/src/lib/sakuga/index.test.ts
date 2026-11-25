@@ -7,28 +7,33 @@ vi.mock('./engine', async (importOriginal) => {
   return importOriginal()
 })
 
-interface FakeContext {
-  setTransform: ReturnType<typeof vi.fn>
-  clearRect: ReturnType<typeof vi.fn>
-  beginPath: ReturnType<typeof vi.fn>
-  arc: ReturnType<typeof vi.fn>
-  fill: ReturnType<typeof vi.fn>
-  save: ReturnType<typeof vi.fn>
-  restore: ReturnType<typeof vi.fn>
-  fillStyle: string
-  globalAlpha: number
-}
-
-function makeFakeContext(): FakeContext {
+function makeFakeContext() {
   return {
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
     fill: vi.fn(),
+    stroke: vi.fn(),
+    moveTo: vi.fn(),
+    lineTo: vi.fn(),
+    closePath: vi.fn(),
+    fillRect: vi.fn(),
     save: vi.fn(),
     restore: vi.fn(),
+    translate: vi.fn(),
+    rotate: vi.fn(),
+    scale: vi.fn(),
+    strokeText: vi.fn(),
+    fillText: vi.fn(),
+    font: '',
+    textAlign: '',
+    lineWidth: 1,
+    lineCap: '',
+    shadowBlur: 0,
+    shadowColor: '',
     fillStyle: '',
+    strokeStyle: '',
     globalAlpha: 1,
   }
 }
@@ -107,23 +112,27 @@ describe('sakuga settings and playEffect', () => {
     const button = document.createElement('button')
     document.body.appendChild(button)
 
-    await sakuga.playEffect(button, 'burst')
+    await sakuga.playEffect(button, 'send-ok')
 
     expect(engineLoaded).not.toHaveBeenCalled()
     expect(document.querySelector('canvas')).toBeNull()
   })
 
-  it('with reduced motion, nothing plays', async () => {
+  it('with reduced motion, no kind plays or shakes', async () => {
     store.useUIStore.getState().setAnimeEffects(true)
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: true }))
-    const button = document.createElement('button')
-    document.body.appendChild(button)
 
-    await sakuga.playEffect(button, 'burst')
+    for (const kind of ['send-ok', 'send-fail', 'save'] as const) {
+      const button = document.createElement('button')
+      document.body.appendChild(button)
 
-    expect(engineLoaded).not.toHaveBeenCalled()
-    expect(document.querySelector('canvas')).toBeNull()
-    expect(frames).toHaveLength(0)
+      await sakuga.playEffect(button, kind)
+
+      expect(engineLoaded).not.toHaveBeenCalled()
+      expect(document.querySelector('canvas')).toBeNull()
+      expect(frames).toHaveLength(0)
+      expect(button.className).not.toContain('card-shake')
+    }
   })
 
   it('with it on, plays on one canvas and stops when the effect ends', async () => {
@@ -132,8 +141,8 @@ describe('sakuga settings and playEffect', () => {
     const button = document.createElement('button')
     document.body.appendChild(button)
 
-    await sakuga.playEffect(button, 'burst')
-    await sakuga.playEffect(button, 'burst')
+    await sakuga.playEffect(button, 'send-ok')
+    await sakuga.playEffect(button, 'send-ok')
 
     expect(engineLoaded).toHaveBeenCalledTimes(1)
     expect(document.querySelectorAll('canvas')).toHaveLength(1)
@@ -149,11 +158,29 @@ describe('sakuga settings and playEffect', () => {
     const button = document.createElement('button')
     document.body.appendChild(button)
 
-    const playing = sakuga.playEffect(button, 'burst')
+    const playing = sakuga.playEffect(button, 'send-ok')
     store.useUIStore.getState().setAnimeEffects(false)
     await playing
 
     expect(document.querySelector('canvas')).toBeNull()
     expect(frames).toHaveLength(0)
+  })
+
+  it('a failed send shakes its target; a good send and a save do not', async () => {
+    store.useUIStore.getState().setAnimeEffects(true)
+    vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+
+    const failed = document.createElement('button')
+    const ok = document.createElement('button')
+    const saved = document.createElement('button')
+    document.body.append(failed, ok, saved)
+
+    await sakuga.playEffect(failed, 'send-fail')
+    await sakuga.playEffect(ok, 'send-ok')
+    await sakuga.playEffect(saved, 'save')
+
+    expect(failed.className).toContain('card-shake')
+    expect(ok.className).not.toContain('card-shake')
+    expect(saved.className).not.toContain('card-shake')
   })
 })
