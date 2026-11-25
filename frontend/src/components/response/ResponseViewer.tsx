@@ -6,6 +6,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
+import { useEnvironmentList } from '@/features/variables/queries/useEnvironments'
 import { DriftReport } from './DriftReport'
 import { ContractChecklist } from './ContractChecklist'
 import { ResponseBodyView } from './ResponseBodyView'
@@ -86,6 +87,10 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const setShowsRecorded = useExecutionStore((s) => s.setShowsRecorded)
   const { violations, checklist, requestFailed, contractUnavailable, notJsonReason } = useDriftValidation(tabId, endpoint)
   const { environmentId, environment } = useGoverningEnvironment(projectId)
+  // Shares useGoverningEnvironment's own query key/cache for this project's environment list —
+  // no extra request. Used only to know the list has loaded, so the From <name> marker can
+  // also show when nothing is selected (No Environment), never while the list is still loading.
+  const { isSuccess: environmentsLoaded } = useEnvironmentList(projectId ?? null)
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const isSecretKey = useSecretKeyTest(projectId ?? selectedProjectId)
   // Shares useDriftValidation's own query key/cache for this resource's root fields —
@@ -446,16 +451,23 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <span className="font-mono text-muted-foreground" aria-label="Response size">
             {formatBodySize(response.body)}
           </span>
-          {tabExecution?.sentEnvironment && environmentId && !showRecorded && tabExecution.sentEnvironment.id !== environmentId && (
-            <span
-              className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
-              aria-label="Sent with another environment"
-              title={`Sent with ${tabExecution.sentEnvironment.name}; ${environment?.name ?? 'another environment'} is selected now`}
-            >
-              <History size={12} aria-hidden="true" />
-              From {tabExecution.sentEnvironment.name}
-            </span>
-          )}
+          {tabExecution?.sentEnvironment &&
+            !showRecorded &&
+            ((environmentId && tabExecution.sentEnvironment.id !== environmentId) ||
+              (!environmentId && environmentsLoaded)) && (
+              <span
+                className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400 whitespace-nowrap"
+                aria-label="Sent with another environment"
+                title={
+                  environmentId
+                    ? `Sent with ${tabExecution.sentEnvironment.name}; ${environment?.name ?? 'another environment'} is selected now`
+                    : `Sent with ${tabExecution.sentEnvironment.name}; no environment is selected now`
+                }
+              >
+                <History size={12} aria-hidden="true" />
+                From {tabExecution.sentEnvironment.name}
+              </span>
+            )}
         </div>
 
         {viewTab === 'body' && (
