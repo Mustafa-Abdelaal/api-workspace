@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { IntegrationsTab } from './IntegrationsTab'
@@ -80,6 +80,24 @@ describe('IntegrationsTab words', () => {
 
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByText(/A backend can push its OpenAPI contract/)).toBeInTheDocument()
+  })
+
+  it('offers closed push scripts on the pms row that open with this project\'s sync URL', async () => {
+    mockList([pms])
+    const user = userEvent.setup()
+    renderTab()
+
+    const toggle = await screen.findByRole('button', { name: 'Push from your pipeline' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('group', { name: 'Push scripts for pms' })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    const panel = screen.getByRole('group', { name: 'Push scripts for pms' })
+    expect(within(panel).getAllByRole('tab')).toHaveLength(6)
+    const code = within(panel).getByText((_, element) => element?.tagName === 'PRE')
+    expect(code.textContent).toContain('/api/integrations/pms/sync')
   })
 
   it('puts the personal-codes explanation in a tip and drops the stale dry-run note', async () => {

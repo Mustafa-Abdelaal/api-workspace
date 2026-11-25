@@ -3,6 +3,7 @@ import { CheckCircle2, Eye, EyeOff, KeyRound, Lock, MinusCircle, Plus, RefreshCw
 import { CopyValueButton } from '@/components/CopyValueButton'
 import { InfoTip } from '@/components/InfoTip'
 import { IntegrationsIntro } from './IntegrationsIntro'
+import { SyncSenderKit } from './SyncSenderKit'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -366,6 +367,7 @@ function IntegrationRow({ integration, projectId, isOwner, onTokenIssued, onDele
             </p>
             <CopyValueButton value={url} label={`push URL for ${integration.key}`} className="opacity-100" />
           </div>
+          <SyncSenderKit integrationKey={integration.key} url={url} />
           <LastPush integration={integration} />
           <SourceContracts integration={integration} projectId={projectId} isOwner={isOwner} />
         </div>
