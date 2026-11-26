@@ -30,6 +30,7 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useUIStore } from '@/lib/store'
+import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import {
   subtreeHasEndpoint,
   descendantIds,
@@ -338,6 +339,15 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
         }
         break
       }
+      case 'Escape':
+        // Ignore Escape from a text field inside a row (the rename input): there it only
+        // cancels the rename, and the selection must survive.
+        if ((e.target as HTMLElement).closest('input, textarea')) break
+        // Nothing picked: leave Escape to other uses (e.g. the filter box above the tree).
+        if (useEndpointSelection.getState().ids.length === 0) break
+        e.preventDefault()
+        useEndpointSelection.getState().clear()
+        break
     }
   }
 
