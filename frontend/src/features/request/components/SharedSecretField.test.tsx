@@ -9,6 +9,9 @@ import { server } from '@/test/server'
 import { useAuthStore } from '@/lib/authStore'
 import { API, mockUser, mockEndpoints, mockVariableOverrides, setMockVariableOverrides } from '@/test/handlers'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
+import type { QueryClient } from '@tanstack/react-query'
+import { globalVariableQueryKey, variableOverrideQueryKey } from '@/features/variables/queries/usePersonalVariables'
+import { projectVariableQueryKey } from '@/features/variables/queries/useProjectVariables'
 import { SharedSecretField } from './SharedSecretField'
 
 const PROJECT_ID = mockEndpoints[0].project_id
@@ -34,6 +37,18 @@ function ControlledField({
       nameBase="bearer_token"
     />
   )
+}
+
+const NO_VALUE_MARKER = /^No value for \{\{bearer_token\}\}/
+
+/** Waits until the variable lists the no-value marker depends on have answered, so a missing
+ *  marker is a real "says nothing", not a marker still waiting on them. */
+async function waitForVariableLists(queryClient: QueryClient) {
+  await waitFor(() => {
+    expect(queryClient.getQueryData(variableOverrideQueryKey(PROJECT_ID))).toBeDefined()
+    expect(queryClient.getQueryData(projectVariableQueryKey(PROJECT_ID))).toBeDefined()
+    expect(queryClient.getQueryData(globalVariableQueryKey)).toBeDefined()
+  })
 }
 
 describe('SharedSecretField', () => {
@@ -177,5 +192,62 @@ describe('SharedSecretField', () => {
     expect(
       screen.getByRole('button', { name: 'Everyone on this project can read this' }),
     ).toBeInTheDocument()
+  })
+
+  describe('a {{variable}} the user has no value for', () => {
+    it('shows a short No value marker, explained on hover, and offers Add my value', async () => {
+      renderWithProviders(<ControlledField initialValue="{{bearer_token}}" />)
+
+      const marker = await screen.findByRole('button', { name: NO_VALUE_MARKER })
+      expect(marker).toHaveAccessibleName(
+        "No value for {{bearer_token}}. Send can't fill it in, so the server will likely refuse. A teammate may keep their own value.",
+      )
+      expect(screen.getByText('{{bearer_token}}', { selector: 'code' })).toBeInTheDocument()
+      // The explanation lives in the tooltip, not on screen.
+      expect(screen.queryByText(/You have no value for/)).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Add my value' })).toBeInTheDocument()
+    })
+
+    it('treats an empty value as no value', async () => {
+      renderWithProviders(
+        <ControlledField initialValue="{{bearer_token}}" suggestions={[{ key: 'bearer_token', value: '', scope: 'project' }]} />,
+      )
+
+      expect(await screen.findByRole('button', { name: NO_VALUE_MARKER })).toBeInTheDocument()
+    })
+
+    it('says nothing when the user has a value for it', async () => {
+      const { queryClient } = renderWithProviders(
+        <ControlledField initialValue="{{bearer_token}}" suggestions={[{ key: 'bearer_token', value: 'mine', scope: 'override' }]} />,
+      )
+      await waitForVariableLists(queryClient)
+
+      expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+    })
+
+    it('says nothing about a literal', async () => {
+      const { queryClient } = renderWithProviders(<ControlledField initialValue="abc123" />)
+      await waitForVariableLists(queryClient)
+
+      expect(screen.queryByRole('button', { name: /^No value/ })).not.toBeInTheDocument()
+    })
+
+    it("saves the typed value as the user's own override for that name", async () => {
+      const user = userEvent.setup()
+      renderWithProviders(<ControlledField initialValue="{{bearer_token}}" />)
+
+      await user.click(await screen.findByRole('button', { name: 'Add my value' }))
+      await user.type(screen.getByLabelText('Your value for bearer_token'), 'secret-1')
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+
+      await waitFor(() =>
+        expect(
+          mockVariableOverrides.map(({ key, value, environment_id }) => ({ key, value, environment_id })),
+        ).toEqual([{ key: 'bearer_token', value: 'secret-1', environment_id: null }]),
+      )
+      // The shared endpoint still points at the variable; only the user's own value was added.
+      expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('{{bearer_token}}')
+      expect(screen.queryByLabelText('Your value for bearer_token')).not.toBeInTheDocument()
+    })
   })
 })
