@@ -52,6 +52,7 @@ function makeLogin(overrides: Partial<AuthLogin> = {}): AuthLogin {
     password: null,
     username_field: 'username',
     password_field: 'password',
+    extra_fields: [],
     token_variable_key: 'token',
     steps_using_count: 0,
     created_at: '',
@@ -317,7 +318,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
 
     // It starts like the area's first login (here OAuth 2.0, no automation), credentials left out.
     await waitFor(() => expect(body).toEqual({
-      name: 'Seller', auth_type: 'oauth2', login_endpoint_id: null, token_path: null, username_field: 'username', password_field: 'password',
+      name: 'Seller', auth_type: 'oauth2', login_endpoint_id: null, token_path: null, username_field: 'username', password_field: 'password', extra_fields: [],
     }))
   })
 
@@ -543,6 +544,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
         id: 'login-landlord', auth_area_id: 'area-landlord', name: 'Landlord', auth_type: 'bearer',
         auth_config: { type: 'bearer', token: '{{token_landlord}}' }, token_variable_key: 'token_landlord',
         login_endpoint_id: endpoint.id, token_path: 'data.token', username: 'boss', password: 'pw', username_field: 'email',
+        extra_fields: [{ key: 'device_name', value: 'postboy' }],
       })],
     })
     mockAreas([makeArea(), bearerArea])
@@ -574,6 +576,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
       token_path: 'data.token',
       username_field: 'email',
       password_field: 'password',
+      extra_fields: [{ key: 'device_name', value: 'postboy' }],
     })
   })
 

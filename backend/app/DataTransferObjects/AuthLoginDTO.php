@@ -15,6 +15,7 @@ final class AuthLoginDTO extends BaseDTO
         public readonly ?string $password = null,
         public readonly ?string $username_field = null,
         public readonly ?string $password_field = null,
+        public readonly ?array $extra_fields = null,
         public readonly ?string $token_variable_key = null,
         private readonly array $provided = [],
     ) {}
@@ -32,6 +33,7 @@ final class AuthLoginDTO extends BaseDTO
             password: $data['password'] ?? null,
             username_field: $data['username_field'] ?? null,
             password_field: $data['password_field'] ?? null,
+            extra_fields: $data['extra_fields'] ?? null,
             token_variable_key: $data['token_variable_key'] ?? null,
             provided: array_keys($data),
         );
@@ -50,6 +52,7 @@ final class AuthLoginDTO extends BaseDTO
             'password' => $this->password,
             'username_field' => $this->username_field,
             'password_field' => $this->password_field,
+            'extra_fields' => $this->extra_fields,
             'token_variable_key' => $this->token_variable_key,
         ], array_flip($this->provided));
     }
@@ -68,6 +71,9 @@ final class AuthLoginDTO extends BaseDTO
             'password' => ['sometimes', 'nullable', 'string', 'max:255'],
             'username_field' => ['sometimes', 'nullable', 'string', 'max:255'],
             'password_field' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'extra_fields' => ['sometimes', 'nullable', 'array', 'max:20'],
+            'extra_fields.*.key' => ['required', 'string', 'max:255'],
+            'extra_fields.*.value' => ['nullable', 'string', 'max:2000'],
             'token_variable_key' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];
     }

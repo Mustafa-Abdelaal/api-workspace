@@ -200,8 +200,39 @@ class AuthLoginService extends BaseService
         if (array_key_exists('auth_type', $fields)) {
             $fields['auth_type'] ??= 'none';
         }
+        if (array_key_exists('extra_fields', $fields)) {
+            $fields['extra_fields'] = array_map(
+                fn (array $row): array => ['key' => trim((string) $row['key']), 'value' => (string) ($row['value'] ?? '')],
+                array_values($fields['extra_fields'] ?? []),
+            );
+        }
 
         return $fields;
+    }
+
+    /** Extra body fields can't repeat a key or reuse the username or password field name: the login
+     *  request would send one of the two values and drop the other. Judged on what the login will
+     *  hold after this write (a field name changed alone can clash with the saved extra fields). */
+    private function validateExtraFieldKeys(?AuthLogin $login, array $fields): void
+    {
+        if (! array_key_exists('extra_fields', $fields) && ! array_key_exists('username_field', $fields) && ! array_key_exists('password_field', $fields)) {
+            return;
+        }
+        $rows = array_key_exists('extra_fields', $fields) ? ($fields['extra_fields'] ?? []) : ($login === null ? [] : ($login->extra_fields ?? []));
+        $keys = array_map(fn (array $row): string => trim((string) ($row['key'] ?? '')), $rows);
+        $reserved = [];
+        foreach (['username_field' => 'username', 'password_field' => 'password'] as $name => $default) {
+            $value = array_key_exists($name, $fields) ? $fields[$name] : $login?->getAttribute($name);
+            $reserved[] = $this->filled($value) ? trim((string) $value) : $default;
+        }
+        foreach ($keys as $index => $key) {
+            if (in_array($key, $reserved, true)) {
+                throw ValidationException::withMessages(['extra_fields' => ['"'.$key.'" is already the username or password field name. Use another name for the extra field.']]);
+            }
+            if (in_array($key, array_slice($keys, 0, $index), true)) {
+                throw ValidationException::withMessages(['extra_fields' => ['"'.$key.'" is listed twice. Each extra field needs its own name.']]);
+            }
+        }
     }
 
     /** The login endpoint is one of the project's shared endpoints: a login is shared, so a member's
@@ -209,6 +240,7 @@ class AuthLoginService extends BaseService
      *  the project (ADR 039 §4). */
     private function validateFields(Project $project, ?AuthLogin $login, array $fields): void
     {
+        $this->validateExtraFieldKeys($login, $fields);
         Validator::validate($fields, [
             'login_endpoint_id' => ['nullable', Rule::exists('endpoints', 'id')
                 ->where('project_id', $project->id)

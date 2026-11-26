@@ -302,8 +302,8 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
   }
 
   function addLogin(name: string) {
-    // A new login starts like the area's first one: its auth type, login endpoint, token path and
-    // field names, but no username or password. Its Bearer token points at its own token variable.
+    // A new login starts like the area's first one: its auth type, login endpoint, token path,
+    // field names and extra body fields, but no username or password. Its Bearer token points at its own token variable.
     const first = area.logins[0]
     createLogin.mutate({
       areaId: area.id,
@@ -315,6 +315,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
             token_path: first.token_path,
             username_field: first.username_field,
             password_field: first.password_field,
+            extra_fields: first.extra_fields,
           }
         : { name },
     }, {

@@ -69,7 +69,7 @@ class AuthAreaControllerTest extends TestCase
             ->assertJsonPath('data.1.active_login_id', $buyer->id)
             ->assertJsonStructure(['data' => [['id', 'project_id', 'name', 'position', 'is_default', 'folder_ids', 'endpoint_ids', 'active_login_id', 'created_at', 'updated_at', 'logins' => [[
                 'id', 'auth_area_id', 'name', 'position', 'auth_type', 'auth_config', 'login_endpoint_id', 'login_endpoint_detached_from',
-                'token_path', 'username', 'password', 'username_field', 'password_field', 'token_variable_key', 'steps_using_count', 'created_at', 'updated_at',
+                'token_path', 'username', 'password', 'username_field', 'password_field', 'extra_fields', 'token_variable_key', 'steps_using_count', 'created_at', 'updated_at',
             ]]]]]);
     }
 
@@ -347,6 +347,90 @@ class AuthAreaControllerTest extends TestCase
             ->assertStatus(201)
             ->assertJsonPath('data.auth_type', 'none')
             ->assertJsonPath('data.token_variable_key', 'token_seller_2');
+    }
+
+    public function test_a_login_without_extra_fields_reads_an_empty_list(): void
+    {
+        $area = $this->area('Tenant API');
+
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", ['name' => 'Seller'])
+            ->assertStatus(201)
+            ->assertJsonPath('data.extra_fields', []);
+    }
+
+    public function test_store_and_update_login_keep_extra_body_fields_in_order(): void
+    {
+        $area = $this->area('Tenant API');
+
+        $created = $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", [
+            'name' => 'Seller',
+            'extra_fields' => [['key' => 'device_name', 'value' => 'postboy'], ['key' => 'tenant', 'value' => '{{tenant_id}}']],
+        ])
+            ->assertStatus(201)
+            ->assertJsonPath('data.extra_fields', [['key' => 'device_name', 'value' => 'postboy'], ['key' => 'tenant', 'value' => '{{tenant_id}}']]);
+        $this->assertDatabaseHas('auth_logins', ['id' => $created->json('data.id')]);
+        $this->assertSame(
+            [['key' => 'device_name', 'value' => 'postboy'], ['key' => 'tenant', 'value' => '{{tenant_id}}']],
+            AuthLogin::findOrFail($created->json('data.id'))->extra_fields,
+        );
+
+        // A row without a value is saved as an empty string; replacing the list replaces it whole.
+        $this->actingAs($this->owner)->patchJson('/api/auth-logins/'.$created->json('data.id'), ['extra_fields' => [['key' => 'client']]])
+            ->assertOk()
+            ->assertJsonPath('data.extra_fields', [['key' => 'client', 'value' => '']]);
+
+        // Other edits leave them alone; null clears them.
+        $this->actingAs($this->owner)->patchJson('/api/auth-logins/'.$created->json('data.id'), ['name' => 'Buyer'])
+            ->assertOk()
+            ->assertJsonPath('data.extra_fields', [['key' => 'client', 'value' => '']]);
+        $this->actingAs($this->owner)->patchJson('/api/auth-logins/'.$created->json('data.id'), ['extra_fields' => null])
+            ->assertOk()
+            ->assertJsonPath('data.extra_fields', []);
+    }
+
+    public function test_extra_body_fields_are_validated(): void
+    {
+        $area = $this->area('Tenant API');
+        $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'extra_fields' => [['key' => 'email', 'value' => 'x']], 'username_field' => 'user']);
+
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", ['name' => 'Seller', 'extra_fields' => [['value' => 'a']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields.0.key']);
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", ['name' => 'Seller', 'extra_fields' => 'device_name'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", [
+            'name' => 'Seller',
+            'extra_fields' => array_map(fn (int $i): array => ['key' => "k{$i}", 'value' => 'v'], range(1, 21)),
+        ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+
+        // The username and password field names are taken, and a key can't repeat.
+        $this->actingAs($this->owner)->postJson("/api/auth-areas/{$area->id}/auth-logins", ['name' => 'Seller', 'extra_fields' => [['key' => 'username', 'value' => 'a']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['extra_fields' => [['key' => 'password', 'value' => 'a']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['extra_fields' => [['key' => 'a', 'value' => '1'], ['key' => 'a', 'value' => '2']]])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+        // Renaming a field name onto a saved extra key clashes too.
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['username_field' => 'email'])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['extra_fields']);
+        $this->assertSame([['key' => 'email', 'value' => 'x']], $login->fresh()->extra_fields);
+    }
+
+    public function test_a_member_without_edit_rights_cannot_set_extra_body_fields(): void
+    {
+        $login = AuthLogin::factory()->create(['auth_area_id' => $this->area('Tenant API')->id]);
+        $viewer = $this->member(canEdit: false);
+
+        $this->actingAs($viewer)->patchJson("/api/auth-logins/{$login->id}", ['extra_fields' => [['key' => 'a', 'value' => 'b']]])
+            ->assertStatus(404);
+        $this->assertNull($login->fresh()->extra_fields);
     }
 
     public function test_store_login_validates_its_fields(): void

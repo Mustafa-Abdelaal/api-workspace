@@ -78,6 +78,7 @@ function makeLogin(overrides: Partial<AuthLogin> = {}): AuthLogin {
     password: null,
     username_field: 'username',
     password_field: 'password',
+    extra_fields: [],
     steps_using_count: 0,
     token_variable_key: 'token',
     created_at: '',
@@ -351,6 +352,74 @@ describe('LoginTokenAutomationSection', () => {
     await waitFor(() => expect(toastSuccess).toHaveBeenCalledWith('Login automation for "Default" saved'))
     expect(toastSuccess).toHaveBeenCalledTimes(1)
     toastSuccess.mockRestore()
+  })
+
+  // ── Extra body fields ──────────────────────────────────────────────────────
+
+  it('adds, saves and removes extra body fields as key-value rows, dropping an empty row', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    const captured = captureLoginPut()
+
+    renderSection(mockProject(), true, makeLogin({ extra_fields: [{ key: 'device_name', value: 'postboy' }] }))
+
+    await waitFor(() => expect(screen.getByLabelText('Extra field 1 name')).toHaveValue('device_name'))
+    expect(screen.getByLabelText('Extra field 1 value')).toHaveValue('postboy')
+
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    fireEvent.change(screen.getByLabelText('Extra field 2 name'), { target: { value: 'client' } })
+    // Row 3 stays empty, so it is not sent.
+    await user.click(screen.getByRole('button', { name: 'Save login automation' }))
+
+    await waitFor(() => expect(captured.body).toEqual(expect.objectContaining({
+      extra_fields: [{ key: 'device_name', value: 'postboy' }, { key: 'client', value: '' }],
+    })))
+
+    await user.click(screen.getByRole('button', { name: 'Remove extra field 1' }))
+    await user.click(screen.getByRole('button', { name: 'Save login automation' }))
+    await waitFor(() => expect(captured.body).toEqual(expect.objectContaining({
+      extra_fields: [{ key: 'client', value: '' }],
+    })))
+  })
+
+  it('does not count an extra field row without a name as unsaved, so Refresh Token stays usable', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    renderSection(mockProject(), true, makeLogin({ login_endpoint_id: loginEndpoint.id, token_path: 'data.token' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeDisabled()
+
+    // A value without a name is not sent either.
+    fireEvent.change(screen.getByLabelText('Extra field 1 value'), { target: { value: 'postboy' } })
+    expect(screen.getByRole('button', { name: 'Refresh Token' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeDisabled()
+  })
+
+  it('blocks Save and says why when an extra field repeats the username field or another extra field', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ activeEnvironmentId: 'env-1' })
+    captureLoginPut(makeLogin())
+
+    renderSection(mockProject())
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add field' })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    fireEvent.change(screen.getByLabelText('Extra field 1 name'), { target: { value: 'username' } })
+    expect(screen.getByText(/"username" is already the username or password field name/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Extra field 1 name'), { target: { value: 'device_name' } })
+    await user.click(screen.getByRole('button', { name: 'Add field' }))
+    fireEvent.change(screen.getByLabelText('Extra field 2 name'), { target: { value: 'device_name' } })
+    expect(screen.getByText(/"device_name" is listed twice/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeDisabled()
+
+    fireEvent.change(screen.getByLabelText('Extra field 2 name'), { target: { value: 'client' } })
+    expect(screen.getByRole('button', { name: 'Save login automation' })).toBeEnabled()
   })
 
   // ── Token variable key (audit F-A5 / F-A2) ─────────────────────────────────

@@ -21,7 +21,7 @@ export type RefreshAuthTokenResult = { ok: true } | { ok: false; error: string }
 export type LoginAutomationConfig = Pick<
   AuthLogin,
   'login_endpoint_id' | 'token_path' | 'username' | 'password' | 'username_field' | 'password_field' | 'token_variable_key'
-> & Partial<Pick<AuthLogin, 'id'>>
+> & Partial<Pick<AuthLogin, 'id' | 'extra_fields'>>
 
 interface UseRefreshAuthTokenOptions {
   projectId: string | null
@@ -36,7 +36,8 @@ interface UseRefreshAuthTokenOptions {
  * the login endpoint only supplies method/path, never a saved example — with
  * a JSON body resolved from the login's own username/password templates,
  * keyed by its own `username_field`/`password_field` (some login
- * endpoints expect `email`/`identifier`/etc. instead of `username`), extracts
+ * endpoints expect `email`/`identifier`/etc. instead of `username`) plus the login's fixed
+ * `extra_fields` (e.g. `device_name`), extracts
  * the token at `token_path`, and writes it into the logged-in person's own override of
  * `token_variable_key` for the active environment, whatever their rights (ADR 039 §4): one
  * person's login never changes what teammates send. A shared value of that variable stays
@@ -117,10 +118,15 @@ export function useRefreshAuthToken({
       }
       setHeader(headers, 'Content-Type', 'application/json')
       setHeader(headers, 'Accept', 'application/json')
-      const body = JSON.stringify({
-        [login.username_field || 'username']: interpolate(login.username ?? '', scopes),
-        [login.password_field || 'password']: interpolate(login.password ?? '', scopes),
-      })
+      const payload: Record<string, string> = {}
+      // The fixed extra fields first, so the username and password always win a (server-refused) clash.
+      for (const field of login.extra_fields ?? []) {
+        const key = field.key.trim()
+        if (key) payload[key] = interpolate(field.value, scopes)
+      }
+      payload[login.username_field || 'username'] = interpolate(login.username ?? '', scopes)
+      payload[login.password_field || 'password'] = interpolate(login.password ?? '', scopes)
+      const body = JSON.stringify(payload)
 
       const result = await dispatch({ method, url: resolvedUrl, headers, body })
 

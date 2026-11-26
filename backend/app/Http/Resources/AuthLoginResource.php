@@ -43,6 +43,9 @@ class AuthLoginResource extends JsonResource
             'username_field' => $login->username_field,
             /** @example password */
             'password_field' => $login->password_field,
+            // Fixed body fields the login request sends besides the username and password; values may hold variables.
+            /** @example [{"key":"device_name","value":"postboy"}] */
+            'extra_fields' => $login->extra_fields ?? [],
             /** @example token */
             'token_variable_key' => $login->token_variable_key,
             // How many Workflow steps are set to Run as this login; deleting it sends them back to the

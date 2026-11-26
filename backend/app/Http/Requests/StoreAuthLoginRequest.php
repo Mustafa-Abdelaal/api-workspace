@@ -34,6 +34,12 @@ class StoreAuthLoginRequest extends FormRequest
             'username_field' => ['sometimes', 'nullable', 'string', 'max:255'],
             /** @example password */
             'password_field' => ['sometimes', 'nullable', 'string', 'max:255'],
+            /** @example [{"key":"device_name","value":"postboy"}] */
+            'extra_fields' => ['sometimes', 'nullable', 'array', 'max:20'],
+            /** @example device_name */
+            'extra_fields.*.key' => ['required', 'string', 'max:255'],
+            /** @example postboy */
+            'extra_fields.*.value' => ['nullable', 'string', 'max:2000'],
             /** @example token */
             'token_variable_key' => ['sometimes', 'nullable', 'string', 'max:255'],
         ];

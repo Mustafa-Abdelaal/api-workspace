@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * @property AuthType $auth_type
  * @property array<string, mixed>|null $auth_config
+ * @property list<array{key: string, value: string}>|null $extra_fields Fixed body fields the login request sends besides the username and password.
  * @property int|null $steps_using_count Workflow steps set to **Run as** this login; set by `loadCount('steps as steps_using_count')`.
  */
 class AuthLogin extends BaseULIDModel
@@ -47,6 +48,7 @@ class AuthLogin extends BaseULIDModel
         'password',
         'username_field',
         'password_field',
+        'extra_fields',
         'token_variable_key',
     ];
 
@@ -56,6 +58,7 @@ class AuthLogin extends BaseULIDModel
             'position' => 'integer',
             'auth_type' => AuthType::class,
             'auth_config' => 'array',
+            'extra_fields' => 'array',
         ];
     }
 

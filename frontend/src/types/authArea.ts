@@ -3,6 +3,12 @@ import type { EndpointAuthType } from './endpoint'
 /** Any auth a login can send (ADR 039 §1); `inherit` is what endpoints use to reach a login. */
 export type AuthLoginAuthType = Exclude<EndpointAuthType, 'inherit'>
 
+/** One fixed body field of a login request: its JSON key and its value (may hold `{{variables}}`). */
+export interface LoginExtraField {
+  key: string
+  value: string
+}
+
 /** `AuthLoginResource`: a login of an auth area, with its auth and its login automation (ADR 016's fields). */
 export interface AuthLogin {
   id: string
@@ -19,6 +25,8 @@ export interface AuthLogin {
   password: string | null
   username_field: string
   password_field: string
+  /** Fixed body fields the login request sends besides the username and password; values may hold `{{variables}}`. */
+  extra_fields: LoginExtraField[]
   token_variable_key: string
   /** How many Workflow steps are set to **Run as** this login; deleting it sends them back to the active login. */
   steps_using_count: number
@@ -68,5 +76,6 @@ export type UpdateAuthLoginPayload = Partial<{
   password: string | null
   username_field: string
   password_field: string
+  extra_fields: LoginExtraField[] | null
   token_variable_key: string
 }>

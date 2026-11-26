@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
-import { AlertTriangle, ChevronRight, X } from 'lucide-react'
+import { AlertTriangle, ChevronRight, Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { unwrapVariableKey } from '@/lib/interpolation'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -16,8 +16,11 @@ import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
 import { toastSaveError } from '@/lib/toastError'
 import { cn } from '@/lib/utils'
 import { InfoTip } from '@/components/InfoTip'
-import type { AuthLogin } from '@/types/authArea'
+import type { AuthLogin, LoginExtraField } from '@/types/authArea'
 import type { Project } from '@/types/project'
+
+/** The server accepts at most this many extra body fields per login. */
+const MAX_EXTRA_FIELDS = 20
 
 interface LoginTokenAutomationSectionProps {
   project: Project
@@ -33,7 +36,26 @@ interface FormState {
   password: string
   username_field: string
   password_field: string
+  extra_fields: LoginExtraField[]
   token_variable_key: string
+}
+
+/** The rows that will be saved: a row without a key is an empty row, not a field. */
+function filledExtraFields(rows: LoginExtraField[]): LoginExtraField[] {
+  return rows.map((r) => ({ key: r.key.trim(), value: r.value })).filter((r) => r.key !== '')
+}
+
+/** What is wrong with the extra fields, in words (the server refuses the same cases): a key that
+ *  repeats, or is the username or password field name, would overwrite another value in the body. */
+function extraFieldsProblem(form: FormState): string | null {
+  const reserved = [form.username_field.trim() || 'username', form.password_field.trim() || 'password']
+  const seen: string[] = []
+  for (const { key } of filledExtraFields(form.extra_fields)) {
+    if (reserved.includes(key)) return `"${key}" is already the username or password field name. Use another name.`
+    if (seen.includes(key)) return `"${key}" is listed twice. Each extra field needs its own name.`
+    seen.push(key)
+  }
+  return null
 }
 
 function formFromLogin(login: AuthLogin): FormState {
@@ -44,6 +66,7 @@ function formFromLogin(login: AuthLogin): FormState {
     password: login.password ?? '',
     username_field: login.username_field || 'username',
     password_field: login.password_field || 'password',
+    extra_fields: (login.extra_fields ?? []).map((f) => ({ key: f.key, value: f.value })),
     token_variable_key: login.token_variable_key,
   }
 }
@@ -116,11 +139,19 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
     authConfig: login,
   })
 
-  const isDirty = JSON.stringify(form) !== savedForm
+  // Compared as Save would send it: a blank extra-field row is never saved, so it must not keep the
+  // form "unsaved" (and Refresh Token disabled) after a successful save.
+  const isDirty = JSON.stringify({ ...form, extra_fields: filledExtraFields(form.extra_fields) })
+    !== JSON.stringify({ ...formFromLogin(login), extra_fields: filledExtraFields(login.extra_fields ?? []) })
   const savedTokenKey = unwrapVariableKey(login.token_variable_key) || 'token'
+  const extraProblem = extraFieldsProblem(form)
 
   function patch(update: Partial<FormState>) {
     setForm((f) => ({ ...f, ...update }))
+  }
+
+  function patchExtra(index: number, update: Partial<LoginExtraField>) {
+    setForm((f) => ({ ...f, extra_fields: f.extra_fields.map((row, i) => (i === index ? { ...row, ...update } : row)) }))
   }
 
   function handleSave() {
@@ -133,6 +164,7 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
         password: form.password || null,
         username_field: form.username_field.trim() || 'username',
         password_field: form.password_field.trim() || 'password',
+        extra_fields: filledExtraFields(form.extra_fields),
         // Cleared keeps the saved name, so `{{token}}` references keep working.
         token_variable_key: unwrapVariableKey(form.token_variable_key) || savedTokenKey,
       },
@@ -315,6 +347,64 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
           <FieldLabel
             tip={
               <>
+                Fixed fields sent in the login request&apos;s body next to the username and password, for a login
+                endpoint that also needs one (e.g. <code className="font-mono">device_name</code>). A value can use{' '}
+                <code className="font-mono">{'{{variables}}'}</code>. Put a secret in a variable, not here.
+              </>
+            }
+          >
+            Extra body fields
+          </FieldLabel>
+          {form.extra_fields.map((row, index) => (
+            <div key={index} className="flex items-center gap-1.5 max-w-md">
+              <Input
+                className="h-8 w-36 shrink-0 text-xs font-mono"
+                placeholder="field name"
+                value={row.key}
+                onChange={(e) => patchExtra(index, { key: e.target.value })}
+                aria-label={`Extra field ${index + 1} name`}
+              />
+              <VariableInput
+                className="h-8 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none flex-1 min-w-0"
+                placeholder="value, e.g. postboy"
+                value={row.value}
+                onChange={(v) => patchExtra(index, { value: v })}
+                suggestions={suggestions}
+                aria-label={`Extra field ${index + 1} value`}
+              />
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 shrink-0"
+                onClick={() => patch({ extra_fields: form.extra_fields.filter((_, i) => i !== index) })}
+                aria-label={`Remove extra field ${index + 1}`}
+                title="Remove extra field"
+              >
+                <X className="h-3.5 w-3.5" />
+              </Button>
+            </div>
+          ))}
+          {extraProblem && (
+            <p className="text-xs text-red-700 dark:text-red-400 leading-tight" role="alert">{extraProblem}</p>
+          )}
+          {form.extra_fields.length < MAX_EXTRA_FIELDS && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 w-fit gap-1 px-2 text-xs"
+              onClick={() => patch({ extra_fields: [...form.extra_fields, { key: '', value: '' }] })}
+            >
+              <Plus size={12} aria-hidden="true" />
+              Add field
+            </Button>
+          )}
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <FieldLabel
+            tip={
+              <>
                 Variable this login saves its token in, used as{' '}
                 <code className="font-mono">{`{{${unwrapVariableKey(form.token_variable_key) || savedTokenKey}}}`}</code>.
                 Each login has its own.
@@ -342,7 +432,7 @@ export function LoginTokenAutomationSection({ project, login, canEdit }: LoginTo
             size="sm"
             className="h-7 px-3 text-xs"
             onClick={handleSave}
-            disabled={!isDirty || updateLogin.isPending}
+            disabled={!isDirty || updateLogin.isPending || extraProblem !== null}
           >
             {updateLogin.isPending ? 'Saving…' : 'Save login automation'}
           </Button>

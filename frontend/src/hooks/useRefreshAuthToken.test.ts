@@ -226,6 +226,34 @@ describe('useRefreshAuthToken', () => {
     expect(capturedBody).toEqual({ email: 'alice', pass: 'secret' })
   })
 
+  it("sends the login's extra body fields next to the username and password, resolving their variables", async () => {
+    server.use(
+      http.get(`${API}/environments/env-1/variables`, () =>
+        HttpResponse.json({ data: [makeEnvVar('ev1', 'tenant', 'acme')] }),
+      ),
+    )
+    let capturedBody: unknown = null
+    server.use(
+      http.post(LOGIN_URL, async ({ request }) => {
+        capturedBody = await request.json()
+        return HttpResponse.json({ data: { token: 'abc123' } })
+      }),
+    )
+
+    const { result } = await renderReadyHook(makeAuthConfig({
+      username_field: 'email',
+      extra_fields: [
+        { key: 'device_name', value: 'postboy' },
+        { key: ' tenant ', value: '{{tenant}}' },
+        { key: '', value: 'ignored' },
+      ],
+    }))
+
+    await act(async () => { await result.current.refresh() })
+
+    expect(capturedBody).toEqual({ device_name: 'postboy', tenant: 'acme', email: 'alice', password: 'secret' })
+  })
+
   it("extracts the token at token_path and writes it to your own override of token_variable_key, never the shared variable", async () => {
     let sharedWrites = 0
     server.use(
