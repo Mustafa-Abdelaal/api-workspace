@@ -2420,6 +2420,7 @@ describe('WorkspacePage — History tab Send', () => {
     await screen.findByRole('button', { name: 'Send request' })
   }
 
+  // Typing the long URL into the full page costs ~9 s on a loaded host, over vitest's 15 s default.
   it('sends the recorded request with the edits the tab holds, to the recorded host, and adds nothing of its own', async () => {
     const user = userEvent.setup()
     await renderAndOpen(user)
@@ -2452,7 +2453,7 @@ describe('WorkspacePage — History tab Send', () => {
     expect(useUIStore.getState().saveStatus[ep1.id]).not.toBe('unsaved')
     expect(useUIStore.getState().saveStatus[tabId]).toBeUndefined()
     expect(useUIStore.getState().requestDrafts[tabId].url).toBe(`${url}&extra=1`)
-  })
+  }, 30_000)
 
   it('tells the truth in the strip after the Send, and keeps the recording as the What changed baseline', async () => {
     const user = userEvent.setup()

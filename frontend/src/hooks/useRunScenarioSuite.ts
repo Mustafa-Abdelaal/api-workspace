@@ -33,7 +33,7 @@ import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import { useRefreshAuthToken } from '@/hooks/useRefreshAuthToken'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
-import { activeLoginOf, hasLoginAutomation, type InheritedAuth } from '@/lib/authAreas'
+import { activeLoginOf, hasLoginAutomation, runAsAppliesTo, type InheritedAuth } from '@/lib/authAreas'
 import type { AuthLogin } from '@/types/authArea'
 import { scenarioRunControllers, scenarioSessionEpoch, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { useCreateScenarioRun } from '@/features/scenarios/queries/useScenarioRunMutations'
@@ -231,10 +231,17 @@ export function useRunScenarioSuite(suite: ScenarioSuite, runAsLoginId?: string 
   })
 
   // `inherit` on a step resolves to the login it runs as (ADR 039 §7), else the runner's active login
-  // in the step endpoint's area (ADR 039 §1); a custom-URL step is governed by the default area.
+  // in the step endpoint's area (ADR 039 §1); a custom-URL step is governed by the default area. The
+  // one-run Run as pick covers only the steps whose own area holds it (UX-workflow-run-as-one-run-per-area).
   const resolveInherited = useInheritedAuthResolver(suite.project_id)
   const inheritedFor = useCallback<InheritedFor>(
-    (step) => resolveInherited(step.endpoint_id, step.auth_type === 'inherit' ? (step.auth_login_id ?? runAsLoginId ?? null) : null),
+    (step) => {
+      if (step.auth_type !== 'inherit' || step.auth_login_id) {
+        return resolveInherited(step.endpoint_id, step.auth_type === 'inherit' ? step.auth_login_id : null)
+      }
+      const unpicked = resolveInherited(step.endpoint_id, null)
+      return runAsAppliesTo(unpicked, runAsLoginId) ? resolveInherited(step.endpoint_id, runAsLoginId) : unpicked
+    },
     [resolveInherited, runAsLoginId],
   )
 

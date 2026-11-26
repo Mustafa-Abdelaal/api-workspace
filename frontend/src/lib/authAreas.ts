@@ -141,6 +141,13 @@ export function resolveInheritedAuth(
   return inheritedFromLogin(areas, area, login)
 }
 
+/** Whether a Workflow run's one-off **Run as** pick applies to a step
+ *  (`UX-workflow-run-as-one-run-per-area`): only when the area the step resolves to without a pick
+ *  holds that login, so steps in another area keep that area's active login. */
+export function runAsAppliesTo(inherited: InheritedAuth, runAsLoginId: string | null | undefined): boolean {
+  return !!runAsLoginId && (inherited.area?.logins.some((login) => login.id === runAsLoginId) ?? false)
+}
+
 function inheritedFromLogin(areas: AuthArea[], area: AuthArea, login: AuthLogin): InheritedAuth {
   const loginCount = areas.reduce((n, a) => n + a.logins.length, 0)
   return {

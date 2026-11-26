@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { areaMenuLabel, buildTargetIndex, governingAreaId, loginAuthConfig, ownerLabels, resolveInheritedAuth, runAsGroups, targetsFromSelection } from './authAreas'
+import { areaMenuLabel, buildTargetIndex, governingAreaId, loginAuthConfig, ownerLabels, resolveInheritedAuth, runAsAppliesTo, runAsGroups, targetsFromSelection } from './authAreas'
 import { makeAuthArea, makeAuthLogin } from '@/test/handlers'
 import type { AuthArea } from '@/types/authArea'
 import type { Folder } from '@/types/folder'
@@ -145,6 +145,35 @@ describe('resolveInheritedAuth (ADR 039 §1, §3)', () => {
     const resolved = resolveInheritedAuth({ ...sources, areas: [areas[0], empty] }, 'e1')
     expect(resolved.area?.id).toBe(areas[0].id)
     expect(resolved.login?.id).toBe(areas[0].logins[0].id)
+  })
+})
+
+describe('runAsAppliesTo (UX-workflow-run-as-one-run-per-area)', () => {
+  const seller = makeAuthLogin('p', { id: 'login-seller', name: 'Seller', auth_type: 'bearer', auth_config: { type: 'bearer', token: 'seller-token' } })
+  const buyer = makeAuthLogin('p', { id: 'login-buyer', name: 'Buyer', position: 1, auth_type: 'bearer', auth_config: { type: 'bearer', token: 'buyer-token' } })
+  const landlord = makeAuthLogin('p', { id: 'login-landlord', name: 'Landlord', auth_type: 'bearer', auth_config: { type: 'bearer', token: 'landlord-token' } })
+  const areas = [
+    makeAuthArea('p', { id: 'default', logins: [seller, buyer] }),
+    makeAuthArea('p', { id: 'landlord', name: 'Landlord API', is_default: false, position: 1, endpoint_ids: ['e-landlord'], logins: [landlord] }),
+  ]
+  const sources = {
+    areas,
+    folders: [],
+    endpoints: [{ id: 'e-landlord', folder_id: null }],
+    projectDefault: { authType: null, authConfig: null },
+  }
+
+  it('is true when the resolved area holds the picked login', () => {
+    expect(runAsAppliesTo(resolveInheritedAuth(sources, null), 'login-buyer')).toBe(true)
+  })
+
+  it('is false when the pick belongs to another area', () => {
+    expect(runAsAppliesTo(resolveInheritedAuth(sources, 'e-landlord'), 'login-buyer')).toBe(false)
+  })
+
+  it('is false with no pick or no area', () => {
+    expect(runAsAppliesTo(resolveInheritedAuth(sources, null), null)).toBe(false)
+    expect(runAsAppliesTo(resolveInheritedAuth({ ...sources, areas: undefined }, null), 'login-buyer')).toBe(false)
   })
 })
 

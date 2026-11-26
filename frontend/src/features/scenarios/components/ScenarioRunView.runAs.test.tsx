@@ -24,6 +24,32 @@ const buyer = makeAuthLogin(SUITE_PROJECT_ID, {
   auth_config: { type: 'bearer', token: 'buyer-token' }, login_endpoint_id: null,
 })
 
+const landlord = makeAuthLogin(SUITE_PROJECT_ID, {
+  id: 'login-landlord', name: 'Landlord', auth_area_id: 'area-landlord', auth_type: 'bearer',
+  auth_config: { type: 'bearer', token: 'landlord-token' }, login_endpoint_id: null,
+})
+
+/** The default area (Seller, Buyer) plus a Landlord API area covering `ep-landlord`. */
+function twoAreasHandler() {
+  return authAreasHandler(SUITE_PROJECT_ID, [
+    makeAuthArea(SUITE_PROJECT_ID, { logins: [seller, buyer] }),
+    makeAuthArea(SUITE_PROJECT_ID, {
+      id: 'area-landlord', name: 'Landlord API', is_default: false, position: 1,
+      endpoint_ids: ['ep-landlord'], logins: [landlord],
+    }),
+  ])
+}
+
+/** Step A Inherit on the landlord endpoint, Step B Inherit with no endpoint (the default area), no own picks. */
+function makeTwoAreaSuite() {
+  return makeSuite({
+    steps: [
+      { ...mockScenarioSuites[0].steps[0], id: 'step-a', label: 'Step A', endpoint_id: 'ep-landlord', auth_type: 'inherit' as const, auth_login_id: null },
+      { ...mockScenarioSuites[0].steps[0], id: 'step-b', label: 'Step B', endpoint_id: null, auth_type: 'inherit' as const, auth_login_id: null },
+    ],
+  })
+}
+
 function makeSuite(overrides: Partial<typeof mockScenarioSuites[0]> = {}) {
   return {
     ...mockScenarioSuites[0],
@@ -144,5 +170,50 @@ describe('ScenarioRunView run as', () => {
 
     const plan = screen.getByRole('list', { name: 'Step plan' })
     expect(within(plan).getByText('as Buyer')).toBeInTheDocument()
+  })
+
+  it('a one-off pick leaves steps in another area on that area\'s active login', async () => {
+    const authHeaders: string[] = []
+    server.use(
+      twoAreasHandler(),
+      http.post(STEP_URL, ({ request }) => {
+        authHeaders.push(request.headers.get('Authorization') ?? '')
+        return HttpResponse.json({ ok: true }, { status: 201 })
+      }),
+    )
+
+    const suite = makeTwoAreaSuite()
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /^run as$/i })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /^run as$/i }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Buyer' }))
+
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+
+    await waitFor(() => expect(authHeaders.length).toBe(2))
+    expect(authHeaders[0]).toBe('Bearer landlord-token')
+    expect(authHeaders[1]).toBe('Bearer buyer-token')
+
+    const run = useScenarioRunStore.getState().runs[suite.id]
+    expect(run?.steps[0].loginName).toBe('Landlord')
+    expect(run?.steps[1].loginName).toBe('Buyer')
+  })
+
+  it('the plan badge shows the pick only on steps in its area', async () => {
+    server.use(twoAreasHandler())
+
+    const suite = makeTwoAreaSuite()
+    const user = userEvent.setup()
+    renderWithProviders(<ScenarioRunView suite={suite} />)
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /^run as$/i })).toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: /^run as$/i }))
+    await user.click(await screen.findByRole('menuitemradio', { name: 'Buyer' }))
+
+    const plan = screen.getByRole('list', { name: 'Step plan' })
+    expect(within(plan).getByText('as Buyer')).toBeInTheDocument()
+    expect(within(plan).getByText('as Landlord (active)')).toBeInTheDocument()
   })
 })

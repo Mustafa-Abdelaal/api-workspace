@@ -42,7 +42,7 @@ export function RunAsMenu({ areas, value, onChange, disabled }: RunAsMenuProps) 
           </DropdownMenuTrigger>
         </TooltipTrigger>
         <TooltipContent side="top" align="start">
-          Send this run as another login. The saved Workflow stays unchanged.
+          Send this run's steps in that login's area as that login. The saved Workflow stays unchanged.
         </TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="start" className="min-w-48">

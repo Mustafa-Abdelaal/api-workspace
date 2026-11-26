@@ -32,6 +32,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useInheritedAuthResolver } from '@/hooks/useInheritedAuth'
+import { runAsAppliesTo } from '@/lib/authAreas'
 import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import { BASE_URL_VARIABLE_HINT } from '@/features/request/components/variableChips'
 import type { ScenarioRunStatus, ScenarioStep, ScenarioStepRun, ScenarioSuite } from '@/types/scenario'
@@ -243,7 +244,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const stepLogin = (step: ScenarioStep): { name: string; active: boolean } | null => {
     if (step.auth_type !== 'inherit' || loginCount < 2) return null
     if (Object.keys(step.headers ?? {}).some((key) => normalizeHeaderKey(key) === 'authorization')) return null
-    const pickedId = step.auth_login_id ?? effectiveRunAs
+    const pickedId = step.auth_login_id ?? (runAsAppliesTo(resolveInherited(step.endpoint_id), effectiveRunAs) ? effectiveRunAs : null)
     const pinned = pickedId ? loginNames.get(pickedId) : undefined
     const login = pinned ? resolveInherited(step.endpoint_id, pickedId).login : resolveInherited(step.endpoint_id).login
     if (!login || login.auth_type === 'none') return null
