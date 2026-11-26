@@ -3009,6 +3009,16 @@ describe('WorkspacePage — My recent sends', () => {
     expect(screen.queryByRole('region', { name: 'My recent sends' })).not.toBeInTheDocument()
   })
 
+  it('keeps My recent sends outside the scrolling area of the sidebar', async () => {
+    seed(historyRow.id)
+    renderWithProviders(<WorkspacePage />)
+
+    const region = await screen.findByRole('region', { name: 'My recent sends' })
+    const scroll = screen.getByTestId('sidebar-scroll')
+
+    expect(scroll).not.toContainElement(region)
+  })
+
   it('offers a retry when the endpoint History cannot be read and clears the pending load', async () => {
     const user = userEvent.setup()
     const warn = vi.spyOn(toast, 'warning').mockImplementation(() => 'id')

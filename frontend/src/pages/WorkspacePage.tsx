@@ -1068,18 +1068,18 @@ export function WorkspacePage() {
   const sidebarBody = (
     <>
       <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto" data-testid="sidebar-scroll">
           <ProjectPanel />
           {selectedProjectId && (
             <ResourcePanel projectId={selectedProjectId} canEdit={canEditSelectedProject} />
           )}
           {selectedProjectId && (
-            <RecentSendsList projectId={selectedProjectId} />
-          )}
-          {selectedProjectId && (
             <ScenarioSuitePanel projectId={selectedProjectId} />
           )}
         </div>
+        {selectedProjectId && (
+          <RecentSendsList projectId={selectedProjectId} />
+        )}
       </div>
       {/* 4px drag handle on right border */}
       <div

@@ -19,7 +19,7 @@ export function RecentSendsList({ projectId }: { projectId: string }) {
   if (shown.length === 0) return null
 
   return (
-    <section className="flex flex-col border-t border-border/40" aria-label="My recent sends">
+    <section className="shrink-0 flex flex-col border-t border-border/40" aria-label="My recent sends">
       <div className="h-7 px-2 flex items-center shrink-0">
         <button
           type="button"
@@ -34,7 +34,7 @@ export function RecentSendsList({ projectId }: { projectId: string }) {
           <span className="ml-0.5 normal-case tracking-normal font-normal tabular-nums">{shown.length}</span>
         </button>
       </div>
-      {isExpanded && <ul id={listId} className="px-1 pb-1 flex flex-col gap-0.5">
+      {isExpanded && <ul id={listId} className="max-h-48 overflow-y-auto px-1 pb-1 flex flex-col gap-0.5">
         {shown.map((send) => (
           <li key={send.id}>
             <button
