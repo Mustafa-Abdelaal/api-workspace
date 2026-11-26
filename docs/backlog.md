@@ -1554,7 +1554,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-16): found by the Opus reviews of the 2026-11-16 night run
 
 ### UX-export-legacy-example-credentials Examples saved by an earlier plain Postman import still export their credentials
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-postman-credential-leaks`. **Level:** P2. **Size:** S.
+**Status:** ✅ SHIPPED 2026-11-26 (`b78d677e`). ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-postman-credential-leaks`. **Level:** P2. **Size:** S.
 **Problem:** examples stored by a plain import before 2026-11-16 still hold literal credentials, and the Postman export writes them unmasked whatever the Include credentials checkbox says.
 **Recommended shape:** mask them on export unless Include credentials is on, or clean the stored examples once.
 
@@ -1620,18 +1620,18 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
 
 ### UX-palette-narrow-window-drawer New folder and New project from Search everywhere open the sidebar drawer on a narrow window
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 59. **Found:** by the Search everywhere commands slice. **Level:** P3. **Size:** S.
+**Status:** ✅ SHIPPED 2026-11-26 (`15ed5bfd`). ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 59. **Found:** by the Search everywhere commands slice. **Level:** P3. **Size:** S.
 **Problem:** on a narrow window the sidebar is a drawer, and while it is closed the **New folder** and **New project** commands open a row nobody can see: nothing visible happens.
 **Recommended shape:** open the drawer first.
 **Brief.** File: `pages/WorkspacePage.tsx`: open the drawer when `pendingNewFolderProjectId` or `isCreatingProject` is set while `sidebarOverlay` is true, as `handleShowWorkflows` does.
 
 ### UX-workflow-step-send-check-lines A Workflow step's Send result lists every check, not only the failed ones
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 60. **Found:** by the step Send slice (`UX-workflow-dryrun-chain`). **Level:** P3. **Size:** S.
+**Status:** ✅ SHIPPED 2026-11-26 (`8952d580`). ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 60. **Found:** by the step Send slice (`UX-workflow-dryrun-chain`). **Level:** P3. **Size:** S.
 **Problem:** the **N/M pass** badge counts the step's per-thread checks and the Send result lists only the failed ones as text under **Failed checks**, so the passed checks can't be read.
 **Recommended shape:** the Send result lists each check's pass or fail line.
 
 ### UX-sync-folder-counts-across-environments Count a synced folder's endpoints across every shared environment contract
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 61. **Found:** by the sync folder slice (`UX-sync-folder-fragmentation`, `638d7c4a`). **Level:** P3. **Size:** M.
+**Status:** ✅ SHIPPED 2026-11-26 (`c4ae4666`). ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 61. **Found:** by the sync folder slice (`UX-sync-folder-fragmentation`, `638d7c4a`). **Level:** P3. **Size:** M.
 **Problem:** folder membership is counted per imported document, so while environments run different code a shared endpoint can flip between a folder and its parent from one deploy's push to the next (the environments take turns, as for name and description under ADR 038).
 **Recommended shape:** count folder membership across all of the project's shared environment contracts, not just the pushed document.
 **Brief.** Files: `backend/app/Services/SourceSync/FolderCollapse.php`, `OpenApiMapper.php`, `OpenApiImportService.php`. Trap: personal (local) pushes stay on their own document (ADR 037); amend ADR 029's 2026-11-12 amendment when it ships.
@@ -1699,7 +1699,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` was promoted later that day, after the owner had the scripts explained (*"YES OFC ! I approve"*).
 
 ### ⚑ SAKUGA-FX Optional anime-style hit effects ("Sakuga effects"), off by default, themed per world
-**Status:** ⚑ promoted 2026-11-24 by the owner. Not 🎨-gated: the owner asked the implementing agent to design it, ship it behind a default-off switch and push, and will judge it from real users' feedback afterwards (owner preference 31). **Level:** P3. **Size:** L, built as three slices in order (a, b, c below).
+**Status:** slice (c), the polish pass, ✅ SHIPPED 2026-11-26 (`043be1c9`): lettering only on Workflow run results and the theme switch, softer dust, heavier failures. ⚑ promoted 2026-11-24 by the owner. Not 🎨-gated: the owner asked the implementing agent to design it, ship it behind a default-off switch and push, and will judge it from real users' feedback afterwards (owner preference 31). **Level:** P3. **Size:** L, built as three slices in order (a, b, c below).
 
 **The owner's words:** *"I've seen and LOVED sakuga vfx, integrate it into our UI but make it toggelable from under the theme toggle with the default off, until I decide it's good enough to be our default, keep it as an option and gather feedback for it (Also do a bunch of UI/UX audits to make sure it fits our whole theme both in dark and light mode and customize it to suit both, like I can imagine dark mode effects being futuristic and different than desert-dawn-style dark mode of primitive animations, again you can let the implementing agent do its best to fit the app theme itself with a bunch of UI/UX work to make it looks good and push, and I'll give it feedback afterwards from actual users)"*
 
@@ -1773,7 +1773,7 @@ Two owner requests from one message (2026-11-24, `/product-owner`), plus four ad
 **Why now:** it is the other half of `POSTBOY-API-PROJECT` (the project shows the endpoint; the kit gives the script). Not SDK code generation (a `PRODUCT.md` non-goal): these are fixed scripts that call one endpoint.
 
 ### SYNC-READINESS-REPORT After a push, show what the pushed contract is missing
-**Status:** ⚑ promoted 2026-11-24 by the owner. **Level:** P2. **Size:** M.
+**Status:** ✅ SHIPPED 2026-11-26 (`c3690145`). ⚑ promoted 2026-11-24 by the owner. **Level:** P2. **Size:** M.
 **For:** backend developers of every sender; frontend, mobile and QA readers downstream. **Pain:** "synced endpoints must be ready to use" (`users.md` pain theme 2): when descriptions were first shown, only 3 of PMS's 120 endpoints had one (`UX-sync-endpoint-descriptions`). An outside team pushing its first spec has no way to see what its readers will miss.
 **Recommended shape:** on the Integrations tab, under the integration, one line per gap from the last shared push, each a short count with the list on hover or click (owner preference 23): *"41 endpoints have no description · 12 request fields have no example · 9 endpoints have no response shape"*, each linking to the endpoints. Sketch:
 
@@ -1816,3 +1816,15 @@ Not promoted: each waits for the owner.
 ### UX-shortcuts-caps-lock Letter shortcuts also work with Caps Lock on
 **Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-import-shortcut-ctrl-o`. **Level:** P3. **Size:** S.
 **Pain:** with Caps Lock on, `Ctrl+K`, `Ctrl+L`, `Ctrl+O` and `Ctrl+E` do nothing in Postboy and the browser's own action runs instead, because the key check matches only the lower-case letter. **Shape:** match the physical key (`e.code`) or the lower-cased key for every letter shortcut without Shift (first seen at `frontend/src/pages/WorkspacePage.tsx`, the key handler).
+
+### SAKUGA-FX-c-visual Check every anime effect mid-play in light and dark
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `SAKUGA-FX-c`. **Level:** P3. **Size:** XS.
+**Pain:** the polish pass was judged from the code only, because the browser was blocked in the overnight lane, so a dust puff or lettering placed wrongly on screen could go unnoticed. **Shape:** if the end-of-run walk does not capture every effect mid-play in both themes, spend 15 minutes looking at all nine effects in light and dark.
+
+### SYNC-READINESS-FILTER-TREE A readiness count filters the endpoint tree
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `SYNC-READINESS-REPORT`. **Level:** P3. **Size:** S.
+**Pain:** the hover list under a readiness count on the Integrations tab stops at 50 endpoints, so a team with more gaps can't work through all of them from there. **Shape:** clicking a count also filters the sidebar's endpoint tree to exactly those endpoints.
+
+### UX-legacy-example-credentials-cleanup Mask the credentials older saved examples still hold, once, on the server
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-export-legacy-example-credentials`. **Level:** P3. **Size:** S.
+**Pain:** examples a plain Postman import stored before 2026-11-16 still hold literal tokens; the export now masks them, but every teammate can still read them in the app. **Shape:** a one-time server-side clean-up that masks them the way **Save as Example** does, keeping `{{variable}}` references.
