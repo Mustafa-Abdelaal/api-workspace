@@ -1694,6 +1694,31 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `SYNC-ERROR-EXAMPLES`. **Level:** P3. **Size:** S.
 **Pain:** senders whose routes check permissions document a 403 that no example shows. **Shape:** a documented 403 with a JSON body becomes **From contract · forbidden**, like the 401, 404 and 422 ones.
 
+## ⚑ Promoted 2026-11-26: Sakuga effects, round two
+
+### ⚑ SAKUGA-FX-2 Anime effects everywhere: a level picker, 65 effects, sound and a Tune it panel
+**Status:** ⚑ promoted 2026-11-26 by the owner, ranked at the top of *Next up* in `docs/product/priorities.md`. **Level:** P3 (delight; the owner wants it as the thing that impresses users). **Size:** L in total, built as eleven slices of S or M.
+
+**The owner's words:** after trying the shipped effects in production, *"THEY'RE SO SUBTLE !! … I want effects for even the very mundane stuff like switching active tab, writing something, search animations... etc. Go crazy !"*; after three rounds of a clickable demo, *"I LOVE it! … lock everything in with full design and details ready to implement it (bring it high into the backlog as something impressive for the users)"* (all 2026-11-26).
+
+**Problem:** the nine shipped effects (`SAKUGA-FX` a, b, c) are too subtle and fire only on a few results, so users barely notice them.
+
+**Recommended shape (approved by the owner in the demo, owner preference 29 met):**
+- The Anime effects switch becomes a level picker: **Off / Subtle** (today's nine, unchanged) **/ Bold / Go crazy / Anime opening**, remembered per browser, Off by default.
+- 56 new effects on everyday actions: tabs, typing, Search everywhere, the sidebar tree, request editors, menus, dialogs, environments, sign-in and sign-out, import, empty states, sync and Workflows; each has its own light (Wanderer: ink and dust) and dark (Duelist: shards, scan lines, gold) look.
+- A step combo inside one Workflow run and a green-streak badge for passing runs in a row. Nothing grows with the number of Sends (owner preference 20).
+- Sound, off by default, synthesized with WebAudio. Every sound starts on its action and cuts the one still playing (owner preference 21). The typing and endpoint-hover ticks are on by default once Sound is on. There are no pitched beeps.
+- A **Tune it** panel on the Profile page: per-effect on/off and strength, and per-sound on/off.
+- Reduced motion turns every visual off. No effect flashes more than 3 times a second, and none delays state or blocks input.
+
+**Brief.** The full design, the catalogue (one row per effect with its real trigger file), the engine and sound changes, the safety rules and the eleven slices with their tests live in **`docs/plans/SAKUGA-FX-2.md`**. That spec wins over this summary. The visual and audio reference is the demo in `docs/prototypes/sakuga-fx-demo/` (open `index.html`). Build the slices in the spec's order; slice 1 (settings model, engine, sound engine) blocks the rest.
+
+**Open (the owner decides; the spec's section 7 gives a recommendation for each):**
+- The default level for everyone: ship Off, then move to Subtle after a week of feedback?
+- Whether sounds still play under reduced motion.
+- Whether the constant visual decorations (typing, focus, hover) start off in Tune it.
+- Parking the sync-conflict effect, because the app has no conflict state.
+
 ## Proposed 2026-11-24: the owner's official Postboy API project, Sakuga effects, and four additions
 
 Two owner requests from one message (2026-11-24, `/product-owner`), plus four additions the product owner suggests around the first. **Status per entry.** `SAKUGA-FX` is ⚑ promoted by the owner's direct instruction. `POSTBOY-API-PROJECT`, `SYNC-READINESS-REPORT`, `SYNC-ERROR-EXAMPLES` and `OFFICIAL-PROJECT-STARTER-WORKFLOWS` are ⚑ promoted 2026-11-24 (*"go with your recommendation, approve all four additions except for #1"*). `SYNC-SENDER-KIT` was promoted later that day, after the owner had the scripts explained (*"YES OFC ! I approve"*).

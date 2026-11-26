@@ -55,3 +55,9 @@ Add a rule when the owner decides something that will come up again. Keep the so
 ## Adoption
 
 18. **Every moment of friction is a reason to go back to Postman.** Most users are switchers with Postman (or Apidog) still set up, so a confusing first step or tedious setup loses them, not just slows them. Rank first-hour traps and broken Postman habits above polish of the same size, and prefer zero-setup defaults over a settings step. (*"we should keep the user frustration and annoyance at minimum"*, 2026-10-23.)
+
+## Look and feel: motion
+
+19. **Effects should be obvious, and they may sit on mundane actions.** The shipped anime effects were *"so subtle"*; the owner wants clear effects on everyday actions too (switching tabs, typing, searching), not only on results. This reverses the 2026-11-24 brief's "never on typing, scrolling, hover". The owner reviews motion in a clickable demo first, with Current / Bold / Go crazy levels, then picks. Say honestly which effects will tire a user after hours; the owner decides. (*"Go crazy !"*, 2026-11-26; after the demo: *"I LOVE EVERYTHING ABOUT IT … EXACTLY the sorta thing I wanted"*, 2026-11-26.)
+20. **Never reward or encourage sending more requests.** No streaks, scores or combos that grow with request volume. A reward may mark quality instead (steps that pass, a contract that comes out clean). (*"I don't want to ENCOURAGE sending too many requests"*, 2026-11-26, SAKUGA-FX combo.)
+21. **Every sound plays the instant its action happens.** A new sound cuts the one still playing, so a fast run of hovers or keystrokes never waits for the last one to finish. Pitched beeps and low blips ("peeps and poops") annoy; typing-style clicks are satisfying. (2026-11-26, SAKUGA-FX sound.)

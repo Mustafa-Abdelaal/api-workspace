@@ -16,10 +16,11 @@ Last ranked: 2026-11-25 (*Next up* added, every review proposal promoted as rows
 
 | # | Item | Level | Size | What finishing means |
 |:--|:--|:--|:--|:--|
+| ★ | SAKUGA-FX-2 | P3 | 11 slices, S–M each | **⚑ Promoted 2026-11-26, top of the queue by the owner's wish** (*"bring it high into the backlog as something impressive for the users"*). Level picker, 65 effects, sound and Tune it, as `docs/plans/SAKUGA-FX-2.md` slices 1–11 define it. Demo: `docs/prototypes/sakuga-fx-demo/`. |
 | A | UX-workflow-a11y-focus-names | P2 | M | Built and parked on branch `lane/ux-workflow-a11y-focus-nam`. Find why its related tests fail, fix the cause without loosening them, attach light and dark screenshots for the owner. |
 | B | UX-AUDIT-TASKS (open half) | P3 | S–M | The teammate-session kit (4-task script, note sheet) and fixtures for the five non-core jobs. The owner runs the session itself. |
 | C | UX-sync-dev-copy-stale | P3 | S | Re-push the PMS dev copy with `--dry-run`; confirm the 26 old tenant paths and old names are gone. |
-| D | SAKUGA-FX (a), (b), (c) | P3 | 3 × M | Rows 65–67, moved up by the owner's wish. |
+| D | SAKUGA-FX (a), (b), (c) | P3 | 3 × M | **SHIPPED 2026-11-26** (rows 65–67). |
 
 ## The order, in four groups (owner, 2026-11-15)
 

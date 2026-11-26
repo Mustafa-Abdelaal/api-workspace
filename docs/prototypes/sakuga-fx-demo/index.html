@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Postboy Sakuga FX demo (throwaway prototype)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="fx-lvl-0">
+
+<!-- ============ DEMO CONTROL STRIP (outside the mock) ============ -->
+<header id="strip">
+  <div class="strip-title"><b>Sakuga FX demo</b><span>throwaway prototype</span></div>
+
+  <div class="ctl" role="group" aria-label="World">
+    <span class="ctl-label">World</span>
+    <div class="seg" id="seg-world">
+      <button data-world="wanderer" aria-pressed="true">Light (Wanderer)</button>
+      <button data-world="duelist" aria-pressed="false">Dark (Duelist)</button>
+    </div>
+  </div>
+
+  <div class="ctl" role="group" aria-label="Level">
+    <span class="ctl-label">Level</span>
+    <div class="seg" id="seg-level">
+      <button data-level="current" aria-pressed="true">Current (as shipped)</button>
+      <button data-level="bold" aria-pressed="false">Bold</button>
+      <button data-level="crazy" aria-pressed="false">Go crazy</button>
+      <button data-level="anime" aria-pressed="false" title="Go crazy plus title cards, freeze frames and full-frame art on the rare big moments">Anime opening</button>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <button id="master" class="master" aria-pressed="true" title="Master switch: the same as the Anime effects switch in the avatar menu">Effects: ON</button>
+  </div>
+
+  <div class="ctl" role="group" aria-label="Sound">
+    <label class="chk-demo"><input type="checkbox" id="sound-on"> Sound</label>
+    <input type="range" id="sound-vol" min="0" max="100" value="25" aria-label="Sound volume" title="Volume (quiet by default)">
+  </div>
+
+  <label class="ctl chk-demo"><input type="checkbox" id="ignore-reduced"> Ignore reduced motion (demo only)</label>
+  <span id="reduced-note" hidden>Your system asks for reduced motion, so effects are paused. Tick the box to see them anyway.</span>
+
+  <div class="now" aria-live="polite">Now playing: <b id="now">nothing yet</b></div>
+</header>
+
+<div id="stage">
+  <!-- ============ THE MOCK WORKING SCREEN ============ -->
+  <div id="mock-wrap">
+    <div id="mock">
+
+      <!-- top bar -->
+      <div id="topbar">
+        <span class="brand">POSTBOY</span>
+        <div class="menu-anchor">
+          <button id="proj-btn" class="tb-btn" aria-haspopup="true" aria-expanded="false"><span id="proj-name">Petstore API</span> <span class="ic" data-ic="chevron-down"></span></button>
+          <div id="proj-menu" class="dropdown" hidden></div>
+        </div>
+        <div class="menu-anchor">
+          <button id="env-btn" class="env-pill" aria-haspopup="true" aria-expanded="false" aria-label="Environment"><i class="dot ok" id="env-dot"></i><span id="env-name">Staging</span> <span class="ic" data-ic="chevron-down"></span></button>
+          <div id="env-menu" class="dropdown" hidden></div>
+        </div>
+        <nav id="views" aria-label="Views">
+          <button class="view-btn" data-view="request" aria-pressed="true">Endpoints</button>
+          <button class="view-btn" data-view="workflows" aria-pressed="false">Workflows</button>
+          <button class="view-btn" data-view="rules" aria-pressed="false">Field rules</button>
+        </nav>
+        <span class="grow"></span>
+        <button id="open-search" class="tb-btn search-btn"><span class="ic" data-ic="search"></span> Search everywhere <kbd>Ctrl K</kbd></button>
+        <button id="open-vars" class="tb-btn"><span class="ic" data-ic="braces"></span> Variables</button>
+        <span id="token-chip" class="token-chip" title="Your sign-in token"><span class="ic" data-ic="key"></span> Token OK</span>
+        <span id="save-status" class="save-status saved"><i class="dot"></i><span>Saved</span></span>
+        <div class="menu-anchor">
+          <button id="avatar" class="avatar" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">MU</button>
+          <div id="menu" class="dropdown right" hidden>
+            <div class="menu-head">Mustafa<small>owner@postboy.dev</small></div>
+            <button id="theme-item" class="menu-item"><span class="ic" data-ic="sun"></span> Toggle theme</button>
+            <div class="menu-item switch-row">
+              <span class="ic" data-ic="zap"></span> Anime effects <em class="beta">Beta</em>
+              <button id="fx-switch" class="switch" role="switch" aria-checked="true" aria-label="Anime effects"><i></i></button>
+            </div>
+            <button id="refresh-item" class="menu-item"><span class="ic" data-ic="refresh"></span> Refresh token</button>
+            <button id="signout-item" class="menu-item"><span class="ic" data-ic="user"></span> Sign out</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="main">
+        <!-- sidebar -->
+        <aside id="sidebar">
+          <div class="side-head">
+            <span>Endpoints</span>
+            <span id="sync-badge" class="sync-badge" title="Source Sync status"><span class="ic" data-ic="refresh"></span><span id="sync-text">Ready 3/8</span></span>
+            <button id="new-req" class="icon-btn" aria-label="New request"><span class="ic" data-ic="plus"></span></button>
+          </div>
+          <div id="tree"><div class="tree-inner" id="tree-inner"></div></div>
+        </aside>
+
+        <!-- work area -->
+        <section id="work">
+
+          <!-- REQUEST VIEW -->
+          <div id="view-request" class="view">
+            <div id="tabs-bar">
+              <div id="tabs" role="tablist"></div>
+              <button id="tab-plus" class="icon-btn" aria-label="Open new tab"><span class="ic" data-ic="plus"></span></button>
+            </div>
+            <div id="req-area">
+              <div id="req-line">
+                <select id="method" class="method-select" aria-label="HTTP method">
+                  <option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option>
+                </select>
+                <div id="url-wrap">
+                  <div id="url-back" aria-hidden="true"></div>
+                  <input id="url" class="fxin" spellcheck="false" autocomplete="off" aria-label="Request URL">
+                </div>
+                <label class="mock-reply" title="Demo only: what the fake server answers">
+                  <span>Mock reply</span>
+                  <select id="mock-reply">
+                    <option value="200">200 OK</option>
+                    <option value="201">201 Created</option>
+                    <option value="301">301 Moved</option>
+                    <option value="404">404 Not Found</option>
+                    <option value="422">422 Invalid</option>
+                    <option value="500">500 Server error</option>
+                    <option value="0">Network error</option>
+                  </select>
+                </label>
+                <button id="send" class="btn primary send"><span class="ic" data-ic="send"></span> <span id="send-label">Send</span></button>
+                <button id="save-btn" class="btn tinted"><span class="ic" data-ic="save"></span> Save</button>
+              </div>
+              <div id="var-chips" class="var-chips"><span class="muted">Insert variable:</span>
+                <button class="chip-btn" data-var="baseUrl">{{baseUrl}}</button>
+                <button class="chip-btn" data-var="token">{{token}}</button>
+                <button class="chip-btn warnchip" data-var="tenantSlug" title="This one has no value on purpose">{{tenantSlug}}</button>
+              </div>
+              <div id="req-subtabs" class="subtabs" role="tablist">
+                <button class="subtab" data-sub="params" aria-pressed="true">Params <span class="count" id="cnt-params">0</span></button>
+                <button class="subtab" data-sub="headers" aria-pressed="false">Headers <span class="count" id="cnt-headers">0</span></button>
+                <button class="subtab" data-sub="body" aria-pressed="false">Body</button>
+                <button class="subtab" data-sub="auth" aria-pressed="false">Auth</button>
+              </div>
+              <div id="req-panel"></div>
+            </div>
+
+            <div id="resp-panel">
+              <div id="resp-skel" class="skel" hidden><i style="width:38%"></i><i style="width:92%"></i><i style="width:76%"></i><i style="width:84%"></i><i style="width:55%"></i><i style="width:90%"></i><i style="width:63%"></i></div>
+              <div id="resp-empty" class="empty">
+                <div class="ring"><span class="ic" data-ic="send"></span></div>
+                <h3>No response yet</h3>
+                <p>Press Send. Use the Mock reply menu to choose what the fake server answers.</p>
+              </div>
+              <div id="resp-content" hidden>
+                <div id="status-banner" class="status-banner">
+                  <span id="status-text" class="status-text"></span>
+                  <span id="status-meta" class="status-meta"></span>
+                  <span class="grow"></span>
+                  <button class="icon-btn" id="clear-resp" aria-label="Clear response" title="Clear response"><span class="ic" data-ic="trash"></span></button>
+                  <button class="icon-btn copy-btn" id="copy-resp" aria-label="Copy response"><span class="ic" data-ic="copy"></span></button>
+                </div>
+                <div id="resp-subtabs" class="subtabs small" role="tablist">
+                  <button class="subtab" data-rsub="body" aria-pressed="true">Body</button>
+                  <button class="subtab" data-rsub="headers" aria-pressed="false">Headers</button>
+                </div>
+                <div id="resp-body"><pre id="resp-pre"></pre></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- WORKFLOWS VIEW -->
+          <div id="view-workflows" class="view" hidden>
+            <div class="wf-head">
+              <div>
+                <h2>Checkout flow</h2>
+                <p class="muted">5 steps. The mock decides the result so you can see both endings.</p>
+              </div>
+              <span class="grow"></span>
+              <span id="step-combo" class="step-combo" hidden aria-live="polite"><small>STEP COMBO</small><b id="step-combo-n">×1</b></span>
+              <span id="green-streak" class="green-streak" hidden title="Consecutive fully passing runs"><span class="ic" data-ic="check"></span> Green streak <b id="green-streak-n">0</b></span>
+              <button id="run-pass-btn" class="btn primary"><span class="ic" data-ic="play"></span> Run (force pass)</button>
+              <button id="run-fail-btn" class="btn danger"><span class="ic" data-ic="play"></span> Run (force fail)</button>
+              <button id="run-stop" class="btn danger" disabled><span class="ic" data-ic="square"></span> Stop</button>
+              <button id="run-reset" class="btn">Reset</button>
+            </div>
+            <div id="run-banner" class="run-banner" hidden></div>
+            <div id="steps"></div>
+          </div>
+
+          <!-- FIELD RULES VIEW -->
+          <div id="view-rules" class="view" hidden>
+            <div class="wf-head">
+              <div>
+                <h2>Resource: Pet</h2>
+                <p class="muted">Field rules. Tick Required or Nullable.</p>
+              </div>
+            </div>
+            <div class="rules" id="rules"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- footer bar: toast triggers + hints -->
+      <div id="footer">
+        <span class="muted">Toasts:</span>
+        <button class="chip-btn" data-toast="success">Success</button>
+        <button class="chip-btn" data-toast="error">Error</button>
+        <button class="chip-btn" data-toast="info">Info</button>
+        <span class="sep"></span>
+        <span class="muted">Source Sync:</span>
+        <button class="chip-btn" id="sync-push">Push arrives</button>
+        <button class="chip-btn" id="sync-conflict">Conflict</button>
+        <button class="chip-btn" id="sync-resolve">Resolve</button>
+        <span class="muted">Ready</span>
+        <button class="chip-btn" id="ready-down" aria-label="Readiness down">&minus;</button>
+        <button class="chip-btn" id="ready-up" aria-label="Readiness up">+</button>
+        <span class="sep"></span>
+        <button class="chip-btn" id="open-import">Import…</button>
+        <button class="chip-btn" id="open-welcome">Welcome</button>
+        <span class="grow"></span>
+        <span class="muted hint">Ctrl+K search · Ctrl+S save · Ctrl+Enter send</span>
+      </div>
+
+      <!-- overlays -->
+      <div id="palette" class="overlay" hidden>
+        <div id="palette-box" class="palette-box" role="dialog" aria-label="Search everywhere">
+          <div class="palette-field"><span class="ic" data-ic="search"></span><input id="palette-input" class="fxin" placeholder="Search endpoints, folders and actions" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>
+          <div id="palette-list" role="listbox"></div>
+        </div>
+      </div>
+      <div id="dialog" class="overlay" hidden>
+        <div id="dialog-box" class="dialog-box" role="dialog" aria-label="Variables">
+          <div class="dialog-head"><b>Variables</b><span class="muted">Project and environment values</span><span class="grow"></span><button id="dialog-x" class="icon-btn" aria-label="Close dialog"><span class="ic" data-ic="x"></span></button></div>
+          <div id="vars-list"></div>
+          <div class="dialog-foot"><button id="dialog-close" class="btn">Close</button></div>
+        </div>
+      </div>
+      <div id="import" class="overlay" hidden>
+        <div id="import-box" class="dialog-box" role="dialog" aria-label="Import">
+          <div class="dialog-head"><b>Import</b><span class="muted">Postman collection or OpenAPI file</span><span class="grow"></span><button id="import-x" class="icon-btn" aria-label="Close import"><span class="ic" data-ic="x"></span></button></div>
+          <div id="dropzone" class="dropzone" tabindex="0"><span class="ic big" data-ic="upload"></span><b>Drop a file here</b><span class="muted">or <button class="link-btn" id="import-sim">simulate a drop</button> · <label class="link-btn">choose a file<input type="file" id="import-file" hidden></label></span></div>
+          <div id="import-progress" class="progress" hidden><i></i></div>
+          <div id="import-result" class="import-result" hidden></div>
+        </div>
+      </div>
+      <div id="welcome" class="overlay" hidden>
+        <div id="welcome-box" class="dialog-box welcome" role="dialog" aria-label="Welcome">
+          <h2>Welcome to Postboy</h2>
+          <p class="muted">Three things to try first.</p>
+          <ol><li>Open an endpoint in the sidebar and press <b>Send</b>.</li><li>Press <b>Ctrl K</b> to search everything.</li><li>Build a Workflow and run it end to end.</li></ol>
+          <div class="dialog-foot"><button id="welcome-go" class="btn primary">Let’s go</button></div>
+        </div>
+      </div>
+      <div id="login" class="overlay login" hidden>
+        <div id="login-card" class="login-card">
+          <span class="brand">POSTBOY</span>
+          <h2>Sign in</h2>
+          <input class="small-input fxin" value="owner@postboy.dev" aria-label="Email">
+          <input class="small-input fxin" type="password" value="password" aria-label="Password">
+          <button id="login-go" class="btn primary">Sign in</button>
+        </div>
+      </div>
+      <div id="toasts" aria-live="polite"></div>
+    </div>
+  </div>
+
+  <!-- ============ SIDE PANEL: Replay + Notes ============ -->
+  <aside id="side">
+    <div class="side-tabs">
+      <button data-side="replay" aria-pressed="true">Replay</button>
+      <button data-side="notes" aria-pressed="false">Notes</button>
+      <button data-side="tune" aria-pressed="false">Tune it</button>
+      <span class="grow"></span>
+      <button id="side-collapse" aria-label="Collapse side panel" title="Collapse">&raquo;</button>
+    </div>
+    <div id="side-replay" class="side-body"></div>
+    <div id="side-notes" class="side-body" hidden></div>
+    <div id="side-tune" class="side-body" hidden></div>
+  </aside>
+  <button id="side-open" hidden aria-label="Open side panel">&laquo; Replay / Notes</button>
+</div>
+
+<script src="fx.js"></script>
+<script src="sound.js"></script>
+<script src="effects.js"></script>
+<script src="effects2.js"></script>
+<script src="app.js"></script>
+<script src="app2.js"></script>
+</body>
+</html>
