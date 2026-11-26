@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { toast } from 'sonner'
@@ -7,7 +7,10 @@ import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
 import { useUIStore } from '@/lib/store'
-import { mockUser, mockExamples, mockEndpoints, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
+import { useExecutionStore } from '@/stores/executionStore'
+import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
+import { mockUser, mockExamples, mockEndpoints, mockResources, mockDTO, syncedProjectIntegrationsHandler } from '@/test/handlers'
+import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { ExampleManager } from './ExampleManager'
 
 const API = 'http://localhost:8000/api'
@@ -15,6 +18,29 @@ const endpointId = mockEndpoints[0].id
 const projectId = mockEndpoints[0].project_id
 
 const tab = { type: 'endpoint' as const, id: endpointId, endpointId, projectId }
+
+const lastRequest: ExecutionRequest = {
+  method: 'POST',
+  url: 'https://api.example.com/users',
+  headers: { Authorization: 'Bearer secret-token', Accept: 'application/json' },
+  body: '{"name":"Ada"}',
+}
+const lastResponse: ExecutionResponse = {
+  status: 201,
+  statusText: 'Created',
+  headers: { 'Content-Type': 'application/json' },
+  body: '{"id":"01Jsaved","name":"Ada"}',
+  durationMs: 42,
+}
+
+/** Seed a tab's Send the way `useExecuteRequest` does: a response and its executed request. */
+function seedLastResponse(tabId = endpointId, request: ExecutionRequest | null = lastRequest) {
+  useExecutionStore.setState({
+    tabs: {
+      [tabId]: { status: 'success', response: lastResponse, error: null, lastExecutedRequest: request },
+    },
+  })
+}
 
 function renderManager() {
   return renderWithProviders(<ExampleManager tab={tab} />)
@@ -40,6 +66,7 @@ describe('ExampleManager', () => {
       // A save finishing late in an earlier test of this worker can leave 'saved' behind.
       saveStatus: {},
     })
+    useExecutionStore.setState({ tabs: {} })
     localStorage.setItem(
       'auth-storage',
       JSON.stringify({ state: { token: 'valid-token', user: mockUser } }),
@@ -167,6 +194,205 @@ describe('ExampleManager', () => {
     await user.click(screen.getByRole('button', { name: 'Add example' }))
 
     expect(screen.getByRole('heading', { name: 'New Example' })).toBeInTheDocument()
+  })
+
+  it('offers Save last response in the empty state when the tab has a response', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+    )
+    seedLastResponse()
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    expect(screen.getByRole('button', { name: 'Add example' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save last response' })).toHaveAttribute(
+      'title',
+      'Save the response this tab last received as an example',
+    )
+  })
+
+  it('hides Save last response when the tab has no response', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+    )
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    expect(screen.getByRole('button', { name: 'Add example' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save last response' })).not.toBeInTheDocument()
+
+    // The gate is live: a Send recorded in the same tab makes the empty state offer it.
+    act(() => seedLastResponse())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save last response' })).toBeInTheDocument(),
+    )
+  })
+
+  it('hides Save last response on a tab with a response but no sent request', async () => {
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+    )
+    // An Example tab holds a seeded response with no request of its own.
+    seedLastResponse(endpointId, null)
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    expect(screen.getByRole('button', { name: 'Add example' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save last response' })).not.toBeInTheDocument()
+
+    // The request half of the gate is live too: recording one reveals the button.
+    act(() => seedLastResponse())
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save last response' })).toBeInTheDocument(),
+    )
+  })
+
+  it('hides Save last response on a non-endpoint tab even when its tab id has a sent response', async () => {
+    const historyTab = { type: 'history' as const, id: 'history-tab', endpointId, projectId }
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+    )
+    seedLastResponse(historyTab.id)
+    seedLastResponse(endpointId)
+    const { unmount } = renderWithProviders(<ExampleManager tab={historyTab} />)
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    expect(screen.getByRole('button', { name: 'Add example' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save last response' })).not.toBeInTheDocument()
+
+    // The same store state on an endpoint tab does offer it — the type gate, not the data, hides it.
+    unmount()
+    renderManager()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save last response' })).toBeInTheDocument(),
+    )
+  })
+
+  it('Save last response saves the last response as an example', async () => {
+    const user = userEvent.setup()
+    const capturedBodies: Record<string, unknown>[] = []
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...mockExamples[0], id: 'new-example', name: 'Last run' } }, { status: 201 })
+      }),
+    )
+    seedLastResponse()
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Save last response' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Example name'), 'Last run')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(capturedBodies).toHaveLength(1))
+    expect(capturedBodies[0]).toMatchObject({
+      name: 'Last run',
+      response_status_code: 201,
+      response_body: { id: '01Jsaved', name: 'Ada' },
+      request_url: 'https://api.example.com/users',
+      request_headers: { Authorization: '[redacted]', Accept: 'application/json' },
+    })
+    expect(JSON.stringify(capturedBodies[0])).not.toContain('secret-token')
+  })
+
+  it('masks a query-param API key through the empty-state Save last response dialog', async () => {
+    const user = userEvent.setup()
+    const capturedBodies: Record<string, unknown>[] = []
+    server.use(
+      http.get(`${API}/projects/:projectId/endpoints`, () =>
+        HttpResponse.json({
+          data: [{
+            ...mockEndpoints[0],
+            auth_type: 'api_key' as const,
+            auth_config: { type: 'api_key' as const, keyLocation: 'query' as const, keyParamName: 'api_key' },
+          }],
+        }),
+      ),
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...mockExamples[0], id: 'new-example', name: 'Key mask' } }, { status: 201 })
+      }),
+    )
+    // A cURL import records the request without credential keys, so the modal falls back to
+    // the endpoint's auth keys — the prop ExampleManager passes from `authInjectionKeys`.
+    useExecutionStore.setState({
+      tabs: {
+        [endpointId]: {
+          status: 'success',
+          response: lastResponse,
+          error: null,
+          lastExecutedRequest: {
+            method: 'GET',
+            url: 'https://api.example.com/users?api_key=secret-query-key&page=2',
+            headers: {},
+            body: null,
+          },
+        },
+      },
+    })
+    renderManager()
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Save last response' }))
+    await user.type(screen.getByLabelText('Example name'), 'Key mask')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(capturedBodies).toHaveLength(1))
+    expect(capturedBodies[0].request_url).toBe('https://api.example.com/users?api_key=[redacted]&page=2')
+    expect(JSON.stringify(capturedBodies[0])).not.toContain('secret-query-key')
+  })
+
+  it('sends the tab\'s contract snapshot through the empty-state Save last response dialog', async () => {
+    const user = userEvent.setup()
+    const capturedBodies: Record<string, unknown>[] = []
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/dto`, () => HttpResponse.json({ data: mockDTO })),
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: [] })),
+      http.post(`${API}/endpoints/:endpointId/examples`, async ({ request }) => {
+        capturedBodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...mockExamples[0], id: 'new-example', name: 'With contract' } }, { status: 201 })
+      }),
+    )
+    seedLastResponse()
+    const { queryClient } = renderManager()
+    await waitFor(() =>
+      expect(queryClient.getQueryData(dtoQueryKey(endpointId))).toBeDefined(),
+    )
+    await waitFor(() => expect(screen.getByText('No examples')).toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: 'Save last response' }))
+    await user.type(screen.getByLabelText('Example name'), 'With contract')
+    await user.click(screen.getByRole('button', { name: 'Save example' }))
+
+    await waitFor(() => expect(capturedBodies).toHaveLength(1))
+    expect(capturedBodies[0].contract_snapshot).toEqual({
+      dto: [{ name: 'email', type: 'string' }, { name: 'role', type: 'enum' }],
+      resource: null,
+      response: null,
+    })
+  })
+
+  it('does not offer Save last response once examples exist', async () => {
+    let examples = mockExamples
+    server.use(
+      http.get(`${API}/endpoints/:endpointId/examples`, () => HttpResponse.json({ data: examples })),
+    )
+    seedLastResponse()
+    const { queryClient } = renderManager()
+    await waitForExamples()
+
+    expect(screen.queryByRole('button', { name: 'Save last response' })).not.toBeInTheDocument()
+
+    // The button belongs to the empty state only: once the list empties it appears.
+    examples = []
+    await queryClient.invalidateQueries({ queryKey: ['examples', endpointId] })
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save last response' })).toBeInTheDocument(),
+    )
   })
 
   // ── Error state ──────────────────────────────────────────────────────────────

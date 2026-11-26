@@ -1,10 +1,14 @@
 import { useState } from 'react'
-import { AlertTriangle, BookOpen, Lock, Plus, Sparkles, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
+import { AlertTriangle, BookOpen, BookmarkPlus, Lock, Plus, Sparkles, X, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
+import { authInjectionKeys } from '@/lib/authInjector'
+import { useInheritedAuth } from '@/hooks/useInheritedAuth'
+import { SaveAsExampleModal } from '@/features/request/components/SaveAsExampleModal'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
 import { useCreateExample, useDeleteExample } from '@/features/examples/queries/useExampleMutations'
 import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
@@ -18,7 +22,7 @@ import { methodColorClass, formatTimestamp } from '@/components/journal/journalU
 import { JsonBlock } from '@/components/ReadableJson'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
-import type { EndpointExample } from '@/types/example'
+import type { EndpointExample, ExampleContractSnapshot } from '@/types/example'
 
 interface ExampleManagerProps {
   tab: WorkspaceTab
@@ -76,8 +80,27 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
     : null
   const { data: extraFields } = useFieldListForEndpoint(linkedResource ? endpoint?.id : null)
   const currentResponse = linkedResource ? responseSnapshotOf(endpoint, extraFields) : null
+  const contractSnapshot: ExampleContractSnapshot = {
+    dto: currentDtoFields,
+    resource: currentResourceFields,
+    response: currentResponse,
+  }
+
+  // Only an endpoint tab that has actually sent and got a response can save its last response.
+  // Example tabs hold a seeded response with no request; History tabs use the prefill path.
+  const hasLastResponse = useExecutionStore((s) =>
+    tab.type === 'endpoint' && !!s.tabs[tab.id]?.response && !!s.tabs[tab.id]?.lastExecutedRequest,
+  )
+  const inherited = useInheritedAuth(tab.projectId, endpoint?.id)
+  const credentialKeys = authInjectionKeys(
+    endpoint?.auth_type,
+    endpoint?.auth_config,
+    inherited.authType,
+    inherited.authConfig,
+  )
 
   const [modalOpen, setModalOpen] = useState(false)
+  const [saveLastOpen, setSaveLastOpen] = useState(false)
   const [editingExample, setEditingExample] = useState<EndpointExample | undefined>(undefined)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [selectedExampleId, setSelectedExampleId] = useState<string | null>(null)
@@ -189,15 +212,29 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
           <div className="flex flex-col items-center gap-2 py-6 px-3 text-center">
             <BookOpen size={20} className="text-muted-foreground" />
             <p className="text-xs text-muted-foreground">No examples</p>
-            <Button
-              size="sm"
-              className="h-7 px-3 text-xs mt-1"
-              title="Save a request/response pair here to document expected behavior and reuse it as a regression reference."
-              onClick={handleNew}
-            >
-              <Plus size={11} className="mr-1.5" />
-              Add example
-            </Button>
+            <div className="flex items-center gap-2 mt-1">
+              <Button
+                size="sm"
+                className="h-7 px-3 text-xs"
+                title="Save a request/response pair here to document expected behavior and reuse it as a regression reference."
+                onClick={handleNew}
+              >
+                <Plus size={11} className="mr-1.5" />
+                Add example
+              </Button>
+              {hasLastResponse && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="h-7 px-3 text-xs"
+                  title="Save the response this tab last received as an example"
+                  onClick={() => setSaveLastOpen(true)}
+                >
+                  <BookmarkPlus size={11} className="mr-1.5" />
+                  Save last response
+                </Button>
+              )}
+            </div>
           </div>
         )}
 
@@ -408,6 +445,14 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
         open={modalOpen}
         onOpenChange={setModalOpen}
         onSaved={handleSaved}
+      />
+      <SaveAsExampleModal
+        open={saveLastOpen}
+        onClose={() => setSaveLastOpen(false)}
+        endpointId={tab.endpointId}
+        tabId={tab.id}
+        contractSnapshot={contractSnapshot}
+        credentialKeys={credentialKeys}
       />
     </div>
   )
