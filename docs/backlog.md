@@ -17,9 +17,17 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 
 **Promoted: every proposal a review, re-review or docs note made.** Their entries below now say ⚑ promoted 2026-11-25; their rows are in `priorities.md` (rows 56–64 unchanged, new rows from 73). The ones that lived only inside a shipped item's status got their own ID here:
 - `LOGIN-STAGE-MOTION-blink`: the Sharingan blink as a sign-in reaction (from the review of slice f; see `LOGIN-STAGE-MOTION`). P3, S.
-- `UX-workflow-run-as-one-run-per-area`: the one-run **Run as** pick applies only to steps in that login's area (see `UX-workflow-run-as-for-one-run`). P3, S.
-- `UX-422-mark-urlencoded-and-step-rows`: a 422 marks Urlencoded and Workflow step body rows too, reusing `lib/bodyErrorPaths.ts` (see `UX-422-mark-body-rows`). P3, S.
-- `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S.
+- `UX-workflow-run-as-one-run-per-area`: the one-run **Run as** pick applies only to steps in that login's area (see `UX-workflow-run-as-for-one-run`). P3, S. **SHIPPED 2026-11-26** (`01a3412b`).
+- `UX-422-mark-urlencoded-and-step-rows`: a 422 marks Urlencoded and Workflow step body rows too, reusing `lib/bodyErrorPaths.ts` (see `UX-422-mark-body-rows`). P3, S. **SHIPPED 2026-11-26** (`537ce5e1`).
+- `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S. **SHIPPED 2026-11-26** (`43205b82`).
+
+**Proposed 2026-11-26** (from the reviews of the items shipped that night; not promoted, not in `priorities.md`):
+- `UX-workflow-step-auth-no-value-marker`: give Workflow step auth fields the same **No value** marker and **Add my value** the Auth tab has (follows `UX-workflow-shared-literal-token`). P3, S.
+- `UX-login-step-count-skip-deleted-workflows`: a login's step count leaves out steps of Workflows deleted in the last day. P3, XS.
+- `UX-warn-unsaved-secret-drafts`: warn on reload or logout when an unsaved endpoint draft holds a typed secret, because restored drafts blank secrets. P3, S.
+- `DEFAULT-LOGIN-DEVICE-NAME`: the official Postboy API project's Default login prefills a `device_name` extra field, so its tokens get a recognisable name. P3, XS (low priority).
+- `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S.
+- `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S.
 - `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S.
 - `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS.
 - `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S.
@@ -1527,11 +1535,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of the import feedback, Postman word map and response tools slices
 
 ### UX-import-reimport-variable-count The Variables count after a re-import counts rows that already existed
+**✅ SHIPPED 2026-11-26** (`cb0d9d68`): the done screen counts only variables the import created.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-import-feedback-gaps`. **Level:** P3. **Size:** S.
 **Problem:** after re-importing into an existing project, the "Variables 7" count includes environment rows the project already had, although nothing new is added for them.
 **Recommended shape:** count only the variables the import will actually add.
 
 ### UX-postman-map-in-app-link Link the Coming from Postman page from inside the app
+**✅ SHIPPED 2026-11-26** (`3f403a13`): shipped as an in-app dialog from the account menu's **Coming from Postman**, not a docs link.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-terminology-map`. **Level:** P3. **Size:** S.
 **Problem:** the word map is a handbook page only; nothing in the app points to it. The link from the import done screen that this item dropped would come back with it.
 **Recommended shape:** a link from the Shortcuts dialog footer or a Help menu, once the app can open a docs page.
@@ -1559,11 +1569,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** mask them on export unless Include credentials is on, or clean the stored examples once.
 
 ### UX-examples-empty-save-current The Examples empty state can save the tab's last response
+**✅ SHIPPED 2026-11-26** (`c5b10ea3`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-empty-workspace`. **Level:** P3. **Size:** S.
 **Problem:** the empty Examples tab offers only **Add example**, which opens the blank form, even when the tab has a response to keep.
 **Recommended shape:** also offer saving the tab's last response through the existing prefilled Save as Example flow.
 
 ### UX-endpoint-selection-escape Escape clears the endpoint selection
+**✅ SHIPPED 2026-11-26** (`73c33f2d`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
 **Problem:** a picked set of endpoints can only be cleared with the bar's **Clear selection** button.
 **Recommended shape:** Escape in the sidebar tree clears the selection.
@@ -1639,6 +1651,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-19): found by the Opus review of UX-contract-save-wrapped-list
 
 ### UX-contract-link-existing-list-shape Linking an existing Resource to a list response should default to List inside data
+**✅ SHIPPED 2026-11-26** (`40a954f5`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P2. **Size:** S.
 **Problem:** when the user links a Resource that already exists from the endpoint's Resource picker on a response that is a list, the shape stays Object, so the Contract view and the drift checks read the wrong shape until the user changes it by hand.
 **Recommended shape:** on a list response, default the shape to List, inside `data`, as Save as Resource now does.
@@ -1649,6 +1662,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** create the item Resource and set the shape to Paginated, with `links` and `meta` known.
 
 ### UX-shared-auth-variable-only-author-has Tell teammates when an endpoint's auth uses a variable only its author defined
+**✅ SHIPPED 2026-11-26** (`3b59f085`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-pasted-token-warning`. **Level:** P2. **Size:** S.
 **Problem:** **Move to my variable** saves the token as the mover's own override, so the shared endpoint now sends `{{bearer_token}}` and a teammate who has not defined that variable gets a silent 401.
 **Recommended shape:** when an endpoint's auth uses a variable only the author (or no one) has a value for, say so for the other members, so a moved token never becomes a silent 401.
@@ -1671,6 +1685,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** endpoint tabs survive a reload but Workflow tabs don't. **Shape:** a saved Workflow has a real id and its address already opens it: restore those tabs and drop any whose Workflow was deleted. Unsaved new Workflows (temporary ids) stay excluded.
 
 ### UX-no-leave-prompt-for-endpoint-drafts No browser "Leave site?" prompt when only endpoint tabs are unsaved
+**✅ SHIPPED 2026-11-26** (`0028b87a`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-restore-tabs-after-reload`. **Level:** P2. **Size:** S.
 **Pain:** unsaved endpoint edits now survive a reload, so the browser's prompt is friction a Postman user doesn't get. **Shape:** warn on reload only when a Workflow tab is unsaved, as the logout prompt does.
 
@@ -1687,6 +1702,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** the Postboy API project's login link and the sync endpoint's `Bearer {{syncCode}}` are set only when an admin reruns `php artisan postboy:official-project` by hand after the first deploy push. **Shape:** run the command in the deploy step after the push. This changes CI, so the owner decides.
 
 ### DEFAULT-LOGIN-EXTRA-FIELDS Extra fixed body fields for a project's Default login
+**✅ SHIPPED 2026-11-26** (`d41eaee4`): on every login, not only the Default login.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
 **Pain:** the Default login sends only a username and password, so a login route that also needs a fixed field (such as `device_name`) can't be used. **Shape:** let the login step send extra fixed body fields.
 

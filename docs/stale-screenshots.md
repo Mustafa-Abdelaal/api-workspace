@@ -6,6 +6,8 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
+| any shot of an endpoint's **Auth** tab whose Bearer token or Basic password is a `{{variable}}` the viewer has no value for | `visual-guide-endpoints-and-contract.md` | the field now shows an amber **No value** marker and an **Add my value** button | `3b59f085` |
+| the login automation shot (an open **Log in automatically** section) | `visual-guide-project-management.md` | the open section has one more block, **Extra body fields**, with **Add field** | `d41eaee4` |
 | any shot of the **Integrations** tab with a pushed integration | `visual-guide-project-management.md` | an amber line under the integration now counts what the last push is missing | `c3690145` |
 | any shot of a synced endpoint's **Examples** list | `visual-guide-endpoints-and-contract.md`, `visual-guide-project-management.md` | a documented 401, 404 or 422 now adds **From contract · unauthenticated**, **From contract · not found** or **From contract · validation error** beside **From contract** | SYNC-ERROR-EXAMPLES (2026-11-25, `3af15a8a`) |
 | any shot of the **Postboy API** project's Variables tab, Default Auth or endpoint Form rows | any guide that shows the official project | the project now has empty `email`, `password` and `syncCode` variables, a login Default Auth, and example values in every field | POSTBOY-API-PROJECT b (2026-11-25, `fab0d6f7`) |
