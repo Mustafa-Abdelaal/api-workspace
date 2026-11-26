@@ -1318,7 +1318,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-settings-save-feedback | P2 | S | Both | Default Auth, Headers "+", Overview and Base URL save with no confirmation. **Shipped 2026-10-24.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-url-enter-no-send | P3 | S | Power | Enter in the URL field doesn't send (Postman habit). **SHIPPED 2026-11-12.** | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-scratchpad-no-base-url-chip | P3 | S | Beginner | "No base URL" chip beside an absolute URL and in the Scratchpad. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
-| UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. **First half SHIPPED 2026-11-14** (the **From <name>** marker); **the called URL SHIPPED 2026-11-15** (`bd9a439e`, `UX-env-switch-stale-response-b` below); the **No Environment** marker moved to `UX-env-switch-stale-response-c`. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
+| UX-env-switch-stale-response | P3 | S | Both | Old response unmarked after an environment switch; the called URL isn't shown. **First half SHIPPED 2026-11-14** (the **From <name>** marker); **the called URL SHIPPED 2026-11-15** (`bd9a439e`, `UX-env-switch-stale-response-b` below); the **No Environment** marker moved to `UX-env-switch-stale-response-c` and **SHIPPED 2026-11-26** (`97e3f495`). | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-workflow-blank-copy | P3 | S | Beginner | Blank workflow placeholders read race-only; new step not scrolled to; endpoint extract rules not offered. **Shipped 2026-11-14:** neutral name and description hints; **Add step** scrolls to the new step and puts the cursor in its endpoint search; a picked endpoint's saved extract rules fill the step's Extract rows when it has none. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-project-create-side-effects | P3 | S | Beginner | New project switches the workspace and adds unannounced environments. | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
 | UX-viewonly-contract-nudge | P3 | S | QA | "Save as Resource" nudge shown to members who can't edit. **SHIPPED 2026-11-12.** (already hidden when the member can't edit) | [report](audits/2026-10-22-ux-audit-tasks-core/findings.md) |
@@ -1608,13 +1608,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Brief.** Its own slice because it changes how credentials are stored. File: `frontend/src/hooks/useExecuteRequest.ts` (`redactSharedRequest(request, credentialKeys).url`). Test: a Send with a Secret variable in the URL stores `[redacted]` in its History row; a value shorter than 6 characters stays visible, as elsewhere.
 
 ### UX-import-shortcut-ctrl-o Ctrl/⌘+O opens Import, like Postman
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 57. **Found:** by the shortcut-list slice (`UX-postman-shortcut-map`). **Level:** P2. **Size:** S.
+**Status:** ✅ SHIPPED 2026-11-26 (`c289f7e1`). ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 57. **Found:** by the shortcut-list slice (`UX-postman-shortcut-map`). **Level:** P2. **Size:** S.
 **Problem:** Postman's `Ctrl/⌘+O` opens its full Import. Postboy has no key for Import, so the shortcut list's Import cell in the **In Postman** column is empty on purpose.
 **Recommended shape:** `Ctrl/⌘+O` opens the Import dialog (the top bar's **Import Postman / OpenAPI**), the same on web and desktop; the shortcut list and the README table gain the row.
 **Brief.** Files: `pages/WorkspacePage.tsx` (the key handler), `components/ShortcutsDialog.tsx`. Trap: in a browser `Ctrl+O` is Open file; check that the page can take it (owner preference 6, 15: decide from big-app precedent).
 
 ### UX-env-switch-stale-response-c Mark a response sent in an environment when No Environment is selected
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 58. **Found:** the split-off half of `UX-env-switch-stale-response-b`. **Level:** P3. **Size:** S.
+**Status:** ✅ SHIPPED 2026-11-26 (`97e3f495`). ⚑ promoted 2026-11-25 (owner promoted every review proposal); proposed 2026-11-15; ranked in `priorities.md` row 58. **Found:** the split-off half of `UX-env-switch-stale-response-b`. **Level:** P3. **Size:** S.
 **Problem:** a response sent in Local stays unmarked after the user switches to **No Environment**, because the **From <name>** marker needs a selected environment to compare against, and the code can't tell "nothing selected" from "the environment list is still loading".
 **Recommended shape:** show the marker once the environment list has loaded and the selection is empty, with the tooltip "Sent with Local; no environment is selected now", and no marker while the list loads.
 **Brief.** Files: `frontend/src/components/response/ResponseViewer.tsx`, `frontend/src/stores/executionStore.ts`. Tests: a response sent in Local shows the marker after switching to no environment, and none while the list loads.
@@ -1812,3 +1812,7 @@ Not promoted: each waits for the owner.
 ### OFFICIAL-WORKFLOW-DEMO-CLEANUP Connect a backend leaves no demo project behind
 **Status:** proposed 2026-11-26. **Found:** by the Opus review of `OFFICIAL-PROJECT-STARTER-WORKFLOWS`. **Level:** P3. **Size:** S.
 **Pain:** every run of the official project's **Connect a backend** Workflow leaves a "My backend (demo)" project in the member's sidebar. **Shape:** add a last step that deletes it, or say in the Workflow's description that the demo project stays.
+
+### UX-shortcuts-caps-lock Letter shortcuts also work with Caps Lock on
+**Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-import-shortcut-ctrl-o`. **Level:** P3. **Size:** S.
+**Pain:** with Caps Lock on, `Ctrl+K`, `Ctrl+L`, `Ctrl+O` and `Ctrl+E` do nothing in Postboy and the browser's own action runs instead, because the key check matches only the lower-case letter. **Shape:** match the physical key (`e.code`) or the lower-cased key for every letter shortcut without Shift (first seen at `frontend/src/pages/WorkspacePage.tsx`, the key handler).

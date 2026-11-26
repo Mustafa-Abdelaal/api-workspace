@@ -3,6 +3,10 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-26 (night run docs writer, 20261125-205726, second pass): NOT advanced, still a3217fd, for the same reason. This
+     pass wrote the README, handbook (user-guide auth-accounts, endpoints), backlog, priorities, features and feedback edits
+     for eda397d2 (SAKUGA-FX b4), c289f7e1 (UX-import-shortcut-ctrl-o) and 97e3f495 (UX-env-switch-stale-response-c); no
+     guide image shows the field-rule tick, the theme effect, the shortcut list or the No Environment marker. -->
 <!-- 2026-11-26 (night run docs writer, 20261125-205726): NOT advanced, still a3217fd, for the same reason. This pass wrote
      the README, handbook (user-guide auth-accounts, history, project-management, scenario-suite and visual-guide-history
      prose; technical history), backlog, priorities, features and feedback edits for b528c7d9 (SAKUGA-FX b1, no visible
