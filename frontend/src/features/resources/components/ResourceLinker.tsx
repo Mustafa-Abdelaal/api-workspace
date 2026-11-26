@@ -37,6 +37,9 @@ interface ResourceLinkerProps {
   canEditResources?: boolean
   /** Switch the workspace to the Examples view for this endpoint; rendered only when given. */
   onOpenExamples?: () => void
+  /** A list response's shape, computed by the caller: spread into the link so the Resource and
+   *  its List shape save together. `null`/omitted leaves any hand-set shape untouched. */
+  listShape?: { response_shape: 'list'; response_wrapped: boolean } | null
 }
 
 export function ResourceLinker({
@@ -45,6 +48,7 @@ export function ResourceLinker({
   canEdit,
   canEditResources = canEdit,
   onOpenExamples,
+  listShape,
 }: ResourceLinkerProps) {
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showUnlinkAlert, setShowUnlinkAlert] = useState(false)
@@ -63,7 +67,7 @@ export function ResourceLinker({
       setShowCreateModal(true)
       return
     }
-    linkResource.mutate({ endpointId: endpoint.id, resourceId: value })
+    linkResource.mutate({ endpointId: endpoint.id, resourceId: value, ...(listShape ?? {}) })
   }
 
   function handleUnlink() {
@@ -72,7 +76,7 @@ export function ResourceLinker({
   }
 
   function handleCreated(resource: Resource) {
-    linkResource.mutate({ endpointId: endpoint.id, resourceId: resource.id })
+    linkResource.mutate({ endpointId: endpoint.id, resourceId: resource.id, ...(listShape ?? {}) })
   }
 
   return (

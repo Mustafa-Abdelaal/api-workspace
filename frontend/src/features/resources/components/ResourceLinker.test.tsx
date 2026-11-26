@@ -1,12 +1,28 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { mockUser, mockEndpoints, mockResources, syncedProjectIntegrationsHandler } from '@/test/handlers'
+import { mockUser, mockEndpoints, mockResources, mockCreatedResourceId, syncedProjectIntegrationsHandler } from '@/test/handlers'
 import { server } from '@/test/server'
 import { useUIStore } from '@/lib/store'
 import { ResourceLinker } from './ResourceLinker'
 import type { Endpoint } from '@/types/endpoint'
+
+const API = 'http://localhost:8000/api'
+
+/** Captures the PATCH body the linker's mutation sends, so a test can assert the linked shape. */
+function capturePatches() {
+  const bodies: Record<string, unknown>[] = []
+  server.use(
+    http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+      bodies.push((await request.json()) as Record<string, unknown>)
+      return HttpResponse.json({ data: { ...mockEndpoints[0] } })
+    }),
+  )
+  return bodies
+}
 
 const endpointNoResource: Endpoint = { ...mockEndpoints[0], resource_id: null }
 const endpointWithResource: Endpoint = {
@@ -124,5 +140,64 @@ describe('ResourceLinker', () => {
     renderLinker(endpointWithResource, false)
     expect(screen.getByText('UserResource')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /unlink/i })).not.toBeInTheDocument()
+  })
+
+  it('links an existing Resource as a list when given a list shape', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderWithProviders(
+      <ResourceLinker
+        endpoint={endpointNoResource}
+        resources={mockResources}
+        canEdit
+        listShape={{ response_shape: 'list', response_wrapped: true }}
+      />,
+    )
+    await user.click(screen.getByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({
+      resource_id: mockResources[0].id,
+      response_shape: 'list',
+      response_wrapped: true,
+    })
+  })
+
+  it('links only the Resource when no list shape is given', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderLinker(endpointNoResource)
+    await user.click(screen.getByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ resource_id: mockResources[0].id })
+    expect(bodies[0]).not.toHaveProperty('response_shape')
+    expect(bodies[0]).not.toHaveProperty('response_wrapped')
+  })
+
+  it('links a newly created Resource as a list when given a list shape', async () => {
+    const user = userEvent.setup()
+    const bodies = capturePatches()
+    renderWithProviders(
+      <ResourceLinker
+        endpoint={endpointNoResource}
+        resources={mockResources}
+        canEdit
+        listShape={{ response_shape: 'list', response_wrapped: true }}
+      />,
+    )
+    await user.click(screen.getByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'Create new…' }))
+    await user.type(await screen.findByLabelText('Resource name'), 'OrderResource')
+    await user.click(screen.getByRole('button', { name: 'Create' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({
+      resource_id: mockCreatedResourceId,
+      response_shape: 'list',
+      response_wrapped: true,
+    })
   })
 })

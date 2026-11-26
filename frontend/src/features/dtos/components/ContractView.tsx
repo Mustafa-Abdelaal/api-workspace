@@ -22,6 +22,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { useEndpointFieldComparison } from '@/hooks/useEndpointFieldComparison'
 import { isUnderData } from '@/lib/responseContract'
 import { parseJsonContainer } from '@/lib/readableJson'
+import { listResponseShape } from '@/lib/wrappedList'
 import type { Endpoint } from '@/types/endpoint'
 
 interface ContractViewProps {
@@ -73,6 +74,11 @@ export function ContractView({
   const responseHasJsonShape = useMemo(() => !!responseBody && parseJsonContainer(responseBody).ok, [responseBody])
   const hasSuccessResponse = !!response && response.status >= 200 && response.status < 300 && responseHasJsonShape
   const hasBody = !!body.trim()
+  // A list response links its Resource as a List in the same save (inside `data` for a {data:[…]} body).
+  const linkListShape = useMemo(
+    () => (hasSuccessResponse && responseBody ? listResponseShape(responseBody) : null),
+    [hasSuccessResponse, responseBody],
+  )
 
   const [generateOpen, setGenerateOpen] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
@@ -170,6 +176,7 @@ export function ContractView({
                   canEdit={canEdit}
                   canEditResources={canEditProject}
                   onOpenExamples={onOpenExamples}
+                  listShape={linkListShape}
                 />
                 {linkedResource && resourceFields && (
                   <span className="text-xs text-muted-foreground">

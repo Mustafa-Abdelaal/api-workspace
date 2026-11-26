@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -206,6 +207,60 @@ describe('ContractView', () => {
     renderContractView(bareEndpoint, true)
     await waitFor(() => expect(screen.getByRole('heading', { name: 'No contract yet' })).toBeInTheDocument())
     expect(screen.queryByRole('button', { name: 'View only' })).not.toBeInTheDocument()
+  })
+
+  it('links a Resource as a wrapped list after a {data:[…]} response', async () => {
+    const user = userEvent.setup()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...bareEndpoint, resource_id: mockResources[0].id } })
+      }),
+    )
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: {
+          status: 'success',
+          response: { status: 200, statusText: 'OK', headers: {}, body: '{"data":[{"id":1}]}', durationMs: 10 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderContractView(bareEndpoint)
+    await user.click(await screen.findByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ response_shape: 'list', response_wrapped: true })
+  })
+
+  it('links a Resource as a bare list after a top-level array response', async () => {
+    const user = userEvent.setup()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...bareEndpoint, resource_id: mockResources[0].id } })
+      }),
+    )
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: {
+          status: 'success',
+          response: { status: 200, statusText: 'OK', headers: {}, body: '[{"id":1}]', durationMs: 10 },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderContractView(bareEndpoint)
+    await user.click(await screen.findByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ response_shape: 'list', response_wrapped: false })
   })
 })
 
