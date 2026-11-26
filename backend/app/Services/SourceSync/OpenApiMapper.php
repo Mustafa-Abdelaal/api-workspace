@@ -29,8 +29,8 @@ final class OpenApiMapper
 
     private const MAX_RESOLVE_STEPS = 64;
 
-    /** The error responses read as "From contract" examples (ADR 038, 2026-11-25 amendment); every other 4xx/5xx is ignored. */
-    private const ERROR_STATUSES = [401, 404, 422];
+    /** The error responses read as "From contract" examples (ADR 038, 2026-11-25 and 2026-11-26 amendments); every other 4xx/5xx is ignored. */
+    private const ERROR_STATUSES = [401, 403, 404, 422];
 
     /** How deep an error response's schema is followed; deeper values are null, so a cycle stops. */
     private const MAX_SAMPLE_DEPTH = 5;
@@ -870,7 +870,7 @@ final class OpenApiMapper
     }
 
     /**
-     * The documented 401, 404 and 422 responses that have a JSON body, by status: the body's own
+     * The documented 401, 403, 404 and 422 responses that have a JSON body, by status: the body's own
      * `example` (or first `examples` entry), else one built from its schema. A response without
      * JSON content is left out, as there is nothing to show beyond its status.
      *

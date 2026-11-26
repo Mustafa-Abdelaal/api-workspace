@@ -9,8 +9,8 @@ use stdClass;
  * The read-only "From contract" examples of a synced endpoint (UX-sync-no-examples, ADR 038 §2),
  * built from the plan without touching the database or sending anything: the request with its
  * sample body, the success response with the linked Resource in its envelope (ADR 030 §1), the
- * documented 401 and 404 responses, and the 422 for a request that sends nothing: the document's
- * own, else Laravel's naming the required fields (ADR 038, 2026-11-25 amendment).
+ * documented 401, 403 and 404 responses, and the 422 for a request that sends nothing: the document's
+ * own, else Laravel's naming the required fields (ADR 038, 2026-11-25 and 2026-11-26 amendments).
  *
  * Each value is a field's example, then its default, then the generated sample (`SampleValue`), then its type's placeholder (`PlannedField::
  * $sample`), so a value the document gives always wins; a request body or success response the
@@ -21,6 +21,8 @@ final class ContractExamples
     public const NAME = 'From contract';
 
     public const UNAUTHENTICATED_NAME = 'From contract · unauthenticated';
+
+    public const FORBIDDEN_NAME = 'From contract · forbidden';
 
     public const NOT_FOUND_NAME = 'From contract · not found';
 
@@ -73,8 +75,8 @@ final class ContractExamples
             'response_body' => $endpoint->responseExample ?? $this->responseBody($endpoint),
         ]];
 
-        // The documented 401 and 404 responses (ADR 038, 2026-11-25 amendment), sent as the success request is.
-        foreach ([401 => self::UNAUTHENTICATED_NAME, 404 => self::NOT_FOUND_NAME] as $status => $name) {
+        // The documented 401, 403 and 404 responses (ADR 038, 2026-11-25 and 2026-11-26 amendments), sent as the success request is.
+        foreach ([401 => self::UNAUTHENTICATED_NAME, 403 => self::FORBIDDEN_NAME, 404 => self::NOT_FOUND_NAME] as $status => $name) {
             if (isset($endpoint->errorResponses[$status])) {
                 $examples[] = [
                     'name' => $name,

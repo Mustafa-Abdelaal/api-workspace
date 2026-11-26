@@ -44,7 +44,7 @@ final class PlannedEndpoint
         public readonly mixed $requestExample = null,
         /** The success response's own JSON `example` in the document; null when it gives none. */
         public readonly mixed $responseExample = null,
-        /** @var array<int, array{body: mixed, given: bool}> the documented 401, 404 and 422 responses with a JSON body, by status: the document's own `example` (`given`), else one built from the schema */
+        /** @var array<int, array{body: mixed, given: bool}> the documented 401, 403, 404 and 422 responses with a JSON body, by status: the document's own `example` (`given`), else one built from the schema */
         public readonly array $errorResponses = [],
     ) {}
 }

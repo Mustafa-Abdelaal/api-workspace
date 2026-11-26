@@ -814,7 +814,7 @@ class IntegrationSyncControllerTest extends TestCase
         $this->assertEquals(['name' => 'Jane', 'age' => 30, 'email' => 'user@example.com'], $this->plain($this->generatedExamples($store)['From contract']->request_body));
     }
 
-    public function test_documented_401_404_and_422_responses_become_from_contract_examples(): void
+    public function test_documented_401_403_404_and_422_responses_become_from_contract_examples(): void
     {
         $paths = $this->paths();
         $paths['/{tenant}/api/v1/customers/{customer}']['get']['responses'] += [
@@ -827,6 +827,7 @@ class IntegrationSyncControllerTest extends TestCase
         ];
         $paths['/{tenant}/api/v1/customers']['post']['responses'] += [
             '401' => ['description' => 'No body'],
+            '403' => ['description' => 'No body'],
             '422' => ['description' => '', 'content' => ['application/json' => ['examples' => ['taken' => ['value' => [
                 'message' => 'The name has already been taken.',
                 'errors' => ['name' => ['The name has already been taken.']],
@@ -839,19 +840,22 @@ class IntegrationSyncControllerTest extends TestCase
 
         $this->push(['spec' => $this->spec($paths, extra: ['components' => $components])])->assertStatus(200)->assertJsonPath('data.summary.added', 3);
 
-        // GET: the 401 from a shared response and the 404 built from its schema, after the success one,
-        // sent as it is; 403 and 500 are not read, and there is no request body to fail validation.
+        // GET: the 401 from a shared response, the 403 from its own example and the 404 built from its schema,
+        // after the success one, sent as it is; only 500 is not read, and there is no request body to fail validation.
         $show = $this->generatedExamples($this->endpoint('GET /{}/api/v1/customers/{}'));
         $this->assertSame(
-            ['From contract' => [200, 0], 'From contract · unauthenticated' => [401, 1], 'From contract · not found' => [404, 2]],
+            ['From contract' => [200, 0], 'From contract · unauthenticated' => [401, 1], 'From contract · forbidden' => [403, 2], 'From contract · not found' => [404, 3]],
             array_map(fn (EndpointExample $example) => [$example->response_status_code, $example->order], $show),
         );
         $unauthenticated = $show['From contract · unauthenticated'];
         $this->assertSame(['GET', '/{{tenant}}/api/v1/customers/:customer', null], [$unauthenticated->request_method, $unauthenticated->request_url, $unauthenticated->request_body]);
         $this->assertEquals(['message' => 'Unauthenticated.'], $this->plain($unauthenticated->response_body));
+        $forbidden = $show['From contract · forbidden'];
+        $this->assertSame(['GET', '/{{tenant}}/api/v1/customers/:customer', null], [$forbidden->request_method, $forbidden->request_url, $forbidden->request_body]);
+        $this->assertEquals(['message' => 'Forbidden.'], $this->plain($forbidden->response_body));
         $this->assertEquals(['message' => '', 'code' => 44], $this->plain($show['From contract · not found']->response_body));
 
-        // POST: the document's own 422 wins over the generated one; a 401 without a body adds nothing.
+        // POST: the document's own 422 wins over the generated one; a 401 or 403 without a body adds nothing.
         $store = $this->generatedExamples($this->endpoint('POST /{}/api/v1/customers'));
         $this->assertSame(['From contract', 'From contract · validation error'], array_keys($store));
         $this->assertEquals([
