@@ -61,8 +61,9 @@ final class OpenApiMapper
 
     /**
      * @param  list<list<string>>  $keptFolders  folder paths a login area targets: an endpoint under one never leaves it
+     * @param  array<string, list<string>>  $otherFolders  endpoint key => folder path before collapse, from the other shared contracts
      */
-    public function map(array $spec, array $keptFolders = []): ImportPlan
+    public function map(array $spec, array $keptFolders = [], array $otherFolders = []): ImportPlan
     {
         $this->resolver = new SpecResolver($spec);
         $this->reachable = [];
@@ -72,8 +73,11 @@ final class OpenApiMapper
         $operations = $this->operations($spec);
         $this->keys = array_fill_keys(array_column($operations, 'key'), true);
 
-        // Compute collapsed folder paths for all operations (UX-sync-folder-fragmentation)
-        $folders = FolderCollapse::paths(array_map($this->folderPath(...), $operations), $keptFolders);
+        // Compute collapsed folder paths for all operations (UX-sync-folder-fragmentation). A shared
+        // push also counts the other shared environments' stored contracts, so an endpoint doesn't flip
+        // folders between deploys (UX-sync-folder-counts-across-environments).
+        $own = array_map($this->folderPath(...), $operations);
+        $folders = FolderCollapse::paths([...$own, ...array_values(array_diff_key($otherFolders, $this->keys))], $keptFolders);
         foreach ($operations as $i => $operation) {
             $operations[$i]['folderPath'] = $folders[$i];
         }
@@ -121,6 +125,7 @@ final class OpenApiMapper
             resources: $resources,
             baseUrl: $this->baseUrl($server),
             serverVariables: $this->serverVariables,
+            folderSources: array_combine(array_column($operations, 'key'), $own),
         );
     }
 

@@ -166,7 +166,10 @@ class OpenApiImportService
         }
 
         try {
-            $result = $this->apply($project, $this->openApiMapper->map($dto->spec, $this->authAreaService->targetedFolderPaths($project)), $integration, $dto, $localOwner)
+            $otherFolders = $integration !== null && $localOwner === null
+                ? $this->integrationContractService->otherFolderPathsForImport($integration, $dto->environment)
+                : [];
+            $result = $this->apply($project, $this->openApiMapper->map($dto->spec, $this->authAreaService->targetedFolderPaths($project), $otherFolders), $integration, $dto, $localOwner)
                 ->forProject($project->id);
 
             if ($dto->dryRun) {

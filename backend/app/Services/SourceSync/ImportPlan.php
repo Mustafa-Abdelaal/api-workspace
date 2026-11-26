@@ -17,6 +17,8 @@ final class ImportPlan
         public readonly ?string $baseUrl,
         /** @var array<string, string> server variable name => default */
         public readonly array $serverVariables,
+        /** @var array<string, list<string>> endpoint key => folder path before collapse */
+        public readonly array $folderSources = [],
     ) {}
 
     /**
@@ -85,7 +87,7 @@ final class ImportPlan
     /**
      * The plan as a push source stores it (ADR 031 §2): per endpoint key its contract parts, its
      * `source_hash` and a comparison hash over only what the Contract view compares; per Resource key
-     * (inline responses included) its fields and their hash. Name, folder, auth and body are left out.
+     * (inline responses included) its fields and their hash. Name, auth and body are left out.
      *
      * @return array{endpoints: array<string, array<string, mixed>>, resources: array<string, array{hash: string, fields: list<array<string, mixed>>}>}
      */
@@ -116,6 +118,7 @@ final class ImportPlan
             $endpoints[$endpoint->key] = [
                 'hash' => $endpoint->hash,
                 'compare_hash' => self::compareHash($stored, $resourceKey === null ? [] : ($resources[$resourceKey]['fields'] ?? [])),
+                'folder' => $this->folderSources[$endpoint->key] ?? [],
                 ...$stored,
             ];
         }

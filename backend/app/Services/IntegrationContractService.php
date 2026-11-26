@@ -78,6 +78,38 @@ class IntegrationContractService extends BaseService
         return $keys;
     }
 
+    /** Import path: the folder path each endpoint has before collapse in the integration's **shared**
+     *  contracts other than the source's own (ADR 037 keeps a member's local push on its own
+     *  document), so a shared push counts the folders the other shared environments still hold and an
+     *  endpoint doesn't flip folders between deploys (UX-sync-folder-counts-across-environments). The
+     *  source's own contract is found by environment name; the first path per key wins, from the
+     *  contract with the smallest id; an endpoint stored before folders were kept has no `folder` and
+     *  is not counted.
+     *
+     *  @return array<string, list<string>> endpoint key => folder path before collapse */
+    public function otherFolderPathsForImport(ProjectIntegration $integration, ?string $environmentName): array
+    {
+        $paths = [];
+        $contracts = $this->otherSharedContracts($integration, null);
+        $contracts->load('environment');
+        foreach ($contracts->sortBy('id') as $contract) {
+            $own = $environmentName === null
+                ? $contract->environment_id === null
+                : ($contract->environment !== null && $contract->environment->name === $environmentName);
+            if ($own) {
+                continue;
+            }
+            foreach ($contract->contract['endpoints'] ?? [] as $key => $endpoint) {
+                if (! is_array($endpoint['folder'] ?? null)) {
+                    continue;
+                }
+                $paths[$key] ??= $endpoint['folder'];
+            }
+        }
+
+        return $paths;
+    }
+
     /** @return Collection<int, IntegrationContract> every shared contract of the integration but `$except` */
     private function otherSharedContracts(ProjectIntegration $integration, ?IntegrationContract $except): Collection
     {
