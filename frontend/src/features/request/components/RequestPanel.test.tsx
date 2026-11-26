@@ -2283,6 +2283,51 @@ describe('RequestPanel — contract samples on a synced endpoint', () => {
     expect(JSON.parse(saved!.body as string)).toEqual({ role: 'admin' })
   })
 
+  describe('an empty query parameter that has a contract sample', () => {
+    const ITEMS_URL = 'https://example.com/items'
+    const doc = { key: 'per_page', description: null, type: 'integer', required: true, enum_values: null, enum_labels: null, example: null, default_value: null, sample: '15' }
+    const items = { ...ep1, path: ITEMS_URL, auth_type: 'none' as const, auth_config: null, source: { key: 'GET /items', removed_at: null }, query_param_docs: [doc] }
+
+    function captureItemsSend() {
+      const sent: string[] = []
+      server.use(
+        syncedProjectIntegrationsHandler(),
+        http.get(`${API}/projects/:projectId/endpoints`, () => HttpResponse.json({ data: [items] })),
+        http.get(ITEMS_URL, ({ request }) => {
+          sent.push(request.url)
+          return HttpResponse.json({ ok: true })
+        }),
+      )
+      return sent
+    }
+
+    it('is sent with the sample from an endpoint tab, while the URL bar keeps it empty', async () => {
+      const sent = captureItemsSend()
+      useUIStore.setState({ requestDrafts: { [items.id]: { method: 'GET', url: `${ITEMS_URL}?per_page=`, headers: [], body: '' } } })
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel canEdit tab={tab(items)} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() => expect(sent).toEqual([`${ITEMS_URL}?per_page=15`]))
+      expect(useUIStore.getState().requestDrafts[items.id]?.url).toBe(`${ITEMS_URL}?per_page=`)
+    })
+
+    it('is sent as recorded from a History tab', async () => {
+      const sent = captureItemsSend()
+      const historyTab: WorkspaceTab = { type: 'history', id: 'history:entry-1', endpointId: items.id, projectId, historyEntryId: 'entry-1' }
+      useUIStore.setState({ requestDrafts: { [historyTab.id]: { method: 'GET', url: `${ITEMS_URL}?per_page=`, headers: [], body: '' } } })
+      const user = userEvent.setup()
+      renderWithProviders(<RequestPanel canEdit tab={historyTab} />)
+      await waitForEndpointLoaded()
+
+      await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+      await waitFor(() => expect(sent).toEqual([`${ITEMS_URL}?per_page=`]))
+    })
+  })
+
   it('seeds no DTO values of its own while the project\'s integrations are still loading', async () => {
     let releaseIntegrations: () => void = () => {}
     const integrationsReady = new Promise<void>((resolve) => { releaseIntegrations = resolve })

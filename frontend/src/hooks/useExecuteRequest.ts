@@ -15,6 +15,7 @@ import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, maskSentCred
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { originKeyOf, ownTokenAuth, replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
+import { fillQuerySamples } from '@/lib/querySamples'
 import type { AddressNote, HistoryAuthMode } from '@/lib/historySettings'
 import type { EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import { resolveJsonPath } from '@/lib/jsonPath'
@@ -107,6 +108,8 @@ interface UseExecuteRequestOptions {
    * different host makes this project's configured/inherited auth meaningless. */
   baseUrlDisabled?: boolean
   queryParams?: Array<{ key: string; value: string; enabled: boolean }> | null
+  /** An endpoint's contract samples by query key: an empty `key=` in the address is sent as `key=<sample>`; the draft keeps it empty. */
+  querySamples?: ReadonlyMap<string, string>
   /** Project the open tab belongs to. Falls back to the sidebar's globally selected project (e.g. scratchpad tabs with no fixed project). */
   projectId?: string | null
   /** A History tab's Send: the request goes out as the tab holds it, saved to `endpointId`'s History. By
@@ -143,6 +146,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectBaseUrl = '',
     baseUrlDisabled: baseUrlOff = false,
     queryParams,
+    querySamples,
     projectId,
     recorded,
   } = options
@@ -369,6 +373,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       const authQuery = settings.authOff ? [] : authInjectionKeys(settings.authType, settings.authConfig, projectDefaultAuthType, projectDefaultAuthConfig).query
       url = withoutReplacedQuery(url, authQuery).url
     }
+    url = fillQuerySamples(url, querySamples)
     if (settings.swap && !settings.baseUrlDisabled) {
       const baseTemplate = effectiveBaseUrlTemplate(projectBaseUrl, scopes)
       const base = baseTemplate ? interpolate(baseTemplate, scopes).trim() : ''
@@ -438,6 +443,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     projectDefaultAuthConfig,
     projectBaseUrl,
     queryParams,
+    querySamples,
     pathParams,
     isSecretKey,
   ])

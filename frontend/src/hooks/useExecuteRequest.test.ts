@@ -1265,6 +1265,25 @@ describe('useExecuteRequest', () => {
     expect(tab.lastExecutedRequest?.url).toBe(TEST_URL)
   })
 
+  it('sends an empty query parameter with its contract sample, and leaves the draft empty', async () => {
+    let capturedUrl: string | null = null
+    server.use(
+      http.get('https://api.example.com/items', ({ request }) => {
+        capturedUrl = request.url
+        return HttpResponse.json({})
+      }),
+    )
+    seedDraft({ url: 'https://api.example.com/items?per_page=' })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { projectBaseUrl: '', querySamples: new Map([['per_page', '15']]) }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    expect(capturedUrl).toBe('https://api.example.com/items?per_page=15')
+    expect(useUIStore.getState().requestDrafts[TAB_ID]?.url).toBe('https://api.example.com/items?per_page=')
+  })
+
   it('still sends a typed full URL when no Base URL is set', async () => {
     let called = false
     server.use(

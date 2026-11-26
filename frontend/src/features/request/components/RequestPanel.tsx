@@ -236,6 +236,13 @@ export function RequestPanel({
       : undefined),
     [isHistoryTab, endpoint?.auth_type, endpoint?.auth_config, historyAuth.sendAuth, historyAuth.environmentOrigins, sendsCurrent, environmentHosts, hostsSettled],
   )
+  // An endpoint tab's Send fills an empty query parameter with its contract sample; a History or Example tab
+  // sends its recorded address as it is.
+  const queryParamDocs = endpoint?.query_param_docs
+  const querySamples = useMemo(
+    () => isScratchCopy ? undefined : new Map((queryParamDocs ?? []).flatMap((doc) => doc.sample ? [[doc.key, doc.sample] as const] : [])),
+    [isScratchCopy, queryParamDocs],
+  )
   const { execute, cancel, isLoading, buildRequestPreview, previewAsRecorded, replacedByCurrentSettings, unresolvedVariables, sentEmptyVariables, credentialKeys, getNewOAuth2Token, loginHeldBack } = useExecuteRequest(tab.id, {
     recorded: replayAs,
     authType: sendAuthType,
@@ -245,6 +252,7 @@ export function RequestPanel({
     projectBaseUrl: resolvedBaseUrl,
     baseUrlDisabled,
     projectId: tab.projectId,
+    querySamples,
     // queryParams intentionally omitted: ParamsEditor syncs rows into the URL bar
     // draft directly (?key=val), so useExecuteRequest resolves them via interpolate(url).
   })
