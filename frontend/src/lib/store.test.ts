@@ -82,6 +82,43 @@ describe('useUIStore.loadFromHistory', () => {
     expect(headers[0].key).toBe('Content-Type')
   })
 
+  // UX-scratchpad-auth-mask: the quick request's log masks its credential, which can't be sent as `[redacted]`.
+  it('leaves out the header the Auth tab adds and a query parameter the log masked', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setAuthDraft('tab-1', 'bearer', { type: 'bearer', token: 'tok-123456' })
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry({
+      request: {
+        method: 'GET',
+        url: 'https://api.example.com/users?page=2&api_key=[redacted]#top',
+        headers: { Accept: 'application/json', Authorization: '[redacted]' },
+        body: null,
+      },
+    }))
+
+    const draft = useUIStore.getState().requestDrafts['tab-1']
+    expect(draft.url).toBe('https://api.example.com/users?page=2#top')
+    expect(draft.headers.map((h) => h.key)).toEqual(['Accept'])
+  })
+
+  it('keeps a hand-typed masked header as a turned-off empty row', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().loadFromHistory('tab-1', makeEntry({
+      request: {
+        method: 'GET',
+        url: 'https://api.example.com/users',
+        headers: { Accept: 'application/json', Authorization: '[redacted]', 'X-API-Key': '[redacted]' },
+        body: null,
+      },
+    }))
+
+    const { headers } = useUIStore.getState().requestDrafts['tab-1']
+    expect(headers.map((h) => [h.key, h.value, h.enabled])).toEqual([
+      ['Accept', 'application/json', true],
+      ['Authorization', '', false],
+      ['X-API-Key', '', false],
+    ])
+  })
+
   it('opens a JSON object body in Form mode with its values as typed rows', () => {
     useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
     useUIStore.getState().setBodyMode('tab-1', 'form')

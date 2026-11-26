@@ -109,6 +109,19 @@ function redactQueryParams(url: string, keys: string[]): string {
   return url.slice(0, start) + tail
 }
 
+/** A URL without the query parameters `redactQueryParams` masked: a masked credential can't be sent again, so the
+ *  quick request's log entry loads without it and the Auth tab sends its own (UX-scratchpad-auth-mask). */
+export function dropRedactedQueryParams(url: string): string {
+  const start = url.indexOf('?')
+  if (start === -1) return url
+  const hashAt = url.indexOf('#', start)
+  const end = hashAt === -1 ? url.length : hashAt
+  const pairs = url.slice(start + 1, end).split('&')
+  const kept = pairs.filter((pair) => pair.slice(pair.indexOf('=') + 1) !== REDACTED_HEADER_VALUE)
+  if (kept.length === pairs.length) return url
+  return url.slice(0, start) + (kept.length > 0 ? `?${kept.join('&')}` : '') + url.slice(end)
+}
+
 /**
  * The copy of a dispatched request that may be shown to other project members — shared
  * History and Examples. Masks the headers with the response header rule plus `Cookie`

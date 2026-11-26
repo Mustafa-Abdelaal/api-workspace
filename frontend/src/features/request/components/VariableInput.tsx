@@ -86,11 +86,14 @@ export interface VariableInputProps {
   /** Set on a request URL field: an unresolved `{{baseUrl}}` chip then explains that a
    *  `/path` already gets the project Base URL. */
   baseUrlHint?: boolean
+  /** Shows the typed value as dots (a password field), as a token field does until its Show button is
+   *  pressed. The field stays the same element, so switching it never moves the caret or the focus. */
+  concealed?: boolean
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion, baseUrlHint = false },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion, baseUrlHint = false, concealed = false },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -332,7 +335,9 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
       <div ref={containerRef} className="relative w-full">
         <input
           ref={setRef}
-          type="text"
+          type={concealed ? 'password' : 'text'}
+          // Chromium ignores "off" on a password field; "new-password" keeps saved logins out.
+          autoComplete={concealed ? 'new-password' : undefined}
           dir="auto"
           value={value}
           placeholder={placeholder}

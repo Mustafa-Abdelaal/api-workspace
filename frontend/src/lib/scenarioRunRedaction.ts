@@ -261,6 +261,16 @@ export function redactSharedResponseBody(body: string, sentValues: Iterable<stri
   return values.length === 0 ? body : maskBody(body, values)
 }
 
+/** A response body with only the credentials the request sent (`sentValues`, from `sentCredentialValues`) masked
+ *  wherever it echoes them: the quick request's log in this browser (UX-scratchpad-auth-mask), where a token
+ *  the response itself returns stays readable, unlike `redactSharedResponseBody`'s copy for the team. */
+export function maskSentCredentialEchoes(body: string, sentValues: Iterable<string>): string {
+  const values = [...new Set(sentValues)]
+    .filter((value) => value.length >= MIN_MASKED_VALUE_LENGTH)
+    .sort((a, b) => b.length - a.length)
+  return values.length === 0 ? body : maskBody(body, values)
+}
+
 /** The value of every `{{key}}` in `templates` whose name is a secret (the Secret switch, else `looksSecretLike`:
  *  `{{password}}`, `{{apiKey}}`), as `lookup` resolves it — what a request body sent in their place,
  *  so the shared copy can mask it (HIST-MASK-REQ). An unresolved or empty one contributes nothing. */

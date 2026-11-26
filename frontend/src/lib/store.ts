@@ -13,7 +13,8 @@ import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { resetLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { ANIME_EFFECTS_KEY, readAnimeEffects, writeAnimeEffects } from '@/lib/sakuga/setting'
-import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { authInjectionKeys, migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
+import { dropRedactedQueryParams, normalizeHeaderKey, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
 import type { HistoryRestore } from '@/lib/historyRestore'
 import type { RequestSnapshot } from '@/lib/requestChanges'
@@ -1978,16 +1979,24 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const existing = requestDrafts[tabId]
     if (!existing) return
 
+    // A masked credential can't be sent as `[redacted]`. A header the tab's Auth adds now is left out (the
+    // Auth tab sends its own token again); any other masked header (typed by hand, a pasted curl's
+    // `X-API-Key`) stays as a turned-off row with an empty value, so the user sees it and types it again
+    // instead of losing it unannounced (UX-scratchpad-auth-mask). A masked query parameter is left out.
+    const authDraft = get().authDrafts[tabId]
+    const authAdds = new Set(authInjectionKeys(authDraft?.authType, authDraft?.config, null, null).headers.map(normalizeHeaderKey))
     const headers: RequestHeader[] = Object.entries(entry.request.headers)
-      .filter(([k]) => !projectHeaderKeys.includes(k))
-      .map(([k, v]) => ({ id: crypto.randomUUID(), key: k, value: v, enabled: true }))
+      .filter(([k, v]) => !projectHeaderKeys.includes(k) && !(v === REDACTED_HEADER_VALUE && authAdds.has(normalizeHeaderKey(k))))
+      .map(([k, v]) => v === REDACTED_HEADER_VALUE
+        ? { id: crypto.randomUUID(), key: k, value: '', enabled: false }
+        : { id: crypto.randomUUID(), key: k, value: v, enabled: true })
 
     const body = entry.request.body ?? ''
     const bodyMode = defaultBodyMode(body)
     set({
       requestDrafts: {
         ...requestDrafts,
-        [tabId]: { ...existing, url: entry.request.url, body, headers },
+        [tabId]: { ...existing, url: dropRedactedQueryParams(entry.request.url), body, headers },
       },
       bodyModes: { ...bodyModes, [tabId]: bodyMode },
       formRows: { ...formRows, [tabId]: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [] },

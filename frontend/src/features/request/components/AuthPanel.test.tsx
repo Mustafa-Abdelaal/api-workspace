@@ -294,24 +294,55 @@ describe('AuthPanel', () => {
     )
   })
 
-  // Guards behaviour the change must keep: a tab-only token (History own token, savesToEndpoint=false)
-  // is never masked and never offered Move. Nothing about savesToEndpoint=false existed before the
-  // change, so this test passes either way — it is exempt from "must fail without the change" and
-  // exists only to prevent a later refactor from masking the History field by mistake.
-  it('shows a literal token plainly when the panel does not save to the endpoint', () => {
+  // UX-scratchpad-auth-mask: a tab-only token (the quick request's Auth, a History tab's own token) is masked
+  // while typing, with a Show button, and never offered Move to my variable (nothing is saved to share).
+  it('masks a tab-only literal token while it is typed, with a Show button and no Move to my variable', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <AuthPanel endpoint={null} projectId="" tabId={TAB_ID} allowedTypes={['none', 'bearer', 'basic', 'api_key']} savesToEndpoint={false} />,
+    )
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    const field = screen.getByRole('combobox', { name: 'Bearer token' })
+    await user.type(field, 'abc123')
+
+    // The same field, still focused: masking never takes the caret away mid-typing.
+    expect(field).toHaveFocus()
+    expect(field).toHaveValue('abc123')
+    expect(field).toHaveAttribute('type', 'password')
+    expect(screen.queryByRole('button', { name: 'Move to my variable' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Everyone on this project can read this' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Show bearer token' }))
+    expect(field).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: 'Hide bearer token' }))
+    expect(field).toHaveAttribute('type', 'password')
+  })
+
+  it('masks a tab-only Basic password the same way', () => {
     renderWithProviders(
       <AuthPanel
-        endpoint={makeEndpoint({ auth_type: 'bearer', auth_config: { type: 'bearer', token: 'abc123' } })}
+        endpoint={makeEndpoint({ auth_type: 'basic', auth_config: { type: 'basic', username: 'alice', password: 's3cret' } })}
         projectId={PROJECT_ID}
         tabId={TAB_ID}
         savesToEndpoint={false}
       />,
     )
-    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveValue('abc123')
-    expect(screen.queryByRole('button', { name: 'Move to my variable' })).not.toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: 'Everyone on this project can read this' }),
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Basic auth password' })).toHaveAttribute('type', 'password')
+    expect(screen.getByRole('combobox', { name: 'Basic auth username' })).toHaveAttribute('type', 'text')
+    expect(screen.getByRole('button', { name: 'Show basic auth password' })).toBeInTheDocument()
+  })
+
+  it('shows a tab-only {{variable}} token as typed, with no Show button', () => {
+    renderWithProviders(
+      <AuthPanel
+        endpoint={makeEndpoint({ auth_type: 'bearer', auth_config: { type: 'bearer', token: '{{access_token}}' } })}
+        projectId={PROJECT_ID}
+        tabId={TAB_ID}
+        savesToEndpoint={false}
+      />,
+    )
+    expect(screen.getByRole('combobox', { name: 'Bearer token' })).toHaveAttribute('type', 'text')
+    expect(screen.queryByRole('button', { name: 'Show bearer token' })).not.toBeInTheDocument()
   })
 
   // ── Auth draft reporting ─────────────────────────────────────────────────────

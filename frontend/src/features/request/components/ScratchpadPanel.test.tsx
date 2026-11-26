@@ -426,4 +426,30 @@ describe('ScratchpadPanel — first-minute fixes', () => {
     expect(urls.filter((u) => /\/endpoints/.test(u) && !u.startsWith('GET'))).toEqual([])
     expect(Object.keys(useUIStore.getState().authDrafts)).toEqual(['scratchpad'])
   })
+
+  // UX-scratchpad-auth-mask: the log is kept in this browser, so the token never is.
+  it('masks the Auth token in the request log, and where the response echoes it', async () => {
+    server.use(
+      http.get('https://example.com/echo', ({ request }) => HttpResponse.json(
+        { received: request.headers.get('Authorization') },
+        { headers: { 'X-Auth-Token': 'secret-token-42' } },
+      )),
+    )
+    useUIStore.setState({
+      requestDrafts: { scratchpad: { method: 'GET', url: 'https://example.com/echo', headers: [], body: '' } },
+    })
+    const user = userEvent.setup()
+    renderWithProviders(<ScratchpadPanel />)
+    await user.click(await screen.findByRole('tab', { name: 'Auth' }))
+    await user.click(screen.getByRole('button', { name: 'Bearer Token' }))
+    await user.type(screen.getByRole('combobox', { name: 'Bearer token' }), 'secret-token-42')
+    await user.click(screen.getByRole('button', { name: 'Send request' }))
+
+    await waitFor(() => expect(useJournalStore.getState().entries).toHaveLength(1))
+    const [logged] = useJournalStore.getState().entries
+    expect(logged.request.headers.Authorization).toBe('[redacted]')
+    expect(JSON.stringify(logged)).not.toContain('secret-token-42')
+    // The response on screen keeps what the server sent.
+    expect(useExecutionStore.getState().tabs['scratchpad']?.response?.body).toContain('secret-token-42')
+  })
 })

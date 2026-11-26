@@ -11,7 +11,7 @@ import { rawQueryPairs } from '@/lib/historyRestore'
 import { buildExecutionRequest, emptyVariableKeys } from '@/lib/buildExecutionRequest'
 import type { BuiltExecutionRequest } from '@/lib/buildExecutionRequest'
 import { normalizeHeaderKey, redactSharedRequest, redactSharedResponseHeaders } from '@/lib/headerDedupe'
-import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, maskRetypedUrlSegments, redactSharedRequestBody, redactSharedResponseBody, redactSharedUrl, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
+import { holdsMaskedValue, maskEchoedValues, maskRetypedBodyFields, maskSentCredentialEchoes, maskRetypedUrlSegments, redactSharedRequestBody, redactSharedResponseBody, redactSharedUrl, referencedVariableValues, secretVariableValues, sentCredentialValues } from '@/lib/scenarioRunRedaction'
 import { isAuthorizationCode, isClientCredentials, oauth2TokenVariable } from '@/lib/oauth2'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { originKeyOf, ownTokenAuth, replacedHiddenHeaders, swapAddress, withoutReplacedQuery } from '@/lib/historySettings'
@@ -728,18 +728,24 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         () => saveSettled('failed'),
       )
     } else {
+      // The quick request's log is kept in this browser until cleared: its Auth token (the Authorization
+      // header, an API key's header or query param) and other credential headers are masked, and so is
+      // any echo of them in the response body; the response headers go through the shared-response rule
+      // (`Set-Cookie`, `X-Auth-Token`, …) (UX-scratchpad-auth-mask). The dispatched `request` and the
+      // response on screen keep the real values.
+      const logged = redactSharedRequest(request, credentialKeys)
       addEntry({
         id: crypto.randomUUID(),
         endpointName: endpointName ?? null,
         endpointId: null,
         method: request.method,
-        url: request.url,
+        url: logged.url,
         status: result.response.status,
         durationMs: result.response.durationMs,
         timestamp: new Date().toISOString(),
         ...(sentLoginName ? { loginName: sentLoginName } : {}),
-        request,
-        response: result.response,
+        request: logged,
+        response: { ...result.response, headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers), body: maskSentCredentialEchoes(result.response.body, sentCredentialValues(request, credentialKeys)) },
       })
     }
 

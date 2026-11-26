@@ -5,6 +5,7 @@ import { AlertTriangle } from 'lucide-react'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { VariableInput } from './VariableInput'
 import { SharedSecretField } from './SharedSecretField'
+import { TabSecretField } from './TabSecretField'
 import { OAuth2AuthFields } from './OAuth2AuthFields'
 import { InheritedLoginMenu } from './InheritedLoginMenu'
 import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
@@ -41,8 +42,9 @@ interface AuthPanelProps {
   /** Only these auth types are offered (a History tab's own token has no use for Inherit or No Auth). */
   allowedTypes?: EndpointAuthType[]
   /** `false` when the panel edits a tab-only token that is never saved on the endpoint
-   *  (a History tab's own token): a literal is shown plainly, without the mask and the
-   *  Move to my variable action. Defaults to true. */
+   *  (the quick request's Auth, a History tab's own token): a literal is masked while typing
+   *  with a Show button (`TabSecretField`), without the shared-value marker and the Move to my
+   *  variable action. Defaults to true. */
   savesToEndpoint?: boolean
 }
 
@@ -129,13 +131,14 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
               className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
             />
           ) : (
-            <VariableInput
+            <TabSecretField
+              key={tabId}
               className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               placeholder="{{access_token}} or paste literal token"
               value={config.token ?? ''}
               onChange={(v) => patch({ token: v || undefined })}
               suggestions={suggestions}
-              aria-label="Bearer token"
+              label="Bearer token"
             />
           )}
           <p className="text-[10px] text-muted-foreground">
@@ -186,13 +189,14 @@ export function AuthPanel({ endpoint, projectId, tabId, baseUrlDisabled = false,
                 className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
               />
             ) : (
-              <VariableInput
+              <TabSecretField
+                key={tabId}
                 className="h-7 text-xs font-mono border border-input rounded-md px-2 bg-transparent transition-colors shadow-none"
                 placeholder="{{password}} or literal value"
                 value={config.password ?? ''}
                 onChange={(v) => patch({ password: v || undefined })}
                 suggestions={suggestions}
-                aria-label="Basic auth password"
+                label="Basic auth password"
               />
             )}
           </div>
