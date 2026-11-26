@@ -91,3 +91,19 @@ steps:
         curl --fail-with-body -sS -X PUT "$URL/api/integrations/postboy/sync" \
           -H "Authorization: Bearer $CODE" -H "Content-Type: application/json" -H "Accept: application/json" \
           --data @"$WORK/payload.json"
+
+  # Right after the push, link the project's Default Auth to its login endpoint and set the sync endpoint's
+  # `Bearer {{syncCode}}` (both endpoints exist only once the push has synced them). `--existing-only` never
+  # creates the project, so no project code can reach this log; before the project exists it only says so.
+  # Safe on every deploy (adds what is missing, overwrites nobody's edit). continueOnError as above.
+  - task: SSH@0
+    displayName: 'Refresh the official Postboy API project (login link, sync endpoint)'
+    continueOnError: true
+    inputs:
+      sshEndpoint: $(SSH_SERVICE_CONNECTION)
+      runOptions: 'inline'
+      failOnStdErr: false
+      inline: |
+        set -e
+        cd "$(APP_DIRECTORY)/backend"
+        php artisan postboy:official-project --existing-only --no-interaction

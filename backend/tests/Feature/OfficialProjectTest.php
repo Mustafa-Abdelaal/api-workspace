@@ -291,6 +291,35 @@ class OfficialProjectTest extends TestCase
         $this->assertSame(1, $project->members()->count());
     }
 
+    public function test_existing_only_never_creates_the_project_or_prints_a_code(): void
+    {
+        User::factory()->create(['is_admin' => true]);
+
+        $this->artisan('postboy:official-project', ['--existing-only' => true])
+            ->expectsOutputToContain('does not exist yet')
+            ->doesntExpectOutputToContain('pbi_')
+            ->assertSuccessful();
+
+        $this->assertDatabaseCount('projects', 0);
+        $this->assertSame(0, ProjectIntegration::query()->count());
+    }
+
+    public function test_existing_only_refreshes_an_existing_project_without_a_code(): void
+    {
+        $admin = User::factory()->create(['is_admin' => true]);
+        $project = $this->createOfficialProject($admin);
+        $member = User::factory()->create();
+        $project->members()->where('user_id', $member->id)->delete();
+
+        $this->artisan('postboy:official-project', ['--existing-only' => true])
+            ->expectsOutputToContain('already exists')
+            ->doesntExpectOutputToContain('pbi_')
+            ->assertSuccessful();
+
+        $this->assertSame(1, Project::query()->where('name', 'Postboy API')->count());
+        $this->assertTrue($project->members()->where('user_id', $member->id)->exists());
+    }
+
     public function test_command_refuses_an_owner_who_is_not_an_admin(): void
     {
         $person = User::factory()->create();

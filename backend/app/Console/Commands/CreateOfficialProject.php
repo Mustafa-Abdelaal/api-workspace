@@ -7,15 +7,23 @@ use App\Services\OfficialProjectSetupService;
 use Illuminate\Console\Command;
 
 /** Creates the official "Postboy API" project and its `postboy` integration once, and makes every
- *  account a member of it (view-only; admins edit). Safe to run again: it only adds what is missing. */
+ *  account a member of it (view-only; admins edit). Safe to run again: it only adds what is missing.
+ *  The deploy runs it with `--existing-only` after the self-push, so the login link and the sync
+ *  endpoint's `Bearer {{syncCode}}` are set without an admin rerunning it by hand. */
 class CreateOfficialProject extends Command
 {
-    protected $signature = 'postboy:official-project {--owner= : Email of the account that owns the project (default: the oldest admin)}';
+    protected $signature = 'postboy:official-project {--owner= : Email of the account that owns the project (default: the oldest admin)} {--existing-only : Only refresh a project that already exists; never create one, so no project code is printed (for the deploy step)}';
 
     protected $description = 'Create the official Postboy API project and its sync integration once, and add every account to it';
 
     public function handle(OfficialProjectSetupService $setup, OfficialProjectService $official): int
     {
+        if ($this->option('existing-only') && $official->officialProject() === null) {
+            $this->info('The official project does not exist yet: nothing to refresh. Create it once with php artisan postboy:official-project (DEPLOYMENT.md).');
+
+            return self::SUCCESS;
+        }
+
         $owner = $official->findOwnerCandidate($this->option('owner') ?: null);
 
         if ($owner === null) {

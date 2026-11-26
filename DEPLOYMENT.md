@@ -340,11 +340,11 @@ curl -I https://your-domain.example/api/... # any known route
 cd /var/www/api-workspace/backend && php artisan schedule:list   # sanctum:prune-expired daily, environments:prune-local hourly
 ```
 
-### 11. The official "Postboy API" project (once per instance, plus once after the first push)
+### 11. The official "Postboy API" project (created once per instance; the deploy keeps it set up)
 
 Postboy describes its own API (`dedoc/scramble`) and pushes it into a project called **Postboy API**
 on every deploy, through the same `PUT /api/integrations/postboy/sync` request an outside team would send
-(the last step of `cicd/azure/pipeline-templates/deploy.yml`). Every account is a view-only member of that
+(the push step of `cicd/azure/pipeline-templates/deploy.yml`). Every account is a view-only member of that
 project, admins can edit it, and accounts created later join it automatically.
 
 Create it once, on the server, as the deploy user:
@@ -357,15 +357,18 @@ php artisan postboy:official-project            # owner: the oldest admin; or --
 - The owner must be an admin, and the `postboy` integration key is reserved: no member can create it. If an
   integration with that key exists that an admin did not create, the command stops; delete that integration
   first.
-- Someone made an admin later stays view-only until you run the command again.
+- Someone made an admin later stays view-only until the next deploy (or you run the command again).
 
 - It prints the project code (`pbi_…`) **once**. Put it in the `api-workspace-deploy` variable group as a
   **secret** named `POSTBOY_SYNC_CODE`, and add `POSTBOY_URL` (the site's address, no trailing slash).
   Until both exist the deploy step prints a message and skips the push.
-- **After the first deploy that pushes the document, run the command once more.** The deploy itself never
-  runs it, and the endpoints only exist after that push. This run links the project's Default Auth to the
-  `POST /auth/login` endpoint and sets the sync endpoint to `Bearer {{syncCode}}`. Until then, sending a
-  request from the project does not log in, and the sync endpoint answers 401.
+- **The deploy finishes the setup for you.** Right after the push, the deploy runs
+  `php artisan postboy:official-project --existing-only`. That links the project's Default Auth to the
+  `POST /auth/login` endpoint and sets the sync endpoint to `Bearer {{syncCode}}`. Both endpoints exist only
+  after the first push, so the first deploy with the code in place does the linking; no second manual run.
+  `--existing-only` never creates the project and never prints a code, so nothing secret reaches the
+  pipeline log; before the project exists the step only says so. A failure turns the run orange and never
+  undoes the deploy.
 - Each member then fills in their own personal values for the project variables `email`, `password` and
   `syncCode` (all empty for everyone). Default Auth then logs in with that member's own account.
 - Running the command again is safe: it adds any account that is missing and creates nothing twice. Lost the

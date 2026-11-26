@@ -65,8 +65,8 @@ class OfficialProjectSetupService extends BaseService
      * `password`, `syncCode` and `integrationKey` are project variables with an empty shared value
      * that each member fills with a personal value (owner preference 8). Only empty fields and missing variables are
      * filled, so a rerun creates nothing twice and overwrites no one's edit. The login and sync
-     * endpoints exist only once the first deploy push has synced them; the deploy never runs this
-     * command, so the admin runs it once more after that push to link them (DEPLOYMENT.md §11).
+     * endpoints exist only once the first deploy push has synced them; the deploy runs this command
+     * (`--existing-only`) right after each push, so the first push's deploy links them (DEPLOYMENT.md §11).
      */
     private function ensureLoginAndVariables(Project $project): void
     {
