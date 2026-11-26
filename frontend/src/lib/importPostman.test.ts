@@ -3383,8 +3383,9 @@ describe('executeImport — placeholder variables', () => {
       // The file's own value wins; the collection fills in what the file doesn't set.
       expect(valuesIn(ENV_ID)).toEqual({ region: 'us', tenant: 'acme' })
       expect(result.collectionVariableTarget).toBe('environments')
-      // Two collection variables created, then the file's `region` replacing the collection's value.
-      expect(result.variableCount).toBe(3)
+      // Two collection variables created; the file's `region` only replaces the collection's
+      // value, which adds nothing.
+      expect(result.variableCount).toBe(2)
     })
 
     it('skips the reserved baseUrl key, which is the Base URL', async () => {
@@ -3463,7 +3464,8 @@ describe('executeImport — placeholder variables', () => {
       expect(valuesIn('env-prod')).toEqual({ tenant: 'acme', region: 'eu', host: null })
       // `region` was already in the new environment, so it was filled in, not created twice.
       expect(seeded().filter(([envId]) => envId === ENV_ID)).toEqual([[ENV_ID, 'host', 'h']])
-      expect(result.variableCount).toBe(4)
+      // Tenant and region are created by the collection step, host by the file; the fill adds none.
+      expect(result.variableCount).toBe(3)
     })
   })
 
@@ -3507,6 +3509,8 @@ describe('executeImport — placeholder variables', () => {
       expect(result.environments).toEqual([{ id: 'Staging', name: 'Staging', created: false }])
       expect(result.selectedEnvironmentId).toBe('Staging')
       expect(steps).toContain('Filled 2 variables in environment "Staging"')
+      // Only extra is new; host was filled and token kept
+      expect(result.variableCount).toBe(1)
     })
 
     it('matches by exact name only, and never the viewer\'s private local environment', async () => {

@@ -2270,6 +2270,7 @@ export async function executeImport(
     const rows = new Map((await listEnvironmentVariables(env.id)).map((row) => [row.key.trim().toLowerCase(), row]))
     const fileKeys = new Set(file.variables.map((v) => v.key.trim().toLowerCase()))
     let written = 0
+    let created = 0
     let savedSecrets = 0
     for (const v of file.variables) {
       const key = v.key.trim()
@@ -2301,6 +2302,7 @@ export async function executeImport(
       if (!row) {
         rows.set(lower, await createEnvironmentVariable(env.id, { key, value: v.value }))
         written++
+        created++
       } else if (v.value && row.value !== v.value && !env.valued.has(lower)) {
         rows.set(lower, await updateEnvironmentVariable(row.id, { value: v.value }))
         written++
@@ -2314,7 +2316,7 @@ export async function executeImport(
         if (value && !row.value && !fileKeys.has(lower)) await updateEnvironmentVariable(row.id, { value })
       }
     }
-    result.variableCount += written
+    result.variableCount += created
     const renamedNote = file.name === RESERVED_ENVIRONMENT_NAME
       ? ` ("${RESERVED_ENVIRONMENT_NAME}" is reserved for your private local environment)`
       : ''
