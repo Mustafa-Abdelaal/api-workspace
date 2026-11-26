@@ -40,7 +40,7 @@ const PARTICLE_COUNTS: Record<World, Record<NewKind, number>> = {
   },
   duelist: {
     'run-pass': 27,
-    'run-fail': 23,
+    'run-fail': 29,
     'run-charge': 8,
     toast: 6,
     tick: 5,
@@ -139,7 +139,7 @@ describe('sakuga effect kinds', () => {
     const duelist = spawn('run-fail', 'duelist', 100, 100)
     const duelistShards = duelist.filter((particle) => particle.shape === 'shard')
 
-    expect(duelistShards).toHaveLength(18)
+    expect(duelistShards).toHaveLength(24)
     for (const shard of duelistShards) {
       expect(shard.colour).toBe(TOKENS.duelist['--destructive'])
     }
@@ -175,6 +175,7 @@ describe('sakuga effect kinds', () => {
       expect(puff.colour).toBe(TOKENS.wanderer['--w-dune-near'])
       expect(Math.abs(puff.vx)).toBeGreaterThan(Math.abs(puff.vy))
       expect(puff.life).toBe(320)
+      expect(puff.y0).toBe(116)
     }
 
     setWorld('duelist')
@@ -182,7 +183,7 @@ describe('sakuga effect kinds', () => {
     const scans = duelist.filter((particle) => particle.shape === 'scan')
 
     expect(scans).toHaveLength(2)
-    expect(scans.map((scan) => scan.y0).sort((a, b) => a - b)).toEqual([90, 110])
+    expect(scans.map((scan) => scan.y0).sort((a, b) => a - b)).toEqual([80, 120])
     for (const scan of scans) {
       expect(scan.size).toBe(90)
       expect(scan.life).toBe(160)
@@ -219,5 +220,57 @@ describe('sakuga effect kinds', () => {
 
     expect(puffs).toHaveLength(12)
     for (const puff of puffs) expect(puff.colour).toBe(TOKENS.wanderer['--w-line'])
+  })
+
+  it.each(WORLDS)('send and save letter nothing in %s', (world) => {
+    setWorld(world)
+    for (const kind of ['send-ok', 'send-fail', 'save'] as const) {
+      expect(spawn(kind, world, 100, 100).filter((particle) => particle.shape === 'text')).toHaveLength(0)
+    }
+  })
+
+  it.each([
+    ['send-ok', 'send-fail'],
+    ['run-pass', 'run-fail'],
+  ] as const)('%s is lighter than %s in both worlds', (pass, fail) => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
+    for (const world of WORLDS) {
+      setWorld(world)
+      const burst = world === 'wanderer' ? 'stroke' : 'shard'
+      const meanSize = (particles: Particle[]) => {
+        const sized = particles.filter((particle) => particle.shape === burst)
+        return sized.reduce((sum, particle) => sum + particle.size, 0) / sized.length
+      }
+      const light = spawn(pass, world, 100, 100).filter((particle) => particle.shape !== 'text')
+      const heavy = spawn(fail, world, 100, 100).filter((particle) => particle.shape !== 'text')
+
+      expect(heavy.length).toBeGreaterThan(light.length)
+      expect(meanSize(heavy)).toBeGreaterThan(meanSize(light))
+    }
+  })
+
+  it('letters above the target, or below it when the target sits at the top of the window', () => {
+    vi.stubGlobal('innerWidth', 1000)
+    for (const world of WORLDS) {
+      setWorld(world)
+      const above = spawn('run-pass', world, 300, 200).find((particle) => particle.shape === 'text')
+      const below = spawn('theme', world, 300, 20).find((particle) => particle.shape === 'text')
+
+      expect(above?.x0).toBe(308)
+      expect(above?.y0).toBe(170)
+      expect(below?.y0).toBe(68)
+    }
+  })
+
+  it('keeps the lettering inside the window at either side', () => {
+    vi.stubGlobal('innerWidth', 1000)
+    for (const world of WORLDS) {
+      setWorld(world)
+      const right = spawn('theme', world, 990, 200).find((particle) => particle.shape === 'text')
+      const left = spawn('run-fail', world, 4, 200).find((particle) => particle.shape === 'text')
+
+      expect(right?.x0).toBe(928)
+      expect(left?.x0).toBe(72)
+    }
   })
 })

@@ -23,12 +23,6 @@ const TOKENS: Record<World, Record<string, string>> = {
   },
 }
 
-const SOUND: Record<EffectKind, string> = {
-  'send-ok': 'ドン!',
-  'send-fail': 'バキッ!',
-  save: 'カチッ',
-}
-
 /** The tokens each kind draws with: its accent (danger on a failed send) plus its dust/trim. */
 const EXPECTED: Record<World, Record<EffectKind, string[]>> = {
   wanderer: {
@@ -58,14 +52,19 @@ function makeRecordingContext() {
   const colours: string[] = []
   const alphas: number[] = []
   const texts: Array<{ text: string; x: number; y: number }> = []
+  /** The alpha each circle (a puff, or a Duelist spark's head) was drawn at. */
+  const arcAlphas: number[] = []
   const context = {
     colours,
     alphas,
     texts,
+    arcAlphas,
     setTransform: vi.fn(),
     clearRect: vi.fn(),
     beginPath: vi.fn(),
-    arc: vi.fn(),
+    arc: vi.fn(() => {
+      arcAlphas.push(alpha)
+    }),
     fill: vi.fn(),
     stroke: vi.fn(),
     moveTo: vi.fn(),
@@ -250,22 +249,25 @@ describe('sakuga engine', () => {
     expect(activeParticleCount()).toBeLessThanOrEqual(30)
   })
 
-  it.each(PAIRS)('%s in %s letters its sound above the target, never opaque', (kind, world) => {
+  it.each(PAIRS)('%s in %s letters nothing and is never opaque', (kind, world) => {
     setWorld(world)
     start(kind, 100, 200)
     runFrame()
     runFrame()
 
-    const lettering = context.texts.find((entry) => entry.text === SOUND[kind]) ?? {
-      text: '',
-      x: 0,
-      y: 0,
-    }
-    expect(lettering.text).toBe(SOUND[kind])
-    expect(lettering.x).toBe(108)
-    expect(lettering.y).toBeLessThanOrEqual(200 - 24)
+    expect(context.texts).toHaveLength(0)
     expect(context.alphas.length).toBeGreaterThan(0)
     for (const alpha of context.alphas) expect(alpha).toBeLessThanOrEqual(0.9)
+  })
+
+  it('draws Wanderer dust puffs at half strength at most, so the label reads through', () => {
+    for (const kind of ['send-ok', 'send-fail', 'save'] as const) {
+      start(kind, 100, 200)
+      runFrame()
+    }
+
+    expect(context.arcAlphas.length).toBeGreaterThan(0)
+    for (const alpha of context.arcAlphas) expect(alpha).toBeLessThanOrEqual(0.5)
   })
 
   it('shake adds the shake class and removes it by 400 ms', () => {
@@ -291,6 +293,21 @@ describe('sakuga engine', () => {
     expect(button.className).toContain('card-shake')
 
     vi.advanceTimersByTime(100)
+    expect(button.className).not.toContain('card-shake')
+  })
+
+  it("ignores a child's own animation ending while the shake runs", () => {
+    vi.useFakeTimers()
+    const button = document.createElement('button')
+    const icon = document.createElement('span')
+    button.appendChild(icon)
+
+    shake(button)
+    icon.dispatchEvent(new Event('animationend', { bubbles: true }))
+
+    expect(button.className).toContain('card-shake')
+
+    button.dispatchEvent(new Event('animationend'))
     expect(button.className).not.toContain('card-shake')
   })
 })

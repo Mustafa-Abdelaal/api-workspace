@@ -63,17 +63,31 @@ interface DuelistPalette {
   trim: string
 }
 
-/** Kinds fired often (charge, toast, tick) letter nothing; one entry per kind that does. */
+/**
+ * Only the run results and the theme switch letter (DESIGN.md "Anime effects"): Send, Save,
+ * charge, toast and tick fire many times an hour, so they stay silent.
+ */
 const SOUND: Partial<Record<EffectKind, string>> = {
-  'send-ok': 'ドン!',
-  'send-fail': 'バキッ!',
-  save: 'カチッ',
   'run-pass': 'ズバッ!',
   'run-fail': 'ガシャン!',
   theme: 'シュン!',
 }
 
 const LETTERING_LIFE = 380
+/** Lettering's baseline sits this far above the target's centre, clear of its label. */
+const LETTERING_RISE = 30
+/** Below this baseline the popped (26 px) lettering would leave the top of the window... */
+const LETTERING_TOP = 28
+/** ...so it drops this far below the target's centre instead (the top bar's account menu). */
+const LETTERING_DROP = 48
+/** Lettering's centre keeps this far from the window's sides: half the widest popped sound. */
+const LETTERING_EDGE = 72
+/** Failure bursts draw longer strokes and bigger shards than the matching success. */
+const HEAVY_STROKE: [number, number] = [8, 13]
+const HEAVY_SHARD: [number, number] = [4, 8]
+/** A toast's dust kicks up at its lower edge, not over its text; Duelist scans frame it. */
+const TOAST_BASE = 16
+const TOAST_SCAN = 20
 /** `run-charge` gathers from this radius onto its target over this life (power gathering). */
 const CHARGE_RADIUS = 32
 const CHARGE_LIFE = 240
@@ -154,7 +168,9 @@ function lettering(
   hold: number,
   extra: Pick<Particle, 'angle' | 'outline' | 'glow'>,
 ): Particle {
-  return particle('text', x + 8, y - 30, ink, hold, {
+  const above = y - LETTERING_RISE
+  const left = Math.min(Math.max(x + 8, LETTERING_EDGE), window.innerWidth - LETTERING_EDGE)
+  return particle('text', left, above < LETTERING_TOP ? y + LETTERING_DROP : above, ink, hold, {
     life: LETTERING_LIFE,
     size: 20,
     text: SOUND[kind],
@@ -219,19 +235,20 @@ function wandererSpawn(
     add(10, () => stroke(palette.accent, 0.2, 0.4))
     add(8, () => puff(palette.dust))
   } else if (kind === 'send-fail') {
-    add(14, () => stroke(palette.danger, 0.3, 0.5))
+    add(14, () => stroke(palette.danger, 0.3, 0.5, { size: random(...HEAVY_STROKE) }))
     add(10, () => puff(palette.deepDust))
   } else if (kind === 'run-pass') {
     add(14, () => stroke(palette.accent, 0.25, 0.45))
     add(10, () => puff(palette.dust))
   } else if (kind === 'run-fail') {
-    add(16, () => stroke(palette.danger, 0.3, 0.55))
+    add(16, () => stroke(palette.danger, 0.3, 0.55, { size: random(...HEAVY_STROKE) }))
     add(12, () => puff(palette.deepDust))
   } else if (kind === 'run-charge') {
     add(8, () => converge('stroke', x, y, palette.dust, hold, CHARGE_RADIUS, CHARGE_LIFE))
   } else if (kind === 'toast') {
     add(6, () =>
       puff(palette.deepDust, {
+        y0: y + TOAST_BASE,
         vx: random(0.06, 0.12) * (Math.random() < 0.5 ? -1 : 1),
         vy: random(-0.02, 0),
         gravity: -0.0001,
@@ -286,7 +303,7 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
     add(14, () => shard(palette.accent, 0.25, 0.45))
     add(8, () => spark())
   } else if (kind === 'send-fail') {
-    add(16, () => shard(palette.danger, 0.35, 0.55))
+    add(20, () => shard(palette.danger, 0.35, 0.55, { size: random(...HEAVY_SHARD) }))
     add(4, (index) =>
       particle('scan', x, y, palette.accent, hold, {
         y0: y + (index % 2 === 0 ? 16 : -16),
@@ -298,7 +315,7 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
     add(16, () => shard(palette.accent, 0.25, 0.45))
     add(10, () => spark())
   } else if (kind === 'run-fail') {
-    add(18, () => shard(palette.danger, 0.35, 0.55))
+    add(24, () => shard(palette.danger, 0.35, 0.55, { size: random(...HEAVY_SHARD) }))
     add(4, (index) =>
       particle('scan', x, y, palette.accent, hold, {
         y0: y + (index % 2 === 0 ? 16 : -16),
@@ -311,7 +328,7 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
   } else if (kind === 'toast') {
     add(2, (index) =>
       particle('scan', x, y, palette.accent, hold, {
-        y0: y + (index === 0 ? 10 : -10),
+        y0: y + (index === 0 ? TOAST_SCAN : -TOAST_SCAN),
         life: 160,
         size: 90,
       }),

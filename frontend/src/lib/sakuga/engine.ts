@@ -11,6 +11,11 @@ export const MAX_PARTICLES = 160
 
 /** A puff's radius grows from its spawned `size` (3) to 10 over its life. */
 const PUFF_GROWTH = 7
+/**
+ * Dust puffs start on the target's centre and drift slowly, so they stay over its label for
+ * most of their life: at half strength the label still reads through them.
+ */
+const PUFF_ALPHA = 0.5
 const FONT = '700 20px system-ui, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif'
 const SHAKE = 'animate-[card-shake_0.4s_cubic-bezier(0.36,0.07,0.19,0.97)_both]'
 const SHAKE_MS = 400
@@ -20,7 +25,10 @@ let context: CanvasRenderingContext2D | null = null
 let particles: Particle[] = []
 let frameId: number | undefined
 let lastFrame: number | undefined
-const shakeTimers = new WeakMap<Element, ReturnType<typeof setTimeout>>()
+const shakes = new WeakMap<
+  Element,
+  { timer: ReturnType<typeof setTimeout>; finish: (event?: Event) => void }
+>()
 
 function ensureCanvas(): HTMLCanvasElement {
   if (canvas?.isConnected) return canvas
@@ -60,6 +68,7 @@ function place(particle: Particle) {
 }
 
 function alphaOf(particle: Particle, t: number): number {
+  if (particle.shape === 'puff') return PUFF_ALPHA * (1 - Math.min(1, t / particle.life))
   if (particle.shape === 'scan') return 0.35 * (1 - Math.min(1, t / particle.life))
   if (particle.shape === 'text') {
     const fadeStart = particle.life - 120
@@ -187,21 +196,26 @@ export function activeParticleCount(): number {
  * index.css, so no CSS or inline style is added), restarting a run still in progress.
  */
 export function shake(el: Element): void {
-  const previous = shakeTimers.get(el)
-  if (previous !== undefined) clearTimeout(previous)
+  const previous = shakes.get(el)
+  if (previous !== undefined) {
+    clearTimeout(previous.timer)
+    el.removeEventListener('animationend', previous.finish)
+  }
   if (el.classList.contains(SHAKE)) {
     el.classList.remove(SHAKE)
     void (el as HTMLElement).offsetWidth
   }
   el.classList.add(SHAKE)
-  const finish = () => {
-    const timer = shakeTimers.get(el)
-    if (timer !== undefined) clearTimeout(timer)
-    shakeTimers.delete(el)
+  const finish = (event?: Event) => {
+    // A child's own animation ending bubbles here too; only the shake's own end counts.
+    if (event && event.target !== el) return
+    const current = shakes.get(el)
+    if (current !== undefined) clearTimeout(current.timer)
+    shakes.delete(el)
     el.classList.remove(SHAKE)
     el.removeEventListener('animationend', finish)
   }
-  shakeTimers.set(el, setTimeout(finish, SHAKE_MS))
+  shakes.set(el, { timer: setTimeout(finish, SHAKE_MS), finish })
   el.addEventListener('animationend', finish)
 }
 
