@@ -257,13 +257,18 @@ describe('ScenarioSuitePanel', () => {
     expect(useScenarioRunStore.getState().workflowVariables).toEqual({})
   })
 
-  it('shows a success toast with an Undo action that re-creates the deleted workflow (2026-08-20 UX audit P1-5 remainder)', async () => {
+  it('shows a success toast with an Undo action that restores the deleted workflow under its own id', async () => {
     const toastSuccessSpy = vi.spyOn(toast, 'success')
-    const postBodies: unknown[] = []
+    const restoredIds: string[] = []
+    let createCalls = 0
     server.use(
       http.delete(`${API}/scenario-suites/:id`, () => new HttpResponse(null, { status: 204 })),
-      http.post(`${API}/projects/:projectId/scenario-suites`, async ({ request }) => {
-        postBodies.push(await request.json())
+      http.post(`${API}/scenario-suites/:id/restore`, ({ params }) => {
+        restoredIds.push(params.id as string)
+        return HttpResponse.json({ data: mockScenarioSuites[0] })
+      }),
+      http.post(`${API}/projects/:projectId/scenario-suites`, () => {
+        createCalls += 1
         return HttpResponse.json({ data: { ...mockScenarioSuites[0], id: 'recreated-id' } }, { status: 201 })
       }),
     )
@@ -285,8 +290,10 @@ describe('ScenarioSuitePanel', () => {
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
     action.onClick(undefined)
 
-    await waitFor(() => expect(postBodies).toHaveLength(1))
-    expect(postBodies[0]).toMatchObject({ name: mockScenarioSuites[0].name })
+    await waitFor(() => expect(restoredIds).toEqual([mockScenarioSuites[0].id]))
+    expect(createCalls).toBe(0)
+    await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalledWith(`Restored "${mockScenarioSuites[0].name}"`))
+    await waitFor(() => expect(screen.getByText('Coupon Race')).toBeInTheDocument())
     toastSuccessSpy.mockRestore()
   })
 
@@ -309,14 +316,11 @@ describe('ScenarioSuitePanel', () => {
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument()
   })
 
-  it('tells the Undo toast that run history is not restored', async () => {
+  it('no longer warns that Undo loses the run history, since Undo now restores it', async () => {
     const toastSuccessSpy = vi.spyOn(toast, 'success')
     server.use(
       http.delete(`${API}/scenario-suites/:id`, () => new HttpResponse(null, { status: 204 })),
       http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [{ id: 'run-1' }] })),
-      http.post(`${API}/projects/:projectId/scenario-suites`, async () => {
-        return HttpResponse.json({ data: { ...mockScenarioSuites[0], id: 'recreated-id' } }, { status: 201 })
-      }),
     )
 
     renderWithProviders(<ScenarioSuitePanel projectId={projectId} />)
@@ -334,12 +338,11 @@ describe('ScenarioSuitePanel', () => {
     await waitFor(() =>
       expect(toastSuccessSpy).toHaveBeenCalledWith(
         `Deleted "${mockScenarioSuites[0].name}"`,
-        expect.objectContaining({
-          description: 'Run history is not restored',
-          action: expect.objectContaining({ label: 'Undo' }),
-        }),
+        expect.objectContaining({ action: expect.objectContaining({ label: 'Undo' }) }),
       ),
     )
+    const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${mockScenarioSuites[0].name}"`)
+    expect(call?.[1]).not.toHaveProperty('description')
     toastSuccessSpy.mockRestore()
   })
 

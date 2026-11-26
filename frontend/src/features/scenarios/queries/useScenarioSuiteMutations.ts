@@ -4,6 +4,7 @@ import {
   createScenarioSuite,
   updateScenarioSuite,
   deleteScenarioSuite,
+  restoreScenarioSuite,
   duplicateScenarioSuite,
   dismissDetachedStep,
 } from '@/features/scenarios/api'
@@ -11,6 +12,7 @@ import { toastApiError } from '@/lib/toastError'
 import type { CreateScenarioSuitePayload, ScenarioSuite, UpdateScenarioSuitePayload } from '@/types/scenario'
 import { useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { scenarioSuitesQueryKey } from './useScenarioSuiteList'
+import { scenarioRunsQueryKey } from './useScenarioRunList'
 
 export function useCreateScenarioSuite(projectId: string) {
   const queryClient = useQueryClient()
@@ -50,6 +52,23 @@ export function useDeleteScenarioSuite(projectId: string) {
       useScenarioRunStore.getState().clearWorkflowVariables(id)
       void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
     },
+  })
+}
+
+/** Undo after a delete: the Workflow comes back under its own id, so its run history comes back too. */
+export function useRestoreScenarioSuite(projectId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => restoreScenarioSuite(id),
+    onSuccess: (restored) => {
+      queryClient.setQueryData<ScenarioSuite[]>(scenarioSuitesQueryKey(projectId), (old) =>
+        old ? [...old.filter((s) => s.id !== restored.id), restored] : old,
+      )
+      void queryClient.invalidateQueries({ queryKey: scenarioSuitesQueryKey(projectId) })
+      void queryClient.invalidateQueries({ queryKey: scenarioRunsQueryKey(restored.id) })
+      toast.success(`Restored "${restored.name}"`)
+    },
+    onError: (error) => { toastApiError(error) },
   })
 }
 

@@ -949,6 +949,18 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
+  http.post(`${API}/scenario-suites/:id/restore`, ({ params, request }) => {
+    const auth = request.headers.get('Authorization')
+    if (!auth?.startsWith('Bearer ')) {
+      return HttpResponse.json({ message: 'Unauthenticated.' }, { status: 401 })
+    }
+    const target = mockScenarioSuites.find((s) => s.id === params.id)
+    if (!target) {
+      return HttpResponse.json({ message: 'Not Found.' }, { status: 404 })
+    }
+    return HttpResponse.json({ data: target })
+  }),
+
   http.post(`${API}/scenario-suites/:id/duplicate`, ({ params, request }) => {
     const auth = request.headers.get('Authorization')
     if (!auth?.startsWith('Bearer ')) {

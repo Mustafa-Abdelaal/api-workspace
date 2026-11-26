@@ -6,11 +6,16 @@ use Database\Factories\ScenarioSuiteFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
+/** A deleted Workflow is soft-deleted, so Undo brings it back with its steps and run history; it is
+ *  removed for good a day later (`scenario-suites:prune-deleted`). */
 class ScenarioSuite extends BaseULIDModel
 {
     /** @use HasFactory<ScenarioSuiteFactory> */
     use HasFactory;
+
+    use SoftDeletes;
 
     protected $fillable = [
         'project_id',

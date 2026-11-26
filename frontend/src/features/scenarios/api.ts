@@ -54,6 +54,12 @@ export async function deleteScenarioSuite(id: string): Promise<void> {
   await apiFetch<void>(`/scenario-suites/${id}`, { method: 'DELETE' })
 }
 
+/** Brings back a Workflow deleted within the last day, under its own id, with its steps and run history. */
+export async function restoreScenarioSuite(id: string): Promise<ScenarioSuite> {
+  const res = await apiFetch<ScenarioSuiteResponse>(`/scenario-suites/${id}/restore`, { method: 'POST' })
+  return res.data
+}
+
 export async function duplicateScenarioSuite(id: string): Promise<ScenarioSuite> {
   const res = await apiFetch<ScenarioSuiteResponse>(`/scenario-suites/${id}/duplicate`, { method: 'POST' })
   return res.data

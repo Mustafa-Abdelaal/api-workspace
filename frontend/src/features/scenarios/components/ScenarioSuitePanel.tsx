@@ -1,7 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Zap, Plus, Pencil, Copy, Trash2, ChevronRight, FileText } from 'lucide-react'
 import { toast } from 'sonner'
-import { useQueryClient } from '@tanstack/react-query'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,14 +12,14 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useScenarioSuiteList } from '@/features/scenarios/queries/useScenarioSuiteList'
 import {
-  useCreateScenarioSuite,
   useDeleteScenarioSuite,
   useDuplicateScenarioSuite,
+  useRestoreScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
-import { useScenarioRunList, scenarioRunsQueryKey } from '@/features/scenarios/queries/useScenarioRunList'
+import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunList'
 import { useUIStore } from '@/lib/store'
 import { SCENARIO_SUITE_TEMPLATES, isUntouchedNewSuite, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
-import type { ScenarioRun, ScenarioSuite, ScenarioStepPayload } from '@/types/scenario'
+import type { ScenarioSuite } from '@/types/scenario'
 
 interface ScenarioSuitePanelProps {
   projectId: string
@@ -32,8 +31,7 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
   const { data: suites, isLoading, isError, refetch } = useScenarioSuiteList(projectId)
 
   const deleteSuite = useDeleteScenarioSuite(projectId)
-  const createSuite = useCreateScenarioSuite(projectId)
-  const queryClient = useQueryClient()
+  const restoreSuite = useRestoreScenarioSuite(projectId)
 
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
@@ -116,48 +114,14 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
   }
 
   function handleDeleteConfirm(id: string) {
-    // Captured before delete so Undo can re-create the same workflow — reversible by a
-    // single re-create, so it gets an Undo toast like FolderRow's move-undo
-    // (2026-08-20 UX audit P1-5 remainder).
+    // The server keeps a deleted workflow for a day, so Undo restores it under its own id,
+    // run history included (2026-08-20 UX audit P1-5 remainder; UX-workflow-delete-soft-delete).
     const suite = suites?.find((s) => s.id === id)
-    // The run list, already in the query cache from the confirmation row — no new request.
-    const runs: ScenarioRun[] = queryClient.getQueryData<ScenarioRun[]>(scenarioRunsQueryKey(id)) ?? []
     deleteSuite.mutate(id, {
       onSuccess: () => {
         if (!suite) return
-        const steps: ScenarioStepPayload[] = suite.steps.map((step) => ({
-          endpoint_id: step.endpoint_id,
-          label: step.label,
-          method: step.method,
-          url: step.url,
-          headers: step.headers,
-          path_params: step.path_params,
-          body: step.body,
-          assertions: step.assertions,
-          extract: step.extract,
-          thread_count: step.thread_count,
-          delay_ms: step.delay_ms,
-          auth_type: step.auth_type,
-          auth_config: step.auth_config,
-          blocking: step.blocking,
-          enabled: step.enabled,
-          auth_login_id: step.auth_login_id,
-          sort_order: step.sort_order,
-        }))
         toast.success(`Deleted "${suite.name}"`, {
-          action: {
-            label: 'Undo',
-            onClick: () =>
-              createSuite.mutate({
-                name: suite.name,
-                description: suite.description,
-                thread_count: suite.thread_count,
-                delay_ms: suite.delay_ms,
-                steps,
-              }),
-          },
-          // Runs are re-created with a fresh id on Undo — the history itself never comes back.
-          ...(runs.length > 0 ? { description: 'Run history is not restored' } : {}),
+          action: { label: 'Undo', onClick: () => restoreSuite.mutate(id) },
         })
       },
       onSettled: () => setDeletingId(null),

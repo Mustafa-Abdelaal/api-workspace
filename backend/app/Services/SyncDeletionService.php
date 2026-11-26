@@ -9,6 +9,7 @@ use App\Models\Field;
 use App\Models\Folder;
 use App\Models\Resource;
 use App\Models\ScenarioStep;
+use App\Models\ScenarioSuite;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 
@@ -86,11 +87,18 @@ class SyncDeletionService extends BaseService
                     'detached_dismissed_by' => null,
                     'detached_dismissed_at' => null,
                 ]);
+                // A step of a deleted Workflow (still restorable by Undo) is detached too, so it comes
+                // back detached, but it is not reported: nobody can see that Workflow now.
+                /** @var ScenarioSuite|null $suite */
+                $suite = $step->suite;
+                if ($suite === null) {
+                    continue;
+                }
                 $report['detached_steps'][] = [
                     'step_id' => $step->id,
                     'label' => $step->label,
                     'workflow_id' => $step->scenario_suite_id,
-                    'workflow' => $step->suite->name,
+                    'workflow' => $suite->name,
                     'endpoint' => $label,
                 ];
             }

@@ -8,6 +8,7 @@ use App\Models\Project;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Validator;
@@ -94,9 +95,49 @@ class ScenarioSuiteService extends BaseService
         return $suite->load(self::STEPS);
     }
 
+    /** Soft-deletes the suite: its steps and runs stay, so `restore()` can bring it all back, until
+     *  `pruneDeleted()` removes it for good. */
     public function delete(ScenarioSuite $suite): void
     {
         $suite->delete();
+    }
+
+    /** A deleted suite of a project the user is a member of; a live, purged or unknown suite is a 404. */
+    public function findDeletedForUser(User $user, string $id): ScenarioSuite
+    {
+        /** @var ScenarioSuite */
+        return $this->trashedQuery()
+            ->whereHas('project', fn ($q) => $q->whereHas('members', fn ($q2) => $q2->where('user_id', $user->id)))
+            ->findOrFail($id);
+    }
+
+    /** Brings a deleted suite back under its own id, with its steps and run history (Undo after delete). */
+    public function restore(ScenarioSuite $suite): ScenarioSuite
+    {
+        $suite->restore();
+
+        return $suite->load(self::STEPS);
+    }
+
+    /** Permanently deletes suites deleted more than a day ago; their steps and runs go with them by
+     *  cascade. Returns how many were deleted. */
+    public function pruneDeleted(): int
+    {
+        return $this->trashedQuery()
+            ->where('deleted_at', '<=', now()->subDay())
+            ->forceDelete();
+    }
+
+    /** Only soft-deleted suites. `getQuery()` is typed for any model, so it is narrowed here to reach
+     *  the soft-delete builder methods.
+     *
+     *  @return Builder<ScenarioSuite> */
+    private function trashedQuery(): Builder
+    {
+        /** @var Builder<ScenarioSuite> $query */
+        $query = $this->getQuery();
+
+        return $query->onlyTrashed();
     }
 
     public function duplicate(ScenarioSuite $source, User $user): ScenarioSuite

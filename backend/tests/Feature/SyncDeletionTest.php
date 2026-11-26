@@ -172,6 +172,23 @@ class SyncDeletionTest extends TestCase
         $this->assertModelExists($manualResource);
     }
 
+    public function test_a_step_of_a_deleted_workflow_is_detached_but_not_reported(): void
+    {
+        $this->push($this->withGone())->assertStatus(200);
+        $step = $this->stepBoundTo($this->endpoint('POST /api/gone'));
+        $step->suite->delete();
+
+        $this->push(['/api/kept' => $this->withGone()['/api/kept']])
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'applied')
+            ->assertJsonPath('data.summary.detached_steps', 0)
+            ->assertJsonPath('data.detached_steps', []);
+
+        // Undo brings the Workflow back with the step already detached.
+        $step->refresh();
+        $this->assertSame([null, 'POST /api/gone'], [$step->endpoint_id, $step->detached_from]);
+    }
+
     public function test_a_resource_or_folder_still_in_use_stays(): void
     {
         $this->push($this->withGone())->assertStatus(200);

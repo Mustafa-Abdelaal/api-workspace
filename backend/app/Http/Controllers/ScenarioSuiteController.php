@@ -103,8 +103,9 @@ class ScenarioSuiteController extends BaseController
     /**
      * Delete a Workflow.
      *
-     * Removes the Workflow and its run history and answers 204. Needs the right to edit the
-     * project; a project you are not a member of, or may not edit, answers 404.
+     * Removes the Workflow and its run history and answers 204. For a day it can still be restored,
+     * history included; then it is deleted for good. Any member of the project may delete it; a
+     * project you are not a member of answers 404.
      */
     public function destroy(Request $request, string $suite): Response
     {
@@ -113,6 +114,20 @@ class ScenarioSuiteController extends BaseController
         );
 
         return response()->noContent();
+    }
+
+    /**
+     * Restore a deleted Workflow.
+     *
+     * Brings back a Workflow deleted within the last day, under its own id, with its steps and run
+     * history (Undo after a delete). Any member of the project may restore it; a Workflow that is
+     * not deleted, was deleted for good, or belongs to a project you are not a member of answers 404.
+     */
+    public function restore(Request $request, string $suite): ScenarioSuiteResource
+    {
+        return new ScenarioSuiteResource($this->scenarioSuiteService->restore(
+            $this->scenarioSuiteService->findDeletedForUser($request->user(), $suite)
+        ));
     }
 
     /**

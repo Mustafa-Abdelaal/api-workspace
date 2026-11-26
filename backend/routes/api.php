@@ -161,6 +161,8 @@ Route::middleware('auth:sanctum')->group(function () {
         ->shallow()
         ->parameters(['scenario-suites' => 'suite']);
     Route::post('scenario-suites/{suite}/duplicate', [ScenarioSuiteController::class, 'duplicate']);
+    // Undo after a delete: a deleted Workflow comes back with its steps and run history for a day.
+    Route::post('scenario-suites/{suite}/restore', [ScenarioSuiteController::class, 'restore']);
     // Dismiss the note on a step sync detached from its deleted endpoint (ADR 037 §6.4).
     Route::post('scenario-suites/{suite}/steps/{step}/dismiss-detached', [ScenarioSuiteController::class, 'dismissDetached']);
 

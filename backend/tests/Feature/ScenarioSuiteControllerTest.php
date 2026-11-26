@@ -7,6 +7,7 @@ use App\Models\AuthLogin;
 use App\Models\Endpoint;
 use App\Models\Project;
 use App\Models\ProjectMember;
+use App\Models\ScenarioRun;
 use App\Models\ScenarioStep;
 use App\Models\ScenarioSuite;
 use App\Models\User;
@@ -1208,22 +1209,124 @@ class ScenarioSuiteControllerTest extends TestCase
             ->deleteJson("/api/scenario-suites/{$suite->id}")
             ->assertStatus(204);
 
-        $this->assertDatabaseMissing('scenario_suites', ['id' => $suite->id]);
+        $this->assertSoftDeleted($suite);
+        $this->actingAs($user)->getJson("/api/scenario-suites/{$suite->id}")->assertStatus(404);
+        $this->actingAs($user)
+            ->getJson("/api/projects/{$project->id}/scenario-suites")
+            ->assertStatus(200)
+            ->assertJsonCount(0, 'data');
+        $this->actingAs($user)->getJson("/api/scenario-suites/{$suite->id}/runs")->assertStatus(404);
     }
 
-    public function test_destroy_cascades_steps(): void
+    public function test_destroy_keeps_steps_and_runs_until_pruned(): void
     {
         $user = User::factory()->create();
         $project = $this->createOwnedProject($user);
         $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
         $step = ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id]);
+        $run = ScenarioRun::factory()->create(['scenario_suite_id' => $suite->id, 'created_by' => $user->id]);
 
         $this->actingAs($user)
             ->deleteJson("/api/scenario-suites/{$suite->id}")
             ->assertStatus(204);
 
-        $this->assertDatabaseMissing('scenario_suites', ['id' => $suite->id]);
-        $this->assertDatabaseMissing('scenario_steps', ['id' => $step->id]);
+        $this->assertModelExists($step);
+        $this->assertModelExists($run);
+        $this->actingAs($user)->getJson("/api/scenario-runs/{$run->id}")->assertStatus(404);
+    }
+
+    // -------------------------------------------------------------------------
+    // POST /api/scenario-suites/{suite}/restore
+    // -------------------------------------------------------------------------
+
+    public function test_restore_brings_back_a_deleted_suite_with_its_id_steps_and_run_history(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id, 'name' => 'Checkout']);
+        $step = ScenarioStep::factory()->create(['scenario_suite_id' => $suite->id]);
+        $run = ScenarioRun::factory()->create(['scenario_suite_id' => $suite->id, 'created_by' => $user->id]);
+        $this->actingAs($user)->deleteJson("/api/scenario-suites/{$suite->id}")->assertStatus(204);
+
+        $this->actingAs($user)
+            ->postJson("/api/scenario-suites/{$suite->id}/restore")
+            ->assertStatus(200)
+            ->assertJsonPath('data.id', $suite->id)
+            ->assertJsonPath('data.name', 'Checkout')
+            ->assertJsonPath('data.steps.0.id', $step->id);
+
+        $this->assertNotSoftDeleted($suite);
+        $this->actingAs($user)
+            ->getJson("/api/scenario-suites/{$suite->id}/runs")
+            ->assertStatus(200)
+            ->assertJsonPath('data.0.id', $run->id);
+    }
+
+    public function test_a_read_only_qa_member_can_restore_a_deleted_workflow(): void
+    {
+        // ADR 025: Workflows are member-level, so restoring is too.
+        $owner = User::factory()->create();
+        $project = $this->createOwnedProject($owner);
+        $qa = User::factory()->create();
+        ProjectMember::factory()->qa()->create(['project_id' => $project->id, 'user_id' => $qa->id]);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $owner->id]);
+        $suite->delete();
+
+        $this->actingAs($qa)->postJson("/api/scenario-suites/{$suite->id}/restore")->assertStatus(200);
+        $this->assertNotSoftDeleted($suite);
+    }
+
+    public function test_restore_returns_404_for_a_suite_that_is_not_deleted(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/restore")->assertStatus(404);
+    }
+
+    public function test_restore_returns_404_for_another_users_suite(): void
+    {
+        $user = User::factory()->create();
+        $other = User::factory()->create();
+        $project = $this->createOwnedProject($other);
+        $suite = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $other->id]);
+        $suite->delete();
+
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$suite->id}/restore")->assertStatus(404);
+        $this->assertSoftDeleted($suite);
+    }
+
+    public function test_restore_requires_authentication(): void
+    {
+        $suite = ScenarioSuite::factory()->create();
+        $suite->delete();
+
+        $this->postJson("/api/scenario-suites/{$suite->id}/restore")->assertStatus(401);
+    }
+
+    public function test_prune_deletes_suites_deleted_over_a_day_ago_with_their_steps_and_runs(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $old = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $oldStep = ScenarioStep::factory()->create(['scenario_suite_id' => $old->id]);
+        $oldRun = ScenarioRun::factory()->create(['scenario_suite_id' => $old->id, 'created_by' => $user->id]);
+        $recent = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $live = ScenarioSuite::factory()->create(['project_id' => $project->id, 'created_by' => $user->id]);
+        $this->travelTo(now()->subHours(25), fn () => $old->delete());
+        $recent->delete();
+
+        $this->artisan('scenario-suites:prune-deleted')
+            ->expectsOutput('Deleted 1 Workflow for good.')
+            ->assertSuccessful();
+
+        $this->assertModelMissing($old);
+        $this->assertModelMissing($oldStep);
+        $this->assertModelMissing($oldRun);
+        $this->assertSoftDeleted($recent);
+        $this->assertNotSoftDeleted($live);
+        $this->actingAs($user)->postJson("/api/scenario-suites/{$old->id}/restore")->assertStatus(404);
     }
 
     public function test_destroy_returns_404_for_another_users_suite(): void
@@ -1272,8 +1375,8 @@ class ScenarioSuiteControllerTest extends TestCase
 
         $this->actingAs($qa)->deleteJson("/api/scenario-suites/{$ownersSuite->id}")->assertStatus(204);
         $this->actingAs($qa)->deleteJson("/api/scenario-suites/{$created}")->assertStatus(204);
-        $this->assertDatabaseMissing('scenario_suites', ['id' => $ownersSuite->id]);
-        $this->assertDatabaseMissing('scenario_suites', ['id' => $created]);
+        $this->assertSoftDeleted('scenario_suites', ['id' => $ownersSuite->id]);
+        $this->assertSoftDeleted('scenario_suites', ['id' => $created]);
     }
 
     // -------------------------------------------------------------------------
