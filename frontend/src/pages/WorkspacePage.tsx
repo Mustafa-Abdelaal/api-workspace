@@ -9,6 +9,7 @@ import { useCanUseResponse } from '@/hooks/useCanUseResponse'
 import { usePersonalVariableScopes } from '@/hooks/usePersonalVariableScopes'
 import { useImportLegacyGlobalVariables } from '@/hooks/useImportLegacyGlobalVariables'
 import { useUnsavedTabCloseGuard } from '@/hooks/useUnsavedTabCloseGuard'
+import { useLeavePageGuard } from '@/hooks/useLeavePageGuard'
 import { computeShellCollapse } from '@/lib/workspaceShellLayout'
 import { Button } from '@/components/ui/button'
 import { WorkspaceErrorBoundary } from '@/components/WorkspaceErrorBoundary'
@@ -455,19 +456,8 @@ export function WorkspacePage() {
     setSidebarDrawerOpen(true)
   }, [sidebarOverlay, pendingNewFolderProjectId, isCreatingProject])
 
-  // Warns before closing/reloading the tab/window while any endpoint tab has unsaved
-  // edits — auto-save was removed in favor of an explicit Save action (2026-08-30), so
-  // this is the only remaining guard against losing edits made just before a full quit
-  // (the per-tab close confirmation in TabBar only covers closing that one tab).
-  useEffect(() => {
-    function onBeforeUnload(e: BeforeUnloadEvent) {
-      const hasUnsaved = Object.values(useUIStore.getState().saveStatus).some((s) => s === 'unsaved')
-      if (!hasUnsaved) return
-      e.preventDefault()
-    }
-    window.addEventListener('beforeunload', onBeforeUnload)
-    return () => window.removeEventListener('beforeunload', onBeforeUnload)
-  }, [])
+  // Endpoint drafts survive a reload; only unsaved Workflow tabs warn before leaving (UX-no-leave-prompt-for-endpoint-drafts).
+  useLeavePageGuard()
 
   // Move focus into the drawer on open so keyboard/screen-reader users get the same
   // "focus moved somewhere" signal a Dialog gives (found via /impeccable audit — the

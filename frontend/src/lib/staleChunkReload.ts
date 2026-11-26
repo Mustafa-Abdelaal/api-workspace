@@ -6,7 +6,7 @@ const RELOAD_WINDOW_MS = 10_000
  * separate hashed files. After a new deploy the previous build's files are gone, so a page
  * still running the old build fails to load them. Vite reports that as `vite:preloadError`;
  * reloading fetches the current build instead (Vite's documented recovery). The workspace's
- * `beforeunload` guard still asks first when a tab has unsaved edits.
+ * `beforeunload` guard still asks first when a Workflow tab has unsaved edits.
  *
  * The event is never `preventDefault()`ed, so the real load error still reaches the panel's
  * `LazyLoadBoundary` — that is what the user sees if they choose to stay on the page, and it

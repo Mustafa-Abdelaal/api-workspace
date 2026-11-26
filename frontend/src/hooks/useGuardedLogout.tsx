@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
+import { countUnsavedWorkflowTabs } from './useLeavePageGuard'
 
 /**
  * Wraps useLogout() with the same "don't silently discard unsaved endpoint edits"
@@ -27,7 +28,7 @@ export function useGuardedLogout() {
   const openTabs = useUIStore((s) => s.openTabs)
   const [confirmOpen, setConfirmOpen] = useState(false)
 
-  const unsavedCount = openTabs.filter((t) => t.type === 'scenario' && saveStatus[t.id] === 'unsaved').length
+  const unsavedCount = countUnsavedWorkflowTabs(openTabs, saveStatus)
 
   function logout() {
     if (unsavedCount > 0) {
