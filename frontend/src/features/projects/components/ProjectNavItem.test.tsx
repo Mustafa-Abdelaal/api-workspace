@@ -99,6 +99,18 @@ describe('ProjectNavItem', () => {
     expect(screen.queryByTitle('Verified project — this is the canonical version')).not.toBeInTheDocument()
   })
 
+  it('shows an Official badge with its tooltip on the official project', () => {
+    renderItem({ project: { ...mockProject, name: 'Postboy API', is_official: true } })
+    expect(screen.getByText('Official')).toBeInTheDocument()
+    expect(screen.getByTitle("Postboy's own API, kept current on each deploy. View-only.")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Select project Postboy API (Official)' })).toBeInTheDocument()
+  })
+
+  it('shows no Official badge on an ordinary project', () => {
+    renderItem({ project: { ...mockProject, is_official: false } })
+    expect(screen.queryByText('Official')).not.toBeInTheDocument()
+  })
+
   it('calls onSelect with the project id when the row is clicked', async () => {
     const user = userEvent.setup()
     const { onSelect } = renderItem()

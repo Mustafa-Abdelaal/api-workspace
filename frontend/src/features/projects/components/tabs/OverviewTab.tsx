@@ -12,6 +12,7 @@ import { useUpdateProject } from '@/features/projects/queries/useProjectMutation
 import { BulkRemoveEndpointString } from '@/features/endpoints/components/BulkRemoveEndpointString'
 import { ExportPostmanSection } from '@/features/projects/components/ExportPostmanSection'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { OfficialBadge } from '@/components/OfficialBadge'
 import { InlineMarkdown } from '@/components/InlineMarkdown'
 import { canEditProject } from '@/lib/permissions'
 import { useUIStore } from '@/lib/store'
@@ -79,6 +80,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
           <p className="text-sm text-foreground flex items-center gap-1.5">
             {project.name}
             {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+            {project.is_official && <OfficialBadge />}
           </p>
         </div>
         <div>
@@ -112,6 +114,7 @@ export function OverviewTab({ project }: OverviewTabProps) {
         <Label htmlFor="proj-name" className="text-xs text-muted-foreground flex items-center gap-1.5">
           Name
           {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+          {project.is_official && <OfficialBadge />}
         </Label>
         <Input
           id="proj-name"

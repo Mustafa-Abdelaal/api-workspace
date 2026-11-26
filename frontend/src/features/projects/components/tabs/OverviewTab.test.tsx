@@ -232,6 +232,24 @@ describe('OverviewTab', () => {
     expect(screen.queryByTitle('Verified project — this is the canonical version')).not.toBeInTheDocument()
   })
 
+  // ── Official badge ───────────────────────────────────────────────────────
+
+  it('shows an Official badge next to the name of the official project (read-only view)', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ my_role: 'qa', is_official: true })} />)
+    expect(screen.getByText('Official')).toBeInTheDocument()
+    expect(screen.getByTitle("Postboy's own API, kept current on each deploy. View-only.")).toBeInTheDocument()
+  })
+
+  it('shows an Official badge next to the Name label for an editor (admin view)', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ is_official: true })} />)
+    expect(screen.getByText('Official')).toBeInTheDocument()
+  })
+
+  it('shows no Official badge on an ordinary project', () => {
+    renderWithProviders(<OverviewTab project={makeProject({ is_official: false })} />)
+    expect(screen.queryByText('Official')).not.toBeInTheDocument()
+  })
+
   // ── Empty / boundary state ───────────────────────────────────────────────
 
   it('shows an em dash placeholder when base_url is null for a read-only role', () => {

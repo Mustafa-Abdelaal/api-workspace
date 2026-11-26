@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Download, MoreHorizontal, PencilLine, Settin
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { VerifiedBadge } from '@/components/VerifiedBadge'
+import { OfficialBadge } from '@/components/OfficialBadge'
 import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 
@@ -191,7 +192,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
           type="button"
           className="flex-1 min-w-0 flex items-center gap-1.5 text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
           onClick={handleSelect}
-          aria-label={`Select project ${project.name}${hint ? ` (${hint})` : ''}`}
+          aria-label={`Select project ${project.name}${hint ? ` (${hint})` : ''}${project.is_official ? ' (Official)' : ''}`}
         >
           <span
             className={cn(
@@ -210,6 +211,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
               {project.name}
             </span>
             {project.is_verified && <VerifiedBadge title="Verified project — this is the canonical version" />}
+            {project.is_official && <OfficialBadge />}
             {hint && <span className="min-w-0 max-w-[50%] truncate whitespace-nowrap text-muted-foreground" aria-hidden>{hint}</span>}
           </span>
           {/* Big spacer — keeps the badge pinned right next to the name instead of
