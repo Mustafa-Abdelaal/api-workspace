@@ -140,8 +140,8 @@ Rows in the same group touch the same files and must be built one after the othe
 | 88 | UX-endpoint-selection-escape | P3 | S | **SHIPPED 2026-11-26** (`73c33f2d`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Escape clears the endpoint multi-selection. |
 | 89 | UX-endpoint-selection-shift-arrows | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Shift+arrow keys extend the endpoint selection. |
 | 90 | UX-login-label-all-endpoints-everywhere | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Show the default login area as All endpoints on every screen. |
-| 91 | UX-recent-sends-search | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Search my recent sends by name or URL in Search everywhere. |
-| 92 | UX-recent-sends-pinned | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Keep My recent sends reachable at the bottom of the sidebar. |
+| 91 | UX-recent-sends-search | P3 | S | **SHIPPED 2026-11-26** (`a9cb3af9`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Search my recent sends by name or URL in Search everywhere. |
+| 92 | UX-recent-sends-pinned | P3 | S | **SHIPPED 2026-11-26** (`6054c1eb`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Keep My recent sends reachable at the bottom of the sidebar. |
 | 93 | UX-tabs-preview-setting | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A setting to turn preview tabs off. |
 | 94 | UX-response-timing-direct-sends | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Show the time breakdown for direct sends too. |
 | 95 | UX-response-timing-redirects | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A Redirects row in the time breakdown. |

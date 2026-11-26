@@ -1593,11 +1593,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of My recent sends and the tab gestures
 
 ### UX-recent-sends-search Search my recent sends by name or URL as you type in Search everywhere
+**✅ SHIPPED 2026-11-26** (`a9cb3af9`): a typed Search everywhere query now finds kept sends by endpoint name, method or URL as `Send` rows that do Load into Run, ranked after other kinds on a tie (shipped as one `Send` kind in the ranked list, not a separate group).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
 **Problem:** Search everywhere lists only the 5 newest sends when its box is empty, so "what I sent on Tuesday" still needs the sidebar or a trip into the endpoint's History.
 **Recommended shape:** once something is typed, match the kept sends by endpoint name, method and URL and list them as a results group.
 
 ### UX-recent-sends-pinned Keep My recent sends reachable at the bottom of the sidebar
+**✅ SHIPPED 2026-11-26** (`6054c1eb`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus re-review of `UX-postman-history-global`. **Level:** P3. **Size:** S.
 **Problem:** the section sits inside the scrolling sidebar, between Resources and Workflows, so a long Resources list pushes it out of sight.
 **Recommended shape:** pin the section at the bottom of the sidebar, outside the scrolling area, still collapsible.

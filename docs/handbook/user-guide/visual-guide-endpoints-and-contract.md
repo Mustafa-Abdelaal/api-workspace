@@ -30,7 +30,7 @@ that) to open the new-project dialog:
 ![The New Project dialog with a single "Project name" field](images/endpoints-and-contract/02-new-project-dialog.png)
 
 Once a project exists, the sidebar fills in with three sections — **Endpoints**, **Resources**, and
-**Workflows** (a fourth, **My recent sends**, appears between Resources and Workflows once you have sent a request) — and the main panel shows a "Select an endpoint" prompt with three short cards:
+**Workflows** (a fourth, **My recent sends**, appears pinned at the bottom of the sidebar once you have sent a request) — and the main panel shows a "Select an endpoint" prompt with three short cards:
 **New endpoint** (opens the new-endpoint form), **Import** (opens the import dialog: Postman, OpenAPI or cURL)
 and **New workflow** (opens a blank workflow). A member who can't edit the project gets **Send a quick request**
 and **New workflow** instead. The longer sentences are tooltips:
@@ -93,8 +93,8 @@ Matching is fuzzy — letters just need to appear in order, not consecutively. P
 
 Pressing `Shift` twice (or `Cmd/Ctrl+Shift+K`) opens a separate, bigger **Search everywhere** — a
 centered overlay that searches *every* project you're a member of in one ranked list (words in any order, method included): Endpoints,
-Resources, Workflows, variables, Environments and Projects, plus commands (Send request, Run workflow,
-Switch environment, Reopen closed tab once a tab has been closed, New request, New endpoint, New folder, Project settings, Open variables, Log out, New project, Toggle theme, Toggle anime effects (not under reduced motion), Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). With the box empty it also lists your 5 newest **My recent sends**; click one to load that request into Run. This automation session couldn't reliably
+Resources, Workflows, variables, Environments, Projects and your kept recent sends (as **Send** rows), plus commands (Send request, Run workflow,
+Switch environment, Reopen closed tab once a tab has been closed, New request, New endpoint, New folder, Project settings, Open variables, Log out, New project, Toggle theme, Toggle anime effects (not under reduced motion), Keyboard shortcuts, Import Postman / OpenAPI, Import cURL, and Export to Postman when a project is selected). With the box empty it also lists your 5 newest **My recent sends** (typing finds them by name, method or URL too); click one to load that request into Run. This automation session couldn't reliably
 trigger its keyboard shortcut headlessly, so it isn't pictured here — see
 [the endpoints guide](endpoints.md#1-creating-and-organizing-endpoints) for the full behavior.
 </details>
