@@ -409,6 +409,8 @@ export function WorkspacePage() {
   const triggerCommandPalette = useUIStore((s) => s.triggerCommandPalette)
   const setActiveSubTab = useUIStore((s) => s.setActiveSubTab)
   const setIsCreatingProject = useUIStore((s) => s.setIsCreatingProject)
+  const isCreatingProject = useUIStore((s) => s.isCreatingProject)
+  const pendingNewFolderProjectId = useUIStore((s) => s.pendingNewFolderProjectId)
   const setActiveTab = useUIStore((s) => s.setActiveTab)
   const openScratchpad = useUIStore((s) => s.openScratchpad)
   const triggerUrlBarFocus = useUIStore((s) => s.triggerUrlBarFocus)
@@ -425,16 +427,33 @@ export function WorkspacePage() {
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const sidebarDrawerRef = useRef<HTMLElement>(null)
 
+  // Closing the drawer drops a pending New project request too: the panel that would clear it
+  // is unmounted while the drawer is closed, so a leftover flag would make the next request a
+  // no-op (the open effect below only reacts to the flag changing).
+  const closeSidebarDrawer = useCallback(() => {
+    setSidebarDrawerOpen(false)
+    if (isCreatingProject) setIsCreatingProject(false)
+  }, [isCreatingProject, setIsCreatingProject])
+
   // Escape closes the sidebar drawer when it's open (P0-1), matching the Dialog
   // primitive's own Escape-to-close convention elsewhere in the app.
   useEffect(() => {
     if (!sidebarDrawerOpen) return
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setSidebarDrawerOpen(false)
+      if (e.key === 'Escape') closeSidebarDrawer()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [sidebarDrawerOpen])
+  }, [sidebarDrawerOpen, closeSidebarDrawer])
+
+  // UX-palette-narrow-window-drawer — on a narrow window the sidebar is a closed drawer, so
+  // New folder / New project would open an input nobody can see; slide the drawer open first.
+  useEffect(() => {
+    if (!sidebarOverlay) return
+    if (pendingNewFolderProjectId === null && !isCreatingProject) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- opening the drawer in response to a cross-panel store request (the palette, the sidebar buttons, Alt+Shift+N), not a render-derived value
+    setSidebarDrawerOpen(true)
+  }, [sidebarOverlay, pendingNewFolderProjectId, isCreatingProject])
 
   // Warns before closing/reloading the tab/window while any endpoint tab has unsaved
   // edits — auto-save was removed in favor of an explicit Save action (2026-08-30), so
@@ -454,7 +473,7 @@ export function WorkspacePage() {
   // "focus moved somewhere" signal a Dialog gives (found via /impeccable audit — the
   // drawer opened with focus left on <body>, no indication anything happened).
   useEffect(() => {
-    if (sidebarDrawerOpen) sidebarDrawerRef.current?.focus()
+    if (sidebarDrawerOpen && !sidebarDrawerRef.current?.contains(document.activeElement)) sidebarDrawerRef.current?.focus()
   }, [sidebarDrawerOpen])
 
   const handlePanelDragStart = useCallback((e: React.MouseEvent) => {
@@ -1206,7 +1225,7 @@ export function WorkspacePage() {
             <div
               className="absolute inset-0 z-40 bg-black/10 supports-backdrop-filter:backdrop-blur-xs"
               aria-hidden
-              onClick={() => setSidebarDrawerOpen(false)}
+              onClick={closeSidebarDrawer}
             />
             <aside
               ref={sidebarDrawerRef}
