@@ -1,5 +1,19 @@
 import { formatExactTime } from '@/lib/formatTime'
+import { fuzzyWordsScore } from '@/lib/fuzzyMatch'
 import type { RecentSend } from '@/lib/store'
+
+/** How well a kept send matches a typed Search everywhere query, or `null` when it doesn't.
+ *  Names are fuzzy (a slightly misremembered name still surfaces), while the method and URL are
+ *  substring-only: a URL is long, so scattered letters there would match almost everything. */
+export function recentSendScore(send: RecentSend, query: string): number | null {
+  const nameScore = fuzzyWordsScore(send.name, query)
+  if (nameScore !== null) return nameScore
+  if (!query.trim()) return null
+  const haystack = `${send.method} ${send.name} ${send.url}`.toLowerCase()
+  const words = query.trim().toLowerCase().split(/\s+/)
+  if (words.some((word) => !haystack.includes(word))) return null
+  return 600 - Math.min(send.url.length, 100) / 100
+}
 
 /** The status as a short coloured number; the colour is secondary to the number itself. */
 export function sendStatusClass(status: number): string {

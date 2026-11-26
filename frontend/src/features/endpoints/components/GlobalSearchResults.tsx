@@ -35,7 +35,9 @@ import { useAllEnvironmentVariableLists } from '@/features/variables/queries/use
 import { useGlobalVariableList } from '@/features/variables/queries/usePersonalVariables'
 import { fuzzyScore, fuzzyWordsScore } from '@/lib/fuzzyMatch'
 import { endpointWordsScore } from '@/lib/endpointSearch'
-import { useUIStore } from '@/lib/store'
+import { formatRelativeTime } from '@/lib/formatTime'
+import { recentSendScore, sendStatusClass, sendTooltip } from '@/lib/recentSends'
+import { useUIStore, type RecentSend } from '@/lib/store'
 import {
   BASE_ACTIONS,
   PRESELECT_FIRST_ROW,
@@ -80,6 +82,7 @@ interface GlobalSearchResultsProps {
   onSelectEnvironment: (environment: Environment, project: Project) => void
   onSelectVariable: (hit: VariableSearchHit) => void
   onSelectProject: (project: Project) => void
+  onSelectSend: (send: RecentSend) => void
   onSelectAction: (actionId: GlobalSearchActionId) => void
   /** ArrowUp while the first result is focused hands focus back to the search input above
    * it, so keyboard navigation never gets stuck once it has moved off the input. */
@@ -98,6 +101,7 @@ type SearchResult =
   | { kind: 'variable'; key: string; score: number; hit: VariableSearchHit }
   | { kind: 'environment'; key: string; score: number; environment: Environment; project: Project }
   | { kind: 'project'; key: string; score: number; project: Project }
+  | { kind: 'send'; key: string; score: number; send: RecentSend; project: Project }
   | { kind: 'action'; key: string; score: number; action: GlobalSearchAction }
 
 /** Breaks score ties: the order the categories were listed in before ranking was unified. */
@@ -109,6 +113,7 @@ const KIND_ORDER: Record<SearchResult['kind'], number> = {
   environment: 4,
   project: 5,
   action: 6,
+  send: 7,
 }
 
 const KIND_LABEL: Record<SearchResult['kind'], string> = {
@@ -119,6 +124,7 @@ const KIND_LABEL: Record<SearchResult['kind'], string> = {
   environment: 'Environment',
   project: 'Project',
   action: 'Command',
+  send: 'Send',
 }
 
 /** One palette row: icon, name, an optional preview line, and its type on the right. */
@@ -225,8 +231,8 @@ export function ActionIcon({ id, theme }: { id: GlobalSearchActionId; theme: 'da
 /** Search everywhere's result list (SEARCH-01; first shipped as Phase 6.2 P2-5's
  * cross-project search). Searches every project the user can open — endpoints, Resources,
  * Workflows, environment variables, environments and the projects themselves — plus their own
- * Global variables and the palette's commands, and ranks all of them in ONE list by how well
- * they match (`fuzzyScore`: exact, then prefix, then substring, then scattered letters), so the
+ * Global variables, kept recent sends and the palette's commands, and ranks all of them in ONE
+ * list by how well they match (`fuzzyScore`: exact, then prefix, then substring, then scattered letters), so the
  * best hit is first whatever its type. Each row names its type and, where it costs nothing, a
  * preview (an endpoint's path, a variable's environment). Variable values are never shown here:
  * the Variables panel masks them by role and by key, and the palette doesn't repeat that rule.
@@ -243,6 +249,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     onSelectEnvironment,
     onSelectVariable,
     onSelectProject,
+    onSelectSend,
     onSelectAction,
     onExitToInput,
     onClose,
@@ -251,6 +258,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
   ref,
 ) {
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const recentSends = useUIStore((s) => s.recentSends)
   const { data: projects, isLoading: projectsLoading } = useProjectList()
   const projectIds = (projects ?? []).map((p) => p.id)
   const projectsReady = projects !== undefined
@@ -311,6 +319,11 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     }
     const projectScore = fuzzyWordsScore(project.name, query)
     if (projectScore !== null) results.push({ kind: 'project', key: `project-${project.id}`, score: projectScore, project })
+    for (const send of recentSends) {
+      if (send.projectId !== project.id) continue
+      const score = recentSendScore(send, query)
+      if (score !== null) results.push({ kind: 'send', key: `send-${send.id}`, score, send, project })
+    }
   })
   for (const variable of globalVariables ?? []) {
     const score = fuzzyScore(variable.key, query)
@@ -352,6 +365,8 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
         return result.environment.name
       case 'project':
         return result.project.name
+      case 'send':
+        return result.send.name
       case 'action':
         return result.action.label
     }
@@ -456,6 +471,29 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
             ariaCurrent={ariaCurrent}
           />
         )
+      case 'send': {
+        const { send, project } = result
+        return (
+          <SearchResultRow
+            key={result.key}
+            icon={<MethodBadge method={send.method} />}
+            label={send.name}
+            preview={send.url}
+            context={project.name}
+            typeLabel={typeLabel}
+            title={sendTooltip(send)}
+            ariaLabel={`Load into Run: ${send.method} ${send.name}`}
+            trailing={(
+              <>
+                <span className={`shrink-0 text-[10px] font-mono ${sendStatusClass(send.status)}`}>{send.status || '—'}</span>
+                <span className="shrink-0 text-[10px] text-muted-foreground">{formatRelativeTime(send.sentAt)}</span>
+              </>
+            )}
+            onClick={() => onSelectSend(send)}
+            ariaCurrent={ariaCurrent}
+          />
+        )
+      }
       case 'action':
         return (
           <SearchResultRow

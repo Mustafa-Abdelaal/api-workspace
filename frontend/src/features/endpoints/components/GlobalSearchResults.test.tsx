@@ -1,16 +1,29 @@
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
+import { resetUIStore, useUIStore, type RecentSend } from '@/lib/store'
 import { mockUser, mockProjects, mockEndpoints, mockResources, mockScenarioSuites, setMockGlobalVariables } from '@/test/handlers'
 import { GlobalSearchResults } from './GlobalSearchResults'
 
 const API = 'http://localhost:8000/api'
 const [projectA, projectB] = mockProjects
+
+const recentSend: RecentSend = {
+  id: 'hist-1',
+  endpointId: 'ep-sent',
+  projectId: projectA.id,
+  method: 'POST',
+  name: 'Create widget',
+  url: 'https://api.example.com/widgets',
+  status: 201,
+  sentAt: '2026-11-26T10:00:00.000Z',
+  environmentName: 'Staging',
+}
 
 const mockEnvironment = {
   id: 'env-in-beta',
@@ -30,6 +43,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
   const onSelectProject = vi.fn()
   const onSelectAction = vi.fn()
   const onSelectVariable = vi.fn()
+  const onSelectSend = vi.fn()
   const onExitToInput = vi.fn()
   const onClose = vi.fn()
   const rendered = renderWithProviders(
@@ -42,6 +56,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
       onSelectEnvironment={onSelectEnvironment}
       onSelectVariable={onSelectVariable}
       onSelectProject={onSelectProject}
+      onSelectSend={onSelectSend}
       onSelectAction={onSelectAction}
       onExitToInput={onExitToInput}
       onClose={onClose}
@@ -56,6 +71,7 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
     onSelectProject,
     onSelectAction,
     onSelectVariable,
+    onSelectSend,
     onExitToInput,
     onClose,
     ...rendered,
@@ -63,6 +79,8 @@ function renderResults(query: string, overrides: Partial<ComponentProps<typeof G
 }
 
 describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)', () => {
+  beforeEach(() => resetUIStore())
+
   it('shows a skeleton while the project list is loading', () => {
     server.use(http.get(`${API}/projects`, () => new Promise(() => undefined)))
     renderResults('user')
@@ -283,6 +301,7 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
         onSelectEnvironment={vi.fn()}
         onSelectVariable={vi.fn()}
         onSelectProject={vi.fn()}
+        onSelectSend={vi.fn()}
         onSelectAction={vi.fn()}
         onExitToInput={vi.fn()}
         onClose={vi.fn()}
@@ -303,6 +322,64 @@ describe('GlobalSearchResults (2026-08-21 UX audit — broadened Ctrl+K search)'
     const row = await screen.findByRole('button', { name: /Beta Service/i })
     await user.click(row)
     expect(onSelectProject).toHaveBeenCalledWith(expect.objectContaining({ id: projectB.id, name: 'Beta Service' }))
+  })
+
+  it('lists a stored send for an open project as a Send row that loads it into Run', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ recentSends: [recentSend] })
+    const { onSelectSend } = renderResults('widget')
+
+    const row = await screen.findByRole('button', { name: 'Load into Run: POST Create widget' })
+    expect(row).toHaveTextContent('Send')
+    expect(row).toHaveTextContent(recentSend.url)
+    expect(row).toHaveTextContent(projectA.name)
+    expect(row).toHaveTextContent('201')
+    expect(row).toHaveAttribute('title', expect.stringContaining('Staging'))
+    await user.click(row)
+    expect(onSelectSend).toHaveBeenCalledWith(recentSend)
+  })
+
+  it('does not list a stored send whose project is not in the project list', async () => {
+    useUIStore.setState({
+      recentSends: [
+        recentSend,
+        {
+          ...recentSend,
+          id: 'hist-hidden',
+          projectId: 'project-not-in-list',
+          name: 'Zebra widget',
+          url: 'https://x.test/zebra-widget',
+        },
+      ],
+    })
+    renderResults('widget')
+
+    // Positive control: a send of a listed project is rendered, so the missing out-of-list row
+    // proves the project filter rather than an empty result list.
+    expect(await screen.findByRole('button', { name: 'Load into Run: POST Create widget' })).toHaveTextContent('Send')
+    expect(screen.queryByRole('button', { name: 'Load into Run: POST Zebra widget' })).not.toBeInTheDocument()
+  })
+
+  it('ranks an endpoint above a send with the same name', async () => {
+    server.use(
+      http.get(`${API}/projects/${projectA.id}/endpoints`, () =>
+        HttpResponse.json({
+          data: [{ ...mockEndpoints[0], id: 'ep-same', project_id: projectA.id, name: 'Create widget', path: '/create-widget' }],
+        }),
+      ),
+    )
+    useUIStore.setState({ recentSends: [recentSend] })
+    renderResults('Create widget')
+
+    await waitFor(() => {
+      const buttons = screen.getAllByRole('button')
+      expect(buttons.some((b) => b.textContent?.includes('Create widget') && b.textContent.includes('Endpoint'))).toBe(true)
+      expect(buttons.some((b) => b.textContent?.includes('Create widget') && b.textContent.includes('Send'))).toBe(true)
+    })
+    const buttons = screen.getAllByRole('button')
+    const endpointIndex = buttons.findIndex((b) => b.textContent?.includes('Create widget') && b.textContent.includes('Endpoint'))
+    const sendIndex = buttons.findIndex((b) => b.textContent?.includes('Create widget') && b.textContent.includes('Send'))
+    expect(endpointIndex).toBeLessThan(sendIndex)
   })
 
   // ── Keyboard navigation (2026-08-21 UX audit follow-up) — a keyboard-only user could

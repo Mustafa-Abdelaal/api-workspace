@@ -55,8 +55,8 @@ const SECTION_LABEL = 'px-1 text-[10px] font-medium text-muted-foreground upperc
  * Opened by pressing Shift twice (SEARCH-01) or `Ctrl/Cmd+Shift+K`; `Ctrl/Cmd+K` still filters the
  * selected project's sidebar tree (`FolderTreePanel`), as decided for UX-shortcut-search-scope.
  * One ranked list (`GlobalSearchResults`) covers endpoints, Resources, Workflows, variables,
- * environments, projects and commands, and Enter does what fits each type. With nothing typed
- * it lists recently opened endpoints, recent searches and the commands — among them Send
+ * environments, projects, kept recent sends and commands, and Enter does what fits each type.
+ * With nothing typed it lists recently opened endpoints, recent searches and the commands — among them Send
  * request, Run workflow and Switch environment, which only appear when they'd act on
  * something. Send and Run go through the same once-per-login production confirmation as their
  * buttons: the palette bumps the trigger those surfaces already answer, so it never sends
@@ -215,7 +215,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   function handleRecentSendSelect(send: RecentSend) {
     loadRecentSend(send)
     skipFocusReturnRef.current = true
-    close(false)
+    close(true)
   }
 
   function handleResourceSelect(resource: Resource, project: Project) {
@@ -598,6 +598,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
               onSelectEnvironment={handleEnvironmentSelect}
               onSelectVariable={handleVariableSelect}
               onSelectProject={handleProjectSelect}
+              onSelectSend={handleRecentSendSelect}
               onSelectAction={handleActionSelect}
               onExitToInput={() => inputRef.current?.focus()}
               onClose={() => close(false)}
