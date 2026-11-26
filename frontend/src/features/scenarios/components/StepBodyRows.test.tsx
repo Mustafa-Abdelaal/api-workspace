@@ -111,9 +111,9 @@ describe('StepBodyRows', () => {
   // ── Object and List rows ───────────────────────────────────────────────────
 
   /** Holds the rows like a real parent does, reporting each change. */
-  function StatefulRows({ initial, onRows }: { initial: StepBodyRowDraft[]; onRows: (rows: StepBodyRowDraft[]) => void }) {
+  function StatefulRows({ initial, onRows, errors }: { initial: StepBodyRowDraft[]; onRows: (rows: StepBodyRowDraft[]) => void; errors?: Record<string, string[]> }) {
     const [rows, setRows] = useState(initial)
-    return <StepBodyRows rows={rows} onChange={(next) => { setRows(next); onRows(next) }} suggestions={[]} />
+    return <StepBodyRows rows={rows} onChange={(next) => { setRows(next); onRows(next) }} suggestions={[]} errors={errors} />
   }
 
   const NESTED: StepBodyRowDraft[] = [
@@ -210,5 +210,65 @@ describe('StepBodyRows', () => {
     // The object row opens by default, so its `email` child is actually rendered at depth 1.
     expect(screen.getByDisplayValue('email')).toBeInTheDocument()
     expect(screen.queryByText('required')).not.toBeInTheDocument()
+  })
+
+  // ── 422 marks ──────────────────────────────────────────────────────────────
+
+  /** The row container (holds the title and the value input), found from its key input. */
+  function rowDivForKey(key: string): HTMLElement {
+    const keyColumn = screen.getByDisplayValue(key).closest('div.flex.items-center.gap-1')
+    if (!keyColumn?.parentElement) throw new Error(`row div for ${key} not found`)
+    return keyColumn.parentElement
+  }
+
+  it('marks a top-level row from errors', () => {
+    renderWithProviders(
+      <StepBodyRows
+        rows={[
+          { id: '1', key: 'email', value: '', enabled: true },
+          { id: '2', key: 'name', value: 'Alice', enabled: true },
+        ]}
+        onChange={vi.fn()}
+        suggestions={[]}
+        errors={{ email: ['Taken.'] }}
+      />,
+    )
+    const emailVal = within(rowDivForKey('email')).getByLabelText('Body row value')
+    expect(emailVal).toHaveAccessibleDescription('Taken.')
+    expect(within(rowDivForKey('name')).getByLabelText('Body row value')).not.toHaveAccessibleDescription()
+  })
+
+  it('marks a closed Object row through a nested error', async () => {
+    const user = userEvent.setup()
+    const rows: StepBodyRowDraft[] = [
+      { id: '1', key: 'address', value: '{"city":"Cairo"}', enabled: true, literal: true },
+    ]
+    renderWithProviders(
+      <StepBodyRows rows={rows} onChange={vi.fn()} suggestions={[]} errors={{ 'address.city': ['Required.'] }} />,
+    )
+    // The object row opens by default; close it so the mark must come through the descendant path.
+    await user.click(screen.getByRole('button', { name: 'Collapse address' }))
+    expect(rowDivForKey('address')).toHaveAttribute('title', 'Required.')
+    // A closed Object has no value input, so the keyboard-focusable arrow carries the message (A11Y-07).
+    expect(screen.getByRole('button', { name: 'Expand address' })).toHaveAccessibleDescription('Required.')
+  })
+
+  it('editing a marked row clears its mark', async () => {
+    const user = userEvent.setup()
+    const errors = { email: ['Taken.'] }
+    renderWithProviders(
+      <StatefulRows initial={[{ id: '1', key: 'email', value: '', enabled: true }]} onRows={vi.fn()} errors={errors} />,
+    )
+    expect(within(rowDivForKey('email')).getByLabelText('Body row value')).toHaveAccessibleDescription('Taken.')
+    await user.type(within(rowDivForKey('email')).getByLabelText('Body row value'), 'a@b.com')
+    expect(within(rowDivForKey('email')).getByLabelText('Body row value')).not.toHaveAccessibleDescription()
+  })
+
+  it('no errors prop marks nothing', () => {
+    renderWithProviders(
+      <StepBodyRows rows={[{ id: '1', key: 'email', value: '', enabled: true }]} onChange={vi.fn()} suggestions={[]} />,
+    )
+    expect(rowDivForKey('email')).not.toHaveAttribute('title')
+    expect(within(rowDivForKey('email')).getByLabelText('Body row value')).not.toHaveAccessibleDescription()
   })
 })

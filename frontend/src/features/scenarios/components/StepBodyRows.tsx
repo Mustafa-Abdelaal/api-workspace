@@ -1,6 +1,6 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronRight, X, Plus } from 'lucide-react'
+import { ChevronRight, CircleAlert, X, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { editFormRowChildren, formItemName, formRowChildren, formRowKind, formRowPath, isNestedFormRow, nestedFormRowSummary, newFormRowChild, retypeFormRow } from '@/lib/serializeBody'
 import type { FormRowKind } from '@/lib/serializeBody'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
+import { messagesForPath } from '@/lib/bodyErrorPaths'
 import type { Field } from '@/types/field'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 const MAX_INDENT_LEVELS = 4
@@ -34,6 +35,10 @@ interface StepBodyRowsProps {
   /** Prefixes each row's input names (e.g. "Request Body: row key") where more than one body
    *  editor shares a screen; without it the rows read "Body row key". */
   label?: string
+  /** Laravel's `errors` from the step's last Send (keyed by dotted path); a named row gets a red
+   *  edge and an alert icon, its message on hover and in its accessible description. Undefined
+   *  (no Send, a 200, a network error) marks nothing. */
+  errors?: Record<string, string[]>
 }
 
 /**
@@ -44,11 +49,28 @@ interface StepBodyRowsProps {
  * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape —
  * an Object or List row opens under its arrow into indented rows of its own.
  */
-export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, label }: StepBodyRowsProps) {
+export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, label, errors }: StepBodyRowsProps) {
   // Which Object and List rows are open; a top-level one starts open, a deeper one closed,
   // matching the request's Form body (`FormBodyEditor`).
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
   const hasNestedRows = rows.some(isNestedFormRow)
+  // Paths the user edited since this `errors` object arrived: they stay cleared until the next one.
+  const [editedMarks, setEditedMarks] = useState<{ errors: Record<string, string[]> | undefined; paths: string[] }>({
+    errors: undefined,
+    paths: [],
+  })
+  const clearedPaths = editedMarks.errors === errors ? editedMarks.paths : []
+  // The sr-only span id is built from React's useId() plus the row id (this editor has no tab id).
+  const idPrefix = useId()
+
+  /** The user touched this row: its mark clears at once and only comes back with the next `errors`. */
+  function clearMark(path: string) {
+    if (!path) return
+    setEditedMarks((current) => ({
+      errors,
+      paths: current.errors === errors ? [...current.paths, path] : [path],
+    }))
+  }
 
   function isOpen(rowId: string, depth: number) {
     return openOverrides[rowId] ?? depth === 0
@@ -102,8 +124,10 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
 
   /** A row, and when it is an open Object or List, its fields or items under it. `itemIndex`
    * is set for a List item, which has no key and no visible label — its controls are named by its place; `parentPath` is the
-   * names of the rows above it ("address"), so a nested control reads "address › street". */
-  function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = ''): ReactNode {
+   * names of the rows above it ("address"), so a nested control reads "address › street".
+   * `parentErrorPath` is this row's dotted error path ("address", "items.0"); the row's own path
+   * is built from it (an empty key gets path '' and is never marked). */
+  function renderRow(row: StepBodyRowDraft, ancestors: string[], depth: number, dimmed: boolean, itemIndex?: number, parentPath = '', parentErrorPath = ''): ReactNode {
     const kind = formRowKind(row)
     const nested = kind === 'object' || kind === 'list'
     const open = nested && isOpen(row.id, depth)
@@ -111,14 +135,39 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
     // Where two editors share a dialog (an Example's request and response bodies), nested
     // controls are named with the editor's label too.
     const scopedName = label && depth > 0 ? `${label} ${name}` : name
+    // Laravel's dotted path for this row: top-level `name`, `address.street`, `items.0.name`.
+    const errorPath = itemIndex !== undefined
+      ? parentErrorPath ? `${parentErrorPath}.${itemIndex}` : String(itemIndex)
+      : parentErrorPath ? `${parentErrorPath}.${row.key}` : row.key
+    // This row's own messages plus any descendant row's (a closed row still shows the problem),
+    // minus the paths the user edited since this `errors` object arrived.
+    const errorTexts =
+      errors && errorPath && !clearedPaths.includes(errorPath) ? messagesForPath(errors, errorPath, clearedPaths) : []
+    const errorId = errorTexts.length ? `${idPrefix}-${row.id}-error` : undefined
     const children = nested ? formRowChildren(row) : []
     const childDimmed = dimmed || !row.enabled
+    /** The user touched this row: its mark clears at once and only comes back with the next `errors`. */
+    const update = (patch: Partial<StepBodyRowDraft>) => {
+      clearMark(errorPath)
+      updateRow(ancestors, row.id, patch)
+    }
+    const retype = (next: FormRowKind) => {
+      clearMark(errorPath)
+      retypeRow(ancestors, row, next)
+    }
     return (
       <Fragment key={row.id}>
-        <div className={cn('flex items-center gap-1', childDimmed && 'opacity-50')}>
+        <div
+          className={cn(
+            'flex items-center gap-1',
+            childDimmed && 'opacity-50',
+            errorTexts.length > 0 && 'shadow-[inset_2px_0_0_0] shadow-red-600 dark:shadow-red-400',
+          )}
+          title={errorTexts.length > 0 ? errorTexts.join('\n') : undefined}
+        >
           <Checkbox
             checked={row.enabled}
-            onCheckedChange={(checked) => updateRow(ancestors, row.id, { enabled: checked === true })}
+            onCheckedChange={(checked) => update({ enabled: checked === true })}
             aria-label={`Enable row ${scopedName}`}
           />
           {/* With nested rows the key column also holds the indent and the arrow, so it gets more room */}
@@ -131,6 +180,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
                 className="h-6 w-6 shrink-0 self-center flex items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
                 aria-expanded={open}
                 aria-label={`${open ? 'Collapse' : 'Expand'} ${label ? `${label} ${name}` : name}`}
+                aria-describedby={errorId}
               >
                 <ChevronRight size={11} className={cn('transition-transform', open && 'rotate-90')} />
               </button>
@@ -143,7 +193,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
               <div className="flex-1 min-w-0 self-center">
                 <VariableInput
                   value={row.key}
-                  onChange={(key) => updateRow(ancestors, row.id, { key })}
+                  onChange={(key) => update({ key })}
                   suggestions={suggestions}
                   placeholder="key"
                   aria-label={`${label ? `${label}: row key` : 'Body row key'}${depth === 0 ? '' : ` in ${parentPath}`}`}
@@ -155,6 +205,10 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
             {depth === 0 && itemIndex === undefined && fields?.some((f) => f.required && f.name === row.key) && (
               <FieldFlags required nullable={false} side="request" className="shrink-0 self-center" />
             )}
+            {errorTexts.length > 0 && (
+              <CircleAlert size={11} aria-hidden="true" className="shrink-0 text-red-700 dark:text-red-400" />
+            )}
+            {errorId && <span id={errorId} className="sr-only">{errorTexts.join(' ')}</span>}
           </div>
           <div className="flex-1 min-w-0">
             {nested ? (
@@ -171,10 +225,11 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
             ) : (
               <VariableInput
                 value={row.value}
-                onChange={(value) => updateRow(ancestors, row.id, { value })}
+                onChange={(value) => update({ value })}
                 suggestions={suggestions}
                 placeholder="value"
                 aria-label={`${label ? `${label}: row value` : 'Body row value'}${depth === 0 ? '' : ` of ${name}`}`}
+                aria-describedby={errorId}
                 className="h-6 text-[11px]"
                 chips
               />
@@ -182,7 +237,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
           </div>
           <Select
             value={kind}
-            onValueChange={(next) => retypeRow(ancestors, row, next as FormRowKind)}
+            onValueChange={(next) => retype(next as FormRowKind)}
             disabled={disabled}
           >
             <SelectTrigger
@@ -216,7 +271,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
         {open && (
           <>
             {children.map((child, i) =>
-              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name),
+              renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, kind === 'list' ? i : undefined, name, errorPath),
             )}
             <div className={cn('flex items-center gap-1 self-stretch', childDimmed && 'opacity-50')}>
               {/* Lines up with the Checkbox column (h-4 w-4) */}

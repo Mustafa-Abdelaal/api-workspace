@@ -5,6 +5,7 @@ import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { isUnderData } from '@/lib/responseContract'
+import { bodyErrorMessagesFrom } from '@/lib/bodyErrorPaths'
 import { evaluatePerThreadAssertions } from '@/lib/scenarioAssertions'
 import { MethodBadge } from '@/components/MethodBadge'
 import { EndpointPicker } from '@/features/scenarios/components/EndpointPicker'
@@ -196,6 +197,13 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
   const assertionsInvalid = step.assertionsText.trim() !== '' && parsedAssertions === undefined
   const bodyInvalid = useMemo(() => parseJsonField(step.bodyText, 'Body') === undefined, [step.bodyText])
   const extractSuggestionChips = useMemo(() => extractSuggestions(dryRun), [dryRun])
+  // Laravel's `errors` from this step's own last Send (its dry run), keyed by dotted path — only a
+  // completed Send is a source; a network error or a 200 marks nothing. Memoised on `dryRun` so the
+  // clear-on-edit state in `StepBodyRows` (keyed on this object's identity) survives re-renders.
+  const bodyErrors = useMemo(
+    () => (dryRun?.status === 'done' ? bodyErrorMessagesFrom(dryRun.responseStatus, dryRun.responseBody) : {}),
+    [dryRun],
+  )
   // What a save would refuse for this step (the same checks `buildSuitePayload` runs): shown on the
   // closed row and the tab so a step with a problem never hides it.
   const bodyUnsendable = useMemo(() => stepRequestBody(step) === undefined, [step])
@@ -808,6 +816,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                       suggestions={headerSuggestions}
                       disabled={isPending}
                       fields={requestDTOFields}
+                      errors={bodyErrors}
                     />
                   ) : (
                     <>

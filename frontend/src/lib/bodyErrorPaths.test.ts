@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ExecutionResponse } from '@/types/execution'
-import { bodyErrorMessages, messagesForPath } from './bodyErrorPaths'
+import { bodyErrorMessages, bodyErrorMessagesFrom, messagesForPath, urlencodedErrorPath } from './bodyErrorPaths'
 
 function response(status: number, body: string, saved?: boolean): ExecutionResponse {
   return { status, statusText: '', headers: {}, body, durationMs: 5, saved }
@@ -32,6 +32,26 @@ describe('bodyErrorMessages', () => {
   it('returns nothing when there is no response', () => {
     expect(bodyErrorMessages(null)).toEqual({})
     expect(bodyErrorMessages(response(422, ''))).toEqual({})
+  })
+})
+
+describe('bodyErrorMessagesFrom', () => {
+  it('returns errors for a 422', () => {
+    expect(bodyErrorMessagesFrom(422, '{"errors":{"name":["Required."]}}')).toEqual({ name: ['Required.'] })
+  })
+
+  it('returns {} for 200, undefined body or non-JSON', () => {
+    expect(bodyErrorMessagesFrom(200, '{"errors":{"name":["Required."]}}')).toEqual({})
+    expect(bodyErrorMessagesFrom(422, undefined)).toEqual({})
+    expect(bodyErrorMessagesFrom(422, 'oops')).toEqual({})
+  })
+})
+
+describe('urlencodedErrorPath', () => {
+  it('maps bracket keys', () => {
+    expect(urlencodedErrorPath('a[b][0]')).toBe('a.b.0')
+    expect(urlencodedErrorPath('tags[]')).toBe('tags')
+    expect(urlencodedErrorPath('name')).toBe('name')
   })
 })
 

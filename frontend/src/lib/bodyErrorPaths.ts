@@ -7,8 +7,17 @@ import { parseJsonContainer } from '@/lib/readableJson'
  * `errors` object yields `{}`. Entries that are not arrays of strings are skipped, never thrown on.
  */
 export function bodyErrorMessages(response: ExecutionResponse | null): Record<string, string[]> {
-  if (!response || response.status !== 422 || response.saved) return {}
-  const parsed = parseJsonContainer(response.body)
+  if (!response || response.saved) return {}
+  return bodyErrorMessagesFrom(response.status, response.body)
+}
+
+/** The same 422 `errors` extraction from a raw status/body pair — the source a Workflow step's
+ * dry run offers (no `ExecutionResponse` wrapper). A 422 with a Laravel `errors` object yields the
+ * messages keyed by dotted path; anything else (other status, undefined/non-JSON body, a body
+ * without an `errors` object) yields `{}`. Entries that are not arrays of strings are skipped. */
+export function bodyErrorMessagesFrom(status: number | undefined, body: string | undefined): Record<string, string[]> {
+  if (status !== 422 || body === undefined) return {}
+  const parsed = parseJsonContainer(body)
   if (!parsed.ok || Array.isArray(parsed.value)) return {}
   const errors = parsed.value.errors
   if (!errors || typeof errors !== 'object' || Array.isArray(errors)) return {}
@@ -19,6 +28,16 @@ export function bodyErrorMessages(response: ExecutionResponse | null): Record<st
     }
   }
   return out
+}
+
+/** Laravel's dotted error path for a urlencoded row key: `a[b][0]` → `a.b.0`, a trailing `[]`
+ * dropped (`tags[]` → `tags`), a plain key maps to itself. Surrounding whitespace is trimmed. */
+export function urlencodedErrorPath(key: string): string {
+  const trimmed = key.trim()
+  if (!trimmed) return ''
+  return trimmed
+    .replace(/\[([^\]]*)\]/g, (_match, inner: string) => (inner === '' ? '' : `.${inner}`))
+    .replace(/^\./, '')
 }
 
 /** The messages of `path` itself, then those of every key below it (`path.street`, `items.0.name`, …)

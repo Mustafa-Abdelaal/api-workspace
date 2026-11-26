@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { screen } from '@testing-library/react'
+import { act, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useUIStore, resetUIStore } from '@/lib/store'
+import { useExecutionStore, resetExecutionStore } from '@/stores/executionStore'
 import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
+import type { ExecutionResponse } from '@/types/execution'
 
 const TAB_ID = 'urlencoded-body-editor-tab'
 
@@ -170,5 +172,160 @@ describe('UrlencodedBodyEditor', () => {
     expect(rows[0]).toMatchObject({ key: 'username', value: 'alice', enabled: true })
     // The loaded row is an independent copy, not the same row object as the Form tab's.
     expect(rows[0].id).not.toBe('f1')
+  })
+})
+
+const TAB_ID_422 = 'urlencoded-body-editor-422-tab'
+
+describe('UrlencodedBodyEditor — 422 marks', () => {
+  beforeEach(() => {
+    resetUIStore()
+    resetExecutionStore()
+  })
+
+  function seedResponse(response: ExecutionResponse | null) {
+    useExecutionStore.setState({
+      tabs: { [TAB_ID_422]: { status: 'success', response, error: null, lastExecutedRequest: null } },
+    })
+  }
+
+  function rowByKey(key: string) {
+    return (
+      screen
+        .getAllByLabelText('Row key')
+        .find((input) => (input as HTMLInputElement).value === key)
+        ?.closest('div.group\\/mark') ?? null
+    )
+  }
+
+  function valueInputOf(row: Element | null) {
+    return row
+      ? screen.getAllByLabelText('Row value').find((input) => input.closest('div.group\\/mark') === row) ?? null
+      : null
+  }
+
+  it('marks the row a 422 names', () => {
+    useUIStore.setState({
+      urlencodedRows: {
+        [TAB_ID_422]: [
+          { id: 'row-email', key: 'email', value: '', enabled: true },
+          { id: 'row-name', key: 'name', value: 'Alice', enabled: true },
+        ],
+      },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { email: ['The email field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID_422} />)
+
+    const emailRow = rowByKey('email')
+    const nameRow = rowByKey('name')
+    expect(emailRow).toHaveAttribute('title', 'The email field is required.')
+    expect(nameRow).not.toHaveAttribute('title')
+    const emailVal = valueInputOf(emailRow)
+    expect(emailVal).toHaveAccessibleDescription('The email field is required.')
+    expect(valueInputOf(nameRow)).not.toHaveAccessibleDescription()
+  })
+
+  it('marks a bracket key by its dotted path', () => {
+    useUIStore.setState({
+      urlencodedRows: {
+        [TAB_ID_422]: [{ id: 'row-address', key: 'address[city]', value: '', enabled: true }],
+      },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { 'address.city': ['The address.city field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID_422} />)
+
+    expect(rowByKey('address[city]')).toHaveAttribute('title', 'The address.city field is required.')
+  })
+
+  it('editing the row clears its mark', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({
+      urlencodedRows: {
+        [TAB_ID_422]: [{ id: 'row-email', key: 'email', value: '', enabled: true }],
+      },
+    })
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { email: ['The email field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID_422} />)
+
+    expect(rowByKey('email')).toHaveAttribute('title', 'The email field is required.')
+    const emailVal = valueInputOf(rowByKey('email'))
+    await user.type(emailVal!, 'a@b.com')
+
+    expect(rowByKey('email')).not.toHaveAttribute('title')
+    expect(valueInputOf(rowByKey('email'))).not.toHaveAccessibleDescription()
+  })
+
+  it('a 200 marks nothing', () => {
+    useUIStore.setState({
+      urlencodedRows: {
+        [TAB_ID_422]: [{ id: 'row-email', key: 'email', value: '', enabled: true }],
+      },
+    })
+    // A 422 marks the row first — this assertion is what fails without the change.
+    seedResponse({
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { email: ['The email field is required.'] } }),
+      durationMs: 10,
+    })
+    renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID_422} />)
+    expect(rowByKey('email')).toHaveAttribute('title', 'The email field is required.')
+
+    // Switching to a 200 clears the mark.
+    act(() => {
+      seedResponse({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: JSON.stringify({ errors: { email: ['x'] } }),
+        durationMs: 11,
+      })
+    })
+    expect(rowByKey('email')).not.toHaveAttribute('title')
+    expect(valueInputOf(rowByKey('email'))).not.toHaveAccessibleDescription()
+  })
+
+  it('a recorded (History) view of the 422 marks nothing', () => {
+    useUIStore.setState({
+      urlencodedRows: {
+        [TAB_ID_422]: [{ id: 'row-email', key: 'email', value: '', enabled: true }],
+      },
+    })
+    const recorded422: ExecutionResponse = {
+      status: 422,
+      statusText: 'Unprocessable',
+      headers: {},
+      body: JSON.stringify({ errors: { email: ['The email field is required.'] } }),
+      durationMs: 10,
+    }
+    // The tab holds the 422 response but is showing its recorded view: the guard must suppress marks.
+    act(() => {
+      useExecutionStore.setState({
+        tabs: { [TAB_ID_422]: { status: 'success', response: recorded422, error: null, lastExecutedRequest: null, showsRecorded: true } },
+      })
+    })
+    renderWithProviders(<UrlencodedBodyEditor tabId={TAB_ID_422} />)
+
+    expect(rowByKey('email')).not.toHaveAttribute('title')
+    expect(valueInputOf(rowByKey('email'))).not.toHaveAccessibleDescription()
   })
 })

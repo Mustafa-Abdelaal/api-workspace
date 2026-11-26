@@ -1131,3 +1131,39 @@ describe('ScenarioStepCard — Run as (ADR 039 §7)', () => {
     expect(screen.queryByText(/^as /)).not.toBeInTheDocument()
   })
 })
+
+describe('ScenarioStepCard — a 422 from the step Send marks its Fields rows', () => {
+  function bodyRow(key: string, value: string) {
+    return { id: `row-${key}`, key, value, enabled: true }
+  }
+
+  function valueInputOf(key: string): HTMLElement {
+    const keyInput = screen.getByDisplayValue(key)
+    const row = keyInput.closest('div.flex.items-center.gap-1')?.parentElement
+    return within(row as HTMLElement).getByLabelText('Body row value')
+  }
+
+  it('marks the row a 422 dry run names, and leaves the other unmarked', () => {
+    renderCard({
+      step: { bodyMode: 'form', bodyRows: [bodyRow('email', ''), bodyRow('name', 'Alice')] },
+      dryRun: { status: 'done', responseStatus: 422, durationMs: 8, responseBody: JSON.stringify({ errors: { email: ['Taken.'] } }) },
+    })
+    expect(valueInputOf('email')).toHaveAccessibleDescription('Taken.')
+    expect(valueInputOf('name')).not.toHaveAccessibleDescription()
+  })
+
+  it('marks nothing for a 200 or an errored Send', () => {
+    const ok = renderCard({
+      step: { bodyMode: 'form', bodyRows: [bodyRow('email', '')] },
+      dryRun: { status: 'done', responseStatus: 200, durationMs: 8, responseBody: JSON.stringify({ errors: { email: ['Taken.'] } }) },
+    })
+    expect(valueInputOf('email')).not.toHaveAccessibleDescription()
+    ok.unmount()
+
+    renderCard({
+      step: { bodyMode: 'form', bodyRows: [bodyRow('email', '')] },
+      dryRun: { status: 'error', error: 'Network Error' },
+    })
+    expect(valueInputOf('email')).not.toHaveAccessibleDescription()
+  })
+})

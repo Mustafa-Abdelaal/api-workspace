@@ -1,10 +1,13 @@
-import { Fragment } from 'react'
-import { Plus, X, Download } from 'lucide-react'
+import { Fragment, useMemo, useState } from 'react'
+import { CircleAlert, Plus, X, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { useExecutionStore } from '@/stores/executionStore'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
+import { bodyErrorMessages, messagesForPath, urlencodedErrorPath } from '@/lib/bodyErrorPaths'
 import type { FormBodyRow } from '@/types/request'
+import type { ExecutionResponse } from '@/types/execution'
 import { useChangeMarks, lineForRow, ghostLines } from '@/components/journal/HistoryChangesContext'
 import { ChangedValueLine, GhostRow, CHANGED_ROW_CLASS } from '@/components/journal/ChangeMarks'
 
@@ -32,6 +35,30 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
   // A History tab marks what differs from its recording on the row (null in every other tab).
   const marks = useChangeMarks()
 
+  // This tab's latest response (a Send replaces it; a saved Example's response is not one).
+  const response = useExecutionStore((s) => s.tabs[tabId]?.response ?? null)
+  const showsRecorded = useExecutionStore((s) => s.tabs[tabId]?.showsRecorded ?? false)
+  // Laravel's `errors` from the last 422, keyed by dotted path; recomputed per response object.
+  const errorMessages = useMemo(() => (showsRecorded ? {} : bodyErrorMessages(response)), [
+    response,
+    showsRecorded,
+  ])
+  // Paths the user edited since this response arrived: they stay cleared until the next response.
+  const [editedMarks, setEditedMarks] = useState<{ response: ExecutionResponse | null; paths: string[] }>({
+    response: null,
+    paths: [],
+  })
+  const clearedPaths = editedMarks.response === response ? editedMarks.paths : []
+
+  /** The user touched this row: its mark clears at once and only comes back with a new response. */
+  function clearMark(path: string) {
+    if (!path) return
+    setEditedMarks((current) => ({
+      response,
+      paths: current.response === response ? [...current.paths, path] : [path],
+    }))
+  }
+
   const hasFormRows = formRows.some((r) => r.key.trim())
 
   // The unsaved-changes dot is derived from a draft-vs-saved diff (see
@@ -40,7 +67,8 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
     addUrlencodedRow(tabId)
   }
 
-  function handleUpdateUrlencodedRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>) {
+  function handleUpdateUrlencodedRow(rowId: string, patch: Partial<Omit<FormBodyRow, 'id'>>, errorPath: string) {
+    clearMark(errorPath)
     updateUrlencodedRow(tabId, rowId, patch)
   }
 
@@ -65,6 +93,12 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
       {/* Rows */}
       {rows.map((row) => {
         const mark = marks ? lineForRow(marks.lines, 'body', row, rows) : null
+        // Laravel's dotted path for this row: `a[b][0]` → `a.b.0`, `tags[]` → `tags`.
+        const errorPath = urlencodedErrorPath(row.key)
+        // This row's own messages plus any descendant's, minus the paths edited since this response.
+        const errorTexts =
+          errorPath && !clearedPaths.includes(errorPath) ? messagesForPath(errorMessages, errorPath, clearedPaths) : []
+        const errorId = errorTexts.length ? `urlencoded-${row.id}-error` : undefined
         return (
         <Fragment key={row.id}>
         <div
@@ -72,37 +106,45 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
             'group/mark grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
             !row.enabled && 'opacity-50',
             mark && CHANGED_ROW_CLASS,
+            errorTexts.length > 0 && 'shadow-[inset_2px_0_0_0] shadow-red-600 dark:shadow-red-400',
           )}
-          title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
+          title={errorTexts.length > 0 ? errorTexts.join('\n') : mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
         >
           {/* Enabled toggle */}
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => handleUpdateUrlencodedRow(row.id, { enabled: e.target.checked })}
+            onChange={(e) => handleUpdateUrlencodedRow(row.id, { enabled: e.target.checked }, errorPath)}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${row.key || 'unnamed'}`}
           />
 
-          {/* Key */}
-          <VariableInput
-            value={row.key}
-            onChange={(value) => handleUpdateUrlencodedRow(row.id, { key: value })}
-            suggestions={variableSuggestions}
-            placeholder="key"
-            className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
-            aria-label="Row key"
-            chips
-          />
+          {/* Key — with the 422 alert icon after it */}
+          <div className="flex items-center gap-1 min-w-0">
+            <VariableInput
+              value={row.key}
+              onChange={(value) => handleUpdateUrlencodedRow(row.id, { key: value }, errorPath)}
+              suggestions={variableSuggestions}
+              placeholder="key"
+              className="h-7 flex-1 min-w-0 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label="Row key"
+              chips
+            />
+            {errorTexts.length > 0 && (
+              <CircleAlert size={11} aria-hidden="true" className="shrink-0 text-red-700 dark:text-red-400" />
+            )}
+            {errorId && <span id={errorId} className="sr-only">{errorTexts.join(' ')}</span>}
+          </div>
 
           {/* Value */}
           <VariableInput
             value={row.value}
-            onChange={(value) => handleUpdateUrlencodedRow(row.id, { value })}
+            onChange={(value) => handleUpdateUrlencodedRow(row.id, { value }, errorPath)}
             suggestions={variableSuggestions}
             placeholder="value"
             className="h-7 rounded bg-muted/30 border-border px-2 focus-visible:ring-1 focus-visible:ring-ring"
             aria-label="Row value"
+            aria-describedby={errorId}
             chips
           />
 
