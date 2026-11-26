@@ -12,6 +12,17 @@ export function parseObject(text: string): Record<string, unknown> | null {
   }
 }
 
+/** A masked example body parsed back. Unlike `parseObject` it keeps a top-level list: a stored example
+ *  (Save as Example, the example form) may hold one, and the export masks stored examples too. */
+function parseMaskedBody(text: string): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text)
+    return parsed !== null && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null
+  } catch {
+    return null
+  }
+}
+
 /** A `{{variable}}` reference with at most a scheme word before it (`{{token}}`, `Bearer {{token}}`):
  *  it holds no secret, only where one lives, so the import keeps it as written. */
 const isReferenceOnly = (value: string) => value.includes('{{') && /^(?:[A-Za-z][A-Za-z0-9_-]*\s+)?$/.test(value.replace(/\{\{[^{}]*\}\}/g, ''))
@@ -89,8 +100,8 @@ function maskExample(example: ImportPlanExample): { payload: CreateExamplePayloa
     : null
   const requestHeaders = example.requestHeaders ? keepReferences(example.requestHeaders, shared.headers) : null
   const responseHeaders = example.responseHeaders ? keepReferences(example.responseHeaders, redactSharedResponseHeaders(example.responseHeaders, [])) : null
-  const requestBodyObject = requestBody ? parseObject(requestBody) : null
-  const responseBodyObject = responseBody ? parseObject(responseBody) : null
+  const requestBodyObject = requestBody ? parseMaskedBody(requestBody) : null
+  const responseBodyObject = responseBody ? parseMaskedBody(responseBody) : null
 
   const payload: CreateExamplePayload = {
     name: example.name,

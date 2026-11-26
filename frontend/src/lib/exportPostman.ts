@@ -8,7 +8,8 @@ import { BODY_METHODS } from '@/lib/constants'
 import { buildSecretKeyTest, type SecretKeyTest } from '@/lib/secretVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
-import type { Endpoint, EndpointAuthType } from '@/types/endpoint'
+import { maskedExamplePayload } from '@/lib/maskImportedExample'
+import type { Endpoint, EndpointAuthType, HttpMethod } from '@/types/endpoint'
 import type { EndpointExample } from '@/types/example'
 import type { Folder } from '@/types/folder'
 import type { Project } from '@/types/project'
@@ -333,6 +334,36 @@ function textPreviewLanguage(headers: Record<string, string> | null): PreviewLan
   return 'text'
 }
 
+/** `example` masked with the rules Save as Example and the Postman import store examples with, for an export
+ *  without credentials: an example saved before those rules (an earlier plain import) may still hold a literal
+ *  token. An example already stored masked comes out unchanged. A contract-generated one holds spec sample
+ *  values, not anything sent, and is left as is so its sample fields aren't blanked. */
+function exportedExample(example: EndpointExample, withCredentials: boolean): EndpointExample {
+  if (withCredentials || example.generated) return example
+  const masked = maskedExamplePayload({
+    name: example.name,
+    statusCode: example.response_status_code ?? 200,
+    responseBody: example.response_body,
+    responseHeaders: example.response_headers,
+    responseBodyText: example.response_body_text,
+    requestMethod: example.request_method as HttpMethod | null,
+    requestUrl: example.request_url,
+    requestHeaders: example.request_headers,
+    requestQueryParams: example.request_query_params,
+    requestBody: example.request_body,
+  })
+  return {
+    ...example,
+    request_url: masked.request_url ?? null,
+    request_headers: masked.request_headers ?? null,
+    request_query_params: masked.request_query_params ?? null,
+    request_body: masked.request_body ?? null,
+    response_headers: masked.response_headers ?? null,
+    response_body: masked.response_body ?? null,
+    response_body_text: masked.response_body_text ?? null,
+  }
+}
+
 function buildExample(example: EndpointExample, fallback: PostmanRequest): PostmanResponse {
   const queryRows = Object.entries(example.request_query_params ?? {}).map(([key, value]) => ({ key, value }))
   const recordedUrl = example.request_url
@@ -381,7 +412,7 @@ function buildRequestItem(endpoint: Endpoint, examples: EndpointExample[], hasBa
   return {
     name: endpoint.name ?? `${endpoint.method} ${endpoint.path}`,
     request,
-    response: [...examples].sort((a, b) => a.order - b.order).map((ex) => buildExample(ex, request)),
+    response: [...examples].sort((a, b) => a.order - b.order).map((ex) => buildExample(exportedExample(ex, withCredentials), request)),
   }
 }
 

@@ -371,6 +371,62 @@ describe('buildPostmanCollection', () => {
     expect(page).toMatchObject({ _postman_previewlanguage: 'html', body: '<p>Hi</p>' })
     expect(json).toMatchObject({ _postman_previewlanguage: 'json', header: [{ key: 'X-Total-Count', value: '3' }], body: JSON.stringify({ id: 1 }, null, 2) })
   })
+
+  // An example stored by a plain Postman import before it masked examples (UX-export-legacy-example-credentials).
+  const legacy = example('Login', {
+    request_method: 'POST',
+    request_url: 'https://api.example.com/login?api_key=LEGACYKEY123&page=2',
+    request_headers: { Authorization: 'Bearer LEGACYTOKEN456', 'X-Tenant': 'acme', 'X-Ref': '{{tenant}}' },
+    request_query_params: { api_key: 'LEGACYKEY123', page: '2' },
+    request_body: { username: 'ann', password: 'LEGACYPASS789' },
+    response_headers: { 'Set-Cookie': 'session=LEGACYCOOKIE000', 'Content-Type': 'application/json' },
+    response_body: { access_token: 'LEGACYACCESS111', name: 'Ann' },
+  })
+  const legacySource = () => source({ endpoints: [endpoint('e1', { method: 'POST' })], examplesByEndpoint: { e1: [legacy] } })
+  const LEGACY_SECRETS = /LEGACYKEY123|LEGACYTOKEN456|LEGACYPASS789|LEGACYCOOKIE000|LEGACYACCESS111/
+
+  it('masks credentials an older stored example still holds unless both credential boxes are ticked', () => {
+    for (const options of [NO_VALUES, { includeVariableValues: true }, { includeVariableValues: false, includeCredentialValues: true }]) {
+      const col = buildPostmanCollection(legacySource(), options)
+      expect(JSON.stringify(col)).not.toMatch(LEGACY_SECRETS)
+      const [login] = requestItem(col.item[0]).response
+      expect(login.originalRequest.header).toEqual(expect.arrayContaining([
+        { key: 'Authorization', value: '[redacted]' },
+        { key: 'X-Tenant', value: 'acme' },
+        { key: 'X-Ref', value: '{{tenant}}' },
+      ]))
+      expect(login.originalRequest.url.query).toEqual([{ key: 'api_key', value: '[redacted]' }, { key: 'page', value: '2' }])
+      expect(login.originalRequest.body).toMatchObject({ mode: 'raw', raw: JSON.stringify({ username: 'ann', password: '[redacted]' }, null, 2) })
+      expect(JSON.parse(login.body)).toEqual({ access_token: '[redacted]', name: 'Ann' })
+    }
+  })
+
+  // Keeps existing behaviour: both boxes ticked still writes the clear values.
+  it('writes an older stored example as saved when both credential boxes are ticked', () => {
+    const clear = JSON.stringify(buildPostmanCollection(legacySource(), { includeVariableValues: true, includeCredentialValues: true }))
+    for (const secret of ['LEGACYKEY123', 'LEGACYTOKEN456', 'LEGACYPASS789', 'LEGACYCOOKIE000', 'LEGACYACCESS111']) {
+      expect(clear).toContain(secret)
+    }
+  })
+
+  // Keeps existing behaviour: a "From contract" example is not masked.
+  it('leaves a contract-generated example as generated', () => {
+    const generated = example('From contract', { generated: true, response_body: { token: 'string', name: 'string' } })
+    const col = buildPostmanCollection(source({ endpoints: [endpoint('e1')], examplesByEndpoint: { e1: [generated] } }), NO_VALUES)
+    expect(JSON.parse(requestItem(col.item[0]).response[0].body)).toEqual({ token: 'string', name: 'string' })
+  })
+
+  it('keeps a list body of a stored example when masking it', () => {
+    const list = example('Users', {
+      request_method: 'POST',
+      request_body: [{ name: 'Ann' }, { name: 'Bob', password: 'LISTPASS123' }] as unknown as Record<string, unknown>,
+      response_body: [{ id: 1, name: 'Ann' }, { id: 2, name: 'Bob' }] as unknown as Record<string, unknown>,
+    })
+    const col = buildPostmanCollection(source({ endpoints: [endpoint('e1', { method: 'POST' })], examplesByEndpoint: { e1: [list] } }), NO_VALUES)
+    const [users] = requestItem(col.item[0]).response
+    expect(JSON.parse(users.body)).toEqual([{ id: 1, name: 'Ann' }, { id: 2, name: 'Bob' }])
+    expect(users.originalRequest.body).toMatchObject({ mode: 'raw', raw: JSON.stringify([{ name: 'Ann' }, { name: 'Bob', password: '[redacted]' }], null, 2) })
+  })
 })
 
 // ── toPostmanAuth ─────────────────────────────────────────────────────────────

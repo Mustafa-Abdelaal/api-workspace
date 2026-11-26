@@ -104,7 +104,8 @@ export function ExportPostmanSection({ project }: ExportPostmanSectionProps) {
             <li>
               Credentials off: a variable named like a credential (token, secret, password, passwd,
               auth, key, credential) stays empty, as does a token or password typed into an auth
-              field. Either way a variable is marked secret in the environment files.
+              field, and a saved example shows [redacted] in place of a token, password, cookie or
+              key it recorded. Either way a variable is marked secret in the environment files.
             </li>
           </ul>
         )}
