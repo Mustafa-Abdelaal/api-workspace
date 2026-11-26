@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
+import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -33,6 +33,7 @@ import { ImportEntrypointDialog } from '@/features/request/components/ImportEntr
 import { CurlImportDialog } from '@/features/request/components/CurlImportDialog'
 import { ColdStartPanel } from '@/components/ColdStartPanel'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
+import { PostmanWordsDialog } from '@/components/PostmanWordsDialog'
 import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
@@ -128,6 +129,7 @@ export function TopBar() {
   const setGlobalVariablesPanelTab = useUIStore((s) => s.setGlobalVariablesPanelTab)
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
+  const [postmanWordsOpen, setPostmanWordsOpen] = useState(false)
   // Global search "Actions" — opens the shortcuts reference from outside TopBar, since its
   // open state is local here, not in the store.
   const shortcutsDialogTrigger = useUIStore((s) => s.shortcutsDialogTrigger)
@@ -549,6 +551,10 @@ export function TopBar() {
                   <Keyboard size={12} className="shrink-0" />
                   Keyboard shortcuts
                 </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setPostmanWordsOpen(true)} className="text-xs gap-2">
+                  <BookOpen size={12} className="shrink-0" />
+                  Coming from Postman
+                </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => logout()} disabled={isPending} className="text-xs gap-2">
                   <LogOut size={12} className="shrink-0" />
                   Log out
@@ -602,6 +608,7 @@ export function TopBar() {
         </LazyLoadBoundary>
       )}
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <PostmanWordsDialog open={postmanWordsOpen} onOpenChange={setPostmanWordsOpen} />
       <CommandPalette open={commandPaletteOpen} onOpenChange={setCommandPaletteOpen} onLogout={logout} />
       <CurlImportDialog open={curlImportOpen} onOpenChange={setCurlImportOpen} />
     </>

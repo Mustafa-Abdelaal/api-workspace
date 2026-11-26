@@ -1,0 +1,52 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { renderWithProviders } from '@/test/renderWithProviders'
+import { useAuthStore } from '@/lib/authStore'
+import { resetUIStore } from '@/lib/store'
+import { mockUser } from '@/test/handlers'
+import { TopBar } from './TopBar'
+
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
+
+function renderTopBar() {
+  return renderWithProviders(<TopBar />)
+}
+
+async function openAccountMenu(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: 'Account menu' }))
+  return screen.findByRole('menu')
+}
+
+describe('TopBar account menu — Coming from Postman', () => {
+  beforeEach(() => {
+    resetUIStore()
+    useAuthStore.setState({ token: 'test-token', user: mockUser })
+  })
+
+  it('lists Coming from Postman under Keyboard shortcuts', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    const menu = await openAccountMenu(user)
+
+    const item = screen.getByRole('menuitem', { name: 'Coming from Postman' })
+    expect(item).toBeInTheDocument()
+
+    // Right after Keyboard shortcuts: the two help items are neighbours in the menu's item order.
+    const itemRoles = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]'))
+    const shortcutsItem = screen.getByRole('menuitem', { name: 'Keyboard shortcuts' })
+    expect(itemRoles.indexOf(item)).toBe(itemRoles.indexOf(shortcutsItem) + 1)
+  })
+
+  it('opens the word map dialog from the account menu', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+
+    await user.click(screen.getByRole('menuitem', { name: 'Coming from Postman' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Coming from Postman' })
+    expect(within(dialog).getByRole('columnheader', { name: 'In Postboy' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Collection Runner')).toBeInTheDocument()
+  })
+})
