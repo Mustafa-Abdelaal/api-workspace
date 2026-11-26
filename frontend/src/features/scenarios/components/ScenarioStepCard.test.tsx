@@ -1011,9 +1011,9 @@ describe('ScenarioStepCard — collapsed', () => {
     const failed = screen.getByText('0/2 pass')
     expect(failed).toHaveClass('text-red-700')
     expect(failed).toHaveAttribute('title', expect.stringContaining('Expected status to be 201 — got 422'))
-    // The failed lines are also text in the Send result, reachable without a hover.
-    const failedList = screen.getByRole('list', { name: 'Failed checks' })
-    expect(within(failedList).getByText(/Expected status to be 201 — got 422/)).toBeInTheDocument()
+    // Every check line is text in the Send result, reachable without a hover.
+    const checkList = screen.getByRole('list', { name: 'Checks' })
+    expect(within(checkList).getByText(/Expected status to be 201 — got 422/)).toBeInTheDocument()
   })
 
   it('leaves batch checks to a run and shows no preview before a Send', () => {

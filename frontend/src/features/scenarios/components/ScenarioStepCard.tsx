@@ -1,6 +1,6 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { AlertTriangle, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Copy, GripVertical, Loader2, Lock, Send, Trash2, Unlink, X, XCircle } from 'lucide-react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
@@ -302,7 +302,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
     const detail = failed.length > 0 ? failed.map((r) => r.label).join('\n') : 'Every check on this response passed'
     return {
       failed: failed.length > 0,
-      failedLabels: failed.map((r) => r.label),
+      checks: results.map((r) => ({ label: r.label, pass: r.pass })),
       text: `${results.length - failed.length}/${results.length} pass`,
       title: needsRun ? `${detail}\nBatch and schema checks need a run` : detail,
     }
@@ -1120,12 +1120,26 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                   </>
                 )}
               </div>
-              {/* The same failed checks the badge's tooltip lists, in text a keyboard or screen-reader
-                  user can reach (A11Y-07). */}
-              {sendCheckPreview && sendCheckPreview.failedLabels.length > 0 && (
-                <ul className="text-red-700 dark:text-red-400" aria-label="Failed checks">
-                  {sendCheckPreview.failedLabels.map((label, i) => (
-                    <li key={`${i}-${label}`}>{label}</li>
+              {/* Every check the badge counts, in text a keyboard or screen-reader user can reach
+                  (A11Y-07): green with a tick when it passed, red with a cross when it failed. */}
+              {sendCheckPreview && (
+                <ul className="flex flex-col gap-0.5" aria-label="Checks">
+                  {sendCheckPreview.checks.map((check, i) => (
+                    <li
+                      key={`${i}-${check.label}`}
+                      className={cn(
+                        'flex items-start gap-1',
+                        check.pass ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400',
+                      )}
+                    >
+                      <span className="sr-only">{check.pass ? 'passed: ' : 'failed: '}</span>
+                      {check.pass ? (
+                        <CheckCircle2 size={11} className="mt-px shrink-0" aria-hidden="true" />
+                      ) : (
+                        <XCircle size={11} className="mt-px shrink-0" aria-hidden="true" />
+                      )}
+                      {check.label}
+                    </li>
                   ))}
                 </ul>
               )}
