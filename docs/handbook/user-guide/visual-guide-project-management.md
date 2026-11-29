@@ -104,7 +104,7 @@ starts with the Base URL back on.
 
 The Auth tab lists the project's **areas** (sets of folders and endpoints that log in the same way) and
 each area's **logins** (see the [user guide](project-management.md#3-auth-tab--areas-and-logins)). A new
-project has one area, **Everything else**, with one login, **Default**, which every endpoint set to
+project has one area, shown as **All endpoints** (stored as *Everything else*), with one login, **Default**, which every endpoint set to
 "Inherit from Project" sends until you add areas (then each endpoint sends your login in its own area);
 with only that login, it opens straight away (the tab's explanation of areas and logins sits behind the **(i)** next to **Areas and logins**). Its **Auth Type** dropdown
 starts on **No Auth**:

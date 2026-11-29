@@ -16,7 +16,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **Then the Sakuga effects** (`SAKUGA-FX` slices a, b, c), the owner's wish of the same day, before the rest of the queue.
 
 **Promoted: every proposal a review, re-review or docs note made.** Their entries below now say ⚑ promoted 2026-11-25; their rows are in `priorities.md` (rows 56–64 unchanged, new rows from 73). The ones that lived only inside a shipped item's status got their own ID here:
-- `LOGIN-STAGE-MOTION-blink`: the Sharingan blink as a sign-in reaction (from the review of slice f; see `LOGIN-STAGE-MOTION`). P3, S.
+- `LOGIN-STAGE-MOTION-blink`: the Sharingan blink as a sign-in reaction (from the review of slice f; see `LOGIN-STAGE-MOTION`). P3, S. **SHIPPED 2026-11-29** (`fd86ecd7`).
 - `UX-workflow-run-as-one-run-per-area`: the one-run **Run as** pick applies only to steps in that login's area (see `UX-workflow-run-as-for-one-run`). P3, S. **SHIPPED 2026-11-26** (`01a3412b`).
 - `UX-422-mark-urlencoded-and-step-rows`: a 422 marks Urlencoded and Workflow step body rows too, reusing `lib/bodyErrorPaths.ts` (see `UX-422-mark-body-rows`). P3, S. **SHIPPED 2026-11-26** (`537ce5e1`).
 - `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S. **SHIPPED 2026-11-26** (`43205b82`).
@@ -28,7 +28,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `DEFAULT-LOGIN-DEVICE-NAME`: the official Postboy API project's Default login prefills a `device_name` extra field, so its tokens get a recognisable name. P3, XS (low priority).
 - `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S.
 - `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S.
-- `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S.
+- `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S. **SHIPPED 2026-11-29** (`126dfe82`; **Re-run from step N** and **Run from step N onward** pause too).
 - `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS.
 - `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)*
 
@@ -114,7 +114,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-workflow-rule-empty-value-dropped` (an unfilled expected value vanishes on Save), `UX-workflow-path-param-hint-id-only`, `UX-workflow-picker-flip-up`, `UX-workflow-template-duplicate-tabs`.
 
 ### BUNDLE-workflow-run Workflow run screen polish
-**Status:** **SHIPPED 2026-11-22** (`cb341941`): all six items below except the bare `token` and casing nits of `UX-workflow-polish-nits`; **Run** pauses on `[redacted]` (Run view only, **Re-run failed steps** is not checked); the divergence icon got an accessible name, no visible marker. Follow-ups ⚑ promoted 2026-11-25 (`UX-workflow-rerun-failed-redacted-check`, `UX-workflow-polish-nits-rest`, `UX-body-mode-file-upload-question`): check **Re-run failed steps** for `[redacted]` (P3, S); the two leftover polish nits (P3, XS); settle the file-upload and body-on-GET question left open by `UX-body-mode-labels` (P3, S).
+**Status:** **SHIPPED 2026-11-22** (`cb341941`): all six items below except the bare `token` and casing nits of `UX-workflow-polish-nits`; **Run** pauses on `[redacted]` (Run view only at first; **Re-run failed steps** pausing too shipped 2026-11-29, `126dfe82`); the divergence icon got an accessible name, no visible marker. Follow-ups ⚑ promoted 2026-11-25 (`UX-workflow-rerun-failed-redacted-check`, `UX-workflow-polish-nits-rest`, `UX-body-mode-file-upload-question`): check **Re-run failed steps** for `[redacted]` (P3, S); the two leftover polish nits (P3, XS); settle the file-upload and body-on-GET question left open by `UX-body-mode-labels` (P3, S).
 `UX-workflow-flaky-banner`, `UX-workflow-run-collapse-passed`, `UX-workflow-divergence-icon-hover-only`, `UX-workflow-redacted-placeholder`, `UX-run-colour-vocabulary` (one colour meaning for every run result), `UX-workflow-polish-nits`.
 
 ### BUNDLE-workflow-history Workflow run history
@@ -238,9 +238,9 @@ Other calls settled the same day:
 **Brief.** Check with `grep -rn "auth-config"` over `frontend/`, `backend/` and `docs/` first; remove only code no other route reaches. Reviewer required (a public contract change, approved by the owner on 2026-11-14). No data migration: the data already lives in the Default login.
 
 ### LOGIN-STAGE-MOTION The sign-in screen reacts to you, opens onto the app through the disc, gains scenery, and hides two fan easter eggs
-**Status:** ⚑ promoted 2026-11-14 (the owner's item; *"not really urgent"*). Slices a, b and c SHIPPED 2026-11-15 (LOGIN-STAGE-MOTION-abc); slice d SHIPPED 2026-11-15 (every object the mock offered, ADR 023 §3.8; the dune shapes moved to `lib/loginDunes.ts` with `duneTop()` for slice e's tumbleweeds); slice e SHIPPED 2026-11-15 (ADR 023 §3.9; under reduced motion a summoned tumbleweed rests still on the dune for five seconds); slice f SHIPPED 2026-11-15 (`87e4b74b`; the sign-in pulse is the default reaction and the eyelid blink was not built: see *Proposed* below); all six slices are done.
+**Status:** ⚑ promoted 2026-11-14 (the owner's item; *"not really urgent"*). Slices a, b and c SHIPPED 2026-11-15 (LOGIN-STAGE-MOTION-abc); slice d SHIPPED 2026-11-15 (every object the mock offered, ADR 023 §3.8; the dune shapes moved to `lib/loginDunes.ts` with `duneTop()` for slice e's tumbleweeds); slice e SHIPPED 2026-11-15 (ADR 023 §3.9; under reduced motion a summoned tumbleweed rests still on the dune for five seconds); slice f SHIPPED 2026-11-15 (`87e4b74b`; the sign-in pulse is the default reaction; the eyelid blink was built later as `LOGIN-STAGE-MOTION-blink`, SHIPPED 2026-11-29, `fd86ecd7`); all six slices are done.
 
-**⚑ Promoted 2026-11-25 as `LOGIN-STAGE-MOTION-blink` (proposed 2026-11-16 by the review of slice f):** the Sharingan **blink** as a sign-in reaction (eyelids close over the eye and open again). The mock offered it beside the pulse and only the pulse was built. Level P3, size S. **Design settled 2026-11-14** in a four-round session against a clickable mock of the real sign-in page. **Level:** P3. **Size:** XL, in six slices (a to f), each its own commit.
+**⚑ Promoted 2026-11-25 as `LOGIN-STAGE-MOTION-blink` (proposed 2026-11-16 by the review of slice f); ✅ SHIPPED 2026-11-29 (`fd86ecd7`: two lids in the eye's own SVG, closing and opening inside the pulse's 0.9s, finishing on their own even when a wrong password returns early, none under reduced motion):** the Sharingan **blink** as a sign-in reaction (eyelids close over the eye and open again). The mock offered it beside the pulse and only the pulse was built. Level P3, size S. **Design settled 2026-11-14** in a four-round session against a clickable mock of the real sign-in page. **Level:** P3. **Size:** XL, in six slices (a to f), each its own commit.
 **The owner's words (first ask):** *"login screen animation enhancing"*; then *"I want all 3! richer scenes in details and smoother theme switching"*, a light that covers the screen then opens the app, a rolling tumbleweed with the western whistle and a console call to spawn it, and a console call that turns the moon into a big Sharingan. On copyright: *"It's a personal project not commercial so don't worry about copy rights"* (owner preference 27). Every later decision is quoted in `docs/product/feedback.md` (2026-11-14 rows).
 **The mock (read it before building):** branch `prototype/login-stage-motion`, never merged. Check it out, start the stack and open `/login?proto` in the dev build; a demo panel drives every piece and has a **Slow motion (×5)** switch. Code: `frontend/src/components/auth/prototype/` (`LoginStagePrototype.tsx` the page and panel, `PrototypeEffects.tsx` the eyelid light, the tumbleweeds and the Sharingan, `Scenery.tsx` the scenery, `SharinganTriggers.tsx` the four triggers). It is throwaway code written with the Web Animations API, no tests; rewrite it, don't copy it. Screenshots: `docs/product/assets/login-stage-motion/` (`desert-day.jpg`, `desert-night.jpg`, `space.jpg`, `sharingan.jpg`).
 **Existing stage (read first):** ADR 023 (`docs/decisions/023-visual-identity-rebrand.md`) section 3 and its **section 5 rejected list** (constellation lines, ripple or shockwave pulses, and a lunar moon as Duelist's brand mark must not come back). `components/auth/AuthLayout.tsx`, `DuelistBackdrop.tsx`, `WandererBackdrop.tsx`, `BrandDisc.tsx` (the disc: brand mark and theme toggle), the keyframes in `src/index.css`, the console hook `lib/postboyClock.ts`, `hooks/usePrefersReducedMotion`.
@@ -1586,9 +1586,27 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** Shift+Up and Shift+Down extend the selection from the focused row, so keyboard users can move several endpoints too.
 
 ### UX-login-label-all-endpoints-everywhere Show the default area as All endpoints on every screen
+**✅ SHIPPED 2026-11-29** (`26ae9054`): Settings → Auth, its folder picker, *Inherits …*, *Runs as …*, the Run as picker and the palette's Switch login read **All endpoints** while the area has its stock name; an owner-chosen name shows as stored, and the stored name stays *Everything else*. Left as it was: the folder picker's dialog title (`AuthAreaTargetsDialog.tsx` builds it from `area.name`) still reads *Folders and endpoints in “Everything else”*.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-logins`. **Level:** P3. **Size:** S.
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
+
+## Proposed 2026-11-30: found by the Opus reviews of the 2026-11-29 night run (not promoted)
+
+### UX-login-rename-box-shown-name Open the default area's rename box with the name it shows
+**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-login-label-all-endpoints-everywhere`. **Level:** P3. **Size:** S.
+**Problem:** the default area reads **All endpoints** on every screen, but its rename box opens with the stored name, *Everything else*, so the box starts with a name the user never saw.
+**Recommended shape:** open the box with the name the area shows (**All endpoints**), and save nothing when that name is submitted unchanged, so the stored name stays *Everything else* until the user types another.
+
+### UX-workflow-run-note-into-view Bring the redacted pause note into view after a re-run click in History
+**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-workflow-rerun-failed-redacted-check`. **Level:** P3. **Size:** XS.
+**Problem:** **Re-run failed steps** and the step restart icons sit in History at the bottom of the Run view, while the amber `[redacted]` pause note and the blocked-re-run banner show higher up, so a click can seem to do nothing.
+**Recommended shape:** when the click came from History, scroll the pause note or the banner into view.
+
+### LOGIN-STAGE-MOTION-pulse-finish Let the Sharingan's sign-in pulse finish when a wrong password comes back early
+**Status:** Proposed 2026-11-30. **Found:** by the Opus reviews of `LOGIN-STAGE-MOTION-blink`. **Level:** P3. **Size:** XS.
+**Problem:** the blink now runs its whole 0.9s whatever the request does, but the eye's pulse (`eye-pulse`) is still tied to the request, so on a fast wrong password the eye snaps back to its normal size mid-pulse.
+**Recommended shape:** start the pulse on the change to signing in and end it on its own animation end, the way the blink does.
 
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of My recent sends and the tab gestures
 

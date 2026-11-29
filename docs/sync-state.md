@@ -3,6 +3,12 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-30 (night run docs writer, 20261125-205726, fourth pass): NOT advanced, still a3217fd, for the same reason. This
+     pass wrote the README, handbook (user-guide auth-accounts, project-management, scenario-suite and
+     visual-guide-project-management prose; technical project-management and scenario-suite), backlog, priorities,
+     features, feedback and stale-screenshots edits for 26ae9054 (UX-login-label-all-endpoints-everywhere), 126dfe82
+     (UX-workflow-rerun-failed-redacted-check) and fd86ecd7 (LOGIN-STAGE-MOTION-blink); the default-area label shots of
+     visual-guide-project-management are listed in stale-screenshots.md. -->
 <!-- 2026-11-26 (night run docs writer, 20261125-205726, third pass): NOT advanced, still a3217fd, for the same reason. This
      pass wrote the README, handbook (user-guide history, endpoints, visual-guide-endpoints-and-contract prose; technical
      history), backlog, priorities, features and stale-screenshots edits for 6054c1eb (UX-recent-sends-pinned) and a9cb3af9

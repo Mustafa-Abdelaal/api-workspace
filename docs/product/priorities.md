@@ -141,15 +141,15 @@ Rows in the same group touch the same files and must be built one after the othe
 | 87 | UX-examples-empty-save-current | P3 | S | **SHIPPED 2026-11-26** (`c5b10ea3`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). The Examples empty state can save the tab's last response. |
 | 88 | UX-endpoint-selection-escape | P3 | S | **SHIPPED 2026-11-26** (`73c33f2d`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Escape clears the endpoint multi-selection. |
 | 89 | UX-endpoint-selection-shift-arrows | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Shift+arrow keys extend the endpoint selection. |
-| 90 | UX-login-label-all-endpoints-everywhere | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Show the default login area as All endpoints on every screen. |
+| 90 | UX-login-label-all-endpoints-everywhere | P3 | S | **SHIPPED 2026-11-29** (`26ae9054`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). Show the default login area as All endpoints on every screen. |
 | 91 | UX-recent-sends-search | P3 | S | **SHIPPED 2026-11-26** (`a9cb3af9`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Search my recent sends by name or URL in Search everywhere. |
 | 92 | UX-recent-sends-pinned | P3 | S | **SHIPPED 2026-11-26** (`6054c1eb`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Keep My recent sends reachable at the bottom of the sidebar. |
 | 93 | UX-tabs-preview-setting | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A setting to turn preview tabs off. |
 | 94 | UX-response-timing-direct-sends | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Show the time breakdown for direct sends too. |
 | 95 | UX-response-timing-redirects | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A Redirects row in the time breakdown. |
-| 96 | UX-workflow-rerun-failed-redacted-check | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Re-run failed steps pauses on a `[redacted]` placeholder like Run does. |
+| 96 | UX-workflow-rerun-failed-redacted-check | P3 | S | **SHIPPED 2026-11-29** (`126dfe82`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). Re-run failed steps pauses on a `[redacted]` placeholder like Run does. |
 | 97 | UX-body-mode-file-upload-question | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Settle the body-on-GET question left open by UX-body-mode-labels, from big-app precedent (the file-upload half moved to `UX-file-upload-body`, 2026-11-29). |
-| 98 | LOGIN-STAGE-MOTION-blink | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). The Sharingan blink as a sign-in reaction, beside the pulse. |
+| 98 | LOGIN-STAGE-MOTION-blink | P3 | S | **SHIPPED 2026-11-29** (`fd86ecd7`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). The Sharingan blink as a sign-in reaction, beside the pulse. |
 | 99 | UX-workflow-polish-nits-rest | P3 | XS | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). The two leftover Workflow polish nits: the bare `token` and the casing. |
 | 100 | UX-response-save-binary | P3 | M | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Saving an image or PDF response gives a working file. |
 | 101 | UX-contract-save-paginated-response | P3 | M | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Save as Resource on a paginated response sets the shape to Paginated. |
