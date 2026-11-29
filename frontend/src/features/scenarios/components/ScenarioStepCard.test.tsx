@@ -1092,7 +1092,7 @@ describe('ScenarioStepCard — Run as (ADR 039 §7)', () => {
     server.use(authAreasHandler(projectId, sellerAndBuyer()))
     renderCard({ step: { authType: 'inherit', authLoginId: 'login-buyer' } })
 
-    expect(await screen.findByText(/Runs as/)).toHaveTextContent('Runs as Everything else · Buyer')
+    expect(await screen.findByText(/Runs as/)).toHaveTextContent('Runs as All endpoints · Buyer')
   })
 
   it('has no picker on a step with its own auth, only a hint, and nothing with a single login', async () => {

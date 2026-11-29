@@ -91,7 +91,17 @@ describe('StepRunAs (ADR 039 §7)', () => {
 
     await user.click(await screen.findByRole('combobox', { name: 'Run as' }))
     const options = (await screen.findAllByRole('option')).map((option) => option.textContent)
-    expect(options).toEqual(['Active login (Everything else · Admin)', 'Admin', 'Seller', 'Buyer'])
+    expect(options).toEqual(['Active login (All endpoints · Admin)', 'Admin', 'Seller', 'Buyer'])
+  })
+
+  it('names the stock default area All endpoints in the list', async () => {
+    mockAreas()
+    const user = userEvent.setup()
+    renderPicker({ endpointId: null })
+
+    await user.click(await screen.findByRole('combobox', { name: 'Run as' }))
+    expect(await screen.findByText('All endpoints')).toBeInTheDocument()
+    expect(screen.queryByText('Everything else')).not.toBeInTheDocument()
   })
 
   it('picks a login, and goes back to the active login', async () => {

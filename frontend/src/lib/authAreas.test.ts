@@ -190,6 +190,18 @@ describe('loginAuthConfig', () => {
   })
 })
 
+describe('inheritedAuth label', () => {
+  it('reads All endpoints for the stock default area and keeps a chosen name', () => {
+    const login = makeAuthLogin('p', { id: 'l-1', name: 'Admin' })
+    const other = makeAuthLogin('p', { id: 'l-2', name: 'Seller' })
+    const stock = makeAuthArea('p', { id: 'default', logins: [login, other] })
+    const renamed = makeAuthArea('p', { id: 'default', name: 'Main API', logins: [login, other] })
+    const sources = (areas: AuthArea[]) => ({ areas, folders: [], endpoints: [], projectDefault: { authType: null, authConfig: null } })
+    expect(resolveInheritedAuth(sources([stock]), null).label).toBe('All endpoints · Admin')
+    expect(resolveInheritedAuth(sources([renamed]), null).label).toBe('Main API · Admin')
+  })
+})
+
 describe('runAsGroups (ADR 039 §7)', () => {
   const areas = [
     makeAuthArea('p', { id: 'default', name: 'Everything else', logins: [makeAuthLogin('p', { id: 'l-default' })] }),
@@ -227,6 +239,16 @@ describe('ownerLabels (UX-area-picker-owner-labels)', () => {
     expect(labels.get('v2')).toBe('landlord')
     expect(labels.get('e2')).toBeUndefined()
     expect(labels.get('api')).toBeUndefined()
+  })
+
+  it('labels a row the default area covers All endpoints while it keeps its stock name, and its own name once renamed', () => {
+    const stock = [area('default', [], [], true), area('tenant', ['api'], ['e3'])]
+    stock[0].name = 'Everything else'
+    expect(ownerLabels('tenant', stock, folders, endpoints).get('empty')).toBe('All endpoints')
+
+    const renamed = [area('default', [], [], true), area('tenant', ['api'], ['e3'])]
+    renamed[0].name = 'Public API'
+    expect(ownerLabels('tenant', renamed, folders, endpoints).get('empty')).toBe('Public API')
   })
 })
 

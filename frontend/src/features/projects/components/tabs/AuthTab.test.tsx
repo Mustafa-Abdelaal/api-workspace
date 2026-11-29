@@ -144,7 +144,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     expect(screen.getByLabelText('Loading auth areas')).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Everything else' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'All endpoints' })).toBeInTheDocument()
     expect(screen.getByText('Every endpoint no other area covers.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Default.*OAuth 2\.0/ })).toHaveAttribute('aria-expanded', 'true')
   })
@@ -327,7 +327,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
 
     expect(await screen.findByRole('button', { name: 'Rename login Default' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Delete login Default' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete area Everything else' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Delete area All endpoints' })).not.toBeInTheDocument()
   })
 
   it('names how many Workflow steps run as a deleted login and that they go back to the active login', async () => {
@@ -387,7 +387,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Delete area Landlord API' }))
     const dialog = await screen.findByRole('dialog', { name: 'Delete area "Landlord API"?' })
-    expect(dialog).toHaveTextContent('Its folders and endpoints go back to "Everything else", or to the area of a folder above them.')
+    expect(dialog).toHaveTextContent('Its folders and endpoints go back to "All endpoints", or to the area of a folder above them.')
     expect(dialog).toHaveTextContent('Workflow steps set to Run as one of its logins go back to the active login.')
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
@@ -471,7 +471,7 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     renderWithProviders(<AuthTab project={makeProject()} />)
 
     const card = await screen.findByRole('region', { name: 'Tenant API' })
-    expect(within(card).getByText(/^No logins yet\. Until it has one, its endpoints send your login in Everything else\.$/)).toBeInTheDocument()
+    expect(within(card).getByText(/^No logins yet\. Until it has one, its endpoints send your login in All endpoints\.$/)).toBeInTheDocument()
   })
 
   it('shows a new area once it is created', async () => {
@@ -501,6 +501,22 @@ describe('AuthTab — areas and logins (ADR 039)', () => {
     await user.keyboard('{Escape}')
 
     expect(screen.getByRole('button', { name: 'Add area' })).toHaveFocus()
+  })
+
+  it('shows the stock default area as All endpoints, but renames it starting from the stored name', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    await user.click(await screen.findByRole('button', { name: 'Rename area All endpoints' }))
+    expect(screen.getByRole('textbox', { name: 'Area name' })).toHaveValue('Everything else')
+  })
+
+  it('keeps a default area its owner renamed under that name', async () => {
+    mockAreas([makeArea({ name: 'Main API' })])
+    renderWithProviders(<AuthTab project={makeProject()} />)
+
+    expect(await screen.findByRole('heading', { name: 'Main API' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'All endpoints' })).not.toBeInTheDocument()
   })
 
   it('returns focus to the rename button when renaming a login is cancelled', async () => {

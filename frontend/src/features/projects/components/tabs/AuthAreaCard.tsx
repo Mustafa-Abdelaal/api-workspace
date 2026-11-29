@@ -17,7 +17,7 @@ import {
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
-import { AUTH_LOGIN_TYPE_LABELS, activeLoginOf } from '@/lib/authAreas'
+import { AUTH_LOGIN_TYPE_LABELS, activeLoginOf, areaMenuLabel } from '@/lib/authAreas'
 import { toastDeleteError, toastSaveError } from '@/lib/toastError'
 import {
   authAreasQueryKey,
@@ -197,7 +197,7 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
             <span className="text-muted-foreground shrink-0">· {AUTH_LOGIN_TYPE_LABELS[login.auth_type]}</span>
             {login.login_endpoint_id && <span className="text-muted-foreground shrink-0">· logs in</span>}
             {isActive && area.logins.length > 1 && (
-              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" title={`Endpoints in "${area.name}" send this login for you`}>
+              <span className="ml-auto shrink-0 text-[10px] text-muted-foreground" title={`Endpoints in "${areaMenuLabel(area)}" send this login for you`}>
                 In use
               </span>
             )}
@@ -242,8 +242,8 @@ function AuthLoginRow({ project, area, login, canEdit, isActive, isDefaultLogin,
         title={`Delete login "${login.name}"?`}
         description={
           isActive && nextLogin
-            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${area.name}" set to Inherit from Project will send "${nextLogin.name}" for you instead. ${stepsNote}`
-            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${area.name}" is back on the area's first login. ${stepsNote}`
+            ? `Its auth and login automation are deleted for everyone on the project. Endpoints in "${areaMenuLabel(area)}" set to Inherit from Project will send "${nextLogin.name}" for you instead. ${stepsNote}`
+            : `Its auth and login automation are deleted for everyone on the project. Anyone who had it picked in "${areaMenuLabel(area)}" is back on the area's first login. ${stepsNote}`
         }
         pending={deleteLogin.isPending}
         onConfirm={handleDelete}
@@ -275,6 +275,8 @@ interface AuthAreaCardProps {
 
 /** One auth area (ADR 039 §1): what it covers and its logins. */
 export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit, defaultLoginId, loginsStartOpen, treeLoaded, treeError, onRetryTree }: AuthAreaCardProps) {
+  const defaultArea = areas.find((a) => a.is_default)
+  const defaultAreaLabel = defaultArea ? areaMenuLabel(defaultArea) : undefined
   const [renaming, setRenaming] = useState(false)
   const [addingLogin, setAddingLogin] = useState(false)
   const [justAddedId, setJustAddedId] = useState<string | null>(null)
@@ -321,7 +323,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
     }, {
       onSuccess: (login) => {
         setAddingLogin(false)
-        toast.success(`Login "${name}" added to "${area.name}"`)
+        toast.success(`Login "${name}" added to "${areaMenuLabel(area)}"`)
         if (login.auth_type !== 'bearer') {
           setJustAddedId(login.id)
           return
@@ -342,8 +344,8 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
 
   function handleDelete() {
     deleteArea.mutate(area.id, {
-      onSuccess: () => { setConfirmDelete(false); toast.success(`Area "${area.name}" deleted`) },
-      onError: (error) => { setConfirmDelete(false); toastDeleteError(error, `Area "${area.name}"`) },
+      onSuccess: () => { setConfirmDelete(false); toast.success(`Area "${areaMenuLabel(area)}" deleted`) },
+      onError: (error) => { setConfirmDelete(false); toastDeleteError(error, `Area "${areaMenuLabel(area)}"`) },
     })
   }
 
@@ -361,7 +363,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
           />
         ) : (
           <>
-            <h3 id={headingId} className="text-sm font-medium truncate">{area.name}</h3>
+            <h3 id={headingId} className="text-sm font-medium truncate">{areaMenuLabel(area)}</h3>
             {canEdit && (
               <Button
                 ref={renameRef}
@@ -370,7 +372,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
                 variant="ghost"
                 className="h-7 w-7 shrink-0"
                 onClick={() => setRenaming(true)}
-                aria-label={`Rename area ${area.name}`}
+                aria-label={`Rename area ${areaMenuLabel(area)}`}
                 title="Rename"
               >
                 <Pencil className="h-3.5 w-3.5" />
@@ -383,7 +385,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
                 variant="ghost"
                 className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
                 onClick={() => setConfirmDelete(true)}
-                aria-label={`Delete area ${area.name}`}
+                aria-label={`Delete area ${areaMenuLabel(area)}`}
                 title="Delete"
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -409,7 +411,7 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
         ) : targetCount === 0 ? (
           <p className="text-xs text-muted-foreground">No folders or endpoints yet, so this area covers nothing.</p>
         ) : (
-          <ul className="flex flex-wrap gap-1" aria-label={`What ${area.name} covers`}>
+          <ul className="flex flex-wrap gap-1" aria-label={`What ${areaMenuLabel(area)} covers`}>
             {folderTargets.slice(0, MAX_TARGETS_SHOWN).map((folder) => (
               <li key={folder.id} className="flex items-center gap-1 rounded border border-border/70 px-1.5 h-6 text-xs">
                 <FolderIcon size={12} className="shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -444,10 +446,10 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
         {area.logins.length === 0 ? (
           <p className="text-xs text-muted-foreground">
             No logins yet.
-            {!area.is_default && ` Until it has one, its endpoints send your login in ${areas.find((a) => a.is_default)?.name ?? 'the default area'}.`}
+            {!area.is_default && ` Until it has one, its endpoints send your login in ${defaultAreaLabel ?? 'the default area'}.`}
           </p>
         ) : (
-          <ul className="flex flex-col gap-1.5" aria-label={`Logins of ${area.name}`}>
+          <ul className="flex flex-col gap-1.5" aria-label={`Logins of ${areaMenuLabel(area)}`}>
             {area.logins.map((login) => (
               <AuthLoginRow
                 key={login.id}
@@ -497,8 +499,8 @@ export function AuthAreaCard({ project, area, areas, folders, endpoints, canEdit
       <DeleteConfirm
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title={`Delete area "${area.name}"?`}
-        description={`Its logins are deleted for everyone on the project. Its folders and endpoints go back to "${areas.find((a) => a.is_default)?.name ?? 'Everything else'}", or to the area of a folder above them. Workflow steps set to Run as one of its logins go back to the active login.`}
+        title={`Delete area "${areaMenuLabel(area)}"?`}
+        description={`Its logins are deleted for everyone on the project. Its folders and endpoints go back to "${defaultAreaLabel ?? 'All endpoints'}", or to the area of a folder above them. Workflow steps set to Run as one of its logins go back to the active login.`}
         pending={deleteArea.isPending}
         onConfirm={handleDelete}
       />

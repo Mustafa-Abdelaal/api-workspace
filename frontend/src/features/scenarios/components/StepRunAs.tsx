@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/select'
 import { useAuthAreas } from '@/features/projects/queries/useAuthAreas'
 import { useInheritedAuth } from '@/hooks/useInheritedAuth'
-import { runAsGroups } from '@/lib/authAreas'
+import { areaMenuLabel, runAsGroups } from '@/lib/authAreas'
 
 /** The sentinel for "no pick": the select can't hold an empty string. */
 const ACTIVE = 'active'
@@ -99,9 +99,9 @@ export function StepRunAs({ stepKey, projectId, endpointId, inherits, value, onC
           </SelectItem>
           {groups.map((area) => (
             <SelectGroup key={area.id}>
-              <SelectLabel>{area.name}</SelectLabel>
+              <SelectLabel>{areaMenuLabel(area)}</SelectLabel>
               {area.logins.map((login) => (
-                <SelectItem key={login.id} value={login.id} label={`${area.name} · ${login.name}`} className="text-xs">
+                <SelectItem key={login.id} value={login.id} label={`${areaMenuLabel(area)} · ${login.name}`} className="text-xs">
                   {login.name}
                 </SelectItem>
               ))}

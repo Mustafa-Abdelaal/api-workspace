@@ -240,10 +240,10 @@ describe('CommandPalette (2026-08-22 command-palette slice)', () => {
     useUIStore.setState({ selectedProjectId: projectB.id })
     const { rerender, onOpenChange, queryClient } = renderPalette(true)
     useUIStore.setState({ selectedProjectId: projectB.id })
-    await user.click(await screen.findByRole('button', { name: /switch login.*Seller · Everything else/i }))
+    await user.click(await screen.findByRole('button', { name: /switch login.*Seller · All endpoints/i }))
 
     expect(screen.getByRole('textbox', { name: 'Switch login' })).toHaveFocus()
-    expect(screen.getByRole('button', { name: /Seller.*Active.*Everything else/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Seller.*Active.*All endpoints/ })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /Buyer/ }))
     await waitFor(() => expect(activated).toEqual(['login-buyer']))
 

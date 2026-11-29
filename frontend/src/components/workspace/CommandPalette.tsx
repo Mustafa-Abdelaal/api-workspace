@@ -17,7 +17,7 @@ import { useLoadRecentSend } from '@/hooks/useLoadRecentSend'
 import { usePrefersReducedMotion } from '@/hooks/usePrefersReducedMotion'
 import { formatRelativeTime } from '@/lib/formatTime'
 import { sendStatusClass, sendTooltip } from '@/lib/recentSends'
-import { activeLoginOf } from '@/lib/authAreas'
+import { activeLoginOf, areaMenuLabel } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
   ANIME_EFFECTS_ACTION,
@@ -146,7 +146,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       ? [{
           id: 'switch-login' as const,
           label: 'Switch login',
-          detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${shownLoginArea.name}` : selectedProject.name,
+          detail: shownLogin && shownLoginArea ? `${shownLogin.name} · ${areaMenuLabel(shownLoginArea)}` : selectedProject.name,
         }]
       : []),
     // Copy link: the open endpoint's address (`?p=&e=`, the format WorkspacePage reads).
@@ -383,7 +383,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   }
 
   const loginMatches = loginAreas
-    .flatMap((area) => area.logins.map((login) => ({ area, login, score: fuzzyScore(`${login.name} ${area.name}`, query) })))
+    .flatMap((area) => area.logins.map((login) => ({ area, login, score: fuzzyScore(`${login.name} ${areaMenuLabel(area)}`, query) })))
     .filter((m) => m.score !== null)
     .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
 
@@ -414,7 +414,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
               icon={<KeyRound size={12} className="shrink-0 text-muted-foreground" />}
               label={login.name}
               preview={status === 'logged-in' ? 'Logged in' : status === 'failed' ? 'Last login failed' : status === 'not-logged-in' ? 'Not logged in' : undefined}
-              context={area.name}
+              context={areaMenuLabel(area)}
               typeLabel={activeLoginOf(area)?.id === login.id ? 'Active' : undefined}
               onClick={() => handleLoginSelect(login)}
             />

@@ -20,6 +20,15 @@ describe('RunAsMenu', () => {
     expect(screen.getByText('Sales')).toBeInTheDocument()
   })
 
+  it('names the stock default area All endpoints', async () => {
+    const user = userEvent.setup()
+    const defaultArea = makeAuthArea('proj-1', { logins: [seller, buyer] })
+    renderWithProviders(<RunAsMenu areas={[defaultArea]} value={null} onChange={vi.fn()} disabled={false} />)
+    await user.click(screen.getByRole('button', { name: 'Run as' }))
+    expect(await screen.findByText('All endpoints')).toBeInTheDocument()
+    expect(screen.queryByText('Everything else')).not.toBeInTheDocument()
+  })
+
   it('picking a login calls `onChange` with its id; picking Active login calls it with null', async () => {
     const onChange = vi.fn()
     const user = userEvent.setup()

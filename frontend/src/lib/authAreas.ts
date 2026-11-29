@@ -155,7 +155,7 @@ function inheritedFromLogin(areas: AuthArea[], area: AuthArea, login: AuthLogin)
     authConfig: loginAuthConfig(login, defaultLoginOf(areas)?.id === login.id),
     login,
     area,
-    label: loginCount > 1 ? `${area.name} · ${login.name}` : null,
+    label: loginCount > 1 ? `${areaMenuLabel(area)} · ${login.name}` : null,
   }
 }
 
@@ -192,7 +192,7 @@ export function ownerLabels(
   endpoints: Pick<Endpoint, 'id' | 'folder_id'>[],
 ): Map<string, string> {
   const index = buildTargetIndex(areas)
-  const names = new Map(areas.map((a) => [a.id, a.name]))
+  const names = new Map(areas.map((a) => [a.id, areaMenuLabel(a)]))
   const foldersById = new Map(folders.map((f) => [f.id, f]))
 
   const folderOwner = (folderId: string | null): string | null => {

@@ -9,6 +9,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { areaMenuLabel } from '@/lib/authAreas'
 import type { AuthArea } from '@/types/authArea'
 
 const ACTIVE = 'active'
@@ -57,7 +58,7 @@ export function RunAsMenu({ areas, value, onChange, disabled }: RunAsMenuProps) 
             .filter((area) => area.logins.length > 0)
             .map((area) => (
               <DropdownMenuGroup key={area.id}>
-                <DropdownMenuGroupLabel>{area.name}</DropdownMenuGroupLabel>
+                <DropdownMenuGroupLabel>{areaMenuLabel(area)}</DropdownMenuGroupLabel>
                 {area.logins.map((login) => (
                   <DropdownMenuRadioItem key={login.id} value={login.id}>
                     {login.name}
