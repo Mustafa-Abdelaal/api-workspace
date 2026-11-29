@@ -293,6 +293,90 @@ describe('ScenarioRunView', () => {
     expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
   })
 
+  describe('Re-run failed steps and [redacted] (UX-workflow-rerun-failed-redacted-check)', () => {
+    function failedRunFor(suite: (typeof mockScenarioSuites)[number]) {
+      return {
+        id: 'run-failed',
+        scenario_suite_id: suite.id,
+        created_by: mockUser.id,
+        created_by_name: null,
+        environment_name: null,
+        passed: false,
+        started_at: '2026-08-04T10:00:00.000000Z',
+        finished_at: '2026-08-04T10:00:01.000000Z',
+        steps: [
+          {
+            stepId: suite.steps[0].id,
+            label: suite.steps[0].label,
+            blocking: true,
+            threads: [{ threadIndex: 0, status: 'error', responseStatus: 500, durationMs: 5, responseBody: null, firedAtMs: 1 }],
+            assertionResults: { perThread: [[{ pass: false, label: 'status eq 201' }]], batch: [] },
+          },
+        ],
+        thread_variables: {},
+        created_at: '2026-08-04T10:00:01.000000Z',
+      }
+    }
+
+    async function openFailedRun(suite: (typeof mockScenarioSuites)[number], onSend: () => void) {
+      server.use(
+        http.get(`${API}/scenario-suites/:suiteId/runs`, () => HttpResponse.json({ data: [failedRunFor(suite)] })),
+        http.post(STEP_URL, () => {
+          onSend()
+          return HttpResponse.json({ ok: true }, { status: 201 })
+        }),
+      )
+      renderWithProviders(<ScenarioRunView suite={suite} />)
+      await waitFor(() => expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument())
+      fireEvent.click(screen.getByRole('button', { expanded: false }))
+      return screen.getByRole('button', { name: /Re-run failed step$/ })
+    }
+
+    it('pauses a re-run whose failed step still holds [redacted], names the field, and Run anyway sends it', async () => {
+      let sent = 0
+      const first = mockScenarioSuites[0].steps[0]
+      // A second, passed step with no [redacted]: Run anyway must re-run only the paused (failed) step.
+      const suite = {
+        ...mockScenarioSuites[0],
+        steps: [{ ...first, body: { email: 'a@b.co', password: '[redacted]' } }, { ...first, id: 'step-ok', label: 'Ok' }],
+      }
+      fireEvent.click(await openFailedRun(suite, () => sent++))
+
+      const note = await screen.findByRole('alert')
+      expect(within(note).getByRole('button', { name: /1\. password/ })).toBeInTheDocument()
+      expect(sent).toBe(0)
+
+      fireEvent.click(within(note).getByRole('button', { name: /1\. password/ }))
+      expect(useUIStore.getState().activeScenarioTabViewMode[suite.id]).toBe('edit')
+
+      fireEvent.click(screen.getByRole('button', { name: 'Run anyway' }))
+      await waitFor(() => expect(screen.getAllByText(/^201 ·/)).toHaveLength(5))
+      expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+      // Let a regressed whole-Workflow run reach its second step before asserting it never did.
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(sent).toBe(5)
+    })
+
+    it('re-runs straight away when no failed step holds [redacted]', async () => {
+      let sent = 0
+      fireEvent.click(await openFailedRun(mockScenarioSuites[0], () => sent++))
+      await waitFor(() => expect(sent).toBe(5))
+      expect(screen.queryByRole('button', { name: 'Run anyway' })).not.toBeInTheDocument()
+    })
+
+    it('ignores a [redacted] field in a step the re-run does not send', async () => {
+      let sent = 0
+      const first = mockScenarioSuites[0].steps[0]
+      const suite = {
+        ...mockScenarioSuites[0],
+        steps: [first, { ...first, id: 'step-other', label: 'Other', body: { password: '[redacted]' } }],
+      }
+      fireEvent.click(await openFailedRun(suite, () => sent++))
+      await waitFor(() => expect(sent).toBe(5))
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    })
+  })
+
   it('clicking Run fires one request per thread and reports success results', async () => {
     let callCount = 0
     server.use(

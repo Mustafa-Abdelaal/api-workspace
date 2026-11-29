@@ -196,25 +196,37 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   // A run (or re-run) that unresolved values will block sends nothing, so it isn't asked about.
   const { guard: guardProductionRun, dialog: productionRunDialog } = useProductionRunGuard(suite.project_id)
   // A step field History or an Example masked and the step still holds as `[redacted]` would go out as
-  // that text: Run pauses and says which, with Run anyway (UX-workflow-redacted-placeholder).
-  const [redactedPaused, setRedactedPaused] = useState(false)
-  // Numbered by place in the whole Workflow (skipped steps count), like the step plan and Edit.
-  const redactedFieldsOfRunSteps = () => redactedStepFields(suite.steps, new Set(enabledSteps.map((step) => step.id)))
-  const redactedFields = redactedPaused ? redactedFieldsOfRunSteps() : []
+  // that text: Run and Re-run failed steps pause and say which, with Run anyway
+  // (UX-workflow-redacted-placeholder, UX-workflow-rerun-failed-redacted-check). `stepIds` is the
+  // re-run's steps, or null for a whole Run.
+  const [redactedPause, setRedactedPause] = useState<{ stepIds: string[] | null } | null>(null)
+  // Numbered by place in the whole Workflow (skipped steps count), like the step plan and Edit. Only the
+  // steps that will send are checked: the enabled ones, narrowed to a re-run's own steps.
+  const redactedFieldsOfSteps = (stepIds: string[] | null) => {
+    const sending = new Set(enabledSteps.map((step) => step.id))
+    const wanted = stepIds ? new Set(stepIds) : null
+    return redactedStepFields(suite.steps, new Set([...sending].filter((id) => !wanted || wanted.has(id))))
+  }
+  const redactedFields = redactedPause ? redactedFieldsOfSteps(redactedPause.stepIds) : []
   function runChecked() {
-    setRedactedPaused(false)
+    setRedactedPause(null)
     guardProductionRun({ kind: 'run' }, () => void execute())
   }
   function runAll() {
     if (unresolvedVariables.length > 0) {
+      setRedactedPause(null)
       void execute()
       return
     }
-    if (redactedFieldsOfRunSteps().length > 0) {
-      setRedactedPaused(true)
+    if (redactedFieldsOfSteps(null).length > 0) {
+      setRedactedPause({ stepIds: null })
       return
     }
     runChecked()
+  }
+  function reRunChecked(stepIds: string[]) {
+    setRedactedPause(null)
+    guardProductionRun({ kind: 'run' }, () => void executeFailedSteps(stepIds))
   }
   function reRunFailedSteps(stepIds: string[]) {
     // Only steps that still run: a failed step since set to Skip in runs is left out, and with
@@ -222,10 +234,15 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     const enabledIds = new Set(enabledSteps.map((step) => step.id))
     if (!stepIds.some((id) => enabledIds.has(id))) return
     if (unresolvedForSteps(stepIds).length > 0) {
+      setRedactedPause(null)
       void executeFailedSteps(stepIds)
       return
     }
-    guardProductionRun({ kind: 'run' }, () => void executeFailedSteps(stepIds))
+    if (redactedFieldsOfSteps(stepIds).length > 0) {
+      setRedactedPause({ stepIds })
+      return
+    }
+    reRunChecked(stepIds)
   }
 
   // Names a Matches-schema rule's Resource in the step rule summaries; until the list loads
@@ -540,7 +557,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
           <RedactedStepsNote
             fields={redactedFields}
             onOpenEdit={() => setScenarioTabViewMode(suite.id, 'edit')}
-            onRunAnyway={runChecked}
+            onRunAnyway={() => (redactedPause?.stepIds ? reRunChecked(redactedPause.stepIds) : runChecked())}
           />
         )}
 
