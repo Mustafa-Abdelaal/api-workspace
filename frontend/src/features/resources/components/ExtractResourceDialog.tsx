@@ -6,7 +6,7 @@ import { useCreateResourceWithFields } from '@/features/resources/queries/useCre
 import { useCreateResourceWithOwnFields } from '@/features/resources/queries/useCreateResourceWithOwnFields'
 import { useDeleteResource } from '@/features/resources/queries/useResourceMutations'
 import { inferJsonTree, type JsonTreeNode } from '@/lib/inferJsonTypes'
-import { detectWrappedList } from '@/lib/wrappedList'
+import { detectPaginatedList, detectWrappedList } from '@/lib/wrappedList'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import {
   Dialog,
@@ -145,10 +145,12 @@ export function ExtractResourceDialog({
   }
 
   const wrapped = detectWrappedList(tree)
-  const rootNode = wrapped ? wrapped.node : tree
-  const rootPath: PathKey = wrapped ? 'data' : ''
+  const paginated = wrapped ? null : detectPaginatedList(tree)
+  const listBranch = wrapped ?? paginated
+  const rootNode = listBranch ? listBranch.node : tree
+  const rootPath: PathKey = listBranch ? 'data' : ''
 
-  const rootName = rootNameEdit ?? (wrapped ? itemDefaultName(endpointName) : defaultName(endpointName))
+  const rootName = rootNameEdit ?? (listBranch ? itemDefaultName(endpointName) : defaultName(endpointName))
 
   function resetSession() {
     setRootNameEdit(null)
@@ -329,7 +331,11 @@ export function ExtractResourceDialog({
         endpointId,
         resource: { name: trimmedName, parent_id: parentId === 'none' ? null : parentId },
         fields: buildFieldPayloads(rootPath, rootNode),
-        ...(wrapped ? { response_shape: 'list' as const, response_wrapped: true } : {}),
+        ...(paginated
+          ? { response_shape: 'paginated' as const, response_wrapped: true }
+          : wrapped
+            ? { response_shape: 'list' as const, response_wrapped: true }
+            : {}),
       },
       {
         onSuccess: (created) => {
@@ -613,6 +619,14 @@ export function ExtractResourceDialog({
                   title="Saved as a list of this Resource inside the data key"
                 >
                   List in data
+                </span>
+              )}
+              {paginated && (
+                <span
+                  className="text-[10px] font-mono text-muted-foreground"
+                  title="Saved as a paginated list of this Resource: data, links and meta"
+                >
+                  Paginated
                 </span>
               )}
             </div>

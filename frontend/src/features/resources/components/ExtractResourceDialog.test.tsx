@@ -678,4 +678,89 @@ describe('ExtractResourceDialog', () => {
     const rootBatch = batchBodies.find((b) => b.fields?.some((f) => f.name === 'id'))
     expect(rootBatch?.fields?.some((f) => f.name === 'author')).toBe(true)
   })
+
+  const PAGINATED_BODY = JSON.stringify({
+    data: [{ id: 1, title: 'Dune', published_year: 1965 }],
+    links: { first: 'a', last: 'b', prev: null, next: null },
+    meta: { current_page: 1, per_page: 15, total: 1 },
+  })
+
+  it('paginated: pre-fills name Book, shows Paginated marker, item fields only', () => {
+    seedResponse(PAGINATED_BODY)
+    renderDialog({ endpointName: 'List Books' })
+    const input = screen.getByLabelText('Resource name') as HTMLInputElement
+    expect(input.value).toBe('Book')
+    expect(screen.getByText('Paginated')).toBeInTheDocument()
+    expect(screen.queryByText('List in data')).not.toBeInTheDocument()
+    for (const k of ['id', 'title', 'published_year']) {
+      expect(screen.getByText(k)).toBeInTheDocument()
+    }
+    const checkboxes = screen.getAllByRole('checkbox')
+    expect(checkboxes).toHaveLength(3)
+    for (const cb of checkboxes) expect(cb).toBeChecked()
+    // links/meta belong to the root tree, not the item node — no Nested objects rows for them.
+    expect(screen.queryByText('Nested objects')).not.toBeInTheDocument()
+    expect(screen.queryByText('links')).not.toBeInTheDocument()
+    expect(screen.queryByText('meta')).not.toBeInTheDocument()
+  })
+
+  it('paginated: Create sends item fields and links as paginated', async () => {
+    const onClose = vi.fn()
+    const batchBodies: Array<{ fields?: Array<{ name?: string }> }> = []
+    const patchBodies: unknown[] = []
+    const resourceBodies: unknown[] = []
+    server.use(
+      http.post(`${API}/projects/:projectId/resources`, async ({ request }) => {
+        resourceBodies.push(await request.json())
+        return HttpResponse.json(
+          { data: { id: mockCreatedResourceId, project_id: projectId, parent_id: null, name: 'Book', description: null, created_at: '', updated_at: '' } },
+          { status: 201 },
+        )
+      }),
+      http.post(`${API}/resources/:resourceId/fields/batch`, async ({ request }) => {
+        const body = (await request.json()) as { fields?: Array<{ name?: string }> }
+        batchBodies.push(body)
+        return HttpResponse.json({ data: [] }, { status: 201 })
+      }),
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchBodies.push(await request.json())
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+    seedResponse(PAGINATED_BODY)
+    renderDialog({ endpointName: 'List Books', onClose })
+
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    expect((resourceBodies[0] as { name?: string })?.name).toBe('Book')
+    const names = batchBodies[0]?.fields?.map((f) => f.name)
+    expect(names).toEqual(['id', 'title', 'published_year'])
+    expect(patchBodies[0]).toMatchObject({ response_shape: 'paginated', response_wrapped: true })
+  })
+
+  // Keep-behaviour guard (review MF1): an extra root key must keep the old plain-object save.
+  // This body renders and saves identically before and after the paginated change, so it guards
+  // behaviour the change must preserve rather than a value only the new code produces; the new
+  // path is covered by the two positive paginated tests above (which fail on pre-change code).
+  it('paginated: an extra root key shows no Paginated marker and saves as a plain object', async () => {
+    const onClose = vi.fn()
+    const patchBodies: unknown[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        patchBodies.push(await request.json())
+        return HttpResponse.json({ data: mockEndpoints[0] })
+      }),
+    )
+    seedResponse(JSON.stringify({ ...JSON.parse(PAGINATED_BODY), success: true }))
+    renderDialog({ endpointName: 'List Books', onClose })
+
+    expect(screen.queryByText('Paginated')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+
+    const body = patchBodies[0] as Record<string, unknown>
+    expect(body).toMatchObject({ response_wrapped: false })
+    expect(body).not.toHaveProperty('response_shape')
+  })
 })

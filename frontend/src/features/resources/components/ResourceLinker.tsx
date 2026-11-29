@@ -37,9 +37,9 @@ interface ResourceLinkerProps {
   canEditResources?: boolean
   /** Switch the workspace to the Examples view for this endpoint; rendered only when given. */
   onOpenExamples?: () => void
-  /** A list response's shape, computed by the caller: spread into the link so the Resource and
-   *  its List shape save together. `null`/omitted leaves any hand-set shape untouched. */
-  listShape?: { response_shape: 'list'; response_wrapped: boolean } | null
+  /** A list or paginated response's shape, computed by the caller: spread into the link so the
+   *  Resource and its shape save together. `null`/omitted leaves any hand-set shape untouched. */
+  listShape?: { response_shape: 'list' | 'paginated'; response_wrapped: boolean } | null
 }
 
 export function ResourceLinker({

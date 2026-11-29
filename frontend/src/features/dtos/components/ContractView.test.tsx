@@ -236,6 +236,39 @@ describe('ContractView', () => {
     expect(bodies[0]).toMatchObject({ response_shape: 'list', response_wrapped: true })
   })
 
+  it('links a Resource as a paginated list after a paginated response', async () => {
+    const user = userEvent.setup()
+    const bodies: Record<string, unknown>[] = []
+    server.use(
+      http.patch(`${API}/endpoints/:id`, async ({ request }) => {
+        bodies.push((await request.json()) as Record<string, unknown>)
+        return HttpResponse.json({ data: { ...bareEndpoint, resource_id: mockResources[0].id } })
+      }),
+    )
+    useExecutionStore.setState({
+      tabs: {
+        [TAB_ID]: {
+          status: 'success',
+          response: {
+            status: 200,
+            statusText: 'OK',
+            headers: {},
+            body: '{"data":[{"id":1}],"links":{"first":"a","last":"b","prev":null,"next":null},"meta":{"current_page":1,"total":1}}',
+            durationMs: 10,
+          },
+          error: null,
+          lastExecutedRequest: null,
+        },
+      },
+    })
+    renderContractView(bareEndpoint)
+    await user.click(await screen.findByRole('combobox', { name: /select or create resource/i }))
+    await user.click(await screen.findByRole('option', { name: 'UserResource' }))
+
+    await waitFor(() => expect(bodies).toHaveLength(1))
+    expect(bodies[0]).toMatchObject({ response_shape: 'paginated', response_wrapped: true })
+  })
+
   it('links a Resource as a bare list after a top-level array response', async () => {
     const user = userEvent.setup()
     const bodies: Record<string, unknown>[] = []

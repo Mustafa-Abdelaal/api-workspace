@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { inferJsonTree } from '@/lib/inferJsonTypes'
-import { detectWrappedList, listResponseShape } from '@/lib/wrappedList'
+import { detectPaginatedList, detectWrappedList, listResponseShape } from '@/lib/wrappedList'
 
 describe('detectWrappedList', () => {
   it('returns the data branch for a wrapped list', () => {
@@ -42,9 +42,58 @@ describe('detectWrappedList', () => {
   })
 })
 
+describe('detectPaginatedList', () => {
+  const PAGINATED_BODY = {
+    data: [{ id: 1 }],
+    links: { first: 'a', last: 'b', prev: null, next: null },
+    meta: { current_page: 1, total: 1 },
+  }
+
+  it('returns the data branch for a real paginator body', () => {
+    const tree = inferJsonTree(PAGINATED_BODY)
+    const branch = detectPaginatedList(tree)
+    expect(branch).not.toBeNull()
+    expect(branch!.key).toBe('data')
+    expect(branch!.node.fields.map((f) => f.key)).toEqual(['id'])
+  })
+
+  it('returns null when the root has an extra key (success)', () => {
+    const tree = inferJsonTree({ ...PAGINATED_BODY, success: true })
+    expect(detectPaginatedList(tree)).toBeNull()
+  })
+
+  it('returns null for data + meta without links', () => {
+    const tree = inferJsonTree({ data: [{ id: 1 }], meta: { page: 1 } })
+    expect(detectPaginatedList(tree)).toBeNull()
+  })
+
+  it('returns null for empty links + meta (no first or current_page)', () => {
+    const tree = inferJsonTree({ data: [{ id: 1 }], links: {}, meta: {} })
+    expect(detectPaginatedList(tree)).toBeNull()
+  })
+
+  it('returns null for data of scalars', () => {
+    const tree = inferJsonTree({ data: [1, 2], links: { first: 'a' }, meta: { current_page: 1 } })
+    expect(detectPaginatedList(tree)).toBeNull()
+  })
+
+  it('returns null when links is an array', () => {
+    const tree = inferJsonTree({ data: [{ id: 1 }], links: [{ rel: 'first' }], meta: { current_page: 1 } })
+    expect(detectPaginatedList(tree)).toBeNull()
+  })
+})
+
 describe('listResponseShape', () => {
   it('returns a wrapped list for a {data:[…]} body', () => {
     expect(listResponseShape('{"data":[{"id":1}]}')).toEqual({ response_shape: 'list', response_wrapped: true })
+  })
+
+  it('returns a paginated shape for a real paginator body', () => {
+    expect(
+      listResponseShape(
+        '{"data":[{"id":1}],"links":{"first":"a","last":"b","prev":null,"next":null},"meta":{"current_page":1,"total":1}}',
+      ),
+    ).toEqual({ response_shape: 'paginated', response_wrapped: true })
   })
 
   it('returns a bare list for a top-level array of objects', () => {
