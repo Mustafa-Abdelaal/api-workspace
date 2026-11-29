@@ -29,8 +29,12 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S.
 - `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S.
 - `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S. **SHIPPED 2026-11-29** (`126dfe82`; **Re-run from step N** and **Run from step N onward** pause too).
-- `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS.
+- `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS. **SHIPPED 2026-11-30** (`9ae3813b`).
 - `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)*
+
+**Proposed 2026-11-30** (from the reviews of the items shipped that night; not promoted, not in `priorities.md`):
+- `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS.
+- `UX-contract-save-paginated-extra-keys`: for a paginator body with extra root keys (for example `success`), offer Paginated and save the extra keys on the endpoint, so they aren't silently treated as a plain object (follows `UX-contract-save-paginated-response`). P3, S.
 
 ---
 
@@ -1623,6 +1627,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** pin the section at the bottom of the sidebar, outside the scrolling area, still collapsible.
 
 ### UX-tabs-preview-setting A setting to turn preview tabs off
+**✅ SHIPPED 2026-11-30** (`36f9cf70`).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-tabs-postman-gestures`. **Level:** P3. **Size:** S.
 **Problem:** a user who wants every click to keep its tab has no way to say so; Postman has a setting for it.
 **Recommended shape:** a user setting (kept in this browser) that makes every sidebar click open a normal tab.
@@ -1677,6 +1682,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** on a list response, default the shape to List, inside `data`, as Save as Resource now does.
 
 ### UX-contract-save-paginated-response Save as Resource on a paginated response should set the shape to Paginated
+**✅ SHIPPED 2026-11-30** (`74d0ab9b`): also covers linking an existing Resource; a body with extra root keys keeps the plain-object save.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-contract-save-wrapped-list`. **Level:** P3. **Size:** M.
 **Problem:** a response with `data` plus `links` and `meta` is saved as a plain object Resource; only a lone `{data:[…]}` list is recognised.
 **Recommended shape:** create the item Resource and set the shape to Paginated, with `links` and `meta` known.
