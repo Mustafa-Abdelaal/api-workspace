@@ -154,4 +154,25 @@ describe('tab gestures: preview, pin, reorder, reopen closed', () => {
     s.closeEndpointTabs('a')
     expect(useUIStore.getState().recentlyClosed).toEqual([])
   })
+
+  it('with Preview tabs off, a sidebar open keeps a normal tab', () => {
+    const s = useUIStore.getState()
+    s.setPreviewTabs(false)
+    s.openPreviewTab(ep('a'))
+    s.openPreviewTab(ep('b'))
+    expect(ids()).toEqual(['a', 'b'])
+    expect(useUIStore.getState().openTabs.some((t) => t.preview === true)).toBe(false)
+    expect(useUIStore.getState().activeTabId).toBe('b')
+  })
+
+  it('with Preview tabs off, previewing an already open endpoint focuses it without a duplicate', () => {
+    const s = useUIStore.getState()
+    s.setPreviewTabs(false)
+    s.openTab(ep('a'))
+    s.openTab(ep('b'))
+    s.openPreviewTab(ep('a'))
+    expect(ids()).toEqual(['a', 'b'])
+    expect(useUIStore.getState().activeTabId).toBe('a')
+    expect(useUIStore.getState().openTabs.some((t) => t.preview === true)).toBe(false)
+  })
 })

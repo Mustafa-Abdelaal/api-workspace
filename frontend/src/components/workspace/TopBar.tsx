@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
+import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, PanelTop, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
@@ -61,6 +61,8 @@ export function TopBar() {
   const toggleTheme = useUIStore((s) => s.toggleTheme)
   const animeEffects = useUIStore((s) => s.animeEffects)
   const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
+  const previewTabs = useUIStore((s) => s.previewTabs)
+  const setPreviewTabs = useUIStore((s) => s.setPreviewTabs)
 
   // The panel is hidden in a full-screen response, so it does not count as open there.
   const globalVariablesPanelOpen = useUIStore((s) => s.globalVariablesPanelOpen && !(s.activeTabId && s.responseFullScreen[s.activeTabId]))
@@ -547,6 +549,21 @@ export function TopBar() {
                     <span className="rounded-sm border border-border px-1 text-[9px] font-medium uppercase leading-3 text-muted-foreground">Beta</span>
                   </DropdownMenuCheckboxItem>
                 </div>
+                <DropdownMenuCheckboxItem
+                  checked={previewTabs}
+                  label="Preview tabs"
+                  className="text-xs gap-2"
+                  title="A single sidebar click opens a preview tab the next click replaces. Off: every click keeps its tab."
+                  onCheckedChange={(on) => {
+                    setPreviewTabs(on)
+                    if (!on) {
+                      const { openTabs, pinTab } = useUIStore.getState()
+                      openTabs.filter((t) => t.preview).forEach((t) => pinTab(t.id))
+                    }
+                  }}>
+                  <PanelTop size={12} className="shrink-0" />
+                  Preview tabs
+                </DropdownMenuCheckboxItem>
                 <DropdownMenuItem onClick={() => setShortcutsOpen((o) => !o)} className="text-xs gap-2" title="Keyboard shortcuts (?)">
                   <Keyboard size={12} className="shrink-0" />
                   Keyboard shortcuts

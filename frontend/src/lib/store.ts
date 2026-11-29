@@ -13,6 +13,7 @@ import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { resetLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
 import { ANIME_EFFECTS_KEY, readAnimeEffects, writeAnimeEffects } from '@/lib/sakuga/setting'
+import { PREVIEW_TABS_KEY, readPreviewTabs, writePreviewTabs } from '@/lib/tabsPreviewSetting'
 import { authInjectionKeys, migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { dropRedactedQueryParams, normalizeHeaderKey, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -509,6 +510,10 @@ interface UIState {
   animeEffects: boolean
   setAnimeEffects: (on: boolean) => void
 
+  /** A single sidebar click opens a preview tab; off makes every click keep its tab (per browser). */
+  previewTabs: boolean
+  setPreviewTabs: (on: boolean) => void
+
   /** Ephemeral variable overrides — highest resolver priority, never persisted. */
   sessionOverrides: Record<string, string>
   setSessionOverride: (key: string, value: string) => void
@@ -686,8 +691,10 @@ interface TabState {
   openTab: (tab: WorkspaceTab) => void
 
   /**
-   * Open an endpoint tab as a preview (a single sidebar click): it replaces the strip's
-   * existing preview tab in place; opening an endpoint that already has a tab just focuses it.
+   * Open an endpoint tab as a preview (a single sidebar click): with Preview tabs on it
+   * replaces the strip's existing preview tab in place, and opening an endpoint that
+   * already has a tab just focuses it; with the account-menu Preview tabs setting off
+   * it opens a normal tab (`openTab`).
    */
   openPreviewTab: (tab: WorkspaceTab) => void
 
@@ -1210,6 +1217,12 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     set({ animeEffects: on })
   },
 
+  previewTabs: readPreviewTabs(),
+  setPreviewTabs: (on) => {
+    writePreviewTabs(on)
+    set({ previewTabs: on })
+  },
+
   sessionOverrides: {},
   setSessionOverride: (key, value) =>
     set((s) => ({ sessionOverrides: { ...s.sessionOverrides, [key]: value } })),
@@ -1415,6 +1428,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   openPreviewTab: (tab) => {
+    if (!get().previewTabs) return get().openTab(tab)
     const { openTabs, selectedProjectId } = get()
     const existing = openTabs.find((t) => t.id === tab.id)
     if (existing) {
@@ -2641,6 +2655,7 @@ export function resetUIStore() {
   writeNoEnvironmentProjects([])
   localStorage.removeItem('theme')
   localStorage.removeItem(ANIME_EFFECTS_KEY)
+  localStorage.removeItem(PREVIEW_TABS_KEY)
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
   localStorage.removeItem('responseSideMenuWidth')
@@ -2725,6 +2740,7 @@ export function resetUIStore() {
     fieldManagerHighlightFieldName: null,
     theme: 'dark',
     animeEffects: false,
+    previewTabs: readPreviewTabs(),
     sessionOverrides: {},
     variablesPanelWidth: 340,
     sidebarWidth: 256,
