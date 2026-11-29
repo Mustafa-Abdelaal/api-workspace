@@ -30,7 +30,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S.
 - `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S.
 - `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS.
-- `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S.
+- `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)*
 
 ---
 
@@ -1871,3 +1871,21 @@ Not promoted: each waits for the owner.
 ### UX-legacy-example-credentials-cleanup Mask the credentials older saved examples still hold, once, on the server
 **Status:** proposed 2026-11-26. **Found:** by the Opus review of `UX-export-legacy-example-credentials`. **Level:** P3. **Size:** S.
 **Pain:** examples a plain Postman import stored before 2026-11-16 still hold literal tokens; the export now masks them, but every teammate can still read them in the app. **Shape:** a one-time server-side clean-up that masks them the way **Save as Example** does, keeping `{{variable}}` references.
+
+## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
+
+### UX-file-upload-body Send files as multipart form-data or as a binary body
+**Status:** ⚑ promoted 2026-11-29, top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
+**Problem:** Postboy has no way to send a file. The body modes are Fields, Urlencoded and Raw; a Postman form-data request with file fields imports as urlencoded with the files dropped, and a cURL `-F field=@file` import skips the file. An upload endpoint can't be tested at all.
+**Decided (owner, 2026-11-29):** **pick the file per send.** The user chooses the file in the open tab and sends it; the request saves the field's name and type and the file's name, never the file. After a reload, on another machine or for a teammate, the row shows the file name with **Choose the file again** (owner preference 2: don't show as kept what isn't). No file storage on the server. Rejected: uploading the file to Postboy so the saved request keeps it (L: storage, size limits, clean-up, permissions); revisit only if Workflows need files.
+**Recommended shape:**
+1. **Form-data mode** (Postman's *form-data*): a fourth body mode with key rows whose type is **Text** or **File**; a File row has a file picker and shows the chosen file's name and size. Send builds real multipart with the boundary set automatically.
+2. **Binary mode**: one file sent as the whole body, `Content-Type` from the file unless the user set one.
+3. **Interop**: Postman form-data import keeps file rows as File rows (*choose the file again*) instead of converting to urlencoded; export writes them back as `formdata` with `type: file`; cURL import maps `-F name=@path` to a File row and **Copy as cURL** writes `-F name=@<file name>`. The *What changes* report stops listing file fields as dropped.
+**Out of this item:** files in Workflow steps (needs saved files); a body on GET; HEAD/OPTIONS methods.
+**Brief.**
+- Stored values are additive (Rule 10): add new `body_mode` values (e.g. `multipart`, `binary`) to the `Rule::in` lists in `backend/app/DataTransferObjects/EndpointDTO.php:133`, `StoreEndpointRequest.php:58`, `UpdateEndpointRequest.php:60`; never rename `form`/`urlencoded`/`raw`. Run the `api-contract-design` and `contract-drift-check` skills.
+- Rule 14 (Form first) still holds: imports and new requests open in Fields unless they carry files; a body with File rows opens in Form-data. Choose through `defaultBodyMode()` / `openingBodyMode()` in `frontend/src/lib/serializeBody.ts`.
+- Two send paths in `frontend/src/lib/requestDispatcher.ts`: direct `fetch` (private hosts) can pass a `FormData`/`Blob` as is; the backend proxy (`POST /proxy/dispatch`, `ProxyController` → `ProxyService`) takes `body` as a nullable string today (`ProxyRequestDTO.php:40`), so it needs an additive multipart upload path. Keep the SSRF checks and the throttle; add a size cap and check PHP `upload_max_filesize`/`post_max_size` in the Docker image.
+- Traps: a user or import `Content-Type: multipart/form-data` header without a boundary breaks the request (the Postman import adds a turned-off one), so the sender sets it; History, My recent sends and drafts record the file name and size, never the bytes; a restored draft or reopened tab has no file (show **Choose the file again**, block Send with a clear reason); the desktop app behaves the same as the web app.
+- Tests: 4-tier backend tests for the proxy upload path (2xx, 401, 422 for missing/oversized file); Vitest for building the multipart body, the opening mode, the import/export/cURL mapping; one Playwright walk uploading a file to a local echo endpoint through each send path.
