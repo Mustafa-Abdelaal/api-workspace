@@ -20,8 +20,8 @@ interface StepHeaderRowsProps {
 }
 
 const ROW_COPY = {
-  header: { name: 'Header name', value: 'Header value', placeholder: 'Value', remove: 'Remove header', add: 'Add Header' },
-  query: { name: 'Query param name', value: 'Query param value', placeholder: 'Value', remove: 'Remove query param', add: 'Add Param' },
+  header: { name: 'Header name', value: 'Header value', placeholder: 'Value', remove: 'Remove header', add: 'Add header' },
+  query: { name: 'Query param name', value: 'Query param value', placeholder: 'Value', remove: 'Remove query param', add: 'Add param' },
 } as const
 
 /**

@@ -913,6 +913,20 @@ describe('ScenarioRunView', () => {
     expect(useUIStore.getState().selectedProjectId).toBe(unresolvedSuite.project_id)
   })
 
+  it('names an unresolved variable with its braces in the banner button\'s tooltip', async () => {
+    const unresolvedSuite = {
+      ...mockScenarioSuites[0],
+      steps: [{ ...mockScenarioSuites[0].steps[0], url: `${STEP_URL}?base={{raceBaseUrl}}` }],
+    }
+    renderWithProviders(<ScenarioRunView suite={unresolvedSuite} />)
+    fireEvent.click(screen.getByRole('button', { name: /^run$/i }))
+    await waitFor(() => expect(screen.getByText(/run blocked/i)).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: '{{raceBaseUrl}}' })).toHaveAttribute(
+      'title',
+      'Open the Variables panel to define {{raceBaseUrl}}',
+    )
+  })
+
   it('clicking an unresolved path param in the blocking banner opens the Edit tab, where its value is set', async () => {
     const pathParamSuite = {
       ...mockScenarioSuites[0],

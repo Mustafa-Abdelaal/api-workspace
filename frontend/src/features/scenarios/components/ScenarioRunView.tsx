@@ -623,7 +623,7 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
                       type="button"
                       className="font-mono underline decoration-dotted underline-offset-2 hover:decoration-solid"
                       onClick={() => handleFocusVariable(key)}
-                      title={`Open the Variables panel to define ${key}`}
+                      title={`Open the Variables panel to define ${formatUnresolvedKey(key)}`}
                     >
                       {formatUnresolvedKey(key)}
                     </button>

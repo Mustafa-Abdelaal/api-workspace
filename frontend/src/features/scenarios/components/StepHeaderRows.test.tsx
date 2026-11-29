@@ -80,4 +80,14 @@ describe('StepHeaderRows', () => {
     expect(screen.getByRole('button', { name: /remove header/i })).toBeDisabled()
     expect(screen.getByRole('button', { name: /add header/i })).toBeDisabled()
   })
+
+  it('the add button reads Add header', () => {
+    render(<StepHeaderRows headers={[]} onChange={vi.fn()} suggestions={[]} />)
+    expect(screen.getByRole('button', { name: 'Add header' })).toBeInTheDocument()
+  })
+
+  it('the query-param add button reads Add param', () => {
+    render(<StepHeaderRows headers={[]} onChange={vi.fn()} suggestions={[]} kind="query" />)
+    expect(screen.getByRole('button', { name: 'Add param' })).toBeInTheDocument()
+  })
 })
