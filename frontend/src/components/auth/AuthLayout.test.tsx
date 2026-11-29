@@ -232,8 +232,12 @@ describe('AuthLayout', () => {
       const { rerender } = render(stage())
       act(() => window.postboyEye?.())
       expect(screen.getByTestId('sharingan-eye').innerHTML).not.toContain('eye-pulse')
+      expect(screen.queryByTestId('sharingan-lids')).not.toBeInTheDocument()
       rerender(stage({ signingIn: true }))
       expect(screen.getByTestId('sharingan-eye').innerHTML).toContain('eye-pulse')
+      // No delay before the blink: both lids are there the moment Sign in is pressed.
+      expect(screen.getByTestId('sharingan-lid-top')).toBeInTheDocument()
+      expect(screen.getByTestId('sharingan-lid-bottom')).toBeInTheDocument()
       expect(screen.getByTestId('disc-face').className).not.toContain('disc-pulse')
     })
 

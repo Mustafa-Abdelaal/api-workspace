@@ -44,6 +44,39 @@ describe('SharinganEye', () => {
     expect(screen.getByTestId('sharingan-eye').innerHTML).toContain('eye-pulse')
   })
 
+  it('blinks once with two lids while signing in and finishes after a fast failure', () => {
+    const { rerender } = render(<SharinganEye on motion />)
+    expect(screen.queryByTestId('sharingan-lids')).toBeNull()
+    rerender(<SharinganEye on motion pulsing />)
+    expect(screen.getByTestId('sharingan-lid-top').getAttribute('class')).toContain('eye-lid-top_0.9s')
+    expect(screen.getByTestId('sharingan-lid-bottom').getAttribute('class')).toContain('eye-lid-bottom_0.9s')
+    // A wrong password can come back before 0.9s: the lids keep closing instead of snapping open.
+    rerender(<SharinganEye on motion />)
+    expect(screen.getByTestId('sharingan-lids')).toBeInTheDocument()
+    endAnimation(screen.getByTestId('sharingan-lid-top'), 'eye-lid-top')
+    expect(screen.queryByTestId('sharingan-lids')).toBeNull()
+  })
+
+  it('restarts the blink when a second sign-in starts while the first is still running', () => {
+    const { rerender } = render(<SharinganEye on motion />)
+    rerender(<SharinganEye on motion pulsing />)
+    const first = screen.getByTestId('sharingan-lids')
+    rerender(<SharinganEye on motion />)
+    expect(screen.getByTestId('sharingan-lids')).toBe(first)
+    rerender(<SharinganEye on motion pulsing />)
+    const second = screen.getByTestId('sharingan-lids')
+    expect(second).not.toBe(first)
+    expect(second.querySelector('[data-testid="sharingan-lid-top"]')?.getAttribute('class')).toContain('eye-lid-top_0.9s')
+  })
+
+  it('does not play a blink later when the eye was off during sign-in', () => {
+    const { rerender } = render(<SharinganEye on={false} motion pulsing />)
+    expect(screen.queryByTestId('sharingan-lids')).toBeNull()
+    rerender(<SharinganEye on={false} motion />)
+    rerender(<SharinganEye on motion />)
+    expect(screen.queryByTestId('sharingan-lids')).toBeNull()
+  })
+
   it('dives through the pupil with faster-turning rings', () => {
     render(<SharinganEye on motion diving />)
     expect(screen.getByTestId('sharingan-eye').className).toContain('eye-dive')
@@ -62,6 +95,7 @@ describe('SharinganEye', () => {
   it('with reduced motion nothing turns, grows, pulses or dives, and off is instant', () => {
     const { rerender } = render(<SharinganEye on motion={false} pulsing diving />)
     expect(screen.getByTestId('sharingan-eye').outerHTML).not.toContain('animate-')
+    expect(screen.queryByTestId('sharingan-lids')).not.toBeInTheDocument()
     rerender(<SharinganEye on={false} motion={false} />)
     expect(screen.queryByTestId('sharingan-eye')).not.toBeInTheDocument()
   })

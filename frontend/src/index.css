@@ -330,9 +330,9 @@
   50% { transform: scale(1.06); }
 }
 /* LOGIN-STAGE-MOTION slice f (ADR-023 §3.10) — the Rinne Sharingan. The eye grows out of the
-   portal's place (85px above its own centre), turns with the rings, pulses once while signing in,
-   and dives (scale only, about its pupil) on success. `disc-hold` fills the red ring while the
-   portal is held. */
+   portal's place (85px above its own centre), turns with the rings, pulses and blinks once while
+   signing in, and dives (scale only, about its pupil) on success. `disc-hold` fills the red ring
+   while the portal is held. */
 @keyframes eye-open {
   from { opacity: 0; transform: translateY(-85px) scale(.35); }
   to { opacity: 1; transform: none; }
@@ -348,6 +348,16 @@
 @keyframes eye-pulse {
   0%, 100% { transform: scale(1); }
   40% { transform: scale(1.08); }
+}
+/* The blink beside the pulse (LOGIN-STAGE-MOTION-blink): two lids close over the eye from its top
+   and bottom edges, meet at 45% of the run and open again, inside the same 0.9s as the pulse. */
+@keyframes eye-lid-top {
+  0%, 100% { transform: scaleY(0); }
+  45% { transform: scaleY(1); }
+}
+@keyframes eye-lid-bottom {
+  0%, 100% { transform: scaleY(0); }
+  45% { transform: scaleY(1); }
 }
 @keyframes eye-turn {
   to { transform: rotate(360deg); }

@@ -38,7 +38,7 @@ interface SharinganEyeProps {
   on: boolean
   /** With reduced motion nothing turns, grows or dives: the eye is simply there or not. */
   motion: boolean
-  /** A sign-in request is running: the eye pulses once. */
+  /** A sign-in request is running: the eye pulses and blinks once (the blink finishes on its own). */
   pulsing?: boolean
   /** Sign-in succeeded: the screen dives through the pupil. */
   diving?: boolean
@@ -51,14 +51,28 @@ interface SharinganEyeProps {
  * rim, three thin rings with three tomoe each (the middle ring turned 60°) and a round pupil.
  * The rings and tomoe turn together about every 9s; the moon stays still. It grows out of the
  * portal's place, turns the stage Tsukuyomi red (a red colour blend over everything and a dark vignette under the card) and
- * stays until turned off, then shrinks back. Inline SVG, so no image is downloaded.
+ * stays until turned off, then shrinks back. A sign-in request makes it pulse and blink once (two
+ * lids close over it from its top and bottom edges and open again); the blink finishes on its own
+ * even when a failed request ends early. Inline SVG, so no image is downloaded.
  */
 export function SharinganEye({ on, motion, pulsing = false, diving = false, ref }: SharinganEyeProps) {
   const [wasOn, setWasOn] = useState(on)
   const [closing, setClosing] = useState(false)
+  const [blinking, setBlinking] = useState(false)
+  const [blinkAttempt, setBlinkAttempt] = useState(0)
+  const [wasPulsing, setWasPulsing] = useState(pulsing)
   if (on !== wasOn) {
     setWasOn(on)
     setClosing(!on && motion)
+  }
+  // A failed sign-in can end before the 0.9s blink finishes: start the blink on the rising edge
+  // and let the lid's animationend finish it, rather than tying it to the request's duration.
+  if (pulsing !== wasPulsing) {
+    setWasPulsing(pulsing)
+    if (pulsing && on) {
+      setBlinking(true)
+      setBlinkAttempt((attempt) => attempt + 1)
+    }
   }
   if (!on && !closing) return null
 
@@ -158,6 +172,42 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
               ))}
             </g>
             <circle r="13" fill="#050203" />
+            {/* The blink beside the pulse: two lids close over the eye from its top and bottom edges,
+                meet in the middle at 45% of the same 0.9s and open again. The group is keyed by attempt
+                so a second press restarts it even if the first blink is still running. */}
+            {motion && blinking && (
+              <g
+                key={blinkAttempt}
+                clipPath="url(#sharingan-clip)"
+                data-testid="sharingan-lids"
+                onAnimationEnd={(e) => {
+                  if (e.animationName.startsWith('eye-lid')) setBlinking(false)
+                }}
+              >
+                <rect
+                  data-testid="sharingan-lid-top"
+                  x="-100"
+                  y="-100"
+                  width="200"
+                  height="100"
+                  fill="#14090A"
+                  stroke="#050203"
+                  strokeWidth="1.2"
+                  className="[transform-box:fill-box] origin-top animate-[eye-lid-top_0.9s_ease-in-out]"
+                />
+                <rect
+                  data-testid="sharingan-lid-bottom"
+                  x="-100"
+                  y="0"
+                  width="200"
+                  height="100"
+                  fill="#14090A"
+                  stroke="#050203"
+                  strokeWidth="1.2"
+                  className="[transform-box:fill-box] origin-bottom animate-[eye-lid-bottom_0.9s_ease-in-out]"
+                />
+              </g>
+            )}
             <circle r="98" fill="none" stroke="#050203" strokeWidth="5" />
           </svg>
         </div>
