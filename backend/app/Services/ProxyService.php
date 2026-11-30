@@ -270,7 +270,20 @@ class ProxyService
         $status = $response->getStatusCode();
         $statusText = $response->getReasonPhrase();
 
-        if ($truncated) {
+        $headers = $this->flattenHeaders($response->getHeaders());
+        $bodyBase64 = null;
+        if ($this->isBinaryBody($headers, $body)) {
+            // Bytes that are not text cannot travel in a JSON string, and a truncation or
+            // "incomplete" note appended to them would corrupt the file — so they go out as
+            // base64 only when whole, and `body` is a short note old readers can show.
+            $contentType = $this->headerValue($headers, 'content-type') ?? 'unknown type';
+            if ($truncated || $incomplete) {
+                $body = "[Binary response ({$contentType}) was not kept — it exceeded the proxy's 10MB limit or the transfer failed. The target actually returned {$status} {$statusText}.]";
+            } else {
+                $bodyBase64 = base64_encode($body);
+                $body = '[Binary response, '.strlen($body).' bytes]';
+            }
+        } elseif ($truncated) {
             $body = substr($body, 0, self::MAX_RESPONSE_BYTES)
                 ."\n\n[Response body truncated — exceeded the proxy's 10MB limit. The target actually returned {$status} {$statusText}.]";
         } elseif ($incomplete) {
@@ -280,15 +293,60 @@ class ProxyService
         $result = [
             'status' => $status,
             'statusText' => $statusText,
-            'headers' => $this->flattenHeaders($response->getHeaders()),
+            'headers' => $headers,
             'body' => $body,
             'durationMs' => $this->durationMs($start),
         ];
+        if ($bodyBase64 !== null) {
+            $result['bodyBase64'] = $bodyBase64;
+        }
         if ($timings !== null) {
             $result['timings'] = $timings;
         }
 
         return $result;
+    }
+
+    /**
+     * True when the body is bytes rather than text: its content type is not a text one and
+     * it does not read as clean UTF-8 (no invalid sequence, no NUL). A non-text type that
+     * does read as clean text keeps travelling as text, so nothing that works today changes.
+     *
+     * @param  array<string, string>  $headers
+     */
+    private function isBinaryBody(array $headers, string $body): bool
+    {
+        if ($body === '') {
+            return false;
+        }
+
+        $type = strtolower(trim(explode(';', $this->headerValue($headers, 'content-type') ?? '')[0]));
+        $isTextType = str_starts_with($type, 'text/')
+            || str_ends_with($type, '+json')
+            || str_ends_with($type, '+xml')
+            || in_array($type, [
+                'application/json', 'application/xml', 'application/javascript', 'application/ecmascript',
+                'application/x-www-form-urlencoded', 'application/graphql', 'application/x-ndjson', 'application/yaml',
+            ], true);
+        if ($isTextType) {
+            return false;
+        }
+
+        return ! mb_check_encoding($body, 'UTF-8') || str_contains($body, "\0");
+    }
+
+    /**
+     * @param  array<string, string>  $headers
+     */
+    private function headerValue(array $headers, string $name): ?string
+    {
+        foreach ($headers as $key => $value) {
+            if (strtolower($key) === $name) {
+                return $value;
+            }
+        }
+
+        return null;
     }
 
     /**

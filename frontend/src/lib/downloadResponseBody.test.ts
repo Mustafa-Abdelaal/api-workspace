@@ -10,6 +10,12 @@ describe('responseBodyExtension', () => {
     ['image/svg+xml', 'xml'],
     ['text/plain', 'txt'],
     ['application/octet-stream', 'bin'],
+    ['image/png', 'png'],
+    ['image/jpeg', 'jpg'],
+    ['image/gif', 'gif'],
+    ['image/webp', 'webp'],
+    ['application/pdf', 'pdf'],
+    ['application/zip', 'zip'],
     [null, 'bin'],
   ])('maps %s to .%s', (contentType, extension) => {
     expect(responseBodyExtension(contentType)).toBe(extension)
@@ -45,5 +51,20 @@ describe('downloadResponseBody', () => {
     expect(click).toHaveBeenCalledTimes(1)
     expect(saved?.type).toBe('application/json')
     expect(await saved?.text()).toBe('{"a":1}')
+  })
+
+  it('builds the file from the bytes, byte for byte, when the response has them', async () => {
+    let saved: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob
+      return 'blob:test'
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+
+    downloadResponseBody('[Binary response]', 'logo.png', 'image/png', btoa(String.fromCharCode(0x89, 0x50, 0xff, 0x00)))
+
+    expect(saved?.type).toBe('image/png')
+    expect(Array.from(new Uint8Array(await saved!.arrayBuffer()))).toEqual([0x89, 0x50, 0xff, 0x00])
   })
 })

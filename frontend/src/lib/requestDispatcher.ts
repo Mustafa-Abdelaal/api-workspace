@@ -1,5 +1,6 @@
 import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
 import { apiFetch, ApiError } from '@/lib/api'
+import { decodeDirectBody } from '@/lib/binaryBody'
 import { isPrivateHost } from '@/lib/urlUtils'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 
@@ -221,7 +222,9 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
 
   try {
     const res = await fetch(request.url, init)
-    const body = await res.text()
+    // Bytes survive only through arrayBuffer(): text() would replace every invalid sequence.
+    const bytes = new Uint8Array(await res.arrayBuffer())
+    const { body, bodyBase64 } = decodeDirectBody(bytes, res.headers.get('content-type'))
     const durationMs = Math.round(performance.now() - start)
 
     const responseHeaders: Record<string, string> = {}
@@ -236,6 +239,7 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
         statusText: res.statusText,
         headers: responseHeaders,
         body,
+        ...(bodyBase64 ? { bodyBase64 } : {}),
         durationMs,
       },
     }

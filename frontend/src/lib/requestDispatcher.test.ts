@@ -42,6 +42,27 @@ describe('dispatch — electron (direct fetch)', () => {
     expect(result.response.durationMs).toBeGreaterThanOrEqual(0)
   })
 
+  it('keeps the bytes of a binary response (base64) and a short note as its body', async () => {
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0xff, 0x00])
+    server.use(http.get(URL, () => new HttpResponse(bytes, { headers: { 'content-type': 'image/png' } })))
+
+    const result = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+
+    expect(Array.from(Uint8Array.from(atob(result.response.bodyBase64 ?? ''), (c) => c.charCodeAt(0)))).toEqual(Array.from(bytes))
+    expect(result.response.body).toContain('Binary response, 10 bytes')
+  })
+
+  it('keeps a text response as text, with no bytes, whatever the content type', async () => {
+    server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
+    const json = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    expect(json.response.bodyBase64).toBeUndefined()
+
+    server.use(http.get(URL, () => new HttpResponse('plain é', { headers: { 'content-type': 'application/vnd.custom' } })))
+    const custom = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    expect(custom.response.body).toBe('plain é')
+    expect(custom.response.bodyBase64).toBeUndefined()
+  })
+
   it('passes through non-2xx status codes without throwing', async () => {
     server.use(
       http.get(URL, () => HttpResponse.json({ message: 'not found' }, { status: 404 })),

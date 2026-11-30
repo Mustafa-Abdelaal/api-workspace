@@ -751,7 +751,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         timestamp: new Date().toISOString(),
         ...(sentLoginName ? { loginName: sentLoginName } : {}),
         request: logged,
-        response: { ...result.response, headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers), body: maskSentCredentialEchoes(result.response.body, sentCredentialValues(request, credentialKeys)) },
+        // The bytes stay on the response on screen only (for Save); the journal keeps the short text note.
+        response: { ...result.response, bodyBase64: undefined, headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers), body: maskSentCredentialEchoes(result.response.body, sentCredentialValues(request, credentialKeys)) },
       })
     }
 

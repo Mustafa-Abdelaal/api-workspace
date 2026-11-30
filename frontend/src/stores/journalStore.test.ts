@@ -36,6 +36,13 @@ describe('journalStore', () => {
     expect(useJournalStore.getState().entries[0]).toEqual(entry)
   })
 
+  it('addEntry never keeps a binary response\'s bytes', () => {
+    const entry = makeEntry({ response: { status: 200, statusText: 'OK', headers: {}, body: '[Binary response, 4 bytes]', durationMs: 50, bodyBase64: 'iVBORw==' } })
+    useJournalStore.getState().addEntry(entry)
+    expect(useJournalStore.getState().entries[0].response.bodyBase64).toBeUndefined()
+    expect(JSON.stringify(useJournalStore.getState().entries[0])).not.toContain('iVBORw')
+  })
+
   it('addEntry prepends — newest entry appears first', () => {
     const first = makeEntry({ id: 'first' })
     const second = makeEntry({ id: 'second' })

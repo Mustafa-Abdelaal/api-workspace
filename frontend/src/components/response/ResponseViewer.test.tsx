@@ -320,6 +320,33 @@ describe('ResponseViewer', () => {
     vi.restoreAllMocks()
   })
 
+  it('saves an image response from its bytes, as a .png, not from the text note', async () => {
+    let saved: Blob | undefined
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob
+      return 'blob:test'
+    })
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    let fileName = ''
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      fileName = this.download
+    })
+    seedResponse(
+      ok({
+        headers: { 'content-type': 'image/png' },
+        body: '[Binary response, 4 bytes]',
+        bodyBase64: btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47)),
+      }),
+    )
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} endpoint={{ ...ENDPOINT, name: 'Logo' }} />)
+
+    fireEvent.click(screen.getByLabelText('Save response body to a file'))
+
+    expect(fileName).toBe('Logo.png')
+    expect(Array.from(new Uint8Array(await saved!.arrayBuffer()))).toEqual([0x89, 0x50, 0x4e, 0x47])
+    vi.restoreAllMocks()
+  })
+
   it('shows a Cookies tab only when the response set cookies', () => {
     seedResponse(ok({ headers: { 'content-type': 'application/json', 'Set-Cookie': 'sid=abc; Path=/; HttpOnly\nprefs=dark' } }))
     render()

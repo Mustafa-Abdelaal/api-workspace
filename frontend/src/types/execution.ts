@@ -25,6 +25,8 @@ export interface ExecutionResponse {
   statusText: string
   headers: Record<string, string>
   body: string
+  /** The response's own bytes, base64, for an image, PDF or other non-text body; `body` then holds a short note. Held in memory for Save only: never stored in history or an Example. */
+  bodyBase64?: string
   durationMs: number
   /** Where the time went, in milliseconds, for a request sent through the proxy; absent on rows saved before, on a direct send, and on a saved Example. */
   timings?: ResponseTimings

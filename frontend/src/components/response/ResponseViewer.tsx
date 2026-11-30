@@ -534,7 +534,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
             onClick={() =>
-              downloadResponseBody(response.body, responseBodyFileName(endpoint?.name, contentType), contentType)
+              downloadResponseBody(response.body, responseBodyFileName(endpoint?.name, contentType), contentType, response.bodyBase64)
             }
             aria-label="Save response body to a file"
             title="Save response body to a file"

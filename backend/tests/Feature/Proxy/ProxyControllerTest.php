@@ -405,6 +405,61 @@ class ProxyControllerTest extends TestCase
         $this->assertStringContainsString('truncated', $response->json('body'));
     }
 
+    public function test_dispatch_returns_a_binary_body_as_base64_that_round_trips_byte_exact(): void
+    {
+        $bytes = "\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\xff\xfe\x00";
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response($bytes, 200, ['Content-Type' => 'image/png']),
+        ]);
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET',
+            'url' => 'https://93.184.215.14/logo.png',
+            'headers' => [],
+            'body' => null,
+        ]);
+
+        $response->assertStatus(200)->assertJsonPath('status', 200);
+        $this->assertSame($bytes, base64_decode((string) $response->json('bodyBase64'), true));
+        $this->assertStringContainsString('Binary response, ', $response->json('body'));
+        $this->assertStringContainsString((string) strlen($bytes), $response->json('body'));
+    }
+
+    public function test_dispatch_keeps_a_text_body_as_text_without_base64(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response('<svg>é</svg>', 200, ['Content-Type' => 'image/svg+xml']),
+            'https://93.184.215.15/*' => Http::response('plain words', 200, ['Content-Type' => 'application/vnd.custom']),
+        ]);
+        $user = User::factory()->create();
+
+        $svg = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET', 'url' => 'https://93.184.215.14/a.svg', 'headers' => [], 'body' => null,
+        ]);
+        $svg->assertStatus(200)->assertJsonPath('body', '<svg>é</svg>')->assertJsonMissingPath('bodyBase64');
+
+        $custom = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET', 'url' => 'https://93.184.215.15/a', 'headers' => [], 'body' => null,
+        ]);
+        $custom->assertStatus(200)->assertJsonPath('body', 'plain words')->assertJsonMissingPath('bodyBase64');
+    }
+
+    public function test_dispatch_sends_no_base64_for_a_truncated_binary_body(): void
+    {
+        Http::fake([
+            'https://93.184.215.14/*' => Http::response(str_repeat("\xff", 11 * 1024 * 1024), 200, ['Content-Type' => 'application/octet-stream']),
+        ]);
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->postJson('/api/proxy/dispatch', [
+            'method' => 'GET', 'url' => 'https://93.184.215.14/big', 'headers' => [], 'body' => null,
+        ]);
+
+        $response->assertStatus(200)->assertJsonPath('status', 200)->assertJsonMissingPath('bodyBase64');
+        $this->assertStringContainsString('was not kept', $response->json('body'));
+    }
+
     public function test_dispatch_rejects_non_http_scheme(): void
     {
         $user = User::factory()->create();

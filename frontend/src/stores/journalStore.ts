@@ -23,9 +23,10 @@ export const useJournalStore = create<JournalState>()(
 
       setHistorySenderView: (historySenderView) => set({ historySenderView }),
 
+      // `bodyBase64` (a binary response's bytes) lives in memory only: it would overflow localStorage.
       addEntry: (entry) =>
         set((s) => ({
-          entries: [entry, ...s.entries].slice(0, MAX_ENTRIES),
+          entries: [{ ...entry, response: { ...entry.response, bodyBase64: undefined } }, ...s.entries].slice(0, MAX_ENTRIES),
         })),
 
       clearJournal: () => set({ entries: [] }),
