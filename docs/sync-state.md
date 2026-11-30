@@ -3,6 +3,10 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-11-30 (night run docs writer, 20261125-205726, sixth pass): NOT advanced, still a3217fd, for the same reason. This
+     pass wrote the README, handbook (user-guide endpoints; technical endpoints), backlog, priorities and features edits for
+     52913fd6 (UX-response-timing-redirects) and 650b50f9 (UX-response-save-binary), plus one proposed backlog item
+     (UX-response-image-preview). No guide image shows the response-time popover or a binary response's Body tab. -->
 <!-- 2026-11-30 (night run docs writer, 20261125-205726, fifth pass): NOT advanced, still a3217fd, for the same reason. This
      pass wrote the README, handbook (user-guide auth-accounts, endpoints, scenario-suite, visual-guide-getting-started and
      visual-guide-endpoints-and-contract prose), backlog, priorities and features edits for 36f9cf70

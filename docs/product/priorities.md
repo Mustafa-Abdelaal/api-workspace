@@ -146,12 +146,12 @@ Rows in the same group touch the same files and must be built one after the othe
 | 92 | UX-recent-sends-pinned | P3 | S | **SHIPPED 2026-11-26** (`6054c1eb`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Keep My recent sends reachable at the bottom of the sidebar. |
 | 93 | UX-tabs-preview-setting | P3 | S | **SHIPPED 2026-11-30** (`36f9cf70`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). A setting to turn preview tabs off. |
 | 94 | UX-response-timing-direct-sends | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Show the time breakdown for direct sends too. |
-| 95 | UX-response-timing-redirects | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A Redirects row in the time breakdown. |
+| 95 | UX-response-timing-redirects | P3 | S | **SHIPPED 2026-11-30** (`52913fd6`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). A Redirects row in the time breakdown. |
 | 96 | UX-workflow-rerun-failed-redacted-check | P3 | S | **SHIPPED 2026-11-29** (`126dfe82`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). Re-run failed steps pauses on a `[redacted]` placeholder like Run does. |
 | 97 | UX-body-mode-file-upload-question | P3 | S | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Settle the body-on-GET question left open by UX-body-mode-labels, from big-app precedent (the file-upload half moved to `UX-file-upload-body`, 2026-11-29). |
 | 98 | LOGIN-STAGE-MOTION-blink | P3 | S | **SHIPPED 2026-11-29** (`fd86ecd7`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). The Sharingan blink as a sign-in reaction, beside the pulse. |
 | 99 | UX-workflow-polish-nits-rest | P3 | XS | **SHIPPED 2026-11-30** (`9ae3813b`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). The two leftover Workflow polish nits: the bare `token` and the casing. |
-| 100 | UX-response-save-binary | P3 | M | **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Saving an image or PDF response gives a working file. |
+| 100 | UX-response-save-binary | P3 | M | **SHIPPED 2026-11-30** (`650b50f9`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Saving an image or PDF response gives a working file. |
 | 101 | UX-contract-save-paginated-response | P3 | M | **SHIPPED 2026-11-30** (`74d0ab9b`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). Save as Resource on a paginated response sets the shape to Paginated. |
 
 ## Waiting on the owner

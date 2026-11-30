@@ -1556,11 +1556,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** use the browser's Resource Timing data for direct sends where the target allows it.
 
 ### UX-response-save-binary Saving an image or PDF response gives a working file
+**✅ SHIPPED 2026-11-30** (`650b50f9`): the Save icon writes images, PDFs, zips and other binary responses as working files (`.png`, `.pdf`, `.zip`, …); the Body tab shows `[Binary response, N bytes]`; a binary body over the proxy's 10MB limit isn't kept and can't be saved.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** M.
 **Problem:** the response body is kept as text, so the Download icon saves a broken file for a binary response.
 **Recommended shape:** keep binary bodies as bytes and save them with the right extension.
 
 ### UX-response-timing-redirects A Redirects row in the time breakdown
+**✅ SHIPPED 2026-11-30** (`52913fd6`): the response-time popover has a Redirects row first, holding the time of the earlier hops, so the phases add up to the total; hidden without a redirect.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the phases cover only the last redirect hop, so a request that followed redirects shows phases that don't add up to the total.
 **Recommended shape:** a backend change that reports the time of the earlier hops as a Redirects row.
@@ -1611,6 +1613,11 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-11-30. **Found:** by the Opus reviews of `LOGIN-STAGE-MOTION-blink`. **Level:** P3. **Size:** XS.
 **Problem:** the blink now runs its whole 0.9s whatever the request does, but the eye's pulse (`eye-pulse`) is still tied to the request, so on a fast wrong password the eye snaps back to its normal size mid-pulse.
 **Recommended shape:** start the pulse on the change to signing in and end it on its own animation end, the way the blink does.
+
+### UX-response-image-preview Show an image response as an image in the Body tab
+**Status:** Proposed 2026-11-30. **Found:** by the Opus review of `UX-response-save-binary`. **Level:** P3. **Size:** S.
+**Problem:** an image response now saves as a working file, but its Body tab shows only the note `[Binary response, N bytes]`, so the user has to save the file to see the picture.
+**Recommended shape:** show the image itself in the Body tab from the response's `bodyBase64` and content type, keeping the bytes in memory only.
 
 ## ⚑ Promoted 2026-11-25 (proposed 2026-11-14): found by the Opus reviews of My recent sends and the tab gestures
 
