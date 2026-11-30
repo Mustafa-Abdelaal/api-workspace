@@ -58,6 +58,10 @@ describe('BodyEditor', () => {
     expect(useUIStore.getState().requestDrafts[TAB_ID].headers[0].value).toBe('application/json')
 
     await user.keyboard('{ArrowRight}')
+    expect(strip.getByRole('tab', { name: 'Form-data' })).toHaveFocus()
+    expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('form')
+
+    await user.keyboard('{ArrowRight}')
     expect(strip.getByRole('tab', { name: 'Raw' })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('raw')

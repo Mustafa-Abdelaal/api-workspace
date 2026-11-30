@@ -54,6 +54,12 @@ export function changeLineKey(line: RequestChangeLine): string {
   return `${line.kind}:${line.location}:${line.key}:${line.index}`
 }
 
+/** History compares and restores a body as text. A Form-data body has none (its files are never recorded),
+ * so it is read as Raw there: the tab's own Form-data rows are left to the Body tab. */
+export function textBodyMode(mode: 'form' | 'raw' | 'urlencoded' | 'multipart'): 'form' | 'raw' | 'urlencoded' {
+  return mode === 'multipart' ? 'raw' : mode
+}
+
 const MODE_NAME: Record<'form' | 'raw' | 'urlencoded', string> = { form: 'Fields', raw: 'Raw', urlencoded: 'Urlencoded' }
 
 /** Cuts any value over 60 characters to 57 plus an ellipsis. */

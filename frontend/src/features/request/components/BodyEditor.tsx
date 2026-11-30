@@ -8,6 +8,7 @@ import { BODY_METHODS } from '@/lib/constants'
 import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
 import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
+import { MultipartBodyEditor } from './MultipartBodyEditor'
 import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
@@ -112,6 +113,10 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
     setBodyMode(tabId, 'urlencoded', dtoFields)
   }
 
+  function handleSwitchToMultipart() {
+    setBodyMode(tabId, 'multipart', dtoFields)
+  }
+
   function handleSwitchToRaw() {
     setBodyMode(tabId, 'raw')
   }
@@ -178,6 +183,19 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         </button>
         <button
           role="tab"
+          aria-selected={bodyMode === 'multipart'}
+          onClick={handleSwitchToMultipart}
+          className={cn(
+            'h-6 px-3 text-xs font-medium border border-l-0 border-border transition-colors',
+            bodyMode === 'multipart'
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Form-data
+        </button>
+        <button
+          role="tab"
           aria-selected={bodyMode === 'raw'}
           onClick={handleSwitchToRaw}
           className={cn(
@@ -230,6 +248,11 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {/* Urlencoded mode */}
       {bodyMode === 'urlencoded' && (
         <UrlencodedBodyEditor tabId={tabId} projectId={projectId} />
+      )}
+
+      {/* Form-data mode */}
+      {bodyMode === 'multipart' && (
+        <MultipartBodyEditor tabId={tabId} projectId={projectId} />
       )}
 
       {/* Raw mode */}

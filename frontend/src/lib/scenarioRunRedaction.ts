@@ -34,7 +34,7 @@ function isCredentialField(key: string): boolean {
  *  signing form uses (`current_password`, `new_password_confirmation`, `pwd`, `private_key`…) — the
  *  name, ignoring case, `_` and `-`, contains `password`, `passwd` or `secret`, is `pwd`, or ends in
  *  `token`, `apikey` or `privatekey` (HIST-MASK-REQ). */
-function isRequestCredentialField(key: string): boolean {
+export function isRequestCredentialField(key: string): boolean {
   const name = key.toLowerCase().replace(/[_-]/g, '')
   return CREDENTIAL_BODY_FIELDS.has(name) ||
     /password|passwd|secret/.test(name) ||

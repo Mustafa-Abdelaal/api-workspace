@@ -130,7 +130,7 @@ final class EndpointDTO extends BaseDTO
             'path_params' => ['sometimes', 'nullable', 'array'],
             'path_params.*' => ['nullable', 'string'],
             'body' => ['sometimes', 'nullable', 'string'],
-            'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
+            'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw', 'multipart'])],
             'chain_rules' => ['sometimes', 'nullable', 'array', 'list', 'max:50'],
             'chain_rules.*.json_path' => ['required', 'string', 'max:1024'],
             'chain_rules.*.variable_key' => ['required', 'string', 'max:255'],

@@ -195,7 +195,8 @@ export function defaultBodyMode(body: string | null | undefined): 'form' | 'raw'
  * Raw (`defaultBodyMode`): no rows send no body at all, not an empty object. `urlencoded` and no
  * stored mode open as stored. */
 export function openingBodyMode(stored: EndpointBodyMode | null | undefined, body: string | null | undefined): EndpointBodyMode | null {
-  if (stored === 'urlencoded' || stored == null) return stored ?? null
+  // Form-data holds files, which no other mode can: it always opens as stored.
+  if (stored === 'urlencoded' || stored === 'multipart' || stored == null) return stored ?? null
   return defaultBodyMode(body)
 }
 

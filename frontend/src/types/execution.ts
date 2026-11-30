@@ -2,11 +2,20 @@ import type { HttpMethod } from '@/types/endpoint'
 
 export type ExecutionStatus = 'idle' | 'loading' | 'success' | 'error'
 
+/** One field of a Form-data send. A file part names the file and its size; the bytes are never part of
+ * the request (so History and drafts can't hold them) and are read from `lib/multipartFiles.ts` under
+ * `fileId` when the request is dispatched. */
+export type ExecutionPart =
+  | { name: string; kind: 'text'; value: string }
+  | { name: string; kind: 'file'; fileId: string; fileName: string; size: number }
+
 export interface ExecutionRequest {
   method: HttpMethod | string
   url: string
   headers: Record<string, string>
   body: string | null
+  /** A Form-data send's fields, in order; `body` is `null` then and the sender sets the Content-Type with its boundary. */
+  multipart?: ExecutionPart[]
 }
 
 /** Each phase's own share of the response time. `tls` is null for plain HTTP. */

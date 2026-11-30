@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useUIStore } from '@/lib/store'
 import { requestSnapshotOf } from '@/lib/historyTab'
-import { describeRequestChanges, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { describeRequestChanges, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { undoRequestChange } from '@/lib/requestUndo'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
 
@@ -31,7 +31,7 @@ export function useRequestChanges(tabId: string, baseline: RequestSnapshot | nul
       url: draft.url,
       pathParams,
       headers: draft.headers ?? NO_HEADERS,
-      bodyMode,
+      bodyMode: textBodyMode(bodyMode),
       body: draft.body,
       formRows,
       urlencodedRows,

@@ -10,7 +10,8 @@ import type {
   QueryParamRow,
 } from '@/types/endpoint'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
-import type { FormBodyRow, RequestDraft } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestDraft } from '@/types/request'
+import { serializeMultipartRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
 import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
@@ -42,6 +43,7 @@ export interface EndpointDraftPieces {
   bodyMode?: EndpointBodyMode
   formRows?: FormBodyRow[]
   urlencodedRows?: FormBodyRow[]
+  multipartRows?: MultipartRow[]
   chainRules?: ChainRule[]
   /** A source-managed endpoint (ADR 038 §1): its method, path and query keys belong to sync, so
    *  what the tab shows for them is sent but never saved (F24-RUN). */
@@ -85,7 +87,7 @@ function normalizeAuthConfig(authType: EndpointAuthType, config: AuthConfig | nu
  * possibly-stale persisted body string) once a draft has been seeded.
  */
 export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftPieces): EndpointFormState {
-  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged } = pieces
+  const { draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, multipartRows, chainRules, sourceManaged } = pieces
 
   const authType = authDraft?.authType ?? endpoint.auth_type
   const authConfig = normalizeAuthConfig(authType, authDraft?.config ?? endpoint.auth_config)
@@ -93,7 +95,10 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
   const effectiveMode: EndpointBodyMode = bodyMode ?? openingBodyMode(endpoint.body_mode, endpoint.body) ?? 'form'
   const body = effectiveMode === 'urlencoded'
     ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
-    : effectiveMode === 'form'
+    : effectiveMode === 'multipart'
+      // The rows as saved: a File row's key and file name, never the file.
+      ? serializeMultipartRows(multipartRows ?? [])
+      : effectiveMode === 'form'
       // A source-managed endpoint's untouched contract samples are sent, not saved (ADR 038 §4).
       ? serializeFormRowsToJson(teamFormRows(formRows ?? []))
       : (draft?.body ?? endpoint.body ?? '')

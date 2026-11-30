@@ -3,6 +3,8 @@ import { apiFetch, ApiError } from '@/lib/api'
 import { decodeDirectBody } from '@/lib/binaryBody'
 import { isPrivateHost } from '@/lib/urlUtils'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
+import { getPickedFile, MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_TOTAL_BYTES } from '@/lib/multipartFiles'
+import { chooseFileMessage } from '@/lib/multipartBody'
 
 export interface DispatchResult {
   request: ExecutionRequest
@@ -198,13 +200,33 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
     }
   }
 
+  // A file is picked per send and never kept: a File row without one (a reloaded tab, a teammate's
+  // copy) can't be sent, and is said so rather than sent without its file.
+  const filesToChoose = (request.multipart ?? []).filter((p) => p.kind === 'file' && !getPickedFile(p.fileId)).map((p) => p.name)
+  if (filesToChoose.length > 0) {
+    return {
+      request,
+      response: { status: 0, statusText: chooseFileMessage(filesToChoose), headers: {}, body: '', durationMs: 0 },
+    }
+  }
+
   // Message-enrichment below (describeUnresolvedUrl) matches literal `{{var}}`/`{token}`
   // syntax — normalizing would percent-encode those braces away before the check ever
   // runs, so the original string is threaded through separately just for that lookup.
   const normalized: ExecutionRequest = { ...request, url: normalizeUrl(request.url) }
+  const viaProxy = !window.electronAPI && !isPrivateHost(normalized.url)
+  // The proxy refuses a file over 10 MB (20 MB in all): said here in plain words, not as its field-path validation text.
+  if (viaProxy) {
+    const sizes = (request.multipart ?? []).flatMap((p) => (p.kind === 'file' ? [p.size] : []))
+    const tooBig = sizes.some((size) => size > MAX_UPLOAD_FILE_BYTES)
+    const message = tooBig ? 'File over 10 MB: the Postboy server takes files up to 10 MB each' : sizes.reduce((a, b) => a + b, 0) > MAX_UPLOAD_TOTAL_BYTES ? 'Files over 20 MB in all: the Postboy server takes up to 20 MB per send' : null
+    if (message) {
+      return { request, response: { status: 0, statusText: message, headers: {}, body: '', durationMs: 0 } }
+    }
+  }
   const guard = createAbortGuard(options.signal)
   try {
-    return window.electronAPI || isPrivateHost(normalized.url)
+    return !viaProxy
       ? await dispatchDirect(normalized, request.url, guard)
       : await dispatchViaProxy(normalized, request.url, guard)
   } finally {
@@ -216,7 +238,19 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   const start = performance.now()
 
   const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal }
-  if (request.body !== null) {
+  if (request.multipart) {
+    // fetch writes the Content-Type with the boundary itself, so none is passed.
+    const form = new FormData()
+    for (const part of request.multipart) {
+      if (part.kind === 'file') {
+        const file = getPickedFile(part.fileId)
+        if (file) form.append(part.name, file, file.name)
+      } else {
+        form.append(part.name, part.value)
+      }
+    }
+    init.body = form
+  } else if (request.body !== null) {
     init.body = request.body
   }
 
@@ -266,13 +300,31 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   }
 }
 
+/** A Form-data request as the proxy's multipart upload: its parts in order, the headers as one JSON text. */
+function proxyUploadForm(request: ExecutionRequest): FormData {
+  const form = new FormData()
+  form.append('method', request.method)
+  form.append('url', request.url)
+  form.append('headers', JSON.stringify(request.headers))
+  ;(request.multipart ?? []).forEach((part, i) => {
+    form.append(`parts[${i}][name]`, part.name)
+    if (part.kind === 'file') {
+      const file = getPickedFile(part.fileId)
+      if (file) form.append(`parts[${i}][file]`, file, file.name)
+    } else {
+      form.append(`parts[${i}][value]`, part.value)
+    }
+  })
+  return form
+}
+
 async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
   const start = performance.now()
 
   try {
     const response = await apiFetch<ExecutionResponse>('/proxy/dispatch', {
       method: 'POST',
-      body: JSON.stringify(request),
+      body: request.multipart ? proxyUploadForm(request) : JSON.stringify(request),
       signal: guard.signal,
     })
 

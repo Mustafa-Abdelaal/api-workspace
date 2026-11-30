@@ -280,6 +280,28 @@ class EndpointControllerTest extends TestCase
             ->assertJsonPath('data.query_params.0.value', '');
     }
 
+    public function test_store_and_update_accept_the_multipart_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $rows = '[{"key":"avatar","type":"file","file_name":"face.png","enabled":true}]';
+
+        $id = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'POST',
+            'path' => '/api/avatars',
+            'auth_type' => 'none',
+            'body' => $rows,
+            'body_mode' => 'multipart',
+        ])->assertStatus(201)->assertJsonPath('data.body_mode', 'multipart')->json('data.id');
+
+        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'raw'])
+            ->assertStatus(200)->assertJsonPath('data.body_mode', 'raw');
+        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'multipart'])
+            ->assertStatus(200)->assertJsonPath('data.body_mode', 'multipart')->assertJsonPath('data.body', $rows);
+
+        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'binary'])->assertStatus(422);
+    }
+
     public function test_store_persists_body_and_body_mode(): void
     {
         $user = User::factory()->create();

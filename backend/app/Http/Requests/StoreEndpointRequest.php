@@ -55,7 +55,7 @@ class StoreEndpointRequest extends FormRequest
             /** @example quantity=2&sku=ABC-123 */
             'body' => ['nullable', 'string'],
             /** @example form */
-            'body_mode' => ['nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
+            'body_mode' => ['nullable', 'string', Rule::in(['form', 'urlencoded', 'raw', 'multipart'])],
             /** @example 01JD67RBEQGH27JFJ7W5YSWNPN */
             'resource_id' => ['nullable', 'string'],
             /** @example single */

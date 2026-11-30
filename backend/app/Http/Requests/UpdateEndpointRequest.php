@@ -57,7 +57,7 @@ class UpdateEndpointRequest extends FormRequest
             /** @example quantity=2&sku=ABC-123 */
             'body' => ['sometimes', 'nullable', 'string'],
             /** @example form */
-            'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw'])],
+            'body_mode' => ['sometimes', 'nullable', 'string', Rule::in(['form', 'urlencoded', 'raw', 'multipart'])],
             /** @example [] */
             'chain_rules' => ['sometimes', 'nullable', 'array', 'list', 'max:50'],
             'chain_rules.*.json_path' => ['required', 'string', 'max:1024'],

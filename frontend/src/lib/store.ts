@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
-import type { RequestDraft, RequestHeader, FormBodyRow } from '@/types/request'
+import type { RequestDraft, RequestHeader, FormBodyRow, MultipartRow } from '@/types/request'
+import { parseMultipartRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
@@ -48,7 +49,7 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
   body?: string
-  bodyMode?: 'form' | 'raw' | 'urlencoded'
+  bodyMode?: 'form' | 'raw' | 'urlencoded' | 'multipart'
   /** The endpoint's saved extraction rules (ADR 034), as tab rows. */
   chainRules?: ChainRule[]
   /** The endpoint's `updated_at` at the moment these defaults were read — lets
@@ -59,7 +60,7 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
 
 type DraftSeedState = Pick<
   RequestState,
-  'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'draftSeedVersion'
+  'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'authDrafts' | 'bodyModes' | 'formRows' | 'urlencodedRows' | 'multipartRows' | 'draftSeedVersion'
 > & Pick<ChainRuleState, 'chainRules'>
 type DraftSeedPatch = Partial<DraftSeedState>
 
@@ -81,7 +82,7 @@ function buildDraftSeedPatch(
   state: DraftSeedState,
   { force }: { force: boolean },
 ): DraftSeedPatch {
-  const { requestDrafts, queryParamDrafts, pathParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows, chainRules } = state
+  const { requestDrafts, queryParamDrafts, pathParamDrafts, authDrafts, bodyModes, formRows, urlencodedRows, multipartRows, chainRules } = state
   const patch: DraftSeedPatch = {}
 
   if (force || !requestDrafts[tabId]) {
@@ -125,6 +126,10 @@ function buildDraftSeedPatch(
       }
     } else if (force && defaults.bodyMode === 'urlencoded') {
       patch.urlencodedRows = { ...urlencodedRows, [tabId]: [] }
+    }
+    // A saved Form-data body is its rows' JSON; its File rows come back with their file name and no file.
+    if ((force || !multipartRows[tabId]) && defaults.bodyMode === 'multipart') {
+      patch.multipartRows = { ...multipartRows, [tabId]: parseMultipartRows(defaults.body) ?? [] }
     }
   }
   if ((force || !chainRules[tabId]) && defaults.chainRules) {
@@ -993,13 +998,17 @@ interface RequestState {
   // ── Body form mode ─────────────────────────────────────────────────────────
 
   /** Per-tab body editor mode, keyed by tabId. Defaults to 'form'. */
-  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded'>
+  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart'>
 
   /** Per-tab key-value rows for the form body editor, keyed by tabId. */
   formRows: Record<string, FormBodyRow[]>
 
   /** Per-tab key-value rows for the x-www-form-urlencoded body editor, keyed by tabId. */
   urlencodedRows: Record<string, FormBodyRow[]>
+
+  /** Per-tab Text and File rows for the Form-data body editor, keyed by tabId. The files themselves are
+   *  not here: they are picked per send and held in `lib/multipartFiles.ts`. */
+  multipartRows: Record<string, MultipartRow[]>
 
   /**
    * Switch the body editor mode for a tab.
@@ -1009,8 +1018,10 @@ interface RequestState {
    *              header still stuck on application/json.
    * raw        → serializes the rows of whichever mode was active into the draft body
    *              (JSON for Form, `key=value&...` for Urlencoded).
+   * multipart  → the Form-data rows: the ones the tab already has, else a Text row for each Form
+   *              field (a Postman user finds the same fields there).
    */
-  setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded', dtoFields?: Field[]) => void
+  setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded' | 'multipart', dtoFields?: Field[]) => void
 
   addFormRow: (tabId: string) => void
   /** Appends a source-managed endpoint's contract samples (ADR 038 §4) to a tab's Form rows. */
@@ -1024,6 +1035,10 @@ interface RequestState {
   removeUrlencodedRow: (tabId: string, rowId: string) => void
   /** Quick-load: replaces this tab's urlencoded rows with a copy of its Form rows. */
   loadUrlencodedRowsFromForm: (tabId: string) => void
+
+  addMultipartRow: (tabId: string, kind: 'text' | 'file') => void
+  updateMultipartRow: (tabId: string, rowId: string, patch: Partial<Omit<MultipartRow, 'id'>>) => void
+  removeMultipartRow: (tabId: string, rowId: string) => void
 
   // ── Contract onboarding nudge ───────────────────────────────────────────────
 
@@ -1641,6 +1656,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const nextBodyModes = { ...get().bodyModes }
     const nextFormRows = { ...get().formRows }
     const nextUrlencodedRows = { ...get().urlencodedRows }
+    const nextMultipartRows = { ...get().multipartRows }
     const nextDisabledProjectHeaders = { ...get().disabledProjectHeaders }
     const nextBaseUrlDisabled = { ...get().baseUrlDisabled }
     const nextHistorySendModes = { ...get().historySendModes }
@@ -1661,6 +1677,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       delete nextBodyModes[id]
       delete nextFormRows[id]
       delete nextUrlencodedRows[id]
+      delete nextMultipartRows[id]
       delete nextDisabledProjectHeaders[id]
       delete nextBaseUrlDisabled[id]
       delete nextHistorySendModes[id]
@@ -1690,6 +1707,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
       urlencodedRows: nextUrlencodedRows,
+      multipartRows: nextMultipartRows,
       disabledProjectHeaders: nextDisabledProjectHeaders,
       baseUrlDisabled: nextBaseUrlDisabled,
       historySendModes: nextHistorySendModes,
@@ -2053,12 +2071,19 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
         : { id: crypto.randomUUID(), key: k, value: v, enabled: true })
 
     const body = entry.request.body ?? ''
-    const bodyMode = defaultBodyMode(body)
+    // A Form-data send comes back as Form-data rows: Text rows with their values, File rows with the
+    // file name and no file ("Choose the file again"); a file still picked this session is found by its id.
+    const parts = entry.request.multipart
+    const bodyMode = parts ? 'multipart' : defaultBodyMode(body)
+    const multipart: MultipartRow[] = (parts ?? []).map((p) => (p.kind === 'file'
+      ? { id: p.fileId, key: p.name, value: '', enabled: true, kind: 'file' as const, fileName: p.fileName, fileSize: p.size }
+      : { id: crypto.randomUUID(), key: p.name, value: p.value, enabled: true, kind: 'text' as const }))
     set({
       requestDrafts: {
         ...requestDrafts,
         [tabId]: { ...existing, url: dropRedactedQueryParams(entry.request.url), body, headers },
       },
+      multipartRows: { ...get().multipartRows, [tabId]: multipart },
       bodyModes: { ...bodyModes, [tabId]: bodyMode },
       formRows: { ...formRows, [tabId]: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [] },
       urlencodedRows: { ...urlencodedRows, [tabId]: [] },
@@ -2086,7 +2111,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   },
 
   clearDraft: (tabId) => {
-    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, queryParamDrafts, pathParamDrafts, authDrafts, saveStatus, draftChanges } = get()
+    const { requestDrafts, chainRules, bodyModes, formRows, urlencodedRows, multipartRows, queryParamDrafts, pathParamDrafts, authDrafts, saveStatus, draftChanges } = get()
+    const nextMultipartRows = { ...multipartRows }
+    delete nextMultipartRows[tabId]
     const nextDrafts = { ...requestDrafts }
     delete nextDrafts[tabId]
     const nextChainRules = { ...chainRules }
@@ -2114,6 +2141,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       bodyModes: nextBodyModes,
       formRows: nextFormRows,
       urlencodedRows: nextUrlencodedRows,
+      multipartRows: nextMultipartRows,
       queryParamDrafts: nextQueryParamDrafts,
       pathParamDrafts: nextPathParamDrafts,
       authDrafts: nextAuthDrafts,
@@ -2160,10 +2188,30 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
   bodyModes: _restoredDrafts.bodyModes,
   formRows: _restoredDrafts.formRows,
   urlencodedRows: _restoredDrafts.urlencodedRows,
+  multipartRows: _restoredDrafts.multipartRows,
 
   setBodyMode: (tabId, mode, dtoFields) => {
-    const { requestDrafts, formRows, urlencodedRows, bodyModes } = get()
+    const { requestDrafts, formRows, urlencodedRows, multipartRows, bodyModes } = get()
     const draft = requestDrafts[tabId]
+
+    if (mode === 'multipart') {
+      if ((multipartRows[tabId] ?? []).length > 0) {
+        set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'multipart' } }))
+        return
+      }
+      // The Fields rows carry over as Text rows (a typed value as its text), so switching keeps the fields.
+      const seeded: MultipartRow[] = (formRows[tabId] ?? [])
+        .filter((r) => r.key.trim())
+        .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: formRowText(r), enabled: r.enabled, kind: 'text' as const }))
+      if (seeded.length === 0 && dtoFields?.length) {
+        seeded.push(...dtoFields.map((f) => ({ id: crypto.randomUUID(), key: f.name, value: f.default_value ?? '', enabled: true, kind: 'text' as const })))
+      }
+      set((s) => ({
+        bodyModes: { ...s.bodyModes, [tabId]: 'multipart' },
+        multipartRows: { ...s.multipartRows, [tabId]: seeded },
+      }))
+      return
+    }
 
     if (mode === 'form') {
       const currentRows = formRows[tabId] ?? []
@@ -2275,6 +2323,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       }))
       return
     }
+    // From Form-data the draft body stays as it is: its rows are kept as rows, not as a body.
+    if (previousMode === 'multipart') {
+      set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'raw' } }))
+      return
+    }
     // Switch to raw from form: serialize enabled form rows to JSON
     const serialized = serializeFormRowsToJson(formRows[tabId] ?? []) || (draft?.body ?? '')
     set((s) => ({
@@ -2342,6 +2395,31 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       urlencodedRows: {
         ...s.urlencodedRows,
         [tabId]: (s.urlencodedRows[tabId] ?? []).filter((r) => r.id !== rowId),
+      },
+    }))
+  },
+
+  addMultipartRow: (tabId, kind) => {
+    const newRow: MultipartRow = { id: crypto.randomUUID(), key: '', value: '', enabled: true, kind }
+    set((s) => ({
+      multipartRows: { ...s.multipartRows, [tabId]: [...(s.multipartRows[tabId] ?? []), newRow] },
+    }))
+  },
+
+  updateMultipartRow: (tabId, rowId, patch) => {
+    set((s) => ({
+      multipartRows: {
+        ...s.multipartRows,
+        [tabId]: (s.multipartRows[tabId] ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)),
+      },
+    }))
+  },
+
+  removeMultipartRow: (tabId, rowId) => {
+    set((s) => ({
+      multipartRows: {
+        ...s.multipartRows,
+        [tabId]: (s.multipartRows[tabId] ?? []).filter((r) => r.id !== rowId),
       },
     }))
   },
@@ -2593,6 +2671,7 @@ useUIStore.subscribe((state, prev) => {
     state.bodyModes !== prev.bodyModes ||
     state.formRows !== prev.formRows ||
     state.urlencodedRows !== prev.urlencodedRows ||
+    state.multipartRows !== prev.multipartRows ||
     state.chainRules !== prev.chainRules ||
     state.saveStatus !== prev.saveStatus
   ) {
@@ -2677,6 +2756,7 @@ export function clearSessionOnLogout(): void {
     bodyModes: {},
     formRows: {},
     urlencodedRows: {},
+    multipartRows: {},
     chainRules: {},
     saveStatus: {},
     // History tab ids do not depend on the user: the next person's tab must open as recorded.
@@ -2772,6 +2852,7 @@ export function resetUIStore() {
     bodyModes: {},
     formRows: {},
     urlencodedRows: {},
+    multipartRows: {},
     scenarioDrafts: {},
     activeScenarioTabViewMode: {},
     scenarioLinkedRunId: {},

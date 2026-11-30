@@ -1,8 +1,9 @@
 import { BODY_METHODS } from '@/lib/constants'
 import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
+import { serializeMultipartRows } from '@/lib/multipartBody'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import type { EndpointBodyMode, HttpMethod, QueryParamRow } from '@/types/endpoint'
-import type { FormBodyRow } from '@/types/request'
+import type { FormBodyRow, MultipartRow } from '@/types/request'
 
 /** A Base URL the project resolves to in one environment (`null`: with no environment
  *  selected), absolute and without a trailing slash (`useEnvironmentBaseUrlEntries`). */
@@ -97,6 +98,7 @@ export function scratchpadBody(
   rawBody: string,
   formRows: FormBodyRow[] | undefined,
   urlencodedRows: FormBodyRow[] | undefined,
+  multipartRows?: MultipartRow[],
 ): { body: string | null; body_mode: EndpointBodyMode | null } {
   if (!BODY_METHODS.has(method)) return { body: null, body_mode: null }
   const mode = bodyMode ?? 'form'
@@ -105,7 +107,9 @@ export function scratchpadBody(
       ? serializeFormRowsToJson(formRows ?? [])
       : mode === 'urlencoded'
         ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
-        : rawBody
+        : mode === 'multipart'
+          ? serializeMultipartRows(multipartRows ?? [])
+          : rawBody
   return { body: body.trim() ? body : null, body_mode: mode }
 }
 

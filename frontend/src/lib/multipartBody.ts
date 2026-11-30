@@ -1,0 +1,74 @@
+import type { MultipartRow } from '@/types/request'
+import type { ExecutionPart } from '@/types/execution'
+import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import { isRequestCredentialField } from '@/lib/scenarioRunRedaction'
+import { getPickedFile } from '@/lib/multipartFiles'
+
+/** What a Form-data body is saved as: one JSON list of its keyed rows. A File row keeps its key and the
+ * name of the file last picked, never the file (`lib/multipartFiles.ts`). */
+interface SavedPart {
+  key: string
+  type: 'text' | 'file'
+  value?: string
+  file_name?: string
+  enabled: boolean
+}
+
+/** A new, empty row of the given kind. */
+export function newMultipartRow(kind: 'text' | 'file'): MultipartRow {
+  return { id: crypto.randomUUID(), key: '', value: '', enabled: true, kind }
+}
+
+/** The rows a Send uses: enabled and keyed. */
+export function sentMultipartRows(rows: MultipartRow[]): MultipartRow[] {
+  return rows.filter((r) => r.enabled && r.key.trim())
+}
+
+/** The saved body of a Form-data request: JSON of its keyed rows, or `''` when none has a key. */
+export function serializeMultipartRows(rows: MultipartRow[]): string {
+  const keyed = rows.filter((r) => r.key.trim())
+  if (keyed.length === 0) return ''
+  const parts: SavedPart[] = keyed.map((r) => (r.kind === 'file'
+    ? { key: r.key, type: 'file', file_name: r.fileName ?? '', enabled: r.enabled }
+    : { key: r.key, type: 'text', value: r.value, enabled: r.enabled }))
+  return JSON.stringify(parts)
+}
+
+/** What History records of a Form-data send: a JSON list of its parts. A Text part keeps its value (a
+ * credential-named part's is masked here, the rest goes through `redactSharedRequestBody`); a File part
+ * keeps its name and size, never the bytes. `null` when the send had no parts. */
+export function recordedMultipartBody(parts: ExecutionPart[] | undefined): string | null {
+  if (!parts || parts.length === 0) return null
+  return JSON.stringify(parts.map((p) => (p.kind === 'file'
+    ? { key: p.name, type: 'file', file_name: p.fileName, size: p.size }
+    : { key: p.name, type: 'text', value: p.value && isRequestCredentialField(p.name) ? REDACTED_HEADER_VALUE : p.value })))
+}
+
+/** The rows of a saved Form-data body, or `null` when the text isn't one (empty, not JSON, not a list). */
+export function parseMultipartRows(body: string | null | undefined): MultipartRow[] | null {
+  if (!body?.trim()) return null
+  try {
+    const parsed: unknown = JSON.parse(body)
+    if (!Array.isArray(parsed)) return null
+    return parsed.flatMap((part): MultipartRow[] => {
+      if (part === null || typeof part !== 'object' || typeof (part as SavedPart).key !== 'string') return []
+      const { key, type, value, file_name: fileName, enabled } = part as SavedPart
+      const row: MultipartRow = { id: crypto.randomUUID(), key, value: '', enabled: enabled !== false, kind: type === 'file' ? 'file' : 'text' }
+      if (row.kind === 'file') row.fileName = fileName ?? ''
+      else row.value = value ?? ''
+      return [row]
+    })
+  } catch {
+    return null
+  }
+}
+
+/** The keys of the enabled File rows that have no file picked in this session. */
+export function filesToChooseAgain(rows: MultipartRow[]): string[] {
+  return sentMultipartRows(rows).filter((r) => r.kind === 'file' && !getPickedFile(r.id)).map((r) => r.key)
+}
+
+/** The message a Send is refused with while a File row has no file. */
+export function chooseFileMessage(keys: string[]): string {
+  return `Choose the file again before sending: ${keys.join(', ')}`
+}

@@ -38,7 +38,9 @@ import { useInheritedAuth } from '@/hooks/useInheritedAuth'
 import { hasLoginAutomation as loginLogsIn } from '@/lib/authAreas'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import type { ChainRule } from '@/types/chain'
-import type { FormBodyRow, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
+import { getPickedFile } from '@/lib/multipartFiles'
+import { chooseFileMessage, recordedMultipartBody } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
@@ -65,6 +67,7 @@ const LOGIN_TOKEN_PROBE = 'postboyLoginTokenProbe7f3a'
 
 const EMPTY_CHAIN_RULES: ChainRule[] = []
 const EMPTY_FORM_ROWS: FormBodyRow[] = []
+const EMPTY_MULTIPART_ROWS: MultipartRow[] = []
 const EMPTY_DISABLED_HEADERS: string[] = []
 const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
 const NO_REPLACED = { headerIds: [] as string[], headerNames: [] as string[], queryNames: [] as string[] }
@@ -171,6 +174,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
   const bodyMode = useUIStore((s) => s.bodyModes[tabId] ?? 'form')
   const formRows = useUIStore((s) => s.formRows[tabId] ?? EMPTY_FORM_ROWS)
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId] ?? EMPTY_FORM_ROWS)
+  const multipartRows = useUIStore((s) => s.multipartRows[tabId] ?? EMPTY_MULTIPART_ROWS)
   const pathParams = useUIStore((s) => s.pathParamDrafts[tabId])
   const sessionOverrides = useUIStore((s) => s.sessionOverrides)
   const chainRules = useUIStore((s) => s.chainRules[tabId] ?? EMPTY_CHAIN_RULES)
@@ -336,9 +340,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (Object.keys(object).length === 0) return null
         return JSON.stringify(object)
       }
-      if (bodyMode === 'urlencoded') return null
+      if (bodyMode === 'urlencoded' || bodyMode === 'multipart') return null
       return draft.body.trim() ? draft.body : null
     })()
+    // Form-data rows go to the builder as they are: it interpolates the Text ones into `multipart` parts.
+    const multipartBodyRows = BODY_METHODS.has(draft.method) && bodyMode === 'multipart' ? multipartRows : null
     // Urlencoded rows go to the builder unencoded: it interpolates each one before encoding it.
     const urlencodedBodyRows = BODY_METHODS.has(draft.method) && bodyMode === 'urlencoded'
       ? urlencodedRows.filter((r) => r.enabled && r.key.trim()).map((r) => ({ key: r.key, value: r.value }))
@@ -391,6 +397,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       pathParams,
       rawBody,
       urlencodedRows: urlencodedBodyRows,
+      multipartRows: multipartBodyRows,
       explicitHeaders,
       scopes,
       // A different (or absent) Base URL makes this project's configured/inherited auth
@@ -432,6 +439,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
     bodyMode,
     formRows,
     urlencodedRows,
+    multipartRows,
     sessionOverrides,
     overrideScope,
     activeEnvironmentId,
@@ -609,6 +617,14 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       return
     }
 
+    // A file is picked per send and never kept: a File row with none (a reloaded tab, a teammate's copy)
+    // stops here with the names to choose again, instead of sending the request without its file.
+    const filesToChoose = (request.multipart ?? []).filter((p) => p.kind === 'file' && !getPickedFile(p.fileId)).map((p) => p.name)
+    if (filesToChoose.length > 0) {
+      setError(tabId, chooseFileMessage(filesToChoose))
+      return
+    }
+
     useUIStore.getState().pinTab(tabId)
     setLoading(tabId)
     setDispatchedEmptyKeys(built.emptyKeys)
@@ -706,7 +722,8 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         url: shared.url,
         request_headers: shared.headers,
         // A History tab's body field the recording held as `[redacted]` is masked again, whatever its name.
-        request_body: redactSharedRequestBody(retyped.body, [...bodySecrets, ...sentValues]),
+        // A Form-data send has no text body: its parts are recorded as a list (files by name and size).
+        request_body: redactSharedRequestBody(request.multipart ? recordedMultipartBody(request.multipart) : retyped.body, [...bodySecrets, ...sentValues]),
         response_status_code: result.response.status,
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
         response_body: redactSharedResponseBody(maskEchoedValues(result.response.body, retyped.replaced), [...sentValues, ...bodySecrets]),

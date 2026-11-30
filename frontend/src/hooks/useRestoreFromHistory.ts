@@ -5,7 +5,7 @@ import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useProjectDefaultHeaders } from '@/features/projects/queries/useProjectDefaultHeaders'
 import { authInjectionKeys } from '@/lib/authInjector'
 import { buildHistoryRestore } from '@/lib/historyRestore'
-import { describeRequestChanges, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
+import { describeRequestChanges, textBodyMode, type RequestChangeLine, type RequestSnapshot } from '@/lib/requestChanges'
 import { interpolate } from '@/lib/interpolation'
 import type { AuthConfig } from '@/lib/authInjector'
 import type { WorkspaceTab } from '@/lib/store'
@@ -63,7 +63,7 @@ export function useRestoreFromHistory({
       queryParams: state.queryParamDrafts[tab.id] ?? endpoint.query_params ?? EMPTY,
       pathParams: state.pathParamDrafts[tab.id] ?? {},
       body: draft?.body ?? endpoint.body ?? '',
-      bodyMode: state.bodyModes[tab.id] ?? 'form',
+      bodyMode: textBodyMode(state.bodyModes[tab.id] ?? 'form'),
       formRows: state.formRows[tab.id] ?? EMPTY,
       urlencodedRows: state.urlencodedRows[tab.id] ?? EMPTY,
     }

@@ -56,6 +56,19 @@ export interface FormBodyRow {
   sample?: boolean
 }
 
+/**
+ * A row of the Form-data body: a Text field (`value`) or a File field. A File row saves only its
+ * `fileName` and `fileSize` for display; the file itself is picked per send and lives in
+ * `lib/multipartFiles.ts` under the row's `id`, never in the store, a draft or the saved endpoint.
+ */
+export interface MultipartRow extends FormBodyRow {
+  kind: 'text' | 'file'
+  /** File rows: the name of the file last picked (or saved); empty before one was picked. */
+  fileName?: string
+  /** File rows: its size in bytes, known only while the file is picked in this session. */
+  fileSize?: number
+}
+
 // ── Response Result ───────────────────────────────────────────────────────────
 
 /**

@@ -43,7 +43,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
     ...(options.headers as Record<string, string> | undefined),
   }
 
-  if (options.body !== undefined) {
+  // A FormData body (the proxy's file upload) gets its Content-Type, with the boundary, from fetch itself.
+  if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json'
   }
 

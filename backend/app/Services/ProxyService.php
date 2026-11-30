@@ -5,12 +5,14 @@ namespace App\Services;
 use App\DataTransferObjects\ProxyRequestDTO;
 use App\Exceptions\SsrfViolationException;
 use GuzzleHttp\Handler\CurlHandler;
+use GuzzleHttp\Psr7\MultipartStream;
 use GuzzleHttp\Psr7\Uri;
 use GuzzleHttp\Psr7\UriResolver;
 use GuzzleHttp\Psr7\Utils;
 use GuzzleHttp\TransferStats;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Psr\Http\Message\ResponseInterface;
@@ -48,7 +50,8 @@ class ProxyService
         $method = $dto->method;
         $url = $dto->url;
         $headers = $dto->headers;
-        $body = $dto->body;
+        // A string is a plain body; an array is the form-data parts of a multipart upload.
+        $body = $dto->parts ?? $dto->body;
 
         $redirectMs = 0;
 
@@ -126,7 +129,7 @@ class ProxyService
      * @param  array<string, string>  $headers
      * @return array{response?: ResponseInterface, body?: string, truncated?: bool, incomplete?: bool, stats?: array<string, mixed>, failure?: array<string, mixed>}
      */
-    private function send(string $method, string $url, array $headers, ?string $body, string $host, int $port, string $connectIp, float $start): array
+    private function send(string $method, string $url, array $headers, string|array|null $body, string $host, int $port, string $connectIp, float $start): array
     {
         $sink = new CappedStream(Utils::streamFor(Utils::tryFopen('php://temp', 'w+b')), self::MAX_RESPONSE_BYTES);
         $headersResponse = null;
@@ -157,7 +160,14 @@ class ProxyService
                 $handlerStats = $stats->getHandlerStats();
             },
         ];
-        if ($body !== null) {
+        if (is_array($body)) {
+            // The boundary is the sender's to set: a Content-Type the user or an import wrote
+            // (typically without one) would break the request, so it is replaced here.
+            $multipart = $this->multipartBody($body);
+            $headers = $this->withoutHeaders($headers, ['content-type', 'content-length']);
+            $headers['Content-Type'] = 'multipart/form-data; boundary='.$multipart->getBoundary();
+            $options['body'] = $multipart;
+        } elseif ($body !== null) {
             $options['body'] = $body;
         }
 
@@ -196,6 +206,27 @@ class ProxyService
     }
 
     /**
+     * @param  list<array{name: string, value: ?string, file: ?UploadedFile}>  $parts
+     */
+    private function multipartBody(array $parts): MultipartStream
+    {
+        $elements = array_map(function (array $part): array {
+            if ($part['file'] instanceof UploadedFile) {
+                return [
+                    'name' => $part['name'],
+                    'contents' => Utils::streamFor(Utils::tryFopen($part['file']->getRealPath(), 'rb')),
+                    'filename' => $part['file']->getClientOriginalName(),
+                    'headers' => ['Content-Type' => $part['file']->getClientMimeType() ?: 'application/octet-stream'],
+                ];
+            }
+
+            return ['name' => $part['name'], 'contents' => $part['value'] ?? ''];
+        }, $parts);
+
+        return new MultipartStream($elements);
+    }
+
+    /**
      * Mirrors the Guzzle redirect middleware this replaces (non-strict mode): 303, and
      * 301/302 on a non-safe method, become a body-less GET; credentials are not carried
      * to a different origin.
@@ -203,7 +234,7 @@ class ProxyService
      * @param  array<string, string>  $headers
      * @return array{0: string, 1: ?string, 2: array<string, string>}
      */
-    private function redirectedRequest(int $status, string $method, ?string $body, array $headers, UriInterface $from, UriInterface $to): array
+    private function redirectedRequest(int $status, string $method, string|array|null $body, array $headers, UriInterface $from, UriInterface $to): array
     {
         if ($status === 303 || ($status <= 302 && ! in_array($method, ['GET', 'HEAD', 'OPTIONS'], true))) {
             $method = in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) ? $method : 'GET';

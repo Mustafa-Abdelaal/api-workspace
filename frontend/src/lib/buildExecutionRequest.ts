@@ -7,7 +7,10 @@ import { referencedVariableValues, secretVariableValues } from '@/lib/scenarioRu
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
-import type { ExecutionRequest } from '@/types/execution'
+import type { ExecutionPart, ExecutionRequest } from '@/types/execution'
+import type { MultipartRow } from '@/types/request'
+import { getPickedFile } from '@/lib/multipartFiles'
+import { sentMultipartRows } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
 
 const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
@@ -53,6 +56,10 @@ export interface BuildExecutionRequestInput {
    * before it is percent-encoded — encoding first would turn `{{user}}` into
    * `%7B%7Buser%7D%7D`, which neither interpolation nor the unresolved check can see. */
   urlencodedRows?: Array<{ key: string; value: string }> | null
+  /** A Form-data body's rows, un-interpolated, used instead of `rawBody` and `urlencodedRows` when given:
+   * the request carries them as `multipart` parts (a Text part's key and value are interpolated like
+   * any field) and the sender, not a Content-Type header, sets the boundary. */
+  multipartRows?: MultipartRow[] | null
   /** Explicit header rows in authoring order, already filtered to enabled + non-blank
    * keys by the caller. An array rather than a `Record` so two entries differing only
    * in case (e.g. an endpoint's own `Content-Type` and a project default's
@@ -133,6 +140,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     pathParams,
     rawBody,
     urlencodedRows,
+    multipartRows,
     explicitHeaders,
     scopes,
     authType,
@@ -177,7 +185,23 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const authHeaderKeys = new Set(Object.keys(authHeaders).map((k) => normalizeHeaderKey(k)))
 
   let body: string | null
-  if (urlencodedRows && urlencodedRows.length > 0) {
+  let multipart: ExecutionPart[] | undefined
+  if (multipartRows) {
+    body = null
+    multipart = sentMultipartRows(multipartRows).map((row): ExecutionPart => {
+      collectEmptyKeys(row.key, flatVariableMap, empty)
+      const name = interpolate(row.key, scopes)
+      collectUnresolvedKeys(name, unresolved)
+      if (row.kind === 'file') {
+        const file = getPickedFile(row.id)
+        return { name, kind: 'file', fileId: row.id, fileName: file?.name ?? row.fileName ?? '', size: file?.size ?? row.fileSize ?? 0 }
+      }
+      collectEmptyKeys(row.value, flatVariableMap, empty)
+      const value = interpolate(row.value, scopes)
+      collectUnresolvedKeys(value, unresolved)
+      return { name, kind: 'text', value }
+    })
+  } else if (urlencodedRows && urlencodedRows.length > 0) {
     body = urlencodedRows.map((row) => {
       collectEmptyKeys(row.key, flatVariableMap, empty)
       collectEmptyKeys(row.value, flatVariableMap, empty)
@@ -193,9 +217,11 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     if (body) collectUnresolvedKeys(body, unresolved)
   }
   if (body) setHeader(headers, 'Content-Type', defaultContentType)
-  const bodyTemplates = urlencodedRows && urlencodedRows.length > 0
-    ? urlencodedRows.flatMap((row) => [row.key, row.value])
-    : rawBody ? [rawBody] : []
+  const bodyTemplates = multipartRows
+    ? sentMultipartRows(multipartRows).flatMap((row) => (row.kind === 'text' ? [row.key, row.value] : [row.key]))
+    : urlencodedRows && urlencodedRows.length > 0
+      ? urlencodedRows.flatMap((row) => [row.key, row.value])
+      : rawBody ? [rawBody] : []
   const bodySecretValues = secretVariableValues(bodyTemplates, (key) =>
     Object.prototype.hasOwnProperty.call(flatVariableMap, key) ? flatVariableMap[key] : null, isSecretKey)
 
@@ -225,6 +251,13 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     const interpolated = interpolate(h.value, scopes)
     collectUnresolvedKeys(interpolated, unresolved)
     setHeader(headers, h.key.trim(), interpolated)
+  }
+  // The boundary is the sender's to write: a Content-Type typed, imported or defaulted (usually
+  // without a boundary) would make the body unreadable, so none goes out with a Form-data body.
+  if (multipart) {
+    for (const key of Object.keys(headers)) {
+      if (normalizeHeaderKey(key) === 'content-type') delete headers[key]
+    }
   }
 
   const urlWithPathParams = applyPathParams(url, pathParams)
@@ -279,7 +312,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const urlVariableValues = referencedVariableValues(urlSecretTemplates, lookupUrlVariable)
 
   return {
-    request: { method, url: resolvedUrl, headers, body },
+    request: { method, url: resolvedUrl, headers, body, ...(multipart ? { multipart } : {}) },
     unresolvedKeys: Array.from(unresolved),
     emptyKeys: Array.from(empty),
     bodySecretValues,

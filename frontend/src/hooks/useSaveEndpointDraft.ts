@@ -39,6 +39,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
   const bodyMode = useUIStore((s) => s.bodyModes[tabId])
   const formRows = useUIStore((s) => s.formRows[tabId])
   const urlencodedRows = useUIStore((s) => s.urlencodedRows[tabId])
+  const multipartRows = useUIStore((s) => s.multipartRows[tabId])
   const chainRules = useUIStore((s) => s.chainRules[tabId])
   const setSaveStatus = useUIStore((s) => s.setSaveStatus)
   const markDraftSeeded = useUIStore((s) => s.markDraftSeeded)
@@ -53,7 +54,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
     // The single source of truth for "what Save submits" — also used by the
     // unsaved-changes diff (lib/endpointDraftDiff.ts) so the two can never disagree.
     const formState = buildCurrentFormState(endpoint, {
-      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged,
+      draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, multipartRows, chainRules, sourceManaged,
     })
 
     setSaveStatus(tabId, 'saving')
@@ -93,7 +94,7 @@ export function useSaveEndpointDraft(tabId: string, projectId: string, endpoint:
         onError: (error) => { setSaveStatus(tabId, 'unsaved'); notifySaveError(error); onSettled?.(false) },
       },
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, chainRules, sourceManaged, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyMode, formRows, urlencodedRows, multipartRows, chainRules, sourceManaged, tabId, updateEndpoint, setSaveStatus, markDraftSeeded])
 
   return { save, isSaving: updateEndpoint.isPending }
 }

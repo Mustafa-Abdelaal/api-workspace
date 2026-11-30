@@ -5,6 +5,7 @@ import { listEnvironmentVariables, listEnvironments, listProjectVariables } from
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
+import { parseMultipartRows } from '@/lib/multipartBody'
 import { buildSecretKeyTest, type SecretKeyTest } from '@/lib/secretVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
@@ -54,7 +55,7 @@ interface PostmanUrl {
 type PostmanBody =
   | { mode: 'raw'; raw: string; options: { raw: { language: 'json' } } }
   | { mode: 'urlencoded'; urlencoded: PostmanKeyValue[] }
-  | { mode: 'formdata'; formdata: Array<PostmanKeyValue & { type: 'text' }> }
+  | { mode: 'formdata'; formdata: Array<PostmanKeyValue & { type: 'text' } | { key: string; type: 'file'; src: string; disabled?: boolean }> }
 
 interface PostmanRequest {
   method: string
@@ -313,6 +314,16 @@ function hasImportedMultipartHeader(endpoint: Endpoint): boolean {
 // so the request reaches its server the way it did from Postman.
 function buildBody(endpoint: Endpoint): PostmanBody | undefined {
   if (!BODY_METHODS.has(endpoint.method) || !endpoint.body?.trim()) return undefined
+  if (endpoint.body_mode === 'multipart') {
+    // Form-data rows go back out as Postman form-data; a File row names the file it last had (never its bytes).
+    const rows = parseMultipartRows(endpoint.body) ?? []
+    return {
+      mode: 'formdata',
+      formdata: rows.map((r) => (r.kind === 'file'
+        ? { key: r.key, type: 'file' as const, src: r.fileName ?? '', ...(r.enabled ? {} : { disabled: true }) }
+        : { key: r.key, value: r.value, type: 'text' as const, ...(r.enabled ? {} : { disabled: true }) })),
+    }
+  }
   if (endpoint.body_mode === 'urlencoded') {
     const rows = [...new URLSearchParams(endpoint.body)]
     if (hasImportedMultipartHeader(endpoint)) {

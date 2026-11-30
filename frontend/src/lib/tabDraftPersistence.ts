@@ -1,8 +1,9 @@
 import type { QueryParamRow } from '@/types/endpoint'
 import type { ChainRule } from '@/types/chain'
-import type { FormBodyRow, RequestDraft, RequestHeader } from '@/types/request'
+import type { FormBodyRow, MultipartRow, RequestDraft, RequestHeader } from '@/types/request'
 import { parseFormBody } from '@/lib/parseCurl'
 import { parseJsonBodyToFormRows } from '@/lib/serializeBody'
+import { parseMultipartRows } from '@/lib/multipartBody'
 
 // ── Unsaved drafts and the last project, kept per person across a reload ──────────
 // (UX-restore-tabs-after-reload.) Namespaced by user id like the open-tab list in
@@ -27,9 +28,11 @@ export interface DraftSlices {
   requestDrafts: Record<string, RequestDraft>
   queryParamDrafts: Record<string, QueryParamRow[]>
   pathParamDrafts: Record<string, Record<string, string>>
-  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded'>
+  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart'>
   formRows: Record<string, FormBodyRow[]>
   urlencodedRows: Record<string, FormBodyRow[]>
+  /** Form-data rows; a File row keeps its key and file name only, never the file. */
+  multipartRows: Record<string, MultipartRow[]>
   chainRules: Record<string, ChainRule[]>
   saveStatus: Record<string, 'saved' | 'saving' | 'unsaved'>
 }
@@ -54,6 +57,8 @@ export interface RedactionMarks {
   /** Form row key paths, JSON-encoded arrays of keys. */
   form?: string[]
   urlencoded?: string[]
+  /** Form-data Text row keys, JSON-encoded arrays of one key (kept apart from Urlencoded's: the same key may sit in both). */
+  multipart?: string[]
   /** JSON body paths, JSON-encoded arrays of keys and indexes. */
   body?: string[]
   /** A non-JSON raw body that was dropped whole. */
@@ -73,6 +78,7 @@ export const EMPTY_RESTORED_DRAFTS: RestoredDrafts = {
   bodyModes: {},
   formRows: {},
   urlencodedRows: {},
+  multipartRows: {},
   chainRules: {},
   saveStatus: {},
   redactionMarks: {},
@@ -219,10 +225,12 @@ class TabRedactor {
     }))
   }
 
-  formRows(rows: FormBodyRow[], kind: 'form' | 'urlencoded'): FormBodyRow[] {
+  formRows(rows: FormBodyRow[], kind: 'form' | 'urlencoded' | 'multipart'): FormBodyRow[] {
     const server = kind === 'form'
       ? _formIndex(this.server ? parseJsonBodyToFormRows(this.server.body ?? '') : null)
-      : new Map((this.server?.body ? parseFormBody(this.server.body) : []).map((p) => [JSON.stringify([p.key]), { value: p.value }]))
+      : kind === 'multipart'
+        ? new Map((parseMultipartRows(this.server?.body) ?? []).filter((p) => p.kind === 'text').map((p) => [JSON.stringify([p.key]), { value: p.value }]))
+        : new Map((this.server?.body ? parseFormBody(this.server.body) : []).map((p) => [JSON.stringify([p.key]), { value: p.value }]))
     const walk = (list: FormBodyRow[], prefix: string[]): FormBodyRow[] => list.map((r) => {
       const path = [...prefix, r.key]
       const secret = isSecretValue(r.key, r.value)
@@ -267,7 +275,7 @@ class TabRedactor {
 // ── Refill from the server ────────────────────────────────────────────────────
 
 /** The slices `refillRedacted` reads and may return for one tab. */
-export type RefillSlices = Pick<DraftSlices, 'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'formRows' | 'urlencodedRows'>
+export type RefillSlices = Pick<DraftSlices, 'requestDrafts' | 'queryParamDrafts' | 'pathParamDrafts' | 'formRows' | 'urlencodedRows' | 'multipartRows'>
 
 /** Puts back the server's own value into every marked blank of one tab (only where it is still blank). */
 export function refillRedacted(tabId: string, marks: RedactionMarks, server: ServerValues, state: RefillSlices): Partial<RefillSlices> {
@@ -353,6 +361,17 @@ export function refillRedacted(tabId: string, marks: RedactionMarks, server: Ser
       }),
     }
   }
+  const multipart = state.multipartRows[tabId]
+  if (multipart && marks.multipart?.length) {
+    const serverTexts = (parseMultipartRows(server.body) ?? []).filter((p) => p.kind === 'text')
+    patch.multipartRows = {
+      ...state.multipartRows,
+      [tabId]: multipart.map((r) => {
+        const serverValue = serverTexts.find((p) => p.key === r.key)?.value
+        return r.kind === 'text' && !r.value && marks.multipart?.includes(JSON.stringify([r.key])) && serverValue !== undefined ? { ...r, value: serverValue } : r
+      }),
+    }
+  }
   return patch
 }
 
@@ -391,6 +410,8 @@ export function persistDrafts(
     bodyModes: _pick(state.bodyModes, ids),
     formRows: _pick(state.formRows, ids, (rows, id) => r(id).formRows(rows, 'form')),
     urlencodedRows: _pick(state.urlencodedRows, ids, (rows, id) => r(id).formRows(rows, 'urlencoded')),
+    // Text values are redacted like Urlencoded ones, under their own marks; a File row has no value and no bytes to keep.
+    multipartRows: _pick(state.multipartRows, ids, (rows, id) => r(id).formRows(rows, 'multipart') as MultipartRow[]),
     chainRules: _pick(state.chainRules, ids),
     unsaved: [...ids],
     redactionMarks: Object.fromEntries([...ids].flatMap((id) => {
@@ -424,6 +445,7 @@ export function readPersistedDrafts(userId: string | null, openTabIds: ReadonlyS
       bodyModes: keep(parsed.bodyModes),
       formRows: keep(parsed.formRows),
       urlencodedRows: keep(parsed.urlencodedRows),
+      multipartRows: keep(parsed.multipartRows),
       chainRules: keep(parsed.chainRules),
       saveStatus: Object.fromEntries(
         (parsed.unsaved ?? []).filter((id) => openTabIds.has(id)).map((id) => [id, 'unsaved' as const]),

@@ -2,7 +2,7 @@ import { HTTP_METHODS } from '@/lib/constants'
 import { rawQueryPairs } from '@/lib/historyRestore'
 import { defaultBodyMode, parseJsonBodyToFormRows } from '@/lib/serializeBody'
 import { parseFormBody } from '@/lib/parseCurl'
-import type { RequestSnapshot } from '@/lib/requestChanges'
+import { textBodyMode, type RequestSnapshot } from '@/lib/requestChanges'
 import type { DraftSeedDefaults } from '@/lib/store'
 import type { FormBodyRow, RequestHeader } from '@/types/request'
 import type { HttpMethod, QueryParamRow } from '@/types/endpoint'
@@ -83,7 +83,7 @@ export function buildHistoryBaseline(entry: JournalEntry): RequestSnapshot {
     url: seed.url,
     pathParams: {},
     headers: seed.headers ?? [],
-    bodyMode,
+    bodyMode: textBodyMode(bodyMode),
     body,
     formRows: bodyMode === 'form' ? parseJsonBodyToFormRows(body) ?? [] : [],
     urlencodedRows: bodyMode === 'urlencoded' && body.trim()

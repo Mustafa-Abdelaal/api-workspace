@@ -16,6 +16,7 @@ import { projectVariableQueryKey } from '@/features/variables/queries/useProject
 import { environmentVariableQueryKey, environmentListQueryKey } from '@/features/variables/queries/useEnvironments'
 import type { ProjectVariable, EnvironmentVariable } from '@/types/variable'
 import type { AuthConfig } from '@/lib/authInjector'
+import { clearPickedFiles, setPickedFile } from '@/lib/multipartFiles'
 import { useExecuteRequest } from './useExecuteRequest'
 
 const TAB_ID = 'tab-use-execute'
@@ -612,6 +613,49 @@ describe('useExecuteRequest', () => {
     expect(JSON.parse(historyBody!.request_body!)).toEqual({ email: 'ada@example.com', password: '[redacted]', note: 'key [redacted]' })
     // Save as Example masks the same values from the last-sent request.
     expect(useExecutionStore.getState().tabs[TAB_ID].lastExecutedBodySecrets).toEqual(['pw1', 'live-api-key-9'])
+  })
+
+  it("records a Form-data send's parts in shared history: Text values (credential-named ones masked), files by name and size", async () => {
+    let historyBody: { request_body: string | null } | null = null
+    server.use(
+      http.post(TEST_URL, () => HttpResponse.json({ ok: true })),
+      http.post(`${API}/endpoints/:endpointId/history`, async ({ request }) => {
+        historyBody = (await request.json()) as { request_body: string | null }
+        return HttpResponse.json({
+          data: {
+            id: 'hist-1', endpoint_id: '01JRTESTENDPOINTID000001', kind: 'request', method: 'POST', url: TEST_URL,
+            request_headers: {}, request_body: historyBody.request_body, response_status_code: 200,
+            response_headers: {}, response_body: '{}', duration_ms: 1, created_at: '2026-01-01T00:00:00.000000Z',
+          },
+        }, { status: 201 })
+      }),
+    )
+    setPickedFile('mp-file', new File(['12345'], 'face.png', { type: 'image/png' }))
+    useUIStore.setState({
+      requestDrafts: { [TAB_ID]: { method: 'POST', url: TEST_URL, headers: [], body: '' } },
+      bodyModes: { [TAB_ID]: 'multipart' },
+      multipartRows: {
+        [TAB_ID]: [
+          { id: 'mp-title', key: 'title', value: 'Holiday', enabled: true, kind: 'text' },
+          { id: 'mp-pass', key: 'password', value: 'hunter2', enabled: true, kind: 'text' },
+          { id: 'mp-file', key: 'face', value: '', enabled: true, kind: 'file', fileName: 'face.png', fileSize: 5 },
+        ],
+      },
+    })
+
+    const { result } = renderHookWithProviders(() =>
+      useExecuteRequest(TAB_ID, { endpointId: '01JRTESTENDPOINTID000001' }),
+    )
+    await act(async () => { await result.current.execute() })
+
+    await waitFor(() => expect(historyBody).not.toBeNull())
+    expect(JSON.parse(historyBody!.request_body!)).toEqual([
+      { key: 'title', type: 'text', value: 'Holiday' },
+      { key: 'password', type: 'text', value: '[redacted]' },
+      { key: 'face', type: 'file', file_name: 'face.png', size: 5 },
+    ])
+    expect(historyBody!.request_body).not.toContain('hunter2')
+    clearPickedFiles()
   })
 
   it("masks the sent URL's Secret variable values in shared history, sends them as typed, and leaves a short one visible (HIST-MASK-URL-SECRETS)", async () => {

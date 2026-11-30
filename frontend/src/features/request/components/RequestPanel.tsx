@@ -141,6 +141,7 @@ export function RequestPanel({
   const bodyModeDraft = useUIStore((s) => s.bodyModes[tab.id])
   const formRowsDraft = useUIStore((s) => s.formRows[tab.id])
   const urlencodedRowsDraft = useUIStore((s) => s.urlencodedRows[tab.id])
+  const multipartRowsDraft = useUIStore((s) => s.multipartRows[tab.id])
   const chainRulesDraft = useUIStore((s) => s.chainRules[tab.id])
   const requestResponseSplit = useUIStore((s) => s.requestResponseSplit)
   const hasSent = useHasSent(tab.id)
@@ -196,6 +197,7 @@ export function RequestPanel({
         bodyMode: bodyModeDraft,
         formRows: formRowsDraft,
         urlencodedRows: urlencodedRowsDraft,
+        multipartRows: multipartRowsDraft,
         chainRules: chainRulesDraft,
         sourceManaged: keepsSourceFields,
       }),
@@ -203,7 +205,7 @@ export function RequestPanel({
       // endpoint's Form shows the contract's samples instead, which are never saved.
       savedFormStateFromEndpoint(endpoint, bodyModeDraft, keepsSourceFields ? undefined : schemaSeedBaseline(dtoFields ?? [], formRowsDraft)),
     )
-  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, chainRulesDraft, keepsSourceFields, dtoFields])
+  }, [endpoint, draft, queryParamDraft, pathParamDraft, authDraft, bodyModeDraft, formRowsDraft, urlencodedRowsDraft, multipartRowsDraft, chainRulesDraft, keepsSourceFields, dtoFields])
 
   // Send uses the auth the Auth tab shows, unsaved edits included — like the URL, params
   // and headers. The draft's config may carry a stale `type` after a type switch;
