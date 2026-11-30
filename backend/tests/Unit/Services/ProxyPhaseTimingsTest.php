@@ -20,7 +20,20 @@ class ProxyPhaseTimingsTest extends TestCase
             'total_time' => 0.200,
         ], 3);
 
-        $this->assertSame(['dns' => 3, 'connect' => 20, 'tls' => 50, 'wait' => 100, 'download' => 30], $timings);
+        $this->assertSame(['redirects' => 0, 'dns' => 3, 'connect' => 20, 'tls' => 50, 'wait' => 100, 'download' => 30], $timings);
+    }
+
+    public function test_the_time_of_earlier_redirect_hops_is_reported_as_redirects(): void
+    {
+        $timings = (new ProxyService)->phaseTimings([
+            'namelookup_time' => 0.0,
+            'connect_time' => 0.010,
+            'appconnect_time' => 0.0,
+            'starttransfer_time' => 0.060,
+            'total_time' => 0.080,
+        ], 4, 120);
+
+        $this->assertSame(['redirects' => 120, 'dns' => 4, 'connect' => 10, 'tls' => null, 'wait' => 50, 'download' => 20], $timings);
     }
 
     public function test_a_plain_http_transfer_has_no_tls_phase(): void

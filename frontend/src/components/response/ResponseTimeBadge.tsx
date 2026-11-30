@@ -19,6 +19,9 @@ export function ResponseTimeBadge({ durationMs, timings, className }: ResponseTi
   }
 
   const rows: { label: string; ms: number; hint?: string }[] = [
+    ...(timings.redirects && timings.redirects > 0
+      ? [{ label: 'Redirects', ms: timings.redirects, hint: 'Earlier hops, before the final request' }]
+      : []),
     { label: 'DNS', ms: timings.dns, hint: 'Looked up by the Postboy server, which sends the request for you' },
     { label: 'Connect', ms: timings.connect },
     ...(timings.tls === null ? [] : [{ label: 'TLS', ms: timings.tls }]),

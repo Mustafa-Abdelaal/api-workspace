@@ -11,6 +11,8 @@ export interface ExecutionRequest {
 
 /** Each phase's own share of the response time. `tls` is null for plain HTTP. */
 export interface ResponseTimings {
+  /** Time spent on the earlier hops of a followed redirect; absent on rows saved before it was reported, 0 without a redirect. */
+  redirects?: number
   dns: number
   connect: number
   tls: number | null

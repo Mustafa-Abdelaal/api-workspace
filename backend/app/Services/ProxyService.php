@@ -50,7 +50,10 @@ class ProxyService
         $headers = $dto->headers;
         $body = $dto->body;
 
+        $redirectMs = 0;
+
         for ($hop = 0; ; $hop++) {
+            $hopStart = microtime(true);
             [$uri, $host, $port] = $this->parseTarget($url);
 
             $lookupStart = microtime(true);
@@ -80,9 +83,12 @@ class ProxyService
                     $result['truncated'],
                     $result['incomplete'] ?? false,
                     $start,
-                    $this->phaseTimings($result['stats'] ?? [], $dnsMs),
+                    $this->phaseTimings($result['stats'] ?? [], $dnsMs, $redirectMs),
                 );
             }
+
+            // The whole hop (lookup, connect, wait, download) is time spent before the final request.
+            $redirectMs += $this->durationMs($hopStart);
 
             $next = UriResolver::resolve($uri, new Uri($location));
             [$method, $body, $headers] = $this->redirectedRequest($response->getStatusCode(), $method, $body, $headers, $uri, $next);
@@ -287,15 +293,16 @@ class ProxyService
 
     /**
      * Splits cURL's cumulative timestamps (seconds since the transfer began) into each
-     * phase's own share, in milliseconds, for the last hop of the request. `dns` is this
+     * phase's own share, in milliseconds, for the last hop of the request; `redirects` is
+     * the time all earlier hops took (0 when no redirect was followed). `dns` is this
      * server's own lookup in resolveAndGuard(): the connection is pinned to the guarded
      * address, so cURL itself never resolves the name. `tls` is null for plain HTTP.
      * Null when the handler reported no timings (a faked client).
      *
      * @param  array<string, mixed>  $stats
-     * @return array{dns: int, connect: int, tls: ?int, wait: int, download: int}|null
+     * @return array{redirects: int, dns: int, connect: int, tls: ?int, wait: int, download: int}|null
      */
-    public function phaseTimings(array $stats, int $dnsMs): ?array
+    public function phaseTimings(array $stats, int $dnsMs, int $redirectMs = 0): ?array
     {
         if (($stats['total_time'] ?? 0) <= 0) {
             return null;
@@ -312,6 +319,7 @@ class ProxyService
         $ms = static fn (float $seconds): int => max(0, (int) round($seconds * 1000));
 
         return [
+            'redirects' => $redirectMs,
             'dns' => $dnsMs,
             'connect' => $ms($connect - $namelookup),
             'tls' => $secure ? $ms($appconnect - $connect) : null,
