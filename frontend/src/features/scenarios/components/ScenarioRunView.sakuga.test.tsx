@@ -86,7 +86,7 @@ describe('ScenarioRunView anime effects', () => {
     const [el, kind] = vi.mocked(playEffect).mock.calls[0]
     expect(kind).toBe('run-pass')
     // The effect is aimed at the verdict bar, which carries the outcome badge's "passed" text.
-    expect(el?.textContent).toContain('passed')
+    expect((el as Element | null)?.textContent).toContain('passed')
     expect(vi.mocked(playEffect)).not.toHaveBeenCalledWith(expect.anything(), 'run-fail')
   })
 

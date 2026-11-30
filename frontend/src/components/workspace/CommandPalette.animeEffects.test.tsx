@@ -49,15 +49,15 @@ describe('CommandPalette Anime effects', () => {
 
     await user.click(await screen.findByRole('button', { name: /toggle anime effects/i }))
 
-    expect(useUIStore.getState().animeEffects).toBe(true)
-    expect(localStorage.getItem('animeEffects')).toBe('on')
+    expect(useUIStore.getState().animeLevel).toBe('subtle')
+    expect(localStorage.getItem('animeEffects')).toBe('subtle')
     expect(stopEffects).not.toHaveBeenCalled()
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it('turning it off stops effects', async () => {
     const user = userEvent.setup()
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderPalette()
     await typeAnime(user)
 
@@ -66,7 +66,7 @@ describe('CommandPalette Anime effects', () => {
     expect(row).toHaveTextContent('On')
 
     await user.click(row)
-    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
   })
 

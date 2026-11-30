@@ -6,20 +6,28 @@
  * spawned at a point, drawn analytically from their age by `engine.ts`.
  */
 
+import { LEVEL_NUMBERS, type EffectKind, type Level } from './registry'
+
 export type World = 'wanderer' | 'duelist'
 
-export type Shape = 'puff' | 'stroke' | 'shard' | 'spark' | 'scan' | 'text'
+export type Shape =
+  | 'puff'
+  | 'stroke'
+  | 'shard'
+  | 'spark'
+  | 'scan'
+  | 'text'
+  | 'ring'
+  | 'frame'
+  | 'brackets'
+  | 'slash'
+  | 'speedline'
+  | 'flash'
+  | 'bar'
+  | 'title'
+  | 'letterbox'
 
-export type EffectKind =
-  | 'send-ok'
-  | 'send-fail'
-  | 'save'
-  | 'run-pass'
-  | 'run-fail'
-  | 'run-charge'
-  | 'toast'
-  | 'tick'
-  | 'theme'
+export type { EffectKind }
 
 export interface Particle {
   /** Start point, in viewport px. */
@@ -45,6 +53,41 @@ export interface Particle {
   outline?: string
   /** Duelist lettering only: the accent glow behind the ink. */
   glow?: string
+  /**
+   * Optional fields below are used by the Bold-and-up shapes only; the shipped nine never set
+   * them, so Subtle draws exactly as before.
+   */
+  /** Burst drag (1/ms): position follows (1 − e^(−drag·t)) / drag instead of t. */
+  drag?: number
+  /** Multiplies the drawn alpha (default 1). */
+  alpha?: number
+  /** Puff: how far its radius grows over its life (default 7). */
+  growth?: number
+  /** Ring: radius gained over its life; frame/brackets: padding gained or lost. */
+  grow?: number
+  /** Stroke/line width. */
+  lw?: number
+  /** Ring: a round (not hexagonal) glowing ring. */
+  round?: boolean
+  /** Frame, brackets, bar, flash: width and height of the rect (flash with w 0 = full frame). */
+  w?: number
+  h?: number
+  /** Frame: seeds the Wanderer's hand-drawn wobble. */
+  seed?: number
+  /** Slash: end point, and how far its middle bends away from the straight line. */
+  x1?: number
+  y1?: number
+  bend?: number
+  /** Speed line: inner and outer radius; `wedge` draws the Wanderer ink wedge. */
+  r0?: number
+  r1?: number
+  wedge?: boolean
+  /** Lettering: the anchor shifts by up to this many px each held frame. */
+  jitter?: number
+  /** Flash: peak alpha. */
+  a0?: number
+  /** Title card: the English subtitle under the kanji in `text`. */
+  sub?: string
 }
 
 interface WandererPalette {
@@ -363,4 +406,69 @@ export function spawn(kind: EffectKind, world: World, x: number, y: number): Par
   return world === 'wanderer'
     ? wandererSpawn(kind, wandererPalette(), x, y)
     : duelistSpawn(kind, duelistPalette(), x, y)
+}
+
+/** Bold and Go crazy effects run up to about this long (ms); only Anime opening may run longer. */
+const LIFE_CEILING = 700
+/** Burst drag and the extra start speed that goes with it, from Bold up (docs/plans/SAKUGA-FX-2.md 4.2). */
+const DRAG = 0.003
+const DRAG_SPEED = 1.5
+const DRAGGED: ReadonlySet<Shape> = new Set(['stroke', 'shard', 'spark'])
+/** The Wanderer's lettering shifts by up to this many px each held frame from Bold up. */
+const LETTERING_JITTER = 0.8
+
+/** `count` of `items`, spread evenly so a thinned burst keeps every kind of particle. */
+function evenly<T>(items: T[], count: number): T[] {
+  if (count >= items.length) return items
+  return Array.from({ length: count }, (_, i) => items[Math.floor((i * items.length) / count)])
+}
+
+/**
+ * One kind's particles at `level` and Tune `strength` (0–1.5): the level's count, size, life
+ * and speed multipliers, then the strength on top (section 4.3). Subtle at strength 1 returns
+ * exactly what `spawn` makes, so the shipped nine are unchanged. `run-charge` keeps its life and
+ * speed, because its particles must land on the target at the end of their life.
+ */
+export function spawnScaled(
+  kind: EffectKind,
+  world: World,
+  x: number,
+  y: number,
+  level: Level = 'subtle',
+  strength = 1,
+): Particle[] {
+  const numbers = LEVEL_NUMBERS[level]
+  if (level === 'subtle' && strength === 1) return spawn(kind, world, x, y)
+
+  const out: Particle[] = []
+  let remaining = numbers.count * strength
+  for (let first = true; remaining > 0.001; first = false, remaining -= 1) {
+    const batch = spawn(kind, world, x, y)
+    const body = batch.filter((particle) => particle.shape !== 'text')
+    if (first) out.push(...batch.filter((particle) => particle.shape === 'text'))
+    out.push(...(remaining >= 1 ? body : evenly(body, Math.round(body.length * remaining))))
+  }
+
+  const size = numbers.size * (0.6 + 0.4 * strength)
+  const life = numbers.life * (0.7 + 0.3 * strength)
+  const letter = numbers.letter * (0.6 + 0.4 * strength)
+  const keepsShape = kind === 'run-charge'
+  for (const particle of out) {
+    if (particle.shape === 'text') {
+      particle.size = letter
+      if (world === 'wanderer' && level !== 'subtle') particle.jitter = LETTERING_JITTER
+    } else {
+      particle.size *= size
+    }
+    if (keepsShape) continue
+    particle.life = Math.min(particle.life * life, Math.max(particle.life, level === 'anime' ? Infinity : LIFE_CEILING))
+    particle.vx *= numbers.speed
+    particle.vy *= numbers.speed
+    if (level !== 'subtle' && DRAGGED.has(particle.shape)) {
+      particle.vx *= DRAG_SPEED
+      particle.vy *= DRAG_SPEED
+      particle.drag = DRAG
+    }
+  }
+  return out
 }

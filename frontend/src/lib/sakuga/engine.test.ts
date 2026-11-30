@@ -197,7 +197,8 @@ describe('sakuga engine', () => {
   })
 
   it('never holds more than the particle cap', () => {
-    for (let i = 0; i < 20; i++) start('send-ok', 0, 0)
+    // The cap is 520 now (docs/plans/SAKUGA-FX-2.md 4.2); 40 sends are more than it holds.
+    for (let i = 0; i < 40; i++) start('send-ok', 0, 0)
 
     expect(activeParticleCount()).toBe(MAX_PARTICLES)
   })

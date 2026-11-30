@@ -5,7 +5,7 @@ import { useUIStore } from '@/lib/store'
 
 /** Plays one short effect where each new toast lands, while the Anime effects switch is on. */
 export function ToastEffects() {
-  const animeEffects = useUIStore((s) => s.animeEffects)
+  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
   const { pathname } = useLocation()
 
   useEffect(() => {

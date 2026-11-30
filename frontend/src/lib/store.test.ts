@@ -1500,3 +1500,17 @@ describe('recentSends', () => {
     expect(useUIStore.getState().recentSends.map((x) => x.id)).toEqual(['a1'])
   })
 })
+
+describe('useUIStore.setAnimeVolume', () => {
+  it('keeps the chosen volume for this page load when the browser refuses storage', () => {
+    const refuse = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('quota', 'QuotaExceededError')
+    })
+    useUIStore.getState().setAnimeVolume(80)
+    expect(useUIStore.getState().animeVolume).toBe(80)
+    useUIStore.getState().setAnimeVolume(250)
+    expect(useUIStore.getState().animeVolume).toBe(100)
+    refuse.mockRestore()
+    resetUIStore()
+  })
+})

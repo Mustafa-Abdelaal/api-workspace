@@ -62,13 +62,13 @@ describe('TopBar Anime effects', () => {
     const item = screen.getByRole('menuitemcheckbox', { name: /anime effects/i })
 
     await user.click(item)
-    expect(useUIStore.getState().animeEffects).toBe(true)
-    expect(localStorage.getItem('animeEffects')).toBe('on')
+    expect(useUIStore.getState().animeLevel).toBe('subtle')
+    expect(localStorage.getItem('animeEffects')).toBe('subtle')
     expect(item).toHaveAttribute('aria-checked', 'true')
     expect(stopEffects).not.toHaveBeenCalled()
 
     await user.click(item)
-    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(useUIStore.getState().animeLevel).toBe('off')
     expect(item).toHaveAttribute('aria-checked', 'false')
     expect(stopEffects).toHaveBeenCalledTimes(1)
   })
@@ -95,7 +95,7 @@ describe('TopBar Anime effects', () => {
     expect(item).toHaveAccessibleDescription(REDUCED_MOTION_TOOLTIP)
 
     fireEvent.click(item)
-    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(useUIStore.getState().animeLevel).toBe('off')
   })
 
   it('plays the theme effect at the account-menu trigger when the theme is toggled', async () => {

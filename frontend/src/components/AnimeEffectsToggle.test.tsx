@@ -12,7 +12,7 @@ const REDUCED_MOTION_TOOLTIP = 'Unavailable: your device is set to reduce motion
 
 describe('AnimeEffectsToggle', () => {
   beforeEach(() => {
-    useUIStore.setState({ animeEffects: false })
+    useUIStore.setState({ animeLevel: 'off' })
     localStorage.clear()
     vi.mocked(stopEffects).mockClear()
     vi.mocked(playEffect).mockClear()
@@ -32,21 +32,21 @@ describe('AnimeEffectsToggle', () => {
     expect(button).toHaveAccessibleDescription(ANIME_TOOLTIP)
 
     await user.click(button)
-    expect(useUIStore.getState().animeEffects).toBe(true)
-    expect(localStorage.getItem('animeEffects')).toBe('on')
+    expect(useUIStore.getState().animeLevel).toBe('subtle')
+    expect(localStorage.getItem('animeEffects')).toBe('subtle')
     expect(button).toHaveAttribute('aria-pressed', 'true')
     expect(stopEffects).not.toHaveBeenCalled()
   })
 
   it('turning it off stops effects', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     const user = userEvent.setup()
     render(<AnimeEffectsToggle />)
     const button = screen.getByRole('button', { name: 'Anime effects' })
     expect(button).toHaveAttribute('aria-pressed', 'true')
 
     await user.click(button)
-    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
   })
 
@@ -63,7 +63,7 @@ describe('AnimeEffectsToggle', () => {
       }),
     )
     // The stored flag is kept: reduced motion only shows the switch unpressed and disabled.
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     render(<AnimeEffectsToggle />)
     const button = screen.getByRole('button', { name: 'Anime effects' })
 
@@ -73,7 +73,7 @@ describe('AnimeEffectsToggle', () => {
     expect(button).toHaveAccessibleDescription(REDUCED_MOTION_TOOLTIP)
 
     fireEvent.click(button)
-    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(useUIStore.getState().animeLevel).toBe('subtle')
     expect(stopEffects).not.toHaveBeenCalled()
   })
 

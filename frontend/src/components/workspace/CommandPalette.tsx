@@ -75,7 +75,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const animeEffects = useUIStore((s) => s.animeEffects)
+  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
   const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
   const prefersReducedMotion = usePrefersReducedMotion()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)

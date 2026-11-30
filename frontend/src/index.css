@@ -321,6 +321,53 @@
   30%, 50%, 70% { transform: translateX(-4px); }
   40%, 60% { transform: translateX(4px); }
 }
+/* SAKUGA-FX-2 (docs/plans/SAKUGA-FX-2.md 4.2) — the anime effects' whole-window and element
+   animations, toggled as Tailwind classes by lib/sakuga/engine.ts. `screen-shake` reads its
+   amplitude from `--shake-amp`; `impact-invert` is one inversion held 80 ms; `chroma-split`
+   keeps its red and cyan offsets within 6 px. The pops use transform and opacity only. */
+@keyframes screen-shake {
+  0%, 100% { transform: translate(0, 0); }
+  12% { transform: translate(calc(var(--shake-amp) * -1), calc(var(--shake-amp) * 0.4)); }
+  30% { transform: translate(var(--shake-amp), calc(var(--shake-amp) * -0.4)); }
+  48% { transform: translate(calc(var(--shake-amp) * -0.7), calc(var(--shake-amp) * 0.3)); }
+  66% { transform: translate(calc(var(--shake-amp) * 0.5), calc(var(--shake-amp) * -0.2)); }
+  84% { transform: translate(calc(var(--shake-amp) * -0.25), 0); }
+}
+@keyframes impact-invert {
+  0%, 99% { filter: invert(1) contrast(1.4); }
+  100% { filter: none; }
+}
+@keyframes chroma-split {
+  0% { filter: drop-shadow(5px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(-5px 0 0 rgba(0, 229, 255, 0.75)); }
+  25% { filter: drop-shadow(-4px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(4px 0 0 rgba(0, 229, 255, 0.75)); }
+  50% { filter: drop-shadow(6px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(-3px 0 0 rgba(0, 229, 255, 0.75)); }
+  75% { filter: drop-shadow(-2px 0 0 rgba(255, 0, 90, 0.75)) drop-shadow(2px 0 0 rgba(0, 229, 255, 0.75)); }
+  100% { filter: none; }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.85); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes pop-out {
+  from { opacity: 1; transform: scale(1); }
+  to { opacity: 0; transform: scale(0.85); }
+}
+@keyframes squash {
+  0%, 100% { transform: scale(1, 1); }
+  45% { transform: scale(1.06, 0.88); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes drop {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(8px); }
+}
+@keyframes fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 @keyframes disc-dim-again {
   0%, 100% { opacity: 1; }
   12%, 75% { opacity: 0.4; }

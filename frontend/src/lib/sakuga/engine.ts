@@ -3,11 +3,12 @@
  * finktheartist, MIT licensed — see ./LICENSE.
  */
 
-import { currentWorld, spawn, type EffectKind, type Particle } from './kinds'
+import { currentWorld, spawnScaled, type EffectKind, type Particle } from './kinds'
+import type { Level } from './registry'
 
 export type { EffectKind } from './kinds'
 
-export const MAX_PARTICLES = 160
+export const MAX_PARTICLES = 520
 
 /** A puff's radius grows from its spawned `size` (3) to 10 over its life. */
 const PUFF_GROWTH = 7
@@ -25,6 +26,11 @@ let context: CanvasRenderingContext2D | null = null
 let particles: Particle[] = []
 let frameId: number | undefined
 let lastFrame: number | undefined
+/** Engine-wide multiplier on every frame's elapsed time: 1 normally, 0.05 during a freeze frame. */
+let timeScale = 1
+/** When the last flash events started (ms), for the rolling flash budget. */
+let flashTimes: number[] = []
+let lastImpact = -Infinity
 const shakes = new WeakMap<
   Element,
   { timer: ReturnType<typeof setTimeout>; finish: (event?: Event) => void }
@@ -48,7 +54,10 @@ function tick(now: number): void {
   frameId = undefined
   const dt = lastFrame === undefined ? 16 : Math.min(now - lastFrame, 50)
   lastFrame = now
-  for (const particle of particles) particle.age += dt
+  // Title cards and letterbox bars run on real time: they are what a freeze frame is drawn over.
+  for (const particle of particles) {
+    particle.age += particle.shape === 'title' || particle.shape === 'letterbox' ? dt : dt * timeScale
+  }
   particles = particles.filter((particle) => particle.age < particle.life)
   draw()
   if (particles.length > 0) requestFrame()
@@ -59,30 +68,50 @@ function tick(now: number): void {
 function place(particle: Particle) {
   const t =
     particle.hold > 0 ? Math.floor(particle.age / particle.hold) * particle.hold : particle.age
+  // Drag (Bold and up) makes a burst fly out fast and settle instead of gliding at one speed.
+  const run = particle.drag ? (1 - Math.exp(-particle.drag * t)) / particle.drag : t
   return {
-    x: particle.x0 + particle.vx * t,
-    y: particle.y0 + particle.vy * t + 0.5 * particle.gravity * t * t,
+    x: particle.x0 + particle.vx * run,
+    y: particle.y0 + particle.vy * run + 0.5 * particle.gravity * t * t,
     t,
     progress: Math.min(1, t / particle.life),
   }
 }
 
-function alphaOf(particle: Particle, t: number): number {
-  if (particle.shape === 'puff') return PUFF_ALPHA * (1 - Math.min(1, t / particle.life))
-  if (particle.shape === 'scan') return 0.35 * (1 - Math.min(1, t / particle.life))
+function baseAlpha(particle: Particle, t: number): number {
+  const progress = Math.min(1, t / particle.life)
+  if (particle.shape === 'puff') return PUFF_ALPHA * (1 - progress)
+  if (particle.shape === 'scan') return 0.35 * (1 - progress)
   if (particle.shape === 'text') {
     const fadeStart = particle.life - 120
     return t <= fadeStart ? 0.9 : 0.9 * (1 - (t - fadeStart) / 120)
   }
-  return 0.9 * (1 - Math.min(1, t / particle.life))
+  if (particle.shape === 'flash') return (particle.a0 ?? 0.5) * Math.pow(1 - progress, 1.5)
+  if (particle.shape === 'slash') return progress < 0.55 ? 0.95 : 0.95 * (1 - (progress - 0.55) / 0.45)
+  // The band and the bars shape their own fade in and out while drawing.
+  if (particle.shape === 'title' || particle.shape === 'letterbox') return 1
+  return 0.9 * (1 - progress)
 }
+
+function alphaOf(particle: Particle, t: number): number {
+  return Math.max(0, baseAlpha(particle, t) * (particle.alpha ?? 1))
+}
+
+const easeOut = (u: number) => 1 - (1 - u) * (1 - u)
+const easeIn = (u: number) => u * u
 
 function drawText(ctx: CanvasRenderingContext2D, particle: Particle, x: number, y: number, t: number) {
   if (!particle.text) return
-  const pop = 1.3 - 0.3 * Math.min(1, t / 80)
+  // The lettering's `size` is its pixel size; the font is drawn at 20 px and scaled, so 20 is the shipped look.
+  const pop = (1.3 - 0.3 * Math.min(1, t / 80)) * (particle.size / 20)
   ctx.font = FONT
   ctx.textAlign = 'center'
   ctx.save()
+  if (particle.jitter) {
+    const step = Math.floor(t / 40)
+    x += Math.sin(step * 91.7) * particle.jitter
+    y += Math.cos(step * 53.3) * particle.jitter
+  }
   // Turn and pop the lettering about its own anchor, so it keeps its position.
   ctx.translate(x, y)
   ctx.rotate(particle.angle)
@@ -101,9 +130,252 @@ function drawText(ctx: CanvasRenderingContext2D, particle: Particle, x: number, 
   ctx.restore()
 }
 
+/** Wanderer: an open ink circle (an ensō) whose gap drifts; Duelist: a glowing hexagon that turns. */
+function drawRing(ctx: CanvasRenderingContext2D, particle: Particle, x: number, y: number, progress: number) {
+  const radius = Math.max(0.5, particle.size + (particle.grow ?? 0) * easeOut(progress))
+  const lw = particle.lw ?? 2.5
+  ctx.strokeStyle = particle.colour
+  ctx.lineWidth = Math.max(0.6, lw * (1 - progress))
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  if (particle.glow) {
+    ctx.shadowBlur = 10
+    ctx.shadowColor = particle.colour
+    if (particle.round) {
+      ctx.arc(x, y, radius, 0, Math.PI * 2)
+    } else {
+      for (let i = 0; i <= 6; i++) {
+        const a = (i * Math.PI) / 3 + particle.angle * 3 + progress * 0.8
+        if (i === 0) ctx.moveTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius)
+        else ctx.lineTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius)
+      }
+    }
+  } else {
+    const start = particle.angle * 8 + progress * 0.6
+    ctx.lineWidth = Math.max(0.8, lw * 1.15 * (1 - progress * 0.7))
+    // A gap of about 40 degrees: the arc covers 1.78 π.
+    ctx.ellipse(x, y, radius, radius * 0.93, particle.angle, start, start + Math.PI * 1.78)
+  }
+  ctx.stroke()
+}
+
+/** Wanderer: four hand-drawn strokes that overshoot the corners and re-wobble each held step; Duelist: a chamfered HUD frame. */
+function drawFrame(ctx: CanvasRenderingContext2D, particle: Particle, x: number, y: number, t: number, progress: number) {
+  const pad = (particle.grow ?? 0) * easeOut(progress)
+  const w = (particle.w ?? 0) + pad * 2
+  const h = (particle.h ?? 0) + pad * 2
+  ctx.strokeStyle = particle.colour
+  ctx.lineWidth = Math.max(0.8, (particle.lw ?? 2) * (1 - progress * 0.5))
+  if (particle.glow) {
+    ctx.shadowBlur = 10
+    ctx.shadowColor = particle.colour
+    const k = Math.min(7, w / 4, h / 4)
+    ctx.beginPath()
+    ctx.moveTo(x - w / 2 + k, y - h / 2)
+    ctx.lineTo(x + w / 2, y - h / 2)
+    ctx.lineTo(x + w / 2, y + h / 2 - k)
+    ctx.lineTo(x + w / 2 - k, y + h / 2)
+    ctx.lineTo(x - w / 2, y + h / 2)
+    ctx.lineTo(x - w / 2, y - h / 2 + k)
+    ctx.closePath()
+    ctx.stroke()
+    return
+  }
+  const wobble = (n: number) => {
+    const v = Math.sin((Math.floor(t / 40) + 1) * 12.9898 + n * 78.233 + (particle.seed ?? 0) * 43.1) * 43758.5453
+    return (v - Math.floor(v) - 0.5) * 3
+  }
+  const e = 4
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x - w / 2 - e, y - h / 2 + wobble(1))
+  ctx.lineTo(x + w / 2 + e * 0.5, y - h / 2 + wobble(2))
+  ctx.moveTo(x + w / 2 + wobble(3), y - h / 2 - e)
+  ctx.lineTo(x + w / 2 + wobble(4), y + h / 2 + e * 0.5)
+  ctx.moveTo(x + w / 2 + e, y + h / 2 + wobble(5))
+  ctx.lineTo(x - w / 2 - e * 0.5, y + h / 2 + wobble(6))
+  ctx.moveTo(x - w / 2 + wobble(7), y + h / 2 + e)
+  ctx.lineTo(x - w / 2 + wobble(8), y - h / 2 - e * 0.5)
+  ctx.stroke()
+}
+
+/** Four corner marks closing in on a rect; glowing in the Duelist's HUD. */
+function drawBrackets(ctx: CanvasRenderingContext2D, particle: Particle, x: number, y: number, progress: number) {
+  const pad = (1 - easeOut(progress)) * (particle.grow ?? 0) + 2
+  const hw = (particle.w ?? 0) / 2 + pad
+  const hh = (particle.h ?? 0) / 2 + pad
+  const arm = Math.min(10, hw, hh)
+  ctx.strokeStyle = particle.colour
+  ctx.lineWidth = particle.lw ?? 2
+  ctx.lineCap = 'square'
+  if (particle.glow) {
+    ctx.shadowBlur = 8
+    ctx.shadowColor = particle.colour
+  }
+  ctx.beginPath()
+  for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    ctx.moveTo(x + sx * hw, y + sy * (hh - arm))
+    ctx.lineTo(x + sx * hw, y + sy * hh)
+    ctx.lineTo(x + sx * (hw - arm), y + sy * hh)
+  }
+  ctx.stroke()
+}
+
+/** Wanderer: a tapered brush stroke (fat start, thin flick); Duelist: a symmetric glowing blade with a white core. */
+function drawSlash(ctx: CanvasRenderingContext2D, particle: Particle, t: number) {
+  const head = easeOut(Math.min(1, t / (particle.life * 0.55)))
+  const tail = easeIn(Math.max(0, (t - particle.life * 0.3) / (particle.life * 0.7)))
+  const dx = (particle.x1 ?? particle.x0) - particle.x0
+  const dy = (particle.y1 ?? particle.y0) - particle.y0
+  const length = Math.hypot(dx, dy) || 1
+  const bend = (particle.bend ?? 0) * length
+  const at = (u: number) => ({
+    x: particle.x0 + dx * u + (-dy / length) * bend * Math.sin(Math.PI * u),
+    y: particle.y0 + dy * u + (dx / length) * bend * Math.sin(Math.PI * u),
+  })
+  const steps = 10
+  const left: Array<[number, number]> = []
+  const right: Array<[number, number]> = []
+  for (let i = 0; i <= steps; i++) {
+    const u = tail + ((head - tail) * i) / steps
+    const q = at(u)
+    const q2 = at(Math.min(1, u + 0.01))
+    const tx = q2.x - q.x
+    const ty = q2.y - q.y
+    const tl = Math.hypot(tx, ty) || 1
+    const taper = particle.glow
+      ? Math.sin((Math.PI * i) / steps)
+      : Math.sin(Math.PI * (0.12 + (0.88 * i) / steps)) * (1.05 - (0.55 * i) / steps)
+    const half = particle.size * Math.max(0, taper)
+    left.push([q.x - (ty / tl) * half, q.y + (tx / tl) * half])
+    right.push([q.x + (ty / tl) * half, q.y - (tx / tl) * half])
+  }
+  ctx.fillStyle = particle.colour
+  if (particle.glow) {
+    ctx.shadowBlur = 12
+    ctx.shadowColor = particle.colour
+  }
+  ctx.beginPath()
+  left.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py)))
+  for (let i = right.length - 1; i >= 0; i--) ctx.lineTo(right[i][0], right[i][1])
+  ctx.closePath()
+  ctx.fill()
+  if (particle.glow && particle.size >= 1.2) {
+    ctx.shadowBlur = 0
+    ctx.globalAlpha *= 0.8
+    ctx.strokeStyle = '#ffffff'
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    const a = at(tail)
+    const b = at(head)
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(b.x, b.y)
+    ctx.stroke()
+  }
+}
+
+/** Wanderer: a manga ink wedge that fattens outward; Duelist: a thin straight line. */
+function drawSpeedline(ctx: CanvasRenderingContext2D, particle: Particle, x: number, y: number, progress: number) {
+  const r0 = particle.r0 ?? 0
+  const r1 = particle.r1 ?? 0
+  const inner = r0 + (r1 - r0) * 0.45 * progress
+  const outer = r0 + (r1 - r0) * easeOut(progress)
+  const cos = Math.cos(particle.angle)
+  const sin = Math.sin(particle.angle)
+  ctx.strokeStyle = particle.colour
+  ctx.fillStyle = particle.colour
+  ctx.lineCap = 'round'
+  ctx.beginPath()
+  ctx.moveTo(x + cos * inner, y + sin * inner)
+  if (particle.wedge) {
+    const half = (particle.lw ?? 2) * 1.6
+    ctx.lineTo(x + cos * outer - sin * half, y + sin * outer + cos * half)
+    ctx.lineTo(x + cos * outer + sin * half, y + sin * outer - cos * half)
+    ctx.closePath()
+    ctx.fill()
+  } else {
+    ctx.lineWidth = particle.lw ?? 1.5
+    ctx.lineTo(x + cos * outer, y + sin * outer)
+    ctx.stroke()
+  }
+}
+
+/**
+ * The Anime opening title card, drawn on the canvas across the top third (never over the response
+ * panel, and it does not dim the page). Wanderer (`hold` > 0): a paper band with ink borders and
+ * an ink kanji over an offset shadow, sliding in on twos. Duelist: a dark band with glowing
+ * borders and a kanji with chromatic edges, opening vertically. `colour` is the band, `outline`
+ * the ink and border, `glow` the accent; `text` is the kanji and `sub` the English subtitle.
+ */
+function drawTitle(ctx: CanvasRenderingContext2D, particle: Particle, progress: number) {
+  const width = window.innerWidth
+  const height = window.innerHeight
+  const band = Math.min(150, height * 0.22)
+  const top = height * 0.08
+  const wanderer = particle.hold > 0
+  const ink = particle.outline ?? particle.colour
+  const accent = particle.glow ?? ink
+  ctx.save()
+  if (wanderer) {
+    const slide = progress < 0.17 ? -(1 - progress / 0.17) * width : progress > 0.83 ? ((progress - 0.83) / 0.17) * width : 0
+    ctx.translate(slide, 0)
+  } else {
+    const open = Math.max(0.02, Math.min(1, progress / 0.17, (1 - progress) / 0.17))
+    ctx.translate(0, top + band / 2)
+    ctx.scale(1, open)
+    ctx.translate(0, -(top + band / 2))
+  }
+  ctx.fillStyle = particle.colour
+  ctx.fillRect(0, top, width, band)
+  ctx.strokeStyle = wanderer ? ink : accent
+  ctx.lineWidth = 3
+  ctx.beginPath()
+  ctx.moveTo(0, top)
+  ctx.lineTo(width, top)
+  ctx.moveTo(0, top + band)
+  ctx.lineTo(width, top + band)
+  ctx.stroke()
+  ctx.textAlign = 'center'
+  ctx.font = `900 ${Math.round(band * 0.5)}px system-ui, "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif`
+  const cx = width / 2
+  const cy = top + band * 0.58
+  const kanji = particle.text ?? ''
+  // The offset shadow (Wanderer) or the two chromatic edges (Duelist), then the ink.
+  ctx.fillStyle = accent
+  if (wanderer) {
+    ctx.fillText(kanji, cx + 3, cy + 3)
+  } else {
+    ctx.fillText(kanji, cx - 2, cy)
+    ctx.fillText(kanji, cx + 2, cy)
+  }
+  ctx.fillStyle = ink
+  ctx.fillText(kanji, cx, cy)
+  if (particle.sub) {
+    ctx.font = `700 ${Math.round(band * 0.14)}px system-ui, sans-serif`
+    ctx.fillText(wanderer ? particle.sub : particle.sub.split('').join(' '), cx, top + band * 0.88)
+  }
+  ctx.restore()
+}
+
+/** Black bars over the top and bottom 10 % of the window: the freeze frame's "hold the pose". */
+function drawLetterbox(ctx: CanvasRenderingContext2D, progress: number) {
+  const bar = window.innerHeight * 0.1
+  const reveal = Math.min(1, progress / 0.12, (1 - progress) / 0.12)
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, window.innerWidth, bar * reveal)
+  ctx.fillRect(0, window.innerHeight - bar * reveal, window.innerWidth, bar * reveal)
+}
+
+/** Selector for the areas particles must never hide: an open dialog and anything marked `data-sakuga-protected` (the response body). */
+const PROTECTED_SELECTOR = '[role="dialog"], [data-sakuga-protected]'
+/** Inside a protected area a particle draws at this alpha at most: it never hides it (the dust rule, for every shape). */
+const PROTECTED_ALPHA = 0.5
+const NEVER_THINNED = new Set(['flash', 'title', 'letterbox'])
+
 function draw(): void {
   if (!context) return
   const ctx = context
+  const guards = Array.from(document.querySelectorAll(PROTECTED_SELECTOR), (el) => el.getBoundingClientRect())
   ctx.save()
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
   for (const particle of particles) {
@@ -112,19 +384,26 @@ function draw(): void {
     const heading = Math.atan2(particle.vy, particle.vx)
     const cos = Math.cos(particle.angle)
     const sin = Math.sin(particle.angle)
-    ctx.globalAlpha = alphaOf(particle, t)
+    let alpha = alphaOf(particle, t)
+    if (
+      !NEVER_THINNED.has(shape) &&
+      guards.some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+    ) {
+      alpha = Math.min(alpha, PROTECTED_ALPHA)
+    }
+    ctx.globalAlpha = alpha
     // Shards, sparks and the HUD lettering opt into their own glow; nothing else carries one.
     ctx.shadowBlur = 0
     switch (shape) {
       case 'puff':
         ctx.fillStyle = colour
         ctx.beginPath()
-        ctx.arc(x, y, size + PUFF_GROWTH * progress, 0, Math.PI * 2)
+        ctx.arc(x, y, size + (particle.growth ?? PUFF_GROWTH) * progress, 0, Math.PI * 2)
         ctx.fill()
         break
       case 'stroke':
         ctx.strokeStyle = colour
-        ctx.lineWidth = 2.5
+        ctx.lineWidth = particle.lw ?? 2.5
         ctx.lineCap = 'round'
         ctx.beginPath()
         ctx.moveTo(x - Math.cos(heading) * size * 0.5, y - Math.sin(heading) * size * 0.5)
@@ -161,31 +440,108 @@ function draw(): void {
         // Alternate 32 ms steps only: the line flickers like a broken signal.
         if (Math.floor(t / 32) % 2 === 0) {
           ctx.fillStyle = colour
-          ctx.fillRect(x - size / 2, y, size, 1)
+          ctx.fillRect(x - size / 2, y, size, particle.lw ?? 1)
         }
         break
       case 'text':
         drawText(ctx, particle, x, y, t)
+        break
+      case 'ring':
+        drawRing(ctx, particle, x, y, progress)
+        break
+      case 'frame':
+        drawFrame(ctx, particle, x, y, t, progress)
+        break
+      case 'brackets':
+        drawBrackets(ctx, particle, x, y, progress)
+        break
+      case 'slash':
+        drawSlash(ctx, particle, t)
+        break
+      case 'speedline':
+        drawSpeedline(ctx, particle, x, y, progress)
+        break
+      case 'flash':
+        ctx.fillStyle = colour
+        if (particle.w) ctx.fillRect(x - particle.w / 2, y - (particle.h ?? 0) / 2, particle.w, particle.h ?? 0)
+        else ctx.fillRect(0, 0, window.innerWidth, window.innerHeight)
+        break
+      case 'bar':
+        // Glitch bars flicker in 24 ms steps.
+        if (Math.floor(t / 24) % 2 === 0) {
+          ctx.fillStyle = colour
+          ctx.fillRect(x, y, particle.w ?? 0, particle.h ?? 0)
+        }
+        break
+      case 'title':
+        drawTitle(ctx, particle, progress)
+        break
+      case 'letterbox':
+        drawLetterbox(ctx, progress)
         break
     }
   }
   ctx.restore()
 }
 
+/** A flash event is a full-frame (over 25 % of the window) flash or a title card appearing. */
+function isFlashEvent(particle: Particle): boolean {
+  if (particle.shape === 'title') return true
+  if (particle.shape !== 'flash') return false
+  return !particle.w || particle.w * (particle.h ?? 0) > 0.25 * window.innerWidth * window.innerHeight
+}
+
+/**
+ * The flash budget (WCAG 2.3.1): at most three flash events in any rolling 1000 ms, counted
+ * across every effect. Returns whether this one may happen, and counts it when it may.
+ */
+export function flashEvent(): boolean {
+  const now = performance.now()
+  flashTimes = flashTimes.filter((at) => now - at < 1000)
+  if (flashTimes.length >= 3) return false
+  flashTimes.push(now)
+  return true
+}
+
+/** Scales every particle's elapsed time: 1 normally, 0.05 during a freeze frame. */
+export function setTimeScale(scale: number): void {
+  timeScale = scale
+}
+
+/** What `start` needs to know beyond where and which effect. */
+export interface StartParams {
+  level?: Level
+  /** Tune strength, 0–1.5. */
+  strength?: number
+}
+
 /** Adds one effect at viewport point (x, y), mounting the canvas and the loop only if needed. */
-export function start(kind: EffectKind, x: number, y: number): void {
+export function start(kind: EffectKind, x: number, y: number, params: StartParams = {}): void {
   const element = ensureCanvas()
   const dpr = window.devicePixelRatio || 1
   element.width = Math.round(window.innerWidth * dpr)
   element.height = Math.round(window.innerHeight * dpr)
   if (context) context.setTransform(dpr, 0, 0, dpr, 0, 0)
-  for (const particle of spawn(kind, currentWorld(), x, y)) {
+  emit(spawnScaled(kind, currentWorld(), x, y, params.level, params.strength))
+}
+
+/**
+ * Adds ready-made particles to the loop, keeping the particle cap, the flash budget and the
+ * dialog rule. `start` goes through here; so does any effect that builds its own shapes.
+ */
+export function emit(list: Particle[]): void {
+  ensureCanvas()
+  const dialogOpen = document.querySelector('[role="dialog"]') !== null
+  for (const particle of list) {
     if (particles.length >= MAX_PARTICLES) break
+    // A title card never opens over a dialog; a flash event over the budget is skipped,
+    // and the rest of the effect still plays.
+    if (particle.shape === 'title' && dialogOpen) continue
+    if (isFlashEvent(particle) && !flashEvent()) continue
     particles.push(particle)
   }
   if (particles.length > 0) requestFrame()
 }
-
 /** How many particles are alive; 0 means the loop is idle. */
 export function activeParticleCount(): number {
   return particles.length
@@ -219,6 +575,90 @@ export function shake(el: Element): void {
   el.addEventListener('animationend', finish)
 }
 
+/**
+ * Whole-window and element animations are Tailwind classes whose keyframes live in index.css
+ * (beside `card-shake`): the class is added, and removed when its time is up. Never `el.style`,
+ * never `el.animate()` with inline styles. The amplitude classes are written out in full so
+ * Tailwind finds them.
+ */
+const SCREEN_SHAKES: Record<number, string> = {
+  4: '[--shake-amp:4px] animate-[screen-shake_0.4s_linear_both]',
+  6: '[--shake-amp:6px] animate-[screen-shake_0.4s_linear_both]',
+  12: '[--shake-amp:12px] animate-[screen-shake_0.4s_linear_both]',
+  16: '[--shake-amp:16px] animate-[screen-shake_0.4s_linear_both]',
+}
+const IMPACT_INVERT = 'animate-[impact-invert_0.08s_linear_both]'
+const CHROMA_SPLIT = 'animate-[chroma-split_0.24s_linear_both]'
+const POPS = {
+  'pop-in': 'animate-[pop-in_0.18s_ease-out_both]',
+  'pop-out': 'animate-[pop-out_0.18s_ease-in_both]',
+  squash: 'animate-[squash_0.16s_ease-out_both]',
+  rise: 'animate-[rise_0.3s_ease-out_both]',
+  drop: 'animate-[drop_0.3s_ease-in_both]',
+  fade: 'animate-[fade_0.3s_linear_both]',
+} as const
+export type PopKind = keyof typeof POPS
+/** At most one impact frame per this many ms. */
+const IMPACT_GAP = 1200
+
+const pulses = new WeakMap<Element, Map<string, ReturnType<typeof setTimeout>>>()
+
+/** Adds `classes` to `el` for `ms`, restarting a run of the same classes still in progress. */
+function pulse(el: Element, classes: string, ms: number): void {
+  const names = classes.split(' ')
+  const running = pulses.get(el) ?? new Map<string, ReturnType<typeof setTimeout>>()
+  pulses.set(el, running)
+  const previous = running.get(classes)
+  if (previous !== undefined) {
+    clearTimeout(previous)
+    el.classList.remove(...names)
+    void (el as HTMLElement).offsetWidth
+  }
+  el.classList.add(...names)
+  running.set(
+    classes,
+    setTimeout(() => {
+      el.classList.remove(...names)
+      running.delete(classes)
+    }, ms),
+  )
+}
+
+function appRoot(): Element | null {
+  return document.querySelector('#root > div')
+}
+
+/** Shakes the app shell; `amp` (px) snaps to the nearest level amplitude (4, 6, 12 or 16). */
+export function shakeScreen(amp: number): void {
+  const root = appRoot()
+  if (!root) return
+  const nearest = Object.keys(SCREEN_SHAKES)
+    .map(Number)
+    .reduce((best, candidate) => (Math.abs(candidate - amp) < Math.abs(best - amp) ? candidate : best))
+  pulse(root, SCREEN_SHAKES[nearest], 420)
+}
+
+/** One colour inversion held 80 ms, at most once per 1200 ms and inside the flash budget. */
+export function impactFrame(): void {
+  const root = appRoot()
+  const now = performance.now()
+  if (!root || now - lastImpact < IMPACT_GAP || !flashEvent()) return
+  lastImpact = now
+  pulse(root, IMPACT_INVERT, 100)
+}
+
+/** Red and cyan edges for 240 ms (Duelist), inside the flash budget; offsets stay within 6 px. */
+export function chromaSplit(): void {
+  const root = appRoot()
+  if (!root || !flashEvent()) return
+  pulse(root, CHROMA_SPLIT, 260)
+}
+
+/** Plays one DOM pop (transform and opacity only) on `el`. */
+export function pop(el: Element, kind: PopKind): void {
+  pulse(el, POPS[kind], 400)
+}
+
 /** Stops the loop, drops every particle and removes the canvas. */
 export function teardown(): void {
   if (frameId !== undefined) {
@@ -226,6 +666,9 @@ export function teardown(): void {
     frameId = undefined
   }
   particles = []
+  timeScale = 1
+  flashTimes = []
+  lastImpact = -Infinity
   lastFrame = undefined
   canvas?.remove()
   canvas = null

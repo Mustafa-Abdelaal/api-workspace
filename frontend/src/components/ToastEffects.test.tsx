@@ -19,14 +19,14 @@ function renderEffects(path = '/workspace') {
 
 describe('ToastEffects', () => {
   beforeEach(() => {
-    useUIStore.setState({ animeEffects: false })
+    useUIStore.setState({ animeLevel: 'off' })
     vi.mocked(playEffect).mockClear()
   })
 
   afterEach(() => {
     act(() => {
       toast.dismiss()
-      useUIStore.setState({ animeEffects: false })
+      useUIStore.setState({ animeLevel: 'off' })
     })
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
@@ -34,7 +34,7 @@ describe('ToastEffects', () => {
   })
 
   it('a new success toast plays the toast effect once on its own element', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects()
 
     act(() => {
@@ -49,7 +49,7 @@ describe('ToastEffects', () => {
   })
 
   it('a new error toast plays once', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects()
 
     act(() => {
@@ -64,7 +64,7 @@ describe('ToastEffects', () => {
   })
 
   it('two toasts play two effects, one each', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects()
 
     act(() => {
@@ -77,12 +77,12 @@ describe('ToastEffects', () => {
 
     const elements = vi.mocked(playEffect).mock.calls.map(([el]) => el)
     expect(elements[0]).not.toBe(elements[1])
-    expect(elements.every((el) => el?.hasAttribute('data-sonner-toast'))).toBe(true)
+    expect(elements.every((el) => (el as Element | null)?.hasAttribute('data-sonner-toast'))).toBe(true)
     expect(document.querySelectorAll('[data-sonner-toast]')).toHaveLength(2)
   })
 
   it('a loading toast plays nothing', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects()
 
     act(() => {
@@ -107,7 +107,7 @@ describe('ToastEffects', () => {
     })
     await screen.findByText('Old')
 
-    act(() => useUIStore.setState({ animeEffects: true }))
+    act(() => useUIStore.setState({ animeLevel: 'subtle' }))
     await act(async () => {})
     expect(playEffect).not.toHaveBeenCalled()
 
@@ -148,7 +148,7 @@ describe('ToastEffects', () => {
   })
 
   it('switching the switch off disconnects the observer', async () => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects()
 
     act(() => {
@@ -156,7 +156,7 @@ describe('ToastEffects', () => {
     })
     await waitFor(() => expect(playEffect).toHaveBeenCalledTimes(1))
 
-    act(() => useUIStore.setState({ animeEffects: false }))
+    act(() => useUIStore.setState({ animeLevel: 'off' }))
     await act(async () => {})
     act(() => {
       toast('Late')
@@ -170,7 +170,7 @@ describe('ToastEffects', () => {
   })
 
   it.each(['/login', '/register'])('the sign-in route %s plays nothing', async (path) => {
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderEffects(path)
 
     act(() => {

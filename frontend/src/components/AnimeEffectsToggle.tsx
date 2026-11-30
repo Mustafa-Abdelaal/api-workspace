@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils'
 
 /** The sparkles switch used on the standalone Profile and Admin page headers. */
 export function AnimeEffectsToggle() {
-  const animeEffects = useUIStore((s) => s.animeEffects)
+  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
   const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
   const prefersReducedMotion = usePrefersReducedMotion()
   const on = animeEffects && !prefersReducedMotion

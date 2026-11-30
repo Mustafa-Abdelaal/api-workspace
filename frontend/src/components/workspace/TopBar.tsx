@@ -59,7 +59,7 @@ export function TopBar() {
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const animeEffects = useUIStore((s) => s.animeEffects)
+  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
   const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
   const previewTabs = useUIStore((s) => s.previewTabs)
   const setPreviewTabs = useUIStore((s) => s.setPreviewTabs)

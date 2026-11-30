@@ -12,7 +12,24 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { resetScenarioRunStore } from '@/stores/scenarioRunStore'
 import { resetLoginSwitchStore } from '@/stores/loginSwitchStore'
 import { AUTH_STORAGE_KEY } from '@/lib/authStore'
-import { ANIME_EFFECTS_KEY, readAnimeEffects, writeAnimeEffects } from '@/lib/sakuga/setting'
+import {
+  ANIME_EFFECTS_KEY,
+  ANIME_SOUND_KEY,
+  ANIME_TUNE_KEY,
+  ANIME_VOLUME_KEY,
+  DEFAULT_ANIME_VOLUME,
+  readAnimeLevel,
+  readAnimeSound,
+  readAnimeTune,
+  parseAnimeTune,
+  readAnimeVolume,
+  writeAnimeLevel,
+  writeAnimeSound,
+  writeAnimeTune,
+  writeAnimeVolume,
+  type AnimeLevel,
+  type AnimeTune,
+} from '@/lib/sakuga/setting'
 import { PREVIEW_TABS_KEY, readPreviewTabs, writePreviewTabs } from '@/lib/tabsPreviewSetting'
 import { authInjectionKeys, migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { dropRedactedQueryParams, normalizeHeaderKey, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
@@ -507,8 +524,18 @@ interface UIState {
   theme: 'dark' | 'light'
   toggleTheme: () => void
 
-  animeEffects: boolean
+  /** Anime effects level, per browser; `off` is the default. */
+  animeLevel: AnimeLevel
+  setAnimeLevel: (level: AnimeLevel) => void
+  /** The one-switch form: on keeps a louder level already picked, else sets Subtle; off sets Off. */
   setAnimeEffects: (on: boolean) => void
+  animeSound: boolean
+  setAnimeSound: (on: boolean) => void
+  /** 0–100. */
+  animeVolume: number
+  setAnimeVolume: (volume: number) => void
+  animeTune: AnimeTune
+  setAnimeTune: (tune: AnimeTune) => void
 
   /** A single sidebar click opens a preview tab; off makes every click keep its tab (per browser). */
   previewTabs: boolean
@@ -1211,10 +1238,30 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  animeEffects: readAnimeEffects(),
+  animeLevel: readAnimeLevel(),
+  setAnimeLevel: (level) => {
+    writeAnimeLevel(level)
+    set({ animeLevel: level })
+  },
   setAnimeEffects: (on) => {
-    writeAnimeEffects(on)
-    set({ animeEffects: on })
+    const level = on ? (get().animeLevel === 'off' ? 'subtle' : get().animeLevel) : 'off'
+    writeAnimeLevel(level)
+    set({ animeLevel: level })
+  },
+  animeSound: readAnimeSound(),
+  setAnimeSound: (on) => {
+    writeAnimeSound(on)
+    set({ animeSound: on })
+  },
+  animeVolume: readAnimeVolume(),
+  setAnimeVolume: (volume) => {
+    writeAnimeVolume(volume)
+    set({ animeVolume: Math.min(100, Math.max(0, Math.round(volume))) })
+  },
+  animeTune: readAnimeTune(),
+  setAnimeTune: (tune) => {
+    writeAnimeTune(tune)
+    set({ animeTune: tune })
   },
 
   previewTabs: readPreviewTabs(),
@@ -2655,6 +2702,9 @@ export function resetUIStore() {
   writeNoEnvironmentProjects([])
   localStorage.removeItem('theme')
   localStorage.removeItem(ANIME_EFFECTS_KEY)
+  localStorage.removeItem(ANIME_SOUND_KEY)
+  localStorage.removeItem(ANIME_VOLUME_KEY)
+  localStorage.removeItem(ANIME_TUNE_KEY)
   localStorage.removeItem(PREVIEW_TABS_KEY)
   localStorage.removeItem('variablesPanelWidth')
   localStorage.removeItem('sidebarWidth')
@@ -2739,7 +2789,10 @@ export function resetUIStore() {
     fieldManagerResourceId: null,
     fieldManagerHighlightFieldName: null,
     theme: 'dark',
-    animeEffects: false,
+    animeLevel: 'off',
+    animeSound: false,
+    animeVolume: DEFAULT_ANIME_VOLUME,
+    animeTune: parseAnimeTune(null),
     previewTabs: readPreviewTabs(),
     sessionOverrides: {},
     variablesPanelWidth: 340,

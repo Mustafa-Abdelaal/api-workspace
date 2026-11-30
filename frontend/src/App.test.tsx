@@ -45,7 +45,7 @@ describe('App toast effect wiring', () => {
   afterEach(() => {
     act(() => {
       toast.dismiss()
-      useUIStore.setState({ animeEffects: false })
+      useUIStore.setState({ animeLevel: 'off' })
       useAuthStore.setState({ token: null, user: null })
     })
     vi.mocked(playEffect).mockClear()
@@ -55,7 +55,7 @@ describe('App toast effect wiring', () => {
   it('plays the toast effect through the watcher mounted by App', async () => {
     window.history.pushState({}, '', '/workspace')
     useAuthStore.setState({ token: 'valid-token', user: mockUser })
-    useUIStore.setState({ animeEffects: true })
+    useUIStore.setState({ animeLevel: 'subtle' })
     renderApp()
 
     act(() => {

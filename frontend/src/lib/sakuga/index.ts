@@ -1,12 +1,18 @@
 import { useUIStore } from '@/lib/store'
-import type { EffectKind } from './engine'
+import { EFFECTS, isEffectKind, levelRank, type EffectKind, type Level, type PlayOptions } from './registry'
 
-export type { EffectKind }
+export type { EffectKind, PlayOptions }
+export { EFFECTS }
 
 type EngineModule = typeof import('./engine')
+type SoundModule = typeof import('./sound')
 
 let enginePromise: Promise<EngineModule> | undefined
 let engineModule: EngineModule | undefined
+let soundPromise: Promise<SoundModule> | undefined
+let soundModule: SoundModule | undefined
+/** When each effect last played visually (ms), for `minGap`. */
+const lastPlayed = new Map<EffectKind, number>()
 
 function prefersReducedMotion(): boolean {
   return (
@@ -20,23 +26,78 @@ export function stopEffects(): void {
   engineModule?.teardown()
 }
 
+/** Where an effect plays: the centre of an element, or a viewport point (the caret, a pointer). */
+export type EffectTarget = Element | { x: number; y: number } | null
+
+function startSound(kind: EffectKind, level: Level, options: PlayOptions): void {
+  const { animeVolume } = useUIStore.getState()
+  const world = document.documentElement.classList.contains('dark') ? 'duelist' : 'wanderer'
+  const begin = (sound: SoundModule) => {
+    sound.setVolume(animeVolume)
+    sound.play(kind, world, sound.gainFor(kind, level, options.n), options)
+  }
+  // Once loaded the sound starts in this very call; only the first one waits for the chunk.
+  if (soundModule) begin(soundModule)
+  else {
+    soundPromise ??= import('./sound')
+    void soundPromise.then((sound) => {
+      soundModule = sound
+      begin(sound)
+    }, () => undefined)
+  }
+}
+
 /**
- * Plays one short effect at the centre of `el`. Callers never await it; the promise exists only
- * so tests can, and an effect never throws into the caller.
+ * Plays one effect at `target`. Callers never await it; the promise exists only so tests can,
+ * and an effect never throws into the caller. The order of checks is the plan's section 4.6:
+ * the sound is decided before the visual, and no visual rate limit applies to sound.
  */
-export async function playEffect(el: Element | null, kind: EffectKind): Promise<void> {
-  if (!useUIStore.getState().animeEffects) {
+export async function playEffect(
+  target: EffectTarget,
+  kind: EffectKind,
+  options: PlayOptions = {},
+): Promise<void> {
+  const { animeLevel, animeSound, animeTune } = useUIStore.getState()
+  // 1. Everything off.
+  if (animeLevel === 'off' && !animeSound) {
     stopEffects()
     return
   }
+  if (!isEffectKind(kind)) return
+  const spec = EFFECTS[kind]
+  // 2. Below the effect's minimum level (Off with Sound on gates like Subtle: sound is independent of the picker).
+  if (!options.force && levelRank(spec.minLevel) > Math.max(1, levelRank(animeLevel))) return
+  // 3. Sound, if it is on for this effect: the Tune choice, else the catalogue default.
+  if (animeSound && (animeTune.sounds[kind] ?? spec.soundDefault)) {
+    startSound(kind, animeLevel === 'off' ? 'subtle' : animeLevel, options)
+  }
+  // 4. Reduced motion stops every visual.
   if (prefersReducedMotion()) return
-  if (!el?.isConnected) return
-  const rect = el.getBoundingClientRect()
+  // 5. Only Sound is on.
+  if (animeLevel === 'off') return
+  // 6. Off in Tune, or strength 0.
+  const tuned = animeTune.effects[kind]
+  const strength = tuned?.strength ?? 1
+  if (!options.force && ((tuned?.on ?? spec.effectDefault) === false || strength <= 0)) return
+  // 7. Visual rate limit.
+  const now = performance.now()
+  if (!options.force && spec.minGap !== undefined && now - (lastPlayed.get(kind) ?? -Infinity) < spec.minGap) return
+  // 8. A target that is gone plays nothing.
+  if (!target) return
+  const element = target instanceof Element ? target : null
+  if (element && !element.isConnected) return
+  const point = element
+    ? (() => {
+        const rect = element.getBoundingClientRect()
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
+      })()
+    : (target as { x: number; y: number })
   enginePromise ??= import('./engine')
   const engine = await enginePromise.catch(() => null)
   if (!engine) return
-  if (!useUIStore.getState().animeEffects) return
+  if (useUIStore.getState().animeLevel === 'off') return
   engineModule = engine
-  engine.start(kind, rect.left + rect.width / 2, rect.top + rect.height / 2)
-  if (kind === 'send-fail' || kind === 'run-fail') engine.shake(el)
+  lastPlayed.set(kind, now)
+  engine.start(kind, point.x, point.y, { level: animeLevel, strength })
+  if (spec.shakeTarget && element) engine.shake(element)
 }

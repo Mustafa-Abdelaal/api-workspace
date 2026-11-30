@@ -358,18 +358,18 @@ describe('AdminUsersPage', () => {
   })
 
   it('the header Anime effects button flips the same flag and off stops effects', async () => {
-    useUIStore.setState({ animeEffects: false })
+    useUIStore.setState({ animeLevel: 'off' })
     vi.mocked(stopEffects).mockClear()
     const user = userEvent.setup()
     renderAdminPage()
     const button = screen.getByRole('button', { name: 'Anime effects' })
     await user.click(button)
-    expect(useUIStore.getState().animeEffects).toBe(true)
+    expect(useUIStore.getState().animeLevel).toBe('subtle')
     expect(button).toHaveAttribute('aria-pressed', 'true')
     await user.click(button)
-    expect(useUIStore.getState().animeEffects).toBe(false)
+    expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
-    useUIStore.setState({ animeEffects: false })
+    useUIStore.setState({ animeLevel: 'off' })
   })
 
   it('opens the keyboard shortcuts dialog from the header', async () => {
