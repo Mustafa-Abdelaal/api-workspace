@@ -12,7 +12,7 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.f
 
 vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 
-/** The settled hover text of the Anime effects row (docs/plans/SAKUGA-FX-a3b.md, On-screen text). */
+/** The settled hover text of the Anime effects group (docs/plans/SAKUGA-FX-a3b.md, On-screen text). */
 const ANIME_TOOLTIP = 'Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
 const REDUCED_MOTION_TOOLTIP = 'Unavailable: your device is set to reduce motion.'
 
@@ -37,43 +37,84 @@ describe('TopBar Anime effects', () => {
     vi.unstubAllGlobals()
   })
 
-  it('lists Anime effects off under Toggle theme', async () => {
+  it('lists the five levels and a Sound switch under Toggle theme, with Off picked', async () => {
     const user = userEvent.setup()
     renderTopBar()
     const menu = await openAccountMenu(user)
 
-    const item = screen.getByRole('menuitemcheckbox', { name: /anime effects/i })
-    expect(item).toHaveAttribute('aria-checked', 'false')
-    expect(item).toHaveTextContent('Beta')
-    // The dropdown gives a disabled item `pointer-events-none`, so the hover text sits on the wrapper.
-    expect(item.parentElement).toHaveAttribute('title', ANIME_TOOLTIP)
-    expect(item).toHaveAccessibleDescription(ANIME_TOOLTIP)
+    const radios = screen.getAllByRole('menuitemradio')
+    expect(radios.map((r) => r.textContent)).toEqual(['Off', 'Subtle', 'Bold', 'Go crazy', 'Anime opening'])
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false', 'false'])
+    const subtle = screen.getByRole('menuitemradio', { name: 'Subtle' })
+    expect(subtle).toHaveAccessibleDescription(ANIME_TOOLTIP)
+    expect(subtle.closest('[title]')).toHaveAttribute('title', ANIME_TOOLTIP)
+    expect(screen.getByRole('menuitemcheckbox', { name: /anime sound/i })).toHaveAttribute('aria-checked', 'false')
 
-    // Right after Toggle theme: the two items are neighbours in the menu's item order.
-    const itemRoles = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'))
+    // The radio group follows Toggle theme in the menu's item order.
+    const itemRoles = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]'))
     const themeItem = screen.getByRole('menuitem', { name: 'Toggle theme' })
-    expect(itemRoles.indexOf(item)).toBe(itemRoles.indexOf(themeItem) + 1)
+    expect(itemRoles.indexOf(radios[0])).toBe(itemRoles.indexOf(themeItem) + 1)
   })
 
-  it('turns it on and off, and off stops effects', async () => {
+  it.each([
+    ['Subtle', 'subtle'],
+    ['Bold', 'bold'],
+    ['Go crazy', 'crazy'],
+    ['Anime opening', 'anime'],
+  ])('picking %s stores it', async (label, level) => {
     const user = userEvent.setup()
     renderTopBar()
     await openAccountMenu(user)
-    const item = screen.getByRole('menuitemcheckbox', { name: /anime effects/i })
 
-    await user.click(item)
-    expect(useUIStore.getState().animeLevel).toBe('subtle')
-    expect(localStorage.getItem('animeEffects')).toBe('subtle')
-    expect(item).toHaveAttribute('aria-checked', 'true')
+    await user.click(screen.getByRole('menuitemradio', { name: label }))
+
+    expect(useUIStore.getState().animeLevel).toBe(level)
+    expect(localStorage.getItem('animeEffects')).toBe(level)
     expect(stopEffects).not.toHaveBeenCalled()
+  })
 
-    await user.click(item)
+  it('picking Off stops effects', async () => {
+    useUIStore.setState({ animeLevel: 'bold' })
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+    expect(screen.getByRole('menuitemradio', { name: 'Bold' })).toHaveAttribute('aria-checked', 'true')
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'Off' }))
+
     expect(useUIStore.getState().animeLevel).toBe('off')
-    expect(item).toHaveAttribute('aria-checked', 'false')
     expect(stopEffects).toHaveBeenCalledTimes(1)
   })
 
-  it('is disabled under reduced motion and says why', async () => {
+  it('the Sound switch stores its choice and keeps the menu open', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+    const sound = screen.getByRole('menuitemcheckbox', { name: /anime sound/i })
+
+    await user.click(sound)
+
+    expect(useUIStore.getState().animeSound).toBe(true)
+    expect(localStorage.getItem('animeSound')).toBe('on')
+    expect(sound).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('asks for the power-up effect when the level leaves Off, not when it only changes', async () => {
+    const user = userEvent.setup()
+    renderTopBar()
+    await openAccountMenu(user)
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'Bold' }))
+    const trigger = screen.getByRole('button', { name: 'Account menu' })
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(trigger, 'fx-power-up')
+
+    await openAccountMenu(user)
+    await user.click(screen.getByRole('menuitemradio', { name: 'Go crazy' }))
+    expect(playEffect).toHaveBeenCalledOnce()
+  })
+
+  it('disables the level picker under reduced motion, says why, and keeps the Sound switch working', async () => {
     vi.stubGlobal(
       'matchMedia',
       vi.fn().mockReturnValue({
@@ -89,13 +130,17 @@ describe('TopBar Anime effects', () => {
     renderTopBar()
     await openAccountMenu(user)
 
-    const item = screen.getByRole('menuitemcheckbox', { name: /anime effects/i })
-    expect(item).toHaveAttribute('data-disabled')
-    expect(item.parentElement).toHaveAttribute('title', REDUCED_MOTION_TOOLTIP)
-    expect(item).toHaveAccessibleDescription(REDUCED_MOTION_TOOLTIP)
-
-    fireEvent.click(item)
+    const bold = screen.getByRole('menuitemradio', { name: 'Bold' })
+    expect(bold).toHaveAttribute('data-disabled')
+    expect(bold.closest('[title]')).toHaveAttribute('title', REDUCED_MOTION_TOOLTIP)
+    expect(bold).toHaveAccessibleDescription(REDUCED_MOTION_TOOLTIP)
+    fireEvent.click(bold)
     expect(useUIStore.getState().animeLevel).toBe('off')
+
+    const sound = screen.getByRole('menuitemcheckbox', { name: /anime sound/i })
+    expect(sound).not.toHaveAttribute('data-disabled')
+    await user.click(sound)
+    expect(useUIStore.getState().animeSound).toBe(true)
   })
 
   it('plays the theme effect at the account-menu trigger when the theme is toggled', async () => {

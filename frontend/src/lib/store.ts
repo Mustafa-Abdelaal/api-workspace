@@ -531,8 +531,10 @@ interface UIState {
 
   /** Anime effects level, per browser; `off` is the default. */
   animeLevel: AnimeLevel
+  /** The last level other than `off` this page load used (Subtle the first time): where the one-click switch goes back to. */
+  animeLastLevel: Exclude<AnimeLevel, 'off'>
   setAnimeLevel: (level: AnimeLevel) => void
-  /** The one-switch form: on keeps a louder level already picked, else sets Subtle; off sets Off. */
+  /** The one-switch form: on goes back to the last level used (Subtle the first time); off sets Off. */
   setAnimeEffects: (on: boolean) => void
   animeSound: boolean
   setAnimeSound: (on: boolean) => void
@@ -1234,6 +1236,9 @@ interface ChainRuleState {
 
 // ── Combined store ────────────────────────────────────────────────────────────
 
+/** The saved Anime effects level, read once when the store is created. */
+const initialAnimeLevel = readAnimeLevel()
+
 export const useUIStore = create<UIState & TabState & RequestState & VariableState & EnvironmentState & ChainRuleState & ScenarioDraftState>((set, get) => ({
   // ── UI ──────────────────────────────────────────────────────────────────────
   sidebarOpen: true,
@@ -1253,16 +1258,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  animeLevel: readAnimeLevel(),
+  animeLevel: initialAnimeLevel,
+  animeLastLevel: initialAnimeLevel === 'off' ? 'subtle' : initialAnimeLevel,
   setAnimeLevel: (level) => {
     writeAnimeLevel(level)
-    set({ animeLevel: level })
+    set(level === 'off' ? { animeLevel: level } : { animeLevel: level, animeLastLevel: level })
   },
-  setAnimeEffects: (on) => {
-    const level = on ? (get().animeLevel === 'off' ? 'subtle' : get().animeLevel) : 'off'
-    writeAnimeLevel(level)
-    set({ animeLevel: level })
-  },
+  setAnimeEffects: (on) => get().setAnimeLevel(on ? get().animeLastLevel : 'off'),
   animeSound: readAnimeSound(),
   setAnimeSound: (on) => {
     writeAnimeSound(on)
@@ -2871,6 +2873,7 @@ export function resetUIStore() {
     fieldManagerHighlightFieldName: null,
     theme: 'dark',
     animeLevel: 'off',
+    animeLastLevel: 'subtle',
     animeSound: false,
     animeVolume: DEFAULT_ANIME_VOLUME,
     animeTune: parseAnimeTune(null),

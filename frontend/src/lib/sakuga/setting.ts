@@ -12,6 +12,20 @@ export const ANIME_TUNE_KEY = 'animeTune'
 export const ANIME_LEVELS = ['off', 'subtle', 'bold', 'crazy', 'anime'] as const
 export type AnimeLevel = (typeof ANIME_LEVELS)[number]
 
+/** What each level is called in the account menu, Search everywhere and the Profile page. */
+export const ANIME_LEVEL_LABELS: Record<AnimeLevel, string> = {
+  off: 'Off',
+  subtle: 'Subtle',
+  bold: 'Bold',
+  crazy: 'Go crazy',
+  anime: 'Anime opening',
+}
+
+/** The level after `level` in picker order, wrapping from Anime opening back to Off. */
+export function nextAnimeLevel(level: AnimeLevel): AnimeLevel {
+  return ANIME_LEVELS[(ANIME_LEVELS.indexOf(level) + 1) % ANIME_LEVELS.length]
+}
+
 export const DEFAULT_ANIME_VOLUME = 25
 
 /** The user's Tune it choices; anything missing means the effect's or sound's catalogue default. */

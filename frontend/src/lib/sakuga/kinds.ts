@@ -38,6 +38,7 @@ export interface Particle {
   vy: number
   /** px per ms²; a negative value floats a puff upward. */
   gravity: number
+  /** ms lived so far; a negative age is a start delay (the particle is not drawn until it reaches 0). */
   age: number
   life: number
   /** Starting radius (puff), half-length (stroke), triangle length (shard) or dot radius (spark). */
@@ -143,7 +144,7 @@ export function currentWorld(): World {
   return document.documentElement.classList.contains('dark') ? 'duelist' : 'wanderer'
 }
 
-function token(name: string, fallback: string): string {
+export function token(name: string, fallback: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
 }
 
@@ -168,7 +169,7 @@ function duelistPalette(): DuelistPalette {
   }
 }
 
-function random(min: number, max: number): number {
+export function random(min: number, max: number): number {
   return min + Math.random() * (max - min)
 }
 
@@ -178,7 +179,7 @@ function heading(speedMin: number, speedMax: number): Pick<Particle, 'vx' | 'vy'
   return { vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, angle }
 }
 
-function particle(
+export function particle(
   shape: Shape,
   x: number,
   y: number,
@@ -244,6 +245,34 @@ function converge(
   })
 }
 
+/** `fx-power-up` gathers from this radius over this life, then bursts this long after it starts. */
+const POWER_GATHER_RADIUS = 70
+const POWER_GATHER_LIFE = 300
+const POWER_BURST_DELAY = 300
+/** The power-up's second ring starts this much after the first. */
+const POWER_RING_GAP = 60
+
+/** One of the power-up's two bursting rings: starts `gap` ms after the burst and grows by `grow` px. */
+function powerRing(
+  x: number,
+  y: number,
+  colour: string,
+  hold: number,
+  grow: number,
+  gap: number,
+  lw: number,
+): Particle {
+  return particle('ring', x, y, colour, hold, {
+    size: 8,
+    grow,
+    life: 340,
+    lw,
+    age: -(POWER_BURST_DELAY + gap),
+    glow: hold === 0 ? colour : undefined,
+    angle: random(-0.2, 0.2),
+  })
+}
+
 function wandererSpawn(
   kind: EffectKind,
   palette: WandererPalette,
@@ -304,6 +333,12 @@ function wandererSpawn(
   } else if (kind === 'theme') {
     add(12, () => puff(palette.dust))
     add(8, () => stroke(palette.accent, 0.2, 0.4))
+  } else if (kind === 'fx-power-up') {
+    // Dust and ink gather onto the control, then burst with two rings.
+    add(14, () => converge('stroke', x, y, palette.dust, hold, POWER_GATHER_RADIUS, POWER_GATHER_LIFE))
+    add(16, () => stroke(palette.accent, 0.3, 0.55, { age: -POWER_BURST_DELAY }))
+    particles.push(powerRing(x, y, palette.accent, hold, 50, 0, 3))
+    particles.push(powerRing(x, y, palette.ink, hold, 110, POWER_RING_GAP, 3))
   } else {
     add(6, () => puff(palette.dust))
     add(4, () => stroke(palette.accent, 0.15, 0.25))
@@ -390,6 +425,19 @@ function duelistSpawn(kind: EffectKind, palette: DuelistPalette, x: number, y: n
     )
     add(10, () => shard(palette.accent, 0.2, 0.4))
     add(6, () => spark())
+  } else if (kind === 'fx-power-up') {
+    // Cyan shards gather onto the control, then burst with two rings and a window-wide scan line.
+    add(14, () => converge('shard', x, y, palette.accent, hold, POWER_GATHER_RADIUS, POWER_GATHER_LIFE))
+    add(16, () => shard(palette.accent, 0.3, 0.55, { age: -POWER_BURST_DELAY }))
+    particles.push(powerRing(x, y, palette.accent, hold, 50, 0, 2))
+    particles.push(powerRing(x, y, palette.trim, hold, 110, POWER_RING_GAP, 2))
+    particles.push(
+      particle('scan', window.innerWidth / 2, y, palette.accent, hold, {
+        life: 260,
+        size: window.innerWidth,
+        age: -POWER_BURST_DELAY,
+      }),
+    )
   } else {
     add(8, () => shard(palette.accent, 0.15, 0.3))
     add(6, () => spark())
@@ -444,15 +492,17 @@ export function spawnScaled(
   let remaining = numbers.count * strength
   for (let first = true; remaining > 0.001; first = false, remaining -= 1) {
     const batch = spawn(kind, world, x, y)
-    const body = batch.filter((particle) => particle.shape !== 'text')
-    if (first) out.push(...batch.filter((particle) => particle.shape === 'text'))
+    // Lettering, rings and delayed scan lines are drawn once however many batches the level asks for.
+    const once = (particle: Particle) =>
+      particle.shape === 'text' || particle.shape === 'ring' || (particle.shape === 'scan' && particle.age < 0)
+    const body = batch.filter((particle) => !once(particle))
+    if (first) out.push(...batch.filter(once))
     out.push(...(remaining >= 1 ? body : evenly(body, Math.round(body.length * remaining))))
   }
 
   const size = numbers.size * (0.6 + 0.4 * strength)
   const life = numbers.life * (0.7 + 0.3 * strength)
   const letter = numbers.letter * (0.6 + 0.4 * strength)
-  const keepsShape = kind === 'run-charge'
   for (const particle of out) {
     if (particle.shape === 'text') {
       particle.size = letter
@@ -460,7 +510,8 @@ export function spawnScaled(
     } else {
       particle.size *= size
     }
-    if (keepsShape) continue
+    // The charge and the power-up's gatherers (no start delay) must land on the target at the end of their life.
+    if (kind === 'run-charge' || (kind === 'fx-power-up' && particle.age === 0)) continue
     particle.life = Math.min(particle.life * life, Math.max(particle.life, level === 'anime' ? Infinity : LIFE_CEILING))
     particle.vx *= numbers.speed
     particle.vy *= numbers.speed

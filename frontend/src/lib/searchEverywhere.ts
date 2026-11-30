@@ -8,6 +8,7 @@ import type { Project } from '@/types/project'
 export type GlobalSearchActionId =
   | 'toggle-theme'
   | 'toggle-anime-effects'
+  | 'toggle-anime-sound'
   | 'open-shortcuts'
   | 'new-project'
   | 'import-postman'
@@ -60,8 +61,15 @@ export const BASE_ACTIONS: GlobalSearchAction[] = [
  *  when the device allows motion. */
 export const ANIME_EFFECTS_ACTION: GlobalSearchAction = {
   id: 'toggle-anime-effects',
-  label: 'Toggle anime effects',
-  keywords: ['sakuga', 'animation', 'vfx'],
+  label: 'Anime effects: next level',
+  keywords: ['sakuga', 'animation', 'vfx', 'toggle anime effects', 'level'],
+}
+
+/** The anime sound switch. Listed with the effects command; sound is independent of reduced motion. */
+export const ANIME_SOUND_ACTION: GlobalSearchAction = {
+  id: 'toggle-anime-sound',
+  label: 'Toggle anime sound',
+  keywords: ['sakuga', 'audio', 'volume', 'mute'],
 }
 
 /** Tailwind class that marks the first result row as selected while the list doesn't have focus.

@@ -49,9 +49,9 @@ describe('TopBar Preview tabs', () => {
     expect(item).toHaveAttribute('aria-checked', 'true')
     expect(item).toHaveAttribute('title', PREVIEW_TABS_TOOLTIP)
 
-    // Right after the Anime effects block: the two items are neighbours in the menu's item order.
+    // Right after the Anime effects block (its last item is the Sound switch): neighbours in the menu's item order.
     const itemRoles = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]'))
-    const animeItem = screen.getByRole('menuitemcheckbox', { name: /anime effects/i })
+    const animeItem = screen.getByRole('menuitemcheckbox', { name: /anime sound/i })
     expect(itemRoles.indexOf(item)).toBe(itemRoles.indexOf(animeItem) + 1)
   })
 

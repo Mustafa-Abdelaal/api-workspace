@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { spawn, type Particle, type World } from './kinds'
+import { spawn, spawnScaled, type Particle, type World } from './kinds'
 
 /** Fake token values per world: distinct rgb() strings, so a recorded colour names its world. */
 const TOKENS: Record<World, Record<string, string>> = {
@@ -80,6 +80,37 @@ describe('sakuga effect kinds', () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     document.documentElement.classList.remove('dark')
+  })
+
+  it.each(WORLDS)('fx-power-up in %s gathers onto the target, then bursts 300 ms later with two rings', (world) => {
+    setWorld(world)
+    const particles = spawn('fx-power-up', world, 100, 100)
+    const gather = particles.filter((p) => p.age === 0)
+    const delayed = particles.filter((p) => p.age < 0)
+
+    expect(gather).toHaveLength(14)
+    // A gatherer lands exactly on the target at the end of its life.
+    for (const p of gather) {
+      expect(p.x0 + p.vx * p.life).toBeCloseTo(100, 5)
+      expect(p.y0 + p.vy * p.life).toBeCloseTo(100, 5)
+    }
+    expect(delayed.filter((p) => p.shape === 'ring').map((p) => p.age)).toEqual([-300, -360])
+    expect(delayed.filter((p) => p.shape === (world === 'wanderer' ? 'stroke' : 'shard'))).toHaveLength(16)
+    expect(delayed.some((p) => p.shape === 'scan')).toBe(world === 'duelist')
+  })
+
+  it.each(WORLDS)('fx-power-up scaled up in %s keeps two rings and its gatherers still land on the target', (world) => {
+    setWorld(world)
+    for (const level of ['bold', 'anime'] as const) {
+      const particles = spawnScaled('fx-power-up', world, 100, 100, level, 1)
+      expect(particles.filter((p) => p.shape === 'ring')).toHaveLength(2)
+      const gather = particles.filter((p) => p.age === 0)
+      expect(gather.length).toBeGreaterThanOrEqual(14)
+      for (const p of gather) {
+        expect(p.x0 + p.vx * p.life).toBeCloseTo(100, 5)
+        expect(p.y0 + p.vy * p.life).toBeCloseTo(100, 5)
+      }
+    }
   })
 
   it.each(PAIRS)('%s in %s spawns at most 30 particles, each living at most 400 ms', (kind, world) => {

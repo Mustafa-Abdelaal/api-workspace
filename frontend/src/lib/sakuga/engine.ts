@@ -3,7 +3,8 @@
  * finktheartist, MIT licensed — see ./LICENSE.
  */
 
-import { currentWorld, spawnScaled, type EffectKind, type Particle } from './kinds'
+import { boostActions, boostParticles, resetBoost, type BoostActions, type TargetSize } from './boost'
+import { currentWorld, particle, spawnScaled, type EffectKind, type Particle } from './kinds'
 import type { Level } from './registry'
 
 export type { EffectKind } from './kinds'
@@ -379,6 +380,8 @@ function draw(): void {
   ctx.save()
   ctx.clearRect(0, 0, window.innerWidth, window.innerHeight)
   for (const particle of particles) {
+    // A negative age is a start delay: the particle waits unseen until its age reaches 0.
+    if (particle.age < 0) continue
     const { x, y, t, progress } = place(particle)
     const { colour, size, shape } = particle
     const heading = Math.atan2(particle.vy, particle.vx)
@@ -513,6 +516,36 @@ export interface StartParams {
   level?: Level
   /** Tune strength, 0–1.5. */
   strength?: number
+  /** The target element's size, for the frames and brackets a level adds. */
+  size?: TargetSize
+}
+
+/** The freeze frame: slow motion with letterbox bars, one at a time, for `ms`. */
+let freezing = false
+const FREEZE_SCALE = 0.05
+
+function freezeFrame(ms: number): void {
+  if (freezing) return
+  freezing = true
+  setTimeScale(FREEZE_SCALE)
+  emit([particle('letterbox', 0, 0, '#000', 0, { life: ms })])
+  setTimeout(() => {
+    freezing = false
+    setTimeScale(1)
+  }, ms)
+}
+
+/** Runs the window-wide extras (screen shake, impact frame, chromatic split, freeze frame). */
+function runBoostActions(actions: BoostActions): void {
+  const hit = () => {
+    if (actions.shakeAmp) shakeScreen(actions.shakeAmp)
+    if (actions.impact) impactFrame()
+    if (actions.chroma) chromaSplit()
+  }
+  // A delayed burst (the power-up) hits when it bursts; the freeze frame starts at once.
+  if (actions.delay) setTimeout(hit, actions.delay)
+  else hit()
+  if (actions.freeze) freezeFrame(actions.freeze)
 }
 
 /** Adds one effect at viewport point (x, y), mounting the canvas and the loop only if needed. */
@@ -522,7 +555,14 @@ export function start(kind: EffectKind, x: number, y: number, params: StartParam
   element.width = Math.round(window.innerWidth * dpr)
   element.height = Math.round(window.innerHeight * dpr)
   if (context) context.setTransform(dpr, 0, 0, dpr, 0, 0)
-  emit(spawnScaled(kind, currentWorld(), x, y, params.level, params.strength))
+  const world = currentWorld()
+  const level = params.level ?? 'subtle'
+  const strength = params.strength ?? 1
+  emit(spawnScaled(kind, world, x, y, level, strength))
+  // Subtle is the identity: only Bold and up add the level's extras.
+  if (level === 'subtle') return
+  emit(boostParticles(kind, world, x, y, params.size, level, strength))
+  runBoostActions(boostActions(kind, world, level, strength))
 }
 
 /**
@@ -669,6 +709,8 @@ export function teardown(): void {
   timeScale = 1
   flashTimes = []
   lastImpact = -Infinity
+  freezing = false
+  resetBoost()
   lastFrame = undefined
   canvas?.remove()
   canvas = null

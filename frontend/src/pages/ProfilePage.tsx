@@ -14,6 +14,7 @@ import { useGuardedLogout } from '@/hooks/useGuardedLogout'
 import { ApiError } from '@/lib/api'
 import { ShortcutsDialog } from '@/components/ShortcutsDialog'
 import { AnimeEffectsToggle } from '@/components/AnimeEffectsToggle'
+import { AnimeEffectsSettings } from '@/components/AnimeEffectsSettings'
 import { copyToClipboard } from '@/lib/clipboard'
 
 export function ProfilePage() {
@@ -268,6 +269,9 @@ export function ProfilePage() {
               </ul>
             )}
           </section>
+
+          {/* Anime effects */}
+          <AnimeEffectsSettings />
 
           {/* Access Token */}
           <section className="rounded-lg border border-border bg-muted/10 p-4">

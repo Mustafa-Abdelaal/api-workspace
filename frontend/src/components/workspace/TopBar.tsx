@@ -2,13 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, PanelTop, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User } from 'lucide-react'
+import { BookOpen, Braces, ChevronDown, Download, Keyboard, Lock, LogOut, Moon, PanelTop, Plus, RefreshCw, ShieldCheck, Sparkles, Sun, Terminal, Upload, User, Volume2 } from 'lucide-react'
 import { BoltDartIcon } from '@/components/auth/BoltDartIcon'
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuGroupLabel,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/utils'
@@ -39,6 +43,8 @@ import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
 import { stopEffects } from '@/lib/sakuga'
+import { ANIME_LEVELS, ANIME_LEVEL_LABELS, type AnimeLevel } from '@/lib/sakuga/setting'
+import { usePowerUpEffect } from '@/lib/sakuga/usePowerUpEffect'
 import { useThemeEffect } from '@/lib/sakuga/useThemeEffect'
 import { useOpenedOnce } from '@/hooks/useOpenedOnce'
 import { useRetryableLazy } from '@/hooks/useRetryableLazy'
@@ -59,8 +65,10 @@ export function TopBar() {
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
-  const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
+  const animeLevel = useUIStore((s) => s.animeLevel)
+  const setAnimeLevel = useUIStore((s) => s.setAnimeLevel)
+  const animeSound = useUIStore((s) => s.animeSound)
+  const setAnimeSound = useUIStore((s) => s.setAnimeSound)
   const previewTabs = useUIStore((s) => s.previewTabs)
   const setPreviewTabs = useUIStore((s) => s.setPreviewTabs)
 
@@ -81,6 +89,7 @@ export function TopBar() {
   // screen after the menu closes; one mount here covers the menu item, the palette and the shortcut.
   const accountTriggerRef = useRef<HTMLButtonElement>(null)
   useThemeEffect(accountTriggerRef)
+  usePowerUpEffect(accountTriggerRef)
 
   const { data: environments = [], isSuccess: environmentsLoaded, refetch: refetchEnvironments } = useEnvironmentList(selectedProjectId)
   const activateEnvironment = useActivateEnvironment(selectedProjectId ?? '')
@@ -534,21 +543,43 @@ export function TopBar() {
                     and the wrapper's title says why; the sr-only span gives it to assistive tech. */}
                 <div title={animeEffectsDescription}>
                   <span id="anime-effects-description" className="sr-only">{animeEffectsDescription}</span>
-                  <DropdownMenuCheckboxItem
-                    aria-describedby="anime-effects-description"
-                    checked={animeEffects && !prefersReducedMotion}
-                    disabled={prefersReducedMotion}
-                    label="Anime effects"
-                    className="text-xs gap-2"
-                    onCheckedChange={(on) => {
-                      setAnimeEffects(on)
-                      if (!on) stopEffects()
-                    }}>
-                    <Sparkles size={12} className="shrink-0" />
-                    Anime effects
-                    <span className="rounded-sm border border-border px-1 text-[9px] font-medium uppercase leading-3 text-muted-foreground">Beta</span>
-                  </DropdownMenuCheckboxItem>
+                  <DropdownMenuGroup>
+                    <DropdownMenuGroupLabel className="flex items-center gap-1.5">
+                      <Sparkles size={12} className="shrink-0" />
+                      Anime effects
+                      <span className="rounded-sm border border-border px-1 text-[9px] font-medium uppercase leading-3 text-muted-foreground">Beta</span>
+                    </DropdownMenuGroupLabel>
+                    <DropdownMenuRadioGroup
+                      value={animeLevel}
+                      onValueChange={(next) => {
+                        setAnimeLevel(next as AnimeLevel)
+                        if (next === 'off') stopEffects()
+                      }}>
+                      {ANIME_LEVELS.map((level) => (
+                        <DropdownMenuRadioItem
+                          key={level}
+                          value={level}
+                          disabled={prefersReducedMotion}
+                          aria-describedby="anime-effects-description">
+                          {ANIME_LEVEL_LABELS[level]}
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuGroup>
                 </div>
+                <span id="anime-sound-description" className="sr-only">
+                  Soft sounds on the effects. Off by default; plays even when your device is set to reduce motion.
+                </span>
+                <DropdownMenuCheckboxItem
+                  checked={animeSound}
+                  label="Anime sound"
+                  className="text-xs gap-2"
+                  title="Soft sounds on the effects. Off by default; plays even when your device is set to reduce motion."
+                  aria-describedby="anime-sound-description"
+                  onCheckedChange={setAnimeSound}>
+                  <Volume2 size={12} className="shrink-0" />
+                  Anime sound
+                </DropdownMenuCheckboxItem>
                 <DropdownMenuCheckboxItem
                   checked={previewTabs}
                   label="Preview tabs"

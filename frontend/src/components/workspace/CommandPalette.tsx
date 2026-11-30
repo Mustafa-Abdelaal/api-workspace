@@ -21,6 +21,7 @@ import { activeLoginOf, areaMenuLabel } from '@/lib/authAreas'
 import { ActionIcon, GlobalSearchResults, SearchResultRow } from '@/features/endpoints/components/GlobalSearchResults'
 import {
   ANIME_EFFECTS_ACTION,
+  ANIME_SOUND_ACTION,
   BASE_ACTIONS,
   PRESELECT_FIRST_ROW,
   handleResultListKeyDown,
@@ -30,6 +31,7 @@ import {
 } from '@/lib/searchEverywhere'
 import { fuzzyScore } from '@/lib/fuzzyMatch'
 import { stopEffects } from '@/lib/sakuga'
+import { ANIME_LEVEL_LABELS, nextAnimeLevel } from '@/lib/sakuga/setting'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
 import { ApiError } from '@/lib/api'
@@ -75,8 +77,10 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
-  const animeEffects = useUIStore((s) => s.animeLevel !== 'off')
-  const setAnimeEffects = useUIStore((s) => s.setAnimeEffects)
+  const animeLevel = useUIStore((s) => s.animeLevel)
+  const setAnimeLevel = useUIStore((s) => s.setAnimeLevel)
+  const animeSound = useUIStore((s) => s.animeSound)
+  const setAnimeSound = useUIStore((s) => s.setAnimeSound)
   const prefersReducedMotion = usePrefersReducedMotion()
   const selectedProjectId = useUIStore((s) => s.selectedProjectId)
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
@@ -166,11 +170,17 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
           { id: 'export-postman' as const, label: 'Export to Postman', detail: selectedProject.name },
         ]
       : []),
-    // Listed right after Toggle theme, and only when it would do something: under reduced
-    // motion nothing plays, so the command is left out rather than toggling into silence.
+    // Listed right after Toggle theme. The level command is left out under reduced motion
+    // (nothing would play); the sound command stays, because sound plays under reduced motion.
     ...BASE_ACTIONS.flatMap((a) =>
-      a.id === 'toggle-theme' && !prefersReducedMotion
-        ? [a, { ...ANIME_EFFECTS_ACTION, detail: animeEffects ? 'On' : 'Off' }]
+      a.id === 'toggle-theme'
+        ? [
+            a,
+            ...(prefersReducedMotion
+              ? []
+              : [{ ...ANIME_EFFECTS_ACTION, detail: ANIME_LEVEL_LABELS[animeLevel] }]),
+            { ...ANIME_SOUND_ACTION, detail: animeSound ? 'On' : 'Off' },
+          ]
         : [a],
     ),
     ...(onLogout ? [{ id: 'log-out' as const, label: 'Log out', keywords: ['sign out', 'logout'] }] : []),
@@ -270,10 +280,11 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     }
     if (actionId === 'toggle-theme') toggleTheme()
     else if (actionId === 'toggle-anime-effects') {
-      const on = !animeEffects
-      setAnimeEffects(on)
-      if (!on) stopEffects()
+      const next = nextAnimeLevel(animeLevel)
+      setAnimeLevel(next)
+      if (next === 'off') stopEffects()
     }
+    else if (actionId === 'toggle-anime-sound') setAnimeSound(!animeSound)
     else if (actionId === 'reopen-closed-tab') reopenClosedTab()
     else if (actionId === 'open-shortcuts') triggerShortcutsDialog()
     else if (actionId === 'copy-link') {

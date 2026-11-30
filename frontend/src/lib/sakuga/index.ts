@@ -86,18 +86,17 @@ export async function playEffect(
   if (!target) return
   const element = target instanceof Element ? target : null
   if (element && !element.isConnected) return
-  const point = element
-    ? (() => {
-        const rect = element.getBoundingClientRect()
-        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-      })()
+  const box = element?.getBoundingClientRect()
+  const point = box
+    ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     : (target as { x: number; y: number })
+  const size = box ? { w: box.width, h: box.height } : undefined
   enginePromise ??= import('./engine')
   const engine = await enginePromise.catch(() => null)
   if (!engine) return
   if (useUIStore.getState().animeLevel === 'off') return
   engineModule = engine
   lastPlayed.set(kind, now)
-  engine.start(kind, point.x, point.y, { level: animeLevel, strength })
+  engine.start(kind, point.x, point.y, { level: animeLevel, strength, size })
   if (spec.shakeTarget && element) engine.shake(element)
 }

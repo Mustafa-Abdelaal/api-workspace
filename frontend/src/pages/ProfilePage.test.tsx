@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { Route, Routes } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { ProfilePage } from './ProfilePage'
 import { server } from '@/test/server'
 import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { stopEffects } from '@/lib/sakuga'
 
@@ -189,6 +189,104 @@ describe('ProfilePage', () => {
     expect(useUIStore.getState().animeLevel).toBe('off')
     expect(stopEffects).toHaveBeenCalledTimes(1)
     useUIStore.setState({ animeLevel: 'off' })
+  })
+
+  describe('Anime effects section', () => {
+    beforeEach(() => {
+      resetUIStore()
+      vi.mocked(stopEffects).mockClear()
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('shows the level picker with Off picked, the Sound switch and the volume', () => {
+      renderProfilePage()
+      const group = screen.getByRole('radiogroup', { name: 'Anime effects level' })
+      const radios = within(group).getAllByRole('radio')
+      // Native radios: each level's name is its wrapping label's text.
+      expect(radios.map((r) => r.closest('label')?.textContent)).toEqual(['Off', 'Subtle', 'Bold', 'Go crazy', 'Anime opening'])
+      expect(within(group).getByRole('radio', { name: 'Off' })).toBeChecked()
+      expect(screen.getByRole('checkbox', { name: 'Sound' })).not.toBeChecked()
+      expect(screen.getByRole('slider', { name: 'Volume' })).toHaveValue('25')
+    })
+
+    it.each([
+      ['Subtle', 'subtle'],
+      ['Bold', 'bold'],
+      ['Go crazy', 'crazy'],
+      ['Anime opening', 'anime'],
+    ])('picking %s stores it', async (label, level) => {
+      const user = userEvent.setup()
+      renderProfilePage()
+
+      await user.click(screen.getByRole('radio', { name: label }))
+
+      expect(useUIStore.getState().animeLevel).toBe(level)
+      expect(localStorage.getItem('animeEffects')).toBe(level)
+      expect(screen.getByRole('radio', { name: label })).toBeChecked()
+    })
+
+    it('the arrow keys move the level, because the picker is made of native radio buttons', async () => {
+      const user = userEvent.setup()
+      renderProfilePage()
+
+      await user.click(screen.getByRole('radio', { name: 'Off' }))
+      await user.keyboard('{ArrowRight}')
+
+      expect(useUIStore.getState().animeLevel).toBe('subtle')
+    })
+
+    it('picking Off stops effects', async () => {
+      useUIStore.setState({ animeLevel: 'crazy' })
+      const user = userEvent.setup()
+      renderProfilePage()
+
+      await user.click(screen.getByRole('radio', { name: 'Off' }))
+
+      expect(useUIStore.getState().animeLevel).toBe('off')
+      expect(stopEffects).toHaveBeenCalledTimes(1)
+    })
+
+    it('the Sound switch and the volume are stored; the volume is locked while Sound is off', async () => {
+      const user = userEvent.setup()
+      renderProfilePage()
+      const volume = screen.getByRole('slider', { name: 'Volume' })
+      expect(volume).toBeDisabled()
+
+      await user.click(screen.getByRole('checkbox', { name: 'Sound' }))
+      expect(useUIStore.getState().animeSound).toBe(true)
+      expect(localStorage.getItem('animeSound')).toBe('on')
+
+      expect(volume).toBeEnabled()
+      fireEvent.change(volume, { target: { value: '60' } })
+      expect(useUIStore.getState().animeVolume).toBe(60)
+      expect(localStorage.getItem('animeSoundVolume')).toBe('60')
+    })
+
+    it('under reduced motion the picker is disabled and says why, and the Sound switch still works', async () => {
+      vi.stubGlobal(
+        'matchMedia',
+        vi.fn().mockReturnValue({
+          matches: true,
+          media: '',
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+        }),
+      )
+      const user = userEvent.setup()
+      renderProfilePage()
+
+      for (const radio of screen.getAllByRole('radio')) expect(radio).toBeDisabled()
+      expect(screen.getByRole('radiogroup', { name: 'Anime effects level' })).toHaveAccessibleDescription(
+        'Unavailable: your device is set to reduce motion.',
+      )
+      await user.click(screen.getByRole('checkbox', { name: 'Sound' }))
+      expect(useUIStore.getState().animeSound).toBe(true)
+    })
   })
 
   it('opens the keyboard shortcuts dialog from the header', async () => {

@@ -42,44 +42,58 @@ describe('CommandPalette Anime effects', () => {
     vi.unstubAllGlobals()
   })
 
-  it('Toggle anime effects turns the setting on and closes', async () => {
+  it('Anime effects: next level steps Off, Subtle, Bold, Go crazy, Anime opening and back to Off', async () => {
     const user = userEvent.setup()
     const { onOpenChange } = renderPalette()
-    await typeAnime(user)
+    const seen: string[] = [useUIStore.getState().animeLevel]
+    for (let i = 0; i < 5; i++) {
+      await typeAnime(user)
+      await user.click(await screen.findByRole('button', { name: /anime effects: next level/i }))
+      seen.push(useUIStore.getState().animeLevel)
+      await user.clear(screen.getByRole('textbox', { name: /search everywhere/i }))
+    }
 
-    await user.click(await screen.findByRole('button', { name: /toggle anime effects/i }))
-
-    expect(useUIStore.getState().animeLevel).toBe('subtle')
-    expect(localStorage.getItem('animeEffects')).toBe('subtle')
-    expect(stopEffects).not.toHaveBeenCalled()
+    expect(seen).toEqual(['off', 'subtle', 'bold', 'crazy', 'anime', 'off'])
+    expect(localStorage.getItem('animeEffects')).toBe('off')
     expect(onOpenChange).toHaveBeenCalledWith(false)
-  })
-
-  it('turning it off stops effects', async () => {
-    const user = userEvent.setup()
-    useUIStore.setState({ animeLevel: 'subtle' })
-    renderPalette()
-    await typeAnime(user)
-
-    const row = await screen.findByRole('button', { name: /toggle anime effects/i })
-    // The palette has no tick, so the row says in words whether the setting is on.
-    expect(row).toHaveTextContent('On')
-
-    await user.click(row)
-    expect(useUIStore.getState().animeLevel).toBe('off')
+    // Only the step back to Off stops effects.
     expect(stopEffects).toHaveBeenCalledTimes(1)
   })
 
-  it('is listed only without reduced motion', async () => {
+  it('the next-level row says which level is on now', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ animeLevel: 'crazy' })
+    renderPalette()
+    await typeAnime(user)
+
+    expect(await screen.findByRole('button', { name: /anime effects: next level/i })).toHaveTextContent('Go crazy')
+  })
+
+  it('Toggle anime sound flips the Sound switch and closes', async () => {
+    const user = userEvent.setup()
+    const { onOpenChange } = renderPalette()
+    await typeAnime(user)
+    const row = await screen.findByRole('button', { name: /toggle anime sound/i })
+    expect(row).toHaveTextContent('Off')
+
+    await user.click(row)
+
+    expect(useUIStore.getState().animeSound).toBe(true)
+    expect(localStorage.getItem('animeSound')).toBe('on')
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('under reduced motion the level command is left out and the sound command stays', async () => {
     const user = userEvent.setup()
     const first = renderPalette()
     await typeAnime(user)
-    expect(await screen.findByRole('button', { name: /toggle anime effects/i })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /anime effects: next level/i })).toBeInTheDocument()
     first.unmount()
 
     vi.stubGlobal('matchMedia', vi.fn().mockReturnValue(REDUCED_MOTION_QUERY))
     renderPalette()
     await typeAnime(user)
-    expect(screen.queryByRole('button', { name: /toggle anime effects/i })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /toggle anime sound/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /anime effects: next level/i })).not.toBeInTheDocument()
   })
 })

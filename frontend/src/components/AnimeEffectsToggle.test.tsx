@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { AnimeEffectsToggle } from './AnimeEffectsToggle'
 import { playEffect, stopEffects } from '@/lib/sakuga'
-import { useUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 
 vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 
@@ -12,8 +12,7 @@ const REDUCED_MOTION_TOOLTIP = 'Unavailable: your device is set to reduce motion
 
 describe('AnimeEffectsToggle', () => {
   beforeEach(() => {
-    useUIStore.setState({ animeLevel: 'off' })
-    localStorage.clear()
+    resetUIStore()
     vi.mocked(stopEffects).mockClear()
     vi.mocked(playEffect).mockClear()
   })
@@ -75,6 +74,30 @@ describe('AnimeEffectsToggle', () => {
     fireEvent.click(button)
     expect(useUIStore.getState().animeLevel).toBe('subtle')
     expect(stopEffects).not.toHaveBeenCalled()
+  })
+
+  it('turns back on at the last level used, not always Subtle', async () => {
+    const user = userEvent.setup()
+    render(<AnimeEffectsToggle />)
+    const button = screen.getByRole('button', { name: 'Anime effects' })
+    act(() => useUIStore.getState().setAnimeLevel('crazy'))
+
+    await user.click(button)
+    expect(useUIStore.getState().animeLevel).toBe('off')
+    await user.click(button)
+    expect(useUIStore.getState().animeLevel).toBe('crazy')
+    expect(localStorage.getItem('animeEffects')).toBe('crazy')
+  })
+
+  it('asks for the power-up effect at the button when the level leaves Off', async () => {
+    const user = userEvent.setup()
+    render(<AnimeEffectsToggle />)
+    expect(playEffect).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Anime effects' }))
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(screen.getByRole('button', { name: 'Anime effects' }), 'fx-power-up')
   })
 
   it('plays the theme effect when the theme changes, not on mount', () => {

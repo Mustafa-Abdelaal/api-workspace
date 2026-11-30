@@ -42,18 +42,47 @@ export interface PlayOptions extends EffectOptions {
   force?: boolean
 }
 
-/** The lowest level each extra turns on at (`{ ring: 'bold' }` = "rings from Bold"). */
+/**
+ * The extras a level adds on top of an effect, as data (the demo's `c.boost({...})`): each key
+ * is the lowest level it turns on at (`{ ring: 'bold' }` = "a ring from Bold"). The Anime
+ * opening ones (`art`, `sweep`, `title`, `freeze`) play only at that level, on rare big moments.
+ */
 export interface BoostSpec {
   ring?: Level
+  /** Radius a ring gains (px, before the level's size multiplier). */
+  ringGrow?: number
   frame?: Level
   brackets?: Level
   speed?: Level
+  /** Outer radius of the speed lines (px). */
+  speedR?: number
   flash?: Level
+  /** Ink splash (Wanderer) / shard burst (Duelist). */
+  splash?: Level
+  /** One inversion of the whole window. */
+  impact?: Level
+  /** Red and cyan edges on the whole window (Duelist only). */
+  chroma?: Level
+  /** Screen shake from this level; `shakeK` scales the level's amplitude. */
   shake?: Level
+  shakeK?: number
+  /** Lettering `text` from this level. */
   letter?: Level
-  art?: Level
-  title?: Level
-  freeze?: Level
+  text?: string
+  /** The extras take the danger red instead of the accent. */
+  danger?: boolean
+  /** Full-frame art and long sweeps (Anime opening only). */
+  art?: boolean
+  sweep?: boolean
+  /** Title card: the Japanese title and its English subtitle (Anime opening only). */
+  title?: readonly [string, string]
+  /** Freeze frame length in ms (Anime opening only). */
+  freeze?: number
+  /**
+   * ms the level extras wait, so they land with a delayed burst (the power-up's gather, then
+   * burst). The Anime opening art, title card and freeze frame still start at once.
+   */
+  delay?: number
 }
 
 export interface EffectSpec {
@@ -81,19 +110,46 @@ function row(
 }
 
 /**
- * The nine `subtle` rows are the shipped effects. Per-level boost data is added with the slice
- * that lights each level up; `sync-conflict` is parked (no caller until a sync conflict exists).
+ * The nine `subtle` rows are the shipped effects, with their per-level `boost` data (and the
+ * power-up's); the other rows get theirs with the slice that wires them. `sync-conflict` is
+ * parked (no caller until a sync conflict exists).
  */
 export const EFFECTS = {
-  'send-ok': row('subtle', 'often', true, false),
-  'send-fail': row('subtle', 'often', true, false, { shakeTarget: true }),
-  save: row('subtle', 'often', true, false),
-  'run-charge': row('subtle', 'often', true, false),
-  'run-pass': row('subtle', 'rare', true, true),
-  'run-fail': row('subtle', 'rare', true, true, { shakeTarget: true }),
-  toast: row('subtle', 'often', true, false),
-  tick: row('subtle', 'constant', true, false),
-  theme: row('subtle', 'rare', true, true),
+  'send-ok': row('subtle', 'often', true, false, {
+    boost: { ring: 'bold', frame: 'bold', speed: 'crazy', flash: 'crazy', letter: 'crazy', text: 'シュッ!' },
+  }),
+  'send-fail': row('subtle', 'often', true, false, {
+    shakeTarget: true,
+    boost: {
+      danger: true, ring: 'bold', frame: 'bold', shake: 'bold', speed: 'crazy', impact: 'crazy',
+      chroma: 'crazy', splash: 'crazy', letter: 'crazy', text: 'ガッ!',
+    },
+  }),
+  save: row('subtle', 'often', true, false, {
+    boost: { ring: 'bold', frame: 'bold', speed: 'crazy', letter: 'crazy', text: 'ピッ!' },
+  }),
+  'run-charge': row('subtle', 'often', true, false, { boost: { brackets: 'bold', ring: 'crazy', ringGrow: 20 } }),
+  'run-pass': row('subtle', 'rare', true, true, {
+    boost: {
+      ring: 'bold', frame: 'bold', speed: 'bold', flash: 'crazy', splash: 'crazy', impact: 'crazy',
+      art: true, sweep: true, title: ['勝利', 'VICTORY'], freeze: 520,
+    },
+  }),
+  'run-fail': row('subtle', 'rare', true, true, {
+    shakeTarget: true,
+    boost: {
+      danger: true, ring: 'bold', frame: 'bold', shake: 'bold', speed: 'bold', impact: 'crazy',
+      chroma: 'crazy', splash: 'crazy', art: true, title: ['敗北', 'DEFEAT'], freeze: 600,
+    },
+  }),
+  toast: row('subtle', 'often', true, false, { boost: { frame: 'bold', ring: 'crazy', ringGrow: 24 } }),
+  tick: row('subtle', 'constant', true, false, { boost: { ring: 'bold', ringGrow: 16, frame: 'crazy' } }),
+  theme: row('subtle', 'rare', true, true, {
+    boost: {
+      ring: 'bold', ringGrow: 60, flash: 'crazy', speed: 'crazy', impact: 'crazy',
+      art: true, title: ['新世界', 'A NEW WORLD'],
+    },
+  }),
   'tab-switch': row('bold', 'often', true, false),
   'tab-open': row('bold', 'often', true, false),
   'tab-close': row('bold', 'often', true, false),
@@ -123,7 +179,12 @@ export const EFFECTS = {
   'menu-toggle': row('bold', 'often', true, false),
   'dialog-open': row('bold', 'often', true, false),
   'dialog-close': row('bold', 'often', true, false),
-  'fx-power-up': row('bold', 'rare', true, true),
+  'fx-power-up': row('bold', 'rare', true, true, {
+    boost: {
+      flash: 'bold', letter: 'bold', text: 'ゴゴゴ!', speed: 'crazy', speedR: 160,
+      impact: 'crazy', art: true, title: ['覚醒', 'AWAKENING'], delay: 300,
+    },
+  }),
   'scroll-bump': row('bold', 'rare', false, false),
   'run-start': row('bold', 'often', true, false),
   'env-switch': row('bold', 'rare', true, true),
