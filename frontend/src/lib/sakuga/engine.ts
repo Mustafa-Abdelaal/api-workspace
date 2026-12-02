@@ -9,6 +9,7 @@ import { workspaceSpawn, isWorkspaceKind } from './effects/workspace'
 import { editorSpawn, isEditorKind } from './effects/editors'
 import { chromeSpawn, isChromeKind } from './effects/chrome'
 import { typingSpawn, isTypingKind } from './effects/typing'
+import { workflowSpawn, isWorkflowKind } from './effects/workflows'
 import { currentWorld, particle, spawnScaled, type EffectKind, type Particle } from './kinds'
 import type { EffectOptions } from './registry'
 import type { Level } from './registry'
@@ -579,7 +580,9 @@ export function start(kind: EffectKind, x: number, y: number, params: StartParam
             ? typingSpawn(kind, x, y, scene)
             : isChromeKind(kind)
               ? chromeSpawn(kind, x, y, scene)
-              : spawnScaled(kind, world, x, y, level, strength),
+              : isWorkflowKind(kind)
+                ? workflowSpawn(kind, x, y, scene)
+                : spawnScaled(kind, world, x, y, level, strength),
   )
   // Subtle is the identity: only Bold and up add the level's extras.
   if (level === 'subtle') return

@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, screen } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { http, HttpResponse } from 'msw'
+import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { resetUIStore } from '@/lib/store'
+import { resetUIStore, useUIStore } from '@/lib/store'
 import { resetScenarioRunStore, useScenarioRunStore } from '@/stores/scenarioRunStore'
 import { mockUser, mockScenarioSuites } from '@/test/handlers'
 import { playEffect } from '@/lib/sakuga'
@@ -250,5 +252,224 @@ describe('ScenarioRunView anime effects', () => {
 
     rerender(<ScenarioRunView suite={suiteB} />)
     expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+  })
+})
+
+// The step combo and the green streak (docs/plans/SAKUGA-FX-2.md §3.2).
+describe('ScenarioRunView step combo and green streak', () => {
+  const five = {
+    ...suite,
+    steps: [1, 2, 3, 4, 5].map((i) => ({ ...suite.steps[0], id: `s${i}`, label: `Call ${i}`, assertions: null })),
+  }
+  const waiting = () => five.steps.map((s) => step(s.id, [pend(0)]))
+  /** The five steps with these answers; a step without one is still waiting. */
+  const answered = (...statuses: number[]) =>
+    five.steps.map((s, i) =>
+      step(s.id, [i < statuses.length ? thread(0, statuses[i] >= 200 && statuses[i] < 300 ? 'success' : 'error', statuses[i]) : pend(0)]),
+    )
+  const calls = (...kinds: string[]) => vi.mocked(playEffect).mock.calls.filter(([, kind]) => kinds.includes(kind))
+  const cardText = (options: unknown) => (options as { step: Element }).step.textContent
+
+  function runOnce(...statuses: number[]) {
+    setRun('running', waiting())
+    setRun('done', answered(...statuses))
+  }
+
+  function renderRunning() {
+    setRun('running', waiting())
+    return renderWithProviders(<ScenarioRunView suite={five} />)
+  }
+
+  beforeEach(() => {
+    resetUIStore()
+    useUIStore.getState().setAnimeLevel('bold')
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    resetScenarioRunStore()
+    vi.mocked(playEffect).mockClear()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.mocked(playEffect).mockClear()
+  })
+
+  it('five passing steps ask for step-combo with n = 1 to 5, each with its own step card', () => {
+    renderRunning()
+
+    setRun('running', answered(200, 200))
+    setRun('done', answered(200, 200, 200, 200, 200))
+
+    const combos = calls('step-combo')
+    expect(combos.map(([, , options]) => options?.n)).toEqual([1, 2, 3, 4, 5])
+    combos.forEach(([, , options], i) => expect(cardText(options)).toContain(`s${i + 1}`))
+    const badge = screen.getByText('STEP COMBO ×5')
+    // Aimed at the badge's live region, so the number is announced.
+    expect(combos[4][0]).toBe(badge.parentElement)
+    expect(badge.parentElement).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('a failure at step 4 breaks the combo once, on that step, and the count restarts', () => {
+    renderRunning()
+
+    setRun('done', answered(200, 200, 200, 409, 200))
+
+    const breaks = calls('step-combo-break')
+    expect(breaks).toHaveLength(1)
+    expect(cardText(breaks[0][2])).toContain('s4')
+    expect(calls('step-combo').map(([, , options]) => options?.n)).toEqual([1, 2, 3, 1])
+  })
+
+  it('a failure after a single pass breaks nothing', () => {
+    renderRunning()
+
+    setRun('done', answered(200, 500))
+
+    expect(calls('step-combo-break')).toHaveLength(0)
+    expect(screen.queryByText(/STEP COMBO/)).not.toBeInTheDocument()
+  })
+
+  it('only the first failing step of a run can break the combo', () => {
+    renderRunning()
+
+    setRun('done', answered(200, 500, 200, 200, 409))
+
+    expect(calls('step-combo').map(([, , options]) => options?.n)).toEqual([1, 1, 2])
+    expect(calls('step-combo-break')).toHaveLength(0)
+  })
+
+  it('a step with rules adds to the combo once its rules pass, and a rule failure after that one pass breaks nothing', () => {
+    const assertions = { perThread: [{ type: 'status' as const, equals: 200 }] }
+    const ruled = { ...five, steps: five.steps.slice(0, 2).map((s) => ({ ...s, assertions })) }
+    const results = (pass: boolean) => ({ perThread: [[{ pass, label: 'status eq 200' }]], batch: [] })
+    setRun('running', [step('s1', [pend(0)]), step('s2', [pend(0)])])
+    renderWithProviders(<ScenarioRunView suite={ruled as unknown as typeof five} />)
+
+    setRun('running', [step('s1', [ok(0)]), step('s2', [pend(0)])])
+    expect(calls('step-combo')).toHaveLength(0)
+
+    setRun('running', [step('s1', [ok(0)], results(true)), step('s2', [pend(0)])])
+    expect(calls('step-combo').map(([, , options]) => options?.n)).toEqual([1])
+    expect(cardText(calls('step-combo')[0][2])).toContain('s1')
+
+    setRun('done', [step('s1', [ok(0)], results(true)), step('s2', [ok(0)], results(false))])
+    expect(calls('step-combo')).toHaveLength(1)
+    expect(calls('step-combo-break')).toHaveLength(0)
+  })
+
+  it('a step with rules is judged only once its results are in', () => {
+    const ruled = { ...five, steps: [{ ...five.steps[0], assertions: { perThread: [{ type: 'status' as const, equals: 200 }] } }] }
+    setRun('running', [step('s1', [pend(0)])])
+    renderWithProviders(<ScenarioRunView suite={ruled as unknown as typeof five} />)
+
+    setRun('running', [step('s1', [ok(0)])])
+    expect(calls('step-combo')).toHaveLength(0)
+
+    setRun('running', [step('s1', [ok(0)], { perThread: [[{ pass: false, label: 'status eq 200' }]], batch: [] })])
+    expect(calls('step-combo')).toHaveLength(0)
+  })
+
+  it('a stopped run breaks nothing and leaves the streak as it was', () => {
+    useUIStore.getState().setGreenStreak(five.id, 2)
+    renderRunning()
+
+    setRun('done', answered(200, 200, 0, 0, 0))
+
+    expect(calls('step-combo').map(([, , options]) => options?.n)).toEqual([1, 2])
+    expect(calls('step-combo-break', 'streak-up', 'streak-break')).toHaveLength(0)
+    expect(useUIStore.getState().greenStreaks[five.id]).toBe(2)
+    expect(screen.getByText('Green streak 2')).toBeInTheDocument()
+  })
+
+  it('two passing runs then a failing one give streak 1, 2, then break it', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderRunning()
+
+    runOnce(200, 200, 200, 200, 200)
+    expect(screen.getByText('Green streak 1')).toBeInTheDocument()
+    runOnce(200, 200, 200, 200, 200)
+    expect(screen.getByText('Green streak 2')).toBeInTheDocument()
+    runOnce(500, 500, 500, 500, 500)
+
+    expect(calls('streak-up', 'streak-break').map(([, kind, options]) => [kind, options?.n])).toEqual([
+      ['streak-up', 1],
+      ['streak-up', 2],
+      ['streak-break', undefined],
+    ])
+    // The old number fades out, then goes.
+    expect(screen.getByText('Green streak 2')).toHaveClass('opacity-0')
+    act(() => vi.advanceTimersByTime(700))
+    expect(screen.queryByText(/Green streak/)).not.toBeInTheDocument()
+  })
+
+  it('the combo badge holds after a passing run, then fades away', () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderRunning()
+
+    setRun('done', answered(200, 200, 200, 200, 200))
+    act(() => vi.advanceTimersByTime(2000))
+    expect(screen.getByText('STEP COMBO ×5')).not.toHaveClass('opacity-0')
+    act(() => vi.advanceTimersByTime(600))
+    expect(screen.getByText('STEP COMBO ×5')).toHaveClass('opacity-0')
+    act(() => vi.advanceTimersByTime(400))
+    expect(screen.queryByText(/STEP COMBO/)).not.toBeInTheDocument()
+  })
+
+  it.each([
+    ['stepCombo', ['step-combo', 'step-combo-break'], /STEP COMBO/, /Green streak 1/],
+    ['greenStreak', ['streak-up', 'streak-break'], /Green streak/, /STEP COMBO ×5/],
+  ] as const)('with %s off in Tune its badge never renders and its effects are never asked for', (key, kinds, gone, kept) => {
+    useUIStore.getState().setAnimeTune({ effects: {}, sounds: {}, stepCombo: true, greenStreak: true, [key]: false })
+    renderRunning()
+
+    setRun('done', answered(200, 200, 200, 200, 200))
+
+    expect(calls(...kinds)).toHaveLength(0)
+    expect(screen.queryByText(gone)).not.toBeInTheDocument()
+    expect(screen.getByText(kept)).toBeInTheDocument()
+  })
+
+  it('below Bold neither badge shows nor is asked for', () => {
+    useUIStore.getState().setAnimeLevel('subtle')
+    renderRunning()
+
+    setRun('done', answered(200, 200, 200, 200, 200))
+
+    expect(calls('step-combo', 'streak-up')).toHaveLength(0)
+    expect(screen.queryByText(/STEP COMBO|Green streak/)).not.toBeInTheDocument()
+    expect(calls('run-pass')).toHaveLength(1)
+  })
+
+  it('reopening a finished run counts nothing', () => {
+    setRun('done', answered(200, 200, 200, 200, 200))
+
+    renderWithProviders(<ScenarioRunView suite={five} />)
+
+    expect(vi.mocked(playEffect)).not.toHaveBeenCalled()
+    expect(useUIStore.getState().greenStreaks[five.id]).toBeUndefined()
+    expect(screen.queryByText(/STEP COMBO/)).not.toBeInTheDocument()
+  })
+
+  it('Stop asks for run-stop on the step being stopped', () => {
+    renderRunning()
+    setRun('running', answered(200))
+    vi.mocked(playEffect).mockClear()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop run' }))
+
+    const [[target, kind]] = vi.mocked(playEffect).mock.calls
+    expect(kind).toBe('run-stop')
+    expect((target as Element).textContent).toContain('s2')
+  })
+
+  it('Run asks for run-start on the Run button', async () => {
+    server.use(http.all('https://api.example.test/*', () => HttpResponse.json({})))
+    const quick = { ...five, steps: [{ ...five.steps[0], url: 'https://api.example.test/ping', headers: {}, body: null, auth_type: 'none' as const }] }
+    renderWithProviders(<ScenarioRunView suite={quick} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run' }))
+
+    await waitFor(() => expect(calls('run-start')).toHaveLength(1))
+    expect((calls('run-start')[0][0] as Element).textContent).toContain('Run')
+    await waitFor(() => expect(useScenarioRunStore.getState().runs[quick.id]?.status).toBe('done'))
   })
 })

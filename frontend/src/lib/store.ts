@@ -544,6 +544,11 @@ interface UIState {
   animeTune: AnimeTune
   setAnimeTune: (tune: AnimeTune) => void
 
+  /** Passing runs in a row per Workflow suite id (the anime green streak). Memory only, never
+   *  persisted: a reload starts at 0 (docs/plans/SAKUGA-FX-2.md §3.2). */
+  greenStreaks: Record<string, number>
+  setGreenStreak: (suiteId: string, count: number) => void
+
   /** A single sidebar click opens a preview tab; off makes every click keep its tab (per browser). */
   previewTabs: boolean
   setPreviewTabs: (on: boolean) => void
@@ -1280,6 +1285,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     writeAnimeTune(tune)
     set({ animeTune: tune })
   },
+  greenStreaks: {},
+  setGreenStreak: (suiteId, count) => set((s) => ({ greenStreaks: { ...s.greenStreaks, [suiteId]: count } })),
 
   previewTabs: readPreviewTabs(),
   setPreviewTabs: (on) => {
@@ -2877,6 +2884,7 @@ export function resetUIStore() {
     animeSound: false,
     animeVolume: DEFAULT_ANIME_VOLUME,
     animeTune: parseAnimeTune(null),
+    greenStreaks: {},
     previewTabs: readPreviewTabs(),
     sessionOverrides: {},
     variablesPanelWidth: 340,

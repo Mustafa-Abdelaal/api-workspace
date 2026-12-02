@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import { extractRowsOnPick } from '@/lib/chainRules'
 import { revealStep } from '@/lib/revealStep'
+import { playEffect } from '@/lib/sakuga'
 import { restoreMaskedBodyFields } from '@/lib/scenarioRunRedaction'
 import { endpointHeaderNamed, savedBodyFields } from '@/lib/exampleDraftSeed'
 import {
@@ -97,6 +98,11 @@ import type { ScenarioSuite } from '@/types/scenario'
 
 const NO_WORKFLOW_VALUES: Record<string, string> = {}
 const NO_DEFAULT_HEADERS: ProjectDefaultHeader[] = []
+
+/** The step card drawn for `key`: what the drag effects aim at. */
+function stepCard(key: string | number | undefined): Element | null {
+  return Array.from(document.querySelectorAll('[data-step-key]')).find((el) => el.getAttribute('data-step-key') === String(key)) ?? null
+}
 
 interface ScenarioSuiteEditViewProps {
   tabId: string
@@ -205,7 +211,10 @@ export function ScenarioSuiteEditView({
   )
   function handleDragStart(event: DragStartEvent) {
     keyboardDragRef.current = event.activatorEvent instanceof KeyboardEvent
+    void playEffect(stepCard(event.active.id), 'row-pickup')
   }
+  // A real move, waiting for the reordered list to render so the effects aim at the new slots.
+  const movedStepRef = useRef<{ key: string; fromIndex: number } | null>(null)
 
   // Built from this suite's own project/environment fetches above, not `useAllVariableSuggestions()` —
   // that hook reads `useUIStore.selectedProjectId` (the open tab's project), which can differ from this
@@ -248,6 +257,15 @@ export function ScenarioSuiteEditView({
   // indices here are the ones the user sees during the drag. dnd-kit reports the step as over its
   // own slot right after pick-up; that first report stays silent so "Picked up …" isn't replaced.
   const formSteps = form?.steps
+  useEffect(() => {
+    const moved = movedStepRef.current
+    if (!moved || !formSteps) return
+    movedStepRef.current = null
+    const landing = stepCard(moved.key)
+    void playEffect(landing, 'row-drop')
+    // The step now in the old slot marks where the moved one came from.
+    void playEffect(landing, 'step-reorder', { from: stepCard(formSteps[moved.fromIndex]?.key) })
+  }, [formSteps])
   const reorderMovedRef = useRef(false)
   const announcements = useMemo<Announcements>(() => {
     const list = formSteps ?? []
@@ -442,6 +460,8 @@ export function ScenarioSuiteEditView({
   function handleDragEnd(event: DragEndEvent) {
     const { active, over } = event
     if (!over) return
+    const fromIndex = form?.steps.findIndex((s) => s.key === active.id) ?? -1
+    if (over.id !== active.id && fromIndex >= 0) movedStepRef.current = { key: String(active.id), fromIndex }
     setForm((s) => ({ ...s, steps: reorderSteps(s.steps, active.id as string, over.id as string) }))
   }
 

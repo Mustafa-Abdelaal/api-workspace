@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Play, RotateCcw, AlertTriangle, Pencil, Square } from 'lucide-react'
+import { Play, RotateCcw, AlertTriangle, Pencil, Square, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MethodBadge } from '@/components/MethodBadge'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
+import { levelRank } from '@/lib/sakuga/registry'
+import type { AnimeLevel } from '@/lib/sakuga/setting'
 import { useRunScenarioSuite } from '@/hooks/useRunScenarioSuite'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -54,21 +56,51 @@ function formatUnresolvedKey(key: string): string {
   return key.startsWith(':') || key.startsWith('{') ? key : `{{${key}}}`
 }
 
-/**
- * How many of a run's steps have fully landed: a step counts only once it has threads and every
- * thread reached a real response (`success`/`error` with a non-zero status). A status-0 thread
- * (Stop's "Request cancelled", a timeout, a network error) means the step never finished, so it
- * never charges — one per step, never per thread, so a 50-thread step charges once.
- */
-function finishedStepCount(steps: ScenarioStepRun[]): number {
-  return steps.filter(
-    (step) =>
-      step.threads.length > 0 &&
-      step.threads.every(
-        (thread) => (thread.status === 'success' || thread.status === 'error') && thread.responseStatus !== 0,
-      ),
-  ).length
+/** A step whose every thread is over, answered or not. */
+function isStepOver(step: ScenarioStepRun): boolean {
+  return step.threads.length > 0 && step.threads.every((thread) => thread.status === 'success' || thread.status === 'error')
 }
+
+/**
+ * A step has fully landed only once it has threads and every thread reached a real response
+ * (`success`/`error` with a non-zero status). A status-0 thread (Stop's "Request cancelled", a
+ * timeout, a network error) means the step never finished, so it never charges or counts.
+ */
+function isStepFinished(step: ScenarioStepRun): boolean {
+  return isStepOver(step) && step.threads.every((thread) => thread.responseStatus !== 0)
+}
+
+/** How many of a run's steps have fully landed — one per step, never per thread, so a 50-thread step charges once. */
+function finishedStepCount(steps: ScenarioStepRun[]): number {
+  return steps.filter(isStepFinished).length
+}
+
+/**
+ * The steps the step combo can already judge, answered or not: over, and, when the step has rules,
+ * with their results recorded (they land after the last thread, so judging earlier would call a
+ * failing step a pass).
+ */
+function judgeableStepIds(steps: ScenarioStepRun[], suiteSteps: ScenarioStep[]): Set<string> {
+  const ruled = new Set(suiteSteps.filter((step) => stepHasRules(step.assertions)).map((step) => step.id))
+  return new Set(
+    steps
+      .filter((step) => isStepOver(step) && (!ruled.has(step.stepId) || step.assertionResults || !isStepFinished(step)))
+      .map((step) => step.stepId),
+  )
+}
+
+/** Both badges and their effects appear from Bold up, each behind its own Tune it switch (plan §3.2). */
+function counterShown(level: AnimeLevel, switchedOn: boolean): boolean {
+  return switchedOn && level !== 'off' && levelRank(level) >= levelRank('bold')
+}
+
+/** How long a finished run's combo badge stays before it fades, and how long each badge fades. */
+const COMBO_HOLD_PASS_MS = 2500
+const COMBO_HOLD_FAIL_MS = 400
+const COMBO_FADE_MS = 300
+const STREAK_FADE_MS = 600
+
+const NO_COMBO = { suiteId: '', n: 0, fading: false }
 
 /**
  * The effect a just-finished run plays at its verdict bar, or `null` for silence. A stopped run
@@ -152,34 +184,117 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
   const resultsRef = useRef<HTMLDivElement>(null)
   const stopRef = useRef<HTMLButtonElement>(null)
   const verdictRef = useRef<HTMLDivElement>(null)
-  // The suite, run status and finished-step count seen on the previous render: the charge and the
-  // finish fire on a transition, and the suite id keeps a switch from replaying an earlier run.
-  // Seeded on first render so reopening a finished run (or a remount) plays nothing.
-  const previous = useRef<{ suiteId: string; status: ScenarioRunStatus | undefined; finished: number }>({
+  // The suite, run status, finished-step count and judged steps seen on the previous render: the
+  // charge, the counters and the finish fire on a transition, and the suite id keeps a switch from
+  // replaying an earlier run. Seeded on first render so reopening a finished run (or a remount)
+  // plays and counts nothing.
+  const previous = useRef<{ suiteId: string; status: ScenarioRunStatus | undefined; finished: number; judged: Set<string> }>({
     suiteId: suite.id,
     status: run?.status,
     finished: finishedStepCount(run?.steps ?? []),
+    judged: judgeableStepIds(run?.steps ?? [], suite.steps),
   })
+  // The step combo lives inside one run: its count, whether it already broke, and whether a step
+  // ended with no answer (which stops it).
+  const comboRun = useRef({ n: 0, broke: false, stopped: false })
+  const comboRef = useRef<HTMLSpanElement>(null)
+  const streakRef = useRef<HTMLSpanElement>(null)
+  const [combo, setCombo] = useState(NO_COMBO)
+  const [brokenStreak, setBrokenStreak] = useState({ suiteId: '', n: 0 })
 
+  /* eslint-disable react-hooks/set-state-in-effect -- the badges follow the same run transition that plays the effects; every update sits behind a transition, so it can't loop */
   useEffect(() => {
     const before = previous.current
     const steps = run?.steps ?? []
     const finished = finishedStepCount(steps)
+    const judged = judgeableStepIds(steps, suite.steps)
     // Overwritten on every run, before any early return, so a reopen after a remount never replays.
-    previous.current = { suiteId: suite.id, status: run?.status, finished }
-    if (before.suiteId !== suite.id) return
-    // One charge per render in which this suite's finished-step count grew, while the previous
-    // render's run was running (the current one may still be running, or done). Never per thread.
-    if (before.status === 'running' && finished > before.finished) {
-      void playEffect(stopRef.current, 'run-charge')
+    previous.current = { suiteId: suite.id, status: run?.status, finished, judged }
+    const started = before.status !== 'running' && run?.status === 'running'
+    if (before.suiteId !== suite.id || started) {
+      comboRun.current = { n: 0, broke: false, stopped: false }
+      setCombo(NO_COMBO)
+      setBrokenStreak({ suiteId: '', n: 0 })
+      return
     }
+    // Everything below happens only while the previous render's run was running (the current one
+    // may still be running, or done).
+    if (before.status !== 'running') return
+    // One charge per render in which this suite's finished-step count grew. Never per thread.
+    if (finished > before.finished) void playEffect(stopRef.current, 'run-charge')
+
+    const { animeLevel, animeTune, greenStreaks, setGreenStreak } = useUIStore.getState()
+    const comboShown = counterShown(animeLevel, animeTune.stepCombo)
+    // Each newly judged step in run order, even several in one render.
+    steps.forEach((step, index) => {
+      const count = comboRun.current
+      if (count.stopped || !judged.has(step.stepId) || before.judged.has(step.stepId)) return
+      if (!isStepFinished(step)) {
+        count.stopped = true
+        return
+      }
+      const verdict = finishEffect([{ ...step, blocking: true }])
+      const card = resultsRef.current?.children[index] ?? null
+      if (verdict === 'run-pass') {
+        count.n += 1
+        setCombo({ suiteId: suite.id, n: count.n, fading: false })
+        if (comboShown) void playEffect(comboRef.current, 'step-combo', { n: count.n, step: card })
+      } else if (verdict === 'run-fail') {
+        // Only the run's first failing step can break the combo, whether or not it was long enough to.
+        if (comboShown && count.n >= 2 && !count.broke) {
+          void playEffect(comboRef.current, 'step-combo-break', { n: count.n, step: card })
+        }
+        count.broke = true
+        count.n = 0
+        setCombo(NO_COMBO)
+      }
+    })
+
     // The finish fires once, on the running → done transition; a status-0 thread or a run error
-    // silences it inside finishEffect. Stop may already be unmounted — playEffect no-ops on null.
-    if (before.status === 'running' && run?.status === 'done') {
-      const effect = finishEffect(steps)
-      if (effect) void playEffect(verdictRef.current, effect)
+    // silences it inside finishEffect, and leaves the green streak as it was.
+    if (run?.status !== 'done') return
+    const effect = finishEffect(steps)
+    if (!effect) return
+    void playEffect(verdictRef.current, effect)
+    const streak = greenStreaks[suite.id] ?? 0
+    const streakShown = counterShown(animeLevel, animeTune.greenStreak)
+    if (effect === 'run-pass') {
+      setGreenStreak(suite.id, streak + 1)
+      if (streakShown) void playEffect(streakRef.current, 'streak-up', { n: streak + 1 })
+    } else if (streak >= 1) {
+      setBrokenStreak({ suiteId: suite.id, n: streak })
+      setGreenStreak(suite.id, 0)
+      if (streakShown) void playEffect(streakRef.current, 'streak-break')
     }
-  }, [run, suite.id])
+  }, [run, suite.id, suite.steps])
+  /* eslint-enable react-hooks/set-state-in-effect */
+
+  const showCombo = useUIStore((s) => counterShown(s.animeLevel, s.animeTune.stepCombo))
+  const showStreak = useUIStore((s) => counterShown(s.animeLevel, s.animeTune.greenStreak))
+  const greenStreak = useUIStore((s) => s.greenStreaks[suite.id] ?? 0)
+  const comboCount = combo.suiteId === suite.id && run && run.status !== 'blocked' ? combo.n : 0
+  const fadingStreak = brokenStreak.suiteId === suite.id ? brokenStreak.n : 0
+  // A finished run's combo badge holds, fades and goes: longer after a pass.
+  const comboHoldMs =
+    comboCount > 0 && run?.status === 'done'
+      ? finishEffect(run.steps) === 'run-pass'
+        ? COMBO_HOLD_PASS_MS
+        : COMBO_HOLD_FAIL_MS
+      : null
+  useEffect(() => {
+    if (comboHoldMs === null) return
+    const fade = setTimeout(() => setCombo((c) => ({ ...c, fading: true })), comboHoldMs)
+    const drop = setTimeout(() => setCombo(NO_COMBO), comboHoldMs + COMBO_FADE_MS)
+    return () => {
+      clearTimeout(fade)
+      clearTimeout(drop)
+    }
+  }, [comboHoldMs])
+  useEffect(() => {
+    if (brokenStreak.n === 0) return
+    const drop = setTimeout(() => setBrokenStreak({ suiteId: '', n: 0 }), STREAK_FADE_MS)
+    return () => clearTimeout(drop)
+  }, [brokenStreak])
   const runSummary = run && run.status === 'done' ? summarizeRun(run.steps) : null
   const maskedSteps = useMemo(
     () =>
@@ -208,9 +323,20 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
     return redactedStepFields(suite.steps, new Set([...sending].filter((id) => !wanted || wanted.has(id))))
   }
   const redactedFields = redactedPause ? redactedFieldsOfSteps(redactedPause.stepIds) : []
+  const runButtonRef = useRef<HTMLButtonElement>(null)
   function runChecked() {
     setRedactedPause(null)
-    guardProductionRun({ kind: 'run' }, () => void execute())
+    guardProductionRun({ kind: 'run' }, () => {
+      void execute()
+      void playEffect(runButtonRef.current, 'run-start')
+    })
+  }
+  /** Stop cancels the run; its effect lands on the step being stopped, else on the button. */
+  function stopRun() {
+    const index = run?.steps.findIndex((step) => !isStepOver(step)) ?? -1
+    const target = resultsRef.current?.children[index] ?? stopRef.current
+    cancel()
+    void playEffect(target, 'run-stop')
   }
   function runAll() {
     if (unresolvedVariables.length > 0) {
@@ -388,6 +514,37 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
             )}
           </span>
           <div className="flex items-center gap-2">
+            {/* The two quality counters. Each live region is mounted before it has anything to say, so
+                a new number is announced once; its fixed minimum box is what the effects aim at. */}
+            {showCombo && (
+              <span ref={comboRef} aria-live="polite" className="inline-flex h-5 min-w-4 items-center">
+                {comboCount > 0 && (
+                  <span
+                    className={cn(
+                      'rounded-sm border border-border px-1 text-[10px] font-semibold text-foreground transition-opacity duration-300',
+                      combo.fading && 'opacity-0',
+                    )}
+                  >
+                    STEP COMBO ×{comboCount}
+                  </span>
+                )}
+              </span>
+            )}
+            {showStreak && (
+              <span ref={streakRef} aria-live="polite" className="inline-flex h-5 min-w-4 items-center">
+                {(greenStreak > 0 || fadingStreak > 0) && (
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-1 text-[10px] font-medium text-green-700 dark:text-green-400 transition-opacity duration-[600ms]',
+                      greenStreak === 0 && 'opacity-0',
+                    )}
+                  >
+                    <Check size={12} aria-hidden="true" />
+                    Green streak {greenStreak || fadingStreak}
+                  </span>
+                )}
+              </span>
+            )}
             {(run?.status === 'done' || run?.status === 'blocked') && (
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={reset}>
                 <RotateCcw size={12} className="mr-1" />
@@ -398,12 +555,13 @@ export function ScenarioRunView({ suite }: ScenarioRunViewProps) {
               <RunAsMenu areas={authAreas ?? []} value={effectiveRunAs} onChange={setRunAsLoginId} disabled={isRunning} />
             )}
             {isRunning ? (
-              <Button ref={stopRef} size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={cancel} aria-label="Stop run">
+              <Button ref={stopRef} size="sm" variant="outline" className="h-7 px-3 text-xs" onClick={stopRun} aria-label="Stop run">
                 <Square size={10} className="mr-1 fill-current" aria-hidden="true" />
                 Stop
               </Button>
             ) : (
               <Button
+                ref={runButtonRef}
                 size="sm"
                 className="h-7 px-3 text-xs"
                 onClick={runAll}

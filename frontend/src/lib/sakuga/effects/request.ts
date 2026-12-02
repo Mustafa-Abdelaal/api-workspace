@@ -223,6 +223,10 @@ export function toolkit(x: number, y: number, scene: Scene) {
 
   return {
     out, options, wanderer, accent, danger, dust, deep, trim, ink, x, y, w, h, rect,
+    /** The level's lettering size (px), scaled by the Tune strength. */
+    letter: numbers.letter * (0.6 + 0.4 * strength),
+    /** The page colour, outlining ink lettering. */
+    background: token('--background', ink),
     /** 0 at Subtle, 1 at Bold, 2 at Go crazy, 3 at Anime opening (the demo's `lvl`). */
     lvl: levelRank(level) - 1,
     n, lf, add, puff, stroke, shard, spark, scanline, converge, ring, frame, brackets, slash, glitch, scribble, bits,

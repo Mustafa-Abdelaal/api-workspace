@@ -276,7 +276,7 @@ export const EFFECTS = {
     },
   }),
   'scroll-bump': row('bold', 'rare', false, false, { minGap: 600, boost: { speed: 'crazy', speedR: 60 } }),
-  'run-start': row('bold', 'often', true, false),
+  'run-start': row('bold', 'often', true, false, { boost: { ring: 'bold', frame: 'bold', speed: 'crazy', speedR: 100 } }),
   'env-switch': row('bold', 'rare', true, true, { boost: envBoost }),
   'var-resolve': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
   // The demo also shook the screen at Go crazy; a missing value is a warning, not a failure, so only the field shakes (plan 2.1, section 5).
@@ -291,8 +291,11 @@ export const EFFECTS = {
   'sign-in': row('bold', 'rare', true, true, { boost: signInBoost }),
   'token-refresh': row('bold', 'rare', false, false, { boost: { frame: 'anime' } }),
   'sign-out': row('bold', 'rare', true, true, { boost: { ring: 'bold', ringGrow: 60, flash: 'anime', speed: 'crazy', speedR: 150 } }),
-  'step-reorder': row('bold', 'rare', true, false),
-  'run-stop': row('bold', 'rare', true, true),
+  'step-reorder': row('bold', 'rare', true, false, { boost: { frame: 'crazy', speed: 'anime', speedR: 70 } }),
+  'run-stop': row('bold', 'rare', true, true, {
+    shakeTarget: true,
+    boost: { danger: true, shake: 'crazy', shakeK: 0.5, speed: 'crazy', speedR: 120, impact: 'anime' },
+  }),
   delete: row('bold', 'often', true, false, {
     boost: { danger: true, ring: 'crazy', splash: 'crazy', speed: 'anime', speedR: 90 },
   }),
@@ -302,7 +305,8 @@ export const EFFECTS = {
   'skeleton-in': row('bold', 'often', false, false, { boost: { frame: 'crazy' } }),
   'load-done': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'anime', speedR: 120 } }),
   'first-welcome': row('bold', 'rare', true, true),
-  'step-combo': row('bold', 'often', true, true),
+  // Full-frame art only for a long combo (Anime opening, from ×5), never a title card.
+  'step-combo': row('bold', 'often', true, true, { boost: (options) => ((options.n ?? 1) >= 5 ? { art: true } : {}) }),
   'step-combo-break': row('bold', 'rare', true, true),
   'streak-up': row('bold', 'rare', true, true),
   'streak-break': row('bold', 'rare', true, true),
