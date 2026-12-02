@@ -1597,6 +1597,13 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
 
+## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (not promoted)
+
+### UX-form-data-history-rows Show a Form-data send as rows in History
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-a`. **Level:** P2. **Size:** S.
+**Problem:** a saved endpoint's History records a Form-data send as a JSON list of its parts. History and What changed show it as text, and **Load into Run** or **Open in new tab** put that list into **Raw**, so pressing Send there would send the list as text with no files.
+**Wanted:** the parts shown as rows in History and What changed, and a restore that reopens the Form-data rows with **Choose the file again**, as the Scratchpad journal already does.
+
 ## Proposed 2026-12-02: follow-ups from SAKUGA-FX-2 slice 2 (not promoted)
 
 ### SAKUGA-FX-2-slider Add a shadcn Slider component before the Tune it panel needs it
@@ -1918,7 +1925,7 @@ Not promoted: each waits for the owner.
 ## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
 
 ### UX-file-upload-body Send files as multipart form-data or as a binary body
-**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
+**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). **Slice 1 of 3 shipped 2026-12-02** (`UX-file-upload-body-a`, `20fe04b8`: Form-data Text and File rows through both send paths); still open are the Binary body, Postman form-data import keeping File rows, cURL `-F` import, Copy as cURL and the **What changes** report. Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
 **Problem:** Postboy has no way to send a file. The body modes are Fields, Urlencoded and Raw; a Postman form-data request with file fields imports as urlencoded with the files dropped, and a cURL `-F field=@file` import skips the file. An upload endpoint can't be tested at all.
 **Decided (owner, 2026-11-29):** **pick the file per send.** The user chooses the file in the open tab and sends it; the request saves the field's name and type and the file's name, never the file. After a reload, on another machine or for a teammate, the row shows the file name with **Choose the file again** (owner preference 2: don't show as kept what isn't). No file storage on the server. Rejected: uploading the file to Postboy so the saved request keeps it (L: storage, size limits, clean-up, permissions); revisit only if Workflows need files.
 **Recommended shape:**
