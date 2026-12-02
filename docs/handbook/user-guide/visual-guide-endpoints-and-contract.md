@@ -217,6 +217,8 @@ pasted cURL command, instead of a whole collection:
 **Run Only** sends it once without saving anything, in the Scratchpad, so the endpoint tab you have open and its unsaved edits are left alone; **Create Endpoint** saves it as a permanent
 endpoint the same way the New Endpoint form would.
 
+A command with `-F` file parts or `--form-string` previews its **Form-data** body as key/value rows, with a paperclip on each file; you choose the file before Send.
+
 ---
 
 ## 4. Setting a real Base URL and sending a request

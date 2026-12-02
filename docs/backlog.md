@@ -1606,7 +1606,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** count the streak in the run store, so a run that finishes while its tab is closed counts too.
 
 ### UX-binary-body-import-curl Import a Postman file body as Binary, and write it in Copy as cURL
-**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Part of slice 3 of `UX-file-upload-body`.
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Slice 3 of `UX-file-upload-body` shipped without it (`af6e589c`).
 **Recommended shape:** import a Postman `file` body as **Binary** (it opens with **Choose the file again**), and have **Copy as cURL** write `--data-binary @<file name>`.
 
 ### UX-binary-history-restore Don't restore a Binary send's file description as body text
@@ -1617,6 +1617,16 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ### UX-workflow-a11y-focus-rest Keep focus on Undo and when removing an extract or assertion row
 **Status:** Proposed 2026-12-02. **Found:** by the review of `UX-workflow-a11y-focus-names`. **Level:** P3. **Size:** S.
 **Recommended shape:** **Undo** on the "Removed step" toast moves focus to the restored step, and removing an extract or assertion row keeps focus nearby.
+
+## Proposed 2026-12-02: follow-ups from UX-file-upload-body slice 3 (not promoted)
+
+### UX-enrich-upgrade-to-form-data Let the enrich import switch an Urlencoded endpoint to Form-data
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-c`. **Level:** P3. **Size:** S.
+**Recommended shape:** when the Postman request has file fields, the enrich import switches an Urlencoded endpoint to **Form-data**, so endpoints imported before slice 3 get their File rows back.
+
+### UX-form-data-to-urlencoded-switch Switching Form-data to Urlencoded reads the part list as one key
+**Status:** Proposed 2026-12-02. **Found:** while building `UX-file-upload-body-c`, by reading the code (not reproduced). **Level:** P3. **Size:** S.
+**Problem:** switching a Form-data tab to **Urlencoded** with no Urlencoded rows yet reads the saved JSON list of parts as one key (`setBodyMode` in `lib/store.ts`).
 
 ## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (not promoted)
 
@@ -1786,7 +1796,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ## ⚑ Promoted 2026-11-26: Sakuga effects, round two
 
 ### ⚑ SAKUGA-FX-2 Anime effects everywhere: a level picker, 65 effects, sound and a Tune it panel
-**Status:** ⚑ promoted 2026-11-26 by the owner, ranked at the top of *Next up* in `docs/product/priorities.md`. **Level:** P3 (delight; the owner wants it as the thing that impresses users). **Size:** L in total, built as eleven slices of S or M.
+**Status:** ⚑ promoted 2026-11-26 by the owner, ranked at the top of *Next up* in `docs/product/priorities.md`. **Level:** P3 (delight; the owner wants it as the thing that impresses users). **Size:** L in total, built as eleven slices of S or M. **Progress 2026-12-02:** slices 1 to 10 built (9b is `45ca9cce`) and slice 11's `DESIGN.md` section written (`7e6e3060`); open until the slice 11 live walk is done.
 
 **The owner's words:** after trying the shipped effects in production, *"THEY'RE SO SUBTLE !! … I want effects for even the very mundane stuff like switching active tab, writing something, search animations... etc. Go crazy !"*; after three rounds of a clickable demo, *"I LOVE it! … lock everything in with full design and details ready to implement it (bring it high into the backlog as something impressive for the users)"* (all 2026-11-26).
 
@@ -1946,7 +1956,7 @@ Not promoted: each waits for the owner.
 ## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
 
 ### UX-file-upload-body Send files as multipart form-data or as a binary body
-**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). **Slice 1 of 3 shipped 2026-12-02** (`UX-file-upload-body-a`, `20fe04b8`: Form-data Text and File rows through both send paths). **Slice 2 of 3 shipped 2026-12-02** (`7775fd42`: the Binary body); still open are Postman form-data import keeping File rows, cURL `-F` import, Copy as cURL and the **What changes** report. Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
+**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). **Slice 1 of 3 shipped 2026-12-02** (`UX-file-upload-body-a`, `20fe04b8`: Form-data Text and File rows through both send paths). **Slice 2 of 3 shipped 2026-12-02** (`7775fd42`: the Binary body); **Slice 3 of 3 shipped 2026-12-02** (`af6e589c`: Postman form-data import keeping File rows, cURL `-F` import, Copy as cURL and the **What changes** report), so the item is complete. Binary import and `--data-binary @file` stay in `UX-binary-body-import-curl` (not promoted); History restore and Workflow files are not covered. Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
 **Problem:** Postboy has no way to send a file. The body modes are Fields, Urlencoded and Raw; a Postman form-data request with file fields imports as urlencoded with the files dropped, and a cURL `-F field=@file` import skips the file. An upload endpoint can't be tested at all.
 **Decided (owner, 2026-11-29):** **pick the file per send.** The user chooses the file in the open tab and sends it; the request saves the field's name and type and the file's name, never the file. After a reload, on another machine or for a teammate, the row shows the file name with **Choose the file again** (owner preference 2: don't show as kept what isn't). No file storage on the server. Rejected: uploading the file to Postboy so the saved request keeps it (L: storage, size limits, clean-up, permissions); revisit only if Workflows need files.
 **Recommended shape:**
