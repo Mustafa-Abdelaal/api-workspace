@@ -37,7 +37,13 @@ class ProxyRequestRequest extends FormRequest
             /** @example [{"key":"Accept","value":"application/json","enabled":true}] */
             'headers' => ['array'],
             /** @example quantity=2&sku=ABC-123 */
-            'body' => ['nullable', 'string', 'prohibits:parts'],
+            'body' => ['nullable', 'string', 'prohibits:parts,binary'],
+            /**
+             * One file sent as the whole body (a Binary send, as a multipart/form-data upload), up to 10 MB; its Content-Type goes in `headers`.
+             *
+             * @example report.pdf
+             */
+            'binary' => ['nullable', 'file', 'max:'.ProxyRequestDTO::MAX_FILE_KB, 'prohibits:parts'],
             /**
              * Form-data parts, in order, for a multipart upload (send the request as multipart/form-data).
              *

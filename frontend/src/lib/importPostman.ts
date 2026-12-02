@@ -1034,7 +1034,7 @@ export const IMPORT_CHANGE_TEXT = {
   testScriptRest: "The rest of the test script isn't imported — only lines that save a response value become Extractions rules, and Postboy runs no scripts.",
   preRequestScript: "Pre-request scripts aren't imported — Postboy runs no scripts.",
   graphqlBody: "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
-  binaryBody: "Binary (file) bodies aren't imported — Postboy can't send a file.",
+  binaryBody: "Binary (file) bodies aren't imported — pick the Binary body on the request and choose the file.",
   fileFields: "Form-data file fields aren't imported — Postboy can't send a file.",
   descriptions: "Header, param and body field descriptions aren't imported.",
   folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",

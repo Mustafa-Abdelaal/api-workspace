@@ -7,6 +7,7 @@ import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { formatFileSize, setPickedFile, usePickedFile } from '@/lib/multipartFiles'
+import { binaryContentType } from '@/lib/multipartBody'
 import type { MultipartRow } from '@/types/request'
 
 const EMPTY_ROWS: MultipartRow[] = []
@@ -18,7 +19,7 @@ interface MultipartBodyEditorProps {
 
 /** The picker of one File row: the chosen file's name and size, or "Choose the file again" when the row
  * still names a file saved earlier (the file itself is picked per send and never kept). */
-function FilePicker({ row, onPicked }: { row: MultipartRow; onPicked: (file: File) => void }) {
+function FilePicker({ row, inputLabel, onPicked }: { row: MultipartRow; inputLabel: string; onPicked: (file: File) => void }) {
   const file = usePickedFile(row.id)
   const input = useRef<HTMLInputElement>(null)
   const label = file ? 'Change file' : row.fileName ? 'Choose the file again' : 'Choose file'
@@ -29,7 +30,7 @@ function FilePicker({ row, onPicked }: { row: MultipartRow; onPicked: (file: Fil
         type="file"
         className="sr-only"
         tabIndex={-1}
-        aria-label={`File for ${row.key || 'unnamed'}`}
+        aria-label={inputLabel}
         onChange={(e) => {
           const picked = e.target.files?.[0]
           if (picked) onPicked(picked)
@@ -54,6 +55,44 @@ function FilePicker({ row, onPicked }: { row: MultipartRow; onPicked: (file: Fil
   )
 }
 
+const BINARY_CONTENT_TYPE_HINT = 'Content-Type from the file; a request header overrides it. Picked per send, never saved.'
+
+/**
+ * Body editor for the Binary body: one file sent as the whole body, picked per send like a File row.
+ * The chip beside the picker is the Content-Type the send will carry; `requestHeaders` are the request's
+ * own enabled headers.
+ */
+export function BinaryBodyEditor({ tabId, requestHeaders }: { tabId: string; requestHeaders: Array<{ key: string; value: string }> }) {
+  const row = useUIStore((s) => s.multipartRows[tabId]?.find((r) => r.kind === 'binary'))
+  const updateMultipartRow = useUIStore((s) => s.updateMultipartRow)
+  const file = usePickedFile(row?.id ?? '')
+  if (!row) return null
+  const contentType = binaryContentType(file, requestHeaders)
+  return (
+    <div className="flex items-center gap-2 px-2 py-2 min-w-0">
+      <FilePicker
+        row={row}
+        inputLabel="Body file"
+        onPicked={(picked) => {
+          setPickedFile(row.id, picked)
+          updateMultipartRow(tabId, row.id, { fileName: picked.name, fileSize: picked.size })
+        }}
+      />
+      {contentType && (
+        <Tooltip>
+          <TooltipTrigger
+            className="max-w-64 shrink-0 truncate rounded-sm bg-muted/60 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={`Content-Type ${contentType}. ${BINARY_CONTENT_TYPE_HINT}`}
+          >
+            {contentType}
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="start">{BINARY_CONTENT_TYPE_HINT}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  )
+}
+
 /**
  * Body editor for `multipart/form-data` (Postman's form-data): key rows that are Text or a File. The
  * file is picked per send and never stored: a saved request keeps the field's name and the file's name
@@ -61,7 +100,8 @@ function FilePicker({ row, onPicked }: { row: MultipartRow; onPicked: (file: Fil
  * its boundary itself.
  */
 export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorProps) {
-  const rows = useUIStore((s) => s.multipartRows[tabId] ?? EMPTY_ROWS)
+  const allRows = useUIStore((s) => s.multipartRows[tabId] ?? EMPTY_ROWS)
+  const rows = allRows.filter((r) => r.kind !== 'binary')
   const addMultipartRow = useUIStore((s) => s.addMultipartRow)
   const updateMultipartRow = useUIStore((s) => s.updateMultipartRow)
   const removeMultipartRow = useUIStore((s) => s.removeMultipartRow)
@@ -128,6 +168,7 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
           {row.kind === 'file' ? (
             <FilePicker
               row={row}
+              inputLabel={`File for ${row.key || 'unnamed'}`}
               onPicked={(file) => {
                 setPickedFile(row.id, file)
                 updateMultipartRow(tabId, row.id, { fileName: file.name, fileSize: file.size })

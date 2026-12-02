@@ -1,6 +1,6 @@
 import { BODY_METHODS } from '@/lib/constants'
 import { serializeFormRowsToJson, serializeUrlencodedRowsToBody } from '@/lib/serializeBody'
-import { serializeMultipartRows } from '@/lib/multipartBody'
+import { serializeBinaryBody, serializeMultipartRows } from '@/lib/multipartBody'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import type { EndpointBodyMode, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FormBodyRow, MultipartRow } from '@/types/request'
@@ -109,7 +109,9 @@ export function scratchpadBody(
         ? serializeUrlencodedRowsToBody(urlencodedRows ?? [])
         : mode === 'multipart'
           ? serializeMultipartRows(multipartRows ?? [])
-          : rawBody
+          : mode === 'binary'
+            ? serializeBinaryBody(multipartRows ?? [])
+            : rawBody
   return { body: body.trim() ? body : null, body_mode: mode }
 }
 

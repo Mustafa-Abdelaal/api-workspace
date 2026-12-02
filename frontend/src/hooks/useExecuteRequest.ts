@@ -39,8 +39,7 @@ import { hasLoginAutomation as loginLogsIn } from '@/lib/authAreas'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
 import type { ChainRule } from '@/types/chain'
 import type { FormBodyRow, MultipartRow, RequestHeader } from '@/types/request'
-import { getPickedFile } from '@/lib/multipartFiles'
-import { chooseFileMessage, recordedMultipartBody } from '@/lib/multipartBody'
+import { binaryRowOf, missingFileMessage, newBinaryRow, recordedBinaryBody, recordedMultipartBody } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
 import type { EnvironmentVariable, VariableOverride } from '@/types/variable'
 
@@ -340,11 +339,12 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         if (Object.keys(object).length === 0) return null
         return JSON.stringify(object)
       }
-      if (bodyMode === 'urlencoded' || bodyMode === 'multipart') return null
+      if (bodyMode === 'urlencoded' || bodyMode === 'multipart' || bodyMode === 'binary') return null
       return draft.body.trim() ? draft.body : null
     })()
     // Form-data rows go to the builder as they are: it interpolates the Text ones into `multipart` parts.
     const multipartBodyRows = BODY_METHODS.has(draft.method) && bodyMode === 'multipart' ? multipartRows : null
+    const binaryBodyRow = BODY_METHODS.has(draft.method) && bodyMode === 'binary' ? binaryRowOf(multipartRows) ?? newBinaryRow() : null
     // Urlencoded rows go to the builder unencoded: it interpolates each one before encoding it.
     const urlencodedBodyRows = BODY_METHODS.has(draft.method) && bodyMode === 'urlencoded'
       ? urlencodedRows.filter((r) => r.enabled && r.key.trim()).map((r) => ({ key: r.key, value: r.value }))
@@ -398,6 +398,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       rawBody,
       urlencodedRows: urlencodedBodyRows,
       multipartRows: multipartBodyRows,
+      binaryRow: binaryBodyRow,
       explicitHeaders,
       scopes,
       // A different (or absent) Base URL makes this project's configured/inherited auth
@@ -617,11 +618,11 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
       return
     }
 
-    // A file is picked per send and never kept: a File row with none (a reloaded tab, a teammate's copy)
-    // stops here with the names to choose again, instead of sending the request without its file.
-    const filesToChoose = (request.multipart ?? []).filter((p) => p.kind === 'file' && !getPickedFile(p.fileId)).map((p) => p.name)
-    if (filesToChoose.length > 0) {
-      setError(tabId, chooseFileMessage(filesToChoose))
+    // A file is picked per send and never kept: a File row or a Binary body with none (a reloaded tab, a
+    // teammate's copy) stops here with what to choose, instead of sending the request without its file.
+    const missingFile = missingFileMessage(request)
+    if (missingFile) {
+      setError(tabId, missingFile)
       return
     }
 
@@ -723,7 +724,7 @@ export function useExecuteRequest(tabId: string, options: UseExecuteRequestOptio
         request_headers: shared.headers,
         // A History tab's body field the recording held as `[redacted]` is masked again, whatever its name.
         // A Form-data send has no text body: its parts are recorded as a list (files by name and size).
-        request_body: redactSharedRequestBody(request.multipart ? recordedMultipartBody(request.multipart) : retyped.body, [...bodySecrets, ...sentValues]),
+        request_body: redactSharedRequestBody(request.binary ? recordedBinaryBody(request.binary) : request.multipart ? recordedMultipartBody(request.multipart) : retyped.body, [...bodySecrets, ...sentValues]),
         response_status_code: result.response.status,
         response_headers: redactSharedResponseHeaders(result.response.headers, credentialKeys.headers),
         response_body: redactSharedResponseBody(maskEchoedValues(result.response.body, retyped.replaced), [...sentValues, ...bodySecrets]),

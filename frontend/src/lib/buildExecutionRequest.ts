@@ -7,10 +7,10 @@ import { referencedVariableValues, secretVariableValues } from '@/lib/scenarioRu
 import type { SecretKeyTest } from '@/lib/secretVariables'
 import { applyPathParams, extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
 import type { EndpointAuthType } from '@/types/endpoint'
-import type { ExecutionPart, ExecutionRequest } from '@/types/execution'
+import type { ExecutionFile, ExecutionPart, ExecutionRequest } from '@/types/execution'
 import type { MultipartRow } from '@/types/request'
 import { getPickedFile } from '@/lib/multipartFiles'
-import { sentMultipartRows } from '@/lib/multipartBody'
+import { binaryContentType, sentMultipartRows } from '@/lib/multipartBody'
 import type { ProjectDefaultHeader } from '@/types/project'
 
 const UNRESOLVED_VAR_RE = /\{\{([^}]+)}}/g
@@ -60,6 +60,9 @@ export interface BuildExecutionRequestInput {
    * the request carries them as `multipart` parts (a Text part's key and value are interpolated like
    * any field) and the sender, not a Content-Type header, sets the boundary. */
   multipartRows?: MultipartRow[] | null
+  /** A Binary body's row, used instead of every other body when given: the request names its file as
+   * `binary`, and the file's own type is the Content-Type unless a header in `explicitHeaders` sets one. */
+  binaryRow?: MultipartRow | null
   /** Explicit header rows in authoring order, already filtered to enabled + non-blank
    * keys by the caller. An array rather than a `Record` so two entries differing only
    * in case (e.g. an endpoint's own `Content-Type` and a project default's
@@ -141,6 +144,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     rawBody,
     urlencodedRows,
     multipartRows,
+    binaryRow,
     explicitHeaders,
     scopes,
     authType,
@@ -186,7 +190,17 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
 
   let body: string | null
   let multipart: ExecutionPart[] | undefined
-  if (multipartRows) {
+  let binary: ExecutionFile | undefined
+  // A picked Binary file's own type: it beats a project default Content-Type (every new project is
+  // seeded with `application/json`), and only a header on the request itself replaces it.
+  let binaryFileType = ''
+  if (binaryRow) {
+    body = null
+    const file = getPickedFile(binaryRow.id)
+    binary = { fileId: binaryRow.id, fileName: file?.name ?? binaryRow.fileName ?? '', size: file?.size ?? binaryRow.fileSize ?? 0 }
+    binaryFileType = binaryContentType(file, [])
+    if (binaryFileType) setHeader(headers, 'Content-Type', binaryFileType)
+  } else if (multipartRows) {
     body = null
     multipart = sentMultipartRows(multipartRows).map((row): ExecutionPart => {
       collectEmptyKeys(row.key, flatVariableMap, empty)
@@ -233,7 +247,8 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
     if (disabledProjectHeaderIds.includes(ph.id)) continue
     const key = ph.key.trim()
     const normalizedKey = normalizeHeaderKey(key)
-    if (key && !explicitHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
+    if (binaryFileType && normalizedKey === 'content-type') continue
+    if (key &&!explicitHeaderKeys.has(normalizedKey) && !authHeaderKeys.has(normalizedKey)) {
       collectEmptyKeys(ph.value, flatVariableMap, empty)
       const value = interpolate(ph.value, scopes)
       collectUnresolvedKeys(value, unresolved)
@@ -312,7 +327,7 @@ export function buildExecutionRequest(input: BuildExecutionRequestInput): BuiltE
   const urlVariableValues = referencedVariableValues(urlSecretTemplates, lookupUrlVariable)
 
   return {
-    request: { method, url: resolvedUrl, headers, body, ...(multipart ? { multipart } : {}) },
+    request: { method, url: resolvedUrl, headers, body, ...(multipart ? { multipart } : {}), ...(binary ? { binary } : {}) },
     unresolvedKeys: Array.from(unresolved),
     emptyKeys: Array.from(empty),
     bodySecretValues,

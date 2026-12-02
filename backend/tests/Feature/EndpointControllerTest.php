@@ -299,7 +299,25 @@ class EndpointControllerTest extends TestCase
         $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'multipart'])
             ->assertStatus(200)->assertJsonPath('data.body_mode', 'multipart')->assertJsonPath('data.body', $rows);
 
-        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'binary'])->assertStatus(422);
+        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'graphql'])->assertStatus(422);
+    }
+
+    public function test_update_accepts_the_binary_body_mode(): void
+    {
+        $user = User::factory()->create();
+        $project = $this->createOwnedProject($user);
+        $body = '{"file_name":"report.pdf"}';
+
+        $id = $this->actingAs($user)->postJson("/api/projects/{$project->id}/endpoints", [
+            'method' => 'POST',
+            'path' => '/api/reports',
+            'auth_type' => 'none',
+            'body' => $body,
+            'body_mode' => 'binary',
+        ])->assertStatus(201)->assertJsonPath('data.body_mode', 'binary')->json('data.id');
+
+        $this->actingAs($user)->putJson("/api/endpoints/{$id}", ['body_mode' => 'binary'])
+            ->assertStatus(200)->assertJsonPath('data.body_mode', 'binary')->assertJsonPath('data.body', $body);
     }
 
     public function test_store_persists_body_and_body_mode(): void

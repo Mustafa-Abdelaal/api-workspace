@@ -4,7 +4,7 @@ import { decodeDirectBody } from '@/lib/binaryBody'
 import { isPrivateHost } from '@/lib/urlUtils'
 import { describeMissingHost, describeUnresolvedUrl } from '@/lib/urlTokens'
 import { getPickedFile, MAX_UPLOAD_FILE_BYTES, MAX_UPLOAD_TOTAL_BYTES } from '@/lib/multipartFiles'
-import { chooseFileMessage } from '@/lib/multipartBody'
+import { missingFileMessage, requestFiles } from '@/lib/multipartBody'
 
 export interface DispatchResult {
   request: ExecutionRequest
@@ -200,13 +200,13 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
     }
   }
 
-  // A file is picked per send and never kept: a File row without one (a reloaded tab, a teammate's
-  // copy) can't be sent, and is said so rather than sent without its file.
-  const filesToChoose = (request.multipart ?? []).filter((p) => p.kind === 'file' && !getPickedFile(p.fileId)).map((p) => p.name)
-  if (filesToChoose.length > 0) {
+  // A file is picked per send and never kept: a File row or a Binary body without one (a reloaded tab,
+  // a teammate's copy) can't be sent, and is said so rather than sent without its file.
+  const missingFile = missingFileMessage(request)
+  if (missingFile) {
     return {
       request,
-      response: { status: 0, statusText: chooseFileMessage(filesToChoose), headers: {}, body: '', durationMs: 0 },
+      response: { status: 0, statusText: missingFile, headers: {}, body: '', durationMs: 0 },
     }
   }
 
@@ -217,7 +217,7 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   const viaProxy = !window.electronAPI && !isPrivateHost(normalized.url)
   // The proxy refuses a file over 10 MB (20 MB in all): said here in plain words, not as its field-path validation text.
   if (viaProxy) {
-    const sizes = (request.multipart ?? []).flatMap((p) => (p.kind === 'file' ? [p.size] : []))
+    const sizes = requestFiles(request).map((f) => f.size)
     const tooBig = sizes.some((size) => size > MAX_UPLOAD_FILE_BYTES)
     const message = tooBig ? 'File over 10 MB: the Postboy server takes files up to 10 MB each' : sizes.reduce((a, b) => a + b, 0) > MAX_UPLOAD_TOTAL_BYTES ? 'Files over 20 MB in all: the Postboy server takes up to 20 MB per send' : null
     if (message) {
@@ -238,7 +238,9 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   const start = performance.now()
 
   const init: RequestInit = { method: request.method, headers: request.headers, signal: guard.signal }
-  if (request.multipart) {
+  if (request.binary) {
+    init.body = getPickedFile(request.binary.fileId)
+  } else if (request.multipart) {
     // fetch writes the Content-Type with the boundary itself, so none is passed.
     const form = new FormData()
     for (const part of request.multipart) {
@@ -300,12 +302,15 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   }
 }
 
-/** A Form-data request as the proxy's multipart upload: its parts in order, the headers as one JSON text. */
+/** A Form-data or Binary request as the proxy's multipart upload: its parts in order (or its one
+ * `binary` file), the headers as one JSON text. */
 function proxyUploadForm(request: ExecutionRequest): FormData {
   const form = new FormData()
   form.append('method', request.method)
   form.append('url', request.url)
   form.append('headers', JSON.stringify(request.headers))
+  const binary = request.binary && getPickedFile(request.binary.fileId)
+  if (binary) form.append('binary', binary, binary.name)
   ;(request.multipart ?? []).forEach((part, i) => {
     form.append(`parts[${i}][name]`, part.name)
     if (part.kind === 'file') {
@@ -324,7 +329,7 @@ async function dispatchViaProxy(request: ExecutionRequest, originalUrl: string, 
   try {
     const response = await apiFetch<ExecutionResponse>('/proxy/dispatch', {
       method: 'POST',
-      body: request.multipart ? proxyUploadForm(request) : JSON.stringify(request),
+      body: request.multipart || request.binary ? proxyUploadForm(request) : JSON.stringify(request),
       signal: guard.signal,
     })
 

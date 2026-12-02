@@ -8,7 +8,7 @@ import { BODY_METHODS } from '@/lib/constants'
 import { locateJsonError, type JsonErrorLocation } from '@/lib/jsonError'
 import { FormBodyEditor } from './FormBodyEditor'
 import { UrlencodedBodyEditor } from './UrlencodedBodyEditor'
-import { MultipartBodyEditor } from './MultipartBodyEditor'
+import { BinaryBodyEditor, MultipartBodyEditor } from './MultipartBodyEditor'
 import { JsonBodyEditor } from './JsonBodyEditor'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
@@ -117,6 +117,10 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
     setBodyMode(tabId, 'multipart', dtoFields)
   }
 
+  function handleSwitchToBinary() {
+    setBodyMode(tabId, 'binary')
+  }
+
   function handleSwitchToRaw() {
     setBodyMode(tabId, 'raw')
   }
@@ -196,6 +200,19 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
         </button>
         <button
           role="tab"
+          aria-selected={bodyMode === 'binary'}
+          onClick={handleSwitchToBinary}
+          className={cn(
+            'h-6 px-3 text-xs font-medium border border-l-0 border-border transition-colors',
+            bodyMode === 'binary'
+              ? 'bg-muted/60 text-foreground'
+              : 'bg-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          Binary
+        </button>
+        <button
+          role="tab"
           aria-selected={bodyMode === 'raw'}
           onClick={handleSwitchToRaw}
           className={cn(
@@ -253,6 +270,11 @@ export function BodyEditor({ tabId, method, endpointId, endpointName, projectId,
       {/* Form-data mode */}
       {bodyMode === 'multipart' && (
         <MultipartBodyEditor tabId={tabId} projectId={projectId} />
+      )}
+
+      {/* Binary mode */}
+      {bodyMode === 'binary' && (
+        <BinaryBodyEditor tabId={tabId} requestHeaders={draftHeaders.filter((h) => h.enabled)} />
       )}
 
       {/* Raw mode */}

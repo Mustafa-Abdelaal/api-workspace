@@ -5,7 +5,7 @@ import { listEnvironmentVariables, listEnvironments, listProjectVariables } from
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { oauth2TokenVariable } from '@/lib/oauth2'
 import { BODY_METHODS } from '@/lib/constants'
-import { parseMultipartRows } from '@/lib/multipartBody'
+import { parseBinaryBody, parseMultipartRows } from '@/lib/multipartBody'
 import { buildSecretKeyTest, type SecretKeyTest } from '@/lib/secretVariables'
 import { isReservedBaseUrlKey } from '@/lib/interpolation'
 import { extractPathParamKeys, extractUrlTokens } from '@/lib/urlTokens'
@@ -55,6 +55,7 @@ interface PostmanUrl {
 type PostmanBody =
   | { mode: 'raw'; raw: string; options: { raw: { language: 'json' } } }
   | { mode: 'urlencoded'; urlencoded: PostmanKeyValue[] }
+  | { mode: 'file'; file: { src: string } }
   | { mode: 'formdata'; formdata: Array<PostmanKeyValue & { type: 'text' } | { key: string; type: 'file'; src: string; disabled?: boolean }> }
 
 interface PostmanRequest {
@@ -314,6 +315,8 @@ function hasImportedMultipartHeader(endpoint: Endpoint): boolean {
 // so the request reaches its server the way it did from Postman.
 function buildBody(endpoint: Endpoint): PostmanBody | undefined {
   if (!BODY_METHODS.has(endpoint.method) || !endpoint.body?.trim()) return undefined
+  // A Binary body goes out as Postman's file mode, naming the file it last had (never its bytes).
+  if (endpoint.body_mode === 'binary') return { mode: 'file', file: { src: parseBinaryBody(endpoint.body).fileName ?? '' } }
   if (endpoint.body_mode === 'multipart') {
     // Form-data rows go back out as Postman form-data; a File row names the file it last had (never its bytes).
     const rows = parseMultipartRows(endpoint.body) ?? []

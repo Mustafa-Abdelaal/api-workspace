@@ -50,8 +50,8 @@ class ProxyService
         $method = $dto->method;
         $url = $dto->url;
         $headers = $dto->headers;
-        // A string is a plain body; an array is the form-data parts of a multipart upload.
-        $body = $dto->parts ?? $dto->body;
+        // A string is a plain body; an array is the form-data parts of a multipart upload; a file is a Binary body.
+        $body = $dto->parts ?? $dto->binary ?? $dto->body;
 
         $redirectMs = 0;
 
@@ -129,7 +129,7 @@ class ProxyService
      * @param  array<string, string>  $headers
      * @return array{response?: ResponseInterface, body?: string, truncated?: bool, incomplete?: bool, stats?: array<string, mixed>, failure?: array<string, mixed>}
      */
-    private function send(string $method, string $url, array $headers, string|array|null $body, string $host, int $port, string $connectIp, float $start): array
+    private function send(string $method, string $url, array $headers, string|array|UploadedFile|null $body, string $host, int $port, string $connectIp, float $start): array
     {
         $sink = new CappedStream(Utils::streamFor(Utils::tryFopen('php://temp', 'w+b')), self::MAX_RESPONSE_BYTES);
         $headersResponse = null;
@@ -167,6 +167,14 @@ class ProxyService
             $headers = $this->withoutHeaders($headers, ['content-type', 'content-length']);
             $headers['Content-Type'] = 'multipart/form-data; boundary='.$multipart->getBoundary();
             $options['body'] = $multipart;
+        } elseif ($body instanceof UploadedFile) {
+            // One file is the whole body: its Content-Type is the client's header, or the file's own type when none was sent.
+            $headers = $this->withoutHeaders($headers, ['content-length']);
+            if (! in_array('content-type', array_map(strtolower(...), array_keys($headers)), true)) {
+                $headers['Content-Type'] = $body->getClientMimeType() ?: 'application/octet-stream';
+            }
+            // Opened per hop, so a 307/308 sends the whole file again.
+            $options['body'] = Utils::streamFor(Utils::tryFopen($body->getRealPath(), 'rb'));
         } elseif ($body !== null) {
             $options['body'] = $body;
         }
@@ -232,9 +240,10 @@ class ProxyService
      * to a different origin.
      *
      * @param  array<string, string>  $headers
-     * @return array{0: string, 1: ?string, 2: array<string, string>}
+     * @param  string|list<array{name: string, value: ?string, file: ?UploadedFile}>|UploadedFile|null  $body
+     * @return array{0: string, 1: string|list<array{name: string, value: ?string, file: ?UploadedFile}>|UploadedFile|null, 2: array<string, string>}
      */
-    private function redirectedRequest(int $status, string $method, string|array|null $body, array $headers, UriInterface $from, UriInterface $to): array
+    private function redirectedRequest(int $status, string $method, string|array|UploadedFile|null $body, array $headers, UriInterface $from, UriInterface $to): array
     {
         if ($status === 303 || ($status <= 302 && ! in_array($method, ['GET', 'HEAD', 'OPTIONS'], true))) {
             $method = in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) ? $method : 'GET';

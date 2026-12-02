@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow, MultipartRow } from '@/types/request'
-import { parseMultipartRows } from '@/lib/multipartBody'
+import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
@@ -49,7 +49,7 @@ export interface DraftSeedDefaults extends Pick<RequestDraft, 'method' | 'url'> 
   authType?: EndpointAuthType
   authConfig?: AuthConfig | null
   body?: string
-  bodyMode?: 'form' | 'raw' | 'urlencoded' | 'multipart'
+  bodyMode?: 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'
   /** The endpoint's saved extraction rules (ADR 034), as tab rows. */
   chainRules?: ChainRule[]
   /** The endpoint's `updated_at` at the moment these defaults were read — lets
@@ -127,9 +127,12 @@ function buildDraftSeedPatch(
     } else if (force && defaults.bodyMode === 'urlencoded') {
       patch.urlencodedRows = { ...urlencodedRows, [tabId]: [] }
     }
-    // A saved Form-data body is its rows' JSON; its File rows come back with their file name and no file.
-    if ((force || !multipartRows[tabId]) && defaults.bodyMode === 'multipart') {
-      patch.multipartRows = { ...multipartRows, [tabId]: parseMultipartRows(defaults.body) ?? [] }
+    // A saved Form-data body is its rows' JSON, a saved Binary one its file's name; files come back with their name and no file.
+    if ((force || !multipartRows[tabId]) && (defaults.bodyMode === 'multipart' || defaults.bodyMode === 'binary')) {
+      patch.multipartRows = {
+        ...multipartRows,
+        [tabId]: defaults.bodyMode === 'binary' ? [parseBinaryBody(defaults.body)] : parseMultipartRows(defaults.body) ?? [],
+      }
     }
   }
   if ((force || !chainRules[tabId]) && defaults.chainRules) {
@@ -1005,7 +1008,7 @@ interface RequestState {
   // ── Body form mode ─────────────────────────────────────────────────────────
 
   /** Per-tab body editor mode, keyed by tabId. Defaults to 'form'. */
-  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart'>
+  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'>
 
   /** Per-tab key-value rows for the form body editor, keyed by tabId. */
   formRows: Record<string, FormBodyRow[]>
@@ -1028,7 +1031,7 @@ interface RequestState {
    * multipart  → the Form-data rows: the ones the tab already has, else a Text row for each Form
    *              field (a Postman user finds the same fields there).
    */
-  setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded' | 'multipart', dtoFields?: Field[]) => void
+  setBodyMode: (tabId: string, mode: 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary', dtoFields?: Field[]) => void
 
   addFormRow: (tabId: string) => void
   /** Appends a source-managed endpoint's contract samples (ADR 038 §4) to a tab's Form rows. */
@@ -2083,10 +2086,13 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // A Form-data send comes back as Form-data rows: Text rows with their values, File rows with the
     // file name and no file ("Choose the file again"); a file still picked this session is found by its id.
     const parts = entry.request.multipart
-    const bodyMode = parts ? 'multipart' : defaultBodyMode(body)
-    const multipart: MultipartRow[] = (parts ?? []).map((p) => (p.kind === 'file'
-      ? { id: p.fileId, key: p.name, value: '', enabled: true, kind: 'file' as const, fileName: p.fileName, fileSize: p.size }
-      : { id: crypto.randomUUID(), key: p.name, value: p.value, enabled: true, kind: 'text' as const }))
+    const binary = entry.request.binary
+    const bodyMode = binary ? 'binary' : parts ? 'multipart' : defaultBodyMode(body)
+    const multipart: MultipartRow[] = binary
+      ? [{ ...newBinaryRow(binary.fileName), id: binary.fileId, fileSize: binary.size }]
+      : (parts ?? []).map((p) => (p.kind === 'file'
+        ? { id: p.fileId, key: p.name, value: '', enabled: true, kind: 'file' as const, fileName: p.fileName, fileSize: p.size }
+        : { id: crypto.randomUUID(), key: p.name, value: p.value, enabled: true, kind: 'text' as const }))
     set({
       requestDrafts: {
         ...requestDrafts,
@@ -2203,8 +2209,18 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     const { requestDrafts, formRows, urlencodedRows, multipartRows, bodyModes } = get()
     const draft = requestDrafts[tabId]
 
+    // The Binary body's row sits beside the Form-data rows, so each mode keeps its own across switches.
+    if (mode === 'binary') {
+      const rows = multipartRows[tabId] ?? []
+      set((s) => ({
+        bodyModes: { ...s.bodyModes, [tabId]: 'binary' },
+        multipartRows: binaryRowOf(rows) ? s.multipartRows : { ...s.multipartRows, [tabId]: [...rows, newBinaryRow()] },
+      }))
+      return
+    }
+
     if (mode === 'multipart') {
-      if ((multipartRows[tabId] ?? []).length > 0) {
+      if ((multipartRows[tabId] ?? []).some((r) => r.kind !== 'binary')) {
         set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'multipart' } }))
         return
       }
@@ -2217,7 +2233,7 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       }
       set((s) => ({
         bodyModes: { ...s.bodyModes, [tabId]: 'multipart' },
-        multipartRows: { ...s.multipartRows, [tabId]: seeded },
+        multipartRows: { ...s.multipartRows, [tabId]: [...seeded, ...(s.multipartRows[tabId] ?? [])] },
       }))
       return
     }
@@ -2332,8 +2348,8 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
       }))
       return
     }
-    // From Form-data the draft body stays as it is: its rows are kept as rows, not as a body.
-    if (previousMode === 'multipart') {
+    // From Form-data or Binary the draft body stays as it is: their rows are kept as rows, not as a body.
+    if (previousMode === 'multipart' || previousMode === 'binary') {
       set((s) => ({ bodyModes: { ...s.bodyModes, [tabId]: 'raw' } }))
       return
     }

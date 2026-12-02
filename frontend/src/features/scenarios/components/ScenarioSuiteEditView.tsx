@@ -583,8 +583,8 @@ export function ScenarioSuiteEditView({
     // The body falls back separately: an Example saved without a request body still leaves the
     // endpoint's own saved body as the next source.
     if (!defaultExample?.request_body) {
-      // A Form-data body is its rows' list, not a JSON body (and a Workflow step sends no files).
-      const savedBody = endpoint.body_mode !== 'urlencoded' && endpoint.body_mode !== 'multipart' && endpoint.body ? parseJsonField(endpoint.body, 'Body') : null
+      // A Form-data body is its rows' list and a Binary one its file's name, not a JSON body (and a Workflow step sends no files).
+      const savedBody = !['urlencoded', 'multipart', 'binary'].includes(endpoint.body_mode ?? '') && endpoint.body ? parseJsonField(endpoint.body, 'Body') : null
       if (savedBody) {
         const bodyText = JSON.stringify(savedBody, null, 2)
         updateStep(key, { bodyMode: defaultBodyMode(bodyText), bodyRows: bodyTextToRows(bodyText), bodyText })

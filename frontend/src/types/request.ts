@@ -62,7 +62,8 @@ export interface FormBodyRow {
  * `lib/multipartFiles.ts` under the row's `id`, never in the store, a draft or the saved endpoint.
  */
 export interface MultipartRow extends FormBodyRow {
-  kind: 'text' | 'file'
+  /** `binary` is the one file of the Binary body: kept beside the Form-data rows, with no key, so no Form-data code sends or saves it. */
+  kind: 'text' | 'file' | 'binary'
   /** File rows: the name of the file last picked (or saved); empty before one was picked. */
   fileName?: string
   /** File rows: its size in bytes, known only while the file is picked in this session. */

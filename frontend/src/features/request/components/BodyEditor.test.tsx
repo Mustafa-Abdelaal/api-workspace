@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { act, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { renderWithProviders } from '@/test/renderWithProviders'
@@ -8,6 +8,7 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
 import { mockDTO, mockDTOFields, mockUser } from '@/test/handlers'
 import { BodyEditor } from './BodyEditor'
+import { newBinaryRow } from '@/lib/multipartBody'
 import type { HttpMethod } from '@/types/endpoint'
 import { HistoryChangesContext, type HistoryChanges } from '@/components/journal/HistoryChangesContext'
 import type { RequestChangeLine } from '@/lib/requestChanges'
@@ -62,9 +63,29 @@ describe('BodyEditor', () => {
     expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('form')
 
     await user.keyboard('{ArrowRight}')
+    expect(strip.getByRole('tab', { name: 'Binary' })).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
     expect(strip.getByRole('tab', { name: 'Raw' })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(useUIStore.getState().bodyModes[TAB_ID]).toBe('raw')
+  })
+
+  it('Binary asks for the file again when only its name was saved, then shows the picked file', async () => {
+    const user = userEvent.setup()
+    seedDraftJson('{"a":1}')
+    useUIStore.setState({ bodyModes: { [TAB_ID]: 'binary' }, multipartRows: { [TAB_ID]: [newBinaryRow('face.png')] } })
+    renderEditor('POST')
+    expect(screen.getByRole('button', { name: 'Choose the file again' })).toBeInTheDocument()
+    // The request's own Content-Type header is what goes out, so the chip shows it.
+    expect(screen.getByRole('button', { name: /^Content-Type application\/json\./ })).toHaveTextContent('application/json')
+
+    await user.upload(screen.getByLabelText('Body file'), new File(['abc'], 'other.png', { type: 'image/png' }))
+
+    expect(screen.getByText('other.png · 3 B')).toBeInTheDocument()
+    act(() => useUIStore.setState((s) => ({ requestDrafts: { ...s.requestDrafts, [TAB_ID]: { ...s.requestDrafts[TAB_ID], headers: [] } } })))
+    expect(screen.getByRole('button', { name: /^Content-Type image\/png\./ })).toHaveTextContent('image/png')
+    expect(screen.getByRole('button', { name: 'Change file' })).toBeInTheDocument()
+    expect(useUIStore.getState().multipartRows[TAB_ID][0].fileName).toBe('other.png')
   })
 
   // ── Visibility by method ───────────────────────────────────────────────────

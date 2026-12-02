@@ -5,8 +5,8 @@ export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 export type EndpointAuthType = 'inherit' | 'none' | 'bearer' | 'basic' | 'api_key' | 'oauth2'
 
-/** `multipart` is the Form-data mode: Text and File rows sent as multipart/form-data. */
-export type EndpointBodyMode = 'form' | 'urlencoded' | 'raw' | 'multipart'
+/** `multipart` is the Form-data mode: Text and File rows sent as multipart/form-data. `binary` is one file sent as the whole body. */
+export type EndpointBodyMode = 'form' | 'urlencoded' | 'raw' | 'multipart' | 'binary'
 
 export interface QueryParamRow {
   key: string

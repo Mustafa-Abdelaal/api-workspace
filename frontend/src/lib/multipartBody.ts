@@ -1,6 +1,6 @@
 import type { MultipartRow } from '@/types/request'
-import type { ExecutionPart } from '@/types/execution'
-import { REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
+import type { ExecutionFile, ExecutionPart, ExecutionRequest } from '@/types/execution'
+import { REDACTED_HEADER_VALUE, normalizeHeaderKey } from '@/lib/headerDedupe'
 import { isRequestCredentialField } from '@/lib/scenarioRunRedaction'
 import { getPickedFile } from '@/lib/multipartFiles'
 
@@ -71,4 +71,56 @@ export function filesToChooseAgain(rows: MultipartRow[]): string[] {
 /** The message a Send is refused with while a File row has no file. */
 export function chooseFileMessage(keys: string[]): string {
   return `Choose the file again before sending: ${keys.join(', ')}`
+}
+
+/** The Binary body's row among a tab's rows (it has no key, so the Form-data functions above skip it). */
+export function binaryRowOf(rows: MultipartRow[]): MultipartRow | undefined {
+  return rows.find((r) => r.kind === 'binary')
+}
+
+export function newBinaryRow(fileName = ''): MultipartRow {
+  return { id: crypto.randomUUID(), key: '', value: '', enabled: true, kind: 'binary', fileName }
+}
+
+/** The saved body of a Binary request: the file's name only, or `''` before a file was chosen. */
+export function serializeBinaryBody(rows: MultipartRow[]): string {
+  const fileName = binaryRowOf(rows)?.fileName
+  return fileName ? JSON.stringify({ file_name: fileName }) : ''
+}
+
+/** The row of a saved Binary body; a text that names no file gives an empty row. */
+export function parseBinaryBody(body: string | null | undefined): MultipartRow {
+  try {
+    const name = (JSON.parse(body ?? '') as { file_name?: unknown } | null)?.file_name
+    return newBinaryRow(typeof name === 'string' ? name : '')
+  } catch {
+    return newBinaryRow()
+  }
+}
+
+/** The Content-Type a Binary send goes out with: the request's own enabled header (the last one wins, as on
+ * the wire), else the picked file's type; `''` with neither. A project default Content-Type never counts. */
+export function binaryContentType(file: File | null | undefined, requestHeaders: Array<{ key: string; value: string }>): string {
+  const header = [...requestHeaders].reverse().find((h) => normalizeHeaderKey(h.key) === 'content-type')
+  if (header) return header.value
+  return file ? file.type || 'application/octet-stream' : ''
+}
+
+/** What History records of a Binary send: the file's name and size, never the bytes. */
+export function recordedBinaryBody({ fileName, size }: ExecutionFile): string {
+  return JSON.stringify({ type: 'file', file_name: fileName, size })
+}
+
+/** The files a request sends, Form-data or Binary. */
+export function requestFiles(request: ExecutionRequest): Array<ExecutionFile & { label: string }> {
+  if (request.binary) return [{ ...request.binary, label: request.binary.fileName }]
+  return (request.multipart ?? []).flatMap((p) => (p.kind === 'file' ? [{ fileId: p.fileId, fileName: p.fileName, size: p.size, label: p.name }] : []))
+}
+
+/** Why a request can't be sent for want of a file picked in this session, or `null` when none is missing. */
+export function missingFileMessage(request: ExecutionRequest): string | null {
+  const missing = requestFiles(request).filter((f) => !getPickedFile(f.fileId))
+  if (missing.length === 0) return null
+  if (request.binary && !request.binary.fileName) return 'Choose a file for the Binary body before sending'
+  return chooseFileMessage(missing.map((f) => f.label))
 }

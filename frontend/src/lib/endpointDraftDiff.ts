@@ -11,7 +11,7 @@ import type {
 } from '@/types/endpoint'
 import { migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import type { FormBodyRow, MultipartRow, RequestDraft } from '@/types/request'
-import { serializeMultipartRows } from '@/lib/multipartBody'
+import { serializeBinaryBody, serializeMultipartRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, EndpointChainRule } from '@/types/chain'
 import { chainRulesToPayload, normalizeChainRules } from '@/lib/chainRules'
@@ -98,6 +98,8 @@ export function buildCurrentFormState(endpoint: Endpoint, pieces: EndpointDraftP
     : effectiveMode === 'multipart'
       // The rows as saved: a File row's key and file name, never the file.
       ? serializeMultipartRows(multipartRows ?? [])
+      : effectiveMode === 'binary'
+      ? serializeBinaryBody(multipartRows ?? [])
       : effectiveMode === 'form'
       // A source-managed endpoint's untouched contract samples are sent, not saved (ADR 038 §4).
       ? serializeFormRowsToJson(teamFormRows(formRows ?? []))

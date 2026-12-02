@@ -16,6 +16,15 @@ export interface ExecutionRequest {
   body: string | null
   /** A Form-data send's fields, in order; `body` is `null` then and the sender sets the Content-Type with its boundary. */
   multipart?: ExecutionPart[]
+  /** A Binary send's one file, named like a file part; `body` is `null` then. */
+  binary?: ExecutionFile
+}
+
+/** The file of a Binary send; its bytes stay in `lib/multipartFiles.ts` under `fileId`. */
+export interface ExecutionFile {
+  fileId: string
+  fileName: string
+  size: number
 }
 
 /** Each phase's own share of the response time. `tls` is null for plain HTTP. */

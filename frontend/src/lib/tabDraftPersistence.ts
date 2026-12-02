@@ -28,7 +28,7 @@ export interface DraftSlices {
   requestDrafts: Record<string, RequestDraft>
   queryParamDrafts: Record<string, QueryParamRow[]>
   pathParamDrafts: Record<string, Record<string, string>>
-  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart'>
+  bodyModes: Record<string, 'form' | 'raw' | 'urlencoded' | 'multipart' | 'binary'>
   formRows: Record<string, FormBodyRow[]>
   urlencodedRows: Record<string, FormBodyRow[]>
   /** Form-data rows; a File row keeps its key and file name only, never the file. */
