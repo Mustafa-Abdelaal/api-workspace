@@ -1,4 +1,4 @@
-import type { ExecutionRequest, ExecutionResponse } from '@/types/execution'
+import type { ExecutionRequest, ExecutionResponse, ResponseTimings } from '@/types/execution'
 import { apiFetch, ApiError } from '@/lib/api'
 import { decodeDirectBody } from '@/lib/binaryBody'
 import { isPrivateHost } from '@/lib/urlUtils'
@@ -234,6 +234,46 @@ export async function dispatch(request: ExecutionRequest, options: DispatchOptio
   }
 }
 
+/** Time outside the phases below this is rounding noise, not worth an "Other" row. */
+const OTHER_TIMING_MIN_MS = 5
+
+/**
+ * Redirects / DNS / Connect / TLS / Wait / Download from the browser's own Resource Timing entry of a direct send.
+ * The browser exposes the phases only when the target allows it (same-origin, or `Timing-Allow-Origin`);
+ * otherwise they read 0, so this returns undefined and the plain time shows. The entry is named after the
+ * requested URL, not `res.url`. Entries are ordered by `startTime`, so the first one at or after `start`
+ * is this send's own even when a later send of the same URL has already finished. The entry never covers a
+ * CORS preflight, so what the phases leave of `durationMs` is reported as `other`.
+ */
+async function readDirectTimings(url: string, start: number, durationMs: number): Promise<ResponseTimings | undefined> {
+  if (typeof performance.getEntriesByName !== 'function') return undefined
+
+  const findEntry = () =>
+    (performance.getEntriesByName(url, 'resource') as PerformanceResourceTiming[]).find((e) => e.startTime >= start)
+  let entry = findEntry()
+  if (!entry) {
+    // The browser may record the entry one task after the body has been read.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    entry = findEntry()
+  }
+  if (!entry || entry.requestStart <= 0 || entry.responseStart <= 0) return undefined
+
+  const span = (from: number, to: number) => Math.max(0, Math.round(to - from))
+  const hasTls = entry.secureConnectionStart > 0
+
+  const phases = {
+    redirects: span(entry.redirectStart, entry.redirectEnd), // both 0 without a redirect
+    dns: span(entry.domainLookupStart, entry.domainLookupEnd),
+    connect: span(entry.connectStart, hasTls ? entry.secureConnectionStart : entry.connectEnd),
+    tls: hasTls ? span(entry.secureConnectionStart, entry.connectEnd) : null,
+    wait: span(entry.requestStart, entry.responseStart),
+    download: span(entry.responseStart, entry.responseEnd),
+  }
+  const other = Object.values(phases).reduce<number>((left, ms) => left - (ms ?? 0), durationMs)
+
+  return { ...phases, ...(other > OTHER_TIMING_MIN_MS ? { other } : {}), direct: true }
+}
+
 async function dispatchDirect(request: ExecutionRequest, originalUrl: string, guard: AbortGuard): Promise<DispatchResult> {
   const start = performance.now()
 
@@ -257,11 +297,16 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
   }
 
   try {
+    // The browser's timing buffer holds 250 entries and drops new ones once API calls and asset loads
+    // fill it, so make room for this send's own. Not from a `resourcetimingbufferfull` handler: Node's
+    // `performance` (the test environment) loops forever when that handler clears the buffer.
+    performance.clearResourceTimings()
     const res = await fetch(request.url, init)
     // Bytes survive only through arrayBuffer(): text() would replace every invalid sequence.
     const bytes = new Uint8Array(await res.arrayBuffer())
     const { body, bodyBase64 } = decodeDirectBody(bytes, res.headers.get('content-type'))
     const durationMs = Math.round(performance.now() - start)
+    const timings = await readDirectTimings(request.url, start, durationMs)
 
     const responseHeaders: Record<string, string> = {}
     res.headers.forEach((value, key) => {
@@ -277,6 +322,7 @@ async function dispatchDirect(request: ExecutionRequest, originalUrl: string, gu
         body,
         ...(bodyBase64 ? { bodyBase64 } : {}),
         durationMs,
+        ...(timings ? { timings } : {}),
       },
     }
   } catch (err) {

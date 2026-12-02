@@ -42,4 +42,26 @@ describe('ResponseTimeBadge', () => {
     expect(await screen.findByText('Wait')).toBeInTheDocument()
     expect(screen.queryByText('TLS')).not.toBeInTheDocument()
   })
+
+  it.each([
+    ['direct', true as const, false],
+    ['proxied', undefined, true],
+  ])('credits the Postboy server with the DNS lookup only when proxied (%s)', async (_name, direct, credited) => {
+    render(<ResponseTimeBadge durationMs={150} timings={{ dns: 3, connect: 20, tls: null, wait: 100, download: 27, direct }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Response time 150 ms' }))
+    expect(await screen.findByText('DNS')).toBeInTheDocument()
+    expect(screen.queryByText(/Postboy server/) !== null).toBe(credited)
+  })
+
+  it('shows the time outside the phases as an Other row, only when there is some', async () => {
+    const timings = { dns: 0, connect: 0, tls: null, wait: 100, download: 5, direct: true as const }
+    const { rerender } = render(<ResponseTimeBadge durationMs={260} timings={{ ...timings, other: 155 }} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Response time 260 ms' }))
+    expect(await screen.findByText('Other')).toBeInTheDocument()
+    expect(screen.getByText('155 ms')).toBeInTheDocument()
+    expect(screen.getByText(/such as the CORS preflight/)).toBeInTheDocument()
+
+    rerender(<ResponseTimeBadge durationMs={105} timings={timings} />)
+    expect(screen.queryByText('Other')).not.toBeInTheDocument()
+  })
 })

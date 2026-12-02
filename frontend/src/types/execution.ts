@@ -36,6 +36,10 @@ export interface ResponseTimings {
   tls: number | null
   wait: number
   download: number
+  /** A direct send's time outside the phases above, such as a CORS preflight; absent when they cover the response time. */
+  other?: number
+  /** Set on a breakdown read from the browser's own timing data (a direct send), not the Postboy server's. */
+  direct?: true
 }
 
 export interface ExecutionResponse {
@@ -46,7 +50,7 @@ export interface ExecutionResponse {
   /** The response's own bytes, base64, for an image, PDF or other non-text body; `body` then holds a short note. Held in memory for Save only: never stored in history or an Example. */
   bodyBase64?: string
   durationMs: number
-  /** Where the time went, in milliseconds, for a request sent through the proxy; absent on rows saved before, on a direct send, and on a saved Example. */
+  /** Where the time went, in milliseconds; absent on rows saved before, on a direct send whose phases the browser hides, and on a saved Example. */
   timings?: ResponseTimings
   /** An Example's saved response, shown before any Send: its time was never measured, so none is shown. */
   saved?: boolean

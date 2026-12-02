@@ -465,11 +465,17 @@ describe('ScenarioRunView step combo and green streak', () => {
     server.use(http.all('https://api.example.test/*', () => HttpResponse.json({})))
     const quick = { ...five, steps: [{ ...five.steps[0], url: 'https://api.example.test/ping', headers: {}, body: null, auth_type: 'none' as const }] }
     renderWithProviders(<ScenarioRunView suite={quick} />)
+    // Read the label when the effect is asked for: the same button reads "Stop" while the run is going.
+    let askedOn: string | null = null
+    vi.mocked(playEffect).mockImplementationOnce((el) => {
+      askedOn = (el as Element).textContent
+      return Promise.resolve()
+    })
 
     fireEvent.click(screen.getByRole('button', { name: 'Run' }))
 
     await waitFor(() => expect(calls('run-start')).toHaveLength(1))
-    expect((calls('run-start')[0][0] as Element).textContent).toContain('Run')
+    expect(askedOn).toContain('Run')
     await waitFor(() => expect(useScenarioRunStore.getState().runs[quick.id]?.status).toBe('done'))
   })
 })

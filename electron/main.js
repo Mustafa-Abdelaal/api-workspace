@@ -161,6 +161,11 @@ function installCorsHeaders() {
           preflight?.requestedMethod || 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
         ]
       }
+      // The page loads from file://, so every target is cross-origin and the browser hides the
+      // response-time phases (DNS / Connect / TLS / Wait / Download) without this header.
+      if (!existingKey('timing-allow-origin')) {
+        headers['timing-allow-origin'] = ['*']
+      }
 
       callback({ responseHeaders: headers })
     }

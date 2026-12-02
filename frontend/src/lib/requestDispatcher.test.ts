@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { http, HttpResponse } from 'msw'
+import { delay, http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { dispatch, DISPATCH_CANCELLED_MESSAGE, DISPATCH_TIMEOUT_MS, PROXY_UNREACHABLE_MESSAGE, BROWSER_CONNECT_FAILED_MESSAGE } from './requestDispatcher'
 
@@ -30,6 +30,7 @@ describe('dispatch — electron (direct fetch)', () => {
 
   afterEach(() => {
     clearElectron()
+    vi.restoreAllMocks()
   })
 
   it('returns status, body, and headers for a 200 response', async () => {
@@ -281,6 +282,110 @@ describe('dispatch — electron (direct fetch)', () => {
     expect(requestedUrl).toBe('https://api.example.com/path%20with%20space')
     expect(result.request.url).toBe('https://api.example.com/path%20with%20space')
     expect(result.response.status).toBe(200)
+  })
+
+  // ── Response-time breakdown from the browser's Resource Timing entry ──────────
+
+  // `startTime` far ahead of the real clock stands for "recorded after this send started". The clock itself
+  // is left alone: files share one environment per worker, and a frozen `performance.now` reaches all of it.
+  const entry = (over: Partial<PerformanceResourceTiming> = {}) =>
+    ({
+      startTime: 1e12,
+      redirectStart: 0,
+      redirectEnd: 0,
+      domainLookupStart: 10,
+      domainLookupEnd: 14,
+      connectStart: 14,
+      secureConnectionStart: 30,
+      connectEnd: 60,
+      requestStart: 61,
+      responseStart: 161,
+      // A download far longer than any test send, so the phases cover the response time unless a test says otherwise.
+      responseEnd: 60_161,
+      ...over,
+    }) as PerformanceResourceTiming
+
+  async function sendWithEntries(entries: PerformanceResourceTiming[], delayMs = 0) {
+    server.use(
+      http.get(URL, async () => {
+        await delay(delayMs)
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    const lookup = vi.spyOn(performance, 'getEntriesByName').mockReturnValue(entries)
+    const { response } = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    expect(response.status).toBe(200)
+    expect(lookup).toHaveBeenCalledWith(URL, 'resource')
+    return response
+  }
+
+  it.each([
+    ['HTTPS', 30, { redirects: 0, dns: 4, connect: 16, tls: 30, wait: 100, download: 60_000, direct: true }],
+    ['plain HTTP, with no TLS phase', 0, { redirects: 0, dns: 4, connect: 46, tls: null, wait: 100, download: 60_000, direct: true }],
+  ])('breaks a direct send down by phase (%s)', async (_name, secureConnectionStart, expected) => {
+    const response = await sendWithEntries([entry({ secureConnectionStart })])
+    expect(response.timings).toEqual(expected)
+  })
+
+  it('reports the time of the earlier hops of a followed redirect', async () => {
+    const response = await sendWithEntries([entry({ redirectStart: 5, redirectEnd: 125 })])
+    expect(response.timings?.redirects).toBe(120)
+  })
+
+  it('reads its own entry, not an earlier or a later send of the same URL', async () => {
+    const response = await sendWithEntries([
+      entry({ startTime: -1, responseEnd: 500 }),
+      entry(),
+      entry({ startTime: 2e12, responseEnd: 900 }),
+    ])
+    expect(response.timings?.download).toBe(60_000)
+  })
+
+  it('reports what the phases leave of the response time, such as a CORS preflight, as other', async () => {
+    // A reused connection after a preflight: 7 ms of phases inside a send that took far longer.
+    const reused = entry({
+      domainLookupStart: 10,
+      domainLookupEnd: 10,
+      connectStart: 10,
+      secureConnectionStart: 0,
+      connectEnd: 10,
+      requestStart: 10,
+      responseStart: 15,
+      responseEnd: 17,
+    })
+    const response = await sendWithEntries([reused], 50)
+    expect(response.durationMs).toBeGreaterThan(30)
+    expect(response.timings?.other).toBe(response.durationMs - 7)
+  })
+
+  it('looks once more, a task later, for an entry the browser has not recorded yet', async () => {
+    server.use(http.get(URL, () => HttpResponse.json({ ok: true })))
+    const lookup = vi.spyOn(performance, 'getEntriesByName').mockReturnValueOnce([]).mockReturnValue([entry()])
+    const { response } = await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    expect(response.timings?.wait).toBe(100)
+    expect(lookup).toHaveBeenCalledTimes(2)
+  })
+
+  it.each([
+    ['hides the phases', [entry({ requestStart: 0, responseStart: 0 })]],
+    ['recorded no entry', []],
+  ])('keeps the plain time when the browser %s', async (_name, entries) => {
+    const response = await sendWithEntries(entries)
+    expect(response).not.toHaveProperty('timings')
+  })
+
+  it('makes room in the timing buffer before sending, so a long session still gets a breakdown', async () => {
+    const clear = vi.spyOn(performance, 'clearResourceTimings')
+    let clearedBeforeRequest = false
+    server.use(
+      http.get(URL, () => {
+        clearedBeforeRequest = clear.mock.calls.length === 1
+        return HttpResponse.json({ ok: true })
+      }),
+    )
+    await dispatch({ method: 'GET', url: URL, headers: {}, body: null })
+    expect(clearedBeforeRequest).toBe(true)
+    expect(clear).toHaveBeenCalledTimes(1)
   })
 })
 
