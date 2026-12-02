@@ -440,6 +440,25 @@ describe('useUIStore.replaceDraft', () => {
 
     expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
   })
+
+  it('clears stale Fields and urlencoded rows when the new body is Form-data', () => {
+    useUIStore.getState().initDraft('tab-1', { method: 'GET', url: '/old' })
+    useUIStore.getState().setBodyMode('tab-1', 'urlencoded')
+    useUIStore.getState().addUrlencodedRow('tab-1')
+    useUIStore.getState().setBodyMode('tab-1', 'form')
+    useUIStore.getState().addFormRow('tab-1')
+
+    useUIStore.getState().replaceDraft('tab-1', {
+      method: 'POST',
+      url: '/new',
+      headers: [],
+      body: '[{"key":"caption","type":"text","value":"Dune","enabled":true}]',
+      multipart: [{ id: 'row-1', key: 'caption', value: 'Dune', enabled: true, kind: 'text' }],
+    })
+
+    expect(useUIStore.getState().formRows['tab-1']).toHaveLength(0)
+    expect(useUIStore.getState().urlencodedRows['tab-1']).toHaveLength(0)
+  })
 })
 
 describe('useUIStore.syncDraftFromServer', () => {

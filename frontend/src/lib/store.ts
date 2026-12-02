@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import type { Endpoint, HttpMethod, QueryParamRow, EndpointAuthType } from '@/types/endpoint'
 import type { RequestDraft, RequestHeader, FormBodyRow, MultipartRow } from '@/types/request'
-import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows } from '@/lib/multipartBody'
+import { binaryRowOf, newBinaryRow, parseBinaryBody, parseMultipartRows, replaceMultipartRows } from '@/lib/multipartBody'
 import type { Field } from '@/types/field'
 import type { ChainRule, ChainRuleScope } from '@/types/chain'
 import type { JournalEntry } from '@/types/execution'
@@ -2165,8 +2165,19 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     })
   },
 
-  replaceDraft: (tabId, draft) => {
-    const { bodyModes, formRows, urlencodedRows } = get()
+  replaceDraft: (tabId, { multipart, ...draft }) => {
+    const { bodyModes, formRows, urlencodedRows, multipartRows } = get()
+
+    if (multipart) {
+      set((s) => ({
+        requestDrafts: { ...s.requestDrafts, [tabId]: draft },
+        bodyModes: { ...bodyModes, [tabId]: 'multipart' },
+        multipartRows: { ...multipartRows, [tabId]: replaceMultipartRows(multipartRows[tabId] ?? [], multipart) },
+        formRows: { ...formRows, [tabId]: [] },
+        urlencodedRows: { ...urlencodedRows, [tabId]: [] },
+      }))
+      return
+    }
 
     // Same rule as loadExampleIntoDraft: a replaced draft's body is unrelated to
     // whatever rows were cached for this tab (e.g. cURL import/edit overwriting
@@ -2174,7 +2185,9 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     // active, else just clear both so the next mode-switch re-derives from the new
     // body instead of silently keeping (or blanking, if cleared without reseeding)
     // stale rows.
-    const currentMode = bodyModes[tabId] ?? 'form'
+    // A body that isn't Form-data moves a Form-data tab to Fields (or Raw), with none of its rows left behind.
+    const storedMode = bodyModes[tabId] ?? 'form'
+    const currentMode = storedMode === 'multipart' ? 'form' : storedMode
     let newFormRows: FormBodyRow[] = []
     let newUrlencodedRows: FormBodyRow[] = []
     if (currentMode === 'form' && draft.body.trim()) {
@@ -2186,11 +2199,11 @@ export const useUIStore = create<UIState & TabState & RequestState & VariableSta
     }
 
     // Same as loadExampleIntoDraft: a body the Form rows can't hold opens in Raw.
-    const nextBodyModes = currentMode === 'form' && defaultBodyMode(draft.body) === 'raw'
-      ? { ...bodyModes, [tabId]: 'raw' as const }
-      : bodyModes
+    const nextMode = currentMode === 'form' && defaultBodyMode(draft.body) === 'raw' ? 'raw' as const : currentMode
+    const nextBodyModes = nextMode !== storedMode ? { ...bodyModes, [tabId]: nextMode } : bodyModes
 
     set((s) => ({
+      ...(storedMode === 'multipart' && { multipartRows: { ...multipartRows, [tabId]: (multipartRows[tabId] ?? []).filter((r) => r.kind === 'binary') } }),
       requestDrafts: { ...s.requestDrafts, [tabId]: draft },
       bodyModes: nextBodyModes,
       formRows: { ...formRows, [tabId]: newFormRows },

@@ -975,19 +975,49 @@ describe('buildImportPlan', () => {
       }],
     })
     const { endpoints } = buildImportPlan(col, null)
-    expect(endpoints[0]).toMatchObject({ bodyMode: 'urlencoded', body: 'caption=First%20edition' })
+    expect(endpoints[0].bodyMode).toBe('multipart')
+    expect(JSON.parse(endpoints[0].body!)).toEqual([
+      { key: 'cover', type: 'file', file_name: 'cover.png', enabled: true },
+      { key: 'caption', type: 'text', value: 'First edition', enabled: true },
+    ])
     expect(endpoints[0].examples[0].requestBody).toEqual({ caption: 'First edition' })
     expect(endpoints[0].dtoFields.map((f) => f.name)).toEqual(['caption'])
   })
 
-  it('imports a form-data body holding only file fields with no body', () => {
+  it('imports file fields as File rows: base names, one row per file, empty without a path, turned-off rows off', () => {
+    const formdata = [
+      { key: 'docs', type: 'file', src: ['/C:/tmp/a.pdf', 'C:\\tmp\\b.pdf'] },
+      { key: 'avatar', type: 'file' },
+      { key: 'note', value: 'x', disabled: true },
+    ]
+    const col = makeCollection({
+      item: [{
+        name: 'Upload',
+        request: {
+          method: 'POST', url: { raw: '/upload' },
+          header: [{ key: 'Content-Type', value: 'multipart/form-data' }],
+          body: { mode: 'formdata', formdata },
+        },
+      }],
+    })
+    const plan = buildImportPlan(col, null)
+    expect(JSON.parse(plan.endpoints[0].body!)).toEqual([
+      { key: 'docs', type: 'file', file_name: 'a.pdf', enabled: true },
+      { key: 'docs', type: 'file', file_name: 'b.pdf', enabled: true },
+      { key: 'avatar', type: 'file', file_name: '', enabled: true },
+      { key: 'note', type: 'text', value: 'x', enabled: false },
+    ])
+    expect(plan.endpoints[0].headers).toEqual([{ key: 'Content-Type', value: 'multipart/form-data', enabled: false }])
+    expect(plan.changes).toEqual([])
+  })
+
+  it('adds no marker Content-Type header to a form-data body with files', () => {
     const col = makeCollection({
       item: [{
         name: 'Upload', request: { method: 'POST', url: { raw: '/upload' }, body: { mode: 'formdata', formdata: [{ key: 'file', type: 'file', src: 'a.png' }] } },
       }],
     })
-    // No DTO field either, so the Form editor has no row to seed and Send posts no body.
-    expect(buildImportPlan(col, null).endpoints[0]).toMatchObject({ body: null, bodyMode: null, dtoFields: [] })
+    expect(buildImportPlan(col, null).endpoints[0]).toMatchObject({ bodyMode: 'multipart', headers: null, dtoFields: [] })
   })
 
   it('carries urlencoded values onto the endpoint body', () => {
@@ -1684,14 +1714,13 @@ describe('buildImportPlan — what changes', () => {
     ])
   })
 
-  it('reports file fields, a form-data body sent urlencoded, and disabled body fields sent enabled', () => {
+  it('reports a text-only form-data body sent urlencoded and its disabled fields sent enabled', () => {
     const col = makeCollection({
       item: [{
         name: 'Upload cover',
         request: {
           method: 'POST', url: { raw: '/cover' },
           body: { mode: 'formdata', formdata: [
-            { key: 'cover', type: 'file', src: 'c.png' },
             { key: 'caption', value: 'x' },
             { key: 'alt', value: 'y', disabled: true },
           ] },
@@ -1703,7 +1732,6 @@ describe('buildImportPlan — what changes', () => {
     })
     const changes = buildImportPlan(col, null).changes.map(({ group, what, subject }) => ({ group, what, subject }))
     expect(changes).toEqual([
-      { group: 'dropped', what: IMPORT_CHANGE_TEXT.fileFields, subject: 'Upload cover (cover)' },
       { group: 'changed', what: IMPORT_CHANGE_TEXT.formDataBody, subject: 'Upload cover' },
       { group: 'changed', what: IMPORT_CHANGE_TEXT.disabledBodyFields, subject: 'Upload cover (alt)' },
     ])

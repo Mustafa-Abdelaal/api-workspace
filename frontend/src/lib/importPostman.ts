@@ -25,6 +25,8 @@ import {
 import { createProjectVariable, listProjectVariables } from '@/features/variables/api'
 import { parseVariableChips } from '@/features/request/components/variableChipParsing'
 import { folderSiblingOrders } from './importFolderOrder'
+import { fileBaseName, serializeMultipartRows } from '@/lib/multipartBody'
+import type { MultipartRow } from '@/types/request'
 import type { EndpointBodyMode, EndpointHeaderRow, HttpMethod, QueryParamRow } from '@/types/endpoint'
 import type { FieldType } from '@/types/field'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -68,6 +70,8 @@ interface PostmanBodyFormRow {
   disabled?: boolean
   /** `'file'` for a form-data file field (its file is in `src`); `'text'` or absent otherwise. */
   type?: string
+  /** A file field's path on the machine that exported the collection; a list when it holds several files. */
+  src?: string | string[] | null
   description?: PostmanDescription
 }
 
@@ -765,7 +769,7 @@ function extractDTOFields(body: PostmanBody | null | undefined): ImportPlanField
   // A field disabled on one particular Postman example is still part of the request's
   // contract — the DTO schema should include it either way (fixed alongside the
   // formdata/urlencoded value-loss bug below, 2026-09-14). A form-data file field is not:
-  // the body leaves it out, and a DTO field would bring it back as an empty Form row.
+  // it is a File row of the Form-data body, and a DTO field would describe it as a text value.
   return rows
     .filter((r) => r.key && !isFileRow(r))
     .map((r) => ({ name: r.key, type: 'string' as FieldType }))
@@ -775,24 +779,39 @@ function isFileRow(row: PostmanBodyFormRow): boolean {
   return row.type === 'file'
 }
 
-/** An enabled `Content-Type: multipart/form-data` header on a form-data request, which no longer
- *  fits its body once that body imports as x-www-form-urlencoded. */
+/** Whether a form-data body has a file field, so it imports as a Form-data body (`extractBody`). */
+function isMultipartBody(body: PostmanBody | null | undefined): boolean {
+  return body?.mode === 'formdata' && (body.formdata ?? []).some((r) => r.key && isFileRow(r))
+}
+
+/** A form-data body's fields as Form-data rows, in order. Only a file's name comes over, never its
+ *  path or bytes; a field holding several files gives one File row each. */
+function toMultipartRows(fields: PostmanBodyFormRow[]): MultipartRow[] {
+  return fields.flatMap((field): MultipartRow[] => {
+    const row = { key: field.key, value: '', enabled: !field.disabled }
+    if (!isFileRow(field)) return [{ ...row, id: crypto.randomUUID(), value: field.value ?? '', kind: 'text' }]
+    const sources = Array.isArray(field.src) && field.src.length > 0 ? field.src : [typeof field.src === 'string' ? field.src : '']
+    return sources.map((src): MultipartRow => ({ ...row, id: crypto.randomUUID(), kind: 'file', fileName: fileBaseName(src) }))
+  })
+}
+
+/** An enabled `Content-Type: multipart/form-data` header on a form-data request. It imports turned
+ *  off: it has no boundary, and the sender sets its own. */
 function isMultipartContentType(header: PostmanHeader, body: PostmanBody | null | undefined): boolean {
   return body?.mode === 'formdata' && !header.disabled && header.key?.trim().toLowerCase() === 'content-type'
     && /multipart\/form-data/i.test(header.value ?? '')
 }
 
 // Maps a Postman formdata/urlencoded body into the endpoint's own persisted `body`/
-// `body_mode`, reusing the same row shape and serializer the in-app Urlencoded body
-// editor uses — previously nothing populated these at all (see `dtoFields`' doc comment
+// `body_mode`, reusing the same row shape and serializer the in-app body editors
+// use — previously nothing populated these at all (see `dtoFields`' doc comment
 // above), so an imported form body always landed empty with zero values.
 //
-// Postboy has no multipart body, so a form-data body imports as urlencoded, the closest
-// wire format it can send (as JSON it would reach the server as a different content type
-// entirely), and its file fields are left out: there is no file to send. Both are in the
-// "What changes" report (UX-import-multipart-binary-methods, option B).
+// A form-data body with a file field imports as Form-data, rows in order and disabled ones
+// kept off; each file is chosen again before a Send. One with only text fields imports as
+// urlencoded (as JSON it would reach the server as a different content type entirely).
 //
-// `endpoint.body` is a flattened urlencoded *string* with no per-row `enabled` slot
+// A urlencoded `endpoint.body` is a flattened *string* with no per-row `enabled` slot
 // (unlike `headers`, which persists as a structured array) — a disabled row serialized
 // as disabled would simply vanish from the string, not import as "disabled." Importing a
 // disabled Postman row as enabled trades perfect fidelity for not silently losing the
@@ -800,8 +819,10 @@ function isMultipartContentType(header: PostmanHeader, body: PostmanBody | null 
 function extractBody(body: PostmanBody | null | undefined): { body: string | null; bodyMode: EndpointBodyMode | null } {
   if (!body) return { body: null, bodyMode: null }
 
+  if (isMultipartBody(body)) return { body: serializeMultipartRows(toMultipartRows(body.formdata ?? [])), bodyMode: 'multipart' }
+
   if (body.mode === 'formdata' || body.mode === 'urlencoded') {
-    const source = body.mode === 'formdata' ? (body.formdata ?? []).filter((r) => !isFileRow(r)) : (body.urlencoded ?? [])
+    const source = body.mode === 'formdata' ? (body.formdata ?? []) : (body.urlencoded ?? [])
     const rows: FormBodyRow[] = source
       .filter((r) => r.key)
       .map((r) => ({ id: crypto.randomUUID(), key: r.key, value: r.value ?? '', enabled: true }))
@@ -844,25 +865,25 @@ function extractHeaderMap(headers: PostmanHeader[] | undefined): Record<string, 
 // Unlike the flat map, EndpointHeaderRow[] persists a real per-row `enabled` flag —
 // so a header disabled in Postman is kept and imported as disabled, not dropped
 // (previously it vanished entirely rather than importing toggled off).
-// A form-data request's `Content-Type: multipart/form-data` header imports turned off: its body
-// imports as x-www-form-urlencoded (see `extractBody`), which that header would mislabel.
-// Postman doesn't save the multipart header it generates, so a form-data request with no
-// Content-Type of its own gets one, turned off: the mark the export reads to send the body as
-// form-data again (`exportPostman.ts` `hasImportedMultipartHeader`).
+// A form-data request's `Content-Type: multipart/form-data` header imports turned off (see
+// `isMultipartContentType`). Postman doesn't save the multipart header it generates, so a
+// text-only form-data request (urlencoded here) with no Content-Type of its own gets one,
+// turned off: the mark the export reads to send the body as form-data again
+// (`exportPostman.ts` `hasImportedMultipartHeader`).
 function extractHeaderRows(headers: PostmanHeader[] | undefined, body?: PostmanBody | null): EndpointHeaderRow[] | null {
   const rows: EndpointHeaderRow[] = (headers ?? [])
     .filter((h) => h.key)
     .map((h) => ({ key: h.key, value: h.value ?? '', enabled: !h.disabled && !isMultipartContentType(h, body) }))
   const hasContentType = rows.some((h) => h.key.trim().toLowerCase() === 'content-type')
-  if (body?.mode === 'formdata' && hasFormDataText(body) && !hasContentType) {
+  if (isUrlencodedFormData(body) && !hasContentType) {
     rows.push({ key: 'Content-Type', value: 'multipart/form-data', enabled: false })
   }
   return rows.length > 0 ? rows : null
 }
 
-/** Whether a form-data body has a text field, so it imports as a urlencoded body (`extractBody`). */
-function hasFormDataText(body: PostmanBody): boolean {
-  return (body.formdata ?? []).some((r) => r.key && !isFileRow(r))
+/** Whether a form-data body has only text fields, so it imports as a urlencoded body (`extractBody`). */
+function isUrlencodedFormData(body: PostmanBody | null | undefined): boolean {
+  return body?.mode === 'formdata' && !isMultipartBody(body) && (body.formdata ?? []).some((r) => r.key)
 }
 
 // Postman auth blocks carry their values as `[{ key, value }]` pairs (schema v2.1) or a
@@ -1035,12 +1056,11 @@ export const IMPORT_CHANGE_TEXT = {
   preRequestScript: "Pre-request scripts aren't imported — Postboy runs no scripts.",
   graphqlBody: "GraphQL bodies aren't imported — Postboy has no GraphQL body.",
   binaryBody: "Binary (file) bodies aren't imported — pick the Binary body on the request and choose the file.",
-  fileFields: "Form-data file fields aren't imported — Postboy can't send a file.",
   descriptions: "Header, param and body field descriptions aren't imported.",
   folderDescription: "Folder descriptions aren't imported — Postboy folders have none.",
   collectionDescription: "The collection's description isn't imported into an existing project.",
   exampleRepeatedHeaders: 'An example response header that appears more than once keeps only its last value.',
-  formDataBody: 'Form-data bodies import as x-www-form-urlencoded — Postboy has no multipart body. A turned-off Content-Type: multipart/form-data header marks them, so an export sends them as form-data again.',
+  formDataBody: 'Form-data bodies without files import as x-www-form-urlencoded. A turned-off Content-Type: multipart/form-data header marks them, so an export sends them as form-data again.',
   multipartHeader: 'A Content-Type: multipart/form-data header imports turned off — the body is sent as x-www-form-urlencoded.',
   collectionAuth: "Collection auth is copied onto each request — the existing project keeps its own Default Auth.",
   disabledBodyFields: 'Disabled body fields import enabled — a body field has no on/off switch. Remove them if they shouldn\'t be sent.',
@@ -1158,11 +1178,11 @@ function requestChanges(
   if (body?.mode === 'graphql') add('dropped', IMPORT_CHANGE_TEXT.graphqlBody)
   if (body?.mode === 'file') add('dropped', IMPORT_CHANGE_TEXT.binaryBody)
   const formRows = body?.mode === 'formdata' ? (body.formdata ?? []) : body?.mode === 'urlencoded' ? (body.urlencoded ?? []) : []
-  const fileKeys = formRows.filter((r) => r.key && isFileRow(r)).map((r) => r.key)
-  if (fileKeys.length > 0) add('dropped', IMPORT_CHANGE_TEXT.fileFields, withFields(name, fileKeys))
-  if (body?.mode === 'formdata' && hasFormDataText(body)) add('changed', IMPORT_CHANGE_TEXT.formDataBody)
-  if ((req.header ?? []).some((h) => isMultipartContentType(h, body))) add('changed', IMPORT_CHANGE_TEXT.multipartHeader)
-  const disabledKeys = formRows.filter((r) => r.key && r.disabled && !isFileRow(r)).map((r) => r.key)
+  // A Form-data body keeps its rows as they were, files and turned-off ones included: nothing to report.
+  const multipart = isMultipartBody(body)
+  if (isUrlencodedFormData(body)) add('changed', IMPORT_CHANGE_TEXT.formDataBody)
+  if (!multipart && (req.header ?? []).some((h) => isMultipartContentType(h, body))) add('changed', IMPORT_CHANGE_TEXT.multipartHeader)
+  const disabledKeys = multipart ? [] : formRows.filter((r) => r.key && r.disabled).map((r) => r.key)
   if (disabledKeys.length > 0) add('changed', IMPORT_CHANGE_TEXT.disabledBodyFields, withFields(name, disabledKeys))
 
   const url = typeof req.url === 'object' ? req.url : undefined

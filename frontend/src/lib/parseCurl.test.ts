@@ -318,22 +318,54 @@ describe('parseCurl', () => {
 
   // ── -F/--form: text parts become an urlencoded body, file parts are skipped ──
 
-  it('keeps text --form parts as a clean urlencoded body and skips file parts', () => {
+  it('makes a body with a -F file Form-data, every part a row in order', () => {
     const r = parseCurl(
       "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'",
     )
-    expect(r.body).toBe('caption=First%20edition')
-    expect(r.skippedFiles).toEqual(['cover'])
-    expect(r.bodyMode).toBe('form')
+    expect(r.bodyMode).toBe('multipart')
     expect(r.method).toBe('POST')
+    expect(r.skippedFiles).toEqual([])
+    expect(JSON.parse(r.body!)).toEqual([
+      { key: 'cover', type: 'file', file_name: 'dune.png', enabled: true },
+      { key: 'caption', type: 'text', value: 'First edition', enabled: true },
+    ])
   })
 
-  it('gives a null body and skips the file when every -F part is a file', () => {
-    const r = parseCurl("curl -X POST 'https://api.example.com/upload' -F 'avatar=@/tmp/avatar.png'")
-    expect(r.body).toBeNull()
-    expect(r.skippedFiles).toEqual(['avatar'])
+  it('names a file by its base name or ;filename=, without ;type= or quotes', () => {
+    const r = parseCurl(
+      "curl 'https://api.example.com/u' -F 'a=@/tmp/a.png;type=image/png' -F 'b=@/tmp/x;filename=\"b;1.txt\"' -F 'c=@\"/tmp/c, d.txt\";type=text/plain'",
+    )
+    expect(r.multipart?.map((p) => p.fileName)).toEqual(['a.png', 'b;1.txt', 'c, d.txt'])
+  })
+
+  it('takes --form-string literally and skips a name=<path part', () => {
+    const r = parseCurl("curl 'https://api.example.com/u' --form-string 'handle=@priya;type=x' -F 'notes=<notes.txt'")
+    expect(r.multipart).toMatchObject([{ key: 'handle', kind: 'text', value: '@priya;type=x' }])
+    expect(r.skippedFiles).toEqual(['notes'])
+  })
+
+  it('keeps a quoted -F value that starts with @ as text, urlencoded', () => {
+    const r = parseCurl("curl 'https://api.example.com/u' -F 'handle=\"@priya\"'")
     expect(r.bodyMode).toBe('form')
-    expect(r.method).toBe('POST')
+    expect(r.body).toBe('handle=%40priya')
+  })
+
+  it('gets the same Form-data parts back from Copy as cURL', () => {
+    const r = parseCurl(buildCurl({
+      method: 'POST',
+      url: 'https://api.example.com/u',
+      headers: { 'Content-Type': 'multipart/form-data' },
+      body: null,
+      multipart: [
+        { name: 'doc', kind: 'file', fileId: 'f1', fileName: 'a "b";c.pdf', size: 1 },
+        { name: 'note', kind: 'text', value: "<it's> @home; ok" },
+      ],
+    }))
+    expect(r.multipart).toMatchObject([
+      { key: 'doc', kind: 'file', fileName: 'a "b";c.pdf' },
+      { key: 'note', kind: 'text', value: "<it's> @home; ok" },
+    ])
+    expect(r.headers).toEqual({})
   })
 
   it('encodes -F values with reserved characters and round-trips through parseFormBody', () => {

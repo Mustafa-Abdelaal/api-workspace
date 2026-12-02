@@ -6,6 +6,7 @@ import { maskImportedExample, parseObject } from '@/lib/maskImportedExample'
 import { authInjectionKeys } from '@/lib/authInjector'
 import type { AuthConfig } from '@/lib/authInjector'
 import { defaultBodyMode } from '@/lib/serializeBody'
+import { parseMultipartRows, serializeMultipartRows } from '@/lib/multipartBody'
 import type { ImportPlan, ImportPlanEndpoint } from '@/lib/importPostman'
 import type { Endpoint, EndpointAuthType, EndpointBodyMode, EndpointHeaderRow, QueryParamRow, UpdateEndpointPayload } from '@/types/endpoint'
 
@@ -140,12 +141,21 @@ function isCredentialName(key: string): boolean {
 }
 
 /** The planned body without credential-named fields (top level and nested), so a Postman file's password
- *  or key never lands on a shared endpoint; `removed` counts them. A body that isn't JSON or urlencoded is left whole. */
+ *  or key never lands on a shared endpoint; `removed` counts them. A Form-data File row stays: it holds no
+ *  value. A body that isn't JSON, urlencoded or Form-data is left whole. */
 export function withoutCredentialFields(
   planned: Pick<ImportPlanEndpoint, 'body' | 'bodyMode'>,
 ): { body: string | null; bodyMode: EndpointBodyMode | null; removed: number } {
   if (!planned.body) return { body: planned.body, bodyMode: planned.bodyMode, removed: 0 }
   let removed = 0
+  if (planned.bodyMode === 'multipart') {
+    const rows = parseMultipartRows(planned.body) ?? []
+    const kept = rows.filter((r) => r.kind === 'file' || !isCredentialName(r.key))
+    removed = rows.length - kept.length
+    if (removed === 0) return { body: planned.body, bodyMode: planned.bodyMode, removed }
+    const body = serializeMultipartRows(kept)
+    return { body: body || null, bodyMode: body ? planned.bodyMode : null, removed }
+  }
   if (planned.bodyMode === 'urlencoded') {
     const pairs = parseUrlencoded(planned.body)
     const kept = pairs.filter(([key]) => !isCredentialName(key))
@@ -196,7 +206,8 @@ export function notBroughtOver(plan: ImportPlan, planIds: string[]): NotBroughtO
 
 /** What an enrich writes onto one endpoint, for the preview's per-request counts. */
 export function enrichCounts(planned: ImportPlanEndpoint): { examples: number; values: number; notes: number; rules: number } {
-  const bodyKeys = planned.body ? (parseObject(planned.body) ? Object.keys(parseObject(planned.body)!).length : 1) : 0
+  const bodyKeys = planned.bodyMode === 'multipart' ? parseMultipartRows(planned.body)?.length ?? 0
+    : planned.body ? (parseObject(planned.body) ? Object.keys(parseObject(planned.body)!).length : 1) : 0
   return {
     examples: planned.examples.length,
     values: (planned.queryParams?.filter((q) => !isCredentialName(q.key)).length ?? 0) + (planned.headers?.filter((h) => !isCredentialHeader(h.key)).length ?? 0) + bodyKeys,
@@ -243,6 +254,16 @@ export function mergeBody(
     for (const [key, value] of parseUrlencoded(planned.body)) fields.set(key, value)
     const body = [...fields].map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`).join('&')
     return { body, body_mode: 'urlencoded' }
+  }
+
+  if (planned.bodyMode === 'multipart' && saved.body_mode === 'multipart') {
+    // By key, as above; a key can hold several rows (one per file), which are replaced together.
+    const byKey = (body: string) => {
+      const rows = parseMultipartRows(body) ?? []
+      return new Map(rows.map((r) => [r.key, rows.filter((other) => other.key === r.key)]))
+    }
+    const fields = new Map([...byKey(saved.body), ...byKey(planned.body)])
+    return { body: serializeMultipartRows([...fields.values()].flat()), body_mode: 'multipart' }
   }
 
   const savedObject = saved.body_mode === 'urlencoded' ? null : parseObject(saved.body)

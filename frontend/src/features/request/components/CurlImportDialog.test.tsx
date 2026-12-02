@@ -6,7 +6,9 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { server } from '@/test/server'
 import { useUIStore, resetUIStore } from '@/lib/store'
 import { useAuthStore } from '@/lib/authStore'
-import { resetExecutionStore } from '@/stores/executionStore'
+import { resetExecutionStore, useExecutionStore } from '@/stores/executionStore'
+import { draftFromParsedCurl } from '@/lib/curlDraft'
+import { parseCurl } from '@/lib/parseCurl'
 import { mockProjects, mockUser, mockCreatedEndpointId, mockCreatedDTOId } from '@/test/handlers'
 import { CurlImportDialog } from './CurlImportDialog'
 
@@ -316,13 +318,12 @@ describe('CurlImportDialog', () => {
     expect(screen.queryByRole('tablist', { name: 'Request body view' })).not.toBeInTheDocument()
   })
 
-  // UX-curl-import-form-file: -F file parts are dropped and named in a "Files skipped" chip; text
-  // parts become the cleaned urlencoded body.
-  it('shows the Files skipped chip and the cleaned body for a Postman --form command', async () => {
+  // A `name=<path` part reads its text from a file: it is dropped and named in a "Files skipped" chip.
+  it('shows the Files skipped chip and the cleaned body for a --form <path part', async () => {
     renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
 
     fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
-      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
+      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=<\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
     })
 
     expect(await screen.findByText('Files skipped')).toBeInTheDocument()
@@ -335,12 +336,101 @@ describe('CurlImportDialog', () => {
     renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
 
     fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
-      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=@\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
+      target: { value: "curl --location 'https://api.example.com/books' --form 'cover=<\"/home/priya/dune.png\"' --form 'caption=\"First edition\"'" },
     })
 
     const chip = await screen.findByText('Files skipped')
     await user.hover(chip)
     expect(await screen.findByText('cover', { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
+  })
+
+  it('creates a Form-data endpoint from -F: saves the rows and body_mode, and no schema field for the file', async () => {
+    useAuthStore.setState({ token: 'valid-token', user: mockUser })
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    let saved: { body?: string; body_mode?: string } | undefined
+    server.use(
+      http.post(`${API}/projects/:projectId/endpoints`, async ({ request }) => {
+        saved = (await request.json()) as typeof saved
+        return HttpResponse.json({ message: 'stop here' }, { status: 422 })
+      }),
+    )
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/books' -F 'cover=@/tmp/dune.png' -F 'caption=Dune'" },
+    })
+    expect(await screen.findByText('Request Schema: 1 field will be created')).toBeInTheDocument()
+    expect(screen.queryByText('Files skipped')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /create endpoint/i }))
+
+    await waitFor(() => expect(saved?.body_mode).toBe('multipart'))
+    expect(JSON.parse(saved!.body!)).toEqual([
+      { key: 'cover', type: 'file', file_name: 'dune.png', enabled: true },
+      { key: 'caption', type: 'text', value: 'Dune', enabled: true },
+    ])
+  })
+
+  it('previews -F parts as key/value rows with a File marker, not as the saved JSON list', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/books' -F 'cover=@/tmp/dune.png' -F 'caption=Dune'" },
+    })
+
+    expect(await screen.findByRole('row', { name: /caption\s*Dune/ })).toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'Request body view' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/file_name/)).not.toBeInTheDocument()
+
+    const file = screen.getByRole('button', { name: 'dune.png, File: choose it before Send' })
+    await user.hover(file)
+    expect(await screen.findByText('File: choose it before Send', { selector: '[data-slot="tooltip-content"]' })).toBeInTheDocument()
+  })
+
+  it('Run Only sends no pasted Content-Type with a Form-data body, so the boundary is the sender’s', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/books' -H 'content-type: multipart/form-data' -H 'X-Trace: 1' -F 'cover=@/tmp/dune.png'" },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs.scratchpad?.status).toBe('error'))
+    expect(useExecutionStore.getState().tabs.scratchpad?.lastExecutedRequest?.headers).toEqual({ 'X-Trace': '1' })
+  })
+
+  it('Run Only opens a -F command in the Scratchpad as Form-data and asks for the file', async () => {
+    renderWithProviders(<CurlImportDialog open onOpenChange={vi.fn()} />)
+
+    fireEvent.change(screen.getByRole('textbox', { name: 'cURL command' }), {
+      target: { value: "curl 'https://api.example.com/books' -F 'cover=@/tmp/dune.png'" },
+    })
+    await waitFor(() => expect(screen.getByRole('button', { name: /run only/i })).not.toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: /run only/i }))
+
+    await waitFor(() => expect(useExecutionStore.getState().tabs.scratchpad?.status).toBe('error'))
+    expect(useExecutionStore.getState().tabs.scratchpad?.error).toBe('Choose the file again before sending: cover')
+    expect(useUIStore.getState().bodyModes.scratchpad).toBe('multipart')
+    expect(useUIStore.getState().multipartRows.scratchpad).toMatchObject([{ key: 'cover', kind: 'file', fileName: 'dune.png' }])
+  })
+
+  it('Apply from Edit as cURL keeps a File row’s id, so its picked file stays', () => {
+    const row = { id: 'row-1', key: 'cover', value: '', enabled: true, kind: 'file' as const, fileName: 'dune.png' }
+    useUIStore.setState({ bodyModes: { t1: 'multipart' }, multipartRows: { t1: [row] } })
+    const apply = (curl: string) => useUIStore.getState().replaceDraft('t1', draftFromParsedCurl(parseCurl(curl)))
+
+    apply("curl 'https://api.example.com' -F 'cover=@dune.png' -F 'extra=@other.png'")
+    const rows = useUIStore.getState().multipartRows.t1
+    expect(rows[0].id).toBe('row-1')
+    expect(rows[1].id).not.toBe('row-1')
+    expect(useUIStore.getState().requestDrafts.t1).not.toHaveProperty('multipart')
+
+    // A body that isn't Form-data leaves no rows behind.
+    apply("curl 'https://api.example.com' -d '{\"a\":\"b\"}'")
+    expect(useUIStore.getState().bodyModes.t1).toBe('form')
+    expect(useUIStore.getState().multipartRows.t1).toEqual([])
+    expect(useUIStore.getState().formRows.t1).toMatchObject([{ key: 'a', value: 'b' }])
   })
 
   it('shows no Files skipped chip when the pasted command has no file part', async () => {

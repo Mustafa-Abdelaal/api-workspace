@@ -19,6 +19,34 @@ export function newMultipartRow(kind: 'text' | 'file'): MultipartRow {
   return { id: crypto.randomUUID(), key: '', value: '', enabled: true, kind }
 }
 
+/** The name a File row shows for a path from another tool: the part after the last slash or backslash. */
+export function fileBaseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? ''
+}
+
+/** A pasted Form-data body's rows written over a tab's: a File row whose key and file name match one the
+ * tab already has keeps its id, so the file picked for it stays picked. The Binary row stays beside them. */
+export function replaceMultipartRows(current: MultipartRow[], next: MultipartRow[]): MultipartRow[] {
+  const spare = current.filter((r) => r.kind === 'file')
+  const rows = next.map((row) => {
+    if (row.kind !== 'file') return row
+    const at = spare.findIndex((r) => r.key === row.key && (r.fileName ?? '') === (row.fileName ?? ''))
+    if (at === -1) return row
+    const [kept] = spare.splice(at, 1)
+    return { ...row, id: kept.id, fileSize: kept.fileSize }
+  })
+  return [...rows, ...current.filter((r) => r.kind === 'binary')]
+}
+
+/** Rows as the parts of a send that interpolates nothing (cURL import's Run Only). */
+export function multipartParts(rows: MultipartRow[]): ExecutionPart[] {
+  return sentMultipartRows(rows).map((r): ExecutionPart => {
+    if (r.kind !== 'file') return { name: r.key, kind: 'text', value: r.value }
+    const file = getPickedFile(r.id)
+    return { name: r.key, kind: 'file', fileId: r.id, fileName: file?.name ?? r.fileName ?? '', size: file?.size ?? r.fileSize ?? 0 }
+  })
+}
+
 /** The rows a Send uses: enabled and keyed. */
 export function sentMultipartRows(rows: MultipartRow[]): MultipartRow[] {
   return rows.filter((r) => r.enabled && r.key.trim())

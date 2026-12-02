@@ -161,6 +161,16 @@ describe('matchPostmanRequests', () => {
 })
 
 describe('mergeBody', () => {
+  it('merges a Form-data body by key, and strips credential-named Text rows but no File row', () => {
+    const text = (key: string, value: string) => ({ key, type: 'text', value, enabled: true })
+    const file = (key: string, file_name: string) => ({ key, type: 'file', file_name, enabled: true })
+    const stripped = withoutCredentialFields({ body: JSON.stringify([text('password', 'x'), file('token_file', 't.txt'), text('title', 'new')]), bodyMode: 'multipart' })
+    expect(stripped.removed).toBe(1)
+    const merged = mergeBody({ body: JSON.stringify([text('title', 'old'), text('mine', 'm')]), body_mode: 'multipart' }, stripped)
+    expect(merged).toMatchObject({ body_mode: 'multipart' })
+    expect(JSON.parse((merged as { body: string }).body)).toEqual([text('title', 'new'), text('mine', 'm'), file('token_file', 't.txt')])
+  })
+
   it('writes the request body when the endpoint has none', () => {
     expect(mergeBody({ body: null, body_mode: null }, { body: '{\n  "a": "1"\n}', bodyMode: 'form' })).toEqual({ body: '{\n  "a": "1"\n}', body_mode: 'form' })
   })

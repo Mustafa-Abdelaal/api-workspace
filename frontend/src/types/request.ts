@@ -24,12 +24,15 @@ export interface RequestHeader {
  * - `headers` is the custom header list; only enabled rows with a non-empty key
  *   are included in the outbound fetch.
  * - `body`    is a raw string; callers are responsible for JSON validity checks.
+ * - `multipart` is set only on a draft handed to `replaceDraft` that brings a Form-data body
+ *   (a pasted cURL); the store moves it into the tab's rows.
  */
 export interface RequestDraft {
   method: HttpMethod
   url: string
   headers: RequestHeader[]
   body: string
+  multipart?: MultipartRow[]
 }
 
 // ── Form Body Row ─────────────────────────────────────────────────────────────

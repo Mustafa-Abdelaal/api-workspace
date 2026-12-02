@@ -912,6 +912,22 @@ describe('round trip through the Postman importer', () => {
     expect(requestItem(exported.item[0]).request.body).toEqual({ mode: 'formdata', formdata: [{ key: 'caption', value: 'First edition', type: 'text' }] })
   })
 
+  it('sends an imported form-data body with a file back out with its File row, by name', () => {
+    const formdata = [
+      { key: 'cover', type: 'file', src: '/tmp/dune.png' },
+      { key: 'caption', value: 'Dune', type: 'text', disabled: true },
+    ]
+    const postman = {
+      info: { name: 'Books', schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+      item: [{ name: 'Upload cover', request: { method: 'POST', url: { raw: '/books/1/cover' }, body: { mode: 'formdata', formdata } } }],
+    }
+    const imported = buildImportPlan(postman, null).endpoints[0]
+    const exported = buildPostmanCollection(source({
+      endpoints: [endpoint('upload', { method: 'POST', path: imported.path, body: imported.body, body_mode: imported.bodyMode, headers: imported.headers })],
+    }), NO_VALUES)
+    expect(requestItem(exported.item[0]).request.body).toEqual({ mode: 'formdata', formdata: [{ ...formdata[0], src: 'dune.png' }, formdata[1]] })
+  })
+
   it('keeps a templated Base URL', async () => {
     const templated = source({ project: project({ base_url: 'https://{{host}}/v2' }), endpoints: [endpoint('e1', { path: '/items' })] })
     const plan = buildImportPlan(JSON.parse(JSON.stringify(buildPostmanCollection(templated, NO_VALUES))), null)

@@ -1,4 +1,7 @@
-export type ParsedCurlBodyMode = 'raw' | 'form'
+import { fileBaseName, serializeMultipartRows } from '@/lib/multipartBody'
+import type { MultipartRow } from '@/types/request'
+
+export type ParsedCurlBodyMode = 'raw' | 'form' | 'multipart'
 export type ParsedCurlAuthType = 'none' | 'bearer' | 'basic'
 
 export interface ParsedCurlParam {
@@ -22,8 +25,11 @@ export interface ParsedCurl {
   params: ParsedCurlParam[]
   authType: ParsedCurlAuthType
   authConfig: ParsedCurlAuthConfig | null
-  /** `-F`/`--form` file parts (value starting with `@` or `<`) — dropped from the body since Postboy
-   *  has no multipart body; the field names are kept so the preview can name what was skipped. */
+  /** The rows of a Form-data body (`bodyMode: 'multipart'`), a File row naming its file; `body` is
+   *  then their saved form. `null` for any other body. */
+  multipart: MultipartRow[] | null
+  /** Parts whose text is read from a file (`-F name=<path`, `--data-urlencode name@path`) — dropped
+   *  from the body; the field names are kept so the preview can name what was skipped. */
   skippedFiles: string[]
 }
 
@@ -44,7 +50,7 @@ export function parseCurl(input: string): ParsedCurl {
   const urlEncodedParts: string[] = []
   const skippedFiles: string[] = []
 
-  const formParts: string[] = []
+  const formParts: Array<{ part: string; literal: boolean }> = []
   let hasGet = false
 
   let i = 0
@@ -71,8 +77,8 @@ export function parseCurl(input: string): ParsedCurl {
       tok === '--data-binary'
     ) {
       body = tokens[++i] ?? null
-    } else if (tok === '--form' || tok === '-F') {
-      formParts.push(tokens[++i] ?? '')
+    } else if (tok === '--form' || tok === '-F' || tok === '--form-string') {
+      formParts.push({ part: tokens[++i] ?? '', literal: tok === '--form-string' })
     } else if (tok === '--url') {
       url = tokens[++i] ?? ''
     } else if (tok === '-b' || tok === '--cookie') {
@@ -99,15 +105,25 @@ export function parseCurl(input: string): ParsedCurl {
     i++
   }
 
-  // ── Form parts (-F/--form) become an urlencoded body; file parts are dropped ──
+  // ── Form parts: with a file (`-F name=@path`) or a literal `--form-string` the body is Form-data, every
+  // part a row in order; plain `-F` text parts alone become an urlencoded body ──
+  const split = formParts.map(({ part, literal }) => (literal ? splitLiteralPart(part) : splitFormPart(part)))
+  // `isFile` is read before unquoting, so a quoted `"@handle"` stays text.
+  const isUpload = (p: FormPart) => p.isFile && p.value.startsWith('@')
+  const isMultipart = split.some((p) => p.literal || isUpload(p))
+  const multipartRows: MultipartRow[] = []
   const formBodyPieces: string[] = []
-  for (const part of formParts) {
-    const { name, value, isFile } = splitFormPart(part)
-    if (isFile) {
+  for (const formPart of split) {
+    const { name, value, isFile } = formPart
+    if (isUpload(formPart)) {
+      multipartRows.push({ id: crypto.randomUUID(), key: name, value: '', enabled: true, kind: 'file', fileName: formFileName(value) })
+    } else if (isFile) {
       skippedFiles.push(name)
-      continue
+    } else if (isMultipart) {
+      multipartRows.push({ id: crypto.randomUUID(), key: name, value, enabled: true, kind: 'text' })
+    } else {
+      formBodyPieces.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
     }
-    formBodyPieces.push(`${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
   }
   if (formBodyPieces.length > 0) body = formBodyPieces.join('&')
 
@@ -126,6 +142,8 @@ export function parseCurl(input: string): ParsedCurl {
     if (dataPieces.length > 0) dataUrlencodedBody = dataPieces.join('&')
   }
   if (dataUrlencodedBody) body = body ? `${body}&${dataUrlencodedBody}` : dataUrlencodedBody
+  // curl refuses data flags beside form parts, so a Form-data body is the parts alone.
+  if (isMultipart) body = serializeMultipartRows(multipartRows)
 
   const sentFormBody = formParts.length > 0 || (!hasGet && urlEncodedParts.length > 0)
   if ((sentFormBody || body) && !hasExplicitMethod) {
@@ -204,8 +222,8 @@ export function parseCurl(input: string): ParsedCurl {
 
   // ── Infer bodyMode: --form flags / a urlencoded --data-urlencode body take precedence over Content-Type ──
   const contentType = (headers['Content-Type'] ?? headers['content-type'] ?? '').toLowerCase()
-  const bodyMode: ParsedCurlBodyMode =
-    sentFormBody || contentType.includes('application/x-www-form-urlencoded') ? 'form' : 'raw'
+  const bodyMode: ParsedCurlBodyMode = isMultipart ? 'multipart'
+    : sentFormBody || contentType.includes('application/x-www-form-urlencoded') ? 'form' : 'raw'
 
   return {
     method: method.toUpperCase(),
@@ -216,6 +234,7 @@ export function parseCurl(input: string): ParsedCurl {
     params,
     authType,
     authConfig,
+    multipart: isMultipart ? multipartRows : null,
     skippedFiles,
   }
 }
@@ -241,12 +260,12 @@ function stripFormValueSuffix(value: string): string {
 /** Split a `-F`/`--form` part into `{ name, value, isFile }`: the first `=` splits the field name
  *  from its value, one pair of surrounding double quotes is stripped from the value
  *  (`"First edition"` → `First edition`), and a value starting with `@` or `<` is a file part. */
-function splitFormPart(part: string): { name: string; value: string; isFile: boolean } {
+function splitFormPart(part: string): FormPart {
   const eqIdx = part.indexOf('=')
   const name = (eqIdx === -1 ? part : part.slice(0, eqIdx)).trim()
   let value = (eqIdx === -1 ? '' : part.slice(eqIdx + 1)).trim()
   const isFile = value.startsWith('@') || value.startsWith('<')
-  if (isFile) return { name, value, isFile }
+  if (isFile) return { name, value, isFile, literal: false }
   // A quoted value may be followed by curl's own `;type=…`/`;filename=…`: unquote the quoted part,
   // then strip that suffix from whatever is left.
   const closing = value.lastIndexOf('"')
@@ -255,7 +274,37 @@ function splitFormPart(part: string): { name: string; value: string; isFile: boo
   } else {
     value = stripFormValueSuffix(value)
   }
-  return { name, value, isFile }
+  return { name, value, isFile, literal: false }
+}
+
+interface FormPart {
+  name: string
+  value: string
+  /** The value names a file (`@path`, `<path`) rather than being the text sent. */
+  isFile: boolean
+  /** From `--form-string`: the value is sent exactly as written. */
+  literal: boolean
+}
+
+function splitLiteralPart(part: string): FormPart {
+  const eqIdx = part.indexOf('=')
+  const name = (eqIdx === -1 ? part : part.slice(0, eqIdx)).trim()
+  return { name, value: eqIdx === -1 ? '' : part.slice(eqIdx + 1), isFile: false, literal: true }
+}
+
+/** The file name a `name=@path` part sends: its `;filename=`, else the path's base name. Quotes around
+ *  either are removed, and `;type=` is dropped. */
+function formFileName(value: string): string {
+  const spec = value.slice(1)
+  const quoted = /^"((?:\\.|[^"\\])*)"/.exec(spec)
+  const path = quoted ? unescapeQuoted(quoted[1]) : spec.split(';')[0]
+  const named = /;\s*filename=(?:"((?:\\.|[^"\\])*)"|([^;]*))/.exec(spec.slice(quoted ? quoted[0].length : path.length))
+  if (named) return named[1] === undefined ? named[2].trim() : unescapeQuoted(named[1])
+  return fileBaseName(path)
+}
+
+function unescapeQuoted(text: string): string {
+  return text.replace(/\\(["\\])/g, '$1')
 }
 
 /** Split a `--data-urlencode` part into `{ name, value, isFile }` — curl's `name=content`,

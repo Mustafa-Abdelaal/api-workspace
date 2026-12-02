@@ -29,6 +29,7 @@ export function draftFromParsedCurl(parsed: ParsedCurl): RequestDraft {
     url: parsed.url,
     headers,
     body: parsed.body ?? '',
+    ...(parsed.multipart && { multipart: parsed.multipart }),
   }
 }
 

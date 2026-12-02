@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle } from 'lucide-react'
+import { AlertTriangle, Paperclip } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -24,6 +24,8 @@ import { dtoQueryKey } from '@/features/dtos/queries/useDTOQuery'
 import { useExecutionStore } from '@/stores/executionStore'
 import { useJournalStore } from '@/stores/journalStore'
 import { dispatch } from '@/lib/requestDispatcher'
+import { multipartParts } from '@/lib/multipartBody'
+import { normalizeHeaderKey } from '@/lib/headerDedupe'
 import type { HttpMethod } from '@/types/endpoint'
 import type { RequestHeader } from '@/types/request'
 import type { ExecutionRequest } from '@/types/execution'
@@ -37,6 +39,13 @@ import { methodColorClass } from '@/components/journal/journalUtils'
  */
 function inferDTOFieldsFromCurlBody(parsed: ParsedCurl): CreateFieldPayload[] {
   if (!parsed.body) return []
+
+  // A file isn't a field of the schema: only a Form-data body's Text rows are.
+  if (parsed.multipart) {
+    return parsed.multipart
+      .filter((r) => r.kind === 'text' && r.key)
+      .map((r) => ({ name: r.key, type: 'string' as const, required: true, nullable: false }))
+  }
 
   if (parsed.bodyMode === 'form') {
     return parseFormBody(parsed.body)
@@ -86,6 +95,24 @@ function describeHostMismatch(curlUrl: string, projectBaseUrl: string | null | u
 }
 
 const VALID_METHODS = new Set<string>(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+
+/** A File part in the preview: its name, with the reminder that the file itself isn't imported. */
+function FilePartValue({ fileName }: { fileName: string }) {
+  const hint = 'File: choose it before Send'
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        type="button"
+        aria-label={`${fileName}, ${hint}`}
+        className="flex items-center gap-1 max-w-full text-left border-0 bg-transparent p-0 cursor-default rounded-sm focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Paperclip size={12} className="shrink-0 text-muted-foreground" />
+        <span className="min-w-0 break-all">{fileName}</span>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start">{hint}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 interface CurlImportDialogProps {
   open: boolean
@@ -148,13 +175,6 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
   async function handleRunOnly() {
     if (!parsed || isRunning) return
 
-    const request: ExecutionRequest = {
-      method: parsed.method,
-      url: parsed.url,
-      headers: { ...parsed.headers },
-      body: parsed.body,
-    }
-
     // Run Only is a throwaway send, so it always goes through the Scratchpad: running it in
     // the open endpoint tab would overwrite that tab's URL, body and unsaved edits.
     openScratchpad()
@@ -170,11 +190,27 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
       url: parsed.url,
       headers: draftHeaders,
       body: parsed.body ?? '',
+      ...(parsed.multipart && { multipart: parsed.multipart }),
     })
     // Seed formRows[tabId] under the Form-mode default — same mechanism
     // handleCreateEndpoint already uses for endpoint tabs (loadExampleIntoDraft
-    // parses the JSON body into rows when bodyMode is 'form').
-    loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
+    // parses the JSON body into rows when bodyMode is 'form'). A Form-data body's rows
+    // are already in place.
+    if (!parsed.multipart) loadExampleIntoDraft(tabId, draftHeaders, parsed.body ?? '')
+
+    // Form-data goes out from the tab's rows, so a file already picked on a matching row is sent;
+    // without one, `dispatch` refuses with "Choose the file again".
+    // As on Send: the boundary is the sender's to write, so a pasted Content-Type doesn't go out with Form-data.
+    const sentHeaders = Object.fromEntries(
+      Object.entries(parsed.headers).filter(([key]) => !(parsed.multipart && normalizeHeaderKey(key) === 'content-type')),
+    )
+    const request: ExecutionRequest = {
+      method: parsed.method,
+      url: parsed.url,
+      headers: sentHeaders,
+      body: parsed.multipart ? null : parsed.body,
+      ...(parsed.multipart && { multipart: multipartParts(useUIStore.getState().multipartRows[tabId] ?? []) }),
+    }
     setIsRunning(true)
     setLastExecutedRequest(tabId, request)
 
@@ -230,6 +266,8 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
         name: name.slice(0, 64),
         auth_type: endpointAuthType,
         auth_config: endpointAuthConfig,
+        // A Form-data body is saved with the endpoint: its rows and the files' names, never the files.
+        ...(parsed.multipart && { body: parsed.body, body_mode: 'multipart' as const }),
       },
       {
         onSuccess: (endpoint) => {
@@ -258,8 +296,12 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
           // initDraft must run synchronously here, before loadExampleIntoDraft — RequestPanel's
           // own initDraft (mount effect) fires too late, after this handler already returns, so
           // loadExampleIntoDraft would otherwise no-op against a draft that doesn't exist yet.
-          initDraft(endpoint.id, { method, url: path, headers: draftHeaders })
-          loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')
+          if (parsed.multipart) {
+            initDraft(endpoint.id, { method, url: path, headers: draftHeaders, body: parsed.body ?? '', bodyMode: 'multipart' })
+          } else {
+            initDraft(endpoint.id, { method, url: path, headers: draftHeaders })
+            loadExampleIntoDraft(endpoint.id, draftHeaders, parsed.body ?? '')
+          }
 
           // Persist query_params to the endpoint if any were extracted
           if (parsed.params.length > 0) {
@@ -354,8 +396,28 @@ export function CurlImportDialog({ open, onOpenChange }: CurlImportDialogProps) 
               {parsed.body && (
                 <div className="flex flex-col gap-0.5 min-w-0">
                   <span className="text-[10px] text-muted-foreground uppercase tracking-wide">Body</span>
-                  {/* Readable first, exact JSON one switch away (Rules 13/14); non-JSON renders verbatim. */}
-                  <JsonBlock text={parsed.body} label="Request body" />
+                  {parsed.multipart ? (
+                    // A Form-data body's text is Postboy's saved form, not what is sent: show the parts.
+                    <table className="w-full table-fixed text-xs font-mono">
+                      <colgroup>
+                        <col className="w-[35%]" />
+                        <col className="w-[65%]" />
+                      </colgroup>
+                      <tbody>
+                        {parsed.multipart.map((row) => (
+                          <tr key={row.id} className="leading-5">
+                            <td className="pr-3 text-muted-foreground truncate align-top" title={row.key}>{row.key}</td>
+                            <td className="text-foreground/80 break-all min-w-0">
+                              {row.kind === 'file' ? <FilePartValue fileName={row.fileName || 'File'} /> : row.value}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    // Readable first, exact JSON one switch away (Rules 13/14); non-JSON renders verbatim.
+                    <JsonBlock text={parsed.body} label="Request body" />
+                  )}
                 </div>
               )}
 

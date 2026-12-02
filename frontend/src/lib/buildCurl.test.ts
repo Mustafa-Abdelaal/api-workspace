@@ -13,6 +13,23 @@ function req(overrides: Partial<ExecutionRequest> = {}): ExecutionRequest {
 }
 
 describe('buildCurl', () => {
+  it('writes Form-data parts as -F files and --form-string text, without the multipart Content-Type', () => {
+    const result = buildCurl(req({
+      method: 'POST',
+      headers: { 'content-type': 'multipart/form-data', Accept: '*/*' },
+      multipart: [
+        { name: 'avatar', kind: 'file', fileId: 'f1', fileName: 'my face.png', size: 1 },
+        { name: 'docs', kind: 'file', fileId: 'f2', fileName: 'a,b.pdf', size: 1 },
+        { name: 'note', kind: 'text', value: '@home' },
+      ],
+    }))
+    expect(result).toContain("-F 'avatar=@my face.png'")
+    expect(result).toContain("-F 'docs=@\"a,b.pdf\"'")
+    expect(result).toContain("--form-string 'note=@home'")
+    expect(result).toContain("-H 'Accept: */*'")
+    expect(result).not.toContain('multipart/form-data')
+  })
+
   // ── Method ──────────────────────────────────────────────────────────────────
 
   it('omits -X for GET (GET is the curl default)', () => {

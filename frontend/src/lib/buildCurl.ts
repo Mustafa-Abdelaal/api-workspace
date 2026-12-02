@@ -10,16 +10,33 @@ export function buildCurl(request: ExecutionRequest): string {
 
   parts.push(shellQuote(request.url))
 
-  for (const [key, value] of Object.entries(request.headers)) {
+  // curl writes a Form-data request's Content-Type itself, with the boundary: one copied here would lack it.
+  const headers = Object.entries(request.headers).filter(
+    ([key, value]) => !(request.multipart && key.trim().toLowerCase() === 'content-type' && /multipart\//i.test(value)),
+  )
+  for (const [key, value] of headers) {
     parts.push(`-H ${shellQuote(`${key}: ${value}`)}`)
+  }
+
+  // A File part names the file, never a path or its bytes. `--form-string` keeps a Text value that starts
+  // with `@` or `<`, or holds a `;`, from being read as curl's own syntax.
+  for (const part of request.multipart ?? []) {
+    parts.push(part.kind === 'file'
+      ? `-F ${shellQuote(`${part.name}=@${formFileSpec(part.fileName)}`)}`
+      : `--form-string ${shellQuote(`${part.name}=${part.value}`)}`)
   }
 
   if (request.body) {
     parts.push(`--data-raw ${shellQuote(request.body)}`)
   }
 
-  const separator = Object.keys(request.headers).length >= 2 ? ' \\\n  ' : ' '
+  const separator = headers.length >= 2 || (request.multipart?.length ?? 0) >= 2 ? ' \\\n  ' : ' '
   return parts.join(separator)
+}
+
+/** A file name as `-F name=@…` takes it: quoted when curl would otherwise split it at `;` or `,`. */
+function formFileSpec(fileName: string): string {
+  return /[;,]|^"/.test(fileName) ? `"${fileName.replace(/["\\]/g, '\\$&')}"` : fileName
 }
 
 /** Wrap a string in single quotes, escaping any single quotes inside. */
