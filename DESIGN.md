@@ -154,7 +154,39 @@ Tonal layering, not shadows, is the primary depth mechanism — surfaces step th
 **The Flat-By-Default Rule.** A panel, card, or table at rest is flat. Elevation is earned by one of exactly three things: being the primary action surface (composer), being the currently-selected object, or marking a result that just happened. Anything else asking for a shadow should use a tonal surface step instead.
 
 ### Anime effects (optional)
-The Sakuga hit effects (`frontend/src/lib/sakuga/`) are the one animated flourish the app allows, and only when the user turns the setting on. Each plays once, in **≤ 400 ms**, from the world's own tokens, so it marks "the result landed" (the Rarity Rule's moment) without delaying the next action. **Wanderer** draws sand puffs, terracotta brush flicks and ink lettering on twos (40 ms holds) for the hand-drawn feel; **Duelist** draws cyan shards, gold trim sparks and glowing HUD lettering, with glitch scan lines on a failure. A Workflow run passing or failing plays a larger burst or crack (the crack shakes its target), a step finishing gathers a small charge inward, a toast lands with a sideways dust puff (Wanderer) or a scan flicker (Duelist), a tick is a tiny flick, and switching theme sweeps the new world in; only the run results and the theme switch carry lettering. The lettering sits above the target, never over its label; when that would leave the window (the account menu at the top) it drops below the target, and it always keeps clear of the window's sides. Dust puffs draw at half strength at most, so a label under them still reads, and a toast's dust kicks up at its lower edge (Duelist's two scan lines frame the toast) instead of over its text. A failure is visibly heavier than the matching success: more particles and longer strokes (Wanderer) or bigger shards (Duelist), plus the shake. With reduced motion nothing plays. The setting is **Anime effects** (Beta) under **Toggle theme** in the avatar menu, a group of five levels (Off, Subtle, Bold, Go crazy, Anime opening) with a separate **Anime sound** switch under it, also in the Profile page's Anime effects section and as **Anime effects: next level** and **Toggle anime sound** in Search everywhere: off by default, remembered per browser, and the level picker is disabled under reduced motion.
+The Sakuga hit effects (`frontend/src/lib/sakuga/`) are the one animated flourish the app allows, and only when the user turns the setting on. At the **Subtle** level each plays once, in **≤ 400 ms** (louder levels run longer, see Levels below), from the world's own tokens, so it marks "the result landed" (the Rarity Rule's moment) without delaying the next action. **Wanderer** draws sand puffs, terracotta brush flicks and ink lettering on twos (40 ms holds) for the hand-drawn feel; **Duelist** draws cyan shards, gold trim sparks and glowing HUD lettering, with glitch scan lines on a failure. A Workflow run passing or failing plays a larger burst or crack (the crack shakes its target), a step finishing gathers a small charge inward, a toast lands with a sideways dust puff (Wanderer) or a scan flicker (Duelist), a tick is a tiny flick, and switching theme sweeps the new world in; only the run results and the theme switch carry lettering. The lettering sits above the target, never over its label; when that would leave the window (the account menu at the top) it drops below the target, and it always keeps clear of the window's sides. Dust puffs draw at half strength at most, so a label under them still reads, and a toast's dust kicks up at its lower edge (Duelist's two scan lines frame the toast) instead of over its text. A failure is visibly heavier than the matching success: more particles and longer strokes (Wanderer) or bigger shards (Duelist), plus the shake. With reduced motion no visual effect plays (sound has its own switch, see Sound below). The setting is **Anime effects** (Beta) under **Toggle theme** in the avatar menu, a group of five levels (Off, Subtle, Bold, Go crazy, Anime opening) with a separate **Anime sound** switch under it, also in the Profile page's Anime effects section and as **Anime effects: next level** and **Toggle anime sound** in Search everywhere: off by default, remembered per browser, and the level picker is disabled under reduced motion.
+
+The effect list lives in `lib/sakuga/registry.ts`; each user ticks single effects and sounds on or off, and sets an effect's strength, in **Tune it** on the Profile page.
+
+#### Levels
+
+| Level | What plays | Length |
+|---|---|---|
+| Off (default) | no visuals | none |
+| Subtle | the nine result effects described above, and nothing else | ≤ 400 ms |
+| Bold | the nine made bigger (rings, frames, brackets), plus the effects on everyday actions that are ticked in Tune it; a failed Send or Workflow run shakes the screen | about 700 ms ceiling |
+| Go crazy | Bold turned up: speed lines, flashes, lettering on more effects, impact frame, ink splashes (Wanderer), chromatic split (Duelist) | about 700 ms ceiling |
+| Anime opening | Go crazy, plus full-frame art, Japanese title cards with an English subtitle and freeze frames, on rare big moments only | title card 1.1 s, freeze frame ≤ 600 ms |
+
+A few lettering and ring pieces above Subtle run to about 1 s with their start delay, and so does the power-up, which gathers for 300 ms before it bursts. Don't add a longer one outside Anime opening.
+
+The constant visuals are unticked in Tune it until the user ticks them: typing, search typing, search highlight move, field focus, tree hover, Send hover, loading skeleton, scroll bump and token refresh.
+
+#### Sound
+
+- A switch of its own, off by default, with a volume (25 by default). Sounds are synthesized in the browser (WebAudio); there are no audio files.
+- A sound starts the instant its action happens. Replaying the same effect cuts the earlier sound (6 ms fade); visual rate limits never apply to sound.
+- The only pitched sound is the short keyboard tick (typing, search typing, tree hover); the others are filtered noise.
+- Sound follows the level gate (an effect that starts at Bold is silent at Subtle; with the level Off, only the Subtle effects sound), still plays under reduced motion, and has its own tick per effect, so unticking a visual does not mute it.
+- Louder levels play louder, except the typing and tree-hover ticks, which never change.
+
+#### Safety limits
+
+- **Reduced motion** stops every visual: particles, class animations, screen shake, impact frame, chromatic split, title cards and freeze frames.
+- **Flashes (WCAG 2.3.1):** at most **3 flash events in any rolling 1000 ms**, counted across all effects. A flash event is a flash over 25 % of the window, an impact frame, a chromatic split or a title card. One over budget is skipped and the rest of the effect plays. The impact frame is one 80 ms inversion, at most once per 1200 ms; a full-window flash is translucent and lasts at most 150 ms; the chromatic split offsets stay within 6 px.
+- **Protected areas:** over an open dialog or the response body (`data-sakuga-protected`), particles draw at half strength at most. A title card never opens while a dialog is open, sits in a band near the top of the window, does not dim the page, and comes at most once per 1.5 s. The freeze frame's letterbox bars cover only the top and bottom 10 %.
+- **Never in the way:** callers never await an effect, so none delays a state change. The canvas is `pointer-events-none` and `aria-hidden`; no effect moves focus or blocks input. Motion on real elements is a Tailwind animation class with keyframes in `index.css`, never an inline style.
+- **No reward for volume:** the only counters are the step combo (inside one Workflow run) and the green streak (fully passing runs, kept in memory). Neither appears on Send or counts Sends, and breaking one never shakes the screen.
 
 ## Shapes
 
