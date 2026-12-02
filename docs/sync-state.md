@@ -3,6 +3,10 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-03 (docs writer, night run 20261202-092452, UX-response-timing-direct-sends): NOT advanced, still a3217fd,
+     since the older range was not rechecked here. Wrote the README, user-guide and technical endpoints, features,
+     priorities and backlog edits for b886e205. No screenshot changes (the listed breakdown shot is of the toolbar
+     button, which looks the same). Its live walk is left to the run-end UI walk. -->
 <!-- 2026-12-02 (docs writer, night run 20261202-092452, later items): NOT advanced, still a3217fd, since the older range
      was not rechecked here. Wrote the README, handbook (user-guide auth-accounts, endpoints, folders,
      project-management, visual-guide-endpoints-and-contract; technical endpoints), features, feedback, priorities,

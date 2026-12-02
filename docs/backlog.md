@@ -1551,6 +1551,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** a link from the Shortcuts dialog footer or a Help menu, once the app can open a docs page.
 
 ### UX-response-timing-direct-sends Show the time breakdown for direct sends
+**✅ SHIPPED 2026-12-03** (`b886e205`): a direct send opens the same response-time breakdown as a proxied one when the browser can see its timing (normally always in the desktop app; in the browser build only when the target allows it with `Timing-Allow-Origin` or shares the app's origin); time outside the steps, such as a CORS preflight, shows as an "Other" row. The live walk was still pending when it landed.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-14. **Found:** by the Opus review of `UX-response-tools-gap`. **Level:** P3. **Size:** S.
 **Problem:** the DNS / Connect / TLS / Wait / Download breakdown exists only for requests sent through the proxy; the desktop app and localhost targets show the plain time.
 **Recommended shape:** use the browser's Resource Timing data for direct sends where the target allows it.
