@@ -1,4 +1,5 @@
 import { useUIStore } from '@/lib/store'
+import type { AnimeLevel } from './setting'
 import { EFFECTS, isEffectKind, levelRank, type EffectKind, type Level, type PlayOptions } from './registry'
 
 export type { EffectKind, PlayOptions }
@@ -57,9 +58,12 @@ export async function playEffect(
   kind: EffectKind,
   options: PlayOptions = {},
 ): Promise<void> {
-  const { animeLevel, animeSound, animeTune } = useUIStore.getState()
+  const { animeLevel: storedLevel, animeSound, animeTune } = useUIStore.getState()
+  // The Tune panel's effect preview plays at the level it names, even while the user's level is lower or off.
+  const preview = options.force === true && options.level !== undefined
+  const animeLevel: AnimeLevel = (preview && options.level) || storedLevel
   // 1. Everything off.
-  if (animeLevel === 'off' && !animeSound) {
+  if (!preview && animeLevel === 'off' && !animeSound) {
     stopEffects()
     return
   }
@@ -96,7 +100,7 @@ export async function playEffect(
   enginePromise ??= import('./engine')
   const engine = await enginePromise.catch(() => null)
   if (!engine) return
-  if (useUIStore.getState().animeLevel === 'off') return
+  if (!preview && useUIStore.getState().animeLevel === 'off') return
   engineModule = engine
   lastPlayed.set(kind, now)
   engine.start(kind, point.x, point.y, { level: animeLevel, strength, size, options })

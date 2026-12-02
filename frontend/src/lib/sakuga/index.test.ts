@@ -402,6 +402,19 @@ describe('sakuga settings and playEffect', () => {
       expect(document.querySelectorAll('canvas')).toHaveLength(1)
     })
 
+    it('a forced preview with a level draws at that level even while the user is Off, and never loads the sound', async () => {
+      expect(store.useUIStore.getState().animeLevel).toBe('off')
+
+      await sakuga.playEffect(target(), 'type-key', { force: true, level: 'bold' })
+      expect(document.querySelectorAll('canvas')).toHaveLength(1)
+
+      sakuga.stopEffects()
+      document.querySelectorAll('canvas').forEach((c) => c.remove())
+      await sakuga.playEffect(target(), 'type-key', { force: true })
+      expect(document.querySelector('canvas')).toBeNull()
+      expect(soundPlay).not.toHaveBeenCalled()
+    })
+
     it('6. an effect that is off by default stays off until Tune ticks it', async () => {
       store.useUIStore.getState().setAnimeLevel('bold')
 

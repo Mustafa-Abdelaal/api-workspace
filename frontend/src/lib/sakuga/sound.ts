@@ -63,6 +63,12 @@ function recipeFor(name: string, options?: SoundOptions): Recipe | null {
   return typeof entry === 'function' ? entry(options) : (entry ?? null)
 }
 
+/** The recipe's name for the settings export; `by status` for the one that depends on the response. */
+export function recipeName(name: string): string | null {
+  const entry = Object.hasOwn(MAP, name) ? MAP[name] : undefined
+  return typeof entry === 'function' ? 'by status (hit / crack / impactFail)' : (entry ?? null)
+}
+
 /** True when this effect id has a sound recipe. */
 export function hasSound(name: string): boolean {
   return recipeFor(name) !== null

@@ -53,6 +53,8 @@ export interface EffectOptions {
 export interface PlayOptions extends EffectOptions {
   /** The Tune panel's preview: skips the minimum level, the Tune choices and the rate limit. */
   force?: boolean
+  /** With `force`: the level to play at, whatever the user's level is (even `off`). */
+  level?: Level
 }
 
 /**

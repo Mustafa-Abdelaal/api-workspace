@@ -153,7 +153,7 @@ Rows in the same group touch the same files and must be built one after the othe
 | 99 | UX-workflow-polish-nits-rest | P3 | XS | **SHIPPED 2026-11-30** (`9ae3813b`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). The two leftover Workflow polish nits: the bare `token` and the casing. |
 | 100 | UX-response-save-binary | P3 | M | **SHIPPED 2026-11-30** (`650b50f9`; drop at the next ranking). **⚑ Promoted 2026-11-25** (owner promoted every review proposal). Saving an image or PDF response gives a working file. |
 | 101 | UX-contract-save-paginated-response | P3 | M | **SHIPPED 2026-11-30** (`74d0ab9b`; drop at the next ranking). Promoted 2026-11-25 (owner promoted every review proposal). Save as Resource on a paginated response sets the shape to Paginated. |
-| 102 | SAKUGA-FX-2-slider | P3 | S | **Proposed 2026-12-02** (not promoted; found while building slice 2's Volume control). Add a shadcn Slider component before the Tune it panel needs about 65 strength sliders. |
+| 102 | SAKUGA-FX-2-slider | P3 | S | **Proposed 2026-12-02** (not promoted; found while building slice 2's Volume control). Add a shadcn Slider component before the Tune it panel needs about 65 strength sliders. Slice 3 shipped the panel with the same native range inputs (one look for every slider); a shadcn Slider would restyle both together. |
 | 103 | SAKUGA-FX-2-level-preview | P3 | S | **Proposed 2026-12-02** (not promoted; found by the review of slice 2). Preview the chosen level (replay the power-up) when the level changes between two non-Off levels. |
 
 ## Waiting on the owner

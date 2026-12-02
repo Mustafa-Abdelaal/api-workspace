@@ -162,5 +162,6 @@ export function saveTextFile(fileName: string, text: string, type: string): void
   link.href = url
   link.download = fileName
   link.click()
-  URL.revokeObjectURL(url)
+  // Revoking synchronously cancels the download in some browsers; give it a second.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   DEFAULT_ANIME_TUNE,
+  buildSakugaSettings,
+  withAllSounds,
+  withEffectTune,
+  withSoundTune,
   readAnimeLevel,
   readAnimeSound,
   readAnimeTune,
@@ -113,6 +117,62 @@ describe('sakuga settings', () => {
       sounds: { a: true },
       stepCombo: true,
       greenStreak: true,
+    })
+  })
+
+  describe('Tune helpers', () => {
+    it('stores an effect choice, snaps strength to 5 %, and drops an entry that is back to the default', () => {
+      const off = withEffectTune(DEFAULT_ANIME_TUNE, 'send-ok', { on: false })
+      expect(off.effects).toEqual({ 'send-ok': { on: false } })
+      expect(DEFAULT_ANIME_TUNE.effects).toEqual({})
+
+      const weaker = withEffectTune(off, 'send-ok', { strength: 0.52 })
+      expect(weaker.effects['send-ok']).toEqual({ on: false, strength: 0.5 })
+
+      expect(withEffectTune(weaker, 'send-ok', { strength: 9 }).effects['send-ok']?.strength).toBe(1.5)
+      expect(withEffectTune(weaker, 'send-ok', { strength: -1 }).effects['send-ok']?.strength).toBe(0)
+
+      const full = withEffectTune({ ...DEFAULT_ANIME_TUNE, effects: { save: { strength: 0.5 } } }, 'save', { strength: 1 })
+      expect(full.effects).toEqual({})
+    })
+
+    it('stores sound choices, all at once or back to the defaults', () => {
+      const one = withSoundTune(DEFAULT_ANIME_TUNE, 'send-ok', true)
+      expect(one.sounds).toEqual({ 'send-ok': true })
+      expect(withAllSounds(one, ['a', 'b'], false).sounds).toEqual({ 'send-ok': true, a: false, b: false })
+      expect(withAllSounds(one, ['a', 'b'], true).sounds).toEqual({ 'send-ok': true, a: true, b: true })
+      expect(withAllSounds(one, ['send-ok', 'a'], null).sounds).toEqual({})
+      expect(withAllSounds(withAllSounds(one, ['a'], false), ['a'], null).sounds).toEqual({ 'send-ok': true })
+    })
+  })
+
+  it('builds the export in the demo shape, with the catalogue default where nothing is tuned', () => {
+    const settings = buildSakugaSettings({
+      level: 'crazy',
+      soundOn: true,
+      volume: 40,
+      tune: { effects: { a: { on: false, strength: 0.5 } }, sounds: { s: false }, stepCombo: false, greenStreak: true },
+      effects: [
+        { id: 'a', group: 'current', frequency: 'often', effectDefault: true },
+        { id: 'b', group: 'new', frequency: 'constant', effectDefault: false },
+      ],
+      sounds: [
+        { id: 's', recipe: 'hit', soundDefault: true },
+        { id: 't', recipe: 'tap', soundDefault: false },
+      ],
+    })
+
+    expect(settings).toMatchObject({
+      version: 2,
+      app: 'postboy-sakuga',
+      level: 'crazy',
+      stepCombo: false,
+      greenStreak: true,
+      sound: { enabled: true, volume: 0.4, sounds: { s: { on: false, recipe: 'hit' }, t: { on: false, recipe: 'tap' } } },
+      effects: {
+        a: { group: 'current', frequency: 'often', enabled: false, strength: 0.5 },
+        b: { group: 'new', frequency: 'constant', enabled: false, strength: 1 },
+      },
     })
   })
 })

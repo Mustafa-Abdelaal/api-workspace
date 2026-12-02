@@ -265,6 +265,24 @@ describe('ProfilePage', () => {
       expect(localStorage.getItem('animeSoundVolume')).toBe('60')
     })
 
+    it('Tune it is collapsed until opened, then shows the panel, and closing hides it again', async () => {
+      const user = userEvent.setup()
+      renderProfilePage()
+      const toggle = screen.getByRole('button', { name: 'Tune it' })
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: 'Export settings' })).not.toBeInTheDocument()
+
+      await user.click(toggle)
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true')
+      expect(await screen.findByRole('button', { name: 'Export settings' })).toBeVisible()
+
+      await user.click(toggle)
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.queryByRole('button', { name: 'Export settings' })).not.toBeInTheDocument()
+    })
+
     it('under reduced motion the picker is disabled and says why, and the Sound switch still works', async () => {
       vi.stubGlobal(
         'matchMedia',

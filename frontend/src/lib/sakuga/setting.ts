@@ -130,3 +130,96 @@ export function readAnimeTune(): AnimeTune {
 export function writeAnimeTune(tune: AnimeTune): void {
   write(ANIME_TUNE_KEY, JSON.stringify(tune))
 }
+
+/** One Tune it row's change; `strength` is 0–1.5 (1 = the level as played). */
+export interface EffectTunePatch {
+  on?: boolean
+  strength?: number
+}
+
+/** `tune` with one effect's choice changed. A strength of 100 % is the default, so it is not stored. */
+export function withEffectTune(tune: AnimeTune, id: string, patch: EffectTunePatch): AnimeTune {
+  const next = { ...tune.effects[id], ...patch }
+  if (next.strength !== undefined) {
+    const strength = Math.min(1.5, Math.max(0, Math.round(next.strength * 20) / 20))
+    if (strength === 1) delete next.strength
+    else next.strength = strength
+  }
+  const effects = { ...tune.effects }
+  if (next.on === undefined && next.strength === undefined) delete effects[id]
+  else effects[id] = next
+  return { ...tune, effects }
+}
+
+/** `tune` with one sound ticked or unticked. */
+export function withSoundTune(tune: AnimeTune, id: string, on: boolean): AnimeTune {
+  return { ...tune, sounds: { ...tune.sounds, [id]: on } }
+}
+
+/** `tune` with every listed sound ticked (or unticked); `null` puts the listed ones back to their defaults. Sounds not listed keep their choice. */
+export function withAllSounds(tune: AnimeTune, ids: readonly string[], on: boolean | null): AnimeTune {
+  const sounds = { ...tune.sounds }
+  for (const id of ids) {
+    if (on === null) delete sounds[id]
+    else sounds[id] = on
+  }
+  return { ...tune, sounds }
+}
+
+export interface SakugaExportEffect {
+  id: string
+  /** `current` for the nine shipped effects, `new` for the rest. */
+  group: 'current' | 'new'
+  frequency: string
+  effectDefault: boolean
+}
+
+export interface SakugaExportSound {
+  id: string
+  recipe: string
+  soundDefault: boolean
+}
+
+export interface SakugaExportInput {
+  level: AnimeLevel
+  soundOn: boolean
+  /** 0–100. */
+  volume: number
+  tune: AnimeTune
+  effects: readonly SakugaExportEffect[]
+  sounds: readonly SakugaExportSound[]
+}
+
+export const SAKUGA_SETTINGS_FILE = 'postboy-sakuga-settings.json'
+
+/** The "Export settings" file: the demo's `settingsJson()` shape, so the owner can share it as a spec. */
+export function buildSakugaSettings(input: SakugaExportInput) {
+  const effects: Record<string, { group: string; frequency: string; enabled: boolean; strength: number }> = {}
+  for (const effect of input.effects) {
+    const tuned = input.tune.effects[effect.id]
+    effects[effect.id] = {
+      group: effect.group,
+      frequency: effect.frequency,
+      enabled: tuned?.on ?? effect.effectDefault,
+      strength: tuned?.strength ?? 1,
+    }
+  }
+  const sounds: Record<string, { on: boolean; recipe: string }> = {}
+  for (const sound of input.sounds) {
+    sounds[sound.id] = { on: input.tune.sounds[sound.id] ?? sound.soundDefault, recipe: sound.recipe }
+  }
+  return {
+    version: 2,
+    app: 'postboy-sakuga',
+    level: input.level,
+    stepCombo: input.tune.stepCombo,
+    greenStreak: input.tune.greenStreak,
+    sound: {
+      enabled: input.soundOn,
+      volume: input.volume / 100,
+      retrigger: 'choke per effect: a new start fades the old voice out in 6 ms and starts at once',
+      sounds,
+    },
+    effects,
+  }
+}
