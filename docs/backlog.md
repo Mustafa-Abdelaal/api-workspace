@@ -21,20 +21,81 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 - `UX-422-mark-urlencoded-and-step-rows`: a 422 marks Urlencoded and Workflow step body rows too, reusing `lib/bodyErrorPaths.ts` (see `UX-422-mark-body-rows`). P3, S. **SHIPPED 2026-11-26** (`537ce5e1`).
 - `UX-workflow-delete-soft-delete`: soft delete, so Undo after a Workflow delete brings its run history back (see `BUNDLE-workflow-history`). P3, S. **SHIPPED 2026-11-26** (`43205b82`).
 
-**Proposed 2026-11-26** (from the reviews of the items shipped that night; not promoted, not in `priorities.md`):
-- `UX-workflow-step-auth-no-value-marker`: give Workflow step auth fields the same **No value** marker and **Add my value** the Auth tab has (follows `UX-workflow-shared-literal-token`). P3, S.
-- `UX-login-step-count-skip-deleted-workflows`: a login's step count leaves out steps of Workflows deleted in the last day. P3, XS.
-- `UX-warn-unsaved-secret-drafts`: warn on reload or logout when an unsaved endpoint draft holds a typed secret, because restored drafts blank secrets. P3, S.
-- `DEFAULT-LOGIN-DEVICE-NAME`: the official Postboy API project's Default login prefills a `device_name` extra field, so its tokens get a recognisable name. P3, XS (low priority).
-- `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S.
-- `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S.
+**Proposed 2026-11-26** (from the reviews of the items shipped that night; the ones not marked shipped were all promoted 2026-12-02, rows 109–114 in `priorities.md`):
+- `UX-workflow-step-auth-no-value-marker`: give Workflow step auth fields the same **No value** marker and **Add my value** the Auth tab has (follows `UX-workflow-shared-literal-token`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-login-step-count-skip-deleted-workflows`: a login's step count leaves out steps of Workflows deleted in the last day. P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-warn-unsaved-secret-drafts`: warn on reload or logout when an unsaved endpoint draft holds a typed secret, because restored drafts blank secrets. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `DEFAULT-LOGIN-DEVICE-NAME`: the official Postboy API project's Default login prefills a `device_name` extra field, so its tokens get a recognisable name. P3, XS (low priority). **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-postman-map-palette-command`: add **Coming from Postman** as a Search everywhere command, next to Keyboard shortcuts. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-drawer-escape-skip-handled`: the sidebar drawer's Escape skips an Escape that is already default-prevented, so on a narrow window one press clears the endpoint selection and the next closes the drawer. P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
 - `UX-workflow-rerun-failed-redacted-check`: **Re-run failed steps** pauses on a `[redacted]` placeholder like **Run** does (see `BUNDLE-workflow-run`). P3, S. **SHIPPED 2026-11-29** (`126dfe82`; **Re-run from step N** and **Run from step N onward** pause too).
 - `UX-workflow-polish-nits-rest`: the two leftover nits of `UX-workflow-polish-nits`, the bare `token` and the casing (see `BUNDLE-workflow-run`). P3, XS. **SHIPPED 2026-11-30** (`9ae3813b`).
 - `UX-body-mode-file-upload-question`: settle the file-upload and body-on-GET question left open by `UX-body-mode-labels`, decided from big-app precedent (owner preference 15). P3, S. *(2026-11-29: the file-upload half moved to `UX-file-upload-body`; only body-on-GET is left.)*
 
-**Proposed 2026-11-30** (from the reviews of the items shipped that night; not promoted, not in `priorities.md`):
-- `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS.
-- `UX-contract-save-paginated-extra-keys`: for a paginator body with extra root keys (for example `success`), offer Paginated and save the extra keys on the endpoint, so they aren't silently treated as a plain object (follows `UX-contract-save-paginated-response`). P3, S.
+**Proposed 2026-11-30** (from the reviews of the items shipped that night; the two below were promoted 2026-12-02, rows 115–116 in `priorities.md`):
+- `UX-send-blocked-banner-braces`: the endpoint Send-blocked banner's tooltip names unresolved variables as `{{name}}`, matching the Workflow banner (`RequestPanel.tsx`; follows `UX-workflow-polish-nits-rest`). P3, XS. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+- `UX-contract-save-paginated-extra-keys`: for a paginator body with extra root keys (for example `success`), offer Paginated and save the extra keys on the endpoint, so they aren't silently treated as a plain object (follows `UX-contract-save-paginated-response`). P3, S. **⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02).**
+
+---
+
+## ⚑ DECIDED 2026-12-02: the owner's nine requests
+
+**The owner's words:** nine messages on 2026-12-02: a failing Postman v2.1 import, a silent environment rename, variable names that stay narrow, slow animations in Firefox, an import screen that does not fill the window, enum labels from Laravel, a Sakuga effect for the import list, a side-by-side editor and a question about two features. Decisions are made; each entry below is written as decided. **Status:** ⚑ promoted 2026-12-02. Rows 117–125 in `priorities.md`; the four P2 bugs first, in the order given.
+
+### ⚑ UX-postman-v21-import-required Importing a Postman v2.1 export fails with "field is required"
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"While exporting a certain v2.1 postman collection and importing it here it failed with something like "field is required" but I'm not sure what that means... but importing the same postman collection as 2.0 export worked perfectly fine, not sure why this is but it needs investigation and fix"* **Level:** P2 (bug). **Size:** S–M.
+**Problem:** the same collection imports as a v2.0 export and fails as v2.1 with a 422 whose message names a field but not the request or what to do. The owner's exact collection is not attached yet.
+**Recommended shape:** reproduce with v2.1 exports. v2.1 differs from v2.0 mainly in `url` as an object with `raw`, `host`, `path`, `query` and `variable`, `auth` as typed key/value arrays, and `body.options`. Find which field the 422 "is required" comes from (the backend import validation or the frontend mapper), fix the mapping so every collection that imports as v2.0 also imports as v2.1, and make any remaining import error name the request and field in plain words ("Request 'Create order' has no URL").
+**Brief.** Files known to be touched: the backend import FormRequest and the Postman importer in `frontend/src` (the worker finds both first). Add a regression test per v2.1 shape (URL object, typed auth arrays, body options). Check the other Postman path too (the Collection import and the Environment import share no code, so name which one fails).
+
+### ⚑ UX-env-rename-local-silent Renaming an environment to "local" is silently reverted
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"renaming an environment to "local" is skipped/ignored without ANY warning or errors but "Local" works"* **Level:** P2 (bug). **Size:** S.
+**Problem:** the backend already rejects the name with a 422 ("\"local\" is reserved for each member's private local environment. Pick another name.", `backend/app/Services/EnvironmentService.php` near line 255), but the rename box drops the error and the name silently goes back.
+**Recommended shape:** show the server's message inline on the rename field and keep the typed text so the user can change it; do the same for every 422 the rename can return. Decision: "Local" with a capital stays allowed. The reserved name is the exact lowercase word the sync code uses, and changing that would touch existing data.
+**Brief.** Files known to be touched: the environment rename component and its mutation hook in `frontend/src` (find them), no backend change. Test: renaming to `local` shows the message and keeps the text; `Local` still saves.
+
+### ⚑ UX-variables-name-column-width Variable names get the same room as values
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"In variables tab there's space for variable name and value, sometimes the name is longer than the input field and expanding the side-bar only expands the value input , keeping name input the same size. This needs to be fixed and be more responsive"* **Level:** P2. **Size:** S.
+**Problem:** the name box keeps a fixed width while only the value box grows, so a long variable name is cut off however wide the panel gets.
+**Recommended shape:** decided from Postman's and Insomnia's variable tables: name and value share the width proportionally (about 40/60) so both grow when the panel widens, each with a sensible minimum; a long name shows in full on hover and when focused.
+**Brief.** Applies to every variables table that uses the same row component: environment, global and collection/project variables. Find the shared row component first and change it once; no new styling files (Tailwind only). Test the row's classes and the title/hover text.
+
+### ⚑ UX-firefox-effects-performance Animations are heavy and laggy in Firefox
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"our animations works horribly on firefox. I have a developer using firefox and chrome, they work well on chrome but are very heavy and laggy on firefox"* **Level:** P2. **Size:** M.
+**Problem:** the Sakuga effects, the sign-in stage motion and other animations run well in Chrome and badly in Firefox.
+**Recommended shape:** profile them in Firefox (the e2e container's Playwright Firefox if present) and find what Firefox renders slowly: typically animated `filter` or blur, `backdrop-filter`, `box-shadow`, `mix-blend-mode`, large SVG filters, canvas redraws without `requestAnimationFrame` throttling, and many layers animated at once. Switch those to transform and opacity only, or give Firefox a lighter path, and keep the look in Chrome. Record before and after frame times in the commit.
+**Brief.** Files known to be touched: the Sakuga effect engine and its styles, `AuthLayout` and the sign-in stage, and the motion section of `DESIGN.md`, which gets a rule listing the properties not to animate. Later effects (`SAKUGA-FX-2-import-scroll`) must follow that rule.
+
+### ⚑ UX-import-fullscreen-layout The import dialogs use the whole screen in full screen
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"in import screen I hit full screen and it looked kinda good, the grid distribution was very off, like I think the fullscreen layout needs a revisit, and when I hit import, the import section that keep scrolling was filling just the top part of the screen with the rest empty. It should have filled the screen, being the only thing running but I think this is bigger than this single screen/popup and I think most of our screens and layout needs a UI revisit especially the fullscreen which I think wasn't handled very well everywhere"* **Level:** P2. **Size:** S–M.
+**Problem:** in full screen the import dialog's columns leave large empty bands, and while importing the scrolling progress list fills only the top part of the screen.
+**Recommended shape:** in the import dialogs' full-screen mode the columns use the width sensibly, and while importing the progress list fills the dialog's height. Follow-up recorded in this entry: a fullscreen and layout audit of every dialog and screen (`UX-fullscreen-layout-audit`, run with `/ux-audit deep`; its findings become their own entries).
+**Brief.** Files known to be touched: the import dialog components and their full-screen wrapper in `frontend/src` (find them). Check light and dark. Do not rework other screens in this slice.
+
+### ⚑ ENUM-LABELS-FROM-SYNC Enum dropdowns show the label and the value
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"I want the ENUM field when exported from laravel/synced to postboy to show both label and value. so if pending = 1 and confirmed = 2 , then I want the dropdown to show both instead of just 1 and 2"* **Level:** P2. **Size:** M.
+**Problem:** a synced enum is a dropdown of bare values, so the user must remember that 1 means Pending.
+**Recommended shape:** wherever a synced endpoint's enum dropdown appears (body fields and query or path params, `EnumValueInput`), each option reads `1 — Pending` and the value sent stays `1`. Labels come from the OpenAPI spec's enum label extensions: check which the importer already reads (`x-enum-varnames`, `x-enumNames`, `x-enum-descriptions`, or a `oneOf` with `const` and `title`) and keep them. When a spec has no labels the dropdown shows the bare value as today.
+**Brief.** Files known to be touched: the OpenAPI importer, the stored enum shape (additive, Rule 10) and `EnumValueInput`. Sync sender docs get one line: if the owner's Laravel API does not emit labels yet, the sender must add `x-enum-varnames` (or the extension the importer reads) next to `enum`. Test an enum with labels, without labels and with a `oneOf` `const`/`title` shape.
+
+### ⚑ SAKUGA-FX-2-import-scroll Sakuga effects for the import list
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"add sakuga animations for import collection scroll that goes through the list of stuff imported"* **Level:** P3. **Size:** S–M.
+**Problem:** the import's scrolling list of imported items has no effects.
+**Recommended shape:** while an import runs, each imported row arriving in the list gets a short Sakuga entrance (a speed-line swipe in, a small ink or holo tick when done, per world as `SAKUGA-FX` defines), and the finished import gets one power-up. It obeys the effects level (Off by default) and the reduced motion rules of `SAKUGA-FX-2`, and the Firefox rule from `UX-firefox-effects-performance` (transform and opacity only).
+**Brief.** Build after `UX-firefox-effects-performance` and `UX-import-fullscreen-layout`. Files known to be touched: the import progress list and the Sakuga effect kinds.
+
+### ⚑ UX-split-view Two endpoints side by side
+**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"I want the option for multiple layouts, like open 2 endpoints at the same time side by side horizontally or vertically, I think paired with fullscreen this can be very robust"* **Level:** P2. **Size:** L, built in slices.
+**Problem:** only one endpoint can be on screen, so comparing two requests or reading one while editing another means switching tabs.
+**Recommended shape (decided from VS Code's editor groups, the big-app precedent; Postman and Insomnia have no split):**
+- **Slice a:** **Split right** and **Split down** on a tab's context menu and as Search everywhere commands. Two panes at most, each with its own active tab and its own request/response panel. A draggable divider. Dragging a tab into the other pane moves it. Closing a pane's last tab removes the split. The split is remembered per browser like open tabs.
+- **Slice b (later):** keyboard shortcuts identical on web and desktop, and the fullscreen pairing.
+**Brief.** Files known to be touched: the tab bar and workspace layout in `frontend/src` (`TabBar.tsx`, `WorkspacePage.tsx`) and the tab store. Pane layout is UI state, so Zustand only. Traps: shortcuts and the active-tab logic that assume one open request; reviewer required.
+
+### UX-shipped-features-discoverability Help users find features that already shipped
+**Status:** Proposed 2026-12-02 (not promoted). **Found:** by the owner's question the same day (see below). **Level:** P3. **Size:** S.
+**Problem:** the owner asked *"What happened to the features about Postboy own fully detailed collection and the thing about exporting the sync API in multiple formats like curl or python so other systems can integrate with us easily"*. Both shipped: `POSTBOY-API-PROJECT` slices a and b (`768b4507`, `fab0d6f7`) and `SYNC-SENDER-KIT` (`39820acf`, the Integrations tab's copy-ready push scripts in cURL, Node, Python, Go, GitHub Actions and Azure Pipelines). The owner could not find them.
+**Recommended shape:** a "What's new" note in the account menu listing features shipped in the last two weeks, each with a link to where it lives.
 
 ---
 
@@ -939,6 +1000,7 @@ A senior UX and product agent (the Fable 5.2 audit agent) walked the whole produ
 **Brief.** Files: `components/response/ResponseViewer.tsx`, `ResponseBodyView.tsx`, `FullScreenControls.tsx`, `features/request/components/RequestPanel.tsx`, `components/workspace/EndpointSummaryCard.tsx`. Same files as `UX-response-tools-gap`; build one after the other. Traps: every icon-only button needs an accessible name and tooltip; Ctrl+F must not steal the browser's find when focus is elsewhere; the Save-as-Resource nudge is hidden for members who cannot edit and where a sync overwrites the Resource (shipped behaviour, keep it); the response tree and its tests match several of the current labels.
 
 ### UX-one-project-sidebar One project at a time in the sidebar, with Endpoints, Resources and Workflows together
+**SHIPPED 2026-12-02** (`636fcc71`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-14 (owner: "All of it, ranked"; any owner question is answered in *⚑ DECIDED 2026-11-14*). **Found:** by the Fable audit (A-03 and A-04, merged), [report](audits/2026-11-12-fable-ux-audit/report.md). **Level:** P1. **Size:** L.
 **Problem:** several projects can be open at once, tabs from different projects sit side by side with no project mark, and the environment picker follows the selected project, not the tab on screen: the audit looked at a request whose environment was "development" under a top bar that said "No Environment", so a Send can go out with the wrong environment in mind. The selected project's Resources and Workflows sit at the very bottom, below every other project (in a 40-folder project, below 40 folders and three other project names), with nothing saying whose they are.
 **Recommended shape:** the sidebar header becomes a project switcher (`[P] PMS Sync Check v (gear)`) and the tree shows only that project: Endpoints, Resources and Workflows are three sections of it. Clicking a tab that belongs to another project switches the sidebar and the top bar to that project. A tab from a project other than the current one carries that project's coloured letter. Sketch in the report, A-03.
@@ -1599,24 +1661,24 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
 
-## Proposed 2026-12-02: follow-ups from the night run's reviews (not promoted)
+## Proposed 2026-12-02: follow-ups from the night run's reviews (⚑ promoted 2026-12-02)
 
 ### SAKUGA-FX-2-streak-in-store Count the green streak when the Run view is closed
-**Status:** Proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 10. **Level:** P3 (polish). **Size:** S.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 10. **Level:** P3 (polish). **Size:** S.
 **Problem:** only a run that finishes while its Run view is open grows or breaks the **Green streak**.
 **Recommended shape:** count the streak in the run store, so a run that finishes while its tab is closed counts too.
 
 ### UX-binary-body-import-curl Import a Postman file body as Binary, and write it in Copy as cURL
-**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Slice 3 of `UX-file-upload-body` shipped without it (`af6e589c`).
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Slice 3 of `UX-file-upload-body` shipped without it (`af6e589c`).
 **Recommended shape:** import a Postman `file` body as **Binary** (it opens with **Choose the file again**), and have **Copy as cURL** write `--data-binary @<file name>`.
 
 ### UX-binary-history-restore Don't restore a Binary send's file description as body text
-**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P3. **Size:** S. Extends `UX-form-data-history-rows`.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P3. **Size:** S. Extends `UX-form-data-history-rows`.
 **Problem:** **Load into Run** and **Open in new tab** from an endpoint's History put the recorded file description into the body as text, so Send there sends that description instead of the file.
 **Recommended shape:** reopen the tab as **Binary** with **Choose the file again**.
 
 ### UX-workflow-a11y-focus-rest Keep focus on Undo and when removing an extract or assertion row
-**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-workflow-a11y-focus-names`. **Level:** P3. **Size:** S.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-workflow-a11y-focus-names`. **Level:** P3. **Size:** S.
 **Recommended shape:** **Undo** on the "Removed step" toast moves focus to the restored step, and removing an extract or assertion row keeps focus nearby.
 
 ## Proposed 2026-12-02: follow-ups from UX-file-upload-body slice 3 (not promoted)
@@ -1629,22 +1691,22 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** Proposed 2026-12-02. **Found:** while building `UX-file-upload-body-c`, by reading the code (not reproduced). **Level:** P3. **Size:** S.
 **Problem:** switching a Form-data tab to **Urlencoded** with no Urlencoded rows yet reads the saved JSON list of parts as one key (`setBodyMode` in `lib/store.ts`).
 
-## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (not promoted)
+## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (⚑ promoted 2026-12-02)
 
 ### UX-form-data-history-rows Show a Form-data send as rows in History
-**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-a`. **Level:** P2. **Size:** S.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-a`. **Level:** P2. **Size:** S.
 **Problem:** a saved endpoint's History records a Form-data send as a JSON list of its parts. History and What changed show it as text, and **Load into Run** or **Open in new tab** put that list into **Raw**, so pressing Send there would send the list as text with no files.
 **Wanted:** the parts shown as rows in History and What changed, and a restore that reopens the Form-data rows with **Choose the file again**, as the Scratchpad journal already does.
 
-## Proposed 2026-12-02: follow-ups from SAKUGA-FX-2 slice 2 (not promoted)
+## Proposed 2026-12-02: follow-ups from SAKUGA-FX-2 slice 2 (⚑ promoted 2026-12-02)
 
 ### SAKUGA-FX-2-slider Add a shadcn Slider component before the Tune it panel needs it
-**Status:** Proposed 2026-12-02. **Found:** while building the Profile page's Volume control in `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** while building the Profile page's Volume control in `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
 **Problem:** the app has no shared Slider component, and the Tune it panel (slice 3) needs about 65 strength sliders (0 to 150 %, step 5), so each would be a bare range input styled by hand.
 **Recommended shape:** add the shadcn Slider (Base UI) to `components/ui/`, use it for Volume on Profile and for the Tune it strength rows, labelled per row.
 
 ### SAKUGA-FX-2-level-preview Preview the chosen level when it changes between two non-Off levels
-**Status:** Proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
+**Status:** ⚑ promoted 2026-12-02 (owner promoted every proposal listed to them on 2026-12-02). Was: proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
 **Problem:** the power-up plays only when effects turn on from Off, so moving from Subtle to Bold or Go crazy shows nothing, and the user cannot tell what the new level looks like until they send something.
 **Recommended shape:** replay the power-up (a short preview of the new level) when the level changes between two non-Off levels, through the same hook, quietly under reduced motion.
 
@@ -1761,6 +1823,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 ⚑ Promoted 2026-11-25 by the owner (every review proposal). Each came from a docs note or an Opus review of a slice that landed on 2026-11-24 or 2026-11-25.
 
 ### UX-sync-query-param-sample-send An empty query param is sent with its sample in the Run view
+**SHIPPED 2026-11-29** (`85ce335f`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the docs note of `UX-sync-query-param-samples`. **Level:** P2. **Size:** M.
 **Pain:** a synced endpoint's required `per_page` shows `sample: 15`, but Send leaves it out, so the first Send fails. **Shape:** in the Run view only, fill an empty enabled query row with its sample the way a body sample is sent (sent, never saved).
 
@@ -1774,14 +1837,17 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** unsaved endpoint edits now survive a reload, so the browser's prompt is friction a Postman user doesn't get. **Shape:** warn on reload only when a Workflow tab is unsaved, as the logout prompt does.
 
 ### UX-scratchpad-auth-mask Mask the quick request's Auth token
+**SHIPPED 2026-11-29** (`5da246a7`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `BUNDLE-scratchpad`. **Level:** P3. **Size:** S.
 **Pain:** the quick request's Auth tab shows the token in clear text and its request log keeps it. **Shape:** mask the token with a reveal toggle, and mask its value in the Scratchpad request log.
 
 ### OFFICIAL-PROJECT-MARKER An Official badge on the Postboy API project
+**SHIPPED 2026-11-29** (`a8c09de3`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `POSTBOY-API-PROJECT` slice (a). **Level:** P3. **Size:** S.
 **Pain:** the Postboy API project looks like any other project in the list. **Shape:** an **Official** badge in the project list with the tooltip "Postboy's own API, kept current on each deploy. View-only."
 
 ### OFFICIAL-PROJECT-SETUP-IN-DEPLOY Run the official project's setup in the deploy step
+**SHIPPED 2026-11-29** (`fb36b8f9`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus re-review of `POSTBOY-API-PROJECT` slice (b). **Level:** P3. **Size:** S.
 **Pain:** the Postboy API project's login link and the sync endpoint's `Bearer {{syncCode}}` are set only when an admin reruns `php artisan postboy:official-project` by hand after the first deploy push. **Shape:** run the command in the deploy step after the push. This changes CI, so the owner decides.
 
@@ -1791,6 +1857,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Pain:** the Default login sends only a username and password, so a login route that also needs a fixed field (such as `device_name`) can't be used. **Shape:** let the login step send extra fixed body fields.
 
 ### SYNC-FORBIDDEN-EXAMPLE Read a documented 403 as a From contract example
+**SHIPPED 2026-11-29** (`d7926da5`; drop at the next ranking).
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-25. **Found:** by the Opus review of `SYNC-ERROR-EXAMPLES`. **Level:** P3. **Size:** S.
 **Pain:** senders whose routes check permissions document a 403 that no example shows. **Shape:** a documented 403 with a JSON body becomes **From contract · forbidden**, like the 401, 404 and 422 ones.
 
