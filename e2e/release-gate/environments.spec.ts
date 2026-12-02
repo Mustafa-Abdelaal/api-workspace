@@ -17,6 +17,7 @@ import {
 } from './helpers/api-client';
 import {
   selectProject,
+  waitForProject,
   expandProject,
   openEndpoint,
   openVariablesPanel,
@@ -137,7 +138,7 @@ test.describe('Active environment restoration', () => {
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
     // selectedProjectId is not persisted — re-select the project so the env context loads
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
     await selectProject(page, project.name);
 
     // The env selector should still show the previously selected environment
@@ -163,7 +164,7 @@ test.describe('Active environment restoration', () => {
 
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
     await selectProject(page, project.name);
 
     await expect(page.getByLabel('Active environment')).toContainText(envName);
@@ -230,9 +231,7 @@ test.describe('Environment persistence across navigation', () => {
 
     await page.goto('/workspace');
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page
-      .getByRole('button', { name: `Select project ${project.name}` })
-      .waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     // Re-select the project so the environment list loads (selectedProjectId is session-only).
     // Once the project is selected, activeEnvironmentId from localStorage should auto-restore.

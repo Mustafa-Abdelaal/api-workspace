@@ -7,6 +7,7 @@
  */
 
 import { test as base, expect, type Page } from '@playwright/test';
+import { waitForProject } from '../helpers/workspace';
 import {
   registerUser,
   createProject,
@@ -116,9 +117,7 @@ export const test = base.extend<ReleaseGateFixtures>({
     await waitForWorkspace(authedPage);
     // Wait for the project list API call to complete and the project to appear.
     // (staleTime:5min means the auth bar appears before the projects query resolves.)
-    await authedPage
-      .getByRole('button', { name: `Select project ${project.name}` })
-      .waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(authedPage, project.name);
     await use(authedPage);
   },
 
@@ -145,9 +144,7 @@ export const test = base.extend<ReleaseGateFixtures>({
     // Reload and wait for the project to appear before handing off.
     await authedPage.reload();
     await waitForWorkspace(authedPage);
-    await authedPage
-      .getByRole('button', { name: `Select project ${project.name}` })
-      .waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(authedPage, project.name);
     await use(authedPage);
   },
 
@@ -155,9 +152,7 @@ export const test = base.extend<ReleaseGateFixtures>({
     // Mirrors endpointPage but waits for postEndpoint instead of endpoint.
     await authedPage.reload();
     await waitForWorkspace(authedPage);
-    await authedPage
-      .getByRole('button', { name: `Select project ${project.name}` })
-      .waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(authedPage, project.name);
     await use(authedPage);
   },
 });

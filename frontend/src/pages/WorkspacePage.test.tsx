@@ -73,17 +73,19 @@ describe('WorkspacePage', () => {
     expect(await screen.findByText(mockUser.email)).toBeInTheDocument()
   })
 
-  it('renders the Projects section header in the sidebar', () => {
+  it('renders the project switcher in the sidebar', async () => {
     renderWithProviders(<WorkspacePage />)
-    expect(screen.getByText('Projects')).toBeInTheDocument()
     expect(document.querySelector('[data-focus-area="sidebar"]')).not.toBeNull()
     expect(document.querySelector('[data-focus-area="main"]')).not.toBeNull()
+    expect(await screen.findByRole('button', { name: /^Switch project/ })).toBeInTheDocument()
   })
 
-  it('renders the project list after loading', async () => {
+  it('lists every project in the switcher after loading', async () => {
+    const user = userEvent.setup()
     renderWithProviders(<WorkspacePage />)
-    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
-    expect(screen.getByText('Beta Service')).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: /^Switch project/ }))
+    expect(await screen.findByRole('menuitem', { name: 'Alpha API' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Beta Service' })).toBeInTheDocument()
   })
 
   // ── Deep link (2026-08-22 UX audit follow-up, deep-linkable-endpoint-URLs opportunity) ──
@@ -456,7 +458,7 @@ describe('WorkspacePage', () => {
       activeTabId: null,
     })
     renderWithProviders(<WorkspacePage />)
-    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Choose project')).toBeInTheDocument())
     expect(screen.getByText('Select a project')).toBeInTheDocument()
     expect(screen.queryByText('Select an endpoint')).not.toBeInTheDocument()
   })
@@ -573,13 +575,14 @@ describe('WorkspacePage — single-project auto-select', () => {
     useUIStore.setState({ selectedProjectId: mockProjects[1].id })
     renderWithProviders(<WorkspacePage />)
 
-    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
+    // The list has loaded: the switcher offers a choice, since the held project isn't in it.
+    await waitFor(() => expect(screen.getByText('Choose project')).toBeInTheDocument())
     expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[1].id)
   })
 
   it('does not auto-select when more than one project exists', async () => {
     renderWithProviders(<WorkspacePage />)
-    await waitFor(() => expect(screen.getByText('Beta Service')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('Choose project')).toBeInTheDocument())
     expect(useUIStore.getState().selectedProjectId).toBeNull()
     expect(screen.getByText('Select a project')).toBeInTheDocument()
   })

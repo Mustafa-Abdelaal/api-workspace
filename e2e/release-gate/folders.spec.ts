@@ -10,7 +10,7 @@
 
 import { test, expect } from './fixtures/test';
 import { createFolder, createEndpoint, uniqueName } from './helpers/api-client';
-import { expandProject } from './helpers/workspace';
+import { expandProject, waitForProject } from './helpers/workspace';
 
 test.describe('Folder creation', () => {
   test('root folder appears in project tree', async ({ authedPage: page, user, project }) => {
@@ -20,7 +20,7 @@ test.describe('Folder creation', () => {
     // Reload after data creation so TanStack Query fetches everything fresh.
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     await expandProject(page, project.name);
 
@@ -35,7 +35,7 @@ test.describe('Folder creation', () => {
 
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     await expandProject(page, project.name);
 
@@ -55,7 +55,7 @@ test.describe('Folder rename', () => {
 
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     await expandProject(page, project.name);
 
@@ -91,7 +91,7 @@ test.describe('Folder deletion', () => {
     // Reload after ALL data is created — project + folder + endpoint visible at once.
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     await expandProject(page, project.name);
     await expect(page.getByText(folderName)).toBeVisible();
@@ -129,7 +129,7 @@ test.describe('Endpoint assignment to folder', () => {
 
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
 
     await expandProject(page, project.name);
     await expect(page.getByText(folderName)).toBeVisible();
@@ -181,7 +181,7 @@ test.describe('Folder drag drop-band indicator', () => {
 
     await page.reload();
     await page.getByRole('button', { name: 'Account menu' }).waitFor({ state: 'visible' });
-    await page.getByRole('button', { name: `Select project ${project.name}` }).waitFor({ state: 'visible', timeout: 10_000 });
+    await waitForProject(page, project.name);
     await expandProject(page, project.name);
 
     const targetItem = page.getByRole('treeitem', { name: targetName, exact: true });

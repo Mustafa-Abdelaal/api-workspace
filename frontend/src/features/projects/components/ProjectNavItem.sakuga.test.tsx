@@ -21,8 +21,9 @@ function calls(kind: string) {
 
 async function typeNewName(name: string) {
   const user = userEvent.setup()
-  renderWithProviders(<ProjectNavItem project={project} isSelected={false} onSelect={vi.fn()} onDeleted={vi.fn()} />)
-  await user.dblClick(screen.getByText(project.name))
+  renderWithProviders(<ProjectNavItem project={project} projects={[project]} hints={new Map()} onSelect={vi.fn()} onCreate={vi.fn()} onDeleted={vi.fn()} />)
+  await user.click(screen.getByRole('button', { name: `More actions for ${project.name}` }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
   const input = screen.getByRole('textbox', { name: 'Project name' })
   await user.clear(input)
   await user.type(input, `${name}{Enter}`)

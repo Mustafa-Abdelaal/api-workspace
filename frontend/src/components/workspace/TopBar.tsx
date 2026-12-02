@@ -351,7 +351,11 @@ export function TopBar() {
     ? 'Unavailable: your device is set to reduce motion.'
     : 'Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
 
-  function handleEnvChange(value: string | null) {
+  function handleEnvChange(value: string | null, details?: { reason: string }) {
+    // Base UI resets the value itself (reason "none") when the project switches and the held
+    // environment leaves the item list. That is not the user's pick: taken as one, it marked the
+    // next project "No Environment" and cleared this account's pick there on the server.
+    if (details?.reason === 'none') return
     if (value === NEW_ENV_VALUE) {
       showGlobalVariablesPanel()
       setGlobalVariablesPanelTab('project')

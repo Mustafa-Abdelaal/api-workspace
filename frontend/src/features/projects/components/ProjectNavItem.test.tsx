@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -33,27 +32,39 @@ const mockEnvironments: Environment[] = ['development', 'production'].map((name,
 
 function renderItem({
   project = mockProject,
-  isSelected = false,
+  projects,
   onSelect = vi.fn() as (id: string) => void,
+  onCreate = vi.fn() as () => void,
   onDeleted = vi.fn() as (id: string) => void,
   hint,
 }: {
   project?: Project
-  isSelected?: boolean
+  projects?: Project[]
   onSelect?: (id: string) => void
+  onCreate?: () => void
   onDeleted?: (id: string) => void
   hint?: string
 } = {}) {
+  const hints = new Map<string, string>(hint ? [[project.id, hint]] : [])
   const result = renderWithProviders(
     <ProjectNavItem
       project={project}
-      isSelected={isSelected}
+      projects={projects ?? [project]}
+      hints={hints}
       onSelect={onSelect}
+      onCreate={onCreate}
       onDeleted={onDeleted}
-      hint={hint}
     />,
   )
-  return { ...result, onSelect, onDeleted }
+  return { ...result, onSelect, onCreate, onDeleted }
+}
+
+/** The switcher button's accessible name: the header of the one project the sidebar shows. */
+const switcherName = (name: string) => `Switch project, current ${name}`
+
+async function startRename(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))
+  await user.click(await screen.findByRole('menuitem', { name: 'Rename' }))
 }
 
 describe('ProjectNavItem', () => {
@@ -74,9 +85,9 @@ describe('ProjectNavItem', () => {
 
   // ── Hint (same-name disambiguation) ────────────────────────────────────────
 
-  it('with hint appends it to the select button, gear button, "…" button and visible text', () => {
+  it('with hint appends it to the switcher, gear button, "…" button and visible text', () => {
     renderItem({ project: { ...mockProject, name: 'Alpha API' }, hint: 'Storefront' })
-    expect(screen.getByRole('button', { name: 'Select project Alpha API (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch project, current Alpha API (Storefront)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Open settings for Alpha API (Storefront)' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'More actions for Alpha API (Storefront)' })).toBeInTheDocument()
     expect(screen.getByText(/Storefront/)).toBeInTheDocument()
@@ -84,7 +95,7 @@ describe('ProjectNavItem', () => {
 
   it('without hint keeps the exact accessible name and shows no extra text', () => {
     renderItem({ project: { ...mockProject, name: 'Alpha API' } })
-    expect(screen.getByRole('button', { name: 'Select project Alpha API' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Switch project, current Alpha API' })).toBeInTheDocument()
     expect(screen.queryByText('Storefront')).not.toBeInTheDocument()
     expect(screen.queryByText('(Storefront)')).not.toBeInTheDocument()
   })
@@ -103,7 +114,7 @@ describe('ProjectNavItem', () => {
     renderItem({ project: { ...mockProject, name: 'Postboy API', is_official: true } })
     expect(screen.getByText('Official')).toBeInTheDocument()
     expect(screen.getByTitle("Postboy's own API, kept current on each deploy. View-only.")).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Select project Postboy API (Official)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: switcherName('Postboy API') + ' (Official)' })).toBeInTheDocument()
   })
 
   it('shows no Official badge on an ordinary project', () => {
@@ -111,35 +122,39 @@ describe('ProjectNavItem', () => {
     expect(screen.queryByText('Official')).not.toBeInTheDocument()
   })
 
-  it('calls onSelect with the project id when the row is clicked', async () => {
+  // ── Switcher ───────────────────────────────────────────────────────────────
+
+  it('lists every project in the switcher, a view-only one included, and calls onSelect with the chosen id', async () => {
     const user = userEvent.setup()
-    const { onSelect } = renderItem()
-    await user.click(screen.getByText(mockProject.name))
-    expect(onSelect).toHaveBeenCalledWith(mockProject.id)
+    const viewOnly: Project = { ...mockProjects[1], my_role: 'qa', my_can_edit: false }
+    const { onSelect } = renderItem({ projects: [mockProject, viewOnly] })
+    await user.click(screen.getByRole('button', { name: switcherName(mockProject.name) }))
+    expect(await screen.findByRole('menuitem', { name: mockProject.name })).toBeInTheDocument()
+    await user.click(screen.getByRole('menuitem', { name: viewOnly.name }))
+    expect(onSelect).toHaveBeenCalledWith(viewOnly.id)
   })
 
-  it('calls onSelect when Enter is pressed on the focused row', async () => {
+  it('opens the project list when Enter is pressed on the focused switcher', async () => {
     const user = userEvent.setup()
-    const { onSelect } = renderItem()
-    screen.getByRole('button', { name: `Select project ${mockProject.name}` }).focus()
+    renderItem()
+    screen.getByRole('button', { name: switcherName(mockProject.name) }).focus()
     await user.keyboard('{Enter}')
-    expect(onSelect).toHaveBeenCalledWith(mockProject.id)
+    expect(await screen.findByRole('menuitem', { name: mockProject.name })).toBeInTheDocument()
   })
 
-  it('calls onSelect when Space is pressed on the focused row', async () => {
+  it('offers New project in the switcher', async () => {
     const user = userEvent.setup()
-    const { onSelect } = renderItem()
-    screen.getByRole('button', { name: `Select project ${mockProject.name}` }).focus()
-    await user.keyboard('{ }')
-    expect(onSelect).toHaveBeenCalledWith(mockProject.id)
+    const { onCreate } = renderItem()
+    await user.click(screen.getByRole('button', { name: switcherName(mockProject.name) }))
+    await user.click(await screen.findByRole('menuitem', { name: 'New project' }))
+    expect(onCreate).toHaveBeenCalled()
   })
 
-  it('does not nest the expand/settings/delete buttons inside the select button (WCAG 4.1.2 — no interactive-in-interactive)', () => {
+  it('does not nest the settings and "…" buttons inside the switcher (WCAG 4.1.2 — no interactive-in-interactive)', () => {
     renderItem()
     const row = screen.getByTestId('project-row')
     expect(row).not.toHaveAttribute('role', 'button')
-    const selectButton = screen.getByRole('button', { name: `Select project ${mockProject.name}` })
-    expect(selectButton.contains(screen.getByRole('button', { name: 'Expand endpoints' }))).toBe(false)
+    const selectButton = screen.getByRole('button', { name: switcherName(mockProject.name) })
     expect(selectButton.contains(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` }))).toBe(false)
     expect(selectButton.contains(screen.getByRole('button', { name: `More actions for ${mockProject.name}` }))).toBe(false)
   })
@@ -151,47 +166,26 @@ describe('ProjectNavItem', () => {
     expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toBeInTheDocument()
   })
 
-  it('keeps the settings gear visible on the selected project, and hover-only on the others (UX-settings-entry-hidden)', () => {
-    const { unmount } = renderItem({ isSelected: true })
-    const selectedGear = screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })
-    expect(selectedGear).toHaveClass('flex')
-    expect(selectedGear).not.toHaveClass('hidden')
-    // The "…" menu stays hover-only even on the selected project.
-    expect(screen.getByRole('button', { name: `More actions for ${mockProject.name}` })).toHaveClass('hidden')
-    unmount()
-
-    renderItem({ isSelected: false })
-    expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).toHaveClass('hidden', 'group-hover:flex')
+  it('keeps the settings gear and the "…" menu always visible (UX-settings-entry-hidden)', () => {
+    renderItem()
+    expect(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` })).not.toHaveClass('hidden')
+    expect(screen.getByRole('button', { name: `More actions for ${mockProject.name}` })).not.toHaveClass('hidden')
   })
 
   it('opens the project settings tab from the gear', async () => {
     resetUIStore()
     const user = userEvent.setup()
-    renderItem({ isSelected: true })
+    renderItem()
     await user.click(screen.getByRole('button', { name: `Open settings for ${mockProject.name}` }))
     expect(useUIStore.getState().openTabs.some((t) => t.type === 'project' && t.projectId === mockProject.id)).toBe(true)
   })
 
-  // ── Rename — entering edit mode via double-click ──────────────────────────
-
-  it('switches to edit mode when the project name is double-clicked', async () => {
-    const user = userEvent.setup()
-    renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
-    expect(screen.getByRole('textbox', { name: 'Project name' })).toBeInTheDocument()
-  })
-
-  it('does not enter edit mode on double-click for a non-owner, even one who can edit (renaming is the owner\'s)', async () => {
-    const user = userEvent.setup()
-    renderItem({ project: { ...mockProject, my_role: 'backend', my_can_edit: true } })
-    await user.dblClick(screen.getByText(mockProject.name))
-    expect(screen.queryByRole('textbox', { name: 'Project name' })).not.toBeInTheDocument()
-  })
+  // ── Rename — entering edit mode from the "…" menu (the name itself is the switcher) ──
 
   it('pre-fills the rename input with the current project name', async () => {
     const user = userEvent.setup()
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     expect(screen.getByRole('textbox', { name: 'Project name' })).toHaveValue(mockProject.name)
   })
 
@@ -208,7 +202,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Renamed Project{Enter}')
@@ -229,7 +223,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     // Press Enter without changing the pre-filled name
     await user.keyboard('{Enter}')
 
@@ -249,7 +243,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.keyboard('{Enter}')
@@ -272,7 +266,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'About To Cancel')
@@ -280,7 +274,7 @@ describe('ProjectNavItem', () => {
 
     expect(input).not.toBeInTheDocument()
     expect(callCount).toBe(0)
-    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus()
+    expect(screen.getByRole('button', { name: switcherName(mockProject.name) })).toHaveFocus()
   })
 
   // ── Rename — blur ─────────────────────────────────────────────────────────
@@ -296,7 +290,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Blurred Rename')
@@ -315,7 +309,7 @@ describe('ProjectNavItem', () => {
       }),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     await user.tab() // blur without changing value
 
     await waitFor(() =>
@@ -334,7 +328,7 @@ describe('ProjectNavItem', () => {
       ),
     )
     renderItem()
-    await user.dblClick(screen.getByText(mockProject.name))
+    await startRename(user)
     const input = screen.getByRole('textbox', { name: 'Project name' })
     await user.clear(input)
     await user.type(input, 'Will Fail{Enter}')
@@ -504,7 +498,7 @@ describe('ProjectNavItem', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(onDeleted).not.toHaveBeenCalled()
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).toHaveFocus(),
+      expect(screen.getByRole('button', { name: switcherName(mockProject.name) })).toHaveFocus(),
     )
   })
 
@@ -539,7 +533,7 @@ describe('ProjectNavItem', () => {
 
     await waitFor(() => expect(onDeleted).toHaveBeenCalledWith(mockProject.id))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: `Select project ${mockProject.name}` })).not.toHaveFocus()
+    expect(screen.getByRole('button', { name: switcherName(mockProject.name) })).not.toHaveFocus()
   })
 
   // ── Delete — error recovery ───────────────────────────────────────────────
@@ -560,155 +554,18 @@ describe('ProjectNavItem', () => {
     expect(onDeleted).not.toHaveBeenCalled()
   })
 
-  // ── Accordion expand / collapse ───────────────────────────────────────────
-  //
-  // Each ProjectNavItem manages its own isExpanded state independently of which
-  // project is "selected". Expansion and selection are orthogonal — multiple
-  // projects may be expanded simultaneously (VS Code / Postman behaviour).
+  // ── Endpoints tree ─────────────────────────────────────────────────────────
 
-  it('renders the endpoint list immediately when isSelected is true on mount', () => {
-    renderItem({ isSelected: true })
-    // EndpointPanel renders the "Endpoints" section header synchronously
+  it('always shows the project\'s endpoint tree under its header', () => {
+    renderItem()
     expect(screen.getByText('Endpoints')).toBeInTheDocument()
   })
 
-  it('does not render the endpoint list when isSelected is false on mount', () => {
-    renderItem({ isSelected: false })
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-  })
-
-  it('expands the endpoint list when isSelected transitions from false to true', () => {
-    const { rerender } = renderItem({ isSelected: false })
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-
-    rerender(
-      <ProjectNavItem
-        project={mockProject}
-        isSelected={true}
-        onSelect={vi.fn()}
-        onDeleted={vi.fn()}
-      />,
-    )
-
-    expect(screen.getByText('Endpoints')).toBeInTheDocument()
-  })
-
-  it('collapses the endpoint list when the chevron button is clicked', async () => {
-    const user = userEvent.setup()
-    renderItem({ isSelected: true })
-    expect(screen.getByText('Endpoints')).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
-
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-  })
-
-  it('keeps the project row highlighted (selected) after the chevron collapses the list', async () => {
-    const user = userEvent.setup()
-    renderItem({ isSelected: true })
-    const row = screen.getByTestId('project-row')
-
-    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
-
-    // Visual selection indicator must survive the collapse
-    expect(row).toHaveClass('bg-accent')
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-  })
-
-  it('re-expands the endpoint list when the chevron is clicked a second time', async () => {
-    const user = userEvent.setup()
-    renderItem({ isSelected: true })
-
-    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Expand endpoints' }))
-    expect(screen.getByText('Endpoints')).toBeInTheDocument()
-  })
-
-  it('expands a collapsed project when Search everywhere asks for a new folder in it, and opens the new-folder row', async () => {
-    const user = userEvent.setup()
-    renderItem({ isSelected: true })
-    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-
+  it('opens the new-folder row when Search everywhere asks for a new folder in this project', async () => {
+    renderItem()
     act(() => useUIStore.getState().requestNewFolder(mockProject.id))
 
     expect(await screen.findByRole('textbox', { name: /new folder name/i })).toBeInTheDocument()
     expect(useUIStore.getState().pendingNewFolderProjectId).toBeNull()
-  })
-
-  it('auto-expands when re-selected after being collapsed via the chevron', async () => {
-    const user = userEvent.setup()
-    const { rerender } = renderItem({ isSelected: true })
-
-    // Step 1: collapse with the chevron (sets isExpanded=false)
-    await user.click(screen.getByRole('button', { name: 'Collapse endpoints' }))
-    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
-
-    // Step 2: deselect (another project was selected)
-    rerender(
-      <ProjectNavItem
-        project={mockProject}
-        isSelected={false}
-        onSelect={vi.fn()}
-        onDeleted={vi.fn()}
-      />,
-    )
-
-    // Step 3: re-select — isSelected transitions false→true, triggering the
-    // useEffect that calls setIsExpanded(true)
-    rerender(
-      <ProjectNavItem
-        project={mockProject}
-        isSelected={true}
-        onSelect={vi.fn()}
-        onDeleted={vi.fn()}
-      />,
-    )
-
-    expect(screen.getByText('Endpoints')).toBeInTheDocument()
-  })
-
-  // ── Multi-expand regression guard ─────────────────────────────────────────
-  //
-  // Selecting a second project must NOT collapse the first.
-  // This test was introduced after a bug where the endpoint list was gated on
-  // `isSelected && isExpanded` — causing project 1 to collapse as soon as
-  // project 2 was selected. Keep this test to prevent the regression.
-
-  it('keeps project 1 expanded when project 2 is selected — multi-expand regression guard', async () => {
-    const user = userEvent.setup()
-
-    function TwoProjects() {
-      const [selectedId, setSelectedId] = useState<string | null>(null)
-      return (
-        <>
-          <ProjectNavItem
-            project={mockProjects[0]}
-            isSelected={selectedId === mockProjects[0].id}
-            onSelect={setSelectedId}
-            onDeleted={vi.fn()}
-          />
-          <ProjectNavItem
-            project={mockProjects[1]}
-            isSelected={selectedId === mockProjects[1].id}
-            onSelect={setSelectedId}
-            onDeleted={vi.fn()}
-          />
-        </>
-      )
-    }
-    renderWithProviders(<TwoProjects />)
-
-    // Expand project 1
-    await user.click(screen.getByText(mockProjects[0].name))
-    await waitFor(() => expect(screen.getAllByText('Endpoints')).toHaveLength(1))
-
-    // Select project 2 — project 1 must remain expanded
-    await user.click(screen.getByText(mockProjects[1].name))
-
-    // Both panels are now expanded: project 1 (still expanded) + project 2 (auto-expanded)
-    await waitFor(() => expect(screen.getAllByText('Endpoints')).toHaveLength(2))
   })
 })

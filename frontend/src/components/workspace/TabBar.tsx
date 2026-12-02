@@ -11,6 +11,7 @@ import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useEndpointList, endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { ProjectLetter } from '@/features/projects/components/ProjectLetter'
 import { canEditProject } from '@/lib/permissions'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
@@ -242,6 +243,21 @@ function TabShell({ children, closeButton }: { children: ReactNode; closeButton:
   )
 }
 
+/** A tab from a project other than the sidebar's carries that project's letter; clicking the tab switches the sidebar to it. */
+function TabProjectBadge({ projectId }: { projectId: string }) {
+  const selectedProjectId = useUIStore((s) => s.selectedProjectId)
+  const { data: projects } = useProjectList()
+  if (!projectId || !selectedProjectId || projectId === selectedProjectId) return null
+  const project = projects?.find((p) => p.id === projectId)
+  if (!project) return null
+  return (
+    <span className="shrink-0 flex" title={project.name} data-testid="tab-project-badge">
+      <ProjectLetter project={project} />
+      <span className="sr-only">{project.name}:</span>
+    </span>
+  )
+}
+
 function StatusDot({ tabId }: { tabId: string }) {
   const exec = useExecutionStore((s) => s.tabs[tabId])
   if (!exec) return null
@@ -312,6 +328,7 @@ function EndpointTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onClick={() => onActivate(tab.id)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
+        <TabProjectBadge projectId={tab.projectId} />
         {endpoint ? (
           <>
             <MethodBadge method={endpoint.method} className="w-auto" />
@@ -397,6 +414,7 @@ function ExampleTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onClick={() => onActivate(tab.id)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
+        <TabProjectBadge projectId={tab.projectId} />
         {example ? (
           <>
             <BookOpen size={11} className="shrink-0 text-muted-foreground" />
@@ -448,6 +466,7 @@ function HistoryTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onClick={() => onActivate(tab.id)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
+        <TabProjectBadge projectId={tab.projectId} />
         {label ? (
           <>
             <History size={11} className="shrink-0 text-muted-foreground" />
@@ -495,6 +514,7 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onClick={() => onActivate(tab.id)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
+        <TabProjectBadge projectId={tab.projectId} />
         <Settings size={11} className="shrink-0 text-muted-foreground" />
         <span className="max-w-32 truncate" title={title}>{title}</span>
       </div>
@@ -537,6 +557,7 @@ function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
         onClick={() => onActivate(tab.id)}
         onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onActivate(tab.id)}
       >
+        <TabProjectBadge projectId={tab.projectId} />
         <Zap size={11} className="shrink-0 text-muted-foreground" />
         <span className={cn('max-w-32 truncate', !suite && 'italic')} title={label}>{label}</span>
         <UnsavedTabLabel tabId={tab.id} />

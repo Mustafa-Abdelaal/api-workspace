@@ -1,13 +1,18 @@
 import { useRef } from 'react'
-import { FolderKanban, Plus } from 'lucide-react'
+import { useQueryClient } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useProjectList } from '@/features/projects/queries/useProjectList'
+import { endpointListQueryKey } from '@/features/endpoints/queries/useEndpointList'
+import { folderListQueryKey } from '@/features/folders/queries/useFolderMutations'
 import { useUIStore } from '@/lib/store'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { ProjectNavItem } from './ProjectNavItem'
+import { ProjectSwitcher } from './ProjectSwitcher'
 import { ProjectCreateInline } from './ProjectCreateInline'
 import { projectHints } from '@/lib/projectDisambiguation'
 
+/** The sidebar's project part: one project at a time, chosen through the switcher at the top. */
 export function ProjectPanel() {
   const { data: projects, isLoading, isError } = useProjectList()
   const hints = projectHints(projects ?? [])
@@ -15,8 +20,19 @@ export function ProjectPanel() {
   const setSelectedProject = useUIStore((s) => s.setSelectedProject)
   const isCreating = useUIStore((s) => s.isCreatingProject)
   const setIsCreating = useUIStore((s) => s.setIsCreatingProject)
-  const newProjectButtonRef = useRef<HTMLButtonElement>(null)
-  useFocusOnClose(isCreating, newProjectButtonRef)
+  const switcherRef = useRef<HTMLButtonElement>(null)
+  useFocusOnClose(isCreating, switcherRef)
+  const queryClient = useQueryClient()
+  const selectedProject = projects?.find((p) => p.id === selectedProjectId)
+
+  // `setSelectedProject` also moves the environment picker to that project (each account picks one per project).
+  function handleSelect(id: string) {
+    setSelectedProject(id)
+    // The tree's queries don't refetch on their own when switching back to a cached project, so data
+    // created through another channel (a second tab, direct API use) shows up on every switch.
+    void queryClient.invalidateQueries({ queryKey: endpointListQueryKey(id) })
+    void queryClient.invalidateQueries({ queryKey: folderListQueryKey(id) })
+  }
 
   function handleCreated(id: string) {
     setIsCreating(false)
@@ -29,64 +45,73 @@ export function ProjectPanel() {
     }
   }
 
+  const hasProjects = !isLoading && !isError && (projects?.length ?? 0) > 0
+
   return (
     <div className="flex flex-col">
-      {/* Section header */}
-      <div className="px-2 py-1.5 flex items-center justify-between shrink-0 border-b border-border/40">
-        <span className="flex items-center gap-1 text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
-          <FolderKanban size={10} />
-          Projects
-        </span>
-        <button
-          ref={newProjectButtonRef}
-          className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-          onClick={() => setIsCreating(true)}
-          disabled={isCreating}
-          aria-label="New project"
-          title="New project"
-        >
-          <Plus size={13} />
-        </button>
-      </div>
+      {isLoading && (
+        <div className="px-1 py-1 space-y-0.5">
+          <Skeleton className="h-7 w-full" />
+          <Skeleton className="h-7 w-4/5" />
+        </div>
+      )}
 
-      {/* List */}
-      <div className="px-1 space-y-0.5">
-        {isLoading && (
-          <>
-            <Skeleton className="h-7 w-full" />
-            <Skeleton className="h-7 w-4/5" />
-            <Skeleton className="h-7 w-3/5" />
-          </>
-        )}
+      {isError && (
+        <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load projects.</p>
+      )}
 
-        {isError && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">Failed to load projects.</p>
-        )}
+      {!isLoading && !isError && projects?.length === 0 && (
+        <div className="h-8 px-1 flex items-center justify-between border-b border-border/40">
+          {!isCreating && <p className="px-1 text-xs text-muted-foreground">No projects yet.</p>}
+          <button
+            ref={switcherRef}
+            type="button"
+            className="ml-auto w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
+            onClick={() => setIsCreating(true)}
+            disabled={isCreating}
+            aria-label="New project"
+            title="New project"
+          >
+            <Plus size={13} />
+          </button>
+        </div>
+      )}
 
-        {!isLoading && !isError && projects?.length === 0 && !isCreating && (
-          <p className="px-2 py-1 text-xs text-muted-foreground">No projects yet.</p>
-        )}
+      {hasProjects && !selectedProject && (
+        <div className="h-8 px-1 flex items-center border-b border-border/40">
+          <ProjectSwitcher
+            current={undefined}
+            projects={projects ?? []}
+            hints={hints}
+            onSelect={handleSelect}
+            onCreate={() => setIsCreating(true)}
+            createDisabled={isCreating}
+            triggerRef={switcherRef}
+          />
+        </div>
+      )}
 
-        {!isLoading &&
-          !isError &&
-          projects?.map((project) => (
-            <ProjectNavItem
-              key={project.id}
-              project={project}
-              isSelected={selectedProjectId === project.id}
-              onSelect={setSelectedProject}
-              onDeleted={handleDeleted}
-              hint={hints.get(project.id)}
-            />
-          ))}
-
-        {isCreating && (
+      {isCreating && (
+        <div className="px-1 pt-1">
           <ProjectCreateInline
             onCreated={handleCreated}
             onCancel={() => setIsCreating(false)}
           />
-        )}
-      </div>
+        </div>
+      )}
+
+      {hasProjects && selectedProject && (
+        <ProjectNavItem
+          project={selectedProject}
+          projects={projects ?? []}
+          hints={hints}
+          onSelect={handleSelect}
+          onCreate={() => setIsCreating(true)}
+          createDisabled={isCreating}
+          onDeleted={handleDeleted}
+          switcherRef={switcherRef}
+        />
+      )}
     </div>
   )
 }

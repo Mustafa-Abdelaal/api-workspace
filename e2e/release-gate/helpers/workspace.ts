@@ -4,30 +4,58 @@
  * files stay readable and selector changes only need fixing in one place.
  */
 
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 // ── Projects ──────────────────────────────────────────────────────────────────
 
-export async function selectProject(page: Page, projectName: string): Promise<void> {
-  await page.getByRole('button', { name: `Select project ${projectName}` }).click();
+// The sidebar shows one project at a time; its header is a switcher listing every project.
+
+/** The switcher button, whichever project it shows (or "Choose project" while none is selected). */
+export function projectSwitcher(page: Page): Locator {
+  return page.getByRole('button', { name: /^Switch project/ });
 }
 
-export async function expandProject(page: Page, projectName: string): Promise<void> {
-  const row = page.getByRole('button', { name: `Select project ${projectName}` });
-  await row.click(); // selects and auto-expands
+/** The switcher while it shows `projectName`, the project the sidebar is on. */
+export function currentProject(page: Page, projectName: string): Locator {
+  return page.getByRole('button', { name: `Switch project, current ${projectName}` });
+}
+
+export async function selectProject(page: Page, projectName: string): Promise<void> {
+  if (await currentProject(page, projectName).isVisible()) return;
+  await projectSwitcher(page).click();
+  await page.getByRole('menuitem', { name: projectName }).click();
+  await currentProject(page, projectName).waitFor({ state: 'visible' });
+}
+
+/** Waits for the project list to load, then puts the sidebar on `projectName`. */
+export async function waitForProject(page: Page, projectName: string, timeout = 10_000): Promise<void> {
+  await projectSwitcher(page).or(page.getByRole('button', { name: 'New project' })).first().waitFor({ state: 'visible', timeout });
+  await selectProject(page, projectName);
+}
+
+export const expandProject = selectProject;
+
+/** Opens the inline "New project" input: the "+" of an empty workspace, else the switcher's entry. */
+export async function startNewProject(page: Page): Promise<void> {
+  const plus = page.getByRole('button', { name: 'New project' });
+  if (await plus.isVisible()) {
+    await plus.click();
+    return;
+  }
+  await projectSwitcher(page).click();
+  await page.getByRole('menuitem', { name: 'New project' }).click();
 }
 
 export async function renameProject(page: Page, currentName: string, newName: string): Promise<void> {
-  // Rename is triggered by double-clicking the project name span (no hover-reveal button)
-  const row = page.getByRole('button', { name: `Select project ${currentName}` });
-  await row.getByText(currentName).dblclick();
-  await page.getByRole('textbox').fill(newName);
+  await selectProject(page, currentName);
+  await page.getByRole('button', { name: `More actions for ${currentName}` }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByRole('textbox', { name: 'Project name' }).fill(newName);
   await page.keyboard.press('Enter');
 }
 
 export async function deleteProject(page: Page, projectName: string): Promise<void> {
-  const row = page.getByRole('button', { name: `Select project ${projectName}` });
-  await row.hover();
+  await selectProject(page, projectName);
   await page.getByRole('button', { name: `More actions for ${projectName}` }).click();
   await page.getByRole('menuitem', { name: 'Delete' }).click();
   // Confirm in the dialog (enabled once it has counted what goes with the project)

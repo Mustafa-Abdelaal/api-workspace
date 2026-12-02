@@ -5,14 +5,34 @@ import { http, HttpResponse } from 'msw'
 import { server } from '@/test/server'
 import { renderWithProviders } from '@/test/renderWithProviders'
 import { useAuthStore } from '@/lib/authStore'
-import { useUIStore } from '@/lib/store'
+import { hasChosenNoEnvironment, useUIStore } from '@/lib/store'
 import { mockUser, mockProjects, mockCreatedProjectId } from '@/test/handlers'
+import { TopBar } from '@/components/workspace/TopBar'
+import type { Environment } from '@/types/variable'
 import { ProjectPanel } from './ProjectPanel'
 
 const API = 'http://localhost:8000/api'
 
 function renderPanel() {
   return renderWithProviders(<ProjectPanel />)
+}
+
+type User = ReturnType<typeof userEvent.setup>
+
+/** The switcher button at the top of the sidebar, whatever project it shows. */
+function switcher() {
+  return screen.getByRole('button', { name: /^Switch project/ })
+}
+
+async function openSwitcher(user: User) {
+  await waitFor(() => expect(switcher()).toBeInTheDocument())
+  await user.click(switcher())
+  await screen.findByRole('menuitem', { name: 'New project' })
+}
+
+async function startCreate(user: User) {
+  await openSwitcher(user)
+  await user.click(screen.getByRole('menuitem', { name: 'New project' }))
 }
 
 describe('ProjectPanel', () => {
@@ -34,12 +54,37 @@ describe('ProjectPanel', () => {
     expect(skeletons.length).toBeGreaterThan(0)
   })
 
-  // ── Happy path ─────────────────────────────────────────────────────────────
+  // ── One project at a time ──────────────────────────────────────────────────
 
-  it('renders the project list after fetching', async () => {
+  it('shows only the selected project and its endpoint tree, not the other projects', async () => {
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
     renderPanel()
-    await waitFor(() => expect(screen.getByText('Alpha API')).toBeInTheDocument())
-    expect(screen.getByText('Beta Service')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: `Switch project, current ${mockProjects[0].name}` })).toBeInTheDocument()
+    expect(screen.getAllByText('Endpoints')).toHaveLength(1)
+    expect(screen.queryByText(mockProjects[1].name)).not.toBeInTheDocument()
+  })
+
+  it('offers "Choose project" and lists every project in the switcher while none is selected', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await waitFor(() => expect(screen.getByText('Choose project')).toBeInTheDocument())
+    expect(screen.queryByText('Endpoints')).not.toBeInTheDocument()
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'Alpha API' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Beta Service' })).toBeInTheDocument()
+  })
+
+  it('lists a project the member can only view in the switcher', async () => {
+    server.use(
+      http.get(`${API}/projects`, () =>
+        HttpResponse.json({ data: [mockProjects[0], { ...mockProjects[1], name: 'Read Only', my_role: 'qa', my_can_edit: false }] }),
+      ),
+    )
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderPanel()
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'Read Only' })).toBeInTheDocument()
   })
 
   it('names the owner of each same-named project when the owners differ', async () => {
@@ -53,11 +98,11 @@ describe('ProjectPanel', () => {
         }),
       ),
     )
+    const user = userEvent.setup()
     renderPanel()
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Select project Bookshop (by Sara Ali)' })).toBeInTheDocument(),
-    )
-    expect(screen.getByRole('button', { name: 'Select project Bookshop (by Omar Nabil)' })).toBeInTheDocument()
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (by Sara Ali)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (by Omar Nabil)' })).toBeInTheDocument()
     expect(screen.getByText('by Omar Nabil')).toBeInTheDocument()
   })
 
@@ -73,14 +118,12 @@ describe('ProjectPanel', () => {
         }),
       ),
     )
+    const user = userEvent.setup()
     renderPanel()
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Select project Bookshop (Storefront)' })).toBeInTheDocument(),
-    )
-    expect(
-      screen.getByRole('button', { name: 'Select project Bookshop (Back office)' }),
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Select project Notes' })).toBeInTheDocument()
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (Storefront)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Bookshop (Back office)' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: 'Notes' })).toBeInTheDocument()
   })
 
   it('shows "No projects yet." when the list is empty', async () => {
@@ -99,34 +142,57 @@ describe('ProjectPanel', () => {
     await waitFor(() => expect(screen.getByText('Failed to load projects.')).toBeInTheDocument())
   })
 
-  // ── Selection ──────────────────────────────────────────────────────────────
+  // ── Switching ──────────────────────────────────────────────────────────────
 
-  it('updates selectedProjectId in the store when a project is clicked', async () => {
+  it('updates selectedProjectId in the store when a project is chosen in the switcher', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByText('Alpha API'))
+    await openSwitcher(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Alpha API' }))
     expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[0].id)
+    expect(await screen.findByRole('button', { name: 'Switch project, current Alpha API' })).toBeInTheDocument()
+  })
+
+  it('switching project swaps the sidebar and the environment picker to that project', async () => {
+    const env = (id: string, projectId: string, name: string): Environment => ({
+      id, project_id: projectId, name, is_active: true, is_local: false, expires_at: null, created_at: '', updated_at: '',
+    })
+    server.use(
+      http.get(`${API}/projects/${mockProjects[0].id}/environments`, () =>
+        HttpResponse.json({ data: [env('env-alpha', mockProjects[0].id, 'Alpha staging')] }),
+      ),
+      http.get(`${API}/projects/${mockProjects[1].id}/environments`, () =>
+        HttpResponse.json({ data: [env('env-beta', mockProjects[1].id, 'Beta production')] }),
+      ),
+    )
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: mockProjects[0].id })
+    renderWithProviders(<><TopBar /><ProjectPanel /></>)
+    const picker = screen.getByRole('combobox', { name: 'Active environment' })
+    await waitFor(() => expect(picker).toHaveTextContent('Alpha staging'))
+
+    await openSwitcher(user)
+    await user.click(screen.getByRole('menuitem', { name: 'Beta Service' }))
+
+    expect(await screen.findByRole('button', { name: 'Switch project, current Beta Service' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Active environment' })).toHaveTextContent('Beta production'))
+    // The switch is not a "No Environment" choice for the new project.
+    expect(hasChosenNoEnvironment(mockProjects[1].id)).toBe(false)
   })
 
   // ── Create ─────────────────────────────────────────────────────────────────
 
-  it('reveals the inline create input when the + button is clicked', async () => {
+  it('reveals the inline create input from New project in the switcher', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: 'New project' }))
+    await startCreate(user)
     expect(screen.getByRole('textbox', { name: 'New project name' })).toBeInTheDocument()
   })
 
   it('creates a project on Enter and selects it', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: 'New project' }))
+    await startCreate(user)
     const input = screen.getByRole('textbox', { name: 'New project name' })
     await user.type(input, 'My New Project{Enter}')
 
@@ -138,14 +204,20 @@ describe('ProjectPanel', () => {
   it('hides the inline input on Escape', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: 'New project' }))
+    await startCreate(user)
     const input = screen.getByRole('textbox', { name: 'New project name' })
     await user.keyboard('{Escape}')
     expect(input).not.toBeInTheDocument()
-    // Keyboard focus returns to the button that opened the input instead of <body> (Phase 7 A2).
-    expect(screen.getByRole('button', { name: 'New project' })).toHaveFocus()
+    // Keyboard focus returns to the switcher that opened the input instead of <body> (Phase 7 A2).
+    expect(switcher()).toHaveFocus()
+  })
+
+  it('disables New project in the switcher while the inline form is open', async () => {
+    const user = userEvent.setup()
+    renderPanel()
+    await startCreate(user)
+    await openSwitcher(user)
+    expect(screen.getByRole('menuitem', { name: 'New project' })).toHaveAttribute('aria-disabled', 'true')
   })
 
   // ── Delete ─────────────────────────────────────────────────────────────────
@@ -166,37 +238,6 @@ describe('ProjectPanel', () => {
     await waitFor(() => expect(useUIStore.getState().selectedProjectId).toBeNull())
   })
 
-  it('does not change selectedProjectId when a non-selected project is deleted', async () => {
-    const user = userEvent.setup()
-    useUIStore.setState({ selectedProjectId: mockProjects[1].id }) // Beta Service is selected
-
-    // Use a stateful handler so the deleted project is removed from the refetch,
-    // letting the ProjectNavItem unmount (which is the real production behaviour).
-    let remaining = [...mockProjects]
-    server.use(
-      http.get(`${API}/projects`, () => HttpResponse.json({ data: remaining })),
-      http.delete(`${API}/projects/${mockProjects[0].id}`, () => {
-        remaining = remaining.filter((p) => p.id !== mockProjects[0].id)
-        return new HttpResponse(null, { status: 204 })
-      }),
-    )
-
-    renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: `More actions for ${mockProjects[0].name}` }))
-    await user.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-    const dialog = await screen.findByRole('dialog')
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Delete project' })).toBeEnabled())
-    await user.click(within(dialog).getByRole('button', { name: 'Delete project' }))
-
-    // Alpha API should be removed from the list after the cache-invalidation refetch
-    await waitFor(() => expect(screen.queryByText('Alpha API')).not.toBeInTheDocument())
-
-    // Beta Service's selection must be untouched
-    expect(useUIStore.getState().selectedProjectId).toBe(mockProjects[1].id)
-  })
-
   // ── Create — edge cases ───────────────────────────────────────────────────
 
   it('does not fire the create mutation when Enter is pressed with a whitespace-only name', async () => {
@@ -209,9 +250,7 @@ describe('ProjectPanel', () => {
       }),
     )
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: 'New project' }))
+    await startCreate(user)
     await user.type(screen.getByRole('textbox', { name: 'New project name' }), '   {Enter}')
 
     expect(callCount).toBe(0)
@@ -230,9 +269,7 @@ describe('ProjectPanel', () => {
       ),
     )
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
-
-    await user.click(screen.getByRole('button', { name: 'New project' }))
+    await startCreate(user)
     await user.type(screen.getByRole('textbox', { name: 'New project name' }), 'Will Fail{Enter}')
 
     // Input stays open so the user can correct the name
@@ -243,10 +280,11 @@ describe('ProjectPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('The name field is required.')
   })
 
-  it('disables the "+" button while the inline form is open', async () => {
+  it('disables the "+" button of an empty workspace while the inline form is open', async () => {
+    server.use(http.get(`${API}/projects`, () => HttpResponse.json({ data: [] })))
     const user = userEvent.setup()
     renderPanel()
-    await waitFor(() => screen.getByText('Alpha API'))
+    await waitFor(() => screen.getByText('No projects yet.'))
 
     await user.click(screen.getByRole('button', { name: 'New project' }))
     expect(screen.getByRole('button', { name: 'New project' })).toBeDisabled()

@@ -60,6 +60,36 @@ describe('TabBar', () => {
     expect(container.firstChild).toBeNull()
   })
 
+  // ── Project letter on a tab from another project ───────────────────────────
+
+  it('marks a tab from another project with its letter, and clicking it switches the sidebar to that project', async () => {
+    const user = userEvent.setup()
+    useUIStore.setState({ selectedProjectId: mockProjects[1].id })
+    const scratchpad: WorkspaceTab = { type: 'scratchpad', id: 'scratchpad', endpointId: '', projectId: '' }
+    const { queryClient, rerender } = renderTabBarWithCache([tab(ep1), scratchpad], 'scratchpad')
+    queryClient.setQueryData(projectsQueryKey, mockProjects)
+    rerender(<TabBar />)
+
+    const badge = await screen.findByTestId('tab-project-badge')
+    expect(badge).toHaveAttribute('title', mockProjects[0].name)
+    expect(badge).toHaveTextContent(mockProjects[0].name.charAt(0))
+    // Only the Alpha tab carries one: the Scratchpad has no project.
+    expect(screen.getAllByTestId('tab-project-badge')).toHaveLength(1)
+
+    await user.click(screen.getByRole('tab', { name: new RegExp(ep1.name || ep1.path) }))
+    expect(useUIStore.getState().selectedProjectId).toBe(projectId)
+    expect(screen.queryByTestId('tab-project-badge')).not.toBeInTheDocument()
+  })
+
+  it('shows no project letter on tabs from the selected project', async () => {
+    useUIStore.setState({ selectedProjectId: projectId })
+    const { queryClient, rerender } = renderTabBarWithCache()
+    queryClient.setQueryData(projectsQueryKey, mockProjects)
+    rerender(<TabBar />)
+    await screen.findAllByRole('tab')
+    expect(screen.queryByTestId('tab-project-badge')).not.toBeInTheDocument()
+  })
+
   // ── Structure ──────────────────────────────────────────────────────────────
 
   it('renders a tab for each open endpoint', () => {
