@@ -44,6 +44,42 @@ import {
 import type { CreateEndpointPayload, Endpoint } from '@/types/endpoint'
 import { copyEndpointLink } from '@/lib/endpointLink'
 
+/** Shift+Up/Down extends the sidebar selection over the next movable row, the same
+ *  list Shift+click uses. Returns false for a press this row doesn't handle, so the
+ *  tree's own arrow navigation still runs. */
+function extendSelectionWithShiftArrow(current: HTMLElement, endpointId: string, key: string): boolean {
+  const tree = current.closest('[role="tree"]')
+  if (!tree) return false
+  const movableItems = Array.from(tree.querySelectorAll<HTMLElement>('[data-tree-movable]'))
+  const currentIndex = movableItems.findIndex((el) => el.getAttribute('data-tree-id') === endpointId)
+  if (currentIndex === -1) return false
+
+  const selection = useEndpointSelection.getState()
+  const storedAnchorId = selection.anchorId
+  const anchorId = selection.ids.length > 0 && storedAnchorId !== null
+    && movableItems.some((el) => el.getAttribute('data-tree-id') === storedAnchorId)
+    ? storedAnchorId
+    : endpointId
+  const targetIndex = currentIndex + (key === 'ArrowDown' ? 1 : -1)
+
+  // At the edge nothing moves: swallow the key but keep focus where it was. If no
+  // selection exists yet, the focused row alone becomes it, ready for a later press.
+  if (targetIndex < 0 || targetIndex >= movableItems.length) {
+    if (selection.ids.length === 0) selection.selectRange([endpointId], anchorId)
+    return true
+  }
+
+  const anchorIndex = movableItems.findIndex((el) => el.getAttribute('data-tree-id') === anchorId)
+  const [start, end] = anchorIndex < targetIndex ? [anchorIndex, targetIndex] : [targetIndex, anchorIndex]
+  const rangeIds = movableItems
+    .slice(start, end + 1)
+    .map((el) => el.getAttribute('data-tree-id'))
+    .filter((id): id is string => !!id)
+  selection.selectRange(rangeIds, anchorId)
+  movableItems[targetIndex].focus()
+  return true
+}
+
 interface EndpointRowProps {
   endpoint: Endpoint
   isActive: boolean
@@ -397,6 +433,22 @@ export function EndpointRow({
           onOpen(endpoint)
         }}
         onKeyDown={(e) => {
+          const movable = treeLevel !== undefined && canEdit && !managed
+          if (
+            movable &&
+            e.shiftKey &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey &&
+            (e.key === 'ArrowDown' || e.key === 'ArrowUp')
+          ) {
+            if (extendSelectionWithShiftArrow(e.currentTarget, endpoint.id, e.key)) {
+              // The tree's delegated arrow handler would otherwise move focus a second time.
+              e.preventDefault()
+              e.stopPropagation()
+            }
+            return
+          }
           if (e.key === 'F2' && canRename) { e.preventDefault(); startRename() }
         }}
         onDoubleClick={(e) => {

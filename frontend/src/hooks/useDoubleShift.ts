@@ -48,12 +48,15 @@ export function useDoubleShift(onDoubleShift: () => void) {
       lastTapAt = now
     }
 
-    document.addEventListener('keydown', handleKeyDown)
-    document.addEventListener('keyup', handleKeyUp)
+    // Capture phase: React handles keydown at its root container, so a row that
+    // stops propagation (Shift+arrow selection) would otherwise hide the arrow from
+    // this document listener and each chord would look like a bare Shift tap.
+    document.addEventListener('keydown', handleKeyDown, true)
+    document.addEventListener('keyup', handleKeyUp, true)
     document.addEventListener('pointerdown', reset)
     return () => {
-      document.removeEventListener('keydown', handleKeyDown)
-      document.removeEventListener('keyup', handleKeyUp)
+      document.removeEventListener('keydown', handleKeyDown, true)
+      document.removeEventListener('keyup', handleKeyUp, true)
       document.removeEventListener('pointerdown', reset)
     }
   }, [])
