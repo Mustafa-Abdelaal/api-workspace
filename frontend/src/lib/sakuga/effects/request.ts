@@ -48,7 +48,7 @@ const GLITCH_COLOURS = ['#ff2d6f', '#00e5ff']
 
 type Extra = Partial<Particle> & { delay?: number }
 
-function toolkit(x: number, y: number, scene: Scene) {
+export function toolkit(x: number, y: number, scene: Scene) {
   const { world, level, strength, options } = scene
   const numbers = LEVEL_NUMBERS[level]
   const wanderer = world === 'wanderer'
@@ -216,7 +216,7 @@ function toolkit(x: number, y: number, scene: Scene) {
   }
 }
 
-type Toolkit = ReturnType<typeof toolkit>
+export type Toolkit = ReturnType<typeof toolkit>
 
 const ART: Record<RequestKind, (t: Toolkit) => void> = {
   // The pointer enters Send: dust or cyan shards gather onto the button.

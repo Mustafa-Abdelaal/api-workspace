@@ -81,7 +81,7 @@ export const PRESELECT_FIRST_ROW = '[&:not(:focus-within)>button:first-child]:bg
  *  buttons in document order, so `Enter`/`Space` select through native button semantics. */
 export function handleResultListKeyDown(
   e: KeyboardEvent<HTMLElement>,
-  { onExitToInput, onClose }: { onExitToInput: () => void; onClose: () => void },
+  { onExitToInput, onClose, onMove }: { onExitToInput: () => void; onClose: () => void; onMove?: (from: HTMLElement, to: HTMLElement) => void },
 ) {
   if (e.key === 'Escape') {
     e.preventDefault()
@@ -95,10 +95,16 @@ export function handleResultListKeyDown(
   if (idx === -1) return
   if (e.key === 'ArrowDown') {
     e.preventDefault()
-    buttons[idx + 1]?.focus()
+    const next = buttons[idx + 1]
+    next?.focus()
+    if (next) onMove?.(target, next)
   } else if (e.key === 'ArrowUp') {
     e.preventDefault()
     if (idx === 0) onExitToInput()
-    else buttons[idx - 1]?.focus()
+    else {
+      const previous = buttons[idx - 1]
+      previous?.focus()
+      onMove?.(target, previous)
+    }
   }
 }

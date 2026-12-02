@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ArrowLeft, Braces, History, KeyRound } from 'lucide-react'
@@ -30,7 +30,9 @@ import {
   type VariableSearchHit,
 } from '@/lib/searchEverywhere'
 import { fuzzyScore } from '@/lib/fuzzyMatch'
-import { stopEffects } from '@/lib/sakuga'
+import { playEffect, stopEffects } from '@/lib/sakuga'
+import { caretPoint } from '@/lib/sakuga/caret'
+import { levelRank } from '@/lib/sakuga/registry'
 import { ANIME_LEVEL_LABELS, nextAnimeLevel } from '@/lib/sakuga/setting'
 import type { Endpoint } from '@/types/endpoint'
 import type { Resource } from '@/types/resource'
@@ -73,6 +75,8 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   // Set when the pick moves focus somewhere on purpose (a variable's row), so closing doesn't
   // hand focus back to whatever opened the palette.
   const skipFocusReturnRef = useRef(false)
+  // The row a click (or Enter, which clicks the first row) landed on, read by the pick's effect.
+  const chosenRowRef = useRef<Element | null>(null)
   const queryClient = useQueryClient()
 
   const theme = useUIStore((s) => s.theme)
@@ -118,6 +122,21 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   const { data: projects } = useProjectList()
   const selectedProject = projects?.find((p) => p.id === selectedProjectId)
   const { data: environments = [] } = useEnvironmentList(open ? selectedProjectId : null)
+
+  // Opening plays the panel's effect and, once, the first list's marks (never again per keystroke).
+  // One frame later, so the dialog's popup is in the page and has its size.
+  useEffect(() => {
+    if (!open) return
+    const frame = requestAnimationFrame(() => {
+      const panel = inputRef.current?.closest('[role="dialog"]')
+      if (!panel) return
+      void playEffect(panel, 'search-open')
+      const list = resultsRef.current
+      const rows = list ? Array.from(list.querySelectorAll('button')) : []
+      if (list && rows.length > 0) void playEffect(list, 'search-results', { rows })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [open])
 
   // Run workflow: the open Workflow tab, else the last Workflow opened (what Ctrl/Cmd+Shift+R runs).
   const runSuiteId = activeTab?.type === 'scenario' ? activeTab.id : activeScenarioSuiteId
@@ -198,6 +217,20 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     resetAndClose()
   }
 
+  // Closing because something was picked (not Escape): the effect plays on the row while it is still on screen.
+  function choose(recordQuery: boolean) {
+    const row = chosenRowRef.current
+    chosenRowRef.current = null
+    const target = row?.isConnected ? row : inputRef.current?.closest('[role="dialog"]')
+    if (target) void playEffect(target, 'search-choose')
+    close(recordQuery)
+  }
+
+  // The highlight moved to another row: a slash follows it from the old one.
+  function moveEffect(from: Element, to: Element) {
+    void playEffect(to, 'search-move', { from })
+  }
+
   function handleEndpointSelect(endpoint: Endpoint, project: Project) {
     setSelectedProject(project.id)
     openTab({ type: 'endpoint', id: endpoint.id, endpointId: endpoint.id, projectId: project.id })
@@ -210,7 +243,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     })
     skipFocusReturnRef.current = true
     setPendingUrlBarFocusTabId(endpoint.id)
-    close(true)
+    choose(true)
   }
 
   function handleRecentSelect(recent: RecentEndpoint) {
@@ -219,26 +252,26 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     recordRecentEndpoint(recent)
     skipFocusReturnRef.current = true
     setPendingUrlBarFocusTabId(recent.endpointId)
-    close(false)
+    choose(false)
   }
 
   function handleRecentSendSelect(send: RecentSend) {
     loadRecentSend(send)
     skipFocusReturnRef.current = true
-    close(true)
+    choose(true)
   }
 
   function handleResourceSelect(resource: Resource, project: Project) {
     setSelectedProject(project.id)
     openResourceFieldManager(resource.id)
-    close(true)
+    choose(true)
   }
 
   function handleWorkflowSelect(suite: ScenarioSuite, project: Project) {
     setSelectedProject(project.id)
     setActiveScenarioSuiteId(suite.id)
     triggerOpenScenarioSuite()
-    close(true)
+    choose(true)
   }
 
   // Variables open where they're edited: the Variables panel, on that environment (Project
@@ -247,7 +280,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
     if (hit.scope === 'environment') focusVariablesPanelOnKey(hit.variable.key, hit.project.id, hit.environment.id)
     else focusGlobalVariable(hit.variable.key)
     skipFocusReturnRef.current = true
-    close(true)
+    choose(true)
   }
 
   // Activates the environment directly via the API + a targeted invalidation, rather than
@@ -268,7 +301,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       .finally(() => {
         void queryClient.invalidateQueries({ queryKey: environmentListQueryKey(project.id) })
       })
-    close(true)
+    choose(true)
   }
 
   function handleActionSelect(actionId: GlobalSearchActionId) {
@@ -331,17 +364,17 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       setActiveScenarioSuiteId(runSuite.id)
       triggerRunActiveScenarioSuite()
     } else setIsCreatingProject(true)
-    close(true)
+    choose(true)
   }
 
   function handleProjectSelect(project: Project) {
     setSelectedProject(project.id)
     openTab({ type: 'project', id: project.id, endpointId: '', projectId: project.id, label: project.name })
-    close(true)
+    choose(true)
   }
 
   const listKeyDown = (e: KeyboardEvent<HTMLElement>) =>
-    handleResultListKeyDown(e, { onExitToInput: () => inputRef.current?.focus(), onClose: () => close(false) })
+    handleResultListKeyDown(e, { onExitToInput: () => inputRef.current?.focus(), onClose: () => close(false), onMove: moveEffect })
 
   const projectNames = new Map((projects ?? []).map((p) => [p.id, p.name]))
   const sends = recentSends.filter((r) => projects === undefined || projectNames.has(r.projectId)).slice(0, SENDS_SHOWN)
@@ -390,7 +423,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
   // The switch itself (logging in first, staying put on failure) carries on after the palette closes.
   function handleLoginSelect(login: AuthLogin) {
     void switchLogin(login)
-    close(true)
+    choose(true)
   }
 
   const loginMatches = loginAreas
@@ -561,7 +594,11 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
                   : 'Search endpoints, resources, workflows, variables, environments, projects…'
             }
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              // The caret is only measured when the effect or its click could play (Bold and up).
+              if (levelRank(animeLevel) >= levelRank('bold')) void playEffect(caretPoint(e.target), 'search-key')
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
                 e.preventDefault()
@@ -575,7 +612,9 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
               }
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                resultsRef.current?.querySelector<HTMLButtonElement>('button')?.focus()
+                const first = resultsRef.current?.querySelector<HTMLButtonElement>('button')
+                first?.focus()
+                if (first) moveEffect(e.currentTarget, first)
               }
               if (e.key === 'Enter' && (mode !== 'search' || query.trim())) {
                 e.preventDefault()
@@ -593,7 +632,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
           </div>
         )}
 
-        <div className="max-h-96 overflow-y-auto p-1">
+        <div className="max-h-96 overflow-y-auto p-1" onClickCapture={(e) => { chosenRowRef.current = (e.target as Element).closest('button') }}>
           {mode === 'environment' && environmentModeList}
           {mode === 'login' && loginModeList}
           {mode === 'search' && !query.trim() && emptySearchList}
@@ -612,6 +651,7 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
               onSelectSend={handleRecentSendSelect}
               onSelectAction={handleActionSelect}
               onExitToInput={() => inputRef.current?.focus()}
+              onMove={moveEffect}
               onClose={() => close(false)}
               onFirstResultChange={setFirstResultName}
             />

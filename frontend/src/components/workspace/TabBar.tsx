@@ -5,6 +5,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { BookOpen, ChevronDown, History, Link, Plus, Settings, Terminal, X, Zap } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import { copyEndpointLink } from '@/lib/endpointLink'
 import { useExecutionStore } from '@/stores/executionStore'
 import { MethodBadge } from '@/components/MethodBadge'
@@ -195,6 +196,19 @@ function tabLabel(tabId: string): string {
   const shell = Array.from(document.querySelectorAll<HTMLElement>('[data-tab-id]')).find((el) => el.dataset.tabId === tabId)
   const text = shell?.querySelector('[role="tab"]')?.textContent?.replace(/^\s*,\s*/, '').trim()
   return text ? `tab ${text}` : 'tab'
+}
+
+/** The tab's element in the strip, or null while it is not drawn. */
+function tabElement(strip: HTMLElement | null, tabId: string | null): HTMLElement | null {
+  if (!strip || tabId === null) return null
+  return Array.from(strip.querySelectorAll<HTMLElement>('[data-tab-id]')).find((el) => el.dataset.tabId === tabId) ?? null
+}
+
+/** A tab scrolled out of the strip plays nothing: its effect would land on the neighbours of the strip. */
+function showsInStrip(strip: HTMLElement, tab: HTMLElement): boolean {
+  const box = strip.getBoundingClientRect()
+  const at = tab.getBoundingClientRect()
+  return at.left >= box.left - 1 && at.right <= box.right + 1
 }
 
 /** The tab plus its close button as a sibling; `group` lives here so hovering or focusing either shows the ×.
@@ -964,13 +978,54 @@ export function TabBar() {
 
   const scrollRef = useRef<HTMLDivElement>(null)
   useScrollActiveTabIntoView(scrollRef, activeTabId, openTabs.length)
+
+  // The active tab changed between two tabs that were both already open: a click, an arrow key, a
+  // shortcut (Alt+Shift+[ ], Ctrl/Cmd+1-9) or a sidebar click on an open endpoint all land here, after
+  // the state change. Opening a tab is `tab-open`'s, and the neighbour that takes over after a close
+  // is not a switch the user made. The first render has no earlier tab, so a remount replays nothing.
+  const lastActiveRef = useRef<{ id: string | null; ids: Set<string> } | null>(null)
+  useEffect(() => {
+    const last = lastActiveRef.current
+    const ids = new Set(tabIds)
+    lastActiveRef.current = { id: activeTabId, ids }
+    if (!last || last.id === null || activeTabId === null || activeTabId === last.id) return
+    if (!last.ids.has(activeTabId) || !last.ids.has(last.id) || !ids.has(last.id)) return
+    const strip = scrollRef.current
+    const next = tabElement(strip, activeTabId)
+    if (strip && next && showsInStrip(strip, next)) {
+      void playEffect(next, 'tab-switch', { from: tabElement(strip, last.id) })
+    }
+  }, [activeTabId, tabIds])
+
+  // A tab id that was not in the previous render is a tab that just opened. The first render has
+  // nothing to compare with, so a reload or a remount replays nothing; several tabs opening at once
+  // (Reopen, a restore) play one effect, on the tab the user lands on.
+  const knownTabIdsRef = useRef<Set<string> | null>(null)
+  useEffect(() => {
+    const known = knownTabIdsRef.current
+    knownTabIdsRef.current = new Set(tabIds)
+    if (!known) return
+    const fresh = tabIds.filter((id) => !known.has(id))
+    if (fresh.length === 0) return
+    const landed = useUIStore.getState().activeTabId
+    const strip = scrollRef.current
+    const opened = tabElement(strip, landed !== null && fresh.includes(landed) ? landed : fresh[0])
+    if (strip && opened && showsInStrip(strip, opened)) void playEffect(opened, 'tab-open')
+  }, [tabIds])
   const [showLeftFade, setShowLeftFade] = useState(false)
   const [showRightFade, setShowRightFade] = useState(false)
 
   // Single-tab close confirmation — shared with the Alt+W shortcut via the same hook
   // (2026-08-30 harden pass), so every path that closes one tab checks `saveStatus` the
   // same way.
-  const { requestClose, dialog: singleCloseDialog, pendingCloseId } = useUnsavedTabCloseGuard()
+  // The effect plays while the tab is still in the strip: here for a close that needs no question, and
+  // from the guard once Discard or a good Save confirms one (Cancel plays nothing).
+  const playTabClose = (id: string) => {
+    const strip = scrollRef.current
+    const element = tabElement(strip, id)
+    if (strip && element && showsInStrip(strip, element)) void playEffect(element, 'tab-close')
+  }
+  const { requestClose, dialog: singleCloseDialog, pendingCloseId } = useUnsavedTabCloseGuard(playTabClose)
 
   // Closing a tab from a focused × removes the focused button with it, which used to drop focus
   // to <body> (2026-10-13 review UX-a11y-tab-close-focus-lost). Once the tab is really gone —
@@ -981,6 +1036,9 @@ export function TabBar() {
   // close cancelled in the dialog forgets the request so a later close by another route doesn't move focus.
   const focusAfterCloseRef = useRef<{ closedId: string; focusAfter: HTMLElement | null } | null>(null)
   const closeAndKeepFocus = (id: string, focusAfter: HTMLElement | null = null) => {
+    // A tab with unsaved edits first asks (the dialog), so its effect waits for the answer.
+    const closing = openTabs.find((t) => t.id === id)
+    if (closing && !hasUnsavedEdits(closing, saveStatusByTab)) playTabClose(id)
     const fromFocusedClose = document.activeElement?.closest('[data-tab-close]') != null
     focusAfterCloseRef.current = fromFocusedClose ? { closedId: id, focusAfter } : null
     requestClose(id)

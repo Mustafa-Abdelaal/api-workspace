@@ -88,6 +88,8 @@ interface GlobalSearchResultsProps {
   /** ArrowUp while the first result is focused hands focus back to the search input above
    * it, so keyboard navigation never gets stuck once it has moved off the input. */
   onExitToInput: () => void
+  /** The highlight moved with an arrow key, from one row to another. */
+  onMove?: (from: HTMLElement, to: HTMLElement) => void
   /** Escape while focus sits on a result button — the input's own Escape handler only
    * fires while focus is still on the input itself. */
   onClose: () => void
@@ -255,6 +257,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
     onSelectSend,
     onSelectAction,
     onExitToInput,
+    onMove,
     onClose,
     onFirstResultChange,
   },
@@ -513,7 +516,7 @@ export const GlobalSearchResults = forwardRef<HTMLDivElement, GlobalSearchResult
   }
 
   return (
-    <div ref={ref} className={`px-1 flex flex-col gap-0.5 ${PRESELECT_FIRST_ROW}`} onKeyDown={(e) => handleResultListKeyDown(e, { onExitToInput, onClose })}>
+    <div ref={ref} className={`px-1 flex flex-col gap-0.5 ${PRESELECT_FIRST_ROW}`} onKeyDown={(e) => handleResultListKeyDown(e, { onExitToInput, onClose, onMove })}>
       {ranked.map((result, index) => renderResult(result, index === 0))}
     </div>
   )

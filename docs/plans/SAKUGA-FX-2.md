@@ -3,7 +3,7 @@
 Planned against: 40a954f5
 Prototype: `docs/prototypes/sakuga-fx-demo/` (open `index.html` by double-click). It is the visual and audio reference for every effect named here; where this spec and the demo differ, this spec wins.
 Size: L in total, built as eleven slices of size S or M (section 6).
-Status: slice 1 built (`e3a6d190`); slice 2 built (`6f07c8e5`: level picker, Sound switch, Profile section, power-up, Bold-and-up boost for the nine; its release-gate e2e spec was written but is run at the end of the night run, with the live walk in slice 11); slice 4 built (Send, response and loading; `skeleton-in` and `load-done` fire from `ResponseViewer`, which owns the panel); slices 3 and 5 to 11 open.
+Status: slice 1 built (`e3a6d190`); slice 2 built (`6f07c8e5`: level picker, Sound switch, Profile section, power-up, Bold-and-up boost for the nine; its release-gate e2e spec was written but is run at the end of the night run, with the live walk in slice 11); slice 4 built (Send, response and loading; `skeleton-in` and `load-done` fire from `ResponseViewer`, which owns the panel); slice 5 built (tabs and Search everywhere: `tab-switch`, `tab-open`, `tab-close` fire from `TabBar`, the search effects from `CommandPalette`; `rows` is a new effect option for `search-results`; `tab-switch` plays from an effect on the active tab so shortcuts and sidebar clicks count; the row pop-in for `search-results` is left out, the effect is canvas marks only); slices 3 and 6 to 11 open.
 UI: yes. The owner has seen and approved the design in the demo (owner preference 29 is met).
 
 > **Read this first**

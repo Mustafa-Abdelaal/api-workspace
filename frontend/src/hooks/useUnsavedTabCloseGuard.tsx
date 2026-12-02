@@ -30,8 +30,10 @@ export function hasUnsavedEdits(tab: WorkspaceTab, saveStatusByTab: Record<strin
  * calling the store's closeTab() directly. Before this, only the tab-strip's × button
  * checked `saveStatus` first — the keyboard shortcut discarded an unsaved edit with zero
  * warning (2026-08-30 harden pass, following the manual-save rework shipped the same day).
+ * `onClosing` runs just before a confirmed close (Discard, or Save that worked) removes the tab,
+ * while its element is still on the page; Cancel never calls it.
  */
-export function useUnsavedTabCloseGuard() {
+export function useUnsavedTabCloseGuard(onClosing?: (tabId: string) => void) {
   const openTabs = useUIStore((s) => s.openTabs)
   const saveStatusByTab = useUIStore((s) => s.saveStatus)
   const closeTab = useUIStore((s) => s.closeTab)
@@ -93,6 +95,7 @@ export function useUnsavedTabCloseGuard() {
               // closeTab keeps a workflow's draft for reopening, so Discard drops it explicitly.
               if (pendingClose.type === 'endpoint') clearDraft(pendingClose.id)
               else discardScenarioDraft(pendingClose.id)
+              onClosing?.(pendingClose.id)
               closeTab(pendingClose.id)
               setPendingClose(null)
             }}
@@ -106,6 +109,7 @@ export function useUnsavedTabCloseGuard() {
               if (!pendingClose) return
               savePendingClose((ok) => {
                 if (ok) {
+                  onClosing?.(pendingClose.id)
                   closeTab(pendingClose.id)
                   setPendingClose(null)
                 }

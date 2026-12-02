@@ -414,3 +414,5 @@ last_synced_commit: a3217fd
      endpoints stay locked. The slice carries its own README (Feature Guide), user-guide folders.md,
      features.md, feedback.md, priorities.md and backlog.md edits. The only visual-guide image showing endpoint row
      actions (images/endpoints-and-contract/06-endpoint-row-actions.png) is logged stale in docs/stale-screenshots.md. -->
+<!-- 2026-12-02 (SAKUGA-FX-2 slice 5, worker): NOT advanced. Wrote the README (Search everywhere bullet), features.md and plan-status
+     lines for the tab and Search everywhere effects. No screenshot changes. -->

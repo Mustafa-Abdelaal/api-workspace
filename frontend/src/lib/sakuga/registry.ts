@@ -39,6 +39,8 @@ export interface EffectOptions {
   panel?: Element | null
   /** scroll-bump: which end of the scrolling area was hit. */
   edge?: 'top' | 'bottom'
+  /** search-results: the result rows the marks run down (the first few are drawn). */
+  rows?: readonly Element[]
 }
 
 /** What `playEffect` accepts beyond `EffectOptions`. */
@@ -179,17 +181,29 @@ export const EFFECTS = {
       art: true, title: ['新世界', 'A NEW WORLD'],
     },
   }),
-  'tab-switch': row('bold', 'often', true, false),
-  'tab-open': row('bold', 'often', true, false),
-  'tab-close': row('bold', 'often', true, false),
+  'tab-switch': row('bold', 'often', true, false, {
+    minGap: 60,
+    boost: { ring: 'crazy', ringGrow: 26, frame: 'crazy' },
+  }),
+  'tab-open': row('bold', 'often', true, false, {
+    pop: 'pop-in',
+    boost: { ring: 'bold', ringGrow: 22, brackets: 'crazy', speed: 'crazy', speedR: 70 },
+  }),
+  'tab-close': row('bold', 'often', true, false, {
+    boost: { danger: true, splash: 'crazy', speed: 'crazy', speedR: 80 },
+  }),
   'type-key': row('bold', 'constant', false, true),
   'type-enter': row('bold', 'often', true, true),
   'focus-ignite': row('bold', 'constant', false, false),
-  'search-open': row('bold', 'often', true, false),
-  'search-key': row('bold', 'constant', false, true),
+  'search-open': row('bold', 'often', true, false, {
+    boost: { brackets: 'bold', speed: 'crazy', flash: 'crazy', speedR: 160 },
+  }),
+  'search-key': row('bold', 'constant', false, true, { minGap: 35 }),
   'search-results': row('bold', 'often', true, false),
-  'search-move': row('bold', 'constant', false, false),
-  'search-choose': row('bold', 'often', true, false),
+  'search-move': row('bold', 'constant', false, false, { minGap: 50 }),
+  'search-choose': row('bold', 'often', true, false, {
+    boost: { brackets: 'bold', speed: 'crazy', flash: 'crazy', text: 'ピッ!', letter: 'crazy' },
+  }),
   'folder-toggle': row('bold', 'often', true, false),
   'endpoint-select': row('bold', 'often', true, false),
   'tree-hover': row('bold', 'constant', false, true, { minGap: 140 }),
