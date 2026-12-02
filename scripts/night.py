@@ -49,8 +49,10 @@ State: $(git rev-parse --git-common-dir)/night/<run-id>/ (run.json, items/<id>/i
 result file per step). Every step is a detached process (`night.py _step <spec>`) that writes its result
 file when it ends, so the loop (and `resume` after a reboot) can tell a finished step from one that died.
 
-Queue file: one item per line, `<id> [keep] [- <statement>] [after: <id>,<id>]`; blank lines and # comments are
-skipped. `keep` = never the free agent (auth, tenancy, proxy, credentials, shared migrations, public contracts,
+Queue file: one item per line, `<id> [keep] [- <statement>] [from: <ref> | from-diff: <base>..<ref>]
+[after: <id>,<id>]`; blank lines and # comments are skipped. `from:` / `from-diff:` = earlier work (a commit, or
+the diff between two refs) the runner applies into the fresh lane as uncommitted changes before the worker starts.
+`keep` = never the free agent (auth, tenancy, proxy, credentials, shared migrations, public contracts,
 the workflow, constraint docs). Without a statement the item is looked up by id in docs/backlog.md.
 
 Env: NIGHT_TICK (seconds between loop ticks, 20), NIGHT_DIR (state root), NIGHT_FAKE=1 (fake runners: no git,
@@ -90,10 +92,19 @@ STEP_TRIES = 3                            # a step that dies without a result is
 BACKOFF_MIN = (10, 20, 40, 60)            # usage-limit pause when the reset time can't be read
 LIMIT_WAIT_S, LIMIT_WAITS = 1800, 2       # every free model at its limit and the tree clean: wait, then retry
 LAND_RETRY_S = 120
+LAND_DIRTY_MSG = 'has uncommitted changes to tracked files; nothing landed'      # scripts/lane.sh land
+LAND_DIRTY_MAX_S = 6 * 3600               # then the item is parked (lane kept) instead of waiting for the owner for ever
+LAND_DIRTY_WAIT_S = 300                   # landing waits this long between looks when the main checkout has owner edits
+DOCKER_WAIT_S = 900                       # a resumed loop waits this long for Docker to come up after a boot
 OPENROUTER_DAY_CAP = 900                  # stop handing out OpenRouter models here; its daily limit is 1,000
 
 WORKER_TOOLS = ','.join(['Bash(git add *)', 'Bash(git commit *)', 'Bash(git rm *)', 'Bash(git mv *)',
-                         'Bash(git restore *)', 'Bash(scripts/lane.sh run *)', 'Bash(graphify *)'])
+                         'Bash(git restore *)', 'Bash(scripts/lane.sh run *)', 'Bash(graphify *)',
+                         'Bash(scripts/verify.sh)', 'Bash(scripts/verify.sh *)',     # also in .claude/settings.json; a lane's own copy may lag
+                         # Exact forms only for diff, show and log: each takes `--output=<file>` and would write a file.
+                         'Bash(git status*)', 'Bash(git ls-tree*)', 'Bash(git diff)', 'Bash(git diff --stat)',
+                         'Bash(git diff HEAD)', 'Bash(git diff --cached)', 'Bash(git show HEAD)',
+                         'Bash(git show --stat HEAD)', 'Bash(git log --oneline -20)'])
 # Docs every item would edit, so lanes never do (overnight-v2 section 7): a lane writes a docs note, and one docs
 # writer updates these on main after landing. Keep in sync with SHARED_DOCS_RE in scripts/free-agent-run.sh and
 # SHARED_DOCS in .opencode/plugins/guard.js.
@@ -423,7 +434,10 @@ def parse_queue(lines):
         line = re.sub(r'^([-*]|\d+[.)])\s+', '', line)
         if not line:
             continue
-        after = []
+        after, origin = [], {}
+        for m in list(re.finditer(r'[\[(]?\bfrom(-diff)?:\s*([^\s\])]+)[\])]?', line, re.I))[::-1]:
+            origin['from_diff' if m.group(1) else 'from'] = m.group(2)
+            line = (line[:m.start()] + ' ' + line[m.end():]).strip()
         m = re.search(r'[\[(]?\bafter:\s*([^\])]+)[\])]?\s*$', line, re.I)
         if m:
             after = [a.strip() for a in re.split(r'[,\s]+', m.group(1)) if a.strip()]
@@ -431,7 +445,8 @@ def parse_queue(lines):
         m = re.match(r'^([A-Za-z0-9][A-Za-z0-9._-]*)(?:\s+(keep)\b)?\s*(?:[-:—]\s*)?(.*)$', line)
         if not m:
             raise SystemExit(f'night: cannot read queue line: {raw.strip()}')
-        items.append({'id': m.group(1), 'keep': bool(m.group(2)), 'statement': m.group(3).strip(), 'after': after})
+        items.append({'id': m.group(1), 'keep': bool(m.group(2)), 'statement': m.group(3).strip(), 'after': after,
+                      **origin})
     seen = set()
     for it in items:
         if it['id'] in seen:
@@ -584,6 +599,12 @@ class RealEnv:
         out = self.sh(['git', 'ls-files', '--', 'backend', 'frontend', 'e2e'], cwd=d).stdout
         return [f for f in out.splitlines() if f.endswith(('.ts', '.tsx', '.php'))]
 
+    def docker_up(self):
+        try:
+            return self.sh(['docker', 'info'], timeout=60).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
+
     def lane_exists(self, lane):
         return self.sh(['git', 'show-ref', '--verify', '-q', f'refs/heads/lane/{lane}']).returncode == 0 \
             or Path(self.sh(['scripts/lane.sh', 'path', lane]).stdout.strip() or '/nonexistent').exists()
@@ -606,6 +627,28 @@ class RealEnv:
 
     def lane_ff(self, d):
         self.git('merge', '-q', '--ff-only', 'main', cwd=d)
+
+    def apply_origin(self, d, ref, diff):
+        """(ok, text): the earlier work of a queue line's `from: <ref>` (one commit) or `from-diff: <base>..<ref>`,
+        applied into the fresh lane as uncommitted changes. A failure leaves the lane as cut."""
+        base, dots, tip = (diff or '').partition('..')
+        if diff and (not dots or not base or not tip):
+            return False, f'from-diff needs <base>..<ref>, got {diff}'
+        for r in (base, tip) if diff else (ref,):
+            if r.startswith('-') or self.sh(['git', 'rev-parse', '--verify', '-q', f'{r}^{{commit}}'], cwd=d).returncode:
+                return False, f'{r} is not a commit or branch in this repository'
+        if diff:
+            patch = self.sh(['git', 'diff', '--binary', base, tip], cwd=d).stdout
+            if not patch.strip():
+                return False, f'{diff} has no changes'
+            p = subprocess.run(['git', 'apply', '-3'], cwd=d, input=patch, capture_output=True, text=True)
+        else:
+            p = self.sh(['git', 'cherry-pick', '--no-commit', ref], cwd=d)
+        if p.returncode != 0:
+            self.sh(['git', 'cherry-pick', '--quit'], cwd=d)
+            self.sh(['git', 'reset', '-q', '--hard', 'HEAD'], cwd=d)
+            return False, (p.stdout + p.stderr).strip()
+        return True, ''
 
     def lane_reset_soft(self, d, sha):
         self.git('reset', '-q', '--soft', sha, cwd=d)
@@ -762,6 +805,9 @@ class FakeEnv(RealEnv):
     def main_head(self):
         return self.state()['main']
 
+    def docker_up(self):
+        return not os.path.exists(self.dir / 'docker-down')
+
     def lane_exists(self, lane):
         return lane in self.state()['lanes']
 
@@ -789,6 +835,13 @@ class FakeEnv(RealEnv):
 
     def lane_dirty(self, d):
         return self.state()['lanes'][self.lane_of(d)]['dirty']
+
+    def apply_origin(self, d, ref, diff):
+        if 'NIGHT_FAKE_APPLY_FAIL' in os.environ:
+            return False, os.environ['NIGHT_FAKE_APPLY_FAIL']
+        self.state(lambda s: s['lanes'][self.lane_of(d)].__setitem__('dirty', True))
+        self.call('apply-origin', self.lane_of(d), diff or ref)
+        return True, ''
 
     def lane_ff(self, d):
         self.state(lambda s: s['lanes'][self.lane_of(d)].__setitem__('head', s['main']))
@@ -1283,6 +1336,10 @@ def render_status(snap, style, width, compact=False):
             bits.append(f'work in flight stops ~{hhmm(snap["grace"]["deadline"])}')
         if snap['pause']:
             bits.append(f'Claude paused until {hhmm(snap["pause"]["until"])}')
+        if snap.get('hold'):
+            bits.append('HELD: ' + snap['hold']['why'])
+        if snap.get('land_wait'):
+            bits.append('landing waits for your uncommitted changes in main')
         if snap['phase'] == 'closed':
             bits.append('run closed')
         return [trunc(' · '.join(bits), width)]
@@ -1342,6 +1399,16 @@ def render_status(snap, style, width, compact=False):
              f'scripts/night.py salvage takes it up again' if g['expired'] else
              f'work in flight is stopped at ~{end} ({how}) and parked with its lane kept; '
              f'review, squash and land are never cut')], width, 'yellow' if g['expired'] else None)
+    if snap.get('hold'):
+        h = snap['hold']
+        out += labeled(style, 'HELD', [f'{h["queued"]} queued item(s) could start but wait since {hhmm(h["since"])}: '
+                                       f'{h["why"]}'], width, 'yellow')
+    if snap.get('land_wait'):
+        w = snap['land_wait']
+        out += labeled(style, 'LANDING', [f'landing waits for your uncommitted changes in main: '
+                                          f'{", ".join(w["files"][:6]) or "see git status"}'
+                                          f'{" and more" if len(w["files"]) > 6 else ""} '
+                                          f'(looks again at {hhmm(w["next_try"])})'], width, 'yellow')
     out.append('')
     pause, pauses = snap['pause'], snap['pauses']
     if pause:
@@ -1466,6 +1533,7 @@ class Night:
                 self.try_start(it, t)
             if not self.finishing():
                 self.start_new(t)
+            self.track_waits(t)
             self.maybe_docs(t)
             if all(it['state'] in ('landed', 'parked') for it in self.items.values()) \
                     and self.run.get('phase') != 'closed':
@@ -2008,13 +2076,43 @@ class Night:
                 out.append(it)
         return out
 
-    def lane_room(self, t):
+    def room_block(self, t):
+        """Why no new lane can start now: 'lanes' when all are in use, else the memory or load reason in plain
+        words; None when there is room."""
         if len(self.lanes_in_use()) >= self.run['settings']['lanes']:
-            return False
+            return 'lanes'
         if load5() > LOAD_MAX:
-            return False
+            return f'load {load5():.1f} is above {LOAD_MAX:.0f}'
         young = sum(1 for it in self.lanes_in_use() if it.get('lane_cut', 0) > t - YOUNG_LANE_S)
-        return (mem_avail_mb() - RESERVE_MB - LANE_MB * young) // LANE_MB >= 1
+        free = mem_avail_mb()
+        if (free - RESERVE_MB - LANE_MB * young) // LANE_MB < 1:
+            return f'memory: {free} MB free, a new lane needs {RESERVE_MB + LANE_MB * (young + 1)} MB'
+        return None
+
+    def lane_room(self, t):
+        return self.room_block(t) is None
+
+    def track_waits(self, t):
+        """Make two silent waits visible: queued items that could start but are held by memory or load (a HELD
+        line in status, one event when it starts and one when it ends), and landing that waits for the owner's
+        uncommitted changes in the main checkout (cleared once no item is left to land)."""
+        why = None
+        if not self.finishing() and any(it.get('keep') or self.run.get('free_wait_until', 0) <= t
+                                        for it in self.startable(t)):
+            why = self.room_block(t)
+            why = None if why == 'lanes' else why
+        hold = self.run.get('hold')
+        if why and not hold:
+            self.run['hold'] = {'since': t, 'why': why}
+            self.event(None, f'HELD: queued items could start but wait for resources ({why})')
+        elif why:
+            hold['why'] = why
+        elif hold:
+            self.run.pop('hold')
+            self.event(None, f'hold ended after {fmt_dur(t - hold["since"])}: queued items can start again')
+        if self.run.get('land_wait') and not any(it.get('next') == 'land' or (it.get('running') or {}).get('step') == 'land'
+                                                 for it in self.active()):
+            self.run.pop('land_wait')
 
     def start_new(self, t):
         for it in self.startable(t):
@@ -2030,6 +2128,16 @@ class Night:
             try:
                 d = self.env.lane_new(lane)
             except (RuntimeError, OSError) as e:
+                if not self.env.docker_up():      # a resume right after a boot: the stack isn't up yet, nothing to count
+                    it['wait_until'] = t + 60
+                    if not it.get('docker_wait'):
+                        it['docker_wait'] = t
+                        self.event(it, f'could not cut a lane ({e}); Docker is not up, waiting for it')
+                    elif t - it['docker_wait'] > DOCKER_WAIT_S and not it.get('docker_wait_long'):
+                        it['docker_wait_long'] = True
+                        self.event(it, f'Docker has been down for {fmt_dur(t - it["docker_wait"])}; still waiting '
+                                       f'(a finish parks it as not started)')
+                    return
                 it['lane_failures'] = it.get('lane_failures', 0) + 1
                 if it['lane_failures'] >= STEP_TRIES:
                     self.park(it, f'could not cut a lane: {e}')
@@ -2037,6 +2145,8 @@ class Night:
                     it['wait_until'] = t + 300
                     self.event(it, f'could not cut a lane ({e}); retrying in 5 minutes')
                 return
+            it.pop('docker_wait', None)
+            it.pop('docker_wait_long', None)
             self.run.setdefault('lanes_used', []).append(lane)
             it.update(state='active', lane=lane, lane_dir=d, lane_cut=t, ordinal=len(self.run['lanes_used']) - 1,
                       base=self.env.lane_head(d))
@@ -2046,7 +2156,24 @@ class Night:
                 it['next'] = 'build'
             else:
                 it['next'] = 'plan'
+            if it.get('from') or it.get('from_diff'):
+                if not self.apply_origin(it, d):
+                    return
             self.event(it, f'lane {lane} cut at {it["base"][:9]}; next: {it["next"]}')
+
+    def apply_origin(self, it, d):
+        """The queue line's `from:` / `from-diff:`: put the earlier work into the fresh lane as uncommitted changes
+        (no worker spend, no worker git permissions). False when it could not be applied: the item is parked."""
+        ref, diff = it.get('from'), it.get('from_diff')
+        ok, text = self.env.apply_origin(d, ref, diff)
+        what = f'{diff}' if diff else f'commit {ref}'
+        if not ok:
+            self.park_untouched(it, f'could not cut a lane with the earlier work applied ({what}): {text[-300:]}')
+            return False
+        it['applied'] = what
+        it['next'] = 'pickup'
+        self.event(it, f'earlier work applied in the lane as uncommitted changes ({what})')
+        return True
 
     # -- running steps
     def check(self, it):
@@ -2423,6 +2550,11 @@ class Night:
         return '\n\n'.join(parts)
 
     def pickup_task(self, it, v):
+        if it.get('applied') and not it.get('salvage_reason'):
+            return (f'Task: finish this item. Earlier work on it ({it["applied"]}) is already applied in the tree as '
+                    f'uncommitted changes: do not cherry-pick or apply it again. Read `git status` and `git diff` '
+                    f'first (one command per Bash call), check it against the item, do what is still missing and '
+                    f'commit once.')
         if it.get('salvage_reason'):
             task = 'Task: build this item.\n\n' + self.salvage_text(it, v, 'uncommitted, or committed after the start commit')
             return task + ('\n\nThe planner\'s brief:\n\n' + it['brief'] if it.get('brief') else '')
@@ -2829,6 +2961,32 @@ class Night:
             self.park(it, f'squash commit failed (the commit hooks?): {text.strip()[-400:]}')
 
     def after_land(self, it, rc, text, res):
+        if rc != 0 and LAND_DIRTY_MSG in text:
+            # Not a failure of the item: the owner has edits in the main checkout. Look again later, free of the
+            # land try budget; the owner's files are never stashed or touched.
+            first = not self.run.get('land_wait')
+            since = (self.run.get('land_wait') or {}).get('since', now())
+            g = self.grace_info()
+            if now() - since > LAND_DIRTY_MAX_S or (g and now() >= g['deadline']):
+                self.run.pop('land_wait', None)
+                self.park(it, f'land failed: landing waited {fmt_dur(now() - since)} for your uncommitted changes in '
+                              f'the main checkout{" and the finish time limit ran out" if g and now() >= g["deadline"] else ""}; '
+                              f'branch lane/{it["lane"]} is kept: land it by hand with scripts/lane.sh land {it["lane"]}')
+                return
+            it['tries']['land'] = max(0, it['tries'].get('land', 1) - 1)
+            it.update(next='land', wait_until=now() + LAND_DIRTY_WAIT_S)
+            try:
+                files = self.env.main_dirty()
+            except (RuntimeError, OSError):       # e.g. git's index lock: the wait still counts, the list is empty
+                files = []
+            self.run['land_wait'] = {'since': since, 'files': files, 'next_try': it['wait_until']}
+            if first:
+                self.event(it, f'landing waits for your uncommitted changes in the main checkout '
+                               f'({", ".join(files[:6]) or "see git status"}); looking again every '
+                               f'{LAND_DIRTY_WAIT_S // 60} minutes')
+            return
+        if self.run.pop('land_wait', None):
+            self.event(it, 'the main checkout is clean again; landing goes on')
         if rc == 0:
             head = self.env.main_head()
             files = self.env.changed(it['lane_dir'], f'{head}~1')    # the item is one squashed commit, rebased or not
@@ -3132,6 +3290,8 @@ class Night:
             'grace': {k: grace[k] for k in ('deadline', 'minutes', 'source', 'finish_at')}
                      | {'expired': t >= grace['deadline'], 'cut': list(grace['cut'])} if grace else None,
             'pause': {'until': self.run['pause_until']} if paused else None,
+            'hold': ({**self.run['hold'], 'queued': len(self.startable(t))} if self.run.get('hold') else None),
+            'land_wait': self.run.get('land_wait'),
             'pauses': pauses, 'paused_total_s': self.paused_seconds(t),
             'machine': {'mem_free_mb': mem, 'mem_low_mb': peak.get('min_avail_mb'), 'load': load5(),
                         'cores': os.cpu_count() or 1},
@@ -3365,7 +3525,7 @@ def create_run(root, rid, items, lanes, fake=False, main_root=None, common=None,
         header = plan_header(i['plan_text']) if i.get('plan_text') else None
         save(d / 'items' / i['id'] / 'item.json', {
             'id': i['id'], 'statement': i.get('statement', ''), 'keep': i.get('keep', False),
-            'after': i.get('after', []), 'state': 'queued', 'next': None, 'running': None, 'tries': {},
+            'after': i.get('after', []), **{k: i[k] for k in ('from', 'from_diff') if i.get(k)}, 'state': 'queued', 'next': None, 'running': None, 'tries': {},
             'touches': header[1] if header else [], 'ui': header[2] if header else False})
     save(d / 'run.json', run)
     (root / 'current').write_text(rid)
@@ -3430,11 +3590,26 @@ def cmd_status(args):
         print('\n'.join(n.status_lines(style, width)))
 
 
+def wait_for_docker(root, limit=DOCKER_WAIT_S):
+    """After a boot Docker may not be up yet when the resume service fires: wait for it, so the stack start and the
+    first lane cuts don't fail and park items."""
+    end, told = time.time() + limit, False
+    while subprocess.run(['docker', 'info'], cwd=root, capture_output=True).returncode != 0:
+        if time.time() > end:
+            raise SystemExit(f'night: Docker is not up after {limit // 60} minutes; start it, then run '
+                             f'scripts/night.py resume')
+        if not told:
+            print('night: waiting for Docker to come up', flush=True)
+            told = True
+        time.sleep(10)
+
+
 def restart_loop(d):
     """Start the loop again (after a shutdown, a crash or a stop), with the stack up."""
     run = load(d / 'run.json')
     (d / 'STOP').unlink(missing_ok=True)
     if not run.get('fake'):
+        wait_for_docker(Path(run['main_root']))
         notes = preflight(Path(run['main_root']), env_check=False)
         if notes.get('stack_started'):
             run['stack_started'] = True
@@ -3442,7 +3617,67 @@ def restart_loop(d):
     spawn_loop(d)
 
 
+def interrupted_run(root):
+    """The latest run's folder when it was cut off (not closed, loop gone) and the owner did not stop it; else None."""
+    if not (root / 'current').exists():
+        return None
+    d = root / (root / 'current').read_text().strip()
+    if not (d / 'run.json').exists() or load(d / 'run.json').get('phase') == 'closed':
+        return None
+    return None if loop_alive(d) or (d / 'STOP').exists() else d
+
+
+UNIT_NAME = 'night-resume.service'
+
+
+def unit_path():
+    return Path(os.environ.get('NIGHT_UNIT_DIR') or Path.home() / '.config' / 'systemd' / 'user') / UNIT_NAME
+
+
+def unit_text(repo):
+    # KillMode=process: the resumed loop lives on after this one-shot command ends. PATH is the installing shell's,
+    # because the user manager's own PATH may lack ~/.local/bin (claude) and the like.
+    return (f'[Unit]\nDescription=Resume an interrupted overnight run (scripts/night.py)\n\n'
+            f'[Service]\nType=oneshot\nKillMode=process\nTimeoutStartSec={DOCKER_WAIT_S + 300}\n'
+            f'WorkingDirectory={repo}\nEnvironment="PATH={os.environ.get("PATH", "/usr/bin:/bin").replace("%", "%%")}"\n'
+            f'ExecStart={repo}/scripts/night.py resume --if-interrupted\n\n[Install]\nWantedBy=default.target\n')
+
+
+def systemctl(*args):
+    return subprocess.run(['systemctl', '--user', *args], capture_output=True, text=True)
+
+
+def cmd_autoresume(args):
+    """`night.py autoresume install|remove|status`: a systemd user unit that resumes an interrupted run at login."""
+    path = unit_path()
+    if args.action == 'install':
+        repo = git_common().parent
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(unit_text(repo))
+        for step in (('daemon-reload',), ('enable', UNIT_NAME)):
+            p = systemctl(*step)
+            if p.returncode != 0:
+                raise SystemExit(f'night: systemctl --user {" ".join(step)} failed: {(p.stdout + p.stderr).strip()}')
+        print(f'night: {path} installed and enabled: after a login, an interrupted run resumes by itself '
+              f'(a run you stopped stays stopped).')
+    elif args.action == 'remove':
+        if path.exists():
+            systemctl('disable', UNIT_NAME)
+            path.unlink()
+            systemctl('daemon-reload')
+        print(f'night: {UNIT_NAME} removed.')
+    else:
+        state = systemctl('is-enabled', UNIT_NAME).stdout.strip() if path.exists() else 'not installed'
+        print(f'night: {UNIT_NAME}: {state} ({path})')
+
+
 def cmd_resume(args):
+    if args.if_interrupted:
+        d = interrupted_run(night_root())
+        if d:
+            restart_loop(d)
+            print(f'night: run {d.name} was interrupted and is resumed.')
+        return
     d = run_dir(args)
     if loop_alive(d):
         print(f'night: run {d.name} is already running.\n{Night(d).status()}')
@@ -3692,6 +3927,8 @@ def main(argv=None):
     parsers = {name: sub.add_parser(name) for name in ('status', 'watch', 'resume', 'stop', 'finish')}
     for p in parsers.values():
         p.add_argument('--run', help='run id (default: the latest)')
+    parsers['resume'].add_argument('--if-interrupted', action='store_true', help='resume only a run that was cut off '
+                                   '(not closed, loop gone, no stop); otherwise do nothing, quietly')
     parsers['status'].add_argument('--report', action='store_true', help='print the morning report as a summary')
     parsers['status'].add_argument('--raw', action='store_true', help='with --report: REPORT.md as written')
     parsers['status'].add_argument('--json', action='store_true', help='the snapshot as JSON, for other programs')
@@ -3702,11 +3939,13 @@ def main(argv=None):
     parsers['finish'].add_argument('--no-push', action='store_true', help='close the run but do not push')
     parsers['finish'].add_argument('--no-wait', action='store_true', help='return at once instead of waiting '
                                    'for the report')
+    au = sub.add_parser('autoresume', help='resume an interrupted run at login (systemd user unit)')
+    au.add_argument('action', choices=('install', 'remove', 'status'))
     args = ap.parse_args(argv)
-    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage', 'watch'):
+    if os.environ.get('NIGHT_STEP') and args.cmd in ('start', 'finish', 'stop', 'resume', 'salvage', 'watch', 'autoresume'):
         raise SystemExit(f'night: {args.cmd} is the owner\'s command; a step inside a run may only read status (watch never ends)')
     {'start': cmd_start, 'status': cmd_status, 'watch': cmd_watch, 'resume': cmd_resume, 'stop': cmd_stop,
-     'finish': cmd_finish, 'salvage': cmd_salvage}[args.cmd](args)
+     'finish': cmd_finish, 'salvage': cmd_salvage, 'autoresume': cmd_autoresume}[args.cmd](args)
 
 
 if __name__ == '__main__':

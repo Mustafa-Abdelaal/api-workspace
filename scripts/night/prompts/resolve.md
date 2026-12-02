@@ -14,4 +14,6 @@ Do this:
 3. Run `scripts/verify.sh` in the lane. If it fails because of the resolution, fix it and `git commit --amend --no-edit` (staging the files by name). Never run PHP, Composer or Node tools on the host, and never `docker compose` from the lane.
 4. Two changes that contradict each other, or checks still red after an honest attempt: `git rebase --abort` if the rebase is still going, and end with `PARKED: <the contradiction>` or `FAILED: <failing command, cause>`.
 
+One command per Bash call: no `&&`, `;` or `|` chains, and no `git -C` (you already run inside the lane). `scripts/verify.sh` is allowed in the lane. Allowed git reads, exactly as written: `git status` (any options), `git ls-tree` (any options), `git diff`, `git diff --stat`, `git diff HEAD`, `git diff --cached`, `git show HEAD`, `git show --stat HEAD`, `git log --oneline -20`.
+
 Do not push, land, switch branches or touch the shared docs. End your reply with one line: `DONE: <commit hash>`, `PARKED: …` or `FAILED: …`.

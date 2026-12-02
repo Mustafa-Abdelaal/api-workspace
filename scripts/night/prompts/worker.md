@@ -14,6 +14,7 @@ Rules:
   ${co_author}
   Do not push, do not land, do not switch branches.
 - An item that needs the owner's decision, or a command you need that is denied: commit nothing and end your reply with `PARKED: <the question or the exact command>`. Verification still red after an honest fix attempt: commit nothing and end with `FAILED: <failing command, root cause, files>`.
+- One command per Bash call: no `&&`, `;` or `|` chains, and no `git -C` (you already run inside the lane). Only these git reads are allowed, exactly as written: `git status` (any options), `git ls-tree` (any options), `git diff`, `git diff --stat`, `git diff HEAD`, `git diff --cached`, `git show HEAD`, `git show --stat HEAD`, `git log --oneline -20`; for one file's diff read the file instead; cherry-picks and applying other branches are not yours, the runner has already applied any earlier work the task mentions.
 - Stop what you start (CLAUDE.md §1a): leave no dev server, watcher or browser running.
 
 End your reply with one line: `DONE: <commit hash>`, `PARKED: …` or `FAILED: …`.

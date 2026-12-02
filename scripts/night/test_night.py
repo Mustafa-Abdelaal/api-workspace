@@ -10,6 +10,7 @@ import contextlib
 import fcntl
 import importlib.util
 import io
+import re
 import json
 import os
 import shutil
@@ -1862,6 +1863,258 @@ class Views(unittest.TestCase):
             with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), contextlib.redirect_stdout(out):
                 night.main(argv + ['--run', d.name])
             self.assertIn(want, out.getvalue(), argv)
+
+
+class Hardening(unittest.TestCase):
+    """Small recurring problems of the 2026-11 and 2026-12 runs: a resume after a power-off, a silent memory hold,
+    work from an earlier branch, an owner's edits in main, and the permissions of worker steps."""
+
+    def test_queue_lines_with_earlier_work(self):
+        q = night.parse_queue(['A - finish it from: wip/a-s9 [after: B]', 'C [from-diff: abc123..wip/c] - the rest',
+                               'D plain'])
+        self.assertEqual((q[0]['from'], q[0]['after'], q[0]['statement']), ('wip/a-s9', ['B'], 'finish it'))
+        self.assertEqual((q[1]['from_diff'], q[1]['statement']), ('abc123..wip/c', 'the rest'))
+        self.assertNotIn('from', q[2])
+
+    def test_earlier_work_is_applied_into_the_lane_and_the_worker_is_told(self):
+        d = make([{'id': 'A', 'from': 'wip/a-s9', 'statement': 'finish it'}])
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'landed')
+        self.assertIn('apply-origin a wip/a-s9', calls(d))
+        self.assertEqual(steps(d, 'A')[0], 'pickup')
+        self.assertIn('already applied', (d / 'items' / 'A' / 'pickup.prompt.md').read_text())
+        self.assertIn('earlier work applied in the lane', (d / 'events.log').read_text())
+
+    def test_earlier_work_that_does_not_apply_parks_without_a_worker(self):
+        d = make([{'id': 'A', 'from_diff': 'x..y'}])
+        with mock.patch.dict(os.environ, {'NIGHT_FAKE_APPLY_FAIL': 'patch does not apply'}):
+            n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('could not cut a lane with the earlier work applied (x..y): patch does not apply',
+                      n.items['A']['reason'])
+        self.assertEqual(steps(d, 'A'), [])
+
+    def test_workers_may_read_git_and_run_the_checks(self):
+        for tool in ('Bash(git status*)', 'Bash(git diff --stat)', 'Bash(git show HEAD)', 'Bash(git ls-tree*)',
+                     'Bash(scripts/verify.sh *)'):
+            for step in ('pickup', 'fixer', 'resolve'):
+                self.assertIn(tool, night.CLAUDE[step][3][1].split(','), (tool, step))
+        self.assertNotIn('Bash(git cherry-pick', night.WORKER_TOOLS)
+
+    def test_git_reads_that_can_write_a_file_are_exact_forms_only(self):
+        # `git diff|show|log --output=<file>` writes a file: only status and ls-tree may take a free tail.
+        for tool in night.WORKER_TOOLS.split(','):
+            m = re.match(r'Bash\(git (diff|show|log|status|ls-tree)\b(.*)\)$', tool)
+            if m:
+                self.assertTrue('*' not in tool or m.group(1) in ('status', 'ls-tree'), tool)
+        self.assertNotIn('--output', night.WORKER_TOOLS)
+
+    def test_a_memory_hold_is_visible_and_noted_once(self):
+        d = make([{'id': 'A'}, {'id': 'B'}], lanes=3)
+        with mock.patch.dict(os.environ, {'NIGHT_FAKE_MEM_MB': '1000'}):
+            n = run_until(d, lambda n: n.run.get('hold'))
+            for _ in range(3):
+                n = night.Night(d)
+                n.tick()
+            snap = night.Night(d).snapshot()
+            self.assertEqual(snap['hold']['queued'], 2)
+            self.assertIn('memory: 1000 MB free, a new lane needs', snap['hold']['why'])
+            self.assertIn('HELD', '\n'.join(night.Night(d).status_lines()))
+        n = run_until(d)
+        log = (d / 'events.log').read_text()
+        self.assertEqual((log.count('HELD:'), log.count('hold ended')), (1, 1))
+        self.assertIsNone(n.run.get('hold'))
+        self.assertEqual({i['state'] for i in n.items.values()}, {'landed'})
+
+    def test_a_load_hold_names_the_load(self):
+        d = make([{'id': 'A'}])
+        with mock.patch.dict(os.environ, {'NIGHT_FAKE_LOAD': '9.5'}):
+            n = run_until(d, lambda n: n.run.get('hold'))
+        self.assertIn('load 9.5 is above 7', n.run['hold']['why'])
+
+    def land_waiting(self):
+        """A run whose only item has met the owner's edits in main at its first land (the wait is on)."""
+        busy = 'lane: /repo (where main is checked out) has uncommitted changes to tracked files; nothing landed'
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [{'rc': 1, 'text': busy}] * 50}})
+        night.Night(d).env.state(lambda s: s.__setitem__('main_dirty', ['notes.md']))
+        return d, run_until(d, lambda n: n.run.get('land_wait'))
+
+    def test_landing_stops_waiting_for_the_owner_after_six_hours(self):
+        d, n = self.land_waiting()
+        n.run['land_wait']['since'] = time.time() - night.LAND_DIRTY_MAX_S - 60
+        n.items['A']['wait_until'] = 0
+        n.save()
+        n = run_until(d)
+        it = n.items['A']
+        self.assertEqual(it['state'], 'parked')
+        self.assertIn('landing waited 6h', it['reason'])
+        self.assertIn('scripts/lane.sh land a', it['reason'])
+        self.assertTrue(n.env.lane_kept('a', it['lane_dir']))
+        self.assertIsNone(n.run.get('land_wait'))
+
+    def test_landing_stops_waiting_once_the_finish_time_limit_has_passed(self):
+        d, n = self.land_waiting()
+        night.save(d / 'FINISH', {'no_push': True, 'at': time.time() - 3600, 'grace_min': 1})
+        n.items['A']['wait_until'] = 0
+        n.save()
+        n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('the finish time limit ran out', n.items['A']['reason'])
+
+    def test_the_wait_survives_a_failing_dirty_file_list(self):
+        busy = 'lane: /repo (where main is checked out) has uncommitted changes to tracked files; nothing landed'
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [{'rc': 1, 'text': busy}] * 50}})
+        with mock.patch.object(night.FakeEnv, 'main_dirty', side_effect=RuntimeError('index.lock')):
+            n = run_until(d, lambda n: n.run.get('land_wait'))
+        self.assertEqual(n.run['land_wait']['files'], [])
+        self.assertEqual(n.items['A']['state'], 'active')
+
+    def test_another_land_failure_still_spends_its_tries_and_parks(self):
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [{'rc': 1, 'text': 'boom'}] * 5}})
+        saved = night.LAND_RETRY_S
+        night.LAND_RETRY_S = 0
+        try:
+            n = run_until(d)
+        finally:
+            night.LAND_RETRY_S = saved
+        self.assertEqual(steps(d, 'A').count('land'), 2)       # one retry, then the park, as before
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertTrue(n.items['A']['reason'].startswith('land failed: boom'))
+        self.assertNotIn('landing waits', (d / 'events.log').read_text())
+
+    def test_a_long_docker_outage_is_noted_once_and_a_finish_still_parks_the_item(self):
+        d = make([{'id': 'A'}])
+        (d / 'docker-down').write_text('')
+        with mock.patch.dict(os.environ, {'NIGHT_FAKE_LANE_FAIL': 'a'}):
+            n = run_until(d, lambda n: n.items['A'].get('docker_wait'))
+            later = n.items['A']['docker_wait'] + night.DOCKER_WAIT_S + 120
+            night.Night(d).tick(later)
+            night.Night(d).tick(later + 120)
+            self.assertEqual((d / 'events.log').read_text().count('Docker has been down for'), 1)
+            night.save(d / 'FINISH', {'no_push': True, 'at': time.time()})
+            n = run_until(d)
+        self.assertEqual(n.items['A']['state'], 'parked')
+        self.assertIn('not started', n.items['A']['reason'])
+
+    def test_apply_origin_against_a_real_repository(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+
+            def git(*a):
+                return subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false',
+                                       *a], cwd=repo, capture_output=True, text=True, check=True).stdout
+
+            git('init', '-q', '-b', 'main')
+            (repo / 'a.txt').write_text('one\n')
+            git('add', '.')
+            git('commit', '-q', '-m', 'first')
+            git('checkout', '-q', '-b', 'wip')
+            (repo / 'a.txt').write_text('two\n')
+            (repo / 'b.txt').write_text('new\n')
+            git('add', '.')
+            git('commit', '-q', '-m', 'earlier work')
+            git('checkout', '-q', 'main')
+            env = night.RealEnv({'main_root': tmp, 'common': tmp})
+            self.assertEqual(env.apply_origin(repo, 'wip', None), (True, ''))          # one commit, no commit made
+            self.assertEqual((git('rev-parse', 'HEAD'), (repo / 'a.txt').read_text()), (git('rev-parse', 'main'), 'two\n'))
+            self.assertIn('b.txt', git('status', '--porcelain'))
+            git('reset', '-q', '--hard', 'HEAD')
+            git('clean', '-fdq')
+            self.assertEqual(env.apply_origin(repo, None, 'main..wip'), (True, ''))    # a diff between two refs
+            self.assertEqual((repo / 'b.txt').read_text(), 'new\n')
+            git('reset', '-q', '--hard', 'HEAD')
+            git('clean', '-fdq')
+            (repo / 'a.txt').write_text('three\n')                                     # main moves on: a conflict
+            git('commit', '-q', '-am', 'main moved')
+            for ref, diff in (('wip', None), (None, 'main~1..wip')):
+                ok, text = env.apply_origin(repo, ref, diff)
+                self.assertFalse(ok, (ref, diff))
+                self.assertTrue(text)
+                self.assertEqual(git('status', '--porcelain'), '')                      # the lane is left as it was
+            ok, text = env.apply_origin(repo, '--output=owned.txt', None)
+            self.assertFalse(ok)
+            self.assertFalse((repo / 'owned.txt').exists())
+            self.assertIn('not a commit', text)
+            for bad in ('wip', 'main..', '..wip'):
+                self.assertIn('from-diff needs <base>..<ref>', env.apply_origin(repo, None, bad)[1])
+            self.assertIn('not a commit', env.apply_origin(repo, None, 'main..--output=x')[1])
+
+    def test_landing_waits_for_the_owners_edits_in_main_without_using_a_try(self):
+        busy = 'lane: /repo (where main is checked out) has uncommitted changes to tracked files; nothing landed'
+        d = make([{'id': 'A', 'touches': 'frontend/src/a.tsx'}], {'A': {'land': [{'rc': 1, 'text': busy}] * 3 + [{'rc': 0}]}})
+        night.Night(d).env.state(lambda s: s.__setitem__('main_dirty', ['notes.md', 'src/x.php']))
+        saved = night.LAND_DIRTY_WAIT_S
+        night.LAND_DIRTY_WAIT_S = 3600
+        try:
+            n = run_until(d, lambda n: n.run.get('land_wait'))
+            text = '\n'.join(n.status_lines())
+            self.assertIn('landing waits for your uncommitted changes in main: notes.md, src/x.php', text)
+            self.assertEqual(n.snapshot()['land_wait']['files'], ['notes.md', 'src/x.php'])
+            night.LAND_DIRTY_WAIT_S = 0
+            n.items['A']['wait_until'] = 0
+            n.save()
+            n = run_until(d)
+        finally:
+            night.LAND_DIRTY_WAIT_S = saved
+        self.assertEqual(n.items['A']['state'], 'landed')
+        log = (d / 'events.log').read_text()
+        self.assertEqual((log.count('landing waits for your uncommitted'), log.count('landing goes on')), (1, 1))
+        self.assertEqual(steps(d, 'A').count('land'), 4)
+        self.assertLessEqual(n.items['A']['tries']['land'], 1)       # none of the waits used the land try budget
+
+    def test_a_lane_cut_while_docker_is_down_waits_instead_of_counting(self):
+        d = make([{'id': 'A'}])
+        (d / 'docker-down').write_text('')
+        with mock.patch.dict(os.environ, {'NIGHT_FAKE_LANE_FAIL': 'a'}):
+            n = run_until(d, lambda n: n.items['A'].get('docker_wait'))
+            night.Night(d).tick()
+        self.assertEqual((n.items['A']['state'], n.items['A'].get('lane_failures', 0)), ('queued', 0))
+        self.assertEqual((d / 'events.log').read_text().count('Docker is not up'), 1)
+
+    def test_resume_if_interrupted_only_resumes_a_cut_off_run(self):
+        d = make([{'id': 'A'}])
+        argv = ['resume', '--if-interrupted']
+        with mock.patch.dict(os.environ, {'NIGHT_DIR': str(d.parent)}), \
+                mock.patch.object(night, 'restart_loop') as restart:
+            night.main(argv)
+            restart.assert_called_once_with(d)                       # open run, loop gone, no stop
+            restart.reset_mock()
+            (d / 'STOP').write_text('1')
+            night.main(argv)                                         # the owner stopped it: it stays stopped
+            (d / 'STOP').unlink()
+            with open(d / 'loop.lock', 'a') as held:
+                fcntl.flock(held, fcntl.LOCK_EX)
+                night.main(argv)                                     # the loop is alive
+            run = night.load(d / 'run.json')
+            night.save(d / 'run.json', {**run, 'phase': 'closed'})
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                night.main(argv)                                     # closed: nothing, and quietly
+            restart.assert_not_called()
+            self.assertEqual(out.getvalue(), '')
+
+    def test_autoresume_writes_and_removes_the_user_unit(self):
+        with tempfile.TemporaryDirectory() as unit_dir, \
+                mock.patch.dict(os.environ, {'NIGHT_UNIT_DIR': unit_dir, 'PATH': '/opt/a%b:/usr/bin'}), \
+                mock.patch.object(night, 'git_common', return_value=Path('/home/x/repo/.git')), \
+                mock.patch.object(night, 'systemctl', return_value=mock.Mock(returncode=0, stdout='enabled\n', stderr='')) as ctl:
+            night.main(['autoresume', 'install'])
+            text = (Path(unit_dir) / 'night-resume.service').read_text()
+            self.assertEqual(text, (
+                '[Unit]\nDescription=Resume an interrupted overnight run (scripts/night.py)\n\n'
+                '[Service]\nType=oneshot\nKillMode=process\nTimeoutStartSec=1200\nWorkingDirectory=/home/x/repo\n'
+                'Environment="PATH=/opt/a%%b:/usr/bin"\n'
+                'ExecStart=/home/x/repo/scripts/night.py resume --if-interrupted\n\n'
+                '[Install]\nWantedBy=default.target\n'))
+            self.assertEqual([c.args for c in ctl.call_args_list],
+                             [('daemon-reload',), ('enable', 'night-resume.service')])
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                night.main(['autoresume', 'status'])
+            self.assertIn('enabled', out.getvalue())
+            night.main(['autoresume', 'remove'])
+            self.assertFalse((Path(unit_dir) / 'night-resume.service').exists())
+            self.assertIn(('disable', 'night-resume.service'), [c.args for c in ctl.call_args_list])
 
 
 def d_report(n):

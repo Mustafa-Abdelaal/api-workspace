@@ -65,7 +65,7 @@ One Python file (standard library only), started with `scripts/night.py start <q
 **Commands** (the `night` skill wraps them, so `/night finish` works from any fresh Claude session):
 - `start <queue file | item ids> [--lanes N]` begin a run.
 - `status` one paragraph: items done, in flight (with step and model), parked, lanes, memory, pause, spend so far.
-- `resume` continue after a shutdown or crash; safe to run when it is already running (it says so and exits).
+- `resume` continue after a shutdown or crash; safe to run when it is already running (it says so and exits). `resume --if-interrupted` (installed as a systemd user unit by `autoresume install`) resumes only a run that was cut off and not stopped by the owner, after Docker is up.
 - `finish` **the owner's "finish only what you started" command.** No new item is started. Items in review or fix finish their rounds. Items with a lane commit continue to review and land. A mid-build item with at least half its tasks ticked gets one Sonnet pickup; below that it is parked, work kept on its lane branch. Then: docs writer, the one full run (`verify.sh --full`), the live UI walk, **commit, push to `origin/main` if the full run is green**, and the report. `--no-push` for the rare case the owner does not want a push. (The push triggers the production deploy, so it happens only on `finish`, never on its own.)
 - `stop` stop starting steps, let running ones end, write the state, exit.
 
