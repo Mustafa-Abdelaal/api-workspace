@@ -6,7 +6,7 @@ Remove a row once its image is recaptured and committed.
 
 | Image | Guide | What changed | Commit |
 |:------|:------|:-------------|:-------|
-| any shot of an endpoint's **Body** tab mode switch | `visual-guide-endpoints-and-contract.md` and any other guide showing the Body tab | the switch has a new mode, **Form-data**, between **Urlencoded** and **Raw** | `20fe04b8` |
+| any shot of an endpoint's **Body** tab mode switch | `visual-guide-endpoints-and-contract.md` and any other guide showing the Body tab | the switch has two new modes, **Form-data** and **Binary**, between **Urlencoded** and **Raw** (five tabs) | `20fe04b8`, `7775fd42` |
 | any shot of an endpoint's **Auth** tab whose Bearer token or Basic password is a `{{variable}}` the viewer has no value for | `visual-guide-endpoints-and-contract.md` | the field now shows an amber **No value** marker and an **Add my value** button | `3b59f085` |
 | the login automation shot (an open **Log in automatically** section) | `visual-guide-project-management.md` | the open section has one more block, **Extra body fields**, with **Add field** | `d41eaee4` |
 | any shot of the **Integrations** tab with a pushed integration | `visual-guide-project-management.md` | an amber line under the integration now counts what the last push is missing | `c3690145` |

@@ -16,7 +16,7 @@ An OAuth 2.0 token exchange is stored as its own entry, marked with a `kind` of 
 
 Storage is capped at 50 entries per endpoint. Rather than a scheduled cleanup job, the cap is enforced inline, at write time: every time a new entry is created, anything beyond the 50 most recent for that endpoint is deleted in the same operation. There's never a moment where more than 50 entries exist for a given endpoint.
 
-A Form-data send is recorded in `request_body` as a JSON list of its parts (`recordedMultipartBody`, `lib/multipartBody.ts`): Text values, and a file's name and size. The endpoint restore paths have no multipart mode (`textBodyMode` reads such a tab as Raw), so Load into Run and Open in new tab show that list as Raw text.
+A Form-data send is recorded in `request_body` as a JSON list of its parts (`recordedMultipartBody`, `lib/multipartBody.ts`): Text values, and a file's name and size. The endpoint restore paths have no multipart mode (`textBodyMode` reads such a tab as Raw), so Load into Run and Open in new tab show that list as Raw text. A Binary send is recorded as `{"type":"file","file_name":…,"size":…}`, never the bytes; the same restore paths put that description into the body as text.
 
 ## Load into Run rebuilds the request against the endpoint
 

@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-02 (docs writer, night run 20261202-092452): NOT advanced, still a3217fd, since the older range was not
+     rechecked here. Wrote the README, handbook (user-guide auth-accounts, endpoints, folders, history,
+     project-management, scenario-suite; technical endpoints, folders, history), features, feedback, priorities, backlog
+     and stale-screenshots edits for 4aa1f634 (SAKUGA-FX-2 slice 10), 7775fd42 (UX-file-upload-body-b), c87873e6
+     (UX-workflow-a11y-focus-names) and 0d180356 (UX-endpoint-selection-shift-arrows). -->
 <!-- 2026-12-02 (docs writer, night run 20261130-041702): NOT advanced, still a3217fd, since the older range was not
      rechecked here. SAKUGA-FX-2 slice 1 (e3a6d190) needs no shared doc: nothing new was visible. UX-file-upload-body-a
      (20fe04b8): README, user-guide endpoints, history, project-management and scenario-suite, technical endpoints and

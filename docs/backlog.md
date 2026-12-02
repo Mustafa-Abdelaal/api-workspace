@@ -9,7 +9,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **The owner's words:** *"promote all reviews proposals. Add the work in 'waiting for you' to the top of the backlog to be finished next"* (2026-11-25), after *"I REALLY want to start building the sakuga UI effects"* the same day. **Status:** ⚑ promoted.
 
 **Next up, in this order, before anything else** (`priorities.md`, *Next up*):
-1. **`UX-workflow-a11y-focus-names`** (focus kept on add and remove, named repeated controls, a spoken collapsed Send, fewer per-thread Tab stops in Workflows). Built and parked by the 2026-11-14 night run on branch `lane/ux-workflow-a11y-focus-nam` with failing related tests. The owner hands over the decision: the implementing agent finds why those tests fail (load-sensitive timing or a real bug), fixes the cause without loosening a test (Rule 12), takes light and dark screenshots of the changed Workflow screens, and attaches them to the session report so the owner can look after it lands.
+1. ✅ *Shipped 2026-12-02 (`c87873e6`).* **`UX-workflow-a11y-focus-names`** (focus kept on add and remove, named repeated controls, a spoken collapsed Send, fewer per-thread Tab stops in Workflows). Built and parked by the 2026-11-14 night run on branch `lane/ux-workflow-a11y-focus-nam` with failing related tests. The owner hands over the decision: the implementing agent finds why those tests fail (load-sensitive timing or a real bug), fixes the cause without loosening a test (Rule 12), takes light and dark screenshots of the changed Workflow screens, and attaches them to the session report so the owner can look after it lands.
 2. **`UX-AUDIT-TASKS`, the open half:** the agent writes the teammate-session kit (a 4-task script and a note sheet in `docs/audits/`) and the fixtures and checks for the five non-core jobs marked *Not ready* in the task bank. Running the session with a PMS teammate stays the owner's; results go to `docs/product/feedback.md`.
 3. **`UX-sync-dev-copy-stale`:** re-push the PMS dev copy with `--dry-run` from the PMS repo and confirm the 26 old `/:id/api` tenant paths and old names are gone; report what the dry run would change. The dry run talks to the dev Postboy (it leaves this machine); the owner's instruction covers it.
 
@@ -1272,7 +1272,7 @@ Open UX findings from `/ux-audit` runs. The Fable audit of 2026-11-12 (section *
 | UX-workflow-no-deep-link | P2 | S | Both | **Shipped 2026-11-15** (`84216f53`): a saved Workflow's address bar is a link (`?p=&w=`, plus `&run=` for an expanded History run). Owner approved the built version 2026-11-14. Workflow tabs clear the URL; add `?w=` (and `&run=`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-divergence-no-action | P2 | S | Both | "Step differs from endpoint" has no Update action and hides the fields in a title. **Shipped 2026-11-14:** an open step names the differing fields (method, URL, auth) beside the warning, and **Update from endpoint** copies only those from the endpoint; a collapsed step's icon still explains itself only in a hover title (`UX-workflow-divergence-icon-hover-only`). | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-compare-shallow | P2 | S | Both | Compare shows no why, matches thread 1 only, unlabeled columns. **Shipped 2026-11-14:** Compare names the failing rule per side with passed/total threads across every thread, labels the columns Earlier/Later, shows each side's status distribution and marks allowed-to-fail steps. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
-| UX-workflow-a11y-focus-names | P2 | M | Both | **⚑ Next up (owner 2026-11-25):** finish from branch `lane/ux-workflow-a11y-focus-nam`, see *⚑ DECIDED 2026-11-25* at the top. Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
+| UX-workflow-a11y-focus-names | P2 | M | Both | **✅ SHIPPED 2026-12-02** (`c87873e6`). Was: **⚑ Next up (owner 2026-11-25):** finish from branch `lane/ux-workflow-a11y-focus-nam`, see *⚑ DECIDED 2026-11-25* at the top. Focus lost on remove/add, unscoped repeated names, silent collapsed Send, per-thread Tab stops. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-flaky-banner | P2 | S | Both | Flaky title 4.49:1 light, colour-only dots, "flaky" after two runs. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-run-render-cost | P2 | M | Power | No memoization; each thread result re-renders every step. **SHIPPED 2026-11-22** (`ece4e296`): a Run step and an Edit step card redraw only when their own data changes. No visible change. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
 | UX-workflow-delete-history-undo | P2 | S | Both | Inline delete confirm; Undo loses run history; step remove has no undo. **SHIPPED 2026-11-22** (`9e0cdbc0`, inside BUNDLE-workflow-history): the confirm shows the run count, the Undo toast says run history is not restored, and removing a step has an Undo toast. | [report](audits/2026-10-17-ux-audit-workflows/findings.md) |
@@ -1587,6 +1587,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** Escape in the sidebar tree clears the selection.
 
 ### UX-endpoint-selection-shift-arrows Shift+arrow keys extend the endpoint selection
+**✅ SHIPPED 2026-12-02** (`0d180356`): `Shift+Up/Down` from a focused endpoint row extends the selection from a fixed anchor and moves focus with it; folders and synced endpoints are skipped.
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `UX-endpoint-move-no-visible`. **Level:** P3. **Size:** S.
 **Problem:** picking several endpoints works only with the mouse (Ctrl/Cmd+click, Shift+click).
 **Recommended shape:** Shift+Up and Shift+Down extend the selection from the focused row, so keyboard users can move several endpoints too.
@@ -1596,6 +1597,26 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-16. **Found:** by the Opus review of `BUNDLE-logins`. **Level:** P3. **Size:** S.
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
+
+## Proposed 2026-12-02: follow-ups from the night run's reviews (not promoted)
+
+### SAKUGA-FX-2-streak-in-store Count the green streak when the Run view is closed
+**Status:** Proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 10. **Level:** P3 (polish). **Size:** S.
+**Problem:** only a run that finishes while its Run view is open grows or breaks the **Green streak**.
+**Recommended shape:** count the streak in the run store, so a run that finishes while its tab is closed counts too.
+
+### UX-binary-body-import-curl Import a Postman file body as Binary, and write it in Copy as cURL
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P2. **Size:** S. Part of slice 3 of `UX-file-upload-body`.
+**Recommended shape:** import a Postman `file` body as **Binary** (it opens with **Choose the file again**), and have **Copy as cURL** write `--data-binary @<file name>`.
+
+### UX-binary-history-restore Don't restore a Binary send's file description as body text
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-file-upload-body-b`. **Level:** P3. **Size:** S. Extends `UX-form-data-history-rows`.
+**Problem:** **Load into Run** and **Open in new tab** from an endpoint's History put the recorded file description into the body as text, so Send there sends that description instead of the file.
+**Recommended shape:** reopen the tab as **Binary** with **Choose the file again**.
+
+### UX-workflow-a11y-focus-rest Keep focus on Undo and when removing an extract or assertion row
+**Status:** Proposed 2026-12-02. **Found:** by the review of `UX-workflow-a11y-focus-names`. **Level:** P3. **Size:** S.
+**Recommended shape:** **Undo** on the "Removed step" toast moves focus to the restored step, and removing an extract or assertion row keeps focus nearby.
 
 ## Proposed 2026-12-02: follow-up from UX-file-upload-body slice 1 (not promoted)
 
@@ -1925,7 +1946,7 @@ Not promoted: each waits for the owner.
 ## ⚑ Promoted 2026-11-29: send a file in the request body (owner)
 
 ### UX-file-upload-body Send files as multipart form-data or as a binary body
-**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). **Slice 1 of 3 shipped 2026-12-02** (`UX-file-upload-body-a`, `20fe04b8`: Form-data Text and File rows through both send paths); still open are the Binary body, Postman form-data import keeping File rows, cURL `-F` import, Copy as cURL and the **What changes** report. Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
+**Status:** ⚑ promoted 2026-11-29, second in the queue since that evening, after `SAKUGA-FX-2` (owner's later call that day); first promoted at the top of the queue (owner: *"Add support to file uploading to the top of our backlog, I mean sending a body of type file, since I had to use postman to do it!"*). **Slice 1 of 3 shipped 2026-12-02** (`UX-file-upload-body-a`, `20fe04b8`: Form-data Text and File rows through both send paths). **Slice 2 of 3 shipped 2026-12-02** (`7775fd42`: the Binary body); still open are Postman form-data import keeping File rows, cURL `-F` import, Copy as cURL and the **What changes** report. Reverses the 2026-10-17 deferral of the body half of `UX-import-multipart-binary-methods` option A; HEAD/OPTIONS stays deferred. Replaces the file half of `UX-body-mode-file-upload-question` (only the body-on-GET question is left there). **Level:** P1 (the owner had to go back to Postman for it). **Size:** M–L, three slices.
 **Problem:** Postboy has no way to send a file. The body modes are Fields, Urlencoded and Raw; a Postman form-data request with file fields imports as urlencoded with the files dropped, and a cURL `-F field=@file` import skips the file. An upload endpoint can't be tested at all.
 **Decided (owner, 2026-11-29):** **pick the file per send.** The user chooses the file in the open tab and sends it; the request saves the field's name and type and the file's name, never the file. After a reload, on another machine or for a teammate, the row shows the file name with **Choose the file again** (owner preference 2: don't show as kept what isn't). No file storage on the server. Rejected: uploading the file to Postboy so the saved request keeps it (L: storage, size limits, clean-up, permissions); revisit only if Workflows need files.
 **Recommended shape:**
