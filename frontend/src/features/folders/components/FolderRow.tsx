@@ -6,6 +6,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { subtreeHasEndpoint, collectDescendantFolders, type FolderDropPosition } from '@/lib/folderTree'
 import { EndpointRow } from '@/features/endpoints/components/EndpointRow'
@@ -126,6 +128,7 @@ export function FolderRow({
   const expanded = forceExpand ? !isCollapsedInSearch : isExpanded
 
   function toggleExpanded() {
+    void playEffect(rowRef.current, 'folder-toggle', { open: !expanded })
     if (forceExpand) setIsCollapsedInSearch((v) => !v)
     else setIsExpanded((v) => !v)
   }
@@ -135,6 +138,8 @@ export function FolderRow({
   const [isCreatingSubFolder, setIsCreatingSubFolder] = useState(false)
   const [newSubFolderName, setNewSubFolderName] = useState('')
   const treeitemRef = useRef<HTMLButtonElement>(null)
+  const rowRef = useRef<HTMLDivElement>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   // The rename input replaces this row, and the new-subfolder input is opened from a menu
   // that has closed by then — send focus back to the row when either one closes.
   useFocusOnClose(isEditing, treeitemRef)
@@ -218,12 +223,18 @@ export function FolderRow({
     if (!name || name === folder.name) { setIsEditing(false); return }
     updateFolder.mutate(
       { id: folder.id, payload: { name } },
-      { onSettled: () => setIsEditing(false) },
+      {
+        // The input is still on screen here (onSettled closes it next), so the effect has a box to play on.
+        onSuccess: () => void playEffect(renameInputRef.current, 'rename'),
+        onSettled: () => setIsEditing(false),
+      },
     )
   }
 
   function confirmDelete() {
     deleteFolder.mutate(folder.id, {
+      // Before the refetch takes the row away, so the effect still has a row to play on.
+      onSuccess: () => void playEffect(rowRef.current, 'delete'),
       onSettled: () => setShowDeleteDialog(false),
     })
   }
@@ -274,11 +285,13 @@ export function FolderRow({
           toast.success(`Moved "${folder.name}" to ${targetName}`, {
             action: {
               label: 'Undo',
-              onClick: () =>
+              onClick: (event) => {
+                playUndo(event)
                 updateFolder.mutate({
                   id: folder.id,
                   payload: { parent_id: previousParentId, order: previousOrder },
-                }),
+                })
+              },
             },
           })
         },
@@ -290,6 +303,7 @@ export function FolderRow({
   if (isEditing) {
     return (
       <input
+        ref={renameInputRef}
         autoFocus
         className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
         value={editName}
@@ -312,9 +326,16 @@ export function FolderRow({
             ref={(node) => {
               setDragRef(node)
               setDropRef(node)
+              rowRef.current = node
             }}
             style={{ transform: CSS.Translate.toString(transform) }}
             data-testid="folder-row"
+            data-tree-row={folder.id}
+            // A mouse or pen entering the row (not a touch tap, not mid-drag); the effect's own rate
+            // limit keeps the picture calm, while its sound ticks for every row.
+            onPointerEnter={(e) => {
+              if (e.pointerType !== 'touch' && !e.buttons) void playEffect(e.currentTarget, 'tree-hover')
+            }}
             className={cn(
               '@container relative min-h-7 px-2 py-0.5 flex items-center gap-1.5 rounded-sm group',
               'hover:bg-accent hover:text-accent-foreground',

@@ -36,6 +36,7 @@ import { canEditProject } from '@/lib/permissions'
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import { FolderTreePanel } from '@/features/folders/components/FolderTreePanel'
 import { ProjectNavItemRenameInput } from './ProjectNavItemRenameInput'
+import { playEffect } from '@/lib/sakuga'
 import { ProjectNavItemDeleteConfirm } from './ProjectNavItemDeleteConfirm'
 
 interface ProjectNavItemProps {
@@ -73,6 +74,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
   const updateProject = useUpdateProject()
   const deleteProject = useDeleteProject()
   const selectButtonRef = useRef<HTMLButtonElement>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   // The rename input replaces this row, so the row's own buttons unmount while it's open — send
   // focus back to the row when it closes. The delete dialog does the same through `finalFocus`.
   // Not to the Delete button: it is display:none until the row has focus within, so focus() is
@@ -96,7 +98,11 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
   function handleRenameCommit(newName: string) {
     updateProject.mutate(
       { id: project.id, payload: { name: newName } },
-      { onSettled: () => setIsEditing(false) },
+      {
+        // The input is still on screen here (onSettled closes it next), so the effect has a box to play on.
+        onSuccess: () => void playEffect(renameInputRef.current, 'rename'),
+        onSettled: () => setIsEditing(false),
+      },
     )
   }
 
@@ -156,6 +162,7 @@ export function ProjectNavItem({ project, isSelected, onSelect, onDeleted, hint 
       <ProjectNavItemRenameInput
         initialName={project.name}
         isPending={updateProject.isPending}
+        inputRef={renameInputRef}
         onCommit={handleRenameCommit}
         onAbort={() => setIsEditing(false)}
       />

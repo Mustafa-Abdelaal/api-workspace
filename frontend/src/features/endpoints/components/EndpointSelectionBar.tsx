@@ -7,6 +7,7 @@ import { useEndpointList } from '@/features/endpoints/queries/useEndpointList'
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { EndpointMoveDialog } from './EndpointMoveDialog'
 import { useEndpointSelection } from '@/lib/endpointSelectionStore'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import type { Endpoint } from '@/types/endpoint'
 
 interface EndpointSelectionBarProps {
@@ -108,7 +109,8 @@ export function EndpointSelectionBar({ projectId }: EndpointSelectionBarProps) {
     toast.success(`Moved ${toMove.length} endpoint${toMove.length === 1 ? '' : 's'} to ${targetName}`, {
       action: {
         label: 'Undo',
-        onClick: () => {
+        onClick: (event) => {
+          playUndo(event)
           void (async () => {
             let failed = false
             for (const p of previous) {

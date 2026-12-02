@@ -10,7 +10,7 @@
  */
 
 import { particle, random, token, type Particle, type Shape, type World } from '../kinds'
-import { LEVEL_NUMBERS, type EffectOptions, type Level } from '../registry'
+import { LEVEL_NUMBERS, levelRank, type EffectOptions, type Level } from '../registry'
 
 export const REQUEST_KINDS = [
   'send-hover',
@@ -61,6 +61,7 @@ export function toolkit(x: number, y: number, scene: Scene) {
   const danger = token('--destructive', wanderer ? '#B91C1C' : '#F87171')
   const ink = wanderer ? token('--foreground', '#1C140D') : token('--d-text', '#EAF6FF')
   const dust = token('--w-line', '#C98A4A')
+  const deep = wanderer ? token('--w-dune-near', '#A85F33') : token('--d-line', '#2B3E66')
   const trim = token('--d-gold', '#E8C468')
   const w = scene.size?.w ?? 0
   const h = scene.size?.h ?? 0
@@ -143,6 +144,16 @@ export function toolkit(x: number, y: number, scene: Scene) {
       glow: wanderer ? undefined : colour,
       angle: random(-0.012, 0.012),
     })
+  /** Four corner marks closing in on a rect (HUD lock-on); a negative `gain` opens them out instead. */
+  const brackets = (px: number, py: number, bw: number, bh: number, gain: number, colour = accent) =>
+    add('brackets', px, py, colour, {
+      w: bw,
+      h: bh,
+      grow: gain * Math.sqrt(grow),
+      life: lf(300, 600),
+      lw: 2,
+      glow: wanderer ? undefined : colour,
+    })
   const slash = (
     x0: number,
     y0: number,
@@ -211,8 +222,10 @@ export function toolkit(x: number, y: number, scene: Scene) {
   }
 
   return {
-    out, options, wanderer, accent, danger, dust, trim, ink, x, y, w, h, rect,
-    n, lf, puff, stroke, shard, spark, scanline, converge, ring, frame, slash, glitch, scribble, bits,
+    out, options, wanderer, accent, danger, dust, deep, trim, ink, x, y, w, h, rect,
+    /** 0 at Subtle, 1 at Bold, 2 at Go crazy, 3 at Anime opening (the demo's `lvl`). */
+    lvl: levelRank(level) - 1,
+    n, lf, puff, stroke, shard, spark, scanline, converge, ring, frame, brackets, slash, glitch, scribble, bits,
   }
 }
 

@@ -1,9 +1,11 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useState, type KeyboardEvent, type Ref } from 'react'
 import { cn } from '@/lib/utils'
 
 interface ProjectNavItemRenameInputProps {
   initialName: string
   isPending: boolean
+  /** The text field, for the parent's rename effect once the new name is saved. */
+  inputRef?: Ref<HTMLInputElement>
   /** Called with the trimmed new name only when it is non-empty and different from `initialName`. */
   onCommit: (newName: string) => void
   /** Called when the edit should close without writing — Escape, empty value, or unchanged name. */
@@ -13,6 +15,7 @@ interface ProjectNavItemRenameInputProps {
 export function ProjectNavItemRenameInput({
   initialName,
   isPending,
+  inputRef,
   onCommit,
   onAbort,
 }: ProjectNavItemRenameInputProps) {
@@ -40,6 +43,7 @@ export function ProjectNavItemRenameInput({
   return (
     <div className="h-7 px-2 flex items-center rounded-sm">
       <input
+        ref={inputRef}
         autoFocus
         className={cn(
           'flex-1 min-w-0 h-5 px-1 text-xs bg-input border border-border rounded-sm',

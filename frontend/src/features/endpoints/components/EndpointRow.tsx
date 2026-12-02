@@ -6,6 +6,8 @@ import { CSS } from '@dnd-kit/utilities'
 import { cn } from '@/lib/utils'
 import { MethodBadge } from '@/components/MethodBadge'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import { useEndpointPresence } from '@/hooks/useEndpointPresence'
 import { presenceChipLabel } from '@/lib/sourcePresence'
@@ -85,6 +87,7 @@ export function EndpointRow({
   const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false)
   const rowRef = useRef<HTMLDivElement>(null)
   const openButtonRef = useRef<HTMLButtonElement>(null)
+  const renameInputRef = useRef<HTMLInputElement>(null)
   const [isEditing, setIsEditing] = useState(false)
   const [editName, setEditName] = useState('')
 
@@ -152,11 +155,16 @@ export function EndpointRow({
     }
     deleteEndpoint.mutate(endpoint.id, {
       onSuccess: () => {
+        // Before the refetch takes the row away, so the effect still has a row to play on.
+        void playEffect(rowRef.current, 'delete')
         onDeleted(endpoint.id)
         toast.success(`Deleted "${endpoint.name ?? endpoint.path}"`, {
           action: {
             label: 'Undo',
-            onClick: () => createEndpoint.mutate(recreatePayload),
+            onClick: (event) => {
+              playUndo(event)
+              createEndpoint.mutate(recreatePayload)
+            },
           },
         })
       },
@@ -176,7 +184,10 @@ export function EndpointRow({
         toast.success(`Moved "${label}" to ${targetName}`, {
           action: {
             label: 'Undo',
-            onClick: () => moveEndpoint.mutate({ id, projectId, folder_id: previousFolderId, order: previousOrder }),
+            onClick: (event) => {
+              playUndo(event)
+              moveEndpoint.mutate({ id, projectId, folder_id: previousFolderId, order: previousOrder })
+            },
           },
         })
         // The menu that opened the dialog went with the old row: focus the moved row where it's
@@ -216,6 +227,8 @@ export function EndpointRow({
     updateEndpoint.mutate(
       { id: endpoint.id, payload: { name } },
       {
+        // The input is still on screen here (onSettled closes it next), so the effect has a box to play on.
+        onSuccess: () => void playEffect(renameInputRef.current, 'rename'),
         onSettled: () => setIsEditing(false),
         onError: () => toast.error(`Couldn't rename "${label}"`),
       },
@@ -240,6 +253,7 @@ export function EndpointRow({
   if (isEditing) {
     return (
       <input
+        ref={renameInputRef}
         autoFocus
         className="h-7 px-2 w-full text-xs bg-background border border-border rounded-sm placeholder:text-muted-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring"
         value={editName}
@@ -266,6 +280,12 @@ export function EndpointRow({
       }}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       data-testid="endpoint-row"
+      data-tree-row={endpoint.id}
+      // A mouse or pen entering the row (not a touch tap, not mid-drag); the effect's own rate limit
+      // keeps the picture calm, while its sound ticks for every row.
+      onPointerEnter={(e) => {
+        if (e.pointerType !== 'touch' && !e.buttons) void playEffect(e.currentTarget, 'tree-hover')
+      }}
       className={cn(
         '@container relative min-h-7 px-1 py-0.5 flex items-center gap-1 rounded-sm group',
         'hover:bg-accent hover:text-accent-foreground',
@@ -341,6 +361,7 @@ export function EndpointRow({
           : {})}
         className="flex-1 min-w-14 flex items-center text-left rounded-sm cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={(e) => {
+          void playEffect(rowRef.current, 'endpoint-select')
           const movable = treeLevel !== undefined && canEdit && !managed
           if (movable && (e.ctrlKey || e.metaKey)) {
             e.preventDefault()

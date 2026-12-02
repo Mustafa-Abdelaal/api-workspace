@@ -416,3 +416,5 @@ last_synced_commit: a3217fd
      actions (images/endpoints-and-contract/06-endpoint-row-actions.png) is logged stale in docs/stale-screenshots.md. -->
 <!-- 2026-12-02 (SAKUGA-FX-2 slice 5, worker): NOT advanced. Wrote the README (Search everywhere bullet), features.md and plan-status
      lines for the tab and Search everywhere effects. No screenshot changes. -->
+<!-- 2026-12-02 (SAKUGA-FX-2 slice 6, worker): NOT advanced. Wrote the README (folders bullet), user-guide folders.md and
+     auth-accounts.md, features.md and plan-status lines for the sidebar tree effects. No screenshot changes. -->

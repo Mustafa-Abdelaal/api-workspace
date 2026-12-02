@@ -204,8 +204,9 @@ export const EFFECTS = {
   'search-choose': row('bold', 'often', true, false, {
     boost: { brackets: 'bold', speed: 'crazy', flash: 'crazy', text: 'ピッ!', letter: 'crazy' },
   }),
-  'folder-toggle': row('bold', 'often', true, false),
-  'endpoint-select': row('bold', 'often', true, false),
+  'folder-toggle': row('bold', 'often', true, false, { boost: { frame: 'crazy', ring: 'crazy', ringGrow: 22 } }),
+  // No flash: a click on a row is the sidebar's most frequent action (the demo's own note: speed lines are already a lot here).
+  'endpoint-select': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 90 } }),
   'tree-hover': row('bold', 'constant', false, true, { minGap: 140 }),
   'method-change': row('bold', 'often', true, false),
   'subtab-switch': row('bold', 'often', true, false, {
@@ -229,7 +230,8 @@ export const EFFECTS = {
   'row-add': row('bold', 'often', true, false),
   'row-remove': row('bold', 'often', true, false),
   untick: row('bold', 'constant', true, false),
-  'row-pickup': row('bold', 'often', true, false),
+  'row-pickup': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
+  // No screen shake (the demo shook at Go crazy): the plan keeps shake for failures.
   'row-drop': row('bold', 'rare', true, false),
   'menu-toggle': row('bold', 'often', true, false),
   'dialog-open': row('bold', 'often', true, false),
@@ -255,9 +257,11 @@ export const EFFECTS = {
   'sign-out': row('bold', 'rare', true, true),
   'step-reorder': row('bold', 'rare', true, false),
   'run-stop': row('bold', 'rare', true, true),
-  delete: row('bold', 'often', true, false),
-  undo: row('bold', 'rare', true, false),
-  rename: row('bold', 'often', true, false),
+  delete: row('bold', 'often', true, false, {
+    boost: { danger: true, ring: 'crazy', splash: 'crazy', speed: 'anime', speedR: 90 },
+  }),
+  undo: row('bold', 'rare', true, false, { boost: { ring: 'crazy', ringGrow: -30, flash: 'anime' } }),
+  rename: row('bold', 'often', true, false, { boost: { frame: 'crazy', ring: 'crazy', ringGrow: 24 } }),
   'empty-appear': row('bold', 'often', true, false),
   'skeleton-in': row('bold', 'often', false, false, { boost: { frame: 'crazy' } }),
   'load-done': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'anime', speedR: 120 } }),

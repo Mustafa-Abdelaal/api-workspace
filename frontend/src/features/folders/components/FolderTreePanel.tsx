@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type WheelEvent } from 'react'
 import { toast } from 'sonner'
 import { Globe, FolderPlus, Folder as FolderIcon, Plus } from 'lucide-react'
 import {
@@ -30,6 +30,8 @@ import { useProjectDefaultHeaders } from '@/features/projects/queries/useProject
 import { useMoveEndpoint } from '@/features/endpoints/queries/useMoveEndpoint'
 import { useProjectHasIntegration } from '@/features/projects/queries/useProjectIntegrations'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import {
   subtreeHasEndpoint,
@@ -64,6 +66,15 @@ function RootDropZone() {
       )}
     />
   )
+}
+
+/** The nearest ancestor of `el` that really scrolls vertically (the sidebar, for the tree). */
+function verticalScroller(el: HTMLElement): HTMLElement | null {
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight + 1) return node
+  }
+  return null
 }
 
 // dnd-kit's default screen-reader announcements name the dragged/target item by its raw
@@ -452,11 +463,29 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
     return { folder: overFolder, position: resolveDropPosition(relativeY) }
   }
 
+  // A tree row's element by its folder or endpoint id; the effects play on it, never on the DragOverlay.
+  function treeRow(id: string): HTMLElement | null {
+    return treeRef.current?.querySelector<HTMLElement>(`[data-tree-row="${id}"]`) ?? null
+  }
+
+  // The wheel pushing past either end of the scrolling sidebar bumps it (scroll-bump; the rate limit is the effect's own).
+  function handleTreeWheel(e: WheelEvent<HTMLDivElement>) {
+    const { animeLevel, animeSound } = useUIStore.getState()
+    if (animeLevel === 'off' && !animeSound) return
+    const scroller = verticalScroller(e.currentTarget)
+    if (!scroller) return
+    if (e.deltaY < 0 && scroller.scrollTop <= 0) void playEffect(scroller, 'scroll-bump', { edge: 'top' })
+    else if (e.deltaY > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1) {
+      void playEffect(scroller, 'scroll-bump', { edge: 'bottom' })
+    }
+  }
+
   function handleDragStart(event: DragStartEvent) {
     setOverInvalid(false)
     setDragOverFolderId(null)
     setDragOverPosition(null)
     const draggedId = event.active.id as string
+    void playEffect(treeRow(draggedId), 'row-pickup')
     const draggedFolder = (folders ?? []).find((f) => f.id === draggedId)
     if (draggedFolder) {
       setDraggedFolderId(draggedId)
@@ -506,6 +535,9 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
 
     const draggedId = active.id as string
     const overId = over.id as string
+    // Where the dropped row lands: the row it was dropped on (the root strip has none, so the dragged row itself),
+    // read before any move re-renders the tree.
+    const landing = treeRow(overId) ?? treeRow(draggedId)
 
     if (wasFolderDrag) {
       const draggedFolder = (folders ?? []).find((f) => f.id === draggedId)
@@ -551,17 +583,20 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
                 toast.success(`Moved "${draggedFolder.name}" to ${(folders ?? []).find((f) => f.id === newParentId)?.name ?? 'root'}`, {
                   action: {
                     label: 'Undo',
-                    onClick: () =>
+                    onClick: (event) => {
+                      playUndo(event)
                       updateFolder.mutate({
                         id: draggedId,
                         payload: { parent_id: previousParentId, order: previousOrder },
-                      }),
+                      })
+                    },
                   },
                 })
               },
             }
           : undefined,
       )
+      void playEffect(landing, 'row-drop')
       return
     }
 
@@ -625,19 +660,22 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
               toast.success(`Moved "${dragged.name ?? dragged.path}" to ${(folders ?? []).find((f) => f.id === newFolderId)?.name ?? 'root'}`, {
                 action: {
                   label: 'Undo',
-                  onClick: () =>
+                  onClick: (event) => {
+                    playUndo(event)
                     moveEndpoint.mutate({
                       id: draggedId,
                       projectId,
                       folder_id: previousFolderId,
                       order: previousOrder,
-                    }),
+                    })
+                  },
                 },
               })
             },
           }
         : undefined,
     )
+    void playEffect(landing, 'row-drop')
   }
 
   return (
@@ -698,6 +736,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
           aria-label="Endpoints and folders"
           aria-multiselectable={canEdit || undefined}
           onKeyDown={handleTreeKeyDown}
+          onWheel={handleTreeWheel}
           className="relative isolate px-1 space-y-0.5 overflow-x-auto"
         >
           <AmbientTexture />
