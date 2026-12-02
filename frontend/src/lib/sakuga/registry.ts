@@ -35,6 +35,10 @@ export interface EffectOptions {
   open?: boolean
   /** sign-in: the title card only on the first sign-in of the session. */
   first?: boolean
+  /** menu-toggle: the menu's popup, swept by the slash or the scan lines. */
+  menu?: Element | null
+  /** env-switch: the top bar, swept by the environment's band. */
+  bar?: Element | null
   /** response-slam: the response panel, shaken when the status is 4xx or 5xx. */
   panel?: Element | null
   /** scroll-bump: which end of the scrolling area was hit. */
@@ -143,6 +147,19 @@ function methodBoost({ colour, name }: EffectOptions): BoostSpec {
   return { colour, speed: 'crazy', speedR: 90, letter: 'crazy', text: name ? `${name}!` : undefined }
 }
 
+/** The environment's colour and name come from the caller (`TopBar`); Production flashes at Go crazy already, the others at Anime opening. */
+function envBoost({ colour, name, prod }: EffectOptions): BoostSpec {
+  return { colour, brackets: 'bold', flash: prod ? 'crazy' : 'anime', speed: 'crazy', letter: 'crazy', text: name ? `${name}!` : undefined }
+}
+
+/** The title card ("episode one") is only for the first sign-in of the browser session. */
+function signInBoost({ first }: EffectOptions): BoostSpec {
+  return {
+    flash: 'anime', speed: 'crazy', speedR: 200,
+    art: first === true, title: first === true ? ['開幕', 'EPISODE 1'] : undefined,
+  }
+}
+
 function row(
   minLevel: EffectSpec['minLevel'],
   frequency: Frequency,
@@ -248,9 +265,10 @@ export const EFFECTS = {
   'row-pickup': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
   // No screen shake (the demo shook at Go crazy): the plan keeps shake for failures.
   'row-drop': row('bold', 'rare', true, false),
-  'menu-toggle': row('bold', 'often', true, false),
-  'dialog-open': row('bold', 'often', true, false),
-  'dialog-close': row('bold', 'often', true, false),
+  'menu-toggle': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'crazy', speedR: 80 } }),
+  // No flash on a dialog (the demo's own note: a Go crazy flash on every dialog would tire) and no pop: the dialog already animates in and its position is a transform.
+  'dialog-open': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 220 } }),
+  'dialog-close': row('bold', 'often', true, false, { boost: { ring: 'crazy', ringGrow: -40 } }),
   'fx-power-up': row('bold', 'rare', true, true, {
     boost: {
       flash: 'bold', letter: 'bold', text: 'ゴゴゴ!', speed: 'crazy', speedR: 160,
@@ -259,7 +277,7 @@ export const EFFECTS = {
   }),
   'scroll-bump': row('bold', 'rare', false, false, { minGap: 600, boost: { speed: 'crazy', speedR: 60 } }),
   'run-start': row('bold', 'often', true, false),
-  'env-switch': row('bold', 'rare', true, true),
+  'env-switch': row('bold', 'rare', true, true, { boost: envBoost }),
   'var-resolve': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
   // The demo also shook the screen at Go crazy; a missing value is a warning, not a failure, so only the field shakes (plan 2.1, section 5).
   'var-missing': row('bold', 'rare', true, true, {
@@ -270,9 +288,9 @@ export const EFFECTS = {
   'readiness-change': row('bold', 'often', true, false),
   'file-drop': row('bold', 'rare', true, true),
   'import-done': row('bold', 'rare', true, true),
-  'sign-in': row('bold', 'rare', true, true),
+  'sign-in': row('bold', 'rare', true, true, { boost: signInBoost }),
   'token-refresh': row('bold', 'rare', false, false, { boost: { frame: 'anime' } }),
-  'sign-out': row('bold', 'rare', true, true),
+  'sign-out': row('bold', 'rare', true, true, { boost: { ring: 'bold', ringGrow: 60, flash: 'anime', speed: 'crazy', speedR: 150 } }),
   'step-reorder': row('bold', 'rare', true, false),
   'run-stop': row('bold', 'rare', true, true),
   delete: row('bold', 'often', true, false, {

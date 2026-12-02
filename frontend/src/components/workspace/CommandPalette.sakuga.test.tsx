@@ -41,6 +41,14 @@ describe('CommandPalette anime effects', () => {
     expect(rows.every((row) => row.tagName === 'BUTTON')).toBe(true)
   })
 
+  it('plays none of the dialog open and close effects: Search everywhere has its own', async () => {
+    const { rerender, onOpenChange } = renderPalette()
+    await waitFor(() => expect(calls('search-open')).toHaveLength(1))
+    rerender(<CommandPalette open={false} onOpenChange={onOpenChange} />)
+    expect(calls('dialog-open')).toHaveLength(0)
+    expect(calls('dialog-close')).toHaveLength(0)
+  })
+
   it('search-results does not play again for keystrokes', async () => {
     const user = userEvent.setup()
     renderPalette()

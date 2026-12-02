@@ -85,7 +85,8 @@ export async function coverWithLoginLight({ disc, world, reducedMotion, onSwell,
   if (!canAnimate()) return
   removeNow()
 
-  const root = element('pointer-events-none fixed inset-0 z-[100] overflow-hidden')
+  // One layer under the anime effects' canvas (`z-[100]`), whichever was added to the page first, so the sign-in effect plays over the light.
+  const root = element('pointer-events-none fixed inset-0 z-[99] overflow-hidden')
   root.setAttribute('aria-hidden', 'true')
   root.dataset.testid = 'login-light'
   const solid = element(`absolute inset-0 opacity-0 ${LIGHT_CLASS[world]}`)

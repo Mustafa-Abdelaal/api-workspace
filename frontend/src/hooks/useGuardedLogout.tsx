@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type RefObject } from 'react'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { useLogout } from '@/features/auth/queries/useAuthMutations'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import { countUnsavedWorkflowTabs } from './useLeavePageGuard'
 
 /**
@@ -21,8 +22,11 @@ import { countUnsavedWorkflowTabs } from './useLeavePageGuard'
  * (TopBar, Profile, Admin Users) so none of them can bypass this.
  * Unsaved endpoint edits are kept for the next sign-in (UX-restore-tabs-after-reload), so only
  * unsaved Workflow tabs, whose edits are still lost, ask first.
+ *
+ * `anchorRef` is where the sign-out anime effect bursts (the account menu's button); without
+ * one it bursts from the middle of the window.
  */
-export function useGuardedLogout() {
+export function useGuardedLogout(anchorRef?: RefObject<Element | null>) {
   const { mutate: logoutMutate, isPending } = useLogout()
   const saveStatus = useUIStore((s) => s.saveStatus)
   const openTabs = useUIStore((s) => s.openTabs)
@@ -30,12 +34,19 @@ export function useGuardedLogout() {
 
   const unsavedCount = countUnsavedWorkflowTabs(openTabs, saveStatus)
 
+  // The effect is fire and forget: it never waits for the server and never blocks the sign-out, and
+  // it keeps playing over the login page the app navigates to.
+  function signOut() {
+    void playEffect(anchorRef?.current ?? { x: window.innerWidth / 2, y: window.innerHeight / 2 }, 'sign-out')
+    logoutMutate()
+  }
+
   function logout() {
     if (unsavedCount > 0) {
       setConfirmOpen(true)
       return
     }
-    logoutMutate()
+    signOut()
   }
 
   const dialog = (
@@ -53,7 +64,7 @@ export function useGuardedLogout() {
           <AlertDialogCancel onClick={() => setConfirmOpen(false)}>Cancel</AlertDialogCancel>
           <AlertDialogAction
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            onClick={() => { setConfirmOpen(false); logoutMutate() }}
+            onClick={() => { setConfirmOpen(false); signOut() }}
           >
             Discard and log out
           </AlertDialogAction>

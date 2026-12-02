@@ -16,6 +16,11 @@ vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 const ANIME_TOOLTIP = 'Sakuga-style hit effects on Send, Save and Workflow runs. Off by default.'
 const REDUCED_MOTION_TOOLTIP = 'Unavailable: your device is set to reduce motion.'
 
+/** What the account menu played, apart from its own open and close sweep (`menu-toggle`). */
+function playedBesidesMenu() {
+  return vi.mocked(playEffect).mock.calls.filter((call) => call[1] !== 'menu-toggle').map((call) => call.slice(0, 2))
+}
+
 function renderTopBar() {
   return renderWithProviders(<TopBar />)
 }
@@ -106,12 +111,11 @@ describe('TopBar Anime effects', () => {
 
     await user.click(screen.getByRole('menuitemradio', { name: 'Bold' }))
     const trigger = screen.getByRole('button', { name: 'Account menu' })
-    expect(playEffect).toHaveBeenCalledOnce()
-    expect(playEffect).toHaveBeenCalledWith(trigger, 'fx-power-up')
+    expect(playedBesidesMenu()).toEqual([[trigger, 'fx-power-up']])
 
     await openAccountMenu(user)
     await user.click(screen.getByRole('menuitemradio', { name: 'Go crazy' }))
-    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playedBesidesMenu()).toEqual([[trigger, 'fx-power-up']])
   })
 
   it('disables the level picker under reduced motion, says why, and keeps the Sound switch working', async () => {
@@ -151,7 +155,6 @@ describe('TopBar Anime effects', () => {
     await user.click(screen.getByRole('menuitem', { name: 'Toggle theme' }))
 
     const trigger = screen.getByRole('button', { name: 'Account menu' })
-    expect(playEffect).toHaveBeenCalledOnce()
-    expect(playEffect).toHaveBeenCalledWith(trigger, 'theme')
+    expect(playedBesidesMenu()).toEqual([[trigger, 'theme']])
   })
 })

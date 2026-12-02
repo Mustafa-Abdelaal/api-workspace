@@ -566,6 +566,8 @@ export function CommandPalette({ open, onOpenChange, onLogout }: CommandPaletteP
       }}
     >
       <DialogContent
+        // Search everywhere plays its own effects (search-open, search-choose), not the dialog ones.
+        effects={false}
         className="top-24 -translate-y-0 sm:max-w-lg gap-0 p-0"
         initialFocus={inputRef}
         finalFocus={() => {

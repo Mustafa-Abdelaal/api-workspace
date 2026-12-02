@@ -4,6 +4,7 @@ import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 
 import { cn } from "@/lib/utils"
+import { playEffect } from "@/lib/sakuga"
 import { Button } from "@/components/ui/button"
 import { Maximize2Icon, Minimize2Icon, XIcon } from "lucide-react"
 
@@ -56,6 +57,38 @@ const RESIZE_HANDLES: { dir: ResizeDir; className: string }[] = [
   { dir: 'sw', className: 'bottom-0 left-0 h-3 w-3 cursor-nesw-resize' },
 ]
 
+/**
+ * Plays the anime effects of a dialog opening and closing (`dialog-open`, `dialog-close`), once
+ * each, for every dialog built on DialogContent. It renders nothing and touches neither focus
+ * nor markup. It sits inside the popup, so it mounts when the dialog opens (not when its parent
+ * does) and a re-render of the content never replays anything. The popup stays mounted while it
+ * fades out; Base UI marks that with `data-closed`, which is what the close effect waits for.
+ * A dialog the parent unmounts outright has no popup left to draw on and plays nothing.
+ */
+function DialogEffects({ popupRef }: { popupRef: React.RefObject<HTMLDivElement | null> }) {
+  // The ref outlives React StrictMode's second mount, so a development double mount still plays once.
+  const opened = React.useRef(false)
+  React.useEffect(() => {
+    const popup = popupRef.current
+    if (!popup) return
+    if (!opened.current) {
+      opened.current = true
+      void playEffect(popup, "dialog-open")
+    }
+    let closed = popup.hasAttribute("data-closed")
+    const watch = new MutationObserver(() => {
+      const nowClosed = popup.hasAttribute("data-closed")
+      if (nowClosed === closed) return
+      closed = nowClosed
+      // Opened again while it was still fading out counts as a fresh open.
+      void playEffect(popup, nowClosed ? "dialog-close" : "dialog-open")
+    })
+    watch.observe(popup, { attributes: true, attributeFilter: ["data-closed"] })
+    return () => watch.disconnect()
+  }, [popupRef])
+  return null
+}
+
 function DialogContent({
   className,
   children,
@@ -63,12 +96,15 @@ function DialogContent({
   maximizable = false,
   resizable = false,
   defaultMaximized = false,
+  effects = true,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
   maximizable?: boolean
   resizable?: boolean
   defaultMaximized?: boolean
+  /** Play the anime open and close effects (default). Off for a dialog that has its own (Search everywhere) or that should stay plain (confirmations). */
+  effects?: boolean
 }) {
   const [isMaximized, setIsMaximized] = React.useState(maximizable && defaultMaximized)
   const [rect, setRect] = React.useState<ResizeRect | null>(null)
@@ -152,6 +188,7 @@ function DialogContent({
         )}
         {...props}
       >
+        {effects && <DialogEffects popupRef={popupRef} />}
         {children}
         {resizable && !isMaximized && RESIZE_HANDLES.map(({ dir, className: handleClassName }) => (
           <div

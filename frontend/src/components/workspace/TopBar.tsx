@@ -42,7 +42,8 @@ import { CommandPalette } from '@/components/workspace/CommandPalette'
 import { LoginSwitcher } from '@/components/workspace/LoginSwitcher'
 import { ApiError } from '@/lib/api'
 import { firstStartingEnvironment, isProductionLikeEnvironment } from '@/lib/environmentName'
-import { stopEffects } from '@/lib/sakuga'
+import { playEffect, stopEffects } from '@/lib/sakuga'
+import { ACCOUNT_MENU_POPUP, SELECT_POPUP, playMenuToggle } from '@/lib/sakuga/playChrome'
 import { ANIME_LEVELS, ANIME_LEVEL_LABELS, type AnimeLevel } from '@/lib/sakuga/setting'
 import { usePowerUpEffect } from '@/lib/sakuga/usePowerUpEffect'
 import { useThemeEffect } from '@/lib/sakuga/useThemeEffect'
@@ -58,10 +59,17 @@ const loadImportPreviewDialog = () =>
 
 const NO_ENV_VALUE = '__none__'
 const NEW_ENV_VALUE = '__new_env__'
+// The environment switch effect's colours: the picker's dots (`bg-green-400`, `bg-destructive`) as hex for the canvas.
+const ENV_COLOUR = '#4ade80'
+const ENV_PRODUCTION_COLOUR = '#ef4444'
+/** A switch back to the previous environment this soon after a switch counts as the server undoing the pick. */
+const ENV_ROLLBACK_MS = 3000
 
 export function TopBar() {
   const user = useAuthStore((s) => s.user)
-  const { logout, isPending, dialog: logoutDialog } = useGuardedLogout()
+  // The account menu's button: the anchor of the theme, power-up and sign-out effects and of the menu's own.
+  const accountTriggerRef = useRef<HTMLButtonElement>(null)
+  const { logout, isPending, dialog: logoutDialog } = useGuardedLogout(accountTriggerRef)
 
   const theme = useUIStore((s) => s.theme)
   const toggleTheme = useUIStore((s) => s.toggleTheme)
@@ -84,10 +92,21 @@ export function TopBar() {
 
   const prefersReducedMotion = usePrefersReducedMotion()
   const [pulseEnvPicker, setPulseEnvPicker] = useState(false)
+  // The environment picker's button and the bar around it: where the environment switch effect plays.
+  const envTriggerRef = useRef<HTMLButtonElement>(null)
+  const barRef = useRef<HTMLElement>(null)
+  // Choosing an environment closes the picker; that close stays quiet, the environment switch effect plays instead.
+  const envJustPicked = useRef(false)
+  // The environment switch effect's bookkeeping (see the watcher below).
+  const lastEnvironmentId = useRef(activeEnvironmentId)
+  const adoptingEnvironment = useRef(false)
+  const pendingEnvSwitch = useRef<string | null>(null)
+  // The pending switch looks like a server rollback (see the watcher); Production-like targets play anyway.
+  const pendingLooksUndone = useRef(false)
+  const lastEnvSwitch = useRef<{ from: string | null; to: string | null; at: number } | null>(null)
 
   // The theme effect anchors on the account-menu trigger (the avatar button), which stays on
   // screen after the menu closes; one mount here covers the menu item, the palette and the shortcut.
-  const accountTriggerRef = useRef<HTMLButtonElement>(null)
   useThemeEffect(accountTriggerRef)
   usePowerUpEffect(accountTriggerRef)
 
@@ -256,6 +275,7 @@ export function TopBar() {
     if (hasChosenNoEnvironment(selectedProjectId)) return
     const selected = environments.find((e) => e.is_active)
     if (selected) {
+      adoptingEnvironment.current = true
       setActiveEnvironment(selected.id)
       return
     }
@@ -267,12 +287,55 @@ export function TopBar() {
     // save is not retried on later visits in this browser).
     const starting = firstStartingEnvironment(environments)
     if (starting) {
+      adoptingEnvironment.current = true
       setActiveEnvironment(starting.id)
       activateEnvironment.mutate(starting.id)
       // eslint-disable-next-line react-hooks/set-state-in-effect -- pulse is a one-shot cue fired by the same first-run adoption that sets the environment; not a render-driven derivation
       if (!prefersReducedMotion) setPulseEnvPicker(true)
     }
   }, [selectedProjectId, activeEnvironmentId, environments, environmentsLoaded, setActiveEnvironment, activateEnvironment.mutate, prefersReducedMotion])
+
+  // The environment switch effect plays whenever the active environment changes to another one,
+  // whoever changed it: this picker, Search everywhere, the Variables panel, the shortcut. Quiet
+  // for the first load and a remount (the baseline starts at what is already active), for the
+  // adoption above (a first-run or saved pick, not a switch), for No Environment, and for a
+  // switch back to where it just came from within 3 s (a server rejection undoing the pick), except
+  // back onto a Production-like environment, which always plays.
+  // The name decides production, so it waits for the environment list that holds the new one.
+  useEffect(() => {
+    if (activeEnvironmentId !== lastEnvironmentId.current) {
+      const from = lastEnvironmentId.current
+      lastEnvironmentId.current = activeEnvironmentId
+      const adopted = adoptingEnvironment.current
+      adoptingEnvironment.current = false
+      const last = lastEnvSwitch.current
+      const undone = last != null && last.from === activeEnvironmentId && last.to === from && Date.now() - last.at < ENV_ROLLBACK_MS
+      lastEnvSwitch.current = { from, to: activeEnvironmentId, at: Date.now() }
+      pendingEnvSwitch.current = activeEnvironmentId != null && !adopted ? activeEnvironmentId : null
+      pendingLooksUndone.current = undone
+    }
+    const pending = pendingEnvSwitch.current
+    if (pending == null || !environmentsLoaded) return
+    const environment = environments.find((e) => e.id === pending)
+    if (!environment) {
+      // Not in this project's list: gone, or the list is the previous project's. Only the active one keeps waiting.
+      if (pending !== activeEnvironmentId) pendingEnvSwitch.current = null
+      return
+    }
+    pendingEnvSwitch.current = null
+    const prod = isProductionLikeEnvironment(environment.name)
+    // A server rollback is quiet, but arriving at Production is the safety moment: it always plays.
+    if (pendingLooksUndone.current && !prod) return
+    const bar = barRef.current
+    void playEffect(envTriggerRef.current, 'env-switch', {
+      colour: prod ? ENV_PRODUCTION_COLOUR : ENV_COLOUR,
+      name: environment.name,
+      prod,
+      bar,
+      // Production only: the bar itself gives a small shake (not the screen).
+      shake: prod ? bar : undefined,
+    })
+  }, [activeEnvironmentId, environments, environmentsLoaded])
 
   const activeEnvName =
     activeEnvironmentId != null
@@ -315,11 +378,22 @@ export function TopBar() {
     // above reads it back). Teammates' selections are untouched (ADR 037 §1).
     const previous = activeEnvironmentId
     setActiveEnvironment(value)
+    envJustPicked.current = true
     // Only a server rejection undoes the local pick — a request cut off by a reload or
     // navigation (or never sent) leaves this browser's selection standing.
     activateEnvironment.mutate(value, {
       onError: (error) => { if (error instanceof ApiError) setActiveEnvironment(previous) },
     })
+  }
+
+  function handleEnvMenuOpenChange(open: boolean) {
+    if (open && selectedProjectId) void refetchEnvironments()
+    if (open) envJustPicked.current = false
+    else if (envJustPicked.current) {
+      envJustPicked.current = false
+      return
+    }
+    playMenuToggle(envTriggerRef.current, open, SELECT_POPUP)
   }
 
   function handleEntrypointFileSelected(files: File[]) {
@@ -334,7 +408,7 @@ export function TopBar() {
 
   return (
     <>
-      <header className="h-9 shrink-0 border-b border-border bg-sidebar flex items-center px-3 gap-3">
+      <header ref={barRef} className="h-9 shrink-0 border-b border-border bg-sidebar flex items-center px-3 gap-3">
         <div className="flex items-center gap-1.5">
           <BoltDartIcon className="h-3.5 w-3.5 text-primary" />
           <span className="font-mono text-xs font-bold tracking-widest text-foreground">
@@ -347,9 +421,10 @@ export function TopBar() {
         <Select
           value={activeEnvironmentId ?? NO_ENV_VALUE}
           onValueChange={handleEnvChange}
-          onOpenChange={(open) => { if (open && selectedProjectId) void refetchEnvironments() }}
+          onOpenChange={handleEnvMenuOpenChange}
         >
           <SelectTrigger
+            ref={envTriggerRef}
             className={cn('h-6 px-2 text-xs font-mono gap-1.5 border-border', activeEnvIsProduction ? 'w-48' : 'w-40', pulseEnvPicker && 'animate-[env-picker-pulse_0.9s_ease-out_2]')}
             aria-label="Active environment"
             data-attention={pulseEnvPicker ? 'true' : undefined}
@@ -504,7 +579,7 @@ export function TopBar() {
             </Link>
           )}
           {user && (
-            <DropdownMenu>
+            <DropdownMenu onOpenChange={(open) => playMenuToggle(accountTriggerRef.current, open, ACCOUNT_MENU_POPUP)}>
               <DropdownMenuTrigger
                 ref={accountTriggerRef}
                 disabled={isPending}

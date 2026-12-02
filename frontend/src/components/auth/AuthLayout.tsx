@@ -20,6 +20,8 @@ import { WandererBackdrop } from '@/components/auth/WandererBackdrop'
 export interface AuthStageHandle {
   /** Opens the disc's eyelid and swells its light over the screen; resolves once it is covered. */
   enter: () => Promise<void>
+  /** The card the form sits in: where the sign-in anime effect plays. */
+  card: () => HTMLElement | null
 }
 
 interface AuthLayoutProps {
@@ -59,6 +61,7 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
   const hour = useWandererHour()
   const isDuelist = theme === 'dark'
   const discRef = useRef<HTMLButtonElement>(null)
+  const cardRef = useRef<HTMLDivElement>(null)
   const [warp, setWarp] = useState(false)
   // Sign-in accepted: the pulse stops so the eyelid opens on a still disc.
   const [entering, setEntering] = useState(false)
@@ -87,6 +90,7 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
   useImperativeHandle(
     ref,
     () => ({
+      card: () => cardRef.current,
       enter: async () => {
         const disc = discRef.current
         if (!disc) return
@@ -249,6 +253,7 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
         )}
       >
         <div
+          ref={cardRef}
           data-testid="auth-card"
           onAnimationEnd={handleCardAnimationEnd}
           className={cn(

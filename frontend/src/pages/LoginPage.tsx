@@ -10,6 +10,8 @@ import { useAuthStore, selectIsAuthenticated } from '@/lib/authStore'
 import { getSanctumDeviceName } from '@/lib/constants'
 import { useLogin } from '@/features/auth/queries/useAuthMutations'
 import { useAppConfig } from '@/hooks/useAppConfig'
+import { playEffect } from '@/lib/sakuga'
+import { isFirstSignInOfSession } from '@/lib/sakuga/playChrome'
 
 type LoginTab = 'credentials' | 'token'
 
@@ -19,8 +21,17 @@ const BEARER_TOKEN_PASTED_MESSAGE =
 export function LoginPage() {
   const isAuthenticated = useAuthStore(selectIsAuthenticated)
   const stageRef = useRef<AuthStageHandle>(null)
-  // Plays the stage's success light before the session is set and the route changes.
-  const login = useLogin({ onBeforeEnter: async () => stageRef.current?.enter() })
+  // Plays the stage's success light before the session is set and the route changes, then the
+  // sign-in anime effect on the card (after the light, not over it); its particles live on the
+  // page-wide canvas, so they carry on over the workspace the route changes to.
+  const login = useLogin({
+    onBeforeEnter: async () => {
+      // Asked once per sign-in so the first of the browser session is told apart from the rest.
+      const first = isFirstSignInOfSession()
+      await stageRef.current?.enter()
+      void playEffect(stageRef.current?.card() ?? null, 'sign-in', { first })
+    },
+  })
   // Each failed attempt shakes the card and dims the disc (ADR-023 §3.7).
   const [failedAttempts, setFailedAttempts] = useState(0)
   const { data: config, isLoading: configLoading } = useAppConfig()

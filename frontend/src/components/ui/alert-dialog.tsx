@@ -28,7 +28,8 @@ function AlertDialogContent({
   ...props
 }: React.ComponentProps<'div'> & Pick<React.ComponentProps<typeof DialogContent>, 'initialFocus' | 'finalFocus'>) {
   return (
-    <DialogContent showCloseButton={false} className={cn('sm:max-w-sm', className)} {...props}>
+    // Confirmations stay plain: no anime open/close effect, they are a moment to stop and read.
+    <DialogContent showCloseButton={false} effects={false} className={cn('sm:max-w-sm', className)} {...props}>
       {children}
     </DialogContent>
   )
