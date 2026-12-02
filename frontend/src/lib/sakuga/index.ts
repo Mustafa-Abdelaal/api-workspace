@@ -103,6 +103,8 @@ export async function playEffect(
   if (spec.shakeTarget && element) engine.shake(element)
   // A 4xx or 5xx response shakes its panel.
   if (options.panel && (options.status ?? 0) >= 400) engine.shake(options.panel)
+  // var-missing: the field gives a short shake.
+  if (options.shake?.isConnected) engine.shake(options.shake)
   // scroll-bump's rubber bump follows the edge hit: pushed down at the top, up at the bottom.
   const popKind = kind === 'scroll-bump' ? (options.edge === 'top' ? 'bump-down' : 'bump-up') : spec.pop
   if (popKind && element) engine.pop(element, popKind)

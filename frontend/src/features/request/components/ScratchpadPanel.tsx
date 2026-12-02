@@ -87,8 +87,8 @@ export function ScratchpadPanel() {
   } = useResponseFullScreen(TAB_ID, containerRef, curlPreviewOpen || curlEditMode)
   const draftAsCurlRequest = curlSourceRequest(buildRequestPreview()?.request, draftMethod ?? 'GET', draftUrl ?? '')
 
-  async function handleCopyCurl(format: SnippetFormat = 'curl') {
-    if (!(await copyToClipboard(buildSnippet(lastExecutedRequest ?? draftAsCurlRequest, format)))) return
+  async function handleCopyCurl(format: SnippetFormat = 'curl', anchor?: Element | null) {
+    if (!(await copyToClipboard(buildSnippet(lastExecutedRequest ?? draftAsCurlRequest, format), anchor))) return
     if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
     setCurlCopied(true)
     curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
@@ -194,7 +194,7 @@ export function ScratchpadPanel() {
               isLoading={isLoading}
               onCancel={cancel}
               inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent"
-              onCopyCurl={handleCopyCurl}
+              onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)}
               onCopySnippet={handleCopyCurl}
               curlCopied={curlCopied}
               onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)}

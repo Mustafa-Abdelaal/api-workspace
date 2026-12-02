@@ -64,17 +64,17 @@ describe('URLBar — snippet menu rows', () => {
     openMenu()
     await user.click(await screen.findByText('Copy as fetch'))
     expect(onCopySnippet).toHaveBeenCalledTimes(1)
-    expect(onCopySnippet).toHaveBeenCalledWith('fetch')
+    expect(onCopySnippet).toHaveBeenCalledWith('fetch', screen.getByRole('button', { name: 'cURL actions menu' }))
     expect(onCopyCurl).not.toHaveBeenCalled()
 
     openMenu()
     await user.click(await screen.findByText('Copy as Python'))
     expect(onCopySnippet).toHaveBeenCalledTimes(2)
-    expect(onCopySnippet).toHaveBeenLastCalledWith('python')
+    expect(onCopySnippet).toHaveBeenLastCalledWith('python', screen.getByRole('button', { name: 'cURL actions menu' }))
     expect(onCopyCurl).not.toHaveBeenCalled()
   })
 
-  it('Copy as cURL calls onCopyCurl with no arguments', async () => {
+  it('Copy as cURL calls onCopyCurl with the menu button, which the copy effect plays on', async () => {
     const user = userEvent.setup()
     const onCopyCurl = vi.fn()
     seedDraft()
@@ -91,7 +91,7 @@ describe('URLBar — snippet menu rows', () => {
     openMenu()
     await user.click(await screen.findByText('Copy as cURL'))
     expect(onCopyCurl).toHaveBeenCalledTimes(1)
-    expect(onCopyCurl).toHaveBeenCalledWith()
+    expect(onCopyCurl).toHaveBeenCalledWith(screen.getByRole('button', { name: 'cURL actions menu' }))
   })
 
   it('hides the rows without onCopySnippet', async () => {

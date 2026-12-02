@@ -41,6 +41,12 @@ export interface EffectOptions {
   edge?: 'top' | 'bottom'
   /** search-results: the result rows the marks run down (the first few are drawn). */
   rows?: readonly Element[]
+  /** type-key: the typed character, floated up off the caret from Bold. */
+  char?: string
+  /** type-enter: the caret's viewport point, where the ring and the burst fire (the slash runs under the input). */
+  caret?: { x: number; y: number }
+  /** var-missing: the field that gives a short shake. */
+  shake?: Element | null
 }
 
 /** What `playEffect` accepts beyond `EffectOptions`. */
@@ -192,9 +198,10 @@ export const EFFECTS = {
   'tab-close': row('bold', 'often', true, false, {
     boost: { danger: true, splash: 'crazy', speed: 'crazy', speedR: 80 },
   }),
-  'type-key': row('bold', 'constant', false, true),
-  'type-enter': row('bold', 'often', true, true),
-  'focus-ignite': row('bold', 'constant', false, false),
+  // minGap 40 ms (the demo's): a held key draws one speck per 40 ms; every keystroke still sounds.
+  'type-key': row('bold', 'constant', false, true, { minGap: 40 }),
+  'type-enter': row('bold', 'often', true, true, { boost: { frame: 'bold' } }),
+  'focus-ignite': row('bold', 'constant', false, false, { minGap: 250, boost: { frame: 'crazy' } }),
   'search-open': row('bold', 'often', true, false, {
     boost: { brackets: 'bold', speed: 'crazy', flash: 'crazy', speedR: 160 },
   }),
@@ -226,7 +233,7 @@ export const EFFECTS = {
     shakeTarget: true,
     boost: { danger: true, chroma: 'bold', shake: 'crazy', shakeK: 0.5, text: 'ザザッ!', letter: 'crazy' },
   }),
-  'copy-pop': row('bold', 'often', true, false),
+  'copy-pop': row('bold', 'often', true, false, { boost: { text: 'コピ!', letter: 'crazy' } }),
   'row-add': row('bold', 'often', true, false),
   'row-remove': row('bold', 'often', true, false),
   untick: row('bold', 'constant', true, false),
@@ -245,8 +252,11 @@ export const EFFECTS = {
   'scroll-bump': row('bold', 'rare', false, false, { minGap: 600, boost: { speed: 'crazy', speedR: 60 } }),
   'run-start': row('bold', 'often', true, false),
   'env-switch': row('bold', 'rare', true, true),
-  'var-resolve': row('bold', 'often', true, false),
-  'var-missing': row('bold', 'rare', true, true),
+  'var-resolve': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
+  // The demo also shook the screen at Go crazy; a missing value is a warning, not a failure, so only the field shakes (plan 2.1, section 5).
+  'var-missing': row('bold', 'rare', true, true, {
+    boost: { colour: '#eab308', ring: 'bold', ringGrow: 40, flash: 'anime', speed: 'crazy', speedR: 90 },
+  }),
   'sync-push': row('bold', 'rare', true, true),
   'sync-conflict': row('bold', 'rare', false, true),
   'readiness-change': row('bold', 'often', true, false),

@@ -202,8 +202,8 @@ function PendingMemberRow({ member, projectId }: PendingMemberRowProps) {
             </button>
             <button
               className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
-              onClick={async () => {
-                if (!(await copyToClipboard(member.temp_password ?? ''))) return
+              onClick={async (e) => {
+                if (!(await copyToClipboard(member.temp_password ?? '', e.currentTarget))) return
                 setCopied(true)
                 setTimeout(() => setCopied(false), 1500)
               }}

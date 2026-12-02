@@ -17,6 +17,11 @@ import { getBasePathname, stripBaseOverlap, combineBaseAndPath, formatBaseUrlHos
 import { isMacPlatform } from '@/lib/platform'
 import { SendButton } from '@/components/request/SendButton'
 import { tryTriggerEasterEgg } from '@/lib/funMode'
+import { playEffect } from '@/lib/sakuga'
+import { caretPoint } from '@/lib/sakuga/caret'
+import { levelRank } from '@/lib/sakuga/registry'
+import { useUnresolvedVariablesForActiveRequest } from '@/hooks/useUnresolvedVariablesForActiveRequest'
+import { useVariableScopesLoading } from '@/hooks/useVariableScopes'
 import { VariableInput } from './VariableInput'
 import { VariableChipSpan } from './variableChips'
 import { PathParamChipSpan } from './pathParamChip'
@@ -152,8 +157,8 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
 
   useEffect(() => () => { if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current) }, [])
 
-  async function handleCopy() {
-    if (!(await copyToClipboard(resolvedBaseUrl))) return
+  async function handleCopy(anchor: Element) {
+    if (!(await copyToClipboard(resolvedBaseUrl, anchor))) return
     setCopied(true)
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
     copiedTimerRef.current = setTimeout(() => setCopied(false), 1200)
@@ -220,7 +225,7 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
               <button
                 type="button"
                 className="shrink-0 w-6 h-6 flex items-center justify-center rounded-sm text-muted-foreground hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                onClick={handleCopy}
+                onClick={(e) => void handleCopy(e.currentTarget)}
                 aria-label="Copy base URL"
                 title="Copy base URL"
               >
@@ -290,6 +295,24 @@ function BaseUrlChip({ resolvedBaseUrl, baseUrlSource = 'none', onOpenSettings, 
 }
 
 
+// ── Variable names in the typed URL ──────────────────────────────────────────
+
+/** The `{{names}}` in `url`, in order, trimmed the way the unresolved-variables hook trims them. */
+function variableNames(url: string): string[] {
+  return Array.from(url.matchAll(/\{\{([^}]+)}}/g), (match) => match[1].trim())
+}
+
+/** What is in `now` beyond `before`, counting repeats (a second `{{a}}` is a new one). */
+function appeared(now: string[], before: string[]): string[] {
+  const left = [...before]
+  return now.filter((name) => {
+    const at = left.indexOf(name)
+    if (at === -1) return true
+    left.splice(at, 1)
+    return false
+  })
+}
+
 // ── URLBar ────────────────────────────────────────────────────────────────────
 
 interface URLBarProps {
@@ -301,13 +324,14 @@ interface URLBarProps {
   onCancel?: () => void
   resolvedBaseUrl?: string
   inputClassName?: string
-  onCopyCurl?: () => void
+  /** `anchor` is the button the copy came from, so the copy effect plays on it. */
+  onCopyCurl?: (anchor?: Element | null) => void
   curlCopied?: boolean
   onToggleCurlPreview?: () => void
   curlPreviewOpen?: boolean
   onEditCurl?: () => void
   /** Copies the resolved request as a fetch call (`'fetch'`) or a Python requests script (`'python'`). */
-  onCopySnippet?: (format: 'fetch' | 'python') => void
+  onCopySnippet?: (format: 'fetch' | 'python', anchor?: Element | null) => void
   onOpenBaseUrlSettings?: () => void
   onOpenBaseUrlVariable?: () => void
   baseUrlSource?: BaseUrlSource
@@ -335,12 +359,56 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
   const suggestions = useAllVariableSuggestions(projectId)
   const varInputRef = useRef<HTMLInputElement>(null)
   const wrapperRef = useRef<HTMLDivElement>(null)
+  const curlMenuRef = useRef<HTMLButtonElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
   // The counter value this bar saw when it mounted — a bar that appears after Ctrl+L was
   // pressed (a new tab, a note) must not grab focus on its own.
   const seenFocusTrigger = useRef(urlBarFocusTrigger)
   const [focused, setFocused] = useState(false)
   const [previewRect, setPreviewRect] = useState<DOMRect | null>(null)
   const [scrollLeft, setScrollLeft] = useState(0)
+
+  // Anime effects: a `{{variable}}` the user just typed in turns up resolved (`var-resolve`) or without a
+  // value (`var-missing`). Only a typed change counts for a new name, so opening a tab or restoring a
+  // draft never fires; and only a name that was not in the URL (or not unresolved) a moment ago does,
+  // so typing inside a name that stays unresolved, or any later keystroke, stays quiet.
+  const unresolved = useUnresolvedVariablesForActiveRequest()
+  // `unresolved` only covers the active endpoint, example or scratchpad tab (not a History tab), and is only right once
+  // the variable queries behind it have loaded: an environment not seen yet has no values until they arrive.
+  const variableTab = useUIStore((s) => (s.activeTabId === tabId ? s.openTabs.find((t) => t.id === tabId) : undefined))
+  const variablesCovered = variableTab?.type === 'endpoint' || variableTab?.type === 'example' || variableTab?.type === 'scratchpad'
+  const variablesLoading = useVariableScopesLoading(variableTab && variableTab.type !== 'scratchpad' ? variableTab.projectId : null)
+  const typedRef = useRef(false)
+  const seenRef = useRef<{ tabId: string; url: string; names: string[]; missing: Set<string> } | null>(null)
+  useEffect(() => {
+    const names = variableNames(url)
+    const missing = new Set(names.filter((name) => unresolved.includes(name)))
+    const before = seenRef.current
+    const typed = typedRef.current
+    typedRef.current = false
+    seenRef.current = { tabId, url, names, missing }
+    // Nothing fires while the values load or where the check does not cover the tab; the baseline still moves on,
+    // so what settles afterwards is not "new".
+    if (!variablesCovered || variablesLoading) return
+    if (!before || before.tabId !== tabId || levelRank(useUIStore.getState().animeLevel) < levelRank('bold')) return
+    let newMissing: string[]
+    let newResolved: string[] = []
+    if (before.url !== url) {
+      // A change the user did not type (an import, a restored draft) is not theirs to celebrate; deleting or editing in place adds no name.
+      if (!typed || names.length <= before.names.length) return
+      const fresh = appeared(names, before.names)
+      newMissing = fresh.filter((name) => missing.has(name))
+      newResolved = fresh.filter((name) => !missing.has(name))
+    } else {
+      // The URL is the same: an environment switch or a variable edit took a value away.
+      newMissing = Array.from(missing).filter((name) => !before.missing.has(name))
+    }
+    const kind = newMissing.length > 0 ? 'var-missing' : newResolved.length > 0 ? 'var-resolve' : null
+    const input = varInputRef.current
+    const field = fieldRef.current
+    if (!kind || !input || !field) return
+    void playEffect(document.activeElement === input ? caretPoint(input) : field, kind, { shake: kind === 'var-missing' ? field : null })
+  }, [url, unresolved, tabId, variablesCovered, variablesLoading])
 
   // Ctrl/Cmd+L (global handler in WorkspacePage) bumps this token — focus straight to the URL bar.
   // Only a bump seen while the bar is mounted focuses it; the counter value at mount is ignored.
@@ -467,11 +535,14 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
       )}
       {/* The URL field keeps a floor; when the row is tight the Base URL chip gives way first and
           truncates its host (the full value stays in the chip's title and popover). */}
-      <div className="relative flex-1 min-w-20">
+      <div ref={fieldRef} className="relative flex-1 min-w-20">
         <VariableInput
           ref={varInputRef}
           value={url}
-          onChange={(v) => setDraftUrl(tabId, v)}
+          onChange={(v) => {
+            typedRef.current = true
+            setDraftUrl(tabId, v)
+          }}
           suggestions={suggestions}
           placeholder="https://api.example.com/path"
           aria-label="Request URL"
@@ -480,6 +551,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={handleUrlKeyDown}
+          enterEffect={!isLoading}
         />
 
         {/* Chip overlay — rendered live whenever the (possibly de-duplicated) URL has
@@ -542,6 +614,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
       {onCopyCurl && (onEditCurl || onToggleCurlPreview) ? (
         <DropdownMenu>
           <DropdownMenuTrigger
+            ref={curlMenuRef}
             className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
             aria-label="cURL actions menu"
           >
@@ -551,17 +624,17 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
             }
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="min-w-[160px]">
-            <DropdownMenuItem onClick={() => onCopyCurl()} className="text-xs gap-2">
+            <DropdownMenuItem onClick={() => onCopyCurl(curlMenuRef.current)} className="text-xs gap-2">
               <Copy size={11} />
               Copy as cURL
             </DropdownMenuItem>
             {onCopySnippet && (
               <>
-                <DropdownMenuItem onClick={() => onCopySnippet('fetch')} className="text-xs gap-2">
+                <DropdownMenuItem onClick={() => onCopySnippet('fetch', curlMenuRef.current)} className="text-xs gap-2">
                   <Copy size={11} />
                   Copy as fetch
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => onCopySnippet('python')} className="text-xs gap-2">
+                <DropdownMenuItem onClick={() => onCopySnippet('python', curlMenuRef.current)} className="text-xs gap-2">
                   <Copy size={11} />
                   Copy as Python
                 </DropdownMenuItem>
@@ -593,7 +666,7 @@ export function URLBar({ tabId, projectId, onSend, isLoading, onCancel, resolved
         <button
           type="button"
           className="shrink-0 h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
-          onClick={() => onCopyCurl()}
+          onClick={(e) => onCopyCurl(e.currentTarget)}
           aria-label="Copy as cURL"
           title="Copy as cURL"
         >

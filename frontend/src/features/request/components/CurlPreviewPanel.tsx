@@ -43,8 +43,8 @@ export function CurlPreviewPanel({ curl, body, onClose }: CurlPreviewPanelProps)
     return () => { if (timerRef.current) clearTimeout(timerRef.current) }
   }, [])
 
-  async function handleCopy() {
-    if (!(await copyToClipboard(curl))) return
+  async function handleCopy(anchor: Element) {
+    if (!(await copyToClipboard(curl, anchor))) return
     if (timerRef.current) clearTimeout(timerRef.current)
     setCopied(true)
     timerRef.current = setTimeout(() => setCopied(false), 1500)
@@ -58,7 +58,7 @@ export function CurlPreviewPanel({ curl, body, onClose }: CurlPreviewPanelProps)
       <button
         type="button"
         className="absolute top-1.5 right-1.5 h-6 w-6 flex items-center justify-center rounded text-muted-foreground hover:text-foreground transition-colors"
-        onClick={handleCopy}
+        onClick={(e) => void handleCopy(e.currentTarget)}
         aria-label="Copy cURL command"
         title="Copy cURL"
       >

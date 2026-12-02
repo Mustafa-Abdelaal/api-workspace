@@ -487,9 +487,9 @@ export function RequestPanel({
     (baseUrlDisabled ? '' : (resolvedBaseUrl || '')) + (draftUrl ?? endpoint?.path ?? ''),
   )
   const redactedFields = redactedPaused ? redactedPlaceholderFields(draftAsCurlRequest) : []
-  async function handleCopyCurl(format: SnippetFormat = 'curl') {
+  async function handleCopyCurl(format: SnippetFormat = 'curl', anchor?: Element | null) {
     const request = lastExecutedRequest ?? draftAsCurlRequest
-    if (!(await copyToClipboard(buildSnippet(request, format)))) return
+    if (!(await copyToClipboard(buildSnippet(request, format), anchor))) return
     if (curlTimerRef.current) clearTimeout(curlTimerRef.current)
     setCurlCopied(true)
     curlTimerRef.current = setTimeout(() => setCurlCopied(false), 1500)
@@ -837,7 +837,7 @@ export function RequestPanel({
               )}
               <MethodSelector tabId={tab.id} describedBy={sourceHintId} />
               <div className="w-px bg-border/50 self-stretch shrink-0" />
-              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={handleCopyCurl} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
+              <URLBar tabId={tab.id} projectId={tab.projectId} onSend={handleSend} isLoading={isLoading} onCancel={cancel} resolvedBaseUrl={displayBaseUrl} baseUrlSource={displayBaseUrlSource} baseUrlDisabled={baseUrlDisabled} onToggleBaseUrl={() => toggleBaseUrlDisabled(tab.id)} inputClassName="border-0 shadow-none focus-visible:ring-0 rounded-none bg-transparent" onCopyCurl={(anchor) => void handleCopyCurl('curl', anchor)} onCopySnippet={handleCopyCurl} curlCopied={curlCopied} onToggleCurlPreview={() => setCurlPreviewOpen((v) => !v)} curlPreviewOpen={curlPreviewOpen} onEditCurl={isHistoryTab ? undefined : () => setCurlEditMode(true)} onOpenBaseUrlSettings={onOpenBaseUrlSettings} onOpenBaseUrlVariable={onOpenBaseUrlVariable} inputDescribedBy={sourceHintId} hideBaseUrl={isHistoryTab && !sendsCurrent} canEditBaseUrl={canEdit} />
             </div>
           </div>
         )}

@@ -2,6 +2,7 @@ import { useRef, useState, useCallback, useEffect, useId, useLayoutEffect, forwa
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { isSecretSuggestion } from '@/lib/secretVariables'
+import { playAtCaret, playFocusIgnite, playTypeEnter, typedCharacter } from '@/lib/sakuga/caret'
 import { VariableChipSpan } from './variableChips'
 import { parseVariableChips } from './variableChipParsing'
 import type { VariableSuggestion } from '@/hooks/useAllVariableSuggestions'
@@ -89,11 +90,13 @@ export interface VariableInputProps {
   /** Shows the typed value as dots (a password field), as a token field does until its Show button is
    *  pressed. The field stays the same element, so switching it never moves the caret or the focus. */
   concealed?: boolean
+  /** False where the caller ignores Enter (the URL bar while a request is running), so the Enter effect does not play for nothing. */
+  enterEffect?: boolean
 }
 
 export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
   function VariableInput(
-    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion, baseUrlHint = false, concealed = false },
+    { value, onChange, suggestions, placeholder, className, autoFocus, onFocus, onBlur, onKeyDown, 'aria-label': ariaLabel, 'aria-describedby': ariaDescribedBy, chips = false, onSelectSuggestion, baseUrlHint = false, concealed = false, enterEffect = true },
     ref,
   ) {
     const internalRef = useRef<HTMLInputElement>(null)
@@ -158,6 +161,8 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
     function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
       const newValue = e.target.value
       onChange(newValue)
+      // The typed character floats off the caret, except out of a field that shows dots.
+      playAtCaret(e.target, 'type-key', concealed ? undefined : { char: typedCharacter(e.nativeEvent) })
       const cursor = e.target.selectionStart ?? newValue.length
       const q = findAutocompleteQuery(newValue, cursor)
       if (q !== null) {
@@ -182,6 +187,10 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
       }
 
       if (!dropdownOpen || flatItems.length === 0) {
+        // An Enter the autocomplete did not take: a plain press, not a held key, a shortcut or an IME's.
+        if (enterEffect && e.key === 'Enter' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+          playTypeEnter(e.currentTarget)
+        }
         onKeyDown?.(e)
         return
       }
@@ -359,7 +368,10 @@ export const VariableInput = forwardRef<HTMLInputElement, VariableInputProps>(
           )}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
-          onFocus={onFocus}
+          onFocus={(e) => {
+            playFocusIgnite(e.currentTarget)
+            onFocus?.()
+          }}
           onBlur={() => {
             // Picking an option never blurs (its pointerdown is preventDefault'd), so a
             // real blur means focus moved on (Tab, click elsewhere) — don't leave the

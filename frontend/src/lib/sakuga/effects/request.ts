@@ -225,7 +225,7 @@ export function toolkit(x: number, y: number, scene: Scene) {
     out, options, wanderer, accent, danger, dust, deep, trim, ink, x, y, w, h, rect,
     /** 0 at Subtle, 1 at Bold, 2 at Go crazy, 3 at Anime opening (the demo's `lvl`). */
     lvl: levelRank(level) - 1,
-    n, lf, puff, stroke, shard, spark, scanline, converge, ring, frame, brackets, slash, glitch, scribble, bits,
+    n, lf, add, puff, stroke, shard, spark, scanline, converge, ring, frame, brackets, slash, glitch, scribble, bits,
   }
 }
 

@@ -8,7 +8,10 @@ import { server } from '@/test/server'
 import { mockToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { renderWithProviders } from '@/test/renderWithProviders'
+import { playEffect } from '@/lib/sakuga'
 import type { Project, ProjectMember } from '@/types/project'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()), stopEffects: vi.fn() }))
 
 const API = 'http://localhost:8000/api'
 
@@ -123,6 +126,25 @@ describe('MembersTab', () => {
       expect(popup).toHaveTextContent(line)
       expect(trigger).toHaveAccessibleDescription(expect.stringContaining(line))
     }
+  })
+
+  it('copy-pop plays on the Copy password button after the password was copied', async () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockResolvedValue(undefined) }, configurable: true })
+    vi.mocked(playEffect).mockClear()
+    server.use(
+      http.get(`${API}/projects/${project.id}/members`, () =>
+        HttpResponse.json({ data: [ownerMember, pendingMember] }),
+      ),
+    )
+    const user = userEvent.setup()
+    renderMembersTab()
+
+    await waitFor(() => expect(screen.getByText(/Jordan Q/)).toBeInTheDocument())
+    const copy = screen.getByRole('button', { name: 'Copy password' })
+    await user.click(copy)
+    await waitFor(() => expect(playEffect).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(playEffect).mock.calls[0][0]).toBe(copy)
+    expect(vi.mocked(playEffect).mock.calls[0][1]).toBe('copy-pop')
   })
 
   it('reveals the temporary password only after clicking show', async () => {
