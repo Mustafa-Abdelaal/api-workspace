@@ -42,12 +42,12 @@ export function NewFieldRow({ rowId, form, onChange, onRemove, onSubmit, isPendi
   // One path for both the checkbox and its text label, so a tick plays on either (FR1).
   function setRequired(next: boolean) {
     onChange({ required: next })
-    if (next) void playEffect(requiredRef.current, 'tick')
+    void playEffect(requiredRef.current, next ? 'tick' : 'untick')
   }
 
   function setNullable(next: boolean) {
     onChange({ nullable: next })
-    if (next) void playEffect(nullableRef.current, 'tick')
+    void playEffect(nullableRef.current, next ? 'tick' : 'untick')
   }
 
   return (

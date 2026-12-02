@@ -138,6 +138,11 @@ function slamBoost({ status = 200 }: EffectOptions): BoostSpec {
   }
 }
 
+/** The new method's colour and name come from the caller (`MethodSelector`); without them the extras take the accent. */
+function methodBoost({ colour, name }: EffectOptions): BoostSpec {
+  return { colour, speed: 'crazy', speedR: 90, letter: 'crazy', text: name ? `${name}!` : undefined }
+}
+
 function row(
   minLevel: EffectSpec['minLevel'],
   frequency: Frequency,
@@ -217,7 +222,8 @@ export const EFFECTS = {
   // No flash: a click on a row is the sidebar's most frequent action (the demo's own note: speed lines are already a lot here).
   'endpoint-select': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 90 } }),
   'tree-hover': row('bold', 'constant', false, true, { minGap: 140 }),
-  'method-change': row('bold', 'often', true, false),
+  // The extras take the new method's colour (docs/rules/postman-ui.md); the verb is lettered from Go crazy.
+  'method-change': row('bold', 'often', true, false, { boost: methodBoost }),
   'subtab-switch': row('bold', 'often', true, false, {
     minGap: 60,
     boost: { ring: 'crazy', ringGrow: 20, frame: 'crazy' },
@@ -236,9 +242,9 @@ export const EFFECTS = {
     boost: { danger: true, chroma: 'bold', shake: 'crazy', shakeK: 0.5, text: 'ザザッ!', letter: 'crazy' },
   }),
   'copy-pop': row('bold', 'often', true, false, { boost: { text: 'コピ!', letter: 'crazy' } }),
-  'row-add': row('bold', 'often', true, false),
-  'row-remove': row('bold', 'often', true, false),
-  untick: row('bold', 'constant', true, false),
+  'row-add': row('bold', 'often', true, false, { pop: 'pop-in', boost: { ring: 'bold', ringGrow: 26, speed: 'crazy', speedR: 80 } }),
+  'row-remove': row('bold', 'often', true, false, { boost: { danger: true, splash: 'crazy' } }),
+  untick: row('bold', 'constant', true, false, { boost: { ring: 'crazy', ringGrow: -14 } }),
   'row-pickup': row('bold', 'often', true, false, { boost: { speed: 'crazy', speedR: 70 } }),
   // No screen shake (the demo shook at Go crazy): the plan keeps shake for failures.
   'row-drop': row('bold', 'rare', true, false),
@@ -265,7 +271,7 @@ export const EFFECTS = {
   'file-drop': row('bold', 'rare', true, true),
   'import-done': row('bold', 'rare', true, true),
   'sign-in': row('bold', 'rare', true, true),
-  'token-refresh': row('bold', 'rare', false, false),
+  'token-refresh': row('bold', 'rare', false, false, { boost: { frame: 'anime' } }),
   'sign-out': row('bold', 'rare', true, true),
   'step-reorder': row('bold', 'rare', true, false),
   'run-stop': row('bold', 'rare', true, true),

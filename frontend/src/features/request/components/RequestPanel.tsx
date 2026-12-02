@@ -49,6 +49,7 @@ import { useResponseFullScreen } from '@/hooks/useResponseFullScreen'
 import { FullScreenControls } from '@/components/response/FullScreenControls'
 import { ArrowRight, BookmarkPlus, X, AlertTriangle, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
+import { playEffect } from '@/lib/sakuga'
 import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { LogInAgainButton } from './LogInAgainButton'
 import { buildCurl } from '@/lib/buildCurl'
@@ -324,6 +325,11 @@ export function RequestPanel({
 
   // A note's link to an editor tab must be seen: with the response full screen that means the side menu is open.
   function showSubTab(sub: Parameters<typeof setSubTab>[1]) {
+    // The swipe runs on the strip when it is on screen (not in a full-screen response whose side menu is closed).
+    const strip = containerRef.current?.querySelector('[role="tablist"][aria-label="Request sections"]')
+    const to = strip?.querySelector(`[data-sub-tab="${sub}"]`)
+    const from = strip?.querySelector('[role="tab"][aria-selected="true"]') ?? null
+    if (to && to !== from) void playEffect(to, 'subtab-switch', { from })
     setSubTab(tab.id, sub)
     if (fullScreen) setSideMenuOpen(true)
   }
@@ -730,10 +736,13 @@ export function RequestPanel({
           disabled={isLoading}
           aria-label="Get new token"
           title="Get new token"
-          onClick={() => {
+          onClick={(event) => {
+            const button = event.currentTarget
             void getNewOAuth2Token().then((result) => {
-              if (result.ok) toast.success('New token stored — send the request again')
-              else toast.error(`OAuth2 token: ${result.error}`)
+              if (result.ok) {
+                void playEffect(button, 'token-refresh')
+                toast.success('New token stored — send the request again')
+              } else toast.error(`OAuth2 token: ${result.error}`)
             })
           }}
         >

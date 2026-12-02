@@ -8,6 +8,7 @@ import { CopyValueButton } from '@/components/CopyValueButton'
 import { VariableInput } from './VariableInput'
 import { OAuth2SignInNotice } from './OAuth2SignInNotice'
 import { useOAuth2Token } from '@/hooks/useOAuth2Token'
+import { playEffect } from '@/lib/sakuga'
 import { DEFAULT_OAUTH2_TOKEN_VARIABLE, oauth2TokenVariable } from '@/lib/oauth2'
 import { oauth2RedirectUri } from '@/lib/oauth2Authorize'
 import type { AuthConfig } from '@/lib/authInjector'
@@ -290,7 +291,12 @@ export function OAuth2AuthFields({
             variant="outline"
             size="sm"
             className="h-7 px-2.5 text-xs gap-1.5"
-            onClick={() => { void fetchToken(oauth2Config) }}
+            onClick={(event) => {
+              const button = event.currentTarget
+              void fetchToken(oauth2Config).then((result) => {
+                if (result.ok) void playEffect(button, 'token-refresh')
+              })
+            }}
             disabled={isPending || disabled}
           >
             <KeyRound size={12} />

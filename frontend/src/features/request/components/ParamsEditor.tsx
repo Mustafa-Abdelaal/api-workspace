@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { getParamsBasePath } from '@/lib/urlUtils'
 import { extractPathParamKeys } from '@/lib/urlTokens'
 import { useUIStore } from '@/lib/store'
+import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { parseBulkKeyValue, serializeBulkKeyValue } from '@/lib/bulkKeyValue'
 import { VariableInput } from './VariableInput'
@@ -205,7 +206,7 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
   }, [activeCount, pathParamKeys.length, onCountChange])
 
   return (
-    <div className="flex flex-col flex-1 overflow-y-auto">
+    <div className="flex flex-col flex-1 overflow-y-auto" data-kv-editor>
       {pathParamKeys.length > 0 && (
         <>
           <div className="flex flex-col gap-1 px-2 pt-2 pb-2 border-b border-border">
@@ -304,11 +305,14 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
               const placeholder = doc?.example ? `e.g. ${doc.example}` : doc?.default_value ? `default: ${doc.default_value}` : doc?.sample ? `sample: ${doc.sample}` : 'value'
               return (
               <div key={row.id} className="flex flex-col gap-0.5">
-              <div className={cn('group/mark flex items-center gap-1', mark && CHANGED_ROW_CLASS)} title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}>
+              <div data-kv-row className={cn('group/mark flex items-center gap-1', mark && CHANGED_ROW_CLASS)} title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}>
                 <input
                   type="checkbox"
                   checked={row.enabled}
-                  onChange={(e) => updateRow(row.id, { enabled: e.target.checked })}
+                  onChange={(e) => {
+                    playTick(e.currentTarget, e.target.checked)
+                    updateRow(row.id, { enabled: e.target.checked })
+                  }}
                   className="w-3 h-3 shrink-0 accent-primary cursor-pointer"
                   aria-label="Enable parameter"
                 />
@@ -359,7 +363,10 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
                 )}
                 <button
                   className="w-6 h-6 flex items-center justify-center shrink-0 text-muted-foreground hover:text-destructive transition-colors"
-                  onClick={() => removeRow(row.id)}
+                  onClick={(e) => {
+                    playRowRemove(e.currentTarget)
+                    removeRow(row.id)
+                  }}
                   aria-label="Remove parameter"
                 >
                   <X size={10} />
@@ -389,7 +396,10 @@ export function ParamsEditor({ endpoint, projectId, tabId, fieldNotes, sourceMan
 
             <button
               className="self-start flex items-center gap-1 mt-1 h-7 px-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
-              onClick={addRow}
+              onClick={(e) => {
+                addRow()
+                playRowAdd(e.currentTarget)
+              }}
             >
               <Plus size={11} />
               Add Parameter

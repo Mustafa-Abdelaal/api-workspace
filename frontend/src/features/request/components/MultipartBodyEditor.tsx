@@ -3,6 +3,7 @@ import { FileUp, Info, Plus, X } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
 import { formatFileSize, setPickedFile, usePickedFile } from '@/lib/multipartFiles'
@@ -73,7 +74,7 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
   }
 
   return (
-    <div className="flex flex-col gap-0">
+    <div className="flex flex-col gap-0" data-kv-editor>
       <div className="grid grid-cols-[20px_1fr_84px_2fr_auto] items-center gap-1 px-2 pt-2 pb-1">
         <span />
         <span className="text-[10px] uppercase tracking-wide text-muted-foreground">Key</span>
@@ -85,12 +86,16 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
       {rows.map((row) => (
         <div
           key={row.id}
+          data-kv-row
           className={cn('grid grid-cols-[20px_1fr_84px_2fr_auto] items-center gap-1 px-2 py-0.5', !row.enabled && 'opacity-50')}
         >
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => updateMultipartRow(tabId, row.id, { enabled: e.target.checked })}
+            onChange={(e) => {
+              playTick(e.currentTarget, e.target.checked)
+              updateMultipartRow(tabId, row.id, { enabled: e.target.checked })
+            }}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${row.key || 'unnamed'}`}
           />
@@ -141,7 +146,8 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              playRowRemove(e.currentTarget)
               setPickedFile(row.id, null)
               removeMultipartRow(tabId, row.id)
             }}
@@ -156,7 +162,10 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
       <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
-          onClick={() => addMultipartRow(tabId, 'text')}
+          onClick={(e) => {
+            addMultipartRow(tabId, 'text')
+            playRowAdd(e.currentTarget)
+          }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <Plus size={11} />
@@ -164,7 +173,10 @@ export function MultipartBodyEditor({ tabId, projectId }: MultipartBodyEditorPro
         </button>
         <button
           type="button"
-          onClick={() => addMultipartRow(tabId, 'file')}
+          onClick={(e) => {
+            addMultipartRow(tabId, 'file')
+            playRowAdd(e.currentTarget)
+          }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <FileUp size={11} />

@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import type { HttpMethod } from '@/types/endpoint'
 import { METHOD_COLORS } from '@/components/MethodBadge'
 import { useChangeMarks, useBaselineName } from '@/components/journal/HistoryChangesContext'
@@ -12,6 +14,15 @@ import {
 
 const HTTP_METHODS: HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
+/** The same method colours as `METHOD_COLORS` in `components/MethodBadge.tsx` (Tailwind classes there, hex here because the effect draws on a canvas): keep the two in step with docs/rules/postman-ui.md. */
+const METHOD_EFFECT_COLOURS: Record<HttpMethod, string> = {
+  GET: '#3b82f6',
+  POST: '#22c55e',
+  PUT: '#eab308',
+  PATCH: '#f97316',
+  DELETE: '#ef4444',
+}
+
 interface MethodSelectorProps {
   tabId: string
   /** Id of a caption describing the selector (e.g. the "Not saved: managed by sync" hint). */
@@ -24,12 +35,18 @@ export function MethodSelector({ tabId, describedBy }: MethodSelectorProps) {
   // A History tab marks a method that differs from its recording with a dot (null in every other tab).
   const recordedMethod = useChangeMarks()?.lines.find((l) => l.location === 'method')
   const baseline = useBaselineName()
+  const selectRef = useRef<HTMLDivElement>(null)
+
+  function changeMethod(next: HttpMethod) {
+    setDraftMethod(tabId, next)
+    void playEffect(selectRef.current, 'method-change', { colour: METHOD_EFFECT_COLOURS[next], name: next })
+  }
 
   return (
-    <div className="relative shrink-0 flex">
+    <div ref={selectRef} className="relative shrink-0 flex">
     <Select
       value={method}
-      onValueChange={(v) => setDraftMethod(tabId, v as HttpMethod)}
+      onValueChange={(v) => changeMethod(v as HttpMethod)}
     >
       <SelectTrigger
         size="sm"

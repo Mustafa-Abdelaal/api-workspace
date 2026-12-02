@@ -360,7 +360,7 @@ describe('FieldRow — array/object not yet implemented', () => {
 // NewFieldRow's own tests live in NewFieldRow.test.tsx.
 
 describe('FieldRow — field rules tick effect', () => {
-  it('ticking Required plays the tick effect, unticking plays nothing', async () => {
+  it('ticking Required plays the tick effect, unticking plays untick', async () => {
     const user = userEvent.setup()
     render(
       <FieldRow side="request"
@@ -378,7 +378,8 @@ describe('FieldRow — field rules tick effect', () => {
     expect(playEffect).toHaveBeenCalledWith(required, 'tick')
 
     await user.click(required)
-    expect(playEffect).toHaveBeenCalledTimes(1)
+    expect(playEffect).toHaveBeenCalledTimes(2)
+    expect(playEffect).toHaveBeenLastCalledWith(required, 'untick')
   })
 
   it('ticking Required via its text label plays the tick effect', async () => {

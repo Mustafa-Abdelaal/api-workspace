@@ -6,6 +6,7 @@
 import { boostActions, boostParticles, resetBoost, type BoostActions, type TargetSize } from './boost'
 import { requestSpawn, isRequestKind } from './effects/request'
 import { workspaceSpawn, isWorkspaceKind } from './effects/workspace'
+import { editorSpawn, isEditorKind } from './effects/editors'
 import { typingSpawn, isTypingKind } from './effects/typing'
 import { currentWorld, particle, spawnScaled, type EffectKind, type Particle } from './kinds'
 import type { EffectOptions } from './registry'
@@ -571,9 +572,11 @@ export function start(kind: EffectKind, x: number, y: number, params: StartParam
       ? requestSpawn(kind, x, y, scene)
       : isWorkspaceKind(kind)
         ? workspaceSpawn(kind, x, y, scene)
-        : isTypingKind(kind)
-          ? typingSpawn(kind, x, y, scene)
-          : spawnScaled(kind, world, x, y, level, strength),
+        : isEditorKind(kind)
+          ? editorSpawn(kind, x, y, scene)
+          : isTypingKind(kind)
+            ? typingSpawn(kind, x, y, scene)
+            : spawnScaled(kind, world, x, y, level, strength),
   )
   // Subtle is the identity: only Bold and up add the level's extras.
   if (level === 'subtle') return

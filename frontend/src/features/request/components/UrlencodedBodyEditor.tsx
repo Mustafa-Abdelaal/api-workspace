@@ -2,6 +2,7 @@ import { Fragment, useMemo, useState } from 'react'
 import { CircleAlert, Plus, X, Download } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { useExecutionStore } from '@/stores/executionStore'
 import { VariableInput } from '@/features/request/components/VariableInput'
 import { useAllVariableSuggestions } from '@/hooks/useAllVariableSuggestions'
@@ -81,7 +82,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
   }
 
   return (
-    <div className="flex flex-col gap-0">
+    <div className="flex flex-col gap-0" data-kv-editor>
       {/* Column headers */}
       <div className="grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 pt-2 pb-1">
         <span />
@@ -102,6 +103,7 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
         return (
         <Fragment key={row.id}>
         <div
+          data-kv-row
           className={cn(
             'group/mark grid grid-cols-[20px_1fr_1fr_auto] items-center gap-1 px-2 py-0.5',
             !row.enabled && 'opacity-50',
@@ -114,7 +116,10 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => handleUpdateUrlencodedRow(row.id, { enabled: e.target.checked }, errorPath)}
+            onChange={(e) => {
+              playTick(e.currentTarget, e.target.checked)
+              handleUpdateUrlencodedRow(row.id, { enabled: e.target.checked }, errorPath)
+            }}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${row.key || 'unnamed'}`}
           />
@@ -151,7 +156,10 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
           {/* Delete */}
           <button
             type="button"
-            onClick={() => handleRemoveUrlencodedRow(row.id)}
+            onClick={(e) => {
+              playRowRemove(e.currentTarget)
+              handleRemoveUrlencodedRow(row.id)
+            }}
             className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
             aria-label={`Remove row ${row.key || 'unnamed'}`}
           >
@@ -170,7 +178,10 @@ export function UrlencodedBodyEditor({ tabId, projectId }: UrlencodedBodyEditorP
       <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
-          onClick={handleAddUrlencodedRow}
+          onClick={(e) => {
+            handleAddUrlencodedRow()
+            playRowAdd(e.currentTarget)
+          }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <Plus size={11} />

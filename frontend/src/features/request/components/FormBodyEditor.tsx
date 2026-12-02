@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { AlertTriangle, CircleAlert, ChevronRight, Info, Plus, X, FileCode2, Sparkles, Unlink } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useUIStore } from '@/lib/store'
+import { playNestedRowAdd, playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { useExecutionStore } from '@/stores/executionStore'
 import { FieldFlags } from '@/features/fields/components/FieldFlags'
 import { FieldNote } from '@/components/FieldNote'
@@ -226,6 +227,8 @@ export function FormBodyEditor({
     return (
       <Fragment key={row.id}>
         <div
+          data-kv-row
+          data-kv-depth={depth}
           className={cn(
             'group/mark grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
             (dimmed || !row.enabled) && 'opacity-50',
@@ -238,7 +241,10 @@ export function FormBodyEditor({
           <input
             type="checkbox"
             checked={row.enabled}
-            onChange={(e) => update({ enabled: e.target.checked })}
+            onChange={(e) => {
+              playTick(e.currentTarget, e.target.checked)
+              update({ enabled: e.target.checked })
+            }}
             className="h-3.5 w-3.5 rounded border-border accent-foreground cursor-pointer"
             aria-label={`Enable row ${name}`}
           />
@@ -368,7 +374,10 @@ export function FormBodyEditor({
           ) : (
             <button
               type="button"
-              onClick={() => handleRemoveFormRow(ancestors, row.id)}
+              onClick={(e) => {
+                playRowRemove(e.currentTarget)
+                handleRemoveFormRow(ancestors, row.id)
+              }}
               className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded"
               aria-label={`Remove row ${name}`}
             >
@@ -402,6 +411,7 @@ export function FormBodyEditor({
                 : renderRow(child, [...ancestors, row.id], depth + 1, childDimmed, undefined, name, ownNotePath, childScope, undefined, errorPath),
             )}
             <div
+              data-kv-add
               className={cn(
                 'grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 py-0.5',
                 childDimmed && 'opacity-50',
@@ -413,7 +423,10 @@ export function FormBodyEditor({
                 <span aria-hidden="true" className="w-6 shrink-0" />
                 <button
                   type="button"
-                  onClick={() => handleAddChild(ancestors, row)}
+                  onClick={(e) => {
+                    handleAddChild(ancestors, row)
+                    playNestedRowAdd(e.currentTarget)
+                  }}
                   className="flex items-center gap-1 h-6 px-2 self-center text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
                   aria-label={`${kind === 'list' ? 'Add item to' : 'Add field to'} ${name}`}
                 >
@@ -429,7 +442,7 @@ export function FormBodyEditor({
   }
 
   return (
-    <div className="@container flex flex-col gap-0">
+    <div className="@container flex flex-col gap-0" data-kv-editor>
       {/* Column headers */}
       <div className="grid grid-cols-[20px_minmax(168px,1fr)_minmax(0,1fr)_104px_28px] items-center gap-1 px-2 pt-2 pb-1">
         <span />
@@ -449,7 +462,10 @@ export function FormBodyEditor({
       <div className="flex items-center gap-2 px-2 py-2">
         <button
           type="button"
-          onClick={handleAddFormRow}
+          onClick={(e) => {
+            handleAddFormRow()
+            playRowAdd(e.currentTarget, '[data-kv-depth="0"]')
+          }}
           className="flex items-center gap-1 h-7 px-3 text-xs text-muted-foreground hover:text-foreground border border-border rounded transition-colors"
         >
           <Plus size={11} />

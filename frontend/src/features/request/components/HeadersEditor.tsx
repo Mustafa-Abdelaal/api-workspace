@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { ComponentProps } from 'react'
 import { X, Plus, Lock, Eye, EyeOff, TriangleAlert, KeyRound } from 'lucide-react'
 import { useUIStore } from '@/lib/store'
+import { playRowAdd, playRowRemove, playTick } from '@/lib/sakuga/playRow'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -101,6 +103,21 @@ function getAuthHeaderRow(
 const EMPTY_HEADERS: RequestHeader[] = []
 const EMPTY_DISABLED: string[] = []
 const EMPTY_REPLACED: string[] = []
+
+/** A header row's on/off box: it plays tick when it becomes checked and untick when it becomes unchecked, on the visible box. */
+function EnableCheckbox({ onCheckedChange, ...props }: ComponentProps<typeof Checkbox>) {
+  const boxRef = useRef<HTMLButtonElement>(null)
+  return (
+    <Checkbox
+      ref={boxRef}
+      {...props}
+      onCheckedChange={(checked, details) => {
+        playTick(boxRef.current, checked)
+        onCheckedChange?.(checked, details)
+      }}
+    />
+  )
+}
 
 /** Browsers silently drop this header when sent directly from a `fetch()` call — no
  * error, no warning, the row just never reaches the wire (audit F-H5). Rendered next
@@ -231,7 +248,7 @@ export function HeadersEditor({
     : ''
 
   return (
-    <div className="flex flex-col gap-1 p-2">
+    <div className="flex flex-col gap-1 p-2" data-kv-editor>
       {/* Auth-derived header — locked read-only row, managed via Auth tab */}
       {authHeaderRow && (
         <>
@@ -285,7 +302,7 @@ export function HeadersEditor({
             const isOverridden = !isDisabled && overriddenDefaultKey === normalizeHeaderKey(ph.key)
             return (
               <div key={ph.id} className={cn('group/mark group flex items-center gap-2 min-w-0', marks?.defaultHeadersSwapped && !isDisabled && CHANGED_ROW_CLASS)}>
-                <Checkbox
+                <EnableCheckbox
                   checked={!isDisabled}
                   onCheckedChange={() => toggleDisabledProjectHeader(tabId, ph.id)}
                   aria-label={`Enable project header ${ph.key}`}
@@ -420,6 +437,7 @@ export function HeadersEditor({
             return (
             <div key={header.id} className="flex flex-col gap-0.5 min-w-0">
             <div
+              data-kv-row
               className={cn(
                 'group/mark group flex items-center gap-2 min-w-0 transition-opacity',
                 (!header.enabled || replacedHeaderIds.includes(header.id)) && 'opacity-50',
@@ -427,7 +445,7 @@ export function HeadersEditor({
               )}
               title={mark?.kind === 'added' ? `Not in ${marks?.baselineName}` : undefined}
             >
-              <Checkbox
+              <EnableCheckbox
                 id={`header-enabled-${header.id}`}
                 checked={header.enabled}
                 onCheckedChange={(checked) =>
@@ -475,7 +493,10 @@ export function HeadersEditor({
                 variant="ghost"
                 size="sm"
                 className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                onClick={() => handleRemoveHeader(header.id)}
+                onClick={(e) => {
+                  playRowRemove(e.currentTarget)
+                  handleRemoveHeader(header.id)
+                }}
                 aria-label="Remove header"
               >
                 <X className="w-3 h-3" />
@@ -494,7 +515,10 @@ export function HeadersEditor({
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs text-muted-foreground self-start mt-1 flex items-center gap-1"
-            onClick={handleAddHeader}
+            onClick={(e) => {
+              handleAddHeader()
+              playRowAdd(e.currentTarget)
+            }}
           >
             <Plus size={11} />
             Add Header

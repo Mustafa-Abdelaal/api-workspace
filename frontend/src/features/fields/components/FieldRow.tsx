@@ -110,12 +110,12 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
   // One path for both the checkbox and its text label, so a tick plays on either (FR1).
   function setRequired(next: boolean) {
     setForm((s) => ({ ...s, required: next }))
-    if (next) void playEffect(requiredRef.current, 'tick')
+    void playEffect(requiredRef.current, next ? 'tick' : 'untick')
   }
 
   function setNullable(next: boolean) {
     setForm((s) => ({ ...s, nullable: next }))
-    if (next) void playEffect(nullableRef.current, 'tick')
+    void playEffect(nullableRef.current, next ? 'tick' : 'untick')
   }
 
   if (!isEditing) {

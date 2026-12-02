@@ -420,3 +420,5 @@ last_synced_commit: a3217fd
      auth-accounts.md, features.md and plan-status lines for the sidebar tree effects. No screenshot changes. -->
 <!-- 2026-12-02 (SAKUGA-FX-2 slice 7, worker): NOT advanced. Wrote the README (URL bar bullet), user-guide endpoints.md and
      auth-accounts.md, features.md and plan-status lines for the typing, focus, variable and copy effects. No screenshot changes. -->
+<!-- 2026-12-02 (SAKUGA-FX-2 slice 8, worker): NOT advanced. Wrote the README (typing paragraph), user-guide endpoints.md and
+     auth-accounts.md, features.md and plan-status lines for the request editor and control effects. No screenshot changes. -->

@@ -1,6 +1,7 @@
 import { cn } from '@/lib/utils'
 import type { HttpMethod } from '@/types/endpoint'
 
+// The anime effect for a method change (features/request/components/MethodSelector.tsx) draws the same colours as hex: change both together.
 // GET/DELETE stay at -700 (measured 4.95-5.40:1 against the sidebar/tab-strip surfaces
 // they render on). POST/PUT/PATCH were bumped to -800 — the prior -700 passed only
 // against `background` (white, 4.81:1) and measurably failed (3.76-4.30:1) against the

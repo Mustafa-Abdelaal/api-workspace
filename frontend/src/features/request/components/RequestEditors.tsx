@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import type { MouseEvent } from 'react'
+import { playEffect } from '@/lib/sakuga'
 import { cn } from '@/lib/utils'
 import { useUIStore, defaultRequestSubTab } from '@/lib/store'
 import type { WorkspaceTab } from '@/lib/store'
@@ -88,6 +90,16 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
   // the method can't carry a body, so a POST→GET→POST round trip lands back on Body.
   const shownSubTab = subTab === 'body' && !showBody ? 'params' : subTab
 
+  type SubTab = Parameters<typeof setSubTab>[1]
+  // A tab click plays the swipe from the tab that was showing to the new one (nothing when it is already showing).
+  const selectSubTab = (next: SubTab, event: MouseEvent<HTMLElement>) => {
+    if (next !== shownSubTab) {
+      const from = event.currentTarget.parentElement?.querySelector('[role="tab"][aria-selected="true"]') ?? null
+      void playEffect(event.currentTarget, 'subtab-switch', { from })
+    }
+    setSubTab(tab.id, next)
+  }
+
   return (
     <>
       {/* ── Sub-tab strip ───────────────────────────────────────────────── */}
@@ -99,13 +111,14 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         <button
           role="tab"
           aria-selected={shownSubTab === 'params'}
+          data-sub-tab="params"
           className={cn(
             'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
             shownSubTab === 'params'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
-          onClick={() => setSubTab(tab.id, 'params')}
+          onClick={(e) => selectSubTab('params', e)}
         >
           Params
           {marks?.sections.params && <ChangedDot />}
@@ -118,13 +131,14 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         <button
           role="tab"
           aria-selected={shownSubTab === 'headers'}
+          data-sub-tab="headers"
           className={cn(
             'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
             shownSubTab === 'headers'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
-          onClick={() => setSubTab(tab.id, 'headers')}
+          onClick={(e) => selectSubTab('headers', e)}
         >
           Headers
           {marks?.sections.headers && <ChangedDot />}
@@ -132,6 +146,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         <button
           role="tab"
           aria-selected={shownSubTab === 'body'}
+          data-sub-tab="body"
           disabled={!showBody}
           className={cn(
             'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
@@ -140,7 +155,7 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
-          onClick={() => { if (showBody) setSubTab(tab.id, 'body') }}
+          onClick={(e) => { if (showBody) selectSubTab('body', e) }}
         >
           Body
           {marks?.sections.body && <ChangedDot />}
@@ -148,13 +163,14 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         <button
           role="tab"
           aria-selected={shownSubTab === 'auth'}
+          data-sub-tab="auth"
           className={cn(
             'px-2.5 h-6 rounded text-xs font-medium transition-colors flex items-center gap-1',
             shownSubTab === 'auth'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
-          onClick={() => setSubTab(tab.id, 'auth')}
+          onClick={(e) => selectSubTab('auth', e)}
         >
           Auth{' '}
           {!isHistoryTab && baseUrlDisabled && (
@@ -167,13 +183,14 @@ export function RequestEditors({ tab, endpoint, onNavigateToContract, replacedHe
         <button
           role="tab"
           aria-selected={shownSubTab === 'scripts'}
+          data-sub-tab="scripts"
           className={cn(
             'px-2.5 h-6 rounded text-xs font-medium transition-colors',
             shownSubTab === 'scripts'
               ? 'bg-muted text-foreground'
               : 'text-muted-foreground hover:text-foreground/80 hover:bg-muted/50',
           )}
-          onClick={() => setSubTab(tab.id, 'scripts')}
+          onClick={(e) => selectSubTab('scripts', e)}
         >
           Extractions
         </button>

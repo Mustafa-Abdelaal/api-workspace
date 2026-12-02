@@ -100,6 +100,19 @@ describe('NewFieldRow — field rules tick effect', () => {
   })
 })
 
+describe('NewFieldRow — field rules untick effect', () => {
+  it('unticking Nullable plays untick, on the visible box', async () => {
+    const user = userEvent.setup()
+    render(<NewFieldRow rowId="r1" form={{ ...defaultForm(), nullable: true }} onChange={vi.fn()} onRemove={vi.fn()} onSubmit={vi.fn()} />)
+
+    const nullable = screen.getByRole('checkbox', { name: 'Nullable' })
+    await user.click(nullable)
+
+    expect(playEffect).toHaveBeenCalledOnce()
+    expect(playEffect).toHaveBeenCalledWith(nullable, 'untick')
+  })
+})
+
 describe('NewFieldRow — reports field edits via onChange', () => {
   it('reports the typed name', async () => {
     const user = userEvent.setup()
