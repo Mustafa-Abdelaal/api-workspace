@@ -32,6 +32,7 @@ import { useProjectHasIntegration } from '@/features/projects/queries/useProject
 import { useUIStore } from '@/lib/store'
 import { playEffect } from '@/lib/sakuga'
 import { playUndo } from '@/lib/sakuga/playUndo'
+import { useSyncPushEffect } from '@/lib/sakuga/useSyncPushEffect'
 import { useEndpointSelection } from '@/lib/endpointSelectionStore'
 import {
   subtreeHasEndpoint,
@@ -273,6 +274,7 @@ export function FolderTreePanel({ projectId, canEdit }: FolderTreePanelProps) {
   // drag handle and row action buttons keep their existing, already-audited focusability.
   const [activeTreeitemId, setActiveTreeitemId] = useState<string | null>(null)
   const treeRef = useRef<HTMLDivElement>(null)
+  useSyncPushEffect(projectId, endpoints, treeRef)
 
   useEffect(() => {
     const stillExists =

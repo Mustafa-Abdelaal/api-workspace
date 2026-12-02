@@ -9,7 +9,7 @@ import { mockUser, mockToken, mockAccessToken } from '@/test/handlers'
 import { useAuthStore } from '@/lib/authStore'
 import { resetUIStore, useUIStore } from '@/lib/store'
 import { renderWithProviders } from '@/test/renderWithProviders'
-import { stopEffects } from '@/lib/sakuga'
+import { playEffect, stopEffects } from '@/lib/sakuga'
 
 vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(), stopEffects: vi.fn() }))
 
@@ -144,9 +144,11 @@ describe('ProfilePage', () => {
     const user = userEvent.setup()
     renderProfilePage()
 
-    await user.click(screen.getByRole('button', { name: 'Copy token' }))
+    const copy = screen.getByRole('button', { name: 'Copy token' })
+    await user.click(copy)
 
     expect(writeText).toHaveBeenCalledWith(mockAccessToken)
+    expect(playEffect).toHaveBeenCalledWith(copy, 'copy-pop')
     // Token must not be revealed visually
     expect(screen.queryByText(mockAccessToken)).not.toBeInTheDocument()
 

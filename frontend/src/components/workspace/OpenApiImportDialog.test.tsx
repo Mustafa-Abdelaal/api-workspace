@@ -9,6 +9,14 @@ import { useUIStore, resetUIStore } from '@/lib/store'
 import { mockProjects, mockUser } from '@/test/handlers'
 import { ImportPreviewDialog } from './ImportPreviewDialog'
 import type { OpenApiImportResult } from '@/types/openApiImport'
+import { playEffect } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sakuga')>()),
+  playEffect: vi.fn(() => Promise.resolve()),
+}))
+
+const importDoneCalls = () => vi.mocked(playEffect).mock.calls.filter((call) => call[1] === 'import-done')
 
 const API = 'http://localhost:8000/api'
 
@@ -142,6 +150,7 @@ describe('OpenAPI file import', () => {
   })
 
   it('shows the import in flight and cannot be closed until it ends', async () => {
+    vi.mocked(playEffect).mockClear()
     const user = userEvent.setup()
     const { onOpenChange } = renderDialog()
     await waitFor(() => expect(screen.getByRole('button', { name: 'Import' })).not.toBeDisabled())
@@ -161,8 +170,10 @@ describe('OpenAPI file import', () => {
     await user.keyboard('{Escape}')
     expect(onOpenChange).not.toHaveBeenCalled()
 
+    expect(importDoneCalls()).toHaveLength(0)
     release()
     expect(await screen.findByText('Import complete')).toBeInTheDocument()
+    await waitFor(() => expect(importDoneCalls()).toHaveLength(1))
   })
 
   it('previews the dry run as a list grouped by change', async () => {
@@ -245,6 +256,7 @@ describe('OpenAPI file import', () => {
   })
 
   it('keeps edits when Override is turned off', async () => {
+    vi.mocked(playEffect).mockClear()
     const user = userEvent.setup()
     renderDialog()
 
@@ -263,6 +275,7 @@ describe('OpenAPI file import', () => {
 
     await user.click(screen.getByRole('button', { name: 'Import' }))
     expect(await screen.findByText('Already up to date')).toBeInTheDocument()
+    expect(importDoneCalls()).toHaveLength(0)
     expect(requests.at(-1)?.body).toEqual({ spec: SPEC, dry_run: false, override: false })
   })
 

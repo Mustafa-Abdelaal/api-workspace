@@ -1,4 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -388,8 +391,10 @@ describe('ExtractResourceDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /create resource/i }))
     await waitFor(() => expect(toastSuccessSpy).toHaveBeenCalled())
 
-    const options = toastSuccessSpy.mock.calls[0][1] as unknown as { action: { onClick: () => void } }
-    options.action.onClick()
+    const options = toastSuccessSpy.mock.calls[0][1] as unknown as { action: { onClick: (e: unknown) => void } }
+    const pressed = { currentTarget: document.createElement('button') }
+    options.action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(deleteCalledWith).toBe(mockCreatedResourceId))
     toastSuccessSpy.mockRestore()

@@ -160,6 +160,11 @@ function signInBoost({ first }: EffectOptions): BoostSpec {
   }
 }
 
+/** Readiness got better (fewer gaps) or worse: a worse count takes the danger red. */
+function readinessBoost({ dir }: EffectOptions): BoostSpec {
+  return { frame: 'crazy', danger: dir === 'down' }
+}
+
 function row(
   minLevel: EffectSpec['minLevel'],
   frequency: Frequency,
@@ -283,11 +288,17 @@ export const EFFECTS = {
   'var-missing': row('bold', 'rare', true, true, {
     boost: { colour: '#eab308', ring: 'bold', ringGrow: 40, flash: 'anime', speed: 'crazy', speedR: 90 },
   }),
-  'sync-push': row('bold', 'rare', true, true),
+  'sync-push': row('bold', 'rare', true, true, { boost: { speed: 'crazy', speedR: 90, flash: 'anime', art: true } }),
   'sync-conflict': row('bold', 'rare', false, true),
-  'readiness-change': row('bold', 'often', true, false),
-  'file-drop': row('bold', 'rare', true, true),
-  'import-done': row('bold', 'rare', true, true),
+  'readiness-change': row('bold', 'often', true, false, { boost: readinessBoost }),
+  // The zone bounces through `pop`. No screen shake (the demo shook at Go crazy): the plan keeps shake for failures.
+  'file-drop': row('bold', 'rare', true, true, { pop: 'squash', boost: { frame: 'bold', speed: 'crazy', speedR: 130 } }),
+  // The title card is skipped while a dialog is open (plan section 5), and the report always shows in one: it plays only if the report is ever shown without a dialog.
+  'import-done': row('bold', 'rare', true, true, {
+    // Squash, not pop-in: pop-in starts at opacity 0 and the line it lands on is dialog text.
+    pop: 'squash',
+    boost: { flash: 'anime', speed: 'crazy', speedR: 150, text: 'ピシッ!', letter: 'crazy', art: true, title: ['完了', 'IMPORT COMPLETE'] },
+  }),
   'sign-in': row('bold', 'rare', true, true, { boost: signInBoost }),
   'token-refresh': row('bold', 'rare', false, false, { boost: { frame: 'anime' } }),
   'sign-out': row('bold', 'rare', true, true, { boost: { ring: 'bold', ringGrow: 60, flash: 'anime', speed: 'crazy', speedR: 150 } }),
@@ -301,10 +312,12 @@ export const EFFECTS = {
   }),
   undo: row('bold', 'rare', true, false, { boost: { ring: 'crazy', ringGrow: -30, flash: 'anime' } }),
   rename: row('bold', 'often', true, false, { boost: { frame: 'crazy', ring: 'crazy', ringGrow: 24 } }),
-  'empty-appear': row('bold', 'often', true, false),
+  'empty-appear': row('bold', 'often', true, false, { boost: { speed: 'anime', speedR: 80 } }),
   'skeleton-in': row('bold', 'often', false, false, { boost: { frame: 'crazy' } }),
   'load-done': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'anime', speedR: 120 } }),
-  'first-welcome': row('bold', 'rare', true, true),
+  'first-welcome': row('bold', 'rare', true, true, {
+    boost: { flash: 'crazy', speed: 'bold', speedR: 220, text: 'ようこそ!', letter: 'bold', art: true, title: ['ようこそ', 'WELCOME TO POSTBOY'] },
+  }),
   // Full-frame art only for a long combo (Anime opening, from ×5), never a title card.
   'step-combo': row('bold', 'often', true, true, { boost: (options) => ((options.n ?? 1) >= 5 ? { art: true } : {}) }),
   'step-combo-break': row('bold', 'rare', true, true),

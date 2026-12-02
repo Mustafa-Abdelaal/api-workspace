@@ -83,6 +83,14 @@ interface ExecutionState {
   clearTab: (tabId: string) => void
 }
 
+/**
+ * The tabs whose empty response panel already played `empty-appear` (anime effects). Plain memory
+ * beside the store, not state to render from: a tab stays in it until its panel shows anything
+ * else, so a re-render, a tab switch or a remount of the viewer never replays the effect. Cleared
+ * with the tab (`clearTab`) and by `resetExecutionStore`.
+ */
+export const announcedEmptyTabs = new Set<string>()
+
 export const useExecutionStore = create<ExecutionState>((set) => ({
   tabs: {},
   recordedEntries: {},
@@ -177,6 +185,7 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   clearTab: (tabId) => {
     // A closed tab forgets where its response was scrolled and which nodes were folded.
     useResponseViewState.getState().clearTab(tabId)
+    announcedEmptyTabs.delete(tabId)
     set((s) => {
       const next = { ...s.tabs }
       delete next[tabId]
@@ -190,5 +199,6 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
 }))
 
 export function resetExecutionStore() {
+  announcedEmptyTabs.clear()
   useExecutionStore.setState({ tabs: {}, recordedEntries: {}, historySaves: {} })
 }

@@ -1,4 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { screen, waitFor, fireEvent } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -51,9 +54,11 @@ describe('ScenarioSuiteEditView — remove step undo', () => {
     const call = toastSuccessSpy.mock.calls.find((call: unknown[]) => call[0] === 'Removed step 1')
     expect(call).toBeDefined()
     const [, options] = call as Parameters<typeof toast.success>
-    const action = options?.action as unknown as { onClick: () => void }
+    const action = options?.action as unknown as { onClick: (e: unknown) => void }
     expect(action).toBeDefined()
-    action.onClick()
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => {
       const labelsAgain = screen.getAllByPlaceholderText('Label')

@@ -23,6 +23,7 @@ import { JsonBlock } from '@/components/ReadableJson'
 import { ExampleFormModal } from './ExampleFormModal'
 import type { WorkspaceTab } from '@/lib/store'
 import type { EndpointExample, ExampleContractSnapshot } from '@/types/example'
+import { playUndo } from '@/lib/sakuga/playUndo'
 
 interface ExampleManagerProps {
   tab: WorkspaceTab
@@ -157,7 +158,8 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
       toast.success(`Deleted "${example.name}"`, {
         action: {
           label: 'Undo',
-          onClick: () =>
+          onClick: (event) => {
+            playUndo(event)
             createExample.mutate({
               name: example.name,
               request_method: example.request_method,
@@ -171,7 +173,8 @@ export function ExampleManager({ tab }: ExampleManagerProps) {
               response_body_text: example.response_body_text,
               contract_snapshot: example.contract_snapshot,
               order: example.order,
-            }),
+            })
+          },
         },
       })
     }

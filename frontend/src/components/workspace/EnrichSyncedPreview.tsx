@@ -53,9 +53,9 @@ export function LeftOutList({ heading, items, showReason }: { heading: string; i
   const [copied, setCopied] = useState(false)
   if (items.length === 0) return null
 
-  async function handleCopy() {
+  async function handleCopy(anchor: Element) {
     const text = [heading, ...items.map((i) => `- ${i.name} (${i.method} ${i.path})${showReason ? `: ${i.reason}` : ''}`)].join('\n')
-    if (!(await copyToClipboard(text))) return
+    if (!(await copyToClipboard(text, anchor))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
@@ -64,7 +64,7 @@ export function LeftOutList({ heading, items, showReason }: { heading: string; i
     <section className="rounded-md border border-border bg-muted/20 p-3 flex flex-col gap-1.5" aria-label={heading}>
       <div className="flex items-center justify-between gap-2">
         <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{heading} ({items.length})</p>
-        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" onClick={() => void handleCopy()}>
+        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" onClick={(e) => void handleCopy(e.currentTarget)}>
           {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
           {copied ? 'Copied' : 'Copy list'}
         </Button>

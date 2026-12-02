@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -929,7 +932,9 @@ describe('GlobalVariablesPanel', () => {
     const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "region"')
     const [, options] = call as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(created).toEqual([{ key: 'region', value: 'abc', is_secret: true }]))
     toastSuccess.mockRestore()
@@ -1735,7 +1740,9 @@ describe('GlobalVariablesPanel', () => {
     const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "host" from every environment')
     const [, options] = call as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(updated).toHaveLength(1))
     expect(created).toEqual([{ key: 'host', value: 'localhost', is_secret: true }])
@@ -1790,7 +1797,9 @@ describe('GlobalVariablesPanel', () => {
     const call = toastSuccess.mock.calls.find(([msg]) => msg === 'Removed "host"')
     const [, options] = call as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(created).toEqual([{ key: 'host', value: 'localhost', is_secret: null }]))
     // Shared rows were never deleted, so Undo must not write their values back (give a wrongly

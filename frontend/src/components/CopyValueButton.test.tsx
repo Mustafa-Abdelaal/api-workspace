@@ -4,6 +4,9 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { toast } from 'sonner'
 import { CopyValueButton } from './CopyValueButton'
 import { COPY_FAILED_MESSAGE } from '@/lib/clipboard'
+import { playEffect } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()), stopEffects: vi.fn() }))
 
 const writeTextMock = vi.fn().mockResolvedValue(undefined)
 
@@ -16,6 +19,15 @@ describe('CopyValueButton', () => {
       configurable: true,
     })
     writeTextMock.mockClear()
+  })
+
+  it('plays copy-pop on the button once the browser accepted the copy', async () => {
+    render(<CopyValueButton value="x" />)
+    const button = screen.getByRole('button', { name: 'Copy header value' })
+    await act(async () => {
+      fireEvent.click(button)
+    })
+    expect(playEffect).toHaveBeenCalledWith(button, 'copy-pop')
   })
 
   // ── Happy path ─────────────────────────────────────────────────────────────

@@ -69,6 +69,7 @@ import {
   useDismissDetachedStep,
   useUpdateScenarioSuite,
 } from '@/features/scenarios/queries/useScenarioSuiteMutations'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import {
   type StepDraft,
   type FormState,
@@ -425,11 +426,13 @@ export function ScenarioSuiteEditView({
     toast.success(`Removed step ${index + 1}`, {
       action: {
         label: 'Undo',
-        onClick: () =>
+        onClick: (event) => {
+          playUndo(event)
           setForm((s) => ({
             ...s,
             steps: [...s.steps.slice(0, index), step, ...s.steps.slice(index)],
-          })),
+          }))
+        },
       },
     })
   }

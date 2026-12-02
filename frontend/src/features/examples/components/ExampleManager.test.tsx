@@ -1,4 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -616,7 +619,9 @@ describe('ExampleManager', () => {
     const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${mockExamples[0].name}"`)
     const [, options] = call as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(postBodies).toHaveLength(1))
     expect(postBodies[0]).toMatchObject({ name: mockExamples[0].name })

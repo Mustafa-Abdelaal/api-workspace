@@ -40,6 +40,7 @@ describe('ResponseViewer anime effects', () => {
 
   it('asks for skeleton-in when a Send starts, then load-done and response-slam when it lands', () => {
     renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+    vi.mocked(playEffect).mockClear()
     act(() => useExecutionStore.getState().setLoading(TAB_ID))
     expect(kinds()).toEqual(['skeleton-in'])
     act(() => useExecutionStore.getState().setSuccess(TAB_ID, response(200)))
@@ -128,5 +129,57 @@ describe('ResponseViewer anime effects', () => {
     expect(kinds()).not.toContain('subtab-switch')
     await user.click(headers)
     expect(playEffect).toHaveBeenCalledWith(headers, 'subtab-switch', { from: body })
+  })
+
+  it('asks for copy-pop on the Copy response body button', async () => {
+    const user = userEvent.setup()
+    useExecutionStore.getState().setSuccess(TAB_ID, response(200))
+    renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+    const copy = screen.getByRole('button', { name: 'Copy response body' })
+    await user.click(copy)
+    expect(playEffect).toHaveBeenCalledWith(copy, 'copy-pop')
+  })
+
+  describe('empty-appear', () => {
+    it('plays once on the empty panel, not on every re-render', () => {
+      const { rerender } = renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+      expect(kinds()).toEqual(['empty-appear'])
+      const target = vi.mocked(playEffect).mock.calls[0][0] as Element
+      expect(target.contains(screen.getByText('No response yet'))).toBe(true)
+      act(() => useExecutionStore.getState().setShowsRecorded(TAB_ID, false))
+      rerender(<ResponseViewer tabId={TAB_ID} />)
+      expect(kinds()).toEqual(['empty-appear'])
+    })
+
+    it('stays quiet for a tab that shows a response, and does not announce the same empty tab twice when switching back or remounting', () => {
+      useExecutionStore.getState().setSuccess('has-response', response(200))
+      const view = renderWithProviders(<ResponseViewer tabId="has-response" />)
+      expect(kinds()).toEqual([])
+      view.rerender(<ResponseViewer tabId="empty-one" />)
+      expect(kinds()).toEqual(['empty-appear'])
+      view.rerender(<ResponseViewer tabId="has-response" />)
+      view.rerender(<ResponseViewer tabId="empty-one" />)
+      expect(kinds()).toEqual(['empty-appear'])
+      view.unmount()
+      renderWithProviders(<ResponseViewer tabId="empty-one" />)
+      expect(kinds()).toEqual(['empty-appear'])
+    })
+
+    it('plays again once a Send has filled the panel and the tab is cleared', () => {
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+      send(response(200))
+      expect(kinds().filter((kind) => kind === 'empty-appear')).toHaveLength(1)
+      act(() => useExecutionStore.getState().clearTab(TAB_ID))
+      expect(kinds().filter((kind) => kind === 'empty-appear')).toHaveLength(2)
+    })
+
+    it('does not play for a Send that was stopped before any response', () => {
+      renderWithProviders(<ResponseViewer tabId={TAB_ID} />)
+      vi.mocked(playEffect).mockClear()
+      const before = useExecutionStore.getState().tabs[TAB_ID]
+      act(() => useExecutionStore.getState().setLoading(TAB_ID))
+      act(() => useExecutionStore.getState().setStopped(TAB_ID, before))
+      expect(kinds()).not.toContain('empty-appear')
+    })
   })
 })

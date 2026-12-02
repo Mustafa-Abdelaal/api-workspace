@@ -38,6 +38,7 @@ import { EnrichLeftOutStep } from '@/components/workspace/EnrichLeftOutStep'
 import { executeEnrich, leftOutRequests, matchPostmanRequests, notBroughtOver } from '@/lib/enrichPostman'
 import type { EnrichPair, EnrichResult, LeftOutRequest, NotBroughtOver } from '@/lib/enrichPostman'
 import { ImportChangesReport } from '@/components/workspace/ImportChangesReport'
+import { useImportDoneEffect } from '@/lib/sakuga/useImportDoneEffect'
 import { ProgressAnnouncement } from '@/components/workspace/ProgressAnnouncement'
 import { ErrorBox, OpenApiImportDialog, type OpenApiImportFile } from '@/components/workspace/OpenApiImportDialog'
 import { toOpenApiImportBody } from '@/lib/importOpenApi'
@@ -97,6 +98,8 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
   const [enrichSummary, setEnrichSummary] = useState<{ leftOut: LeftOutRequest[]; notBrought: NotBroughtOver[] } | null>(null)
 
   const progressRef = useRef<HTMLDivElement>(null)
+  // import-done plays when the done screen appears (only a finished import reaches it).
+  const doneRef = useImportDoneEffect(phase === 'done')
 
   // Parse files as soon as the dialog opens with files
   useEffect(() => {
@@ -715,7 +718,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
         {/* Done phase */}
         {phase === 'done' && result && (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+            <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
             </div>
@@ -868,7 +871,7 @@ export function ImportPreviewDialog({ open, onOpenChange, initialFiles, onChoose
         {/* Done phase, enrich */}
         {phase === 'done' && enrichResult && (
           <div className="flex min-h-0 flex-col gap-3 overflow-y-auto">
-            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+            <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">Import complete</span>
             </div>

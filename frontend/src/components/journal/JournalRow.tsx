@@ -160,7 +160,7 @@ export function JournalRow({ entry, endpointId, onLoadIntoRun, onOpenInTab, cred
                     className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
                     onClick={async (e) => {
                       e.stopPropagation()
-                      if (!(await copyToClipboard(entry.response.body!))) return
+                      if (!(await copyToClipboard(entry.response.body!, e.currentTarget))) return
                       setCopied(true)
                       setTimeout(() => setCopied(false), 1500)
                     }}

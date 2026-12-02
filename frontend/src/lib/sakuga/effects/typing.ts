@@ -29,7 +29,7 @@ export function isTypingKind(kind: string): kind is TypingKind {
 const AMBER = '#eab308'
 
 /** An ink check mark brushed in two strokes, `s` times its base size, centred on (x, y). */
-function checkMark(t: Toolkit, x: number, y: number, colour: string, s: number): void {
+export function checkMark(t: Toolkit, x: number, y: number, colour: string, s: number): void {
   t.slash(x - 9 * s, y, x - 3 * s, y + 6 * s, { width: (t.wanderer ? 3.2 : 2) * s, colour, bend: 0, ms: t.lf(240, 480) })
   t.slash(x - 3 * s, y + 6 * s, x + 10 * s, y - 8 * s, { width: (t.wanderer ? 3.6 : 2.2) * s, colour, bend: 0, delay: 70, ms: t.lf(260, 520) })
 }

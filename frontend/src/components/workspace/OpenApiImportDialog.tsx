@@ -28,6 +28,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { useProjectIntegrations } from '@/features/projects/queries/useProjectIntegrations'
 import { useOpenApiImport, useOpenApiImportPreview } from '@/features/projects/queries/useOpenApiImport'
 import { useUIStore } from '@/lib/store'
+import { useImportDoneEffect } from '@/lib/sakuga/useImportDoneEffect'
 import { ApiError } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -97,6 +98,8 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
   const resetsEdits = destinationMode === 'existing' && override && !synced && !integrations.isPending
   const preview = useOpenApiImportPreview(file.key, file.body, target, override)
   const importMutation = useOpenApiImport()
+  // import-done plays when the done screen shows an import that changed something ("Already up to date" is not one).
+  const doneRef = useImportDoneEffect(phase === 'done' && result?.status !== 'unchanged')
 
   function handleClose() {
     if (phase === 'progress') return
@@ -295,7 +298,7 @@ export function OpenApiImportDialog({ open, onOpenChange, file }: OpenApiImportD
 
         {phase === 'done' && result && (
           <div className="flex flex-auto min-h-0 flex-col gap-3 overflow-y-auto">
-            <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+            <div ref={doneRef} className="flex items-center gap-2 self-start text-green-700 dark:text-green-400">
               <CheckCircle2 size={16} />
               <span className="text-sm font-medium">
                 {result.status === 'unchanged' ? 'Already up to date' : 'Import complete'}

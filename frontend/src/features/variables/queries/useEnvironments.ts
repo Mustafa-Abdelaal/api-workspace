@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { toastApiError } from '@/lib/toastError'
+import { playUndo } from '@/lib/sakuga/playUndo'
 import {
   listEnvironments,
   createEnvironment,
@@ -215,7 +216,8 @@ export function useDeleteEnvironmentVariable(envId: string, siblingEnvIds: strin
       toast.success(isLocal ? `Removed "${removed.key}"` : `Removed "${removed.key}" from every environment`, {
         action: {
           label: 'Undo',
-          onClick: () => {
+          onClick: (event) => {
+            playUndo(event)
             restoreRemovedKey(envId, removed)
               .catch((error: unknown) => { toastApiError(error) })
               .finally(() => { void queryClient.invalidateQueries({ queryKey: ['environment-variables'] }) })

@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/select'
 import { ChevronRight, ChevronDown } from 'lucide-react'
 import type { CreateFieldPayload } from '@/types/field'
+import { playUndo } from '@/lib/sakuga/playUndo'
 
 interface ExtractResourceDialogProps {
   open: boolean
@@ -347,7 +348,10 @@ export function ExtractResourceDialog({
           toast.success(`Created "${trimmedName}" and linked it to this endpoint`, {
             action: {
               label: 'Undo',
-              onClick: () => deleteExtractedResource(created.id),
+              onClick: (event) => {
+                playUndo(event)
+                deleteExtractedResource(created.id)
+              },
             },
           })
           handleOpenChange(false)

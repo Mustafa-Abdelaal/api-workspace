@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { playEffect } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sakuga')>()),
+  playEffect: vi.fn(() => Promise.resolve()),
+}))
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -55,6 +61,28 @@ function serve(body: Readiness | null, status = 200) {
 describe('IntegrationReadiness', () => {
   beforeEach(() => {
     useAuthStore.setState({ token: mockToken, user: mockUser })
+    vi.mocked(playEffect).mockClear()
+  })
+
+  it('asks for readiness-change when a new push moves the gap total, never on the first report', async () => {
+    const changes = () => vi.mocked(playEffect).mock.calls.filter((call) => call[1] === 'readiness-change')
+    serve(readiness)
+    const view = renderWithProviders(<IntegrationReadiness projectId={PROJECT_ID} integration={pms} />)
+    await screen.findByText(/2 no description/)
+    expect(changes()).toHaveLength(0)
+
+    serve({ ...readiness, no_description: { ...readiness.no_description, count: 1 } })
+    view.rerender(<IntegrationReadiness projectId={PROJECT_ID} integration={{ ...pms, last_synced_at: '2026-11-25T09:30:00.000000Z' }} />)
+    await screen.findByText(/1 no description/)
+    expect(changes()).toHaveLength(1)
+    expect(changes()[0][0]).toBe(screen.getByRole('list', { name: 'What the last production push is missing' }))
+    expect(changes()[0][2]).toEqual({ dir: 'up' })
+
+    serve({ ...readiness, no_description: { ...readiness.no_description, count: 5 } })
+    view.rerender(<IntegrationReadiness projectId={PROJECT_ID} integration={{ ...pms, last_synced_at: '2026-11-26T09:30:00.000000Z' }} />)
+    await screen.findByText(/5 no description/)
+    expect(changes()).toHaveLength(2)
+    expect(changes()[1][2]).toEqual({ dir: 'down' })
   })
 
   it('shows one count per gap and hides a gap with nothing missing', async () => {

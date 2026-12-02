@@ -42,3 +42,22 @@ export function isFirstSignInOfSession(): boolean {
     return false
   }
 }
+
+const WELCOMED_KEY = 'postboy.welcomed'
+
+/**
+ * True the first time it is asked in this browser, false ever after (the flag lives in
+ * localStorage, so signing out, another account or a closed tab do not bring it back). It is
+ * set when asked, whether or not an effect then plays, so turning the anime effects on a month
+ * later does not welcome a veteran. Storage that throws (private mode) counts as "already
+ * welcomed" so the welcome never repeats.
+ */
+export function isFirstVisitOfBrowser(): boolean {
+  try {
+    if (window.localStorage.getItem(WELCOMED_KEY) !== null) return false
+    window.localStorage.setItem(WELCOMED_KEY, '1')
+    return true
+  } catch {
+    return false
+  }
+}

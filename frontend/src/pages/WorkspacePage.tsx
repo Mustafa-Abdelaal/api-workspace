@@ -63,6 +63,8 @@ import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { useDoubleShift } from '@/hooks/useDoubleShift'
 import { isEditableTarget } from '@/lib/isEditableTarget'
 import { isMacPlatform } from '@/lib/platform'
+import { playEffect } from '@/lib/sakuga'
+import { isFirstVisitOfBrowser } from '@/lib/sakuga/playChrome'
 import { VariableOverrideProjectContext } from '@/features/request/components/variableOverrideProject'
 
 // Loaded on first use (UX-perf-no-route-splitting): none of these is on the first screen —
@@ -134,9 +136,19 @@ function EmptyState({
   projects: Project[] | undefined
   onOpenRecent: (recent: RecentEndpoint) => void
 }) {
+  // empty-appear plays once when the empty state shows up (it only mounts while no tab is open, so opening a
+  // tab and closing the last one is a fresh appearance, and a re-render or another tab never replays it).
+  const rootRef = useRef<HTMLDivElement>(null)
+  const played = useRef(false)
+  useEffect(() => {
+    if (played.current) return
+    played.current = true
+    void playEffect(rootRef.current, 'empty-appear')
+  }, [])
+
   if (!hasProject && hasAnyProjects) {
     return (
-      <div className="relative flex flex-col items-center justify-center gap-3 h-full px-8 overflow-hidden">
+      <div ref={rootRef} className="relative flex flex-col items-center justify-center gap-3 h-full px-8 overflow-hidden">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
@@ -205,7 +217,7 @@ function EmptyState({
 
   if (hasProject) {
     return (
-      <div className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
+      <div ref={rootRef} className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
         <div
           aria-hidden
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
@@ -270,7 +282,7 @@ function EmptyState({
   }
 
   return (
-    <div className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
+    <div ref={rootRef} className="relative flex flex-col items-center justify-center gap-6 h-full px-8 overflow-hidden">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_8%),transparent_55%)] dark:bg-[radial-gradient(circle_at_50%_35%,oklch(0.55_0.05_247_/_12%),transparent_55%)]"
@@ -427,6 +439,7 @@ export function WorkspacePage() {
   const setProjectSettingsSubTab = useUIStore((s) => s.setProjectSettingsSubTab)
   const dragStartRef = useRef<{ startX: number; startWidth: number } | null>(null)
   const sidebarDrawerRef = useRef<HTMLElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
 
   // Closing the drawer drops a pending New project request too: the panel that would clear it
   // is unmounted while the drawer is closed, so a leftover flag would make the next request a
@@ -608,7 +621,12 @@ export function WorkspacePage() {
     if (selectedProjectId !== null || !projects) return
     const own = projects.filter((p) => !p.is_official)
     const only = own.length === 1 ? own[0] : projects.length === 1 ? projects[0] : null
-    if (only) setSelectedProject(only.id)
+    if (only) {
+      setSelectedProject(only.id)
+      // The welcome plays once per browser, on the first time this auto-open happens.
+      const main = mainRef.current
+      if (main && isFirstVisitOfBrowser()) void playEffect(main, 'first-welcome')
+    }
   }, [selectedProjectId, projects, setSelectedProject])
 
   // Deep link: ?p=<projectId>&e=<endpointId> (endpoint tab) or ?p=<projectId>&s=<subTab>
@@ -1231,7 +1249,7 @@ export function WorkspacePage() {
         )}
 
         {/* Main content area */}
-        <main tabIndex={-1} data-focus-area="main" className="flex-1 min-w-0 flex overflow-hidden outline-none">
+        <main ref={mainRef} tabIndex={-1} data-focus-area="main" className="flex-1 min-w-0 flex overflow-hidden outline-none">
           {/* Center column */}
           <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {/* Stays mounted (its shortcuts and scroll position) while the response is full screen. */}

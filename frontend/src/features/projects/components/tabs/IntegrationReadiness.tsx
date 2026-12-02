@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TriangleAlert } from 'lucide-react'
 import { MethodBadge } from '@/components/MethodBadge'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useIntegrationReadiness } from '@/features/projects/queries/useIntegrationReadiness'
 import { useUIStore } from '@/lib/store'
+import { playEffect } from '@/lib/sakuga'
 import type { IntegrationReadiness as Readiness, ReadinessGap } from '@/types/integrationReadiness'
 import type { ProjectIntegration } from '@/types/project'
 
@@ -92,6 +93,22 @@ interface IntegrationReadinessProps {
 export function IntegrationReadiness({ projectId, integration }: IntegrationReadinessProps) {
   const { data, isError } = useIntegrationReadiness(projectId, integration.id, integration.last_synced_at)
 
+  // readiness-change: the gap total moved between two reports of this integration (a new push). A new push is a new
+  // query, so `data` is undefined for a moment: that, an error and "no push yet" leave the baseline where it was, and
+  // the first report only records it, so a mount, a reload or another integration plays nothing.
+  const listRef = useRef<HTMLUListElement>(null)
+  const lastTotal = useRef<{ integrationId: string; total: number } | null>(null)
+  const total =
+    data && data.synced_at !== null ? data.no_description.count + data.no_example.count + data.no_response_shape.count : null
+  useEffect(() => {
+    if (total === null) return
+    const before = lastTotal.current
+    lastTotal.current = { integrationId: integration.id, total }
+    if (before === null || before.integrationId !== integration.id || before.total === total) return
+    // Fewer gaps is readier: up. The list is gone when the last gap closes, so that moment plays nothing.
+    void playEffect(listRef.current, 'readiness-change', { dir: total < before.total ? 'up' : 'down' })
+  }, [integration.id, total])
+
   if (isError) {
     return (
       <p
@@ -110,6 +127,7 @@ export function IntegrationReadiness({ projectId, integration }: IntegrationRead
 
   return (
     <ul
+      ref={listRef}
       aria-label={`What the last ${readiness.environment ?? 'Manual'} push is missing`}
       className="flex flex-wrap gap-x-3 gap-y-0.5"
     >

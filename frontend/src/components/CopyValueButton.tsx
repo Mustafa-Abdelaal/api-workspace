@@ -22,8 +22,11 @@ export function CopyValueButton({ value, className, label = 'header value', icon
   const [copied, setCopied] = useState(false)
   const revertTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // The anime copy pop lands on the copy button, also for a copy picked from its menu (the item is gone by then).
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
   async function handleCopy(text: string) {
-    if (!(await copyToClipboard(text))) return
+    if (!(await copyToClipboard(text, buttonRef.current))) return
     setCopied(true)
     if (revertTimerRef.current) clearTimeout(revertTimerRef.current)
     revertTimerRef.current = setTimeout(() => setCopied(false), 1200)
@@ -34,6 +37,7 @@ export function CopyValueButton({ value, className, label = 'header value', icon
 
   const button = (
     <button
+      ref={buttonRef}
       type="button"
       className={cn(
         'shrink-0 w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-muted-foreground hover:text-foreground transition-colors rounded-sm',

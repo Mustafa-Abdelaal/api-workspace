@@ -20,6 +20,7 @@ import { useScenarioRunList } from '@/features/scenarios/queries/useScenarioRunL
 import { useUIStore } from '@/lib/store'
 import { SCENARIO_SUITE_TEMPLATES, isUntouchedNewSuite, type ScenarioSuiteTemplateKey } from '@/lib/stepDraft'
 import type { ScenarioSuite } from '@/types/scenario'
+import { playUndo } from '@/lib/sakuga/playUndo'
 
 interface ScenarioSuitePanelProps {
   projectId: string
@@ -121,7 +122,13 @@ export function ScenarioSuitePanel({ projectId }: ScenarioSuitePanelProps) {
       onSuccess: () => {
         if (!suite) return
         toast.success(`Deleted "${suite.name}"`, {
-          action: { label: 'Undo', onClick: () => restoreSuite.mutate(id) },
+          action: {
+            label: 'Undo',
+            onClick: (event) => {
+              playUndo(event)
+              restoreSuite.mutate(id)
+            },
+          },
         })
       },
       onSettled: () => setDeletingId(null),

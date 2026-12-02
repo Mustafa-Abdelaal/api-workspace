@@ -83,6 +83,18 @@ describe('FolderTreePanel anime effects', () => {
     expect(calls('row-pickup')[0][0]).toBe(treeRow(loose.id))
   })
 
+  it('sync-push plays when a refetch brings a synced endpoint the client had not seen, not on the first load', async () => {
+    const { queryClient } = renderPanel()
+    await screen.findByText('Loose request')
+    expect(calls('sync-push')).toHaveLength(0)
+    const pushed: Endpoint = { ...loose, id: '01JRTEST000000ENDPSAKU003', order: 2, name: 'Pushed request', source: {} as NonNullable<Endpoint['source']> }
+    server.use(http.get(`${API}/projects/${PROJECT_ID}/endpoints`, () => HttpResponse.json({ data: [loose, sibling, pushed] })))
+    await act(() => queryClient.invalidateQueries())
+    await screen.findByText('Pushed request')
+    await waitFor(() => expect(calls('sync-push')).toHaveLength(1))
+    expect(calls('sync-push')[0][2]).toEqual({ rows: [treeRow(pushed.id)] })
+  })
+
   it('row-drop plays on the row it was dropped on, once the move was sent', async () => {
     renderPanel()
     await screen.findByText('Loose request')

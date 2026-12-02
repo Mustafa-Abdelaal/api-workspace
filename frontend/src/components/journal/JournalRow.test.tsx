@@ -8,6 +8,12 @@ import { useAuthStore } from '@/lib/authStore'
 import { mockUser } from '@/test/handlers'
 import { useJournalStore, resetJournalStore } from '@/stores/journalStore'
 import { RequestJournal } from './RequestJournal'
+import { playEffect } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sakuga')>()),
+  playEffect: vi.fn(() => Promise.resolve()),
+}))
 
 const API = 'http://localhost:8000/api'
 const ENDPOINT_ID = '01JRTEST000000ENDP0000001'
@@ -155,6 +161,7 @@ describe('JournalRow — Save as Example', () => {
     await user.click(screen.getByTitle('Copy response body'))
 
     expect(writeText).toHaveBeenCalledWith('{"token":"abc"}')
+    expect(playEffect).toHaveBeenCalledWith(screen.getByTitle('Copy response body'), 'copy-pop')
 
     writeText.mockRestore()
   })

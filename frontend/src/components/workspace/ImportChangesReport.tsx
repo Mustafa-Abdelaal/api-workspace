@@ -77,8 +77,8 @@ export function ImportChangesReport({ heading, collectionName, changes, folders 
   const groups = groupImportChanges(changes, folders)
   if (groups.length === 0) return null
 
-  async function handleCopy() {
-    if (!(await copyToClipboard(formatImportChanges(`${heading} — ${collectionName}`, groups)))) return
+  async function handleCopy(anchor: Element) {
+    if (!(await copyToClipboard(formatImportChanges(`${heading} — ${collectionName}`, groups), anchor))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -90,7 +90,7 @@ export function ImportChangesReport({ heading, collectionName, changes, folders 
           <AlertTriangle size={12} className="shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           {heading}
         </h3>
-        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" onClick={() => void handleCopy()}>
+        <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-xs" onClick={(e) => void handleCopy(e.currentTarget)}>
           {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
           {copied ? 'Copied' : 'Copy list'}
         </Button>

@@ -10,6 +10,7 @@ import {
   DialogDescription,
 } from '@/components/ui/dialog'
 import { describeSkippedFiles, isJsonFileName } from '@/lib/importFileErrors'
+import { playEffect } from '@/lib/sakuga'
 
 interface ImportEntrypointDialogProps {
   open: boolean
@@ -68,7 +69,10 @@ export function ImportEntrypointDialog({ open, onOpenChange, onFileSelected }: I
     e.preventDefault()
     e.stopPropagation()
     setDragging(false)
-    acceptFiles(Array.from(e.dataTransfer.files))
+    const dropped = Array.from(e.dataTransfer.files)
+    // The zone takes the file in: only a drop it accepts, not one that names the files it left out.
+    if (dropped.some((f) => isJsonFileName(f.name))) void playEffect(e.currentTarget, 'file-drop')
+    acceptFiles(dropped)
   }
 
   return (

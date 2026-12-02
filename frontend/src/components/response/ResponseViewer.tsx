@@ -2,7 +2,7 @@ import { useUIStore } from '@/lib/store'
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Check, Copy, Download, FoldVertical, History, KeyRound, Search, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { useExecutionStore } from '@/stores/executionStore'
+import { announcedEmptyTabs, useExecutionStore } from '@/stores/executionStore'
 import { useDriftValidation } from '@/hooks/useDriftValidation'
 import { useFieldListForResource } from '@/features/fields/queries/useFieldList'
 import { useGoverningEnvironment } from '@/hooks/useGoverningEnvironment'
@@ -127,8 +127,8 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const [expandToken, setExpandToken] = useState<number | undefined>(undefined)
   const [expandTarget, setExpandTarget] = useState(true)
 
-  async function handleCopy(body: string) {
-    if (!(await copyToClipboard(body))) return
+  async function handleCopy(body: string, anchor: Element) {
+    if (!(await copyToClipboard(body, anchor))) return
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
@@ -208,6 +208,20 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       void playEffect(statusRef.current, 'response-slam', { status: response.status, panel: panelRef.current })
     }
   }, [tabId, executionStatus, response, tabExecution?.response, showRecorded, stopped, connectFailed])
+
+  // empty-appear: once per appearance of the empty panel in a tab. Not on a re-render, a tab switch back to a tab that
+  // already showed it, or a remount of the viewer (the Run / Contract switch): the tab stays in `announcedEmptyTabs` until it
+  // shows something else (a Send, a response, an error). A stopped Send returns to the empty panel but is not a fresh one.
+  const showsEmpty = !response && !errorMessage && executionStatus !== 'loading' && !stopped && !showRecorded
+  useEffect(() => {
+    if (!showsEmpty) {
+      announcedEmptyTabs.delete(tabId)
+      return
+    }
+    if (announcedEmptyTabs.has(tabId)) return
+    announcedEmptyTabs.add(tabId)
+    void playEffect(panelRef.current, 'empty-appear')
+  }, [tabId, showsEmpty])
 
   // Now | Recorded switch: only for a History tab that has sent again (canCompare). Which side is
   // shown is `showsRecorded` on the tab's execution record, toggled by setShowsRecorded.
@@ -563,7 +577,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           )}
           <button
             className="w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-sm"
-            onClick={() => handleCopy(response.body)}
+            onClick={(e) => handleCopy(response.body, e.currentTarget)}
             aria-label="Copy response body"
             title="Copy response body"
           >

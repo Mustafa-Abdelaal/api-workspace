@@ -1,4 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { playEffect } from '@/lib/sakuga'
+
+vi.mock('@/lib/sakuga', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/sakuga')>()),
+  playEffect: vi.fn(() => Promise.resolve()),
+}))
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -439,6 +445,7 @@ describe('ignore duplicate endpoints', () => {
 
     expect(screen.getByRole('checkbox', { name: /ignore duplicate endpoints/i })).toBeChecked()
     expect(screen.getByText(/duplicates are left as they are/i)).toBeInTheDocument()
+    vi.mocked(playEffect).mockClear()
     await user.click(screen.getByRole('button', { name: IMPORT_BUTTON }))
 
     await waitFor(() =>
@@ -452,6 +459,7 @@ describe('ignore duplicate endpoints', () => {
     await waitFor(() => expect(screen.getByText('Import complete')).toBeInTheDocument())
     expect(screen.getByText('Duplicates skipped')).toBeInTheDocument()
     expect(screen.getByText('7')).toBeInTheDocument()
+    await waitFor(() => expect(vi.mocked(playEffect).mock.calls.filter((call) => call[1] === 'import-done')).toHaveLength(1))
   })
 
   it('does not apply the option after switching back to a new project', async () => {

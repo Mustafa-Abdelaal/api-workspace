@@ -1,4 +1,7 @@
 import { beforeEach, describe, it, expect, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { act, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -288,7 +291,9 @@ describe('ScenarioSuitePanel', () => {
     const call = toastSuccessSpy.mock.calls.find(([msg]) => msg === `Deleted "${mockScenarioSuites[0].name}"`)
     const [, options] = call as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
 
     await waitFor(() => expect(restoredIds).toEqual([mockScenarioSuites[0].id]))
     expect(createCalls).toBe(0)

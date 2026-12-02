@@ -12,6 +12,7 @@ import { defaultForm, useFieldColumnStyle, type FieldForm } from './fieldFormUti
 import { useFocusOnClose } from '@/hooks/useFocusOnClose'
 import type { FieldSide } from './FieldFlags'
 import type { Field, CreateFieldPayload, UpdateFieldPayload } from '@/types/field'
+import { playUndo } from '@/lib/sakuga/playUndo'
 
 interface PendingRow {
   id: string
@@ -129,7 +130,8 @@ export function FieldTable({
       toast.success(`Deleted field "${field.name}"`, {
         action: {
           label: 'Undo',
-          onClick: () =>
+          onClick: (event) => {
+            playUndo(event)
             onCreateBatch([{
               name: field.name,
               type: field.type,
@@ -140,7 +142,8 @@ export function FieldTable({
               description: field.description,
               enum_values: field.enum_values,
               resource_id: field.resource_id,
-            }]),
+            }])
+          },
         },
       })
     })

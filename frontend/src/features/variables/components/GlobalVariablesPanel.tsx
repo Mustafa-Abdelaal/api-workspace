@@ -61,6 +61,7 @@ import {
 } from '@/features/variables/queries/usePersonalVariables'
 import { handleTablistKeyDown } from '@/lib/tablistKeys'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { playUndo } from '@/lib/sakuga/playUndo'
 
 type PanelTab = 'global' | 'project'
 
@@ -807,7 +808,13 @@ function ProjectVariablesSection({
                   remove.mutate(v.id, {
                     onSuccess: () => {
                       toast.success(`Removed "${v.key}"`, {
-                        action: { label: 'Undo', onClick: () => create.mutate(restore, { onError: (error) => { toastApiError(error) } }) },
+                        action: {
+                          label: 'Undo',
+                          onClick: (event) => {
+                            playUndo(event)
+                            create.mutate(restore, { onError: (error) => { toastApiError(error) } })
+                          },
+                        },
                       })
                     },
                     onError: (error) => { toastApiError(error) },

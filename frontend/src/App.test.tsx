@@ -62,7 +62,9 @@ describe('App toast effect wiring', () => {
       toast('Landing')
     })
     await screen.findByText('Landing')
-    await waitFor(() => expect(playEffect).toHaveBeenCalledTimes(1))
+    // The workspace behind the toast plays its own effects (its empty state), so only the toast calls count.
+    const toastCalls = () => vi.mocked(playEffect).mock.calls.filter((call) => call[1] === 'toast')
+    await waitFor(() => expect(toastCalls()).toHaveLength(1))
 
     const li = document.querySelector('[data-sonner-toast]')
     expect(li).toHaveTextContent('Landing')

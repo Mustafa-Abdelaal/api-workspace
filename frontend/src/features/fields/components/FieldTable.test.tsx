@@ -1,4 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
+import { playUndo } from '@/lib/sakuga/playUndo'
+
+vi.mock('@/lib/sakuga/playUndo', () => ({ playUndo: vi.fn() }))
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
@@ -322,7 +325,9 @@ describe('FieldTable', () => {
     )
     const [, options] = toastSuccessSpy.mock.calls[0] as Parameters<typeof toast.success>
     const action = options?.action as unknown as { onClick: (e: unknown) => void }
-    action.onClick(undefined)
+    const pressed = { currentTarget: document.createElement('button') }
+    action.onClick(pressed)
+    expect(playUndo).toHaveBeenCalledWith(pressed)
     expect(onCreateBatch).toHaveBeenCalledWith([expect.objectContaining({ name: 'email', type: 'string', description: 'format: email' })])
     toastSuccessSpy.mockRestore()
   })

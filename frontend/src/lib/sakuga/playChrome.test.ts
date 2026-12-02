@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { playEffect } from '@/lib/sakuga'
-import { ACCOUNT_MENU_POPUP, isFirstSignInOfSession, playMenuToggle } from './playChrome'
+import { ACCOUNT_MENU_POPUP, isFirstSignInOfSession, isFirstVisitOfBrowser, playMenuToggle } from './playChrome'
 
 vi.mock('@/lib/sakuga', () => ({ playEffect: vi.fn(() => Promise.resolve()), stopEffects: vi.fn() }))
 
@@ -16,6 +16,33 @@ describe('isFirstSignInOfSession', () => {
       throw new Error('denied')
     })
     expect(isFirstSignInOfSession()).toBe(false)
+    spy.mockRestore()
+  })
+})
+
+describe('isFirstVisitOfBrowser', () => {
+  beforeEach(() => window.localStorage.removeItem('postboy.welcomed'))
+  afterEach(() => window.localStorage.removeItem('postboy.welcomed'))
+
+  it('is true once per browser, then false', () => {
+    expect(isFirstVisitOfBrowser()).toBe(true)
+    expect(isFirstVisitOfBrowser()).toBe(false)
+    expect(isFirstVisitOfBrowser()).toBe(false)
+  })
+
+  it('is false when storage throws, so the welcome never repeats', () => {
+    const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    expect(isFirstVisitOfBrowser()).toBe(false)
+    spy.mockRestore()
+  })
+
+  it('is false when the flag cannot be written, too', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full')
+    })
+    expect(isFirstVisitOfBrowser()).toBe(false)
     spy.mockRestore()
   })
 })
