@@ -1,14 +1,16 @@
 # File: pipeline-templates/php-setup.yml
 # Steps every backend job starts with: the PHP image (built from docker/php/Dockerfile,
-# cached as a tarball keyed on that Dockerfile), Composer dependencies (vendor/ cached
+# cached as a tarball keyed on that Dockerfile and uploads.ini), Composer dependencies (vendor/ cached
 # on composer.lock; the image's Composer keeps its package store in /root/.cache/composer),
 # and backend/.env with an app key. backend/ is mounted at /var/www/html, the same path
-# docker-compose.yml uses locally.
+# docker-compose.yml uses locally. The image builds from the repo root, as
+# docker-compose.yml does, because the Dockerfile copies docker/php/uploads.ini by its
+# repo path.
 steps:
   - task: Cache@2
     displayName: 'Cache PHP build image'
     inputs:
-      key: 'docker | "$(Agent.OS)" | docker/php/Dockerfile'
+      key: 'docker | "$(Agent.OS)" | docker/php/Dockerfile | docker/php/uploads.ini'
       path: $(Pipeline.Workspace)/docker-cache/php
       cacheHitVar: DOCKER_IMAGE_CACHE_HIT
 
@@ -18,7 +20,7 @@ steps:
 
   - script: |
       set -e
-      docker build -t $(PHP_IMAGE) docker/php
+      docker build -t $(PHP_IMAGE) -f docker/php/Dockerfile .
       mkdir -p $(Pipeline.Workspace)/docker-cache/php
       docker save $(PHP_IMAGE) -o $(Pipeline.Workspace)/docker-cache/php/image.tar
     displayName: 'Build and cache PHP image'
