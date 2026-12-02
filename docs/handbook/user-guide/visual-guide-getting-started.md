@@ -215,7 +215,7 @@ provisioning step.
 
 ## 5. Signing out
 
-**Log out** lives in the account menu: click your avatar in the top-right corner of the workspace header (the menu's first line is your email, and it also holds Profile, Refresh all data, Toggle theme, Anime effects, Preview tabs, Keyboard shortcuts and Coming from Postman). The screenshot below predates the menu and shows the old side-by-side email and button:
+**Log out** lives in the account menu: click your avatar in the top-right corner of the workspace header (the menu's first line is your email, and it also holds Profile, Refresh all data, Toggle theme, Anime effects (five levels), Anime sound, Preview tabs, Keyboard shortcuts and Coming from Postman). The screenshot below predates the menu and shows the old side-by-side email and button:
 
 ![Close-up of the top bar's user area, showing an email address and a Log out button](images/getting-started/21-topbar-logout-button.png)
 

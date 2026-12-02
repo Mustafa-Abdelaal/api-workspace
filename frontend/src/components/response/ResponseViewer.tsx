@@ -1,5 +1,5 @@
 import { useUIStore } from '@/lib/store'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Check, Copy, Download, FoldVertical, History, KeyRound, Search, SendHorizonal, ShieldCheck, ShieldOff, Square, UnfoldVertical } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useExecutionStore } from '@/stores/executionStore'
@@ -26,6 +26,7 @@ import { redactSharedRequest } from '@/lib/headerDedupe'
 import { MIN_MASKED_VALUE_LENGTH, maskUrl } from '@/lib/scenarioRunRedaction'
 import { useSecretKeyTest } from '@/hooks/useSecretKeyTest'
 import { copyToClipboard } from '@/lib/clipboard'
+import { playEffect } from '@/lib/sakuga'
 
 type ViewTab = 'body' | 'headers' | 'cookies' | 'validation'
 
@@ -181,6 +182,33 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   // The user stopped the last Send: the tab shows what it showed before it, under a neutral note.
   const stopped = showRecorded ? false : (tabExecution?.stopped === true)
 
+  // The anime effects: they play over the response panel (whichever branch below is showing) and on its status line.
+  const panelRef = useRef<HTMLDivElement>(null)
+  const statusRef = useRef<HTMLSpanElement>(null)
+  const executionStatus = tabExecution?.status
+  const connectFailed = errorMessage === BROWSER_CONNECT_FAILED_MESSAGE
+  // What the previous render showed. A tab's first render only records it, so a tab opened with an old response
+  // plays nothing; a response is announced once, keyed by its identity, not by every render.
+  const seen = useRef<{ tabId: string; status: typeof executionStatus; response: object | null }>({
+    tabId,
+    status: executionStatus,
+    response: tabExecution?.response ?? null,
+  })
+  useEffect(() => {
+    const before = seen.current
+    // The live response only: the Recorded side of a History tab must not replay the slam when toggled back.
+    seen.current = { tabId, status: executionStatus, response: tabExecution?.response ?? null }
+    if (before.tabId !== tabId || showRecorded) return
+    if (executionStatus === 'loading' && before.status !== 'loading') void playEffect(panelRef.current, 'skeleton-in')
+    // A fresh connection failure (a Send that just ended with no answer), not a tab that already showed one or a Stop.
+    if (before.status === 'loading' && connectFailed && !stopped) void playEffect(panelRef.current, 'response-glitch')
+    if (!response || response.saved || stopped || response === before.response) return
+    if (before.status === 'loading') void playEffect(panelRef.current, 'load-done')
+    if (statusRef.current) {
+      void playEffect(statusRef.current, 'response-slam', { status: response.status, panel: panelRef.current })
+    }
+  }, [tabId, executionStatus, response, tabExecution?.response, showRecorded, stopped, connectFailed])
+
   // Now | Recorded switch: only for a History tab that has sent again (canCompare). Which side is
   // shown is `showsRecorded` on the tab's execution record, toggled by setShowsRecorded.
   const compareSwitch = canCompare ? (
@@ -263,7 +291,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       <>
         {liveRegion}
         {actionsOnlyRow}
-        <div className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
+        <div ref={panelRef} className="flex flex-col items-center justify-center py-8 gap-2 text-xs">
           {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           {stopped && stoppedNote('result')}
           {tabExecution?.errorAfterSend && calledUrlRow && <div className="flex max-w-full px-4">{calledUrlRow}</div>}
@@ -291,7 +319,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
       <>
         {liveRegion}
         {actionsOnlyRow}
-        <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
+        <div ref={panelRef} className="flex flex-col items-center justify-center gap-3 py-16 text-center">
           {compareSwitch && <div className="flex justify-center pt-2">{compareSwitch}</div>}
           <div className="relative flex items-center justify-center w-11 h-11 rounded-full border border-border bg-muted/40 dark:shadow-[0_0_16px_-4px_rgba(99,230,255,0.4)]">
             <SendHorizonal size={16} strokeWidth={1.75} className="text-muted-foreground" />
@@ -320,6 +348,14 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
   const viewTab: ViewTab =
     showRecorded && selectedTab === 'validation' ? 'body' : selectedTab === 'cookies' && cookies.length === 0 ? 'body' : selectedTab
   const hasResource = !!resourceId
+  // A view tab click plays the swipe from the tab that was showing to the new one.
+  const selectViewTab = (next: ViewTab, event: MouseEvent<HTMLElement>) => {
+    if (next !== viewTab) {
+      const from = event.currentTarget.parentElement?.querySelector('[role="tab"][aria-selected="true"]') ?? null
+      void playEffect(event.currentTarget, 'subtab-switch', { from })
+    }
+    setViewTab(next)
+  }
   const showTreeControls = viewTab === 'body' && bodyMode === 'pretty' && bodyHasJsonTree
   const showSearch = viewTab === 'body' && !!responseBody && (bodyMode === 'raw' || bodyHasJsonTree)
 
@@ -327,6 +363,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
     <>
       {liveRegion}
       <div
+        ref={panelRef}
         className="@container flex flex-col gap-2 p-2 flex-1 min-h-0"
         onKeyDown={(e) => {
           // Ctrl/Cmd+F opens the body search only while focus is inside the response, so the browser's own find
@@ -347,7 +384,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <button
             role="tab"
             aria-selected={viewTab === 'body'}
-            onClick={() => setViewTab('body')}
+            onClick={(event) => selectViewTab('body', event)}
             className={cn(
               'px-3 text-xs font-medium border-b-2 transition-colors',
               viewTab === 'body'
@@ -360,7 +397,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
           <button
             role="tab"
             aria-selected={viewTab === 'headers'}
-            onClick={() => setViewTab('headers')}
+            onClick={(event) => selectViewTab('headers', event)}
             className={cn(
               'px-3 text-xs font-medium border-b-2 transition-colors',
               viewTab === 'headers'
@@ -374,7 +411,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             <button
               role="tab"
               aria-selected={viewTab === 'cookies'}
-              onClick={() => setViewTab('cookies')}
+              onClick={(event) => selectViewTab('cookies', event)}
               className={cn(
                 'px-3 text-xs font-medium border-b-2 transition-colors',
                 viewTab === 'cookies'
@@ -389,7 +426,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
             <button
               role="tab"
               aria-selected={viewTab === 'validation'}
-              onClick={() => setViewTab('validation')}
+              onClick={(event) => selectViewTab('validation', event)}
               className={cn(
                 'px-3 text-xs font-medium border-b-2 transition-colors flex items-center gap-1',
                 viewTab === 'validation'
@@ -417,6 +454,7 @@ export function ResponseViewer({ tabId, endpoint = null, projectId = null, onNav
 
         <div className="flex items-center gap-2 px-3 min-w-0 flex-1 overflow-hidden text-xs">
           <span
+            ref={statusRef}
             className={cn(
               // whitespace-nowrap: a long/unusual server-supplied statusText wrapping to a
               // second line would clash with the chamfer clip-path below (only cuts the

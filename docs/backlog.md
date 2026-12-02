@@ -1597,6 +1597,18 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Problem:** the top-bar login menu now says **All endpoints** for the stock default area, but Settings → Auth and the "Inherits …" label still say *Everything else*.
 **Recommended shape:** change only the label shown on those screens, never the stored name.
 
+## Proposed 2026-12-02: follow-ups from SAKUGA-FX-2 slice 2 (not promoted)
+
+### SAKUGA-FX-2-slider Add a shadcn Slider component before the Tune it panel needs it
+**Status:** Proposed 2026-12-02. **Found:** while building the Profile page's Volume control in `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
+**Problem:** the app has no shared Slider component, and the Tune it panel (slice 3) needs about 65 strength sliders (0 to 150 %, step 5), so each would be a bare range input styled by hand.
+**Recommended shape:** add the shadcn Slider (Base UI) to `components/ui/`, use it for Volume on Profile and for the Tune it strength rows, labelled per row.
+
+### SAKUGA-FX-2-level-preview Preview the chosen level when it changes between two non-Off levels
+**Status:** Proposed 2026-12-02. **Found:** by the review of `SAKUGA-FX-2` slice 2. **Level:** P3 (polish). **Size:** S.
+**Problem:** the power-up plays only when effects turn on from Off, so moving from Subtle to Bold or Go crazy shows nothing, and the user cannot tell what the new level looks like until they send something.
+**Recommended shape:** replay the power-up (a short preview of the new level) when the level changes between two non-Off levels, through the same hook, quietly under reduced motion.
+
 ## Proposed 2026-11-30: found by the Opus reviews of the 2026-11-29 night run (not promoted)
 
 ### UX-login-rename-box-shown-name Open the default area's rename box with the name it shows

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { boostActions, boostParticles, resetBoost } from './boost'
-import { EFFECTS, type EffectKind, type Level } from './registry'
+import { EFFECTS, boostOf, type EffectKind, type Level } from './registry'
 import type { Shape, World } from './kinds'
 
 const NINE: EffectKind[] = [
@@ -132,13 +132,27 @@ describe('boost data and shapes', () => {
   })
 
   it('every effect boost level names a real level and each title has two parts', () => {
-    for (const spec of Object.values(EFFECTS)) {
-      for (const [key, value] of Object.entries(spec.boost)) {
-        if (['ring', 'frame', 'brackets', 'speed', 'flash', 'splash', 'impact', 'chroma', 'shake', 'letter'].includes(key)) {
-          expect(['bold', 'crazy', 'anime']).toContain(value)
+    for (const kind of Object.keys(EFFECTS) as EffectKind[]) {
+      // A boost that depends on the moment (response-slam's status) is read at each status class.
+      for (const status of [200, 301, 404, 500]) {
+        const boost = boostOf(kind, { status })
+        for (const [key, value] of Object.entries(boost)) {
+          if (value !== undefined && ['ring', 'frame', 'brackets', 'speed', 'flash', 'splash', 'impact', 'chroma', 'shake', 'letter'].includes(key)) {
+            expect(['bold', 'crazy', 'anime']).toContain(value)
+          }
         }
+        if (boost.title) expect(boost.title).toHaveLength(2)
       }
-      if (spec.boost.title) expect(spec.boost.title).toHaveLength(2)
     }
+  })
+
+  it('response-slam weights its extras and colour by the status', () => {
+    expect(boostOf('response-slam', { status: 200 }).colour).toBeUndefined()
+    expect(boostOf('response-slam', { status: 301 }).colour).toBe('#3b82f6')
+    expect(boostOf('response-slam', { status: 404 })).toMatchObject({ colour: '#eab308', shake: 'bold', text: '404' })
+    expect(boostOf('response-slam', { status: 404 }).impact).toBeUndefined()
+    expect(boostOf('response-slam', { status: 500 })).toMatchObject({ danger: true, shake: 'bold', impact: 'crazy', chroma: 'crazy' })
+    expect(boostActions('response-slam', 'wanderer', 'crazy', 1, { status: 200 }).shakeAmp).toBeUndefined()
+    expect(boostActions('response-slam', 'wanderer', 'crazy', 1, { status: 500 }).shakeAmp).toBe(12)
   })
 })

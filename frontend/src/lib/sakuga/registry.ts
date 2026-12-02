@@ -6,6 +6,7 @@
  * only when something plays.
  */
 
+import type { PopKind } from './engine'
 import type { AnimeLevel } from './setting'
 
 /** An effect level that draws something (`off` draws nothing). */
@@ -34,6 +35,10 @@ export interface EffectOptions {
   open?: boolean
   /** sign-in: the title card only on the first sign-in of the session. */
   first?: boolean
+  /** response-slam: the response panel, shaken when the status is 4xx or 5xx. */
+  panel?: Element | null
+  /** scroll-bump: which end of the scrolling area was hit. */
+  edge?: 'top' | 'bottom'
 }
 
 /** What `playEffect` accepts beyond `EffectOptions`. */
@@ -71,6 +76,8 @@ export interface BoostSpec {
   text?: string
   /** The extras take the danger red instead of the accent. */
   danger?: boolean
+  /** The extras take this colour (the response status colour) instead of the accent. */
+  colour?: string
   /** Full-frame art and long sweeps (Anime opening only). */
   art?: boolean
   sweep?: boolean
@@ -96,7 +103,29 @@ export interface EffectSpec {
   minGap?: number
   /** Shake the target element (send-fail, run-fail). */
   shakeTarget?: boolean
-  boost: BoostSpec
+  /** One DOM class on the target (transform and opacity only, so it never hides text). */
+  pop?: PopKind
+  /** The per-level extras; a function when they depend on the moment (the response status). */
+  boost: BoostSpec | ((options: EffectOptions) => BoostSpec)
+}
+
+/** The response status colour of `response-slam`: 2xx accent, 3xx blue, 4xx yellow, 5xx danger (docs/rules/postman-ui.md). */
+function slamBoost({ status = 200 }: EffectOptions): BoostSpec {
+  const heavy = status >= 400
+  const failed = status >= 500
+  return {
+    colour: failed ? undefined : status >= 400 ? '#eab308' : status >= 300 ? '#3b82f6' : undefined,
+    danger: failed,
+    brackets: 'crazy',
+    speed: heavy ? 'bold' : 'crazy',
+    letter: 'crazy',
+    text: String(status),
+    shake: heavy ? 'bold' : undefined,
+    shakeK: failed ? 1 : 0.6,
+    splash: failed ? 'crazy' : undefined,
+    impact: failed ? 'crazy' : undefined,
+    chroma: failed ? 'crazy' : undefined,
+  }
 }
 
 function row(
@@ -165,11 +194,23 @@ export const EFFECTS = {
   'endpoint-select': row('bold', 'often', true, false),
   'tree-hover': row('bold', 'constant', false, true, { minGap: 140 }),
   'method-change': row('bold', 'often', true, false),
-  'subtab-switch': row('bold', 'often', true, false),
-  'send-hover': row('bold', 'often', false, false),
-  'send-press': row('bold', 'often', true, false),
-  'response-slam': row('bold', 'often', true, false),
-  'response-glitch': row('bold', 'rare', true, true),
+  'subtab-switch': row('bold', 'often', true, false, {
+    minGap: 60,
+    boost: { ring: 'crazy', ringGrow: 20, frame: 'crazy' },
+  }),
+  'send-hover': row('bold', 'often', false, false, {
+    minGap: 700,
+    boost: { brackets: 'bold', ring: 'crazy', ringGrow: 24 },
+  }),
+  'send-press': row('bold', 'often', true, false, {
+    pop: 'squash',
+    boost: { frame: 'bold', speed: 'crazy', speedR: 80 },
+  }),
+  'response-slam': row('bold', 'often', true, false, { boost: slamBoost }),
+  'response-glitch': row('bold', 'rare', true, true, {
+    shakeTarget: true,
+    boost: { danger: true, chroma: 'bold', shake: 'crazy', shakeK: 0.5, text: 'ザザッ!', letter: 'crazy' },
+  }),
   'copy-pop': row('bold', 'often', true, false),
   'row-add': row('bold', 'often', true, false),
   'row-remove': row('bold', 'often', true, false),
@@ -185,7 +226,7 @@ export const EFFECTS = {
       impact: 'crazy', art: true, title: ['覚醒', 'AWAKENING'], delay: 300,
     },
   }),
-  'scroll-bump': row('bold', 'rare', false, false),
+  'scroll-bump': row('bold', 'rare', false, false, { minGap: 600, boost: { speed: 'crazy', speedR: 60 } }),
   'run-start': row('bold', 'often', true, false),
   'env-switch': row('bold', 'rare', true, true),
   'var-resolve': row('bold', 'often', true, false),
@@ -204,8 +245,8 @@ export const EFFECTS = {
   undo: row('bold', 'rare', true, false),
   rename: row('bold', 'often', true, false),
   'empty-appear': row('bold', 'often', true, false),
-  'skeleton-in': row('bold', 'often', false, false),
-  'load-done': row('bold', 'often', true, false),
+  'skeleton-in': row('bold', 'often', false, false, { boost: { frame: 'crazy' } }),
+  'load-done': row('bold', 'often', true, false, { boost: { frame: 'crazy', speed: 'anime', speedR: 120 } }),
   'first-welcome': row('bold', 'rare', true, true),
   'step-combo': row('bold', 'often', true, true),
   'step-combo-break': row('bold', 'rare', true, true),
@@ -227,6 +268,12 @@ const RANK: Record<AnimeLevel, number> = { off: 0, subtle: 1, bold: 2, crazy: 3,
 
 export function levelRank(level: AnimeLevel): number {
   return RANK[level]
+}
+
+/** The extras `kind` adds at a level, for this moment's `options`. */
+export function boostOf(kind: EffectKind, options: EffectOptions = {}): BoostSpec {
+  const { boost } = EFFECTS[kind]
+  return typeof boost === 'function' ? boost(options) : boost
 }
 
 export function isEffectKind(kind: string): kind is EffectKind {

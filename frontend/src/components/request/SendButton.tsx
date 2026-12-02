@@ -62,6 +62,8 @@ export function SendButton({ onSend, isLoading, onCancel, tabId }: SendButtonPro
       size="sm"
       className="h-7 px-3 text-xs shrink-0 border-0 font-medium bg-primary text-primary-foreground hover:bg-primary/90"
       onClick={onSend}
+      onPointerEnter={() => void playEffect(sendRef.current, 'send-hover')}
+      onPointerDown={() => void playEffect(sendRef.current, 'send-press')}
       disabled={isLoading}
       aria-label={isLoading ? 'Sending request' : 'Send request'}
       title={isMacPlatform() ? 'Send (⌘↵)' : 'Send (Ctrl+↵)'}

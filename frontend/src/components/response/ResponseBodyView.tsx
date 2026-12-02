@@ -1,9 +1,10 @@
-import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type UIEvent } from 'react'
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type UIEvent, type WheelEvent } from 'react'
 import { ChevronDown, ChevronUp, X } from 'lucide-react'
 import { JsonTreeNode, type FoldMemory } from '@/features/request/components/JsonTreeNode'
 import { useResponseViewState } from '@/stores/responseViewStateStore'
 import { renderHighlightedJson, markMatches } from '@/lib/jsonHighlight'
 import { jsonValueMatchesQuery } from '@/lib/jsonTreeSearch'
+import { playEffect } from '@/lib/sakuga'
 
 export type BodyMode = 'raw' | 'pretty'
 
@@ -122,6 +123,13 @@ export function ResponseBodyView({
     },
     [viewTabId, viewResponse, bodyMode],
   )
+  // The wheel pushing past either end of a scrolling body bumps it (scroll-bump; the rate limit is the effect's own).
+  const onWheel = useCallback((e: WheelEvent<HTMLElement>) => {
+    const el = e.currentTarget
+    if (el.scrollHeight <= el.clientHeight + 1) return
+    if (e.deltaY < 0 && el.scrollTop <= 0) void playEffect(el, 'scroll-bump', { edge: 'top' })
+    else if (e.deltaY > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1) void playEffect(el, 'scroll-bump', { edge: 'bottom' })
+  }, [])
   const onScroll = useCallback(
     (e: UIEvent<HTMLElement>) => {
       if (viewTabId && viewResponse) useResponseViewState.getState().setScrollTop(viewTabId, viewResponse, e.currentTarget.scrollTop, bodyMode)
@@ -301,6 +309,8 @@ export function ResponseBodyView({
             <pre
               ref={scrollRef}
               onScroll={onScroll}
+              onWheel={onWheel}
+              data-sakuga-protected=""
               className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-24 whitespace-pre-wrap break-words"
             >
               {q ? (parsed?.ok ? renderHighlightedJson(body, q) : markMatches(body, q)) : (parsed?.ok ? renderHighlightedJson(body) : body)}
@@ -326,6 +336,7 @@ export function ResponseBodyView({
             foldMemory={foldMemory}
             scrollRef={scrollRef}
             onScroll={onScroll}
+            onWheel={onWheel}
           />
         </div>
       ) : (
@@ -334,6 +345,8 @@ export function ResponseBodyView({
           <pre
             ref={scrollRef}
             onScroll={onScroll}
+            onWheel={onWheel}
+            data-sakuga-protected=""
             className="font-mono text-xs text-foreground bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0 whitespace-pre-wrap break-words"
           >
             {body}
@@ -348,6 +361,7 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
   foldMemory?: FoldMemory
   scrollRef?: (el: HTMLElement | null) => void
   onScroll?: (e: UIEvent<HTMLElement>) => void
+  onWheel?: (e: WheelEvent<HTMLElement>) => void
   value: unknown
   /** The deferred search text as typed; trimmed and lowercased here. */
   query: string
@@ -360,7 +374,7 @@ type ResponseTreeResultProps = Omit<ResponseBodyViewProps, 'body' | 'bodyMode' |
 
 /** Memoized so a keystroke's urgent render (which still carries the previous deferred
  * query) skips re-rendering the tree; only the deferred render with the new query does. */
-const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, onlyMatches = true, scrollRef, onScroll, ...treeProps }: ResponseTreeResultProps) {
+const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, onlyMatches = true, scrollRef, onScroll, onWheel, ...treeProps }: ResponseTreeResultProps) {
   const trimmedQuery = query.trim().toLowerCase()
   if (onlyMatches && trimmedQuery && !jsonValueMatchesQuery(value, undefined, trimmedQuery)) {
     return (
@@ -370,7 +384,7 @@ const ResponseTreeResult = memo(function ResponseTreeResult({ value, query, only
     )
   }
   return (
-    <div ref={scrollRef} onScroll={onScroll} className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
+    <div ref={scrollRef} onScroll={onScroll} onWheel={onWheel} data-sakuga-protected="" className="bg-muted/30 rounded p-2 overflow-auto flex-1 min-h-0" aria-label="Response tree">
       {/* No AmbientTexture here: identity is never spent decorating the JSON a user is
           reading (DESIGN.md; 2026-10-05 UX audit UX-sidebar-lattice-texture). */}
       <JsonTreeNode value={value} filterQuery={trimmedQuery || undefined} onlyMatches={onlyMatches} {...treeProps} />

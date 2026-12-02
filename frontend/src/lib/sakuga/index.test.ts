@@ -79,6 +79,10 @@ describe('sakuga settings and playEffect', () => {
       frameIds.delete(id)
       frames = frames.filter((frame) => frame !== cb)
     })
+    // jsdom has no layout: every element gets a real box, as in a browser.
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(10, 10, 40, 20),
+    )
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
       makeFakeContext() as unknown as CanvasRenderingContext2D,
     )
@@ -279,6 +283,63 @@ describe('sakuga settings and playEffect', () => {
       await sakuga.playEffect(target(), 'tab-switch')
 
       expect(document.querySelectorAll('canvas')).toHaveLength(1)
+    })
+
+    it('2. the request effects draw on one canvas at Bold and pass their options to the engine', async () => {
+      store.useUIStore.getState().setAnimeLevel('bold')
+      vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+      const panel = document.createElement('div')
+      const status = document.createElement('span')
+      const press = document.createElement('button')
+      document.body.append(panel, status, press)
+
+      await sakuga.playEffect(status, 'response-slam', { status: 404, panel })
+      await sakuga.playEffect(press, 'send-press')
+
+      expect(document.querySelectorAll('canvas')).toHaveLength(1)
+      // A 4xx shakes the response panel; the press squashes the button; neither touches the status line itself.
+      expect(panel.className).toContain('card-shake')
+      expect(press.className).toContain('squash')
+      expect(status.className).not.toContain('card-shake')
+    })
+
+    it('8. an element with no layout (a collapsed panel) plays nothing', async () => {
+      store.useUIStore.getState().setAnimeLevel('bold')
+      vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+      const hidden = document.createElement('div')
+      document.body.append(hidden)
+      vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 0, 0))
+
+      await sakuga.playEffect(hidden, 'response-slam', { status: 404, panel: hidden })
+
+      expect(document.querySelectorAll('canvas')).toHaveLength(0)
+      expect(hidden.className).not.toContain('card-shake')
+    })
+
+    it('6. scroll-bump (off until Tune ticks it) bumps its box down at the top edge and up at the bottom edge', async () => {
+      store.useUIStore.getState().setAnimeLevel('bold')
+      vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+      const top = document.createElement('div')
+      const bottom = document.createElement('div')
+      document.body.append(top, bottom)
+
+      await sakuga.playEffect(top, 'scroll-bump', { edge: 'top', force: true })
+      await sakuga.playEffect(bottom, 'scroll-bump', { edge: 'bottom', force: true })
+
+      expect(top.className).toContain('bump-down')
+      expect(bottom.className).toContain('bump-up')
+    })
+
+    it('2. a 2xx response does not shake its panel', async () => {
+      store.useUIStore.getState().setAnimeLevel('bold')
+      vi.stubGlobal('matchMedia', vi.fn().mockReturnValue({ matches: false }))
+      const panel = document.createElement('div')
+      const status = document.createElement('span')
+      document.body.append(panel, status)
+
+      await sakuga.playEffect(status, 'response-slam', { status: 200, panel })
+
+      expect(panel.className).not.toContain('card-shake')
     })
 
     it('3. sound follows the effect default, and the Tune choice wins', async () => {

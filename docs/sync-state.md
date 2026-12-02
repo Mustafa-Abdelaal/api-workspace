@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-02 (docs writer, SAKUGA-FX-2 slice 2): NOT advanced, still a3217fd, for the same reason. Wrote the README, handbook
+     (user-guide auth-accounts, admin, endpoints, scenario-suite, visual-guide-getting-started and
+     visual-guide-endpoints-and-contract prose), DESIGN.md (the switch sentence), features, stale-screenshots and plan-status
+     edits for 6f07c8e5 (SAKUGA-FX-2 slice 2: level picker, Sound switch, Profile section, power-up). The account menu and
+     Profile page shots are listed in stale-screenshots.md. -->
 <!-- 2026-11-30 (night run docs writer, 20261125-205726, sixth pass): NOT advanced, still a3217fd, for the same reason. This
      pass wrote the README, handbook (user-guide endpoints; technical endpoints), backlog, priorities and features edits for
      52913fd6 (UX-response-timing-redirects) and 650b50f9 (UX-response-save-binary), plus one proposed backlog item

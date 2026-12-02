@@ -4,7 +4,9 @@
  */
 
 import { boostActions, boostParticles, resetBoost, type BoostActions, type TargetSize } from './boost'
+import { requestSpawn, isRequestKind } from './effects/request'
 import { currentWorld, particle, spawnScaled, type EffectKind, type Particle } from './kinds'
+import type { EffectOptions } from './registry'
 import type { Level } from './registry'
 
 export type { EffectKind } from './kinds'
@@ -518,6 +520,8 @@ export interface StartParams {
   strength?: number
   /** The target element's size, for the frames and brackets a level adds. */
   size?: TargetSize
+  /** What the caller knows about this moment (the status, the edge hit, the tab it came from). */
+  options?: EffectOptions
 }
 
 /** The freeze frame: slow motion with letterbox bars, one at a time, for `ms`. */
@@ -558,11 +562,16 @@ export function start(kind: EffectKind, x: number, y: number, params: StartParam
   const world = currentWorld()
   const level = params.level ?? 'subtle'
   const strength = params.strength ?? 1
-  emit(spawnScaled(kind, world, x, y, level, strength))
+  const options = params.options ?? {}
+  emit(
+    isRequestKind(kind)
+      ? requestSpawn(kind, x, y, { world, level, strength, size: params.size, options })
+      : spawnScaled(kind, world, x, y, level, strength),
+  )
   // Subtle is the identity: only Bold and up add the level's extras.
   if (level === 'subtle') return
-  emit(boostParticles(kind, world, x, y, params.size, level, strength))
-  runBoostActions(boostActions(kind, world, level, strength))
+  emit(boostParticles(kind, world, x, y, params.size, level, strength, options))
+  runBoostActions(boostActions(kind, world, level, strength, options))
 }
 
 /**
@@ -636,6 +645,8 @@ const POPS = {
   rise: 'animate-[rise_0.3s_ease-out_both]',
   drop: 'animate-[drop_0.3s_ease-in_both]',
   fade: 'animate-[fade_0.3s_linear_both]',
+  'bump-up': 'animate-[bump-up_0.15s_ease-out_both]',
+  'bump-down': 'animate-[bump-down_0.15s_ease-out_both]',
 } as const
 export type PopKind = keyof typeof POPS
 /** At most one impact frame per this many ms. */

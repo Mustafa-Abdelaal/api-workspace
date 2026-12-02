@@ -10,7 +10,7 @@
  */
 
 import { particle, random, token, type EffectKind, type Particle, type World } from './kinds'
-import { EFFECTS, LEVEL_NUMBERS, levelRank, type Level } from './registry'
+import { LEVEL_NUMBERS, boostOf, levelRank, type EffectOptions, type Level } from './registry'
 
 /** The target's size in px; frames and brackets need it, a bare point has none. */
 export interface TargetSize {
@@ -40,8 +40,14 @@ function at(level: Level, from: Level | undefined): boolean {
 }
 
 /** The window-wide extras `kind` asks for at `level`. */
-export function boostActions(kind: EffectKind, world: World, level: Level, strength: number): BoostActions {
-  const spec = EFFECTS[kind].boost
+export function boostActions(
+  kind: EffectKind,
+  world: World,
+  level: Level,
+  strength: number,
+  options: EffectOptions = {},
+): BoostActions {
+  const spec = boostOf(kind, options)
   const actions: BoostActions = {}
   if (at(level, spec.shake)) actions.shakeAmp = LEVEL_NUMBERS[level].amp * (spec.shakeK ?? 1) * strength
   if (at(level, spec.impact)) actions.impact = true
@@ -60,13 +66,14 @@ export function boostParticles(
   size: TargetSize | undefined,
   level: Level,
   strength: number,
+  options: EffectOptions = {},
 ): Particle[] {
-  const spec = EFFECTS[kind].boost
+  const spec = boostOf(kind, options)
   const numbers = LEVEL_NUMBERS[level]
   const wanderer = world === 'wanderer'
   const hold = wanderer ? 40 : 0
   const accent = token('--primary', wanderer ? '#C2410C' : '#63E6FF')
-  const colour = spec.danger ? token('--destructive', wanderer ? '#B91C1C' : '#F87171') : accent
+  const colour = spec.colour ?? (spec.danger ? token('--destructive', wanderer ? '#B91C1C' : '#F87171') : accent)
   const ink = wanderer ? token('--foreground', '#1C140D') : token('--d-text', '#EAF6FF')
   const background = token('--background', ink)
   const trim = wanderer ? token('--w-line', '#C98A4A') : token('--d-gold', '#E8C468')

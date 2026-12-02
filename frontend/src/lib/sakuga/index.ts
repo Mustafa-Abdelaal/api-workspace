@@ -87,6 +87,8 @@ export async function playEffect(
   const element = target instanceof Element ? target : null
   if (element && !element.isConnected) return
   const box = element?.getBoundingClientRect()
+  // No layout (inside a display:none wrapper, e.g. a collapsed panel) is as good as gone: it would burst at the window's corner.
+  if (box && box.width === 0 && box.height === 0) return
   const point = box
     ? { x: box.left + box.width / 2, y: box.top + box.height / 2 }
     : (target as { x: number; y: number })
@@ -97,6 +99,11 @@ export async function playEffect(
   if (useUIStore.getState().animeLevel === 'off') return
   engineModule = engine
   lastPlayed.set(kind, now)
-  engine.start(kind, point.x, point.y, { level: animeLevel, strength, size })
+  engine.start(kind, point.x, point.y, { level: animeLevel, strength, size, options })
   if (spec.shakeTarget && element) engine.shake(element)
+  // A 4xx or 5xx response shakes its panel.
+  if (options.panel && (options.status ?? 0) >= 400) engine.shake(options.panel)
+  // scroll-bump's rubber bump follows the edge hit: pushed down at the top, up at the bottom.
+  const popKind = kind === 'scroll-bump' ? (options.edge === 'top' ? 'bump-down' : 'bump-up') : spec.pop
+  if (popKind && element) engine.pop(element, popKind)
 }
