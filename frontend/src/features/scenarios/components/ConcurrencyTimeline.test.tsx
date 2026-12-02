@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ConcurrencyTimeline } from './ConcurrencyTimeline'
 import type { ScenarioThreadResult } from '@/types/scenario'
 import type { ThreadTone } from '@/lib/threadTone'
@@ -15,6 +15,35 @@ function thread(overrides: Partial<ScenarioThreadResult>): ScenarioThreadResult 
     ...overrides,
   }
 }
+
+describe('ConcurrencyTimeline — one Tab stop for the whole timeline', () => {
+  const threads = [0, 1, 2].map((i) => thread({ threadIndex: i, firedAtMs: i, durationMs: 5, responseStatus: 201 }))
+  const tabbable = (container: HTMLElement) => container.querySelectorAll('[data-testid^="concurrency-bar-"][tabindex="0"]')
+
+  it('is a named group with exactly one tabbable thread', () => {
+    const { container } = render(<ConcurrencyTimeline threads={threads} />)
+    expect(screen.getByRole('group', { name: /thread timeline, 3 threads/i })).toBeInTheDocument()
+    expect(tabbable(container)).toHaveLength(1)
+    expect(tabbable(container)[0]).toBe(screen.getByTestId('concurrency-bar-0'))
+  })
+
+  it('moves the tab stop and the focus with the arrow keys, Home and End', () => {
+    const { container } = render(<ConcurrencyTimeline threads={threads} />)
+    const bar = (i: number) => screen.getByTestId(`concurrency-bar-${i}`)
+    act(() => bar(0).focus())
+    fireEvent.keyDown(bar(0), { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(bar(1))
+    expect(tabbable(container)).toHaveLength(1)
+    expect(bar(1)).toHaveAttribute('tabindex', '0')
+    expect(bar(0)).toHaveAttribute('tabindex', '-1')
+    fireEvent.keyDown(bar(1), { key: 'End' })
+    expect(document.activeElement).toBe(bar(2))
+    fireEvent.keyDown(bar(2), { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(bar(1))
+    fireEvent.keyDown(bar(1), { key: 'Home' })
+    expect(document.activeElement).toBe(bar(0))
+  })
+})
 
 describe('ConcurrencyTimeline', () => {
   it('renders nothing when no thread has fired yet', () => {

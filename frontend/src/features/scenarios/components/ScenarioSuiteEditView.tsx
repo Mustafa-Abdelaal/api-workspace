@@ -266,6 +266,20 @@ export function ScenarioSuiteEditView({
     // The step now in the old slot marks where the moved one came from.
     void playEffect(landing, 'step-reorder', { from: stepCard(formSteps[moved.fromIndex]?.key) })
   }, [formSteps])
+  // Removing a step takes the focused Remove button with it. Focus goes to the step that took its
+  // place (its collapse control), else the one above, else the Add step button — never <body>.
+  // `undefined` = nothing pending; `null` = no step left.
+  const focusAfterRemoveRef = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    const pending = focusAfterRemoveRef.current
+    if (pending === undefined) return
+    focusAfterRemoveRef.current = undefined
+    const selector = pending === null ? '[data-add-step]' : '[data-step-toggle]'
+    const target = Array.from(document.querySelectorAll<HTMLElement>(selector)).find(
+      (el) => pending === null || el.dataset.stepToggle === pending,
+    )
+    target?.focus()
+  }, [formSteps])
   const reorderMovedRef = useRef(false)
   const announcements = useMemo<Announcements>(() => {
     const list = formSteps ?? []
@@ -404,6 +418,7 @@ export function ScenarioSuiteEditView({
   function removeStep(key: string) {
     const step = form?.steps.find((candidate) => candidate.key === key)
     const index = form?.steps.findIndex((candidate) => candidate.key === key)
+    focusAfterRemoveRef.current = form && index !== undefined ? ((form.steps[index + 1] ?? form.steps[index - 1])?.key ?? null) : null
     setForm((s) => ({ ...s, steps: s.steps.filter((candidate) => candidate.key !== key) }))
     // No step under that key — nothing removed, nothing to undo.
     if (step === undefined || index === -1) return
@@ -954,6 +969,7 @@ export function ScenarioSuiteEditView({
               size="sm"
               className="h-7 px-2 text-xs"
               onClick={addStep}
+              data-add-step=""
               disabled={mutation.isPending}
             >
               <Plus size={12} className="mr-1" />

@@ -1,4 +1,4 @@
-import { Fragment, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight, CircleAlert, X, Plus } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -39,6 +39,9 @@ interface StepBodyRowsProps {
    *  edge and an alert icon, its message on hover and in its accessible description. Undefined
    *  (no Send, a 200, a network error) marks nothing. */
   errors?: Record<string, string[]>
+  /** Scopes the top-level row's key, value and remove names to their step ("Step 2 body row key")
+   *  where several steps share a screen. */
+  stepLabel?: string
 }
 
 /**
@@ -49,7 +52,30 @@ interface StepBodyRowsProps {
  * enabled toggle and the same per-row "Sent as" type, matching `FormBodyEditor`'s row shape —
  * an Object or List row opens under its arrow into indented rows of its own.
  */
-export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, label, errors }: StepBodyRowsProps) {
+export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, label, errors, stepLabel }: StepBodyRowsProps) {
+  const bodyName = stepLabel ? `${stepLabel} body` : 'Body'
+  const containerRef = useRef<HTMLDivElement>(null)
+  // Where focus goes once a removed row has left the DOM: the row that took its place, else the
+  // one above it, else the Add button of the same list — never <body>. `add` is the id of the
+  // row whose list's Add button it is ('' for the top level).
+  const pendingFocusRef = useRef<{ row: string | null; add: string } | null>(null)
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current
+    const container = containerRef.current
+    if (!pending || !container) return
+    pendingFocusRef.current = null
+    const rowEl =
+      pending.row === null
+        ? undefined
+        : Array.from(container.querySelectorAll<HTMLElement>('[data-row-id]')).find((el) => el.dataset.rowId === pending.row)
+    const el =
+      rowEl?.querySelector<HTMLElement>('input[role="combobox"]') ??
+      rowEl?.querySelector<HTMLElement>('button[data-remove-row]') ??
+      Array.from(container.querySelectorAll<HTMLElement>('[data-add-for]')).find((b) => b.dataset.addFor === pending.add)
+    el?.focus()
+  }, [rows])
+
   // Which Object and List rows are open; a top-level one starts open, a deeper one closed,
   // matching the request's Form body (`FormBodyEditor`).
   const [openOverrides, setOpenOverrides] = useState<Record<string, boolean>>({})
@@ -100,6 +126,17 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
   }
 
   function removeRow(ancestors: string[], id: string) {
+    let siblings: StepBodyRowDraft[] = rows
+    if (ancestors.length > 0) {
+      const [topId, ...path] = ancestors
+      const top = rows.find((row) => row.id === topId)
+      if (top) editFormRowChildren(top, path, (list) => ((siblings = list), list))
+    }
+    const index = siblings.findIndex((row) => row.id === id)
+    pendingFocusRef.current = {
+      row: (siblings[index + 1] ?? siblings[index - 1])?.id ?? null,
+      add: ancestors.length > 0 ? ancestors[ancestors.length - 1] : '',
+    }
     const drop = (list: StepBodyRowDraft[]) => list.filter((row) => row.id !== id)
     if (ancestors.length === 0) onChange(drop(rows))
     else editChildren(ancestors, drop)
@@ -158,6 +195,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
     return (
       <Fragment key={row.id}>
         <div
+          data-row-id={row.id}
           className={cn(
             'flex items-center gap-1',
             childDimmed && 'opacity-50',
@@ -196,7 +234,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
                   onChange={(key) => update({ key })}
                   suggestions={suggestions}
                   placeholder="key"
-                  aria-label={`${label ? `${label}: row key` : 'Body row key'}${depth === 0 ? '' : ` in ${parentPath}`}`}
+                  aria-label={`${label ? `${label}: row key` : `${bodyName} row key`}${depth === 0 ? '' : ` in ${parentPath}`}`}
                   className="h-6 text-[11px]"
                   chips
                 />
@@ -228,7 +266,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
                 onChange={(value) => update({ value })}
                 suggestions={suggestions}
                 placeholder="value"
-                aria-label={`${label ? `${label}: row value` : 'Body row value'}${depth === 0 ? '' : ` of ${name}`}`}
+                aria-label={`${label ? `${label}: row value` : `${bodyName} row value`}${depth === 0 ? '' : ` of ${name}`}`}
                 aria-describedby={errorId}
                 className="h-6 text-[11px]"
                 chips
@@ -261,7 +299,8 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
             size="sm"
             className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
             onClick={() => removeRow(ancestors, row.id)}
-            aria-label={depth > 0 ? `Remove ${scopedName}` : label ? `Remove ${label} row` : 'Remove body row'}
+            aria-label={depth > 0 ? `Remove ${scopedName}` : label ? `Remove ${label} row` : `${stepLabel ? `${stepLabel} remove` : 'Remove'} body row`}
+            data-remove-row=""
             disabled={disabled}
           >
             <X size={11} />
@@ -285,6 +324,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
                 className="h-6 px-1.5 text-[10px] text-muted-foreground flex items-center gap-1"
                 onClick={() => addChild(ancestors, row)}
                 disabled={disabled}
+                data-add-for={row.id}
                 aria-label={`${kind === 'list' ? 'Add item to' : 'Add field to'} ${label ? `${label} ${name}` : name}`}
               >
                 <Plus size={10} />
@@ -298,7 +338,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
   }
 
   return (
-    <div className="flex flex-col gap-1">
+    <div ref={containerRef} className="flex flex-col gap-1">
       {rows.map((row) => renderRow(row, [], 0, false))}
       <Button
         type="button"
@@ -307,6 +347,7 @@ export function StepBodyRows({ rows, onChange, suggestions, disabled, fields, la
         className="h-6 px-1.5 text-[10px] text-muted-foreground self-start flex items-center gap-1"
         onClick={addRow}
         disabled={disabled}
+        data-add-for=""
       >
         <Plus size={10} />
         Add Row

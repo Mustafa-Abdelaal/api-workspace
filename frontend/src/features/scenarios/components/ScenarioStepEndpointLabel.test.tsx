@@ -27,7 +27,7 @@ function useSharedNameEndpoints() {
 }
 
 async function pickEndpoint(user: ReturnType<typeof userEvent.setup>, path: string) {
-  await user.click(screen.getByLabelText('Search endpoints'))
+  await user.click(screen.getByLabelText(/^Step \d+ search endpoints$/i))
   await user.click(await screen.findByRole('option', { name: new RegExp(`^POST ${path}`) }))
 }
 

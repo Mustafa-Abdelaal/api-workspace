@@ -37,7 +37,7 @@ describe('ScenarioWorkflowBlankCopy', () => {
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
     await waitFor(() => {
-      const searches = screen.getAllByRole('combobox', { name: 'Search endpoints' })
+      const searches = screen.getAllByRole('combobox', { name: /^Step \d+ search endpoints$/i })
       expect(searches).toHaveLength(2)
       expect(searches[1]).toBe(document.activeElement)
     })
@@ -81,7 +81,7 @@ describe('ScenarioWorkflowBlankCopy', () => {
     fireEvent.click(within(sections).getByRole('tab', { name: /^Extract/ }))
     expect((screen.getByLabelText('Extract jsonPath') as HTMLInputElement).value).toBe('data.token')
 
-    const picker = screen.getAllByRole('combobox', { name: 'Search endpoints' })[0]
+    const picker = screen.getAllByRole('combobox', { name: /^Step \d+ search endpoints$/i })[0]
     fireEvent.change(picker, { target: { value: second.method } })
     fireEvent.click(await screen.findByRole('option', { name: `${second.method} ${second.path}` }))
 

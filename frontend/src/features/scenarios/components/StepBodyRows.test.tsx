@@ -6,6 +6,40 @@ import { renderWithProviders } from '@/test/renderWithProviders'
 import { StepBodyRows } from './StepBodyRows'
 import type { StepBodyRowDraft } from '@/lib/stepDraft'
 
+describe('StepBodyRows — scoped names and focus after a removal', () => {
+  function ScopedRows() {
+    const [rows, setRows] = useState<StepBodyRowDraft[]>([
+      { id: '1', key: 'code', value: 'SAVE10', enabled: true },
+      { id: '2', key: 'amount', value: '10', enabled: true },
+    ])
+    return <StepBodyRows stepLabel="Step 2" rows={rows} onChange={setRows} suggestions={[]} />
+  }
+
+  it('prefixes the key, value and remove names with the step', () => {
+    renderWithProviders(<ScopedRows />)
+    expect(screen.getAllByLabelText('Step 2 body row key')).toHaveLength(2)
+    expect(screen.getAllByLabelText('Step 2 body row value')).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: 'Step 2 remove body row' })).toHaveLength(2)
+  })
+
+  it('moves focus to the row that took the removed row’s place', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScopedRows />)
+    await user.click(screen.getAllByRole('button', { name: 'Step 2 remove body row' })[0])
+    expect(document.activeElement).toBe(screen.getByLabelText('Step 2 body row key'))
+    expect(document.activeElement).toHaveValue('amount')
+  })
+
+  it('moves focus to the row above when the last row is removed, then to Add Row', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ScopedRows />)
+    await user.click(screen.getAllByRole('button', { name: 'Step 2 remove body row' })[1])
+    expect(document.activeElement).toHaveValue('code')
+    await user.click(screen.getByRole('button', { name: 'Step 2 remove body row' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /add row/i }))
+  })
+})
+
 function renderRows(rows: StepBodyRowDraft[], onChange = vi.fn()) {
   return { onChange, ...renderWithProviders(
     <StepBodyRows rows={rows} onChange={onChange} suggestions={[]} />,

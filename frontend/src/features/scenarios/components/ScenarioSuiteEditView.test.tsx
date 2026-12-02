@@ -195,8 +195,8 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
-    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'X-Custom' } })
-    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'abc' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header name$/i), { target: { value: 'X-Custom' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header value$/i), { target: { value: 'abc' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
@@ -223,9 +223,9 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
-    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'X-Custom' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header name$/i), { target: { value: 'X-Custom' } })
     fireEvent.click(screen.getByRole('button', { name: /remove header/i }))
-    expect(screen.queryByLabelText('Header name')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Step \d+ header name$/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
@@ -252,7 +252,7 @@ describe('ScenarioSuiteEditView — create mode', () => {
       target: { value: 'https://api.example.com/x' },
     })
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
-    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'orphaned' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header value$/i), { target: { value: 'orphaned' } })
     fireEvent.click(screen.getByRole('button', { name: /^create$/i }))
 
     await waitFor(() => expect(capturedBody).not.toBeNull())
@@ -783,8 +783,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
-    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'Accept' } })
-    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'text/plain' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header name$/i), { target: { value: 'Accept' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header value$/i), { target: { value: 'text/plain' } })
     await waitFor(() =>
       expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
     )
@@ -842,8 +842,8 @@ describe('ScenarioSuiteEditView — step dry run', () => {
     const { queryClient } = renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
     addCustomStep('Step', 'https://api.example.com/x')
     fireEvent.click(screen.getByRole('button', { name: /add header/i }))
-    fireEvent.change(screen.getByLabelText('Header name'), { target: { value: 'accept' } })
-    fireEvent.change(screen.getByLabelText('Header value'), { target: { value: 'text/plain' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header name$/i), { target: { value: 'accept' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ header value$/i), { target: { value: 'text/plain' } })
     await waitFor(() =>
       expect(queryClient.getQueryData(['projects', projectId, 'default-headers'])).toBeDefined(),
     )
@@ -1228,7 +1228,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Step \d+ search endpoints$/i)).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('/path or full URL')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /use custom url instead/i })).toBeInTheDocument()
   })
@@ -1251,7 +1251,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Endpoint Step' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
-    const search = screen.getByLabelText('Search endpoints')
+    const search = screen.getByLabelText(/^Step \d+ search endpoints$/i)
     await user.click(search)
     const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
@@ -1260,8 +1260,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       expect(screen.getAllByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toHaveLength(2),
     )
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ header name$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ header value$/i) as HTMLInputElement[]
       const headers = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
       expect(headers).toEqual(defaultExample.request_headers)
     })
@@ -1291,8 +1291,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
 
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ header name$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ header value$/i) as HTMLInputElement[]
       expect(Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))).toEqual({ Accept: 'application/json' })
     })
   })
@@ -1311,8 +1311,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
 
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ header name$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ header value$/i) as HTMLInputElement[]
       expect(Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))).toEqual({ Cookie: 'sid={{sid}}', Accept: 'application/json' })
     })
   })
@@ -1336,8 +1336,8 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       expect(screen.getAllByDisplayValue(`${endpoint.method} ${endpoint.path}`)).toHaveLength(2),
     )
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Header name') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Header value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ header name$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ header value$/i) as HTMLInputElement[]
       const headers = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
       expect(headers).toEqual(defaultExample.request_headers)
     })
@@ -1388,7 +1388,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     expect(screen.getAllByRole('button', { name: /^Expand step/ })).toHaveLength(n)
     // The picked endpoint fills both the new step's label and its endpoint search.
     expect(screen.getByLabelText(`Step ${n + 1} label`)).toHaveValue(`${endpoint.method} ${endpoint.path}`)
-    expect(screen.getByRole('combobox', { name: 'Search endpoints' })).toHaveValue(`${endpoint.method} ${endpoint.path}`)
+    expect(screen.getByRole('combobox', { name: /^Step \d+ search endpoints$/i })).toHaveValue(`${endpoint.method} ${endpoint.path}`)
     expect(useUIStore.getState().scenarioDrafts[suite.id].form.steps).toHaveLength(n + 1)
     expect(useUIStore.getState().pendingScenarioSeed[suite.id]).toBeUndefined()
   })
@@ -1476,14 +1476,14 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
-    const search = screen.getByLabelText('Search endpoints')
+    const search = screen.getByLabelText(/^Step \d+ search endpoints$/i)
     await user.click(search)
     const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ body row key$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ body row value$/i) as HTMLInputElement[]
       const rows = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
       expect(rows).toEqual({
         [mockDTOFields[0].name]: mockDTOFields[0].default_value ?? '',
@@ -1529,14 +1529,14 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
-    const search = screen.getByLabelText('Search endpoints')
+    const search = screen.getByLabelText(/^Step \d+ search endpoints$/i)
     await user.click(search)
     const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
 
     await waitFor(() => {
-      const keyInputs = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
-      const valueInputs = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const keyInputs = screen.getAllByLabelText(/^Step \d+ body row key$/i) as HTMLInputElement[]
+      const valueInputs = screen.getAllByLabelText(/^Step \d+ body row value$/i) as HTMLInputElement[]
       const rows = Object.fromEntries(keyInputs.map((k, i) => [k.value, valueInputs[i].value]))
       expect(rows).toEqual(exampleBody)
     })
@@ -1573,7 +1573,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
     )
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
-    await user.click(screen.getByLabelText('Search endpoints'))
+    await user.click(screen.getByLabelText(/^Step \d+ search endpoints$/i))
     await user.click(await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` }))
   }
 
@@ -1621,7 +1621,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Webhook Test' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
-    const search = screen.getByLabelText('Search endpoints')
+    const search = screen.getByLabelText(/^Step \d+ search endpoints$/i)
     await user.click(search)
     const option = await screen.findByRole('option', { name: `${absoluteEndpoint.method} ${absoluteEndpoint.path}` })
     await user.click(option)
@@ -1674,7 +1674,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.change(screen.getByLabelText('Workflow name'), { target: { value: 'Env Base URL' } })
     fireEvent.click(screen.getByRole('button', { name: /add step/i }))
 
-    const search = screen.getByLabelText('Search endpoints')
+    const search = screen.getByLabelText(/^Step \d+ search endpoints$/i)
     await user.click(search)
     const option = await screen.findByRole('option', { name: `${endpoint.method} ${endpoint.path}` })
     await user.click(option)
@@ -1699,7 +1699,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.click(screen.getByRole('button', { name: /use custom url instead/i }))
     expect(screen.getByPlaceholderText('/path or full URL')).toBeInTheDocument()
     expect(screen.getByTitle('A path starting with / is added to the project Base URL.')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Search endpoints')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/^Step \d+ search endpoints$/i)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /pick an existing endpoint instead/i })).toBeInTheDocument()
   })
 
@@ -1717,7 +1717,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
       />,
     )
     openStep()
-    expect(screen.getByLabelText('Search endpoints')).toBeInTheDocument()
+    expect(screen.getByLabelText(/^Step \d+ search endpoints$/i)).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('/path or full URL')).not.toBeInTheDocument()
   })
 
@@ -1745,7 +1745,7 @@ describe('ScenarioSuiteEditView — endpoint picker', () => {
     fireEvent.click(addStep)
     fireEvent.click(addStep)
 
-    const inputs = screen.getAllByLabelText('Search endpoints')
+    const inputs = screen.getAllByLabelText(/^Step \d+ search endpoints$/i)
     expect(inputs).toHaveLength(3)
     const testIds = inputs.map((el) => el.getAttribute('data-testid'))
     testIds.forEach((id) => expect(id).toMatch(/^endpoint-picker-input-/))
@@ -1899,6 +1899,54 @@ describe('ScenarioSuiteEditView — reorder & collapse', () => {
 
     expect(screen.getByLabelText('Reorder step 1')).toBeInTheDocument()
     expect(screen.getByLabelText('Reorder step 2')).toBeInTheDocument()
+  })
+
+  describe('focus after a step is removed (A11Y-09)', () => {
+    function renderThreeSteps() {
+      renderWithProviders(
+        <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+      )
+      for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    }
+
+    it('moves focus to the step that took the removed step’s place', async () => {
+      renderThreeSteps()
+      const stepTwoRemove = screen.getByRole('button', { name: 'Remove step 2' })
+      stepTwoRemove.focus()
+      fireEvent.click(stepTwoRemove)
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse step 2' })))
+    })
+
+    it('moves focus to the step above when the last step is removed', async () => {
+      renderThreeSteps()
+      const lastRemove = screen.getByRole('button', { name: 'Remove step 3' })
+      lastRemove.focus()
+      fireEvent.click(lastRemove)
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Collapse step 2' })))
+    })
+
+    it('moves focus to Add step when no step is left', async () => {
+      renderWithProviders(
+        <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+      )
+      fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+      fireEvent.click(screen.getByRole('button', { name: 'Remove step 1' }))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /add step/i })))
+    })
+  })
+
+  it('names every section and picker for its own step, so two steps never share a name', () => {
+    renderWithProviders(
+      <ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    fireEvent.click(screen.getByRole('button', { name: /add step/i }))
+    expect(screen.getByRole('group', { name: 'Step 1 Headers' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Step 2 Headers' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Step 2 Body' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Step 1 search endpoints' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Step 2 search endpoints' })).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Search endpoints' })).not.toBeInTheDocument()
   })
 
   it('collapsing a step hides its fields but a subsequent submit still includes its data', async () => {
@@ -2188,9 +2236,9 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
-    const names = await screen.findAllByLabelText('Query param name')
+    const names = await screen.findAllByLabelText(/^Step \d+ query param name$/i)
     expect(names.map((input) => (input as HTMLInputElement).value)).toEqual(['keyword'])
-    fireEvent.change(screen.getByLabelText('Query param value'), { target: { value: 'aspirin' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ query param value$/i), { target: { value: 'aspirin' } })
     fireEvent.click(screen.getByRole('button', { name: /send step 1/i }))
 
     await waitFor(() => expect(screen.getByText('200')).toBeInTheDocument())
@@ -2203,8 +2251,8 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     await waitFor(() => {
-      const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
-      const values = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const keys = screen.getAllByLabelText(/^Step \d+ body row key$/i) as HTMLInputElement[]
+      const values = screen.getAllByLabelText(/^Step \d+ body row value$/i) as HTMLInputElement[]
       expect(Object.fromEntries(keys.map((k, i) => [k.value, values[i].value]))).toEqual({
         email: 'ann@example.com',
         name: 'Ann',
@@ -2230,8 +2278,8 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
     await waitFor(() => {
-      const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
-      const values = screen.getAllByLabelText('Body row value') as HTMLInputElement[]
+      const keys = screen.getAllByLabelText(/^Step \d+ body row key$/i) as HTMLInputElement[]
+      const values = screen.getAllByLabelText(/^Step \d+ body row value$/i) as HTMLInputElement[]
       expect(Object.fromEntries(keys.map((k, i) => [k.value, values[i].value]))).toEqual({
         email: 'ada@example.com',
         password: '{{password}}',
@@ -2246,10 +2294,10 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     useUIStore.getState().setPendingScenarioSeed(TAB_ID, { initialEndpoints: [endpoint] })
     renderWithProviders(<ScenarioSuiteEditView tabId={TAB_ID} projectId={projectId} onSaved={vi.fn()} />)
 
-    await waitFor(() => expect(screen.getByLabelText('Body row key')).toHaveValue('keyword'))
-    expect(screen.getByLabelText('Body row value')).toHaveValue('aspirin')
+    await waitFor(() => expect(screen.getByLabelText(/^Step \d+ body row key$/i)).toHaveValue('keyword'))
+    expect(screen.getByLabelText(/^Step \d+ body row value$/i)).toHaveValue('aspirin')
     // The Example's own headers still win over the endpoint's saved ones.
-    await waitFor(() => expect(screen.getByLabelText('Header name')).toHaveValue('Authorization'))
+    await waitFor(() => expect(screen.getByLabelText(/^Step \d+ header name$/i)).toHaveValue('Authorization'))
   })
 
   it('warns about an empty required DTO body field, names it and still lets Send go through', async () => {
@@ -2276,9 +2324,9 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     fireEvent.click(send)
     await waitFor(() => expect(posted).not.toBeNull())
 
-    const keys = screen.getAllByLabelText('Body row key') as HTMLInputElement[]
+    const keys = screen.getAllByLabelText(/^Step \d+ body row key$/i) as HTMLInputElement[]
     const emailIndex = keys.findIndex((k) => k.value === 'email')
-    fireEvent.change(screen.getAllByLabelText('Body row value')[emailIndex], { target: { value: 'ann@example.com' } })
+    fireEvent.change(screen.getAllByLabelText(/^Step \d+ body row value$/i)[emailIndex], { target: { value: 'ann@example.com' } })
     expect(screen.queryByText(/Required body field is empty/)).not.toBeInTheDocument()
     expect(send).not.toHaveAttribute('title')
 
@@ -2332,7 +2380,7 @@ describe('ScenarioSuiteEditView — step inputs reach the request (WF-01)', () =
     addCustomStep('Search', 'https://api.example.com/search')
     expect(screen.queryByText(/sends no body/)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Add Row' }))
-    fireEvent.change(screen.getByLabelText('Body row key'), { target: { value: 'keyword' } })
+    fireEvent.change(screen.getByLabelText(/^Step \d+ body row key$/i), { target: { value: 'keyword' } })
     expect(screen.getByText("GET sends no body, so this isn't sent — put its inputs in Query Params.")).toBeInTheDocument()
   })
 })

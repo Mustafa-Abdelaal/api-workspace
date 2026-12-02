@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { StepHeaderRows } from './StepHeaderRows'
+import { StepHeaderRows, type HeaderRowDraft } from './StepHeaderRows'
 
 describe('StepHeaderRows', () => {
   it('renders no rows and shows the Add Header affordance when empty', () => {
@@ -89,5 +90,44 @@ describe('StepHeaderRows', () => {
   it('the query-param add button reads Add param', () => {
     render(<StepHeaderRows headers={[]} onChange={vi.fn()} suggestions={[]} kind="query" />)
     expect(screen.getByRole('button', { name: 'Add param' })).toBeInTheDocument()
+  })
+
+  describe('scoped names and focus after a removal', () => {
+    function Harness({ initial }: { initial: HeaderRowDraft[] }) {
+      const [headers, setHeaders] = useState(initial)
+      return <StepHeaderRows stepLabel="Step 2" headers={headers} onChange={setHeaders} suggestions={[]} />
+    }
+    const threeRows: HeaderRowDraft[] = [
+      { id: '1', key: 'A', value: '1' },
+      { id: '2', key: 'B', value: '2' },
+      { id: '3', key: 'C', value: '3' },
+    ]
+
+    it('prefixes every control with its step but keeps the visible placeholder', () => {
+      render(<Harness initial={threeRows.slice(0, 1)} />)
+      expect(screen.getByLabelText('Step 2 header name')).toHaveValue('A')
+      expect(screen.getByLabelText('Step 2 header value')).toHaveValue('1')
+      expect(screen.getByRole('button', { name: 'Step 2 remove header' })).toBeInTheDocument()
+      expect(screen.getByPlaceholderText('Header name')).toBeInTheDocument()
+    })
+
+    it('moves focus to the row that took the removed row’s place', () => {
+      render(<Harness initial={threeRows} />)
+      fireEvent.click(screen.getAllByRole('button', { name: 'Step 2 remove header' })[1])
+      expect(document.activeElement).toBe(screen.getAllByLabelText('Step 2 header name')[1])
+      expect(document.activeElement).toHaveValue('C')
+    })
+
+    it('moves focus to the row above when the last row is removed', () => {
+      render(<Harness initial={threeRows} />)
+      fireEvent.click(screen.getAllByRole('button', { name: 'Step 2 remove header' })[2])
+      expect(document.activeElement).toHaveValue('B')
+    })
+
+    it('moves focus to Add header when no row is left', () => {
+      render(<Harness initial={threeRows.slice(0, 1)} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Step 2 remove header' }))
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: /add header/i }))
+    })
   })
 })

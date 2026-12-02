@@ -331,6 +331,9 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
   ]
   const stepProblem = requestProblem ?? checksProblem
 
+  // Names a card's repeated controls and sections apart from the other steps' ("Step 2 Headers").
+  const stepLabel = `Step ${index + 1}`
+
   return (
     <div
       ref={setNodeRef}
@@ -354,6 +357,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
           type="button"
           className="shrink-0 w-6 h-6 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-sm"
           onClick={onToggleCollapse}
+          data-step-toggle={step.key}
           aria-label={isCollapsed ? `Expand step ${index + 1}` : `Collapse step ${index + 1}`}
           aria-expanded={!isCollapsed}
         >
@@ -394,9 +398,20 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
               </span>
             )}
             {threadChipElement}
-            {/* A Send from the closed row still shows its outcome; the full response is in the open step. */}
+            {/* A Send from the closed row still shows its outcome, and says it: the region is mounted
+                before the result arrives, so a result filled in later is announced. */}
+            <span role="status" className="sr-only">
+              {!dryRun
+                ? ''
+                : dryRun.status === 'sending'
+                  ? `${stepLabel} is sending`
+                  : dryRun.status === 'error'
+                    ? `${stepLabel} send failed: ${dryRun.error ?? 'no response'}`
+                    : `${stepLabel} send finished: status ${dryRun.responseStatus} in ${dryRun.durationMs}ms`}
+            </span>
             {dryRun && dryRun.status !== 'sending' && (
               <span
+                aria-hidden="true"
                 className={cn(
                   'shrink-0 text-[10px] font-mono',
                   dryRun.status === 'error' ? 'text-red-700 dark:text-red-400' : statusColorClass(dryRun.responseStatus ?? 0),
@@ -449,6 +464,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                 onSelect={onEndpointSelect}
                 disabled={isPending}
                 stepKey={step.key}
+                ariaLabel={`${stepLabel} search endpoints`}
                 unavailableLabel={step.endpointPrivateTo ? `Private to ${step.endpointPrivateTo}` : undefined}
               />
             ) : (
@@ -664,7 +680,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
               {pathParamKeys.length > 0 && (
                 <div className="flex gap-2">
                   <span className="w-4 shrink-0" />
-                  <div className="flex flex-col gap-1 flex-1 min-w-0">
+                  <div role="group" aria-label={`${stepLabel} Path Params`} className="flex flex-col gap-1 flex-1 min-w-0">
                     <Label className="text-[10px] text-muted-foreground">Path Params</Label>
                     <PathParamRows
                       keys={pathParamKeys}
@@ -680,10 +696,11 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                   where a GET's inputs (e.g. a search `keyword`) are filled in. */}
               <div className="flex gap-2">
                 <span className="w-4 shrink-0" />
-                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <div role="group" aria-label={`${stepLabel} Query Params`} className="flex flex-col gap-1 flex-1 min-w-0">
                   <Label className="text-[10px] text-muted-foreground">Query Params</Label>
                   <StepHeaderRows
                     kind="query"
+                    stepLabel={stepLabel}
                     headers={step.queryRows}
                     onChange={(queryRows) => onUpdate({ queryRows })}
                     suggestions={headerSuggestions}
@@ -699,7 +716,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                   </p>
                 </div>
               )}
-              <div className="flex flex-col gap-1">
+              <div role="group" aria-label={`${stepLabel} Auth`} className="flex flex-col gap-1">
                 <Label className="text-[10px] text-muted-foreground">Auth</Label>
                 <StepAuthFields
                   authType={step.authType}
@@ -725,7 +742,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                   both (672px); narrower, e.g. at 1100px with the Variables panel open, Body sits under
                   Headers instead of squeezing its inputs to a few pixels. */}
               <div className="flex flex-col gap-2 @2xl:flex-row">
-                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <div role="group" aria-label={`${stepLabel} Headers`} className="flex flex-col gap-1 flex-1 min-w-0">
                   <Label className="text-[10px] text-muted-foreground">Headers</Label>
                   {visibleProjectDefaults.length > 0 && (
                     <div className="flex flex-col gap-1">
@@ -755,13 +772,14 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                     </div>
                   )}
                   <StepHeaderRows
+                    stepLabel={stepLabel}
                     headers={step.headers}
                     onChange={(headers) => onUpdate({ headers })}
                     suggestions={headerSuggestions}
                     disabled={isPending}
                   />
                 </div>
-                <div className="flex flex-col gap-1 flex-1 min-w-0">
+                <div role="group" aria-label={`${stepLabel} Body`} className="flex flex-col gap-1 flex-1 min-w-0">
                   <div className="flex items-center justify-between">
                     <Label className="text-[10px] text-muted-foreground">Body</Label>
                     {/* Form-first: JSON is the explicit secondary mode for power users —
@@ -811,6 +829,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
                   </div>
                   {step.bodyMode === 'form' ? (
                     <StepBodyRows
+                      stepLabel={stepLabel}
                       rows={step.bodyRows}
                       onChange={(bodyRows) => onUpdate({ bodyRows, bodyText: bodyRowsToText(bodyRows) })}
                       suggestions={headerSuggestions}
@@ -849,7 +868,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
           )}
           {section === 'checks' && (
             <>
-              <div className="flex flex-col gap-1">
+              <div role="group" aria-label={`${stepLabel} Assertions`} className="flex flex-col gap-1">
                 {linkedSchemaResource && (
                   <p className="text-[10px] text-muted-foreground leading-tight">
                     This endpoint has a linked <span className="font-mono">{linkedSchemaResource.name}</span> Resource
@@ -959,7 +978,7 @@ export const ScenarioStepCard = memo(function ScenarioStepCard({
           )}
           {section === 'extract' && (
             <>
-              <div className="flex flex-col gap-1">
+              <div role="group" aria-label={`${stepLabel} Extract Variables`} className="flex flex-col gap-1">
                 <Label className="text-[10px] text-muted-foreground">Extract Variables</Label>
                 <StepExtractRows
                   rows={step.extract}

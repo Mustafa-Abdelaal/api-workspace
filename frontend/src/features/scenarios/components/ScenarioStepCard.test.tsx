@@ -96,7 +96,7 @@ describe('ScenarioStepCard — a step bound to a local-only endpoint (ADR 037 §
   it('labels the step and the picker for a member who can\'t open the endpoint', async () => {
     renderCard({ step: { mode: 'endpoint', endpointId: 'ep-someone-elses', endpointPrivateTo: 'Alice', url: '/v1/branches' } })
     expect(screen.getByText('Private to Alice, removed when their local environment expires.')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Search endpoints' })).toHaveValue('Private to Alice'))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: /^Step \d+ search endpoints$/i })).toHaveValue('Private to Alice'))
   })
 
   it('labels a local-only endpoint as private in the picker\'s options', async () => {
@@ -106,7 +106,7 @@ describe('ScenarioStepCard — a step bound to a local-only endpoint (ADR 037 §
       ),
     )
     renderCard({ step: { mode: 'endpoint', endpointId: null } })
-    const input = screen.getByRole('combobox', { name: 'Search endpoints' })
+    const input = screen.getByRole('combobox', { name: /^Step \d+ search endpoints$/i })
     await waitFor(() => expect(input).not.toBeDisabled())
     fireEvent.focus(input)
     expect(await screen.findByText('Private to you, removed when your local environment expires')).toBeInTheDocument()
@@ -1058,12 +1058,46 @@ describe('ScenarioStepCard — collapsed', () => {
       isCollapsed: true,
       dryRun: { status: 'done', responseStatus: 201, durationMs: 12, bodyPreview: '{}' },
     })
-    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    // The only live region on the closed row is the one-line summary; the response body stays out.
+    expect(screen.getByRole('status')).toHaveTextContent(/^Step 1 send finished: status 201 in 12ms$/)
+    expect(screen.queryByText('{}')).not.toBeInTheDocument()
     expect(screen.getByText('201')).toHaveAttribute('title', 'Last Send: 201 in 12ms')
     unmount()
 
     renderCard({ isCollapsed: true, dryRun: { status: 'error', error: 'Network Error' } })
     expect(screen.getByText('failed')).toHaveAttribute('title', 'Network Error')
+  })
+
+  it('announces a Send from the closed row: a status region that is there before the result and carries it', () => {
+    const first = renderCard({ isCollapsed: true })
+    expect(screen.getByRole('status')).toBeEmptyDOMElement()
+    first.unmount()
+
+    renderCard({ isCollapsed: true, dryRun: { status: 'error', error: 'Network Error' } })
+    expect(screen.getByRole('status')).toHaveTextContent('Step 1 send failed: Network Error')
+  })
+
+  it('names its sections and controls for its own step, so two cards never share a name', () => {
+    const row = [{ id: 'h1', key: 'X-A', value: '1' }]
+    renderCard({ index: 0, step: { key: 'a', headers: row } })
+    renderCard({ index: 1, step: { key: 'b', headers: row } })
+    for (const section of ['Headers', 'Query Params', 'Auth', 'Body']) {
+      expect(screen.getByRole('group', { name: `Step 2 ${section}` })).toBeInTheDocument()
+    }
+    expect(screen.getAllByLabelText(/header name/i).map((el) => el.getAttribute('aria-label'))).toEqual([
+      'Step 1 header name',
+      'Step 2 header name',
+    ])
+    expect(screen.getByLabelText('Step 2 header value')).toBeInTheDocument()
+    expect(screen.getByLabelText('Step 2 remove header')).toBeInTheDocument()
+  })
+
+  it('names the Checks and Extract sections for their step', async () => {
+    renderCard({ index: 1 })
+    await openSection('Checks')
+    expect(screen.getByRole('group', { name: 'Step 2 Assertions' })).toBeInTheDocument()
+    await openSection('Extract')
+    expect(screen.getByRole('group', { name: 'Step 2 Extract Variables' })).toBeInTheDocument()
   })
 })
 
@@ -1140,7 +1174,7 @@ describe('ScenarioStepCard — a 422 from the step Send marks its Fields rows', 
   function valueInputOf(key: string): HTMLElement {
     const keyInput = screen.getByDisplayValue(key)
     const row = keyInput.closest('div.flex.items-center.gap-1')?.parentElement
-    return within(row as HTMLElement).getByLabelText('Body row value')
+    return within(row as HTMLElement).getByLabelText(/^Step \d+ body row value$/i)
   }
 
   it('marks the row a 422 dry run names, and leaves the other unmarked', () => {
