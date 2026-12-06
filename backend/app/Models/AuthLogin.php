@@ -16,7 +16,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property AuthType $auth_type
  * @property array<string, mixed>|null $auth_config
  * @property list<array{key: string, value: string}>|null $extra_fields Fixed body fields the login request sends besides the username and password.
- * @property int|null $steps_using_count Workflow steps set to **Run as** this login; set by `loadCount('steps as steps_using_count')`.
+ * @property int|null $steps_using_count Workflow steps set to **Run as** this login in Workflows that are not deleted; set by `loadCount('visibleSteps as steps_using_count')`.
  */
 class AuthLogin extends BaseULIDModel
 {
@@ -72,6 +72,13 @@ class AuthLogin extends BaseULIDModel
     public function steps(): HasMany
     {
         return $this->hasMany(ScenarioStep::class, 'auth_login_id');
+    }
+
+    /** Counted steps: the steps of Workflows that are not deleted, since a Workflow deleted in the
+     *  last day is kept for Undo and is gone from the Workflows list. @return HasMany<ScenarioStep, $this> */
+    public function visibleSteps(): HasMany
+    {
+        return $this->steps()->whereHas('suite');
     }
 
     /** @return BelongsTo<Endpoint, $this> */

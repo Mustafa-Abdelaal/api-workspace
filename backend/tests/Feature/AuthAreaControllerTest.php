@@ -148,6 +148,42 @@ class AuthAreaControllerTest extends TestCase
         $this->assertSame($queriesWithOneLogin, count(DB::getQueryLog()));
     }
 
+    public function test_index_step_count_leaves_out_steps_of_deleted_workflows(): void
+    {
+        $area = $this->area('Tenant API');
+        $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Seller', 'position' => 0]);
+        $liveSuite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        $deletedSuite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        ScenarioStep::factory()->count(2)->create(['scenario_suite_id' => $liveSuite->id, 'auth_login_id' => $login->id]);
+        ScenarioStep::factory()->count(3)->create(['scenario_suite_id' => $deletedSuite->id, 'auth_login_id' => $login->id]);
+        $deletedSuite->delete();
+
+        $response = $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+        $logins = collect($response->json('data'))->firstWhere('name', 'Tenant API')['logins'];
+        $this->assertSame(2, collect($logins)->firstWhere('name', 'Seller')['steps_using_count']);
+
+        ScenarioSuite::withTrashed()->find($deletedSuite->id)->restore();
+
+        $response = $this->actingAs($this->owner)->getJson("/api/projects/{$this->project->id}/auth-areas")->assertOk();
+        $logins = collect($response->json('data'))->firstWhere('name', 'Tenant API')['logins'];
+        $this->assertSame(5, collect($logins)->firstWhere('name', 'Seller')['steps_using_count']);
+    }
+
+    public function test_update_login_answers_a_step_count_without_deleted_workflows(): void
+    {
+        $area = $this->area('Tenant API');
+        $login = AuthLogin::factory()->create(['auth_area_id' => $area->id, 'name' => 'Seller', 'position' => 0]);
+        $liveSuite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        $deletedSuite = ScenarioSuite::factory()->create(['project_id' => $this->project->id, 'created_by' => $this->owner->id]);
+        ScenarioStep::factory()->count(2)->create(['scenario_suite_id' => $liveSuite->id, 'auth_login_id' => $login->id]);
+        ScenarioStep::factory()->count(3)->create(['scenario_suite_id' => $deletedSuite->id, 'auth_login_id' => $login->id]);
+        $deletedSuite->delete();
+
+        $this->actingAs($this->owner)->patchJson("/api/auth-logins/{$login->id}", ['name' => 'Seller 2'])
+            ->assertOk()
+            ->assertJsonPath('data.steps_using_count', 2);
+    }
+
     // -------------------------------------------------------------------------
     // POST /api/projects/{project}/auth-areas · PATCH /api/auth-areas/{area}
     // -------------------------------------------------------------------------

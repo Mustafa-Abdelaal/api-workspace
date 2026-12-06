@@ -160,7 +160,7 @@ class AuthAreaService extends BaseService
         return [
             'targets',
             // The count feeds the login delete dialog; one grouped query for every login of the areas.
-            'logins' => fn ($q) => $q->withCount('steps as steps_using_count'),
+            'logins' => fn ($q) => $q->withCount('visibleSteps as steps_using_count'),
             'selections' => fn ($q) => $q->where('user_id', $viewer->id),
         ];
     }
