@@ -284,7 +284,7 @@ Token format proposal: `pbi_` + 40 random characters. The token is shown **once*
 |---|---|
 | `type: string/integer/number/boolean` | same `FieldType` |
 | `enum: […]` | `type = enum`, `enum_values` |
-| `x-enum-descriptions` / `x-enum-varnames` / `x-enumNames` (same order as `enum`) | `enum_labels`: one label per value, the first non-empty of description, case name, NSwag name; `null` when none is labelled. Source layer: every push rewrites it, and the field API never sets it (a hand edit of `enum_values` keeps each label with its value) |
+| `x-enum-descriptions` / `x-enum-varnames` / `x-enumNames` (same order as `enum`) | `enum_labels`: one label per value, the first non-empty of description, case name, NSwag name; `null` when none is labelled. A `oneOf`/`anyOf` whose every branch is `{const, title}` (a `type: null` or `const: null` branch only makes it nullable) maps to the same `enum_values` + `enum_labels` (`title`, else `description`); the UI reads a labelled value as `1 — Pending` and still sends `1`. Source layer: every push rewrites it, and the field API never sets it (a hand edit of `enum_values` keeps each label with its value) |
 | `type: [X, "null"]` or `nullable: true` | `nullable = true`, type X |
 | property listed in the parent's `required` | `required = true` |
 | `default` / `example` / `examples[0]` | `default_value` / `example` |

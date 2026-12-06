@@ -492,6 +492,13 @@ final class OpenApiMapper
 
             $branches = $this->list($schema['anyOf'] ?? $schema['oneOf'] ?? null);
             if ($branches !== []) {
+                $constEnum = $this->constEnum($branches);
+                if ($constEnum !== null) {
+                    $schema = $constEnum['schema'];
+                    $nullable = $nullable || $constEnum['nullable'];
+                    break;
+                }
+
                 $chosen = null;
                 foreach ($branches as $branch) {
                     if ($this->isNullSchema($branch)) {
@@ -527,6 +534,49 @@ final class OpenApiMapper
         }
 
         return ['schema' => $schema, 'component' => $component, 'nullable' => $nullable, 'alternatives' => $alternatives];
+    }
+
+    /**
+     * An enum written as `oneOf`/`anyOf` of `{const, title}` branches (the way JSON Schema labels a
+     * value, and what some generators emit for a backed enum): one `enum` schema with each branch's
+     * `title` (else its `description`) as the label, in `x-enum-descriptions` so `enumLabels()` reads
+     * it like any other label extension. A null branch only makes it nullable. Null when any other
+     * branch is present, so the usual "first branch wins" resolution applies.
+     *
+     * @return array{schema: array, nullable: bool}|null
+     */
+    private function constEnum(array $branches): ?array
+    {
+        $values = [];
+        $labels = [];
+        $nullable = false;
+        foreach ($branches as $branch) {
+            if ($this->isNullSchema($branch)) {
+                $nullable = true;
+
+                continue;
+            }
+            if (! is_array($branch) || ! array_key_exists('const', $branch)) {
+                return null;
+            }
+            if ($branch['const'] === null) {
+                $nullable = true;
+
+                continue;
+            }
+            $values[] = $branch['const'];
+            $labels[] = is_string($branch['title'] ?? null) ? $branch['title'] : (is_string($branch['description'] ?? null) ? $branch['description'] : null);
+        }
+        if ($values === []) {
+            return null;
+        }
+
+        $schema = ['enum' => $values];
+        if (array_filter($labels, fn (?string $label) => $label !== null) !== []) {
+            $schema['x-enum-descriptions'] = $labels;
+        }
+
+        return ['schema' => $schema, 'nullable' => $nullable];
     }
 
     /** `allOf: [$ref X, {required: [...]}]` — one `$ref` plus objects without properties — is X. */

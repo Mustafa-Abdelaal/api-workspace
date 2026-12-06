@@ -824,21 +824,25 @@ describe('FormBodyEditor — enum fields (ENUM-INPUT)', () => {
     expect(JSON.parse(useUIStore.getState().formRows[TAB_ID][0].value)).toEqual([{ unit: 'pcs' }])
   })
 
-  it('shows labelled values as "label (value)" and sends the value (UX-sync-enum-labels)', async () => {
+  it('shows labelled values as "value — label" and sends the value (UX-sync-enum-labels)', async () => {
     const user = userEvent.setup()
     const payment = field({ id: 'f-status', name: 'status', type: 'enum', enum_values: ['1', '2', '3'], enum_labels: ['Unpaid', 'Paid', null] })
     seedStatus('2', { sample: true })
     renderWithProviders(<FormBodyEditor tabId={TAB_ID} dtoFields={[payment]} hasDTO managed />)
     const select = screen.getByRole('combobox', { name: 'Row value (sample)' })
-    expect(select).toHaveTextContent('Paid (2)')
+    expect(select).toHaveTextContent('2 — Paid')
     await user.click(select)
-    expect(await screen.findByRole('option', { name: 'Unpaid (1)' })).toBeInTheDocument()
+    expect(await screen.findByRole('option', { name: '1 — Unpaid' })).toBeInTheDocument()
+    // Picking a labelled option sends the bare value, not the label.
+    await user.click(screen.getByRole('option', { name: '1 — Unpaid' }))
+    expect(statusRow()).toMatchObject({ value: '1' })
     // A value without a label reads as itself.
-    await user.click(screen.getByRole('option', { name: '3' }))
+    await user.click(screen.getByRole('combobox', { name: 'Row value' }))
+    await user.click(await screen.findByRole('option', { name: '3' }))
     expect(statusRow()).toMatchObject({ value: '3' })
 
     seedStatus('9')
-    expect(await screen.findByText(/Not one of the allowed values \(Unpaid \(1\), Paid \(2\), 3\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/Not one of the allowed values \(1 — Unpaid, 2 — Paid, 3\)/)).toBeInTheDocument()
   })
 
   it('leaves a field that is not an enum as a text input', () => {

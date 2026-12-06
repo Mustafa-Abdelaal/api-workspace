@@ -371,7 +371,7 @@ describe('ParamsEditor — what the document says about each param (UX-run-query
     await user.click(select)
     expect(await screen.findByRole('option', { name: 'pending' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Variable or custom value…' })).toBeInTheDocument()
-    await user.click(screen.getByRole('option', { name: 'Paid in full (paid)' }))
+    await user.click(screen.getByRole('option', { name: 'paid — Paid in full' }))
     expect(statusValue()).toBe('paid')
     expect(useUIStore.getState().requestDrafts[tabId]?.url).toBe('/orders?status=paid')
   })
@@ -381,7 +381,7 @@ describe('ParamsEditor — what the document says about each param (UX-run-query
     const endpoint = { ...synced, query_params: [{ key: 'status', value: 'refunded', enabled: true }] }
     renderWithProviders(<ParamsEditor endpoint={endpoint} projectId={projectId} tabId={tabId} />)
     const input = screen.getByDisplayValue('refunded')
-    expect(screen.getByText('Not one of the allowed values (pending, Paid in full (paid), cancelled). It is sent as typed.')).toBeInTheDocument()
+    expect(screen.getByText('Not one of the allowed values (pending, paid — Paid in full, cancelled). It is sent as typed.')).toBeInTheDocument()
     expect(input).toHaveAccessibleDescription(/Not one of the allowed values/)
     expect(useUIStore.getState().requestDrafts[tabId]?.url).toBe('/orders?status=refunded')
 

@@ -14,7 +14,7 @@ interface EnumValueInputProps {
   onChange: (value: string) => void
   /** The field's allowed values, in the contract's order. */
   allowed: string[]
-  /** One label or null per allowed value; a labelled option reads `Paid (2)`. */
+  /** One label or null per allowed value; a labelled option reads `2 — Paid`. */
   labels?: (string | null)[] | null
   suggestions: VariableSuggestion[]
   /** The value cell's accessible name, the same in both modes ("Row value of status"). */

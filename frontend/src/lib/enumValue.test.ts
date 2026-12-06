@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { enumValueLabel, isOffEnumValue } from './enumValue'
 
 describe('enumValueLabel (UX-sync-enum-labels)', () => {
-  it('reads "label (value)" for a labelled value', () => {
-    expect(enumValueLabel('2', ['1', '2'], ['Unpaid', 'Paid'])).toBe('Paid (2)')
+  it('reads "value — label" for a labelled value', () => {
+    expect(enumValueLabel('2', ['1', '2'], ['Unpaid', 'Paid'])).toBe('2 — Paid')
   })
 
   it('reads the bare value without labels, without a label for it, or off the list', () => {

@@ -836,4 +836,44 @@ class OpenApiMapperTest extends TestCase
             ['key' => 'since', 'description' => 'format: date', 'type' => 'string', 'required' => false, 'enum_values' => null, 'enum_labels' => null, 'example' => null, 'default_value' => null, 'sample' => '2026-01-15'],
         ], $plan->endpoints[0]->queryParamDocs);
     }
+
+    public function test_a_one_of_of_const_and_title_branches_is_an_enum_labelled_by_the_titles(): void
+    {
+        $plan = $this->map(['/orders' => ['post' => [
+            'parameters' => [['name' => 'status', 'in' => 'query', 'schema' => ['$ref' => '#/components/schemas/OrderStatus']]],
+            'requestBody' => ['content' => ['application/json' => ['schema' => ['type' => 'object', 'properties' => [
+                'status' => ['$ref' => '#/components/schemas/OrderStatus'],
+                'priority' => ['oneOf' => [
+                    ['const' => 1, 'title' => 'Low'],
+                    ['const' => 2],
+                    ['const' => 3, 'description' => 'Urgent'],
+                    ['type' => 'null'],
+                ]],
+                'kind' => ['oneOf' => [['const' => 'a'], ['const' => 'b']]],
+                'mixed' => ['oneOf' => [['const' => 'a', 'title' => 'A'], ['type' => 'string']]],
+            ]]]]],
+            'responses' => [],
+        ]]], ['OrderStatus' => ['oneOf' => [
+            ['const' => 1, 'title' => 'Pending'],
+            ['const' => 2, 'title' => 'Confirmed'],
+        ]]]);
+
+        $fields = $plan->endpoints[0]->requestFields;
+        $status = $this->field($fields, 'status');
+        $this->assertSame(['enum', ['1', '2'], ['Pending', 'Confirmed'], false], [$status->type, $status->enumValues, $status->enumLabels, $status->nullable]);
+        $this->assertNull($status->resourceKey, 'a labelled enum is not a link to a Resource');
+
+        $priority = $this->field($fields, 'priority');
+        $this->assertSame(['enum', ['1', '2', '3'], ['Low', null, 'Urgent'], true], [$priority->type, $priority->enumValues, $priority->enumLabels, $priority->nullable]);
+
+        $kind = $this->field($fields, 'kind');
+        $this->assertSame(['enum', ['a', 'b'], null], [$kind->type, $kind->enumValues, $kind->enumLabels], 'no titles means the bare values');
+
+        $this->assertNotSame('enum', $this->field($fields, 'mixed')->type, 'a branch that is not a const keeps the first-branch resolution');
+
+        $this->assertSame(
+            ['enum', ['1', '2'], ['Pending', 'Confirmed']],
+            [$plan->endpoints[0]->queryParamDocs[0]['type'], $plan->endpoints[0]->queryParamDocs[0]['enum_values'], $plan->endpoints[0]->queryParamDocs[0]['enum_labels']],
+        );
+    }
 }

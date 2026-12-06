@@ -19,8 +19,8 @@ export function offEnumMessage(values: string[], labels: (string | null)[] | nul
   return `Not one of the allowed values (${list}). It is sent as typed.`
 }
 
-/** An allowed value as people read it: `Paid (2)` when the contract labels it, else the value. */
+/** An allowed value as people read it: `2 — Paid` when the contract labels it, else the value. */
 export function enumValueLabel(value: string, values: string[] | null, labels: (string | null)[] | null): string {
   const label = labels?.[values?.indexOf(value) ?? -1]
-  return label && label !== value ? `${label} (${value})` : value
+  return label && label !== value ? `${value} — ${label}` : value
 }

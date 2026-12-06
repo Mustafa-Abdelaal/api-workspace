@@ -360,7 +360,7 @@ export function FieldRow({ field, canEdit, onUpdate, onDelete, isPending, isShad
  *  lines) and moves under the row in a narrow table. Empty values render nothing. */
 export function FieldDetails({ field, environmentNote, className }: { field: Field; environmentNote?: FieldEnvironmentNote; className?: string }) {
   const allowed = field.type === 'enum' && field.enum_values?.length ? field.enum_values : null
-  // An enum's allowed values, default and example read `Paid (2)` when the contract labels them.
+  // An enum's allowed values, default and example read `2 — Paid` when the contract labels them.
   const shown = (value: string) => (allowed ? enumValueLabel(value, allowed, field.enum_labels) : value)
   const enumValues = allowed ? allowed.map(shown).join(' | ') : null
 

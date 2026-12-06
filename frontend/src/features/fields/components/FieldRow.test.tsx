@@ -86,12 +86,12 @@ describe('FieldRow — view mode', () => {
     expect(screen.getByTitle('Example: admin')).toBeInTheDocument()
   })
 
-  it('labels allowed values, default and example as "label (value)" when the contract has labels', () => {
+  it('labels allowed values, default and example as "value — label" when the contract has labels', () => {
     const enumField: Field = { ...mockField, type: 'enum', default_value: '1', enum_values: ['1', '2'], enum_labels: ['Unpaid', 'Paid'], example: '2' }
     render(<FieldRow side="request" field={enumField} canEdit onUpdate={vi.fn()} onDelete={vi.fn()} />)
-    expect(screen.getByText('Unpaid (1) | Paid (2)')).toBeInTheDocument()
-    expect(screen.getByTitle('Default: Unpaid (1)')).toBeInTheDocument()
-    expect(screen.getByTitle('Example: Paid (2)')).toBeInTheDocument()
+    expect(screen.getByText('1 — Unpaid | 2 — Paid')).toBeInTheDocument()
+    expect(screen.getByTitle('Default: 1 — Unpaid')).toBeInTheDocument()
+    expect(screen.getByTitle('Example: 2 — Paid')).toBeInTheDocument()
   })
 
   it('does not render a "required" tag for an optional request field', () => {
