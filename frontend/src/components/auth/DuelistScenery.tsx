@@ -87,7 +87,7 @@ function BlackHole({ motion }: SceneryProps) {
         </filter>
       </defs>
       <circle cx="70" cy="40" r="26" fill="none" stroke="rgba(232,196,104,.18)" strokeWidth="6" filter="url(#login-disk-blur)" />
-      <ellipse cx="70" cy="40" rx="58" ry="13" fill="none" stroke="url(#login-disk)" strokeWidth="5" strokeDasharray="20 8" filter="url(#login-disk-blur)" className={flow} />
+      <ellipse cx="70" cy="40" rx="58" ry="13" fill="none" stroke="url(#login-disk)" strokeWidth="5" strokeDasharray="20 8" filter="url(#login-disk-blur)" className={cn('fx-lite-filter', flow)} />
       <circle cx="70" cy="40" r="17.5" fill="none" stroke="#FCE7A8" strokeWidth="1.6" />
       <circle cx="70" cy="40" r="16" fill="#000" />
       <g clipPath="url(#login-disk-front)">

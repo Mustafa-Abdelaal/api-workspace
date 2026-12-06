@@ -290,14 +290,19 @@
   0%, 100% { opacity: 0.25; }
   50% { opacity: 0.9; }
 }
+/* The two sweeps move by transform, never by `left`: an animated `left` re-lays the element out
+   on every frame, which Firefox does on the main thread. holo-sweep animates the separate
+   `translate` property, because its element has a Tailwind `rotate-[8deg]` (also a separate
+   property) and a `transform` translate would run along the tilted axis. Each distance is the old `left` travel
+   as a share of the element's own width (holo-sweep: 180% of the stage / its 36% width; wordmark-
+   shine: 190% of the wordmark / its 40% width). */
 @keyframes holo-sweep {
-  0% { left: -60%; }
-  45% { left: 120%; }
-  100% { left: 120%; }
+  0% { translate: 0 0; }
+  45%, 100% { translate: 500% 0; }
 }
 @keyframes wordmark-shine {
-  0% { left: -60%; }
-  40%, 100% { left: 130%; }
+  0% { transform: translateX(0); }
+  40%, 100% { transform: translateX(475%); }
 }
 /* LOGIN-STAGE-MOTION (ADR-023 §3.7) — the card and the disc react to signing in. `card-rise`
    runs once on load and nowhere else; `card-shake` is the owner's reference shake (sideways
@@ -529,4 +534,46 @@
 .login-theme-circle::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
+}
+
+/* UX-firefox-effects-performance: the lighter path for Firefox. `-moz-appearance` parses only in
+   Firefox, so Chrome and Safari never read this block and keep their look. Firefox re-runs a
+   blur, a blend or an SVG filter on the main thread whenever anything under or inside it moves,
+   so each marker class below sits on an element that animates (or sits over something that
+   does) and drops that one expensive property. DESIGN.md "Motion budget" holds the rule. */
+@supports (-moz-appearance: none) {
+  .fx-lite-blend {
+    filter: none !important;
+    mix-blend-mode: normal !important;
+  }
+  .fx-lite-backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .fx-lite-filter {
+    filter: none !important;
+  }
+
+  /* The chromatic split on the whole app is two animated drop-shadow filters over every pixel.
+     Firefox gets two coloured edge lines on a fixed overlay that move by transform and fade by
+     opacity instead; the app root's own keyframes only hold its opacity. */
+  @keyframes chroma-split {
+    0%, 100% { opacity: 1; }
+  }
+  .sakuga-chroma::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 2147483000;
+    pointer-events: none;
+    box-shadow: inset 4px 0 0 rgba(255, 0, 90, 0.7), inset -4px 0 0 rgba(0, 229, 255, 0.7);
+    animation: chroma-edge 0.24s linear both;
+  }
+}
+@keyframes chroma-edge {
+  0% { transform: translateX(2px); opacity: 1; }
+  25% { transform: translateX(-2px); }
+  50% { transform: translateX(2px); }
+  75% { transform: translateX(-1px); opacity: 0.7; }
+  100% { transform: translateX(0); opacity: 0; }
 }

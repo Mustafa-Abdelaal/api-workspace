@@ -263,7 +263,7 @@ export function AuthLayout({ children, ref, signingIn = false, failedAttempts = 
             // shadcn Input/Label/Button primitives stay exactly as they are today.
             'p-[22px] will-change-transform',
             isDuelist
-              ? 'border border-[var(--d-line)] bg-[var(--d-panel)] backdrop-blur-[3px] [clip-path:polygon(16px_0,100%_0,100%_calc(100%-16px),calc(100%-16px)_100%,0_100%,0_16px)]'
+              ? 'fx-lite-backdrop border border-[var(--d-line)] bg-[var(--d-panel)] backdrop-blur-[3px] [clip-path:polygon(16px_0,100%_0,100%_calc(100%-16px),calc(100%-16px)_100%,0_100%,0_16px)]'
               : 'rounded-[10px] border border-[var(--w-line)] bg-[var(--w-panel)] shadow-[0_20px_50px_rgba(80,40,10,.28)]',
             // Two identical keyframes, alternated per attempt, so a failure during a running
             // shake changes the animation name and restarts it instead of being swallowed.

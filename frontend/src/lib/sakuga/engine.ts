@@ -653,7 +653,8 @@ const SCREEN_SHAKES: Record<number, string> = {
   16: '[--shake-amp:16px] animate-[screen-shake_0.4s_linear_both]',
 }
 const IMPACT_INVERT = 'animate-[impact-invert_0.08s_linear_both]'
-const CHROMA_SPLIT = 'animate-[chroma-split_0.24s_linear_both]'
+// `sakuga-chroma` is the hook for Firefox's lighter overlay path in index.css (no whole-app filter).
+const CHROMA_SPLIT = 'sakuga-chroma animate-[chroma-split_0.24s_linear_both]'
 const POPS = {
   'pop-in': 'animate-[pop-in_0.18s_ease-out_both]',
   'pop-out': 'animate-[pop-out_0.18s_ease-in_both]',

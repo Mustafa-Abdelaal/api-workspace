@@ -232,6 +232,35 @@ const FUN_MODE_CSS = `
   color: #fff;
 }
 
+/* Firefox only (-moz-appearance parses nowhere else): it repaints an animated box-shadow and a
+   blurred pseudo layer on the main thread every frame, and this theme runs both on every
+   bordered panel. Panels keep their neon ring but drop the cycling glow; the dialog and toast
+   halos keep their drift without the blur filter and its entrance keyframes. */
+@supports (-moz-appearance: none) {
+  .${HTML_CLASS} .border.rounded-md:not([data-slot$="-content"]),
+  .${HTML_CLASS} .border.rounded-lg:not([data-slot$="-content"]),
+  .${HTML_CLASS} .border.rounded-xl:not([data-slot$="-content"]),
+  .${HTML_CLASS} .border.rounded-2xl:not([data-slot$="-content"]),
+  .${HTML_CLASS} [data-slot="input"]:focus-visible,
+  .${HTML_CLASS} [data-slot="textarea"]:focus-visible,
+  .${HTML_CLASS} [data-slot="select-trigger"]:focus-visible,
+  .${HTML_CLASS} *:focus-visible:not([data-slot$="-content"]) {
+    animation: none;
+  }
+  .${HTML_CLASS} [data-slot="dialog-content"][data-open]::after,
+  .${HTML_CLASS} [data-slot="popover-content"][data-open]::after,
+  .${HTML_CLASS} [data-slot="dropdown-menu-content"][data-open]::after,
+  .${HTML_CLASS} [data-slot="select-content"][data-open]::after,
+  .${HTML_CLASS} [data-slot="context-menu-content"][data-open]::after {
+    filter: none;
+    animation: fun-mode-drift 14s linear infinite;
+    opacity: .5;
+  }
+  .${HTML_CLASS} [data-sonner-toast]::after {
+    filter: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .${HTML_CLASS} *, .${HTML_CLASS} *::before, .${HTML_CLASS} *::after {
     animation: none !important;

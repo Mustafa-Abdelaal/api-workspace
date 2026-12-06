@@ -188,6 +188,17 @@ The constant visuals are unticked in Tune it until the user ticks them: typing, 
 - **Never in the way:** callers never await an effect, so none delays a state change. The canvas is `pointer-events-none` and `aria-hidden`; no effect moves focus or blocks input. Motion on real elements is a Tailwind animation class with keyframes in `index.css`, never an inline style.
 - **No reward for volume:** the only counters are the step combo (inside one Workflow run) and the green streak (fully passing runs, kept in memory). Neither appears on Send or counts Sends, and breaking one never shakes the screen.
 
+#### Motion budget (the do-not-animate list)
+
+Every animation in the app, the Sakuga effects, the sign-in stage and the RGB gamer theme included, runs well in Firefox as well as Chrome. Firefox repaints on the main thread what Chrome hands to the graphics card, so a keyframe or a loop that only looks cheap in Chrome stutters there. The rules, which later effects (`SAKUGA-FX-2-import-scroll` and anything after it) follow:
+
+- **Animate `transform` and `opacity` only.** They run on the compositor, off the main thread.
+- **Never animate** `left`, `top`, `width`, `height`, `margin` (they re-lay the page out every frame; move with `translate` instead, as `holo-sweep` and `wordmark-shine` do), `box-shadow`, `filter` (`blur`, `drop-shadow`, `invert`), `backdrop-filter`, `clip-path`, `background-position` on a large element, or an SVG filter's inputs. A one-shot of 100 ms or less (the impact frame's single inversion) is the only allowed exception.
+- **Don't put a blur, blend or SVG filter on, or under, something that keeps moving.** A `blur-*` or `mix-blend-*` on a layer that drifts, a `backdrop-blur-*` on a card over a moving backdrop, and an SVG `filter` on an element whose stroke or transform animates are all re-run every frame in Firefox.
+- **Firefox gets the lighter path when the look needs one.** Add the marker class from `index.css` (`fx-lite-blend` drops a blur and a blend, `fx-lite-backdrop` drops a backdrop blur, `fx-lite-filter` drops an SVG or CSS filter) inside its `@supports (-moz-appearance: none)` block, which only Firefox reads, so Chrome and Safari keep the full look. The chromatic split uses the same block to swap its whole-app filter for a fixed overlay that moves by transform and fades by opacity.
+- **Known exceptions, not precedents.** The RGB theme's `fun-mode-drift` keyframes animate `background-position` on the dialog and toast halo layers (also in its Firefox path), and the panels' glow animates `box-shadow` in Chrome. They predate this list and stay as they are; a new effect doesn't copy them and uses `transform` or `opacity` instead.
+- **One loop per scene, many layers only when they are composited.** Canvas drawing runs from one `requestAnimationFrame` loop (`lib/sceneLoop.ts`), paused while the tab is hidden; any effect that moves many elements at once animates opacity or transform on each, never layout.
+
 ## Shapes
 
 Corners follow the shadcn radius scale rooted at `--radius: 0.625rem` (10px): `sm` (6px) for tight controls, `md` (8px) for badges and the `xs`/`sm` button sizes, `lg` (10px, the base) for default buttons, inputs and panels, up through `xl`–`4xl` for larger surfaces that need it (rare in this dense a UI).

@@ -140,7 +140,7 @@ export function SharinganEye({ on, motion, pulsing = false, diving = false, ref 
               {CRATERS.map((crater, i) => (
                 <circle key={i} {...crater} fill="rgba(58,0,8,.22)" stroke="rgba(255,120,110,.25)" strokeWidth="1" />
               ))}
-              <rect x="-100" y="-100" width="200" height="200" filter="url(#sharingan-grain)" opacity=".35" />
+              <rect x="-100" y="-100" width="200" height="200" filter="url(#sharingan-grain)" opacity=".35" className="fx-lite-filter" />
             </g>
             <g
               data-testid="sharingan-turning"

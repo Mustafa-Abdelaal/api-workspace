@@ -212,19 +212,19 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       {/* Nebula blobs — slow independent drift per blob. */}
       <div
         className={cn(
-          'absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.32),transparent_70%)]',
+          'fx-lite-blend absolute left-[-8%] top-[4%] z-0 h-[340px] w-[340px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.32),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-a_70s_ease-in-out_infinite_alternate]',
         )}
       />
       <div
         className={cn(
-          'absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(150,110,255,.26),transparent_70%)]',
+          'fx-lite-blend absolute bottom-[2%] right-[-10%] z-0 h-[280px] w-[280px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(150,110,255,.26),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-b_85s_ease-in-out_infinite_alternate]',
         )}
       />
       <div
         className={cn(
-          'absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.18),transparent_70%)]',
+          'fx-lite-blend absolute left-[55%] top-[40%] z-0 h-[220px] w-[220px] rounded-full mix-blend-screen blur-[46px] [background:radial-gradient(circle,rgba(99,230,255,.18),transparent_70%)]',
           !prefersReducedMotion && 'animate-[nebula-drift-a_95s_ease-in-out_infinite_alternate-reverse]',
         )}
       />
@@ -285,7 +285,7 @@ export function DuelistBackdrop({ warp = false }: { warp?: boolean }) {
       <div
         aria-hidden
         className={cn(
-          'absolute -top-[20%] left-[-60%] z-[2] h-[140%] w-[36%] rotate-[8deg] mix-blend-screen [background:linear-gradient(100deg,transparent,rgba(153,230,255,.14),transparent)]',
+          'fx-lite-blend absolute -top-[20%] left-[-60%] z-[2] h-[140%] w-[36%] rotate-[8deg] mix-blend-screen [background:linear-gradient(100deg,transparent,rgba(153,230,255,.14),transparent)]',
           !prefersReducedMotion && 'animate-[holo-sweep_13s_ease-in-out_infinite]',
         )}
       />
