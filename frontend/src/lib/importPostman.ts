@@ -1,3 +1,4 @@
+import { ApiError } from '@/lib/api'
 import { createProject, listProjects, updateProject } from '@/features/projects/api'
 import { createFolder, listFolders } from '@/features/folders/api'
 import { createEndpoint, listEndpoints, updateEndpoint } from '@/features/endpoints/api'
@@ -56,8 +57,9 @@ interface PostmanHeader {
 }
 
 interface PostmanUrlObj {
-  raw?: string
-  path?: string[]
+  raw?: string | null
+  /** v2.1 writes the segments as strings or `{ type, value }` objects; some tools write a single string. */
+  path?: Array<string | { type?: string; value?: string } | null> | string | null
   /** Values for the url's `:name` path segments (Postman's "Path Variables"). */
   variable?: Array<{ key?: string; value?: string | null; description?: PostmanDescription }>
   /** Postman's "Params" tab — when present, `raw` also carries them after a `?`. */
@@ -424,26 +426,43 @@ function normalizeMethod(raw: string | undefined): HttpMethod {
   return HTTP_METHODS.includes(m as HttpMethod) ? (m as HttpMethod) : 'GET'
 }
 
-function extractPath(url: PostmanUrlObj | string | undefined): string {
+/** A v2.1 url's path segments as plain strings (a segment is a string or a `{ type, value }` object;
+ *  some tools write the whole path as one string). */
+function urlPathSegments(url: PostmanUrlObj): string[] {
+  const { path } = url
+  if (typeof path === 'string') return path.split('/').filter((part) => part !== '')
+  if (!Array.isArray(path)) return []
+  return path.flatMap((part) => {
+    const text = typeof part === 'string' ? part : (part?.value ?? '')
+    return typeof text === 'string' && text !== '' ? [text] : []
+  })
+}
+
+/** The url as the collection wrote it: `raw` when it holds anything (v2.1 writes `raw: ""` for a
+ *  request with no URL typed, which is no path at all), else the `path` segments, else the root. */
+function extractPath(url: PostmanUrlObj | string | undefined | null): string {
   if (!url) return '/'
-  if (typeof url === 'string') return url
-  return url.raw ?? (url.path ? '/' + url.path.join('/') : '/')
+  if (typeof url === 'string') return url.trim() === '' ? '/' : url
+  if (typeof url.raw === 'string' && url.raw.trim() !== '') return url.raw
+  const segments = urlPathSegments(url)
+  return segments.length > 0 ? '/' + segments.join('/') : '/'
 }
 
 /** The endpoint's own path: `extractPath`, minus the `?...` that `raw` repeats when the url
- *  carries a `query` array (those rows become the endpoint's `query_params` instead). */
-function extractEndpointPath(url: PostmanUrlObj | string | undefined): string {
+ *  carries a `query` array (those rows become the endpoint's `query_params` instead). A path with
+ *  nothing before the `?` is the root: the backend refuses an empty path ("The path field is required"). */
+function extractEndpointPath(url: PostmanUrlObj | string | undefined | null): string {
   const path = extractPath(url)
-  if (typeof url !== 'object' || !url.query) return path
-  const queryStart = path.indexOf('?')
-  return queryStart === -1 ? path : path.slice(0, queryStart)
+  const withoutQuery = typeof url !== 'object' || url === null || !url.query ? path : path.slice(0, path.indexOf('?') === -1 ? undefined : path.indexOf('?'))
+  return withoutQuery.trim() === '' ? '/' : withoutQuery
 }
 
 /** The request's URL path as the collection wrote it, for the enrich import's matching: Postman's own
  *  `url.path` segments when it has them (so a scheme-less raw URL doesn't keep its host as a word). */
-function matchPathOf(url: PostmanUrlObj | string | undefined): string {
-  if (typeof url === 'object' && Array.isArray(url.path) && url.path.length > 0) {
-    return '/' + url.path.filter((part): part is string => typeof part === 'string').join('/')
+function matchPathOf(url: PostmanUrlObj | string | undefined | null): string {
+  if (typeof url === 'object' && url !== null) {
+    const segments = urlPathSegments(url)
+    if (segments.length > 0) return '/' + segments.join('/')
   }
   return extractEndpointPath(url)
 }
@@ -751,7 +770,8 @@ function extractDTOFields(body: PostmanBody | null | undefined): ImportPlanField
     try {
       const parsed = JSON.parse(body.raw) as unknown
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        return Object.entries(parsed as Record<string, unknown>).map(([name, value]) => ({
+        // A field needs a name: the backend refuses a blank one (`{"": 1}`).
+        return Object.entries(parsed as Record<string, unknown>).filter(([name]) => name.trim() !== '').map(([name, value]) => ({
           name,
           type: inferFieldType(value),
         }))
@@ -1013,7 +1033,8 @@ function extractExamples(
     const req = r.originalRequest ?? fallbackRequest
     const responseBody = parseJsonBody(r.body)
     return {
-      name: r.name ?? 'Example',
+      // A response saved without a name (`name: ""`) is still an example: the backend refuses a blank name.
+      name: r.name?.trim() ? r.name : 'Example',
       statusCode: r.code ?? 200,
       responseBody,
       responseHeaders: extractHeaderMap(responseHeaders(r)),
@@ -1217,7 +1238,7 @@ function defaultResourceName(endpointName: string): string {
 function extractResourceFields(examples: ImportPlanExample[]): ImportPlanField[] {
   const withBody = examples.find((ex) => ex.responseBody !== null)
   if (!withBody?.responseBody) return []
-  return Object.entries(withBody.responseBody).map(([name, value]) => ({
+  return Object.entries(withBody.responseBody).filter(([name]) => name.trim() !== '').map(([name, value]) => ({
     name,
     type: inferFieldType(value),
   }))
@@ -1918,6 +1939,60 @@ interface ResolvedEnvironment {
   valued: Set<string>
 }
 
+/** What the backend calls each field an import sends, in the words the Request tab uses. */
+const IMPORT_FIELD_WORDS: Record<string, string> = {
+  name: 'name',
+  method: 'method',
+  path: 'URL',
+  request_url: 'URL',
+  auth_type: 'auth type',
+  auth_config: 'auth settings',
+  headers: 'headers',
+  query_params: 'query params',
+  path_params: 'path variables',
+  body: 'body',
+  body_mode: 'body type',
+  response_status_code: 'status code',
+  request_method: 'method',
+  parent_id: 'parent folder',
+}
+
+/**
+ * Turns a failed save into a sentence that names the request and the field, for the import's error
+ * screen: `Request "Create order" has no URL.` instead of the backend's `The path field is required.`
+ * `subject` says what was being saved (`Request "Create order"`, `Folder "Auth"`). For a batch of fields,
+ * `batchSubject` names the one field the backend refused (`fields.3.name`) from its position in the batch.
+ */
+export function describeImportFailure(subject: string, err: unknown, batchSubject?: (index: number) => string): Error {
+  if (err instanceof ApiError && err.status === 422 && err.payload.errors) {
+    const [field, messages] = Object.entries(err.payload.errors)[0] ?? []
+    if (field !== undefined) {
+      const [first, second, third] = field.split('.')
+      const inBatch = batchSubject !== undefined && first === 'fields' && /^\d+$/.test(second ?? '')
+      const key = inBatch ? (third ?? 'name') : first
+      const who = inBatch ? batchSubject(Number(second)) : subject
+      const word = IMPORT_FIELD_WORDS[key] ?? key.replace(/_/g, ' ')
+      const raw = messages?.[0] ?? ''
+      const message = inBatch ? raw.replace(field, word) : raw
+      const text = /is required/i.test(message)
+        ? `${who} has no ${word}.`
+        : `${who} has a ${word} the app can't take: ${message.replace(/\.$/, '')}.`
+      return new Error(text, { cause: err })
+    }
+  }
+  if (err instanceof Error) return new Error(`${subject} couldn't be imported: ${err.message}`, { cause: err })
+  return new Error(`${subject} couldn't be imported.`, { cause: err })
+}
+
+/** Runs one save of the import and, when it fails, says which request or folder it was (`describeImportFailure`). */
+async function savingImport<T>(subject: string, save: () => Promise<T>, batchSubject?: (index: number) => string): Promise<T> {
+  try {
+    return await save()
+  } catch (err) {
+    throw describeImportFailure(subject, err, batchSubject)
+  }
+}
+
 /** `destination` is `null` only for a plan with nothing but Global variables, which belong to no project. */
 export async function executeImport(
   fullPlan: ImportPlan,
@@ -2094,11 +2169,11 @@ export async function executeImport(
           return
         }
         const parentApiId = folder.parentId ? (folderIdMap.get(folder.parentId) ?? null) : null
-        const created = await createFolder(projectId, {
+        const created = await savingImport(`Folder "${folder.name}"`, () => createFolder(projectId, {
           name: folder.name,
           parent_id: parentApiId,
           order: orders.get(folder._id),
-        })
+        }))
         folderIdMap.set(folder._id, created.id)
         result.folderCount++
         step(`Created folder "${folder.name}"`)
@@ -2112,9 +2187,10 @@ export async function executeImport(
     // Re-import overlap guard: ensure path doesn't start with the base URL's path segment
     const safePath = guardAgainstOverlap(ep.path, plan.baseUrl)
     const inheritsProjectAuth = usesCollectionAuth && ep.inheritsCollectionAuth
-    const created = await createEndpoint(projectId, {
+    const created = await savingImport(`Request "${ep.name}"`, () => createEndpoint(projectId, {
       method: ep.method,
-      path: safePath,
+      // The backend refuses an empty path; a request whose URL is the base URL itself is the root.
+      path: safePath.trim() === '' ? '/' : safePath,
       name: ep.name,
       description: ep.description,
       auth_type: inheritsProjectAuth ? 'inherit' : ep.authType,
@@ -2125,7 +2201,7 @@ export async function executeImport(
       path_params: ep.pathParams,
       body: ep.body,
       body_mode: ep.bodyMode,
-    })
+    }))
     result.endpointCount++
     if (result.firstEndpointId === null) result.firstEndpointId = created.id
     step(`Created endpoint "${ep.name}"`)
@@ -2146,7 +2222,11 @@ export async function executeImport(
       // The batch route rejects more than 100 fields per request; send them in chunks
       // so an endpoint whose body has 101+ top-level keys still imports.
       for (let i = 0; i < fields.length; i += 100) {
-        await createBatchFieldsForDTO(dto.id, fields.slice(i, i + 100))
+        await savingImport(
+          `The body fields of request "${ep.name}"`,
+          () => createBatchFieldsForDTO(dto.id, fields.slice(i, i + 100)),
+          (n) => `Body field "${fields[i + n]?.name ?? ''}" of request "${ep.name}"`,
+        )
       }
       result.dtoCount++
       step(`Created DTO for "${ep.name}"`)
@@ -2162,7 +2242,11 @@ export async function executeImport(
       // The batch route rejects more than 100 fields per request; send them in chunks
       // so a response whose body has 101+ top-level keys still imports.
       for (let i = 0; i < resourceFields.length; i += 100) {
-        await createBatchFieldsForResource(resource.id, resourceFields.slice(i, i + 100))
+        await savingImport(
+          `The response fields of request "${ep.name}"`,
+          () => createBatchFieldsForResource(resource.id, resourceFields.slice(i, i + 100)),
+          (n) => `Response field "${resourceFields[i + n]?.name ?? ''}" of request "${ep.name}"`,
+        )
       }
       // Inferred from an example response body, so it describes the whole body (ADR 030).
       await updateEndpoint(created.id, { resource_id: resource.id, response_wrapped: false })
@@ -2172,11 +2256,11 @@ export async function executeImport(
 
     for (const [order, ex] of ep.examples.entries()) {
       // Masked like Save as Example and the Enrich import do: every project member can read examples.
-      await createExample(created.id, {
+      await savingImport(`Example "${ex.name}" of request "${ep.name}"`, () => createExample(created.id, {
         ...maskedExamplePayload(ex),
         // The collection's order, so the Examples list and a later export keep it.
         order,
-      })
+      }))
       result.exampleCount++
       step(`Created example "${ex.name}"`)
     }

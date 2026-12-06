@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { EnvironmentVariable } from '@/types/variable'
+import { ApiError } from '@/lib/api'
 import {
   detectFileType,
   buildImportPlan,
@@ -155,6 +156,77 @@ describe('detectFileType', () => {
 })
 
 // ── buildImportPlan ───────────────────────────────────────────────────────────
+
+/** A schema v2.1 collection of one request, for the shapes v2.0 never wrote. */
+function v21Request(request: unknown, item: Record<string, unknown> = {}) {
+  return makeCollection({ item: [{ name: 'Create order', request, ...item }] })
+}
+
+describe('buildImportPlan — Postman v2.1 shapes (UX-postman-v21-import-required)', () => {
+  it('imports a url object with no raw from its host and path segments', () => {
+    const plan = buildImportPlan(v21Request({ method: 'GET', url: { host: ['{{baseUrl}}'], path: ['orders', ':id'] } }), null)
+    expect(plan.endpoints[0].path).toBe('/orders/:id')
+  })
+
+  it('reads path segments written as { type, value } objects, or as one string', () => {
+    const objects = buildImportPlan(v21Request({ method: 'GET', url: { path: [{ type: 'any', value: 'orders' }, 'items'] } }), null)
+    expect(objects.endpoints[0].path).toBe('/orders/items')
+    const text = buildImportPlan(v21Request({ method: 'GET', url: { path: 'orders/items' } }), null)
+    expect(text.endpoints[0].path).toBe('/orders/items')
+  })
+
+  it('imports a url object whose raw is empty as the root, not as an empty path', () => {
+    for (const url of [{ raw: '' }, { raw: '   ' }, { raw: null }, { host: ['{{baseUrl}}'] }, '', {}]) {
+      expect(buildImportPlan(v21Request({ method: 'GET', url }), null).endpoints[0].path).toBe('/')
+    }
+  })
+
+  it('imports a raw url that is only a query string as the root with its query rows', () => {
+    const plan = buildImportPlan(v21Request({ method: 'GET', url: { raw: '?page=1', query: [{ key: 'page', value: '1' }] } }), null)
+    expect(plan.endpoints[0].path).toBe('/')
+    expect(plan.endpoints[0].queryParams).toEqual([{ key: 'page', value: '1', enabled: true }])
+  })
+
+  it('maps typed auth arrays on the request, as v2.1 writes them', () => {
+    const plan = buildImportPlan(v21Request({
+      method: 'GET',
+      url: { raw: '/orders' },
+      auth: { type: 'bearer', bearer: [{ key: 'token', value: 'abc', type: 'string' }] },
+    }), null)
+    expect(plan.endpoints[0].authType).toBe('bearer')
+    expect(plan.endpoints[0].authConfig).toEqual({ type: 'bearer', token: 'abc' })
+  })
+
+  it('imports typed auth arrays with no value as inherit, without failing', () => {
+    const plan = buildImportPlan(v21Request({ method: 'GET', url: { raw: '/orders' }, auth: { type: 'bearer', bearer: [] } }), null)
+    expect(plan.endpoints[0].authType).toBe('inherit')
+  })
+
+  it('imports a body with v2.1 options and keeps the raw JSON', () => {
+    const plan = buildImportPlan(v21Request({
+      method: 'POST',
+      url: { raw: '/orders' },
+      body: { mode: 'raw', raw: '{"qty":2}', options: { raw: { language: 'json' } } },
+    }), null)
+    expect(plan.endpoints[0].body).toContain('"qty"')
+    expect(plan.endpoints[0].bodyMode).toBe('form')
+    expect(plan.endpoints[0].dtoFields).toEqual([{ name: 'qty', type: 'integer' }])
+  })
+
+  it('imports a saved response with an empty name as an example called "Example"', () => {
+    const plan = buildImportPlan(v21Request({ method: 'GET', url: { raw: '/orders' } }, { response: [{ name: '', code: 200, body: '{"a":1}' }] }), null)
+    expect(plan.endpoints[0].examples[0].name).toBe('Example')
+  })
+
+  it('leaves a field with an empty name out of the body and response fields', () => {
+    const plan = buildImportPlan(v21Request(
+      { method: 'POST', url: { raw: '/orders' }, body: { mode: 'raw', raw: '{"":1,"qty":2}' } },
+      { response: [{ name: 'ok', code: 200, body: '{"":1,"id":2}' }] },
+    ), null)
+    expect(plan.endpoints[0].dtoFields.map((f) => f.name)).toEqual(['qty'])
+    expect(plan.endpoints[0].resourceFields.map((f) => f.name)).toEqual(['id'])
+  })
+})
 
 describe('buildImportPlan', () => {
   it('accepts v2.0 schema collections without throwing', () => {
@@ -2082,6 +2154,63 @@ describe('executeImport', () => {
     vi.mocked(listEnvironmentVariables).mockResolvedValue([])
     vi.mocked(listGlobalVariables).mockResolvedValue([])
     vi.mocked(listFolders).mockResolvedValue([])
+  })
+
+  describe('a save the backend refuses names the request and the field', () => {
+    const refusal = (field: string, message: string) => new ApiError(422, { message, errors: { [field]: [message] } })
+    const oneRequest = () => buildImportPlan(makeCollection({ item: [{ name: 'Create order', request: { method: 'POST', url: { raw: '/orders' } } }] }), null)
+
+    it('says a request has no URL, not "The path field is required"', async () => {
+      vi.mocked(createEndpoint).mockRejectedValue(refusal('path', 'The path field is required.'))
+      await expect(executeImport(oneRequest(), { mode: 'new', name: 'P' }, () => {})).rejects.toThrow('Request "Create order" has no URL.')
+    })
+
+    it('says an example has no name, naming its request', async () => {
+      const plan = buildImportPlan(makeCollection({
+        item: [{ name: 'Create order', request: { method: 'POST', url: { raw: '/orders' } }, response: [{ name: 'Created', code: 201, body: '{}' }] }],
+      }), null)
+      vi.mocked(createExample).mockRejectedValue(refusal('name', 'The name field is required.'))
+      await expect(executeImport(plan, { mode: 'new', name: 'P' }, () => {})).rejects.toThrow('Example "Created" of request "Create order" has no name.')
+    })
+
+    it('quotes the backend\'s reason when a value is refused rather than missing', async () => {
+      vi.mocked(createEndpoint).mockRejectedValue(refusal('path', 'The path field must not be greater than 2048 characters.'))
+      await expect(executeImport(oneRequest(), { mode: 'new', name: 'P' }, () => {})).rejects.toThrow(
+        'Request "Create order" has a URL the app can\'t take: The path field must not be greater than 2048 characters.',
+      )
+    })
+
+    it('names the request for a failure that is not a validation error', async () => {
+      vi.mocked(createEndpoint).mockRejectedValue(new Error('Network down'))
+      await expect(executeImport(oneRequest(), { mode: 'new', name: 'P' }, () => {})).rejects.toThrow('Request "Create order" couldn\'t be imported: Network down')
+    })
+
+    it('names the body field the batch refused, not the word "fields"', async () => {
+      const plan = buildImportPlan(makeCollection({
+        item: [{ name: 'Create order', request: { method: 'POST', url: { raw: '/orders' }, body: { mode: 'raw', raw: '{"a":1,"b":2}' } } }],
+      }), null)
+      vi.mocked(createBatchFieldsForDTO).mockRejectedValue(
+        refusal('fields.1.name', 'The fields.1.name field must not be greater than 255 characters.'),
+      )
+      await expect(executeImport(plan, { mode: 'new', name: 'P' }, () => {})).rejects.toThrow(
+        'Body field "b" of request "Create order" has a name the app can\'t take: The name field must not be greater than 255 characters.',
+      )
+    })
+
+    it('names the folder for a folder the backend refuses', async () => {
+      const plan = buildImportPlan(makeCollection({
+        item: [{ name: 'Auth', item: [{ name: 'Login', request: { method: 'POST', url: { raw: '/login' } } }] }],
+      }), null)
+      vi.mocked(createFolder).mockRejectedValue(refusal('name', 'The name field is required.'))
+      await expect(executeImport(plan, { mode: 'new', name: 'P' }, () => {})).rejects.toThrow('Folder "Auth" has no name.')
+    })
+
+    it('never sends an empty path', async () => {
+      const plan = buildImportPlan(makeCollection({ item: [{ name: 'Root', request: { method: 'GET', url: { raw: '' } } }] }), null)
+      plan.endpoints[0].path = ''
+      await executeImport(plan, { mode: 'new', name: 'P' }, () => {})
+      expect(vi.mocked(createEndpoint).mock.calls[0][1].path).toBe('/')
+    })
   })
 
   it('calls createProject with destination name for new mode', async () => {
