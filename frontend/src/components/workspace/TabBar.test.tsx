@@ -819,7 +819,8 @@ describe('TabBar', () => {
   })
 
   it('renders "Untitled Workflow" (italic) for an unsaved Workflow tab with no matching suite', () => {
-    useUIStore.setState({ openTabs: [scenarioTab('temp-uuid-not-yet-saved')], activeTabId: 'temp-uuid-not-yet-saved' })
+    const tempId = crypto.randomUUID()
+    useUIStore.setState({ openTabs: [scenarioTab(tempId)], activeTabId: tempId })
     const rendered = renderTabBar()
     rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [])
     rendered.rerender(<TabBar />)
@@ -838,6 +839,25 @@ describe('TabBar', () => {
 
     await user.click(screen.getByRole('button', { name: `Close ${suite.name}` }))
     expect(useUIStore.getState().openTabs).toHaveLength(0)
+  })
+
+  it('closes a restored Workflow tab whose suite is gone, even when it is not the active tab', async () => {
+    const missing = '01JRTEST000000SCEN0000099' // a saved ULID not in the project's suites
+    useUIStore.setState({
+      openTabs: [scenarioTab(suite.id), scenarioTab(missing)],
+      activeTabId: suite.id,
+    })
+    const rendered = renderTabBar()
+    // While the suite list is still loading (undefined), nothing is closed.
+    expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([suite.id, missing])
+
+    rendered.queryClient.setQueryData(scenarioSuitesQueryKey(projectId), [suite])
+    rendered.rerender(<TabBar />)
+
+    await waitFor(() => expect(useUIStore.getState().openTabs.map((t) => t.id)).toEqual([suite.id]))
+    expect(screen.getByText(suite.name)).toBeInTheDocument()
+    // An app-driven close must not land on the Reopen Closed Tab list (FE-10).
+    expect(useUIStore.getState().recentlyClosed.map((c) => c.tab.id)).not.toContain(missing)
   })
 
   it('marks a Workflow tab with unsaved edits with the dot and asks before closing it', async () => {
@@ -870,7 +890,7 @@ describe('TabBar', () => {
 
   it('names a brand-new unsaved Workflow "Untitled Workflow" in the discard prompt, as its tab does', async () => {
     const user = userEvent.setup()
-    const tempId = 'temp-uuid-not-yet-saved'
+    const tempId = crypto.randomUUID()
     useUIStore.getState().seedScenarioDraft(tempId, defaultForm(suite))
     useUIStore.setState({
       openTabs: [scenarioTab(tempId)],

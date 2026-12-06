@@ -63,4 +63,21 @@ describe('ScenarioTabView', () => {
 
     await waitFor(() => expect(useUIStore.getState().activeScenarioTabViewMode[mockCreatedScenarioSuiteId]).toBe('run'))
   })
+
+  it('closes a restored tab whose Workflow no longer exists', async () => {
+    const missing = '01JRTEST000000SCEN0000099' // a saved ULID not in the project's suites
+    useUIStore.getState().openTab({ type: 'scenario', id: missing, endpointId: '', projectId: suite.project_id })
+
+    // Mirror WorkspacePage: the view is mounted only while its tab is open, so a tab the
+    // effect closes leaves no blank create form behind.
+    function TabHost() {
+      const open = useUIStore((s) => s.openTabs.some((t) => t.id === missing))
+      return open ? <ScenarioTabView tabId={missing} projectId={suite.project_id} /> : null
+    }
+
+    renderWithProviders(<TabHost />)
+
+    await waitFor(() => expect(useUIStore.getState().openTabs.map((t) => t.id)).not.toContain(missing))
+    expect(screen.queryByLabelText('Workflow name')).not.toBeInTheDocument()
+  })
 })

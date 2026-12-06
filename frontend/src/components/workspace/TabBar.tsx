@@ -14,6 +14,7 @@ import { useProjectList } from '@/features/projects/queries/useProjectList'
 import { ProjectLetter } from '@/features/projects/components/ProjectLetter'
 import { canEditProject } from '@/lib/permissions'
 import { useScenarioSuiteList, scenarioSuitesQueryKey } from '@/features/scenarios/queries/useScenarioSuiteList'
+import { isSavedWorkflowId } from '@/lib/workflowId'
 import { useRequestHistoryList } from '@/features/history/queries/useRequestHistory'
 import { formatTimestamp } from '@/components/journal/journalUtils'
 import { useExampleList } from '@/features/examples/queries/useExampleList'
@@ -525,6 +526,17 @@ function ProjectTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
 function ScenarioTabItem({ tab, isActive, onActivate, onClose }: TabItemProps) {
   const { data: suites } = useScenarioSuiteList(tab.projectId)
   const suite = suites?.find((s) => s.id === tab.id)
+  const closeTab = useUIStore((s) => s.closeTab)
+  // A restored saved Workflow tab whose suite is gone (deleted, or in another project) must not
+  // linger as a dead "Untitled Workflow" tab: close it once the list has loaded without it. This
+  // is ScenarioTabView's guard applied to every open Workflow tab, not only the active one —
+  // otherwise a deleted non-active tab survives until clicked. A loading or failed list
+  // (suites undefined) deliberately keeps the tab.
+  useEffect(() => {
+    if (suites !== undefined && suite === undefined && isSavedWorkflowId(tab.id)) {
+      closeTab(tab.id, { remember: false })
+    }
+  }, [suites, suite, tab.id, closeTab])
   // No match yet: this is either a still-loading real suite, or a brand-new unsaved
   // Workflow (a client-only temp uuid — see store.ts's `scenarioDrafts`) — the latter
   // has no name to show until the user types one, so "Untitled Workflow" is the label,

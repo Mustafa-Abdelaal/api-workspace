@@ -37,9 +37,10 @@ export function ScenarioTabView({ tabId, projectId }: ScenarioTabViewProps) {
   // open a blank create form: once the suite list has loaded and doesn't contain this tab's
   // saved id, close the tab instead. Placed before the is-loading return so the hook always
   // runs; a failed list (suites still undefined) deliberately does not close a good tab.
+  // `remember: false` — an app-driven close must not land on the Reopen Closed Tab list.
   useEffect(() => {
     if (suites !== undefined && suite === undefined && isSavedWorkflowId(tabId)) {
-      closeTab(tabId)
+      closeTab(tabId, { remember: false })
     }
   }, [suites, suite, tabId, closeTab])
 

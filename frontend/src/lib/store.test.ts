@@ -928,12 +928,13 @@ describe('useUIStore — scenario (Workflow) tab drafts', () => {
     expect(useUIStore.getState().activeScenarioTabViewMode).toEqual({ 'wf-1': 'run', 'wf-2': 'edit' })
   })
 
-  it('scenario tabs are excluded from tab persistence (no stale-suite-reference handling needed)', () => {
+  it('persists saved Workflow tabs but not unsaved ones', () => {
     useUIStore.getState().openTab({ type: 'endpoint', id: 'ep-1', endpointId: 'ep-1', projectId: 'proj-1' })
-    useUIStore.getState().openTab({ type: 'scenario', id: 'wf-1', endpointId: '', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'scenario', id: '01HZ0000000000000000000000', endpointId: '', projectId: 'proj-1' })
+    useUIStore.getState().openTab({ type: 'scenario', id: crypto.randomUUID(), endpointId: '', projectId: 'proj-1' })
 
     const persisted = JSON.parse(localStorage.getItem('postboy:open-tabs:__anonymous__') ?? '[]')
-    expect(persisted.map((t: { id: string }) => t.id)).toEqual(['ep-1'])
+    expect(persisted.map((t: { id: string }) => t.id)).toEqual(['ep-1', '01HZ0000000000000000000000'])
   })
 
   it('setPendingScenarioSeed/clearPendingScenarioSeed round-trip a one-shot create-mode seed', () => {

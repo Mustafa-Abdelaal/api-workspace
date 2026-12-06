@@ -32,6 +32,7 @@ import {
   type AnimeTune,
 } from '@/lib/sakuga/setting'
 import { PREVIEW_TABS_KEY, readPreviewTabs, writePreviewTabs } from '@/lib/tabsPreviewSetting'
+import { isSavedWorkflowId } from '@/lib/workflowId'
 import { authInjectionKeys, migrateAuthConfig, type AuthConfig } from '@/lib/authInjector'
 import { dropRedactedQueryParams, normalizeHeaderKey, REDACTED_HEADER_VALUE } from '@/lib/headerDedupe'
 import type { DraftFieldChange } from '@/lib/endpointDraftDiff'
@@ -262,9 +263,12 @@ function _readPersistedTabs(userId: string | null): { openTabs: WorkspaceTab[]; 
   try {
     const keys = _tabsStorageKeys(userId)
     const raw = localStorage.getItem(keys.tabs)
-    const openTabs: WorkspaceTab[] = raw ? (JSON.parse(raw) as WorkspaceTab[]) : []
+    const parsed: WorkspaceTab[] = raw ? (JSON.parse(raw) as WorkspaceTab[]) : []
+    // Safety net for odd stored data: a scenario tab with a client-only temp id (never written
+    // by _persistTabs) is dropped rather than restored to a blank create form.
+    const openTabs = parsed.filter((t) => t.type !== 'scenario' || isSavedWorkflowId(t.id))
     const storedActiveTabId = localStorage.getItem(keys.activeTab) ?? null
-    // The active tab may be one that is never persisted (Scratchpad, Workflow, Example) —
+    // The active tab may be one that is never persisted (Scratchpad, unsaved Workflow, Example) —
     // fall back to the last restored tab rather than restoring to "no tab selected".
     const activeTabId = openTabs.some((t) => t.id === storedActiveTabId)
       ? storedActiveTabId
@@ -277,15 +281,14 @@ function _readPersistedTabs(userId: string | null): { openTabs: WorkspaceTab[]; 
 
 function _persistTabs(openTabs: WorkspaceTab[], activeTabId: string | null): void {
   const keys = _tabsStorageKeys(_activeUserId)
-  // Scenario tabs are deliberately excluded from persistence (Workflow-as-a-Tab, P2-7) —
-  // an unsaved-create tab's id is a client-only temp uuid with no backend counterpart, and
-  // its draft (scenarioDrafts) is in-memory-only too, so there is nothing meaningful to
-  // restore across a reload either way. This sidesteps stale-suite-reference handling
-  // entirely rather than needing a "was this real suite deleted since" reconciliation pass.
+  // Saved Workflow tabs persist across a reload, like endpoint tabs — a saved Workflow has a
+  // real ULID, so its tab re-seeds its Edit view from the stored suite on load. An unsaved
+  // create tab's id is a client-only temp uuid with no backend counterpart (and its draft is
+  // in-memory only), so it is dropped rather than restored to a blank form.
   // Example tabs are excluded too: a throwaway request seeded from the example, whose
   // draft is in-memory only — reopening the example re-seeds it fresh.
   // History tabs are also excluded: they are a scratch view of a recorded row, not persisted.
-  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && t.type !== 'scenario' && t.type !== 'example' && t.type !== 'history')))
+  localStorage.setItem(keys.tabs, JSON.stringify(openTabs.filter((t) => t.type !== 'scratchpad' && (t.type !== 'scenario' || isSavedWorkflowId(t.id)) && t.type !== 'example' && t.type !== 'history')))
   if (activeTabId != null) {
     localStorage.setItem(keys.activeTab, activeTabId)
   } else {
