@@ -19,7 +19,7 @@ Postboy has no script engine — nothing runs the way `pm.test` or a pre-request
 | `pm.environment.set(...)` from a response | **Extractions** on the endpoint (and **Extract** on a Workflow step) | A rule pulls a value out of the response by JSON path into a variable. On import, a line like `pm.environment.set('accessToken', …)` becomes a saved Extractions rule on that endpoint, saved to the active environment (`pm.globals` to your Globals). Nothing in the script runs. For "log in once, everything else uses the token," set up Login Token Automation on the project's Auth tab instead. |
 | Pre-request scripts | None | There are no pre-request scripts: Postboy has no script engine. Use Extractions (on an endpoint) and Extract rules (on a Workflow step) instead. |
 | History | History | Every send against a saved endpoint is logged for the whole team (the most recent 50 per endpoint). Requests from the Scratchpad go to your own private local log instead. |
-| Import / Export | Import / Export | Import a Postman collection or an OpenAPI file with a preview and a "What changes" report first. Export a project as a Postman collection plus one environment file per environment. |
+| Import / Export | Import / Export | Import a Postman collection (v2.0 and v2.1 exports both work) or an OpenAPI file with a preview and a "What changes" report first. If an import fails, the error names the request and the field. Export a project as a Postman collection plus one environment file per environment. |
 
 ## New in Postboy
 

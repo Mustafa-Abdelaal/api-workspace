@@ -3,6 +3,11 @@
 Bookmark for the `docs-sync` skill (CLAUDE.md Rule 11). Everything up to and including this commit has been checked against `README.md`'s Feature Guide and `docs/handbook/`. The next sync pass diffs `<last_synced_commit>..HEAD` and advances this value only after every doc edit that range needs is written.
 
 last_synced_commit: a3217fd
+<!-- 2026-12-06 (docs writer, night run 20261206-210643): NOT advanced, still a3217fd, since the older range was not rechecked
+     here. Wrote the README (Log in / out and Account menu bullets), handbook (user-guide auth-accounts, admin, endpoints,
+     coming-from-postman, visual-guide-endpoints-and-contract and visual-guide-workflows prose), features, feedback,
+     priorities, backlog (one Proposed entry) and stale-screenshots edits for 0cf3da7c (BUNDLE-workflow-sidebar), a87f97d3
+     (UX-account-menu-on-profile-and-admin) and 072a4268 (UX-postman-v21-import-required). -->
 <!-- 2026-12-03 (docs writer, night run 20261202-092452, UX-response-timing-direct-sends): NOT advanced, still a3217fd,
      since the older range was not rechecked here. Wrote the README, user-guide and technical endpoints, features,
      priorities and backlog edits for b886e205. No screenshot changes (the listed breakdown shot is of the toolbar

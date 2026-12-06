@@ -43,7 +43,7 @@ Items tracked here are explicitly deferred from active phases. They are **not** 
 **The owner's words:** nine messages on 2026-12-02: a failing Postman v2.1 import, a silent environment rename, variable names that stay narrow, slow animations in Firefox, an import screen that does not fill the window, enum labels from Laravel, a Sakuga effect for the import list, a side-by-side editor and a question about two features. Decisions are made; each entry below is written as decided. **Status:** ⚑ promoted 2026-12-02. Rows 117–125 in `priorities.md`; the four P2 bugs first, in the order given.
 
 ### ⚑ UX-postman-v21-import-required Importing a Postman v2.1 export fails with "field is required"
-**Status:** ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"While exporting a certain v2.1 postman collection and importing it here it failed with something like "field is required" but I'm not sure what that means... but importing the same postman collection as 2.0 export worked perfectly fine, not sure why this is but it needs investigation and fix"* **Level:** P2 (bug). **Size:** S–M.
+**Status:** **SHIPPED 2026-12-06** (`072a4268`): a v2.1 request with an empty, query-only or object-shaped URL imports (as `/` or the written path), a blank-named saved response imports as "Example", nameless body or response fields are left out, and a failed save names the request, field, example or folder in plain words. The owner's exact collection was not available. ⚑ promoted 2026-12-02 by the owner's direct request. **Owner's words:** *"While exporting a certain v2.1 postman collection and importing it here it failed with something like "field is required" but I'm not sure what that means... but importing the same postman collection as 2.0 export worked perfectly fine, not sure why this is but it needs investigation and fix"* **Level:** P2 (bug). **Size:** S–M.
 **Problem:** the same collection imports as a v2.0 export and fails as v2.1 with a 422 whose message names a field but not the request or what to do. The owner's exact collection is not attached yet.
 **Recommended shape:** reproduce with v2.1 exports. v2.1 differs from v2.0 mainly in `url` as an object with `raw`, `host`, `path`, `query` and `variable`, `auth` as typed key/value arrays, and `body.options`. Find which field the 422 "is required" comes from (the backend import validation or the frontend mapper), fix the mapping so every collection that imports as v2.0 also imports as v2.1, and make any remaining import error name the request and field in plain words ("Request 'Create order' has no URL").
 **Brief.** Files known to be touched: the backend import FormRequest and the Postman importer in `frontend/src` (the worker finds both first). Add a regression test per v2.1 shape (URL object, typed auth arrays, body options). Check the other Postman path too (the Collection import and the Environment import share no code, so name which one fails).
@@ -172,6 +172,7 @@ Slices (a), (b) and (c) of `LOGIN-STAGE-MOTION`: the card's load rise, the scale
 `UX-import-preview-maximize-and-counts`, `UX-import-resource-field-chunks`.
 
 ### BUNDLE-workflow-sidebar Workflow names readable in the sidebar
+**Status:** **SHIPPED 2026-12-06** (`0cf3da7c`): names wrap to two lines in the normal font, the thread and step counts moved to the row's tooltip; `UX-workflow-sidebar-reach` skipped (one project shows at a time, `636fcc71`).
 `UX-workflow-sidebar-meta` (names cut to five letters), `UX-workflow-sidebar-reach` (its smaller fallback only if `UX-one-project-sidebar` has not landed; skip it if it has).
 
 ### BUNDLE-workflow-editor Workflow editor follow-ups
@@ -1814,7 +1815,7 @@ Not promoted. Each entry was found by the live walk or the product review that f
 **Recommended shape:** when an endpoint's auth uses a variable only the author (or no one) has a value for, say so for the other members, so a moved token never becomes a silent 401.
 
 ### UX-account-menu-on-profile-and-admin Give the Profile and Admin page headers the same avatar menu
-**Status:** ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
+**Status:** **SHIPPED 2026-12-06** (`a87f97d3`): the Profile, Admin Users and Admin Projects headers show the shared avatar account menu (`components/AccountMenu.tsx`) in place of their theme, sparkles, shortcuts and Log out buttons. ⚑ promoted 2026-11-25 (owner promoted every review proposal). Was: proposed 2026-11-19. **Found:** by the Opus review of `UX-top-bar-labels`. **Level:** P3. **Size:** S.
 **Problem:** the workspace top bar now keeps the account actions (Profile, Refresh all data, Toggle theme, Keyboard shortcuts, Log out) in an avatar menu, while the Profile and Admin pages keep their own header icons (theme, shortcuts, Log out).
 **Recommended shape:** show the same avatar menu in those headers, so the account actions sit in one place on every screen.
 
@@ -2012,6 +2013,10 @@ Not promoted: each waits for the owner.
 ### SAKUGA-FX-c-visual Check every anime effect mid-play in light and dark
 **Status:** proposed 2026-11-26. **Found:** by the Opus review of `SAKUGA-FX-c`. **Level:** P3. **Size:** XS.
 **Pain:** the polish pass was judged from the code only, because the browser was blocked in the overnight lane, so a dust puff or lettering placed wrongly on screen could go unnoticed. **Shape:** if the end-of-run walk does not capture every effect mid-play in both themes, spend 15 minutes looking at all nine effects in light and dark.
+
+### UX-remove-set-anime-effects-action Remove the unused one-click effects action from the store
+**Status:** proposed 2026-12-06. **Found:** by the Opus review of `UX-account-menu-on-profile-and-admin`. **Level:** P3. **Size:** XS.
+**Pain:** the store action `setAnimeEffects` (one-click on/off that came back at the last level used) had one caller, the sparkles button the shared account menu replaced, so it is now dead code (`frontend/src/lib/store.ts`). **Shape:** remove it, or give it a caller again if the owner wants one-click on and off back on the Profile and Admin pages.
 
 ### SYNC-READINESS-FILTER-TREE A readiness count filters the endpoint tree
 **Status:** proposed 2026-11-26. **Found:** by the Opus review of `SYNC-READINESS-REPORT`. **Level:** P3. **Size:** S.

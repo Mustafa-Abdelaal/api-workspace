@@ -177,6 +177,15 @@ per-request override that must never be silently replaced by an inherited auth. 
 `inherit` and is named in the **What changes** box rather than silently becoming "no auth."
 </details>
 
+### The empty-URL and nameless-item quirks
+
+A Postman v2.1 export imports like its v2.0 twin. Where the export leaves something blank, the import fills the gap instead of failing:
+
+- A request whose URL is empty, is only a query string, or writes its path as `{ type, value }` objects or one string imports with the root path `/` (or the path as written).
+- A saved response with a blank name imports as **Example**.
+- A JSON key with no name, in a body or a saved response, is left out.
+- If Postboy still refuses a save, the **Import failed** box names the request (or the body or response field, the example or the folder) and says what is wrong in plain words, for example `Request "Create order" has no URL.` or `Example "Created" of request "Create order" has no name.`
+
 ### The `/api/` path-stripping quirk
 
 When no Base URL could be detected, an imported path's leading `{{base_url}}/api/...` prefix is
